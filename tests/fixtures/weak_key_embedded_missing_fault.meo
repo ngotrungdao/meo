@@ -2,6 +2,7 @@ class Key {}
 class Value {}
 void main() {
     Key s_key = new Key();
+    Key w_key = s_key;
     Map<weak Key, embed Value> s_map = new Map<weak Key, embed Value>();
-    s_map.replace(s_key, new Value());
+    s_map.replace(w_key, new Value());
 }

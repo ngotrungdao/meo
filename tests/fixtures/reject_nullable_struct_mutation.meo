@@ -1,5 +1,5 @@
-struct Counter { int64 v_number; }
+class Counter { int64 v_number; }
 void main() {
-    Counter? v_counter;
-    v_counter.v_number = 1;
+    Counter w_counter;
+    w_counter.v_number = 1;
 }

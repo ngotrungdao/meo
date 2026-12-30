@@ -3,5 +3,6 @@ class Item implements Reader { int64 read() { return 4; } }
 int64 read<T : Reader>(T w_item) { return w_item?.read() ?? -1; }
 void main() {
     Item s_item = new Item();
-    print(read(s_item));
+    Item w_ref_item = s_item;
+    print(read(w_ref_item));
 }

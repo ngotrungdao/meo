@@ -1,5 +1,6 @@
 void waitFor(Task<void> w_task) { await w_task; }
 void main() {
     Task<void> s_task = async {};
-    try {} finally { waitFor(s_task); }
+    Task<void> w_ref_task = s_task;
+    try {} finally { waitFor(w_ref_task); }
 }

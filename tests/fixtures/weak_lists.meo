@@ -6,16 +6,19 @@ int64 prune(List<weak Item> w_items) {
 
 void main() {
     List<weak Item> s_items = new List<weak Item>();
+    List<weak Item> w_ref_items = s_items;
     Item w_saved;
     Item s_survivor = new Item();
+    Item w_survivor = s_survivor;
     s_survivor.v_number = 8;
     {
         Item s_target = new Item();
+        Item w_target = s_target;
         s_target.v_number = 4;
-        s_items.add(s_target);
-        s_items.add(s_target);
-        s_items.add(s_survivor);
-        s_items.add(s_survivor);
+        s_items.add(w_target);
+        s_items.add(w_target);
+        s_items.add(w_survivor);
+        s_items.add(w_survivor);
         w_saved = s_items[0];
         print(s_items[1]?.v_number ?? 0);
     }
@@ -24,16 +27,16 @@ void main() {
         if (w_item == null) { continue; }
         print(w_item?.v_number);
     }
-    print(prune(s_items));
+    print(prune(w_ref_items));
     print(s_items[0]?.v_number);
     print(s_items[1]?.v_number);
-    s_items[1] = null;
+    s_items.removeAt(1);
     s_items.removeAt(0);
-    print(prune(s_items));
+    print(prune(w_ref_items));
 
     {
         List<weak Item> s_temporary = new List<weak Item>();
-        s_temporary.add(s_survivor);
+        s_temporary.add(w_survivor);
     }
     print(s_survivor.v_number);
 }

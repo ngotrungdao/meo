@@ -18,13 +18,17 @@ class Visitor {
 }
 void main() {
     Map<string, int64> s_map = new Map<string, int64>();
+    Map<string, int64> w_map = s_map;
     s_map.insert("key", 7);
-    pairs(s_map);
-    pairs<string, int64, Map<string, int64>>(s_map);
+    pairs(w_map);
+    pairs<string, int64, Map<string, int64>>(w_map);
     Map<weak Item, weak Item> s_links = new Map<weak Item, weak Item>();
+    Map<weak Item, weak Item> w_links = s_links;
     Item s_key = new Item();
+    Item w_ref_key = s_key;
     Item s_value = new Item();
-    s_links.insert(s_key, s_value);
+    Item w_ref_value = s_value;
+    s_links.insert(w_ref_key, w_ref_value);
     Visitor s_visitor = new Visitor();
-    s_visitor.visit(s_links);
+    s_visitor.visit(w_links);
 }

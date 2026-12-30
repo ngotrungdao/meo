@@ -9,8 +9,9 @@ int64 replace_key(Map<embed Key, embed Value> w_map) {
 
 void main() {
     Map<embed Key, embed Value> s_map = new Map<embed Key, embed Value>();
+    Map<embed Key, embed Value> w_ref_map = s_map;
     s_map.insert(new Key(), new Value(0));
     Key w_key = null;
     for (Key w_item in s_map) { w_key = w_item; }
-    s_map.replace(w_key, new Value(replace_key(s_map)));
+    s_map.replace(w_key, new Value(replace_key(w_ref_map)));
 }

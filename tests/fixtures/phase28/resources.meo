@@ -16,16 +16,20 @@ void main() {
             s_db.prepare("SELECT x FROM data");
             if (!s_db.step()) { throw Failed(); }
             List<float64> s_weights = new List<float64>();
+            List<float64> w_weights = s_weights;
             while (s_weights.count() < 9) { s_weights.add(1.0); }
-            Model s_model = new Model(s_weights);
+            Model s_model = new Model(w_weights);
             if (s_model.predict(1.0, 1.0) != 7.0) { throw Failed(); }
             v_tx.send(42);
             int64 v_item = 0;
-            v_wait.receive(v_item);
+            ReceiveResult<int64> v_delivery1 = v_wait.receive();
+            if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
             throw Failed();
         };
         int64 v_ready = 0;
-        if (v_rx.receive(v_ready) != ChannelStatus.Received || v_ready != 42) { throw Failed(); }
+        ReceiveResult<int64> v_delivery2 = v_rx.receive();
+        if (v_delivery2.status == ChannelStatus.Received) { v_ready = v_delivery2.value; }
+        if (v_delivery2.status != ChannelStatus.Received || v_ready != 42) { throw Failed(); }
         // Losing the isolate owner must finalize the pending statement, roll
         // back the transaction and free the model before process shutdown.
     }

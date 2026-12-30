@@ -61,48 +61,61 @@ class Counter implements Reader {
 
 void main() {
     Item s_item = new Item(1);
+    Item w_item = s_item;
     Other s_other = new Other();
+    Other w_other = s_other;
     Box<Item> s_box = new Box<Item>();
-    Shared.s_weak.add(s_item);
+    Box<Item> w_box = s_box;
+    Shared.s_weak.add(w_item);
     Shared.s_owned.add(new Item(2));
-    Shared.s_weakSet.add(s_item);
+    Shared.s_weakSet.add(w_item);
     Shared.s_ownedSet.add(new Item(3));
-    Shared.s_map.insert(s_item, new Other());
-    Shared.s_reverse.insert(new Item(4), s_other);
-    Shared.s_boxes.add(s_box);
-    Shared.s_byName.insert(null, s_item);
-    Shared.s_byNumber.insert(null, s_item);
-    print(weakCount(Shared.s_weak) == 1 && weakCount<Item>(Shared.s_weak) == 1);
-    print(ownedCount(Shared.s_owned) == 1 && ownedCount<Item>(Shared.s_owned) == 1);
-    print(mapCount(Shared.s_map) == 1 && mapCount<Item, Other>(Shared.s_map) == 1);
-    print(Tools.weakCount(Shared.s_weakSet) == 1 && Tools.weakCount<Item>(Shared.s_weakSet) == 1);
-    print(Tools.ownedCount(Shared.s_ownedSet) == 1 && Tools.ownedCount<Item>(Shared.s_ownedSet) == 1);
-    print(Tools.reverse(Shared.s_reverse) == 1 && Tools.reverse<Item, Other>(Shared.s_reverse) == 1);
+    Shared.s_map.insert(w_item, new Other());
+    Shared.s_reverse.insert(new Item(4), w_other);
+    Shared.s_boxes.add(w_box);
+    Shared.s_byName.insert(null, w_item);
+    Shared.s_byNumber.insert(null, w_item);
+    List<weak Item> w_static_weak = Shared.s_weak;
+    print(weakCount(w_static_weak) == 1 && weakCount<Item>(w_static_weak) == 1);
+    List<embed Item> w_static_owned = Shared.s_owned;
+    print(ownedCount(w_static_owned) == 1 && ownedCount<Item>(w_static_owned) == 1);
+    Map<weak Item, embed Other> w_static_map = Shared.s_map;
+    print(mapCount(w_static_map) == 1 && mapCount<Item, Other>(w_static_map) == 1);
+    Set<weak Item> w_static_weakSet = Shared.s_weakSet;
+    print(Tools.weakCount(w_static_weakSet) == 1 && Tools.weakCount<Item>(w_static_weakSet) == 1);
+    Set<embed Item> w_static_ownedSet = Shared.s_ownedSet;
+    print(Tools.ownedCount(w_static_ownedSet) == 1 && Tools.ownedCount<Item>(w_static_ownedSet) == 1);
+    Map<embed Item, weak Other> w_static_reverse = Shared.s_reverse;
+    print(Tools.reverse(w_static_reverse) == 1 && Tools.reverse<Item, Other>(w_static_reverse) == 1);
     Tools s_tools = new Tools();
-    print(s_tools.count(Shared.s_weak) == 1 && s_tools.count<Item>(Shared.s_weak) == 1);
-    print(GenericTools<Item>.count(Shared.s_map) == 1 &&
-          GenericTools<Item>.count<Other>(Shared.s_map) == 1);
+    print(s_tools.count(w_static_weak) == 1 && s_tools.count<Item>(w_static_weak) == 1);
+    print(GenericTools<Item>.count(w_static_map) == 1 &&
+          GenericTools<Item>.count<Other>(w_static_map) == 1);
     Counter s_counter = new Counter();
     Reader w_reader = s_counter;
-    print((w_reader?.count(Shared.s_weak) ?? -1) == 1 &&
-          (w_reader?.count<Item>(Shared.s_weak) ?? -1) == 1);
+    print((w_reader?.count(w_static_weak) ?? -1) == 1 &&
+          (w_reader?.count<Item>(w_static_weak) ?? -1) == 1);
     List<weak Item> w_expired;
     {
         List<weak Item> s_temporary = new List<weak Item>();
-        s_temporary.add(s_item);
+        s_temporary.add(w_item);
         w_expired = s_temporary;
     }
     print(weakCount(w_expired) == -1 && weakCount<Item>(null) == -1);
-    print(boxCount(Shared.s_boxes) == 1 && boxCount<Item>(Shared.s_boxes) == 1);
-    print(valueKeyCount(Shared.s_byName) == 1 && valueKeyCount<string?, Item>(Shared.s_byName) == 1);
-    print(nullableKeyCount(Shared.s_byNumber) == 1 &&
-          nullableKeyCount<int64, Item>(Shared.s_byNumber) == 1);
+    List<weak Box<Item>> w_static_boxes = Shared.s_boxes;
+    print(boxCount(w_static_boxes) == 1 && boxCount<Item>(w_static_boxes) == 1);
+    Map<string?, weak Item> w_static_byName = Shared.s_byName;
+    print(valueKeyCount(w_static_byName) == 1 && valueKeyCount<string?, Item>(w_static_byName) == 1);
+    Map<int64?, weak Item> w_static_byNumber = Shared.s_byNumber;
+    print(nullableKeyCount(w_static_byNumber) == 1 &&
+          nullableKeyCount<int64, Item>(w_static_byNumber) == 1);
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_items = new List<weak Item>();
-    s_holder.e_items?.add(s_item);
-    print(Tools.after(s_holder.e_items, releaseList(s_holder)) == -1 && s_holder.e_items == null);
+    s_holder.e_items?.add(w_item);
+    print(Tools.after(s_holder.e_items, releaseList(w_ref_holder)) == -1 && s_holder.e_items == null);
     s_holder.e_items = new List<weak Item>();
-    s_holder.e_items?.add(s_item);
+    s_holder.e_items?.add(w_item);
     try { Tools.after(s_holder.e_items, failArgument(7)); }
     catch (Problem v_problem) {
         print(v_problem.v_code == 7 && (s_holder.e_items?.count() ?? 0) == 1);

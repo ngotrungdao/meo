@@ -155,9 +155,10 @@ int64 lookup(List<uint8> w_bytes, Map<int64, bool> w_flags, Set<uint32> w_ids) {
 }
 int64 verify() {
     Person s_person = new Person(42);
+    Person w_ref_person = s_person;
     List<weak Person> s_observers = new List<weak Person>();
-    s_observers.add(s_person);
-    s_observers.add(s_person);
+    s_observers.add(w_ref_person);
+    s_observers.add(w_ref_person);
     List<embed Person> s_children = new List<embed Person>();
     s_children.add(new Person(42));
     s_children.add(new Person(3));

@@ -6,8 +6,9 @@ string shrink(List<string> w_words) {
 
 void main() {
     List<string> s_words = new List<string>();
+    List<string> w_ref_words = s_words;
     s_words.add("keep:" + "word");
     s_words.add("tail");
     s_words.add("tail");
-    s_words.replaceAt(2, shrink(s_words));
+    s_words.replaceAt(2, shrink(w_ref_words));
 }

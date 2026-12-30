@@ -29,13 +29,14 @@ void roundTrip() {
     net.TcpStream s_peer = s_server.acceptAsync(5000);
     s_server.close();
     NativeBuffer s_data = new NativeBuffer(1);
+    NativeBuffer w_data = s_data;
     s_data[0] = 71;
-    if (s_client.writeAsync(s_data, 0, 1, 5000) != 1) { throw Unexpected(); }
+    if (s_client.writeAsync(w_data, 0, 1, 5000) != 1) { throw Unexpected(); }
     s_data[0] = 0;
-    if (s_peer.readAsync(s_data, 0, 1, 5000) != 1 || s_data[0] != 71) { throw Unexpected(); }
+    if (s_peer.readAsync(w_data, 0, 1, 5000) != 1 || s_data[0] != 71) { throw Unexpected(); }
     s_client.close();
     s_client.close();
-    if (s_peer.readAsync(s_data, 0, 1, 5000) != 0) { throw Unexpected(); }
+    if (s_peer.readAsync(w_data, 0, 1, 5000) != 0) { throw Unexpected(); }
 }
 
 void main() {

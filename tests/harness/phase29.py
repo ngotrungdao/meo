@@ -93,7 +93,8 @@ void main() {
     Child w_view = s_holder.e_child;
     print(w_view?.read());
     print(w_view?.offset(w_view));
-    w_view?.test(s_holder);
+    Holder w_holder = s_holder;
+    w_view?.test(w_holder);
     print(w_view == null);
 }
 """
@@ -168,7 +169,7 @@ def project(root, c):
     print("PASS native derived cleanup, constructor failure and task cancellation", flush=True)
 
 
-def compiler_cleanup(root, c):
+def audit_compiler_cleanup(root, c, valid, *rejections):
     # Reuse the compiler arena probe for success, rejection, retry and
     # persistent failures. Its allocation hooks are confined to this binary.
     repo = FIX.parents[1]
@@ -182,26 +183,37 @@ def compiler_cleanup(root, c):
            *["-I" + str(repo / folder) for folder in includes],
            FIX / "allocation_probe.c", *units, "-lm",
            *(["-liconv"] if sys.platform == "darwin" else []), "-o", exe)
-    report = invoke(root, exe, FIX / "phase29.meo",
-                    FIX / "reject_override_visibility.meo",
-                    FIX / "reject_syntax_constructor_overload.meo",
-                    FIX / "reject_syntax_method_overload.meo")
+    report = invoke(root, exe, valid, *rejections)
     if "PASS compiler arena cleanup" not in report.stdout:
         raise RuntimeError(report)
     print(report.stdout.strip(), flush=True)
 
 
-def allocations(root, c):
-    invoke(root, c, "--emit-c", FIX / "phase29.meo", "program.c")
+def compiler_cleanup(root, c):
+    audit_compiler_cleanup(root, c, FIX / "phase29.meo",
+                           FIX / "reject_override_visibility.meo",
+                           FIX / "reject_syntax_constructor_overload.meo",
+                           FIX / "reject_syntax_method_overload.meo")
+
+
+def audit_allocations(root, c, source, expected, *, sweep=True):
+    invoke(root, c, "--emit-c", source, "program.c")
     probe = root / ("tracked" + c.suffix)
     invoke(root, *toolchain(c), "-std=c99", "-DMEO_RUNTIME_VALIDATE",
            "-DMEO_COUNT_ATTEMPTS", "-DMEO_REPORT_LIVE_BYTES", "-I", root,
            FIX / "allocation_probe.c", "-lm", "-o", probe)
-    stats = ledger(probe, root, EXPECTED, ["count"])
-    audit_failures(probe, root, EXPECTED, stats["attempts"])
-    if ledger(probe, root, EXPECTED, ["count"]) != stats:
+    stats = ledger(probe, root, expected, ["count"])
+    if not sweep:
+        print("PASS runtime allocation ledger", stats, flush=True)
+        return
+    audit_failures(probe, root, expected, stats["attempts"])
+    if ledger(probe, root, expected, ["count"]) != stats:
         raise RuntimeError("allocation totals changed after retry")
     print("PASS allocation failures, once and persistent", stats, flush=True)
+
+
+def allocations(root, c):
+    audit_allocations(root, c, FIX / "phase29.meo", EXPECTED)
 
 
 if __name__ == "__main__":

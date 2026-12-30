@@ -87,6 +87,14 @@ def main():
             if json.dumps(word, ensure_ascii=False)[1:-1] not in stripped:
                 raise RuntimeError("grammar is missing " + category + " token " + word)
     syntax = json.loads(stripped)
+    keywords = syntax["repository"]["keywords"]["patterns"]
+    assert any((match := re.match(rule["match"], 'extern "C" struct Point')) and
+               match.group(0).endswith("struct") for rule in keywords)
+    assert any(rule.get("name") == "keyword.declaration.meo" and
+               re.fullmatch(rule["match"], "record") for rule in keywords)
+    assert not any((match := re.match(rule["match"], 'export "C" struct Point')) and
+                   match.group(0).endswith("struct") for rule in keywords)
+    assert not any(re.match(rule["match"], "struct Point") for rule in keywords)
     number = re.compile(syntax["repository"]["numbers"]["patterns"][0]["match"])
     for literal in ("0xFe_ED", "0B1_0", "0_001", "1_2.0_5e-0_2"):
         if not number.fullmatch(literal):

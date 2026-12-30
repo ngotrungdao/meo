@@ -1,5 +1,5 @@
-struct Pair<T : unmanaged> { T v_item; }
+class Pair<T : unmanaged> { T v_item; }
 void main() {
-    Pair<bool> v_first;
-    Pair<int64> v_second = v_first;
+    Pair<bool> s_first = new Pair<bool>();
+    Pair<int64> w_second = s_first;
 }

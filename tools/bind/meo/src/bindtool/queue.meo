@@ -10,36 +10,37 @@ string queuePart(string v_group,string v_key,bool v_multi) {
 }
 
 // Called only with a validated layout. Keep template tokens separate from provider data.
-string queueTemplate(json.Document w_doc,json.Node v_spec,string v_prefix,List<Option> w_tokens) {
-    bool v_multi = part(w_doc,v_spec,"version") == "3";
-    bool v_merge = part(w_doc,v_spec,"coalesce") != "\"none\"";
+string queueTemplate(json.Document w_doc,json.Node w_spec,string v_prefix,List<embed Option> w_tokens) {
+    bool v_multi = part(w_doc,w_spec,"version") == "3";
+    bool v_merge = part(w_doc,w_spec,"coalesce") != "\"none\"";
     string v_fifo = "";
     string v_session = "";
-    if (!v_multi && part(w_doc,v_spec,"version") != "2") {
+    if (!v_multi && part(w_doc,w_spec,"version") != "2") {
         v_fifo = eventFragment("event_fifo","queue");
-        w_tokens?.add(Option("RESERVE","atomic_exchange(&" + v_prefix + "reserved, 1)"));
-        w_tokens?.add(Option("QUEUE_INIT","        atomic_init(&ch->prepared, 0);\n        atomic_init(&ch->published, 0);\n        atomic_init(&ch->consumed, 0);\n        ch->subscription = ++" + v_prefix + "serial;"));
+        w_tokens?.add(new Option("RESERVE","atomic_exchange(&" + v_prefix + "reserved, 1)"));
+        w_tokens?.add(new Option("QUEUE_INIT","        atomic_init(&ch->prepared, 0);\n        atomic_init(&ch->published, 0);\n        atomic_init(&ch->consumed, 0);\n        ch->subscription = ++" + v_prefix + "serial;"));
     } else {
         string v_fields = "";
         if (v_multi) {
             v_fields = "    uint32_t session, sequence;\n    int claimed;\n";
             v_session = "        ch->session = record->issued;\n";
-            w_tokens?.add(Option("REGISTRATIONS",part(w_doc,v_spec,"registrations")));
-            w_tokens?.add(Option("TICKET_EXHAUSTED","ch->sequence == UINT32_MAX"));
-            w_tokens?.add(Option("NEXT_TICKET","((int64_t)ch->session << 32) | ++ch->sequence"));
+            w_tokens?.add(new Option("REGISTRATIONS",part(w_doc,w_spec,"registrations")));
+            w_tokens?.add(new Option("TICKET_EXHAUSTED","ch->sequence == UINT32_MAX"));
+            w_tokens?.add(new Option("NEXT_TICKET","((int64_t)ch->session << 32) | ++ch->sequence"));
         } else {
-            w_tokens?.add(Option("TICKET_EXHAUSTED",v_prefix + "last_ticket == INT64_MAX"));
-            w_tokens?.add(Option("NEXT_TICKET","++" + v_prefix + "last_ticket"));
+            w_tokens?.add(new Option("TICKET_EXHAUSTED",v_prefix + "last_ticket == INT64_MAX"));
+            w_tokens?.add(new Option("NEXT_TICKET","++" + v_prefix + "last_ticket"));
         }
         v_fifo = eventFragment("event_queue","queue") + queuePart("event_queue","STATE",v_multi) +
             eventFragment("event_queue","POST") + queuePart("event_queue","ROUTING",v_multi) +
             eventFragment("event_queue","TAKE") + queuePart("event_queue","SERIAL_LIMIT",v_multi) +
             eventFragment("event_queue","VALIDATION") + queuePart("event_queue","TURN",v_multi) + eventFragment("event_queue","RETURN");
         v_fifo = v_fifo.replaceAll("OWNER_FIELDS\n",v_fields);
-        List<json.Node> s_fields = new List<json.Node>();
-        itemsOf(w_doc,field(w_doc,v_spec,"identity"),s_fields);
+        List<weak json.Node> s_fields = new List<weak json.Node>();
+        List<weak json.Node> w_fields = s_fields;
+        itemsOf(w_doc,field(w_doc,w_spec,"identity"),w_fields);
         int64 v_keys = s_fields.count();
-        itemsOf(w_doc,field(w_doc,v_spec,"fields"),s_fields);
+        itemsOf(w_doc,field(w_doc,w_spec,"fields"),w_fields);
         List<string> s_copy = new List<string>();
         List<string> s_diff = new List<string>();
         string v_compare = "";
@@ -52,24 +53,24 @@ string queueTemplate(json.Document w_doc,json.Node v_spec,string v_prefix,List<O
         int64 v_size = 0;
         int64 v_copies = 1;
         if (v_merge) {
-            json.Node v_rule = field(w_doc,v_spec,"coalesce");
-            v_compare = textField(w_doc,v_rule,"field");
-            w_tokens?.add(Option("STATE_FIELD",v_compare));
-            w_tokens?.add(Option("STATE_VALUE",part(w_doc,v_rule,"equals")));
+            json.Node w_rule = field(w_doc,w_spec,"coalesce");
+            v_compare = textField(w_doc,w_rule,"field");
+            w_tokens?.add(new Option("STATE_FIELD",v_compare));
+            w_tokens?.add(new Option("STATE_VALUE",part(w_doc,w_rule,"equals")));
             v_merged = v_prefix + "merge(ch, notice)";
             v_copies = 2;
         }
-        for (json.Node v_field in s_fields) {
-            string v_name = w_doc?.value(v_field) ?? "";
+        for (json.Node w_field in s_fields) {
+            string v_name = w_doc?.value(w_field) ?? "";
             int64 v_i = s_copy.count();
-            if (w_doc?.kind(v_field) != json.Kind.Text) {
-                v_name = textField(w_doc,v_field,"name");
-                string v_kind = textField(w_doc,v_field,"type");
+            if (w_doc?.kind(w_field) != json.Kind.Text) {
+                v_name = textField(w_doc,w_field,"name");
+                string v_kind = textField(w_doc,w_field,"type");
                 if (v_kind == "utf8" || v_kind == "bytes") {
                     string v_data = "notice->" + v_name;
-                    v_name = textField(w_doc,v_field,"length");
+                    v_name = textField(w_doc,w_field,"length");
                     string v_length = "notice->" + v_name;
-                    v_size = positiveSetting(w_doc,v_field,"max_bytes",4096);
+                    v_size = positiveSetting(w_doc,w_field,"max_bytes",4096);
                     v_bad = v_length + " < 0 || " + v_length + " > " + v_size.toString() + " || (" + v_length + " && !" + v_data + ")";
                     if (v_kind == "utf8") {
                         v_bad = v_bad + " || !" + v_prefix + "utf8((const unsigned char *)" + v_data + ", " + v_length + ")";
@@ -78,30 +79,30 @@ string queueTemplate(json.Document w_doc,json.Node v_spec,string v_prefix,List<O
                     v_byte = queuePart("event_queue","BYTE_ACCESS",v_multi);
                     v_storage = "unsigned char bytes[" + v_size.toString() + "];";
                     v_copy = "if (" + v_length + ") memcpy(dst->bytes, " + v_data + ", (size_t)" + v_length + ");";
-                    w_tokens?.add(Option("LENGTH_INDEX",v_i.toString()));
+                    w_tokens?.add(new Option("LENGTH_INDEX",v_i.toString()));
                 }
             }
             s_copy.add("dst->values[" + v_i.toString() + "] = notice->" + v_name + ";");
             if (v_i < v_keys || v_name == v_compare) { s_diff.add("prior->values[" + v_i.toString() + "] != notice->" + v_name); }
         }
-        int64 v_capacity = positiveSetting(w_doc,v_spec,"capacity",1024);
+        int64 v_capacity = positiveSetting(w_doc,w_spec,"capacity",1024);
         int64 v_snapshot = 8*(s_copy.count()+(v_size+7)/8);
         int64 v_charge = 80+v_snapshot+(16+v_snapshot*v_copies)*v_capacity;
         if (v_multi) { v_charge = v_charge+16; }
-        w_tokens?.add(Option("CHANNEL_BYTES",v_charge.toString()));
-        w_tokens?.add(Option("CAPACITY",v_capacity.toString()));
-        w_tokens?.add(Option("BYTE_BUDGET",part(w_doc,v_spec,"byte_budget")));
-        w_tokens?.add(Option("COPY_COUNT",v_copies.toString()));
-        w_tokens?.add(Option("RESERVE",v_prefix + "busy()"));
-        w_tokens?.add(Option("QUEUE_INIT","        atomic_init(&ch->count, 0);\n        atomic_init(&ch->ready, 0);\n        for (unsigned i = 0; i < " + v_capacity.toString() + "; ++i) atomic_init(&ch->slots[i].selected, 0);"));
-        w_tokens?.add(Option("PAYLOAD_STORAGE",v_storage));
-        w_tokens?.add(Option("COPY_PAYLOAD",v_copy));
-        w_tokens?.add(Option("BAD_PAYLOAD",v_bad));
-        w_tokens?.add(Option("MERGED",v_merged));
-        w_tokens?.add(Option("COPY_VALUES",s_copy.join("\n    ")));
+        w_tokens?.add(new Option("CHANNEL_BYTES",v_charge.toString()));
+        w_tokens?.add(new Option("CAPACITY",v_capacity.toString()));
+        w_tokens?.add(new Option("BYTE_BUDGET",part(w_doc,w_spec,"byte_budget")));
+        w_tokens?.add(new Option("COPY_COUNT",v_copies.toString()));
+        w_tokens?.add(new Option("RESERVE",v_prefix + "busy()"));
+        w_tokens?.add(new Option("QUEUE_INIT","        atomic_init(&ch->count, 0);\n        atomic_init(&ch->ready, 0);\n        for (unsigned i = 0; i < " + v_capacity.toString() + "; ++i) atomic_init(&ch->slots[i].selected, 0);"));
+        w_tokens?.add(new Option("PAYLOAD_STORAGE",v_storage));
+        w_tokens?.add(new Option("COPY_PAYLOAD",v_copy));
+        w_tokens?.add(new Option("BAD_PAYLOAD",v_bad));
+        w_tokens?.add(new Option("MERGED",v_merged));
+        w_tokens?.add(new Option("COPY_VALUES",s_copy.join("\n    ")));
         string v_function = "";
         if (v_merge) {
-            w_tokens?.add(Option("STATE_DIFFERS",s_diff.join(" || ")));
+            w_tokens?.add(new Option("STATE_DIFFERS",s_diff.join(" || ")));
             v_function = eventFragment("event_queue","MERGE_FUNCTION");
         }
         v_fifo = v_fifo.replaceAll("MERGE_FUNCTION",v_function.trimRight(" \t\r\n"));

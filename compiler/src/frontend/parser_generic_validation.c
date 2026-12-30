@@ -95,7 +95,7 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
                 fail("generic type argument '%s' must be a defined value type", name.text);
             reject_argument(use, parameter, argument, first);
         }
-        StructType *value = name.generic_type ? resolve_generic_struct(name.generic_type) : intern_struct(name);
+        StructType *value = name.generic_type ? resolve_generic_alias(name.generic_type) : intern_struct(name);
         if (name.qualified && value->defined)
             require_visible(name, value->exported);
         argument->type = value->type;

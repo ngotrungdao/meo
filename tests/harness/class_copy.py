@@ -18,13 +18,13 @@ REJECT = [
     (DATA % "Data s_b = new Data.copy(s_a, s_a);", "one positional local"),
     (DATA % "Data s_b = new Data.copy(w_data = s_a);", "one positional local"),
     (DATA % "Data w_a = s_a; Data s_b = new Data.copy(w_a);", "weak copy requires"),
-    (DATA % "Data s_b = new Data.copy(null);", "strong local of class"),
-    (DATA % "Data s_b = new Data.copy(s_b);", "strong local of class"),
+    (DATA % "Data s_b = new Data.copy(null);", "weak local of class"),
+    (DATA % "Data s_b = new Data.copy(s_b);", "weak local of class"),
     (DATA % "Data s_b = s_a;", "expected 'new'"),
     (DATA % "Data s_b = new Data(); s_b = s_a;", "cannot reassign strong owner"),
-    ("class Other {} " + DATA % "Other s_b = new Other.copy(s_a);", "strong local of class"),
+    ("class Other {} " + DATA % "Other s_b = new Other.copy(s_a);", "weak local of class"),
     ("class Other {} " + DATA % "Other s_b = new Data.copy(s_a);", "match"),
-    (DATA % "Data s_b = new Data.copy(s_a) ?? new Data();", "fallback requires a weak source"),
+    (DATA % "Data s_b = new Data.copy(s_a) ?? new Data();", "explicit w_"),
     ("class Other {} " + DATA % "Data w_a; Data s_b = new Data.copy(w_a) ?? new Other();",
      "weak copy fallback must be 'new Data()'"),
     (DATA % "Data w_a; Data s_b = new Data.copy(w_a) ?? new Data(1);",
@@ -33,7 +33,7 @@ REJECT = [
 void main() { Data w_a; Data s_b = new Data.copy(w_a) ?? new Data(); }""",
      "no-argument constructor"),
     ("""class Node { Node e_next; }
-void main() { Node s_a = new Node(); Node s_b = new Node.copy(s_a); }""", "recursive embedded"),
+void main() { Node s_a = new Node(); Node w_source_s_b = s_a; Node s_b = new Node.copy(w_source_s_b) ?? new Node(); }""", "recursive embedded"),
 ]
 
 for decl, field in [
@@ -45,7 +45,7 @@ for decl, field in [
     ("class Item {}", "List<embed Item> e_items;"),
 ]:
     REJECT.append((decl + " class Inner { " + field + """ } class Outer { Inner e_child; }
-void main() { Outer s_a = new Outer(); Outer s_b = new Outer.copy(s_a); }""",
+void main() { Outer s_a = new Outer(); Outer w_source_s_b = s_a; Outer s_b = new Outer.copy(w_source_s_b) ?? new Outer(); }""",
                    "cannot duplicate field"))
 
 GENERIC_CLASS_COPY = """import std.console { print };
@@ -56,7 +56,7 @@ class Box<T : value> {
 }
 void main() {
     Box<int64> s_a = new Box<int64>(42, "original");
-    Box<int64> s_b = new Box<int64>.copy(s_a);
+    Box<int64> w_source_s_b = s_a; Box<int64> s_b = new Box<int64>.copy(w_source_s_b) ?? new Box<int64>(0, "");
     s_a.v_item = 7;
     s_a.v_label = "changed";
     print(s_b.v_item);
@@ -77,7 +77,7 @@ void main() {
     s_a.v_item = 10;
     s_a.v_label = "base";
     s_a.v_extra = "child";
-    Child s_b = new Child.copy(s_a);
+    Child w_source_s_b = s_a; Child s_b = new Child.copy(w_source_s_b) ?? new Child();
     s_a.v_item = 99;
     s_a.v_label = "changed";
     s_a.v_extra = "changed";
@@ -149,6 +149,7 @@ int64 read_score<T : object>(Scorer<T> w_scorer, T w_item) {
 
 void main() {
     Note s_note = new Note(7);
+    Note w_note = s_note;
     NoteLeaf s_leaf = new NoteLeaf(5);
     Leaf<Note> w_leaf = s_leaf;
     Base<Note> w_base = s_leaf;
@@ -159,15 +160,15 @@ void main() {
     print(w_leaf?.describe() ?? "expired");
     print(w_base?.describe() ?? "expired");
     print(w_desc?.describe() ?? "expired");
-    print(w_score?.score(s_note) ?? -1);
-    print(read_score<Note>(s_leaf, s_note));
-    print(w_mid?.score(s_note) ?? -1);
+    print(w_score?.score(w_note) ?? -1);
+    print(read_score<Note>(w_score, w_note));
+    print(w_mid?.score(w_note) ?? -1);
     print(s_leaf.e_item?.v_label ?? "missing");
-    NoteLeaf s_copy = new NoteLeaf.copy(s_leaf);
+    NoteLeaf w_source_s_copy = s_leaf; NoteLeaf s_copy = new NoteLeaf.copy(w_source_s_copy) ?? new NoteLeaf(0);
     Describer w_copy_desc = s_copy;
     Scorer<Note> w_copy_score = s_copy;
     print(w_copy_desc?.describe() ?? "expired-copy");
-    print(w_copy_score?.score(s_note) ?? -1);
+    print(w_copy_score?.score(w_note) ?? -1);
     s_leaf.e_item?.v_number = 99;
     s_leaf.e_item?.v_label = "changed-item";
     s_leaf.v_tag = "changed-base";
@@ -178,8 +179,8 @@ void main() {
 """
 
 NESTED = """import std.console { print };
-struct Label { string v_text; }
-class Part { Label v_label; string? v_note; }
+class Label { string v_text; constructor(string v_text) { this.v_text = v_text; } }
+class Part { Label e_label; string? v_note; }
 class Data {
     Part e_first;
     Part e_absent;
@@ -191,14 +192,14 @@ class Data {
 void main() {
     Data s_a = new Data();
     s_a.e_first = new Part();
-    s_a.e_first?.v_label = Label("one");
+    s_a.e_first?.e_label = new Label("one");
     s_a.e_first?.v_note = "hello";
     s_a.v_enabled = true;
     s_a.w_self = s_a;
     s_a.e_values = new Map<string, int64>();
     s_a.e_values?.insert("key", 12);
     s_a.e_empty = new List<string>();
-    Data s_b = new Data.copy(s_a);
+    Data w_source_s_b = s_a; Data s_b = new Data.copy(w_source_s_b) ?? new Data();
     s_a.e_values?.clear();
     s_a.e_first = null;
     s_a.v_enabled = false;
@@ -208,9 +209,8 @@ void main() {
     print(s_b.v_enabled);
     print(s_b.e_values?.count() ?? -1);
     print(s_b.e_empty?.count() ?? -1);
-    Data s_c = new Data.copy(s_b);
-    Label v_copy = s_c.e_first?.v_label ?? Label("missing");
-    print(v_copy.v_text);
+    Data w_source_s_c = s_b; Data s_c = new Data.copy(w_source_s_c) ?? new Data();
+    print(s_c.e_first?.e_label?.v_text ?? "missing");
 }
 """
 
@@ -223,7 +223,7 @@ void main() {
     s_a.w_parent = s_a;
     Data w_seen;
     try {
-        Data s_b = new Data.copy(s_a);
+        Data w_source_s_b = s_a; Data s_b = new Data.copy(w_source_s_b) ?? new Data();
         w_seen = s_b;
         throw Stop();
     } catch {
@@ -244,7 +244,7 @@ void main() {
     s_a.v_item = 7;
     Counter.v_reads = 11;
     Counter.v_label = "changed";
-    Counter s_b = new Counter.copy(s_a);
+    Counter w_source_s_b = s_a; Counter s_b = new Counter.copy(w_source_s_b) ?? new Counter();
     Counter.v_reads = 29;
     Counter.v_label = "later";
     print(s_b.v_item);
@@ -267,7 +267,7 @@ void main() {
     w_tags?.add("red");
     s_a.e_views = new List<weak Set<string>>();
     s_a.e_views?.add(w_tags);
-    Group s_b = new Group.copy(s_a);
+    Group w_source_s_b = s_a; Group s_b = new Group.copy(w_source_s_b) ?? new Group();
     Set<string> w_copy = s_b.e_groups?.["group"]?.[0];
     print(w_copy?.contains("red") ?? false);
     w_copy?.add("green");
@@ -285,12 +285,12 @@ NULLABLE_STRINGS = """import std.console { print };
 class Data { string? v_text; }
 void main() {
     Data s_a = new Data();
-    Data s_b = new Data.copy(s_a);
+    Data w_source_s_b = s_a; Data s_b = new Data.copy(w_source_s_b) ?? new Data();
     print(s_b.v_text == null);
     s_a.v_text = "set";
-    Data s_c = new Data.copy(s_a);
+    Data w_source_s_c = s_a; Data s_c = new Data.copy(w_source_s_c) ?? new Data();
     s_a.v_text = null;
-    Data s_d = new Data.copy(s_a);
+    Data w_source_s_d = s_a; Data s_d = new Data.copy(w_source_s_d) ?? new Data();
     print(s_c.v_text ?? "missing");
     print(s_d.v_text == null);
 }
@@ -407,7 +407,7 @@ def main():
         check(error in p.stderr and dst.read_bytes() == saved, (body, error, p.stderr))
     print("PASS", len(REJECT), "rejections and preserved output")
     if args.probe:
-        for body, status in [(DATA % "Data s_b = new Data.copy(s_a);", 0),
+        for body, status in [(DATA % "Data s_b = new Data.copy(s_a);", 1),
                              (DATA % "Data w_a = s_a; Data s_b = new Data.copy(w_a) ?? new Data();", 0),
                              (DATA % "Data w_a = s_a; Data s_b = new Data.copy(w_a);", 1),
                              (DATA % "Data s_b = new Data.copy(s_a) ?? new Data();", 1)]:
@@ -420,7 +420,8 @@ def main():
                          ("app", """module app; import models; void main() {
     models.copy s_old = new models.copy();
     models.Car s_a = new models.Car();
-    models.Car s_b = new models.Car.copy(s_a);
+    models.Car w_a = s_a;
+    models.Car s_b = new models.Car.copy(w_a) ?? new models.Car();
 }""")]:
         (folder / module).mkdir()
         (folder / module / "main.meo").write_text(body)

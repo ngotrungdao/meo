@@ -1,4 +1,3 @@
-import std.console { print }; struct Pair<T : unmanaged> { T v_x; }
-Pair<T> make<T : unmanaged>() { Pair<T> v_pair; return v_pair; }
-T read<T : unmanaged>(Pair<T> v_pair) { return v_pair.v_x; }
-void main() { Pair<int64> v_pair = make(); print(read(v_pair)); }
+import std.console { print }; T make<T : unmanaged>() { T v_pair; return v_pair; }
+T read<T : unmanaged>(T v_pair) { return v_pair; }
+void main() { int64 v_pair = make(); print(read(v_pair)); }

@@ -61,8 +61,8 @@ def direct(compiler, root):
                         "NativeResource s_next = new NativeResource(null, closePort);\n"
                         "        s_next = transfer s_port;\n        if (s_data.runAsync(work, s_port"),
          "was transferred"),
-        (source.replace("public int64 verify()", "int64 borrowed(NativeBuffer s_data)")
-               .replace("NativeBuffer s_data = new NativeBuffer(4);", "") +
+        (source.replace("public int64 verify()", "int64 borrowed(NativeBuffer w_data)")
+               .replace("NativeBuffer s_data = new NativeBuffer(4);", "").replace("s_data", "w_data") +
          "\npublic int64 verify() { NativeBuffer s_data = new NativeBuffer(4); return borrowed(s_data); }\n",
          "scoped NativeBuffer"),
     ):

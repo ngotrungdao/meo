@@ -23,10 +23,11 @@ void main() {
         print(v_closed.v_code);
     }
     NativeBuffer s_data = new NativeBuffer(2);
+    NativeBuffer w_data = s_data;
     s_data[0] = 71;
-    print(s_client.writeAsync(s_data, 0, 1, 5000));
-    print(s_peer.readAsync(s_data, 0, 2, 5000));
+    print(s_client.writeAsync(w_data, 0, 1, 5000));
+    print(s_peer.readAsync(w_data, 0, 2, 5000));
     print(s_data[0]);
     s_client.close();
-    print(s_peer.readAsync(s_data, 0, 1, 5000));
+    print(s_peer.readAsync(w_data, 0, 1, 5000));
 }

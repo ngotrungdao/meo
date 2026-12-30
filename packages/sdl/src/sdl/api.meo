@@ -74,9 +74,9 @@ public exception SdlError { string v_operation; string v_detail; }
 
 public enum TextureFormat { Rgba8 = 1, Bgra8 = 2 }
 // Copying an ID never copies pixels or transfers the window's ownership.
-public struct TextureId { int64 v_id; }
 
-public struct Display {
+
+public class Display {
     int64 v_id;
     int64 v_x;
     int64 v_y;
@@ -90,6 +90,25 @@ public struct Display {
     float64 v_scale;
     bool v_fullscreen;
     bool v_minimized;
+
+    void assign(int64 v_id, int64 v_x, int64 v_y, int64 v_width,
+                int64 v_height, int64 v_windowWidth, int64 v_windowHeight, int64 v_pixelWidth,
+                int64 v_pixelHeight, float64 v_density, float64 v_scale, bool v_fullscreen,
+                bool v_minimized) {
+        this?.v_id = v_id;
+        this?.v_x = v_x;
+        this?.v_y = v_y;
+        this?.v_width = v_width;
+        this?.v_height = v_height;
+        this?.v_windowWidth = v_windowWidth;
+        this?.v_windowHeight = v_windowHeight;
+        this?.v_pixelWidth = v_pixelWidth;
+        this?.v_pixelHeight = v_pixelHeight;
+        this?.v_density = v_density;
+        this?.v_scale = v_scale;
+        this?.v_fullscreen = v_fullscreen;
+        this?.v_minimized = v_minimized;
+    }
 }
 
 public enum EventKind {
@@ -99,7 +118,7 @@ public enum EventKind {
     RenderReset, RenderLost
 }
 
-public struct Event {
+public class Event {
     EventKind v_kind;
     int64 v_nativeType;
     int64 v_windowId;
@@ -120,6 +139,33 @@ public struct Event {
     uint64 v_device;
     uint64 v_finger;
     bool v_synthetic;
+
+    void assign(EventKind v_kind, int64 v_nativeType, int64 v_windowId, uint64 v_timestampNs,
+                int64 v_key, int64 v_scan, int64 v_modifiers, bool v_repeat,
+                string v_text, int64 v_start, int64 v_length, float64 v_x,
+                float64 v_y, float64 v_dx, float64 v_dy, int64 v_button,
+                int64 v_clicks, uint64 v_device, uint64 v_finger, bool v_synthetic) {
+        this?.v_kind = v_kind;
+        this?.v_nativeType = v_nativeType;
+        this?.v_windowId = v_windowId;
+        this?.v_timestampNs = v_timestampNs;
+        this?.v_key = v_key;
+        this?.v_scan = v_scan;
+        this?.v_modifiers = v_modifiers;
+        this?.v_repeat = v_repeat;
+        this?.v_text = v_text;
+        this?.v_start = v_start;
+        this?.v_length = v_length;
+        this?.v_x = v_x;
+        this?.v_y = v_y;
+        this?.v_dx = v_dx;
+        this?.v_dy = v_dy;
+        this?.v_button = v_button;
+        this?.v_clicks = v_clicks;
+        this?.v_device = v_device;
+        this?.v_finger = v_finger;
+        this?.v_synthetic = v_synthetic;
+    }
 }
 
 int64 _flag(bool v_on) {
@@ -134,9 +180,10 @@ public int64 version() {
 void _check(string v_operation, int64 v_result) {
     if (v_result == -1) {
         NativeBuffer s_bytes = new NativeBuffer(512);
+        NativeBuffer w_ref_bytes = s_bytes;
         int64 v_length = 0;
         unsafe { v_length = msdl_message(s_bytes, 512); }
-        throw SdlError(v_operation, text.decodeUtf8(s_bytes, 0, v_length));
+        throw SdlError(v_operation, text.decodeUtf8(w_ref_bytes, 0, v_length));
     }
 }
 
@@ -174,14 +221,15 @@ public class Window {
         this?._require();
         unsafe { return _checked("id", msdl_id(this?._e_window)); }
     }
-    Display display() {
+    bool display(Display w_result) {
+        if (w_result == null) { return false; }
         this?._require();
         unsafe {
             MsdlDisplay v_d = msdl_display(this?._e_window);
             if (v_d.v_id == 0) { _check("display", -1); }
-            return Display(v_d.v_id, v_d.v_x, v_d.v_y, v_d.v_width, v_d.v_height,
+            w_result?.assign(v_d.v_id, v_d.v_x, v_d.v_y, v_d.v_width, v_d.v_height,
                            v_d.v_windowWidth, v_d.v_windowHeight, v_d.v_pixelWidth, v_d.v_pixelHeight,
-                           v_d.v_density, v_d.v_scale, v_d.v_fullscreen != 0, v_d.v_minimized != 0);
+                           v_d.v_density, v_d.v_scale, v_d.v_fullscreen != 0, v_d.v_minimized != 0); return true;
         }
     }
     int64 displayCount() {
@@ -200,14 +248,14 @@ public class Window {
         this?._require();
         unsafe { _check("renderScale", msdl_scale(this?._e_window, v_x, v_y)); }
     }
-    TextureId createTexture(TextureFormat v_format, int64 v_width, int64 v_height,
-                            NativeBuffer s_pixels, int64 v_pitch) {
+    int64 createTexture(TextureFormat v_format, int64 v_width, int64 v_height,
+                            NativeBuffer w_pixels, int64 v_pitch) {
         this?._require();
         if (this?._e_textures == null) { this?._e_textures = new Set<int64>(); }
         int64 v_id = 0;
         unsafe {
             v_id = msdl_texture(this?._e_window, v_format.toInt64(), v_width, v_height,
-                                s_pixels, s_pixels.count(), v_pitch);
+                                w_pixels, w_pixels.count(), v_pitch);
         }
         if (v_id == -1) { _check("createTexture", v_id); }
         // The caller may catch allocation failure and keep using this window.
@@ -219,41 +267,41 @@ public class Window {
             }
             rethrow;
         }
-        return TextureId(v_id);
+        return (v_id);
     }
-    void _requireTexture(TextureId v_texture) {
+    void _requireTexture(int64 v_texture) {
         this?._require();
-        if (this?._e_textures?.contains(v_texture.v_id) != true) {
+        if (this?._e_textures?.contains(v_texture) != true) {
             throw SdlError("texture", "expired texture or wrong renderer");
         }
     }
-    void updateTexture(TextureId v_texture, NativeBuffer s_pixels, int64 v_pitch) {
+    void updateTexture(int64 v_texture, NativeBuffer w_pixels, int64 v_pitch) {
         this?._requireTexture(v_texture);
         unsafe {
-            _check("updateTexture", msdl_update(this?._e_window, v_texture.v_id,
-                                                s_pixels, s_pixels.count(), v_pitch));
+            _check("updateTexture", msdl_update(this?._e_window, v_texture,
+                                                w_pixels, w_pixels.count(), v_pitch));
         }
     }
-    void drawTexture(TextureId v_texture, int64 v_x, int64 v_y) {
+    void drawTexture(int64 v_texture, int64 v_x, int64 v_y) {
         this?._requireTexture(v_texture);
-        unsafe { _check("drawTexture", msdl_draw(this?._e_window, v_texture.v_id, v_x, v_y)); }
+        unsafe { _check("drawTexture", msdl_draw(this?._e_window, v_texture, v_x, v_y)); }
     }
-    void triangles(TextureId v_texture, NativeBuffer s_vertices, NativeBuffer s_indices,
+    void triangles(int64 v_texture, NativeBuffer w_vertices, NativeBuffer w_indices,
                    int64 v_first, int64 v_count, float64 v_x, float64 v_y,
                    float64 v_width, float64 v_height, float64 v_sx, float64 v_sy) {
         this?._requireTexture(v_texture);
         unsafe {
-            _check("triangles", msdl_triangles(this?._e_window, v_texture.v_id,
-                s_vertices, s_vertices.count(), s_indices, s_indices.count(), v_first, v_count,
+            _check("triangles", msdl_triangles(this?._e_window, v_texture,
+                w_vertices, w_vertices.count(), w_indices, w_indices.count(), v_first, v_count,
                 v_x, v_y, v_width, v_height, v_sx, v_sy));
         }
     }
-    void destroyTexture(TextureId v_texture) {
+    void destroyTexture(int64 v_texture) {
         this?._requireTexture(v_texture);
         unsafe {
-            if (msdl_remove(this?._e_window, v_texture.v_id) == -1) { _check("destroyTexture", -1); }
+            if (msdl_remove(this?._e_window, v_texture) == -1) { _check("destroyTexture", -1); }
         }
-        this?._e_textures?.remove(v_texture.v_id);
+        this?._e_textures?.remove(v_texture);
     }
     void recreateRenderer() {
         this?._require();
@@ -278,27 +326,28 @@ public class Window {
         this?._require();
         unsafe { _check("textInput", msdl_text_input(this?._e_window, _flag(v_on))); }
     }
-    string clipboardText(NativeBuffer s_bytes) {
+    string clipboardText(NativeBuffer w_bytes) {
         this?._require();
         int64 v_n = 0;
-        unsafe { v_n = msdl_clipboard_read(this?._e_window, s_bytes, s_bytes.count()); }
-        return text.decodeUtf8(s_bytes, 0, _checked("clipboardText", v_n));
+        unsafe { v_n = msdl_clipboard_read(this?._e_window, w_bytes, w_bytes.count()); }
+        return text.decodeUtf8(w_bytes, 0, _checked("clipboardText", v_n));
     }
     void setClipboardText(string v_text) {
         this?._require();
         unsafe { _check("setClipboardText", msdl_clipboard_write(this?._e_window, v_text)); }
     }
-    Event nextEvent(int64 v_ms, NativeBuffer s_text) {
+    bool nextEvent(int64 v_ms, NativeBuffer w_text, Event w_result) {
+        if (w_result == null) { return false; }
         this?._require();
         unsafe {
-            MsdlEvent v_e = msdl_next(this?._e_window, v_ms, s_text, s_text.count());
+            MsdlEvent v_e = msdl_next(this?._e_window, v_ms, w_text, w_text.count());
             _check("nextEvent", v_e.v_kind);
             string v_text = "";
-            if (v_e.v_bytes > 0) { v_text = text.decodeUtf8(s_text, 0, v_e.v_bytes); }
-            return Event(EventKind.fromInt64(v_e.v_kind), v_e.v_type, v_e.v_window, v_e.v_timestamp,
+            if (v_e.v_bytes > 0) { v_text = text.decodeUtf8(w_text, 0, v_e.v_bytes); }
+            w_result?.assign(EventKind.fromInt64(v_e.v_kind), v_e.v_type, v_e.v_window, v_e.v_timestamp,
                          v_e.v_key, v_e.v_scan, v_e.v_modifiers, v_e.v_repeat != 0,
                          v_text, v_e.v_start, v_e.v_length, v_e.v_x, v_e.v_y, v_e.v_dx, v_e.v_dy,
-                         v_e.v_button, v_e.v_clicks, v_e.v_device, v_e.v_finger, v_e.v_synthetic != 0);
+                         v_e.v_button, v_e.v_clicks, v_e.v_device, v_e.v_finger, v_e.v_synthetic != 0); return true;
         }
     }
     void clear(int64 v_rgb) {

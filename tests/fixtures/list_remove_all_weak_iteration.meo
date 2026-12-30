@@ -3,8 +3,9 @@ class Item {}
 void main() {
     List<weak Item> s_items = new List<weak Item>();
     Item s_item = new Item();
-    s_items.add(s_item);
+    Item w_ref_item = s_item;
+    s_items.add(w_ref_item);
     for (Item w_item in s_items) {
-        s_items.removeAll(s_item);
+        s_items.removeAll(w_ref_item);
     }
 }

@@ -1,7 +1,7 @@
-import std.console { print }; alias Reader = string Function();
+import std.console { print };
+alias Reader = string Function();
 alias Unary = int64 Function(int64);
 alias Transform<T : value> = T Function(T);
-struct Label { string v_text; }
 exception Failure { int64 v_code; }
 
 string apply(Reader v_reader) { return v_reader() ?? "missing"; }
@@ -22,7 +22,8 @@ class Orders {
         Orders w_self = this;
         Reader s_outer = () {
             Reader s_inner = () { return `${v_prefix}${w_self?.summary() ?? "missing"}`; };
-            return apply(s_inner);
+            Reader w_inner = s_inner;
+            return apply(w_inner);
         };
         return s_outer();
     }
@@ -55,9 +56,11 @@ class Orders {
 
 void main() {
     Orders s_orders = new Orders();
+    Orders w_ref_orders = s_orders;
     {
         Product s_product = new Product(`tea ${7}`);
-        print(Orders.install(s_orders, s_product, "Order: ") == "Order: tea 7-12");
+        Product w_ref_product = s_product;
+        print(Orders.install(w_ref_orders, w_ref_product, "Order: ") == "Order: tea 7-12");
         print(s_orders.summary() == "Order: tea 7-12");
         Reader v_handle = Orders.v_temporary;
         print((v_handle() ?? "expired") == "expired");
@@ -99,21 +102,22 @@ void main() {
 
     string v_text = "outer";
     Reader s_pattern = () {
-        Label v_label = Label("inner");
+        string? v_label = "inner";
         return switch (v_label) {
-            case Label(v_text) => apply(() { return v_text; }),
-            default => "missing"
+            case null => "missing",
+            default => apply(() { return v_label ?? "missing"; })
         };
     };
     print(s_pattern() == "inner");
 
-    Label? v_label = Label(`label ${7}`);
+    string? v_label = `label ${7}`;
     Reader s_label = () {
         Reader s_first = () {
-            Label v_copy = v_label ?? Label("missing");
-            return v_copy.v_text;
+            string v_copy = v_label ?? "missing";
+            return v_copy;
         };
-        Reader s_second = () { return `${s_first() ?? "expired"}!`; };
+        Reader w_first = s_first;
+        Reader s_second = () { return `${w_first() ?? "expired"}!`; };
         return s_second();
     };
     v_label = null;

@@ -6,48 +6,61 @@ import std.text;
 import std.paths;
 import std.filesystem;
 
-struct MacroSite {
+class MacroSite {
     string v_name;
     string v_definition;
     string v_location;
     string v_origin;
     bool v_function;
+
+    constructor(string v_name, string v_definition, string v_location, string v_origin, bool v_function) {
+        this.v_name = v_name;
+        this.v_definition = v_definition;
+        this.v_location = v_location;
+        this.v_origin = v_origin;
+        this.v_function = v_function;
+    }
 }
 
-string macroStream(NativeBuffer s_stdout, NativeBuffer s_stderr, Toolchain w_tool,
+string macroStream(NativeBuffer w_stdout, NativeBuffer w_stderr, Toolchain w_tool,
                    string v_entry, List<string> w_flags, string v_file) {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c");
     for (string v_option in w_flags) { s_args.add(v_option); }
-    dependencyOutput(s_args, v_file);
+    dependencyOutput(w_args, v_file);
     s_args.add("-include"); s_args.add(v_entry); s_args.add("-E"); s_args.add("-dD"); s_args.add("-");
-    return cToolUsing(s_stdout, s_stderr, w_tool?.v_compiler ?? "", w_tool?.v_root ?? "", s_args, "");
+    return cToolUsing(w_stdout, w_stderr, w_tool?.v_compiler ?? "", w_tool?.v_root ?? "", w_args, "");
 }
 
 void measuredMacros(string v_text,
     Toolchain w_tool, string v_entry, List<string> w_flags, List<string> w_constants,
-                    List<string> w_public, List<Option> w_macros, List<Option> w_values, List<string> w_skipped,
-                    Set<string> w_requested, Map<string,string> w_hidden, List<Option> w_files) {
+                    List<string> w_public, List<embed Option> w_macros, List<embed Option> w_values, List<string> w_skipped,
+                    Set<string> w_requested, Map<string,string> w_hidden, List<embed Option> w_files) {
     string v_root = w_tool?.v_root ?? throw ReviewError("expired toolchain");
-    List<Constant> s_constants = new List<Constant>();
+    List<embed Constant> s_constants = new List<embed Constant>();
+    List<embed Constant> w_ref_constants = s_constants;
     if (w_constants?.count() != 0) {
-        measureConstants(w_tool, v_entry, w_flags, w_constants, s_constants);
+        measureConstants(w_tool, v_entry, w_flags, w_constants, w_ref_constants);
     }
     NativeBuffer s_output = new NativeBuffer(v_text.byteLength());
-    int64 v_end = text.encodeUtf8(v_text, s_output, 0);
+    NativeBuffer w_output = s_output;
+    int64 v_end = text.encodeUtf8(v_text, w_output, 0);
     int64 v_at = 0;
     int64 v_line = 0;
     string v_file = "";
     List<string> s_lines = new List<string>();
     List<int64> s_offsets = new List<int64>();
     string v_cachedFile = "";
-    Map<string,MacroSite> s_active = new Map<string,MacroSite>();
+    Map<string,embed MacroSite> s_active = new Map<string,embed MacroSite>();
     List<string> s_names = new List<string>();
     string v_private = "";
     while (v_at < v_end) {
-        builder.Line v_row = builder.scanLine(s_output, v_at, v_end, true) ?? throw ReviewError("invalid preprocessor stream");
-        v_at = v_row.v_next;
-        string v_content = v_row.v_text;
+        builder.Line s_row = new builder.Line();
+        builder.Line w_row = s_row;
+        if (!builder.scanLine(w_output, v_at, v_end, true, w_row)) { throw ReviewError("invalid preprocessor stream"); }
+        v_at = s_row.v_next;
+        string v_content = s_row.v_text;
         v_line = v_line + 1;
         if (v_content.startsWith("# ")) {
             int64 v_first = v_content.indexOf("\"");
@@ -66,15 +79,18 @@ void measuredMacros(string v_text,
                     if (v_cachedFile != v_full) {
                         string v_source = filesystem.readText(v_full, v_documentLimit);
                         NativeBuffer s_data = new NativeBuffer(v_source.byteLength());
-                        int64 v_size = text.encodeUtf8(v_source,s_data,0);
+                        NativeBuffer w_data = s_data;
+                        int64 v_size = text.encodeUtf8(v_source,w_data,0);
                         s_lines.clear();
                         s_offsets.clear();
                         int64 v_pos = 0;
                         while (v_pos < v_size) {
-                            builder.Line v_src = builder.scanLine(s_data,v_pos,v_size,true) ?? throw ReviewError("invalid macro source location");
+                            builder.Line s_src = new builder.Line();
+                            builder.Line w_src = s_src;
+                            if (!builder.scanLine(w_data,v_pos,v_size,true, w_src)) { throw ReviewError("invalid macro source location"); }
                             s_offsets.add(v_pos);
-                            s_lines.add(v_src.v_text);
-                            v_pos = v_src.v_next;
+                            s_lines.add(s_src.v_text);
+                            v_pos = s_src.v_next;
                         }
                         v_cachedFile = v_full;
                     }
@@ -116,31 +132,32 @@ void measuredMacros(string v_text,
         string v_location = "{\"file\":" + quoted(v_file) + ",\"line\":" + v_line.toString() + ",\"column\":" +
             v_column + ",\"offset\":" + v_offset.toString() + "}";
         string v_tail = v_rest.slice(v_length, v_rest.codePointCount());
-        s_active.insert(v_name, MacroSite(v_name, v_tail.trim(), v_location, v_file + ":" + v_line.toString() + ":" + v_column, v_tail.startsWith("(")));
+        s_active.insert(v_name, new MacroSite(v_name, v_tail.trim(), v_location, v_file + ":" + v_line.toString() + ":" + v_column, v_tail.startsWith("(")));
         s_names.add(v_name);
     }
     for (string v_key in s_names) {
-        MacroSite v_site = s_active[v_key] ?? throw ReviewError("missing active macro");
+        MacroSite w_site = s_active[v_key];
+        if (w_site == null) { throw ReviewError("missing active macro"); }
         string v_fact = "";
-        for (Constant v_value in s_constants) {
-            if (v_value.v_name == v_key && v_value.v_kind == "macro") {
-                v_fact = constantJson(v_value);
-                w_values?.add(Option(v_key, v_fact));
+        for (Constant w_value in s_constants) {
+            if (w_value?.v_name == v_key && w_value?.v_kind == "macro") {
+                v_fact = constantJson(w_value);
+                w_values?.add(new Option(v_key, v_fact));
             }
         }
         string v_details = "";
         if (v_fact == "") {
             string v_class = "macro";
             string v_reason = "request --constants for an integer measurement";
-            if (v_site.v_function) { v_class = "adapter"; v_reason = "function-like macro requires an adapter"; }
+            if ((w_site?.v_function ?? throw ReviewError("expired MacroSite"))) { v_class = "adapter"; v_reason = "function-like macro requires an adapter"; }
             v_details = "\"classification\":" + quoted(v_class) + ",\"reason\":" + quoted(v_reason);
-            w_skipped?.add(quoted(v_site.v_origin + " macro " + v_key + ": " + v_reason));
+            w_skipped?.add(quoted((w_site?.v_origin ?? throw ReviewError("expired MacroSite")) + " macro " + v_key + ": " + v_reason));
         } else { v_details = "\"classification\":\"constant\",\"measurement\":" + v_fact; }
-        w_macros?.add(Option(v_key, "{" + v_details + ",\"definition\":" + quoted(v_site.v_definition) +
-            ",\"location\":" + v_site.v_location + "}"));
+        w_macros?.add(new Option(v_key, "{" + v_details + ",\"definition\":" + quoted((w_site?.v_definition ?? throw ReviewError("expired MacroSite"))) +
+            ",\"location\":" + (w_site?.v_location ?? throw ReviewError("expired MacroSite")) + "}"));
     }
-    for (Constant v_enum in s_constants) {
-        if (v_enum.v_kind == "enumerator") { w_values?.add(Option(v_enum.v_name,constantJson(v_enum))); }
+    for (Constant w_enum in s_constants) {
+        if (w_enum?.v_kind == "enumerator") { w_values?.add(new Option((w_enum?.v_name ?? throw ReviewError("expired Constant")),constantJson(w_enum))); }
     }
     if (w_values?.count() != s_constants.count()) { throw ReviewError("constant outside public headers"); }
 }

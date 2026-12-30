@@ -1,0 +1,63 @@
+import std.console { print };
+
+class Ticket {
+    final int64 _v_id;
+    Ticket w_original;
+    constructor(int64 v_id) { this._v_id = v_id; }
+    int64 id() { return this?._v_id; }
+}
+
+public class Base { int64 v_id; }
+public noncopyable class Unique extends Base {}
+class Envelope { Base e_child; }
+class Link { Unique w_target; }
+
+record Job { int64 v_slot; bool v_save; string v_body; }
+class Request { bool v_save; string v_body; }
+Job snapshot(Request w_request, int64 v_slot) {
+    return Job(v_slot, w_request?.v_save == true, w_request?.v_body ?? "");
+}
+void restore(Request w_request, Job v_job) {
+    w_request?.v_save = v_job.v_save;
+    w_request?.v_body = v_job.v_body;
+}
+
+int64 noncopyable() { return 42; }
+
+void main() {
+    Ticket s_first = new Ticket(noncopyable());
+    Ticket w_copySource_first = s_first;
+    s_first.w_original = s_first;
+    Ticket s_copy = new Ticket.copy(w_copySource_first) ?? new Ticket(0);
+    print(s_copy.id());
+    s_first.w_original = null;
+    print(s_copy.w_original?.w_original == null && s_copy.w_original != null);
+    Link s_link = new Link();
+    Link w_copySource_link = s_link;
+    {
+        Unique s_unique = new Unique();
+        s_link.w_target = s_unique;
+        Link s_observer = new Link.copy(w_copySource_link) ?? new Link();
+        s_unique.v_id = 9;
+        print(s_observer.w_target?.v_id == 9);
+    }
+    print(s_link.w_target == null);
+    Base s_base = new Unique();
+    Base w_copySource_base = s_base;
+    try { Base s_slice = new Base.copy(w_copySource_base) ?? new Base(); }
+    catch (InvalidCastException v_error) { print("exact"); }
+    Envelope s_box = new Envelope();
+    Envelope w_copySource_box = s_box;
+    s_box.e_child = new Unique();
+    try { Envelope s_nested = new Envelope.copy(w_copySource_box) ?? new Envelope(); }
+    catch (InvalidCastException v_nested) { print("nested"); }
+    Request s_request = new Request();
+    Request w_ref_request = s_request;
+    s_request.v_body = "note";
+    Job v_saved = snapshot(w_ref_request, 7);
+    s_request.v_body = "changed";
+    restore(w_ref_request, v_saved);
+    print(s_request.v_body);
+    Channel<Job> s_jobs = new Channel<Job>(1, 4096);
+    s_jobs.close();
+}

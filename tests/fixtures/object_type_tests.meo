@@ -35,6 +35,7 @@ bool isNamed(Animal w_value) {
 
 void main() {
     Puppy s_puppy = new Puppy();
+    Puppy w_puppy = s_puppy;
     Animal w_animal = s_puppy;
     Named w_named = s_puppy;
     print(s_puppy.v_constructorTest);
@@ -58,7 +59,7 @@ void main() {
     print((s_holder.e_dog is Dog) == false);
 
     List<weak Animal> s_animals = new List<weak Animal>();
-    s_animals.add(s_puppy);
+    s_animals.add(w_puppy);
     print(s_animals[indexOnce()] is Dog);
     print(false && s_animals[indexOnce()] is Dog);
 
@@ -71,8 +72,9 @@ void main() {
     print((w_expired is Dog) == false);
 
     Box<Dog> s_box = new Box<Dog>();
+    Box<Dog> w_ref_box = s_box;
     Named w_box = s_box;
-    print(isNamed(s_box));
+    print(isNamed(w_ref_box));
     print(w_box is Box<Dog> && (w_box is Box<Cat>) == false);
     IntegerReader s_reader = new IntegerReader();
     print(s_reader is Reader<int64> && (s_reader is Reader<string>) == false);

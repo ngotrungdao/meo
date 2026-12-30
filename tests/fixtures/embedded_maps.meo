@@ -21,6 +21,7 @@ void main() {
     print(w_previous == null && s_simple[1] != null && s_simple.count() == 1);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_items = new Map<string, embed Item>();
     Map<string, embed Item> w_items = s_box.e_items;
     w_items?.insert("first:" + "key", new Item("old:" + "one", null));
@@ -40,7 +41,7 @@ void main() {
     print((w_items?.remove("missing") ?? true) == false && (w_items?.count() ?? 0) == 1);
 
     Item w_replaced = w_items?.["first:key"];
-    w_items?.replace("first:key", new Item("discarded:" + "replacement", s_box));
+    w_items?.replace("first:key", new Item("discarded:" + "replacement", w_ref_box));
     print(w_items == null && w_replaced == null);
 
     s_box.e_items = new Map<string, embed Item>();

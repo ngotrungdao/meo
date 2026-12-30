@@ -3,21 +3,23 @@
 
 typedef struct ClosureName {
     const char *text;
+    const Token *use;
     struct ClosureName *next;
 } ClosureName;
 
-static int closure_name_contains(ClosureName *names, const char *text) {
+static ClosureName *closure_name_find(ClosureName *names, const char *text) {
     for (; names; names = names->next)
         if (equal(names->text, text))
-            return 1;
-    return 0;
+            return names;
+    return NULL;
 }
 
-static void closure_name_add(ClosureName **names, const char *text) {
-    if (closure_name_contains(*names, text))
+static void closure_name_add(ClosureName **names, const char *text, const Token *use) {
+    if (closure_name_find(*names, text))
         return;
     ClosureName *name = allocate(sizeof(*name));
     name->text = text;
+    name->use = use;
     name->next = *names;
     *names = name;
 }
@@ -54,23 +56,18 @@ static void collect_closure_pattern_declarations(SwitchPattern *pattern,
     if (!pattern)
         return;
     if (pattern->binding.text && pattern->binding.text[0])
-        closure_name_add(names, pattern->binding.text);
-    for (SwitchBinding *binding = pattern->bindings; binding; binding = binding->next)
-        if (binding->nested)
-            collect_closure_pattern_declarations(binding->nested, names);
-        else if (strcmp(binding->name.text, "_"))
-            closure_name_add(names, binding->name.text);
+        closure_name_add(names, pattern->binding.text, NULL);
 }
 
 static void collect_closure_declarations(Statement *statement, ClosureName **names) {
     for (; statement; statement = statement->next) {
         if (statement->kind == DECLARE || statement->kind == OWN ||
             statement->kind == OBSERVE)
-            closure_name_add(names, statement->token.text);
+            closure_name_add(names, statement->token.text, NULL);
         if (statement->kind == FOR_IN) {
-            closure_name_add(names, statement->token.text);
+            closure_name_add(names, statement->token.text, NULL);
             if (statement->iteration_value.text)
-                closure_name_add(names, statement->iteration_value.text);
+                closure_name_add(names, statement->iteration_value.text, NULL);
         }
         collect_closure_expression_declarations(statement->value, names);
         collect_closure_expression_declarations(statement->destination, names);
@@ -84,7 +81,7 @@ static void collect_closure_declarations(Statement *statement, ClosureName **nam
         }
         for (CatchClause *clause = statement->catches; clause; clause = clause->next) {
             if (clause->binding.text)
-                closure_name_add(names, clause->binding.text);
+                closure_name_add(names, clause->binding.text, NULL);
             collect_closure_declarations(clause->body, names);
         }
     }
@@ -97,14 +94,14 @@ static void collect_closure_references(Expression *expression, ClosureName **nam
         ClosureName *declared = NULL, *references = NULL;
         Function *lambda = expression->lambda;
         for (Binding *parameter = lambda->parameters; parameter; parameter = parameter->next)
-            closure_name_add(&declared, parameter->name);
+            closure_name_add(&declared, parameter->name, NULL);
         collect_closure_declarations(lambda->body, &declared);
         collect_closure_statement_references(lambda->body, &references);
         for (ClosureName *reference = references; reference; reference = reference->next)
-            if (!closure_name_contains(declared, reference->text))
-                closure_name_add(names, reference->text);
+            if (!closure_name_find(declared, reference->text))
+                closure_name_add(names, reference->text, reference->use);
     } else if (expression->kind == VARIABLE) {
-        closure_name_add(names, expression->token.text);
+        closure_name_add(names, expression->token.text, &expression->token);
     }
     if (expression->kind != LAMBDA) {
         collect_closure_references(expression->left, names);
@@ -142,16 +139,16 @@ static void collect_closure_statement_references(Statement *statement,
 static Binding *closure_captures(Function *lambda) {
     ClosureName *declared = NULL, *references = NULL;
     for (Binding *parameter = lambda->parameters; parameter; parameter = parameter->next)
-        closure_name_add(&declared, parameter->name);
+        closure_name_add(&declared, parameter->name, NULL);
     collect_closure_declarations(lambda->body, &declared);
     collect_closure_statement_references(lambda->body, &references);
     Binding *captures = NULL;
     Binding **tail = &captures;
     for (Binding *local = meo_context->locals; local; local = local->next) {
-        if (!closure_name_contains(references, local->name) ||
-            closure_name_contains(declared, local->name))
+        ClosureName *reference = closure_name_find(references, local->name);
+        if (!reference || closure_name_find(declared, local->name))
             continue;
-        require_capture(lambda, local);
+        require_capture(lambda, local, reference->use);
         Binding *capture = allocate(sizeof(*capture));
         /* Preserve the declared contract, including native restrictions.
            A capture has its own identity, no owner link or flow proofs. */
@@ -164,6 +161,8 @@ static Binding *closure_captures(Function *lambda) {
         capture->declaring_class = NULL;
         capture->static_member = 0;
         capture->closure_owner = 0;
+        capture->owned_here = 0;
+        capture->captured_snapshot = 1;
         *tail = capture;
         tail = &capture->next;
     }
@@ -198,6 +197,7 @@ void analyze_closure(Function *lambda, StructType *callable) {
 
 /* Discovery and lowering must see the same task-local capture slots. */
 StructType *analyze_task_closure(Function *body, Type result) {
+    require_task_result(result, body->isolate_body);
     StructType *signature = body->closure_signature;
     if (!signature) {
         signature = allocate(sizeof(*signature));
@@ -255,6 +255,11 @@ Function *resolve_callable_reference(Expression *expression, StructType *callabl
         Function *declaration = resolve_bound_method(expression, receiver ? receiver : &ignored);
         if (!declaration)
             return NULL;
+        if (meo_context->effect_discovery) {
+            Binding *bound = receiver ? *receiver : ignored;
+            expose_callback_receiver(bound);
+            expression->exact_receiver = bound && sema_effects_exact_receiver(expression, bound);
+        }
         if (!target)
             target = declaration->generic_template ?
                      specialize_reference(expression, declaration, callable) : declaration;

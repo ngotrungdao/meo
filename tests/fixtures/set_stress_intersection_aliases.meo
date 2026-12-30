@@ -8,7 +8,9 @@ import std.console { print }; string keys(Set<string> w_set) {
 
 void exercise(bool v_alias_left) {
     Set<string> s_left = new Set<string>();
+    Set<string> w_left = s_left;
     Set<string> s_right = new Set<string>();
+    Set<string> w_right = s_right;
     s_left.add("left:" + "one");
     s_left.add("common:" + "two");
     s_left.add("common:" + "one");
@@ -18,12 +20,12 @@ void exercise(bool v_alias_left) {
 
     Set<string> w_destination = s_right;
     if (v_alias_left) { w_destination = s_left; }
-    s_left.intersection(s_right, w_destination);
+    s_left.intersection(w_right, w_destination);
     print(keys(w_destination) == "|common:two|common:one");
     if (v_alias_left) {
-        print(keys(s_right) == "|common:one|right:one|common:two");
+        print(keys(w_right) == "|common:one|right:one|common:two");
     } else {
-        print(keys(s_left) == "|left:one|common:two|common:one");
+        print(keys(w_left) == "|left:one|common:two|common:one");
     }
 }
 

@@ -2,7 +2,7 @@ module http;
 import std.text;
 import std.io;
 
-public struct Request {
+public class Request {
     string v_method;
     string v_target;
     string v_host;
@@ -12,7 +12,8 @@ public struct Request {
 
 void _asciiHead(string v_text) {
     NativeBuffer s_bytes = new NativeBuffer(v_text.byteLength());
-    text.encodeUtf8(v_text, s_bytes, 0);
+    NativeBuffer w_bytes = s_bytes;
+    text.encodeUtf8(v_text, w_bytes, 0);
     int64 v_i = 0;
     while (v_i < s_bytes.count()) {
         int64 v_c = s_bytes[v_i];
@@ -25,7 +26,8 @@ void _asciiHead(string v_text) {
 
 // The caller removes CRLF CRLF and retains the body in its input queue.
 // Only one request per connection. No transfer codings or folded headers.
-public Request parseHead(string v_head, int64 v_limit) {
+public void parseHead(string v_head, int64 v_limit, Request w_result) {
+    if (w_result == null) { throw HttpError("destination", -1); }
     if (v_limit < 0 || v_head.byteLength() > 32768) { throw HttpError("head", -1); }
     _asciiHead(v_head);
     text.Tokens s_lines = new text.Tokens(v_head, text.SplitMode.Delimiter, "\r\n", 65, 32768);
@@ -85,15 +87,20 @@ public Request parseHead(string v_head, int64 v_limit) {
         !(v_method == "GET" && v_connection && v_upgrade && v_version && v_key != "" && v_len == 0)) {
         throw HttpError("upgrade", -1);
     }
-    return Request(v_method, v_path, v_host, v_len, v_key);
+    w_result?.v_method = v_method;
+    w_result?.v_target = v_path;
+    w_result?.v_host = v_host;
+    w_result?.v_length = v_len;
+    w_result?.v_key = v_key;
 }
 
-public string route(Request v_request, string v_path, string v_body, int64 v_limit) {
+public string route(Request w_request, string v_path, string v_body, int64 v_limit) {
+    if (w_request == null) { throw HttpError("request", -1); }
     string v_status = "200 OK";
-    if (v_request.v_target != v_path) { v_status = "404 Not Found"; v_body = ""; }
+    if (w_request?.v_target != v_path) { v_status = "404 Not Found"; v_body = ""; }
     int64 v_n = v_body.byteLength();
     if (v_n > v_limit) { throw HttpError("body", -1); }
-    if (v_request.v_method == "HEAD") { v_body = ""; }
+    if (w_request?.v_method == "HEAD") { v_body = ""; }
     return "HTTP/1.1 " + v_status + "\r\nConnection: close\r\nContent-Length: " + v_n.toString() + "\r\n\r\n" + v_body;
 }
 
@@ -109,29 +116,30 @@ public class RequestReader {
         this._v_limit = v_bodyLimit;
         this._e_input = new io.Buffer(49152);
     }
-    void feed(const NativeBuffer s_input, int64 v_n) {
-        this?._e_input?.writeAll(s_input, 0, v_n);
+    void feed(const NativeBuffer w_input, int64 v_n) {
+        this?._e_input?.writeAll(w_input, 0, v_n);
     }
-    Request? head(bool v_eof) {
+    bool head(bool v_eof, Request w_request) {
+        if (w_request == null) { throw HttpError("destination", -1); }
         if (this?._v_ready != false) { throw HttpError("duplicate head", -1); }
         string? v_raw = this?._e_input?.readUntil("\r\n\r\n", v_eof);
         if (v_raw == null) {
             if ((this?._e_input?.count() ?? 0) > 32771) { throw HttpError("head", -1); }
-            return null;
+            return false;
         }
-        Request v_request = parseHead(v_raw ?? "", this?._v_limit ?? 0);
-        this?._v_left = v_request.v_length;
+        parseHead(v_raw ?? "", this?._v_limit ?? 0, w_request);
+        this?._v_left = w_request?.v_length ?? throw HttpError("destination", -1);
         this?._v_ready = true;
-        return v_request;
+        return true;
     }
-    int64 body(NativeBuffer s_out, bool v_eof) {
-        if (this?._v_ready != true || s_out.count() == 0) { throw HttpError("body", -1); }
+    int64 body(NativeBuffer w_out, bool v_eof) {
+        if (this?._v_ready != true || w_out.count() == 0) { throw HttpError("body", -1); }
         int64 v_n = this?._e_input?.count() ?? 0;
         int64 v_left = this?._v_left ?? 0;
         if (v_n < v_left && v_eof) { throw HttpError("incomplete", -1); }
         if (v_n > v_left) { v_n = v_left; }
-        if (v_n > s_out.count()) { v_n = s_out.count(); }
-        this?._e_input?.readExact(s_out, 0, v_n);
+        if (v_n > w_out.count()) { v_n = w_out.count(); }
+        this?._e_input?.readExact(w_out, 0, v_n);
         this?._v_left = v_left - v_n;
         return v_n;
     }

@@ -119,21 +119,37 @@ void parser_declarations(Parser *p) {
             parser_enum(p, exported, 1);
             continue;
         }
-        if (take(p, "struct")) {
-            parser_struct(p, exported);
+        if (take(p, "record")) {
+            parser_record(p, exported);
             continue;
+        }
+        if (equal(p->token.text, "struct")) {
+            locate(p->token);
+            fail("ordinary structs have been removed. Declare a class and choose explicit ownership");
         }
         if (take(p, "alias")) {
             parser_callable_alias(p, exported);
             continue;
         }
+        /* Keep noncopyable available as an ordinary identifier elsewhere. */
         int abstract_class = take(p, "abstract");
+        int noncopyable = 0;
+        if (equal(p->token.text, "noncopyable")) {
+            Parser probe = *p;
+            advance(&probe);
+            int trailing_abstract = !abstract_class && take(&probe, "abstract");
+            if (equal(probe.token.text, "class")) {
+                noncopyable = 1;
+                abstract_class |= trailing_abstract;
+                *p = probe;
+            }
+        }
         if (abstract_class || equal(p->token.text, "class")) {
             require(p, "class");
             Token name = parser_name(p, 0);
             require_visible(name, exported);
             if (equal(p->token.text, "<")) {
-                parser_generic_class(p, name, exported, 0, abstract_class);
+                parser_generic_class(p, name, exported, 0, abstract_class, noncopyable);
                 continue;
             }
             if (parser_find_generic_class(name))
@@ -141,6 +157,7 @@ void parser_declarations(Parser *p) {
             Class *class_type = allocate(sizeof(*class_type));
             class_type->name = name;
             class_type->abstract_class = abstract_class;
+            class_type->noncopyable = noncopyable;
             class_type->exported = exported;
             parser_class_body(p, class_type);
             while (*class_tail)
@@ -153,7 +170,7 @@ void parser_declarations(Parser *p) {
             Token name = parser_name(p, 0);
             require_visible(name, exported);
             if (equal(p->token.text, "<")) {
-                parser_generic_class(p, name, exported, 1, 0);
+                parser_generic_class(p, name, exported, 1, 0, 0);
                 continue;
             }
             if (parser_find_generic_class(name))
@@ -168,7 +185,7 @@ void parser_declarations(Parser *p) {
             continue;
         }
         if (parser_starts_generic(p)) {
-            parser_generic(p, exported, NULL, NULL, 0, 0);
+            parser_generic(p, exported, NULL, 0, 0);
             continue;
         }
         *tail = parser_top_level_function(p);

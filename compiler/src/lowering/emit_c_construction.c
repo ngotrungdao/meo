@@ -421,8 +421,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         Value value;
         if (parameter->resource_mode) {
             Binding *local = resource_argument_binding(bound, order);
-            if (local)
-                emit_c_resource_contract(ctx, parameter->native_resource_release);
             values[bound[order].index] = local ? resource_code(local) : "NULL";
             continue;
         }
@@ -666,16 +664,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
             Value source = emit_c_lowering_expect(ctx, input, TEXT);
             Value copy = emit_c_lowering_text_temporary(ctx, emit_c_format("meo_native_cstring(%s)", source.code), NULL);
             values[bound[order].index] = emit_c_format("%s.bytes", copy.code);
-            continue;
-        } else if (parameter->type == OBJECT && parameter->list_type) {
-            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (!local || local->type != OBJECT || local->list_type != parameter->list_type)
-                fail("list parameter requires a matching strong local List");
-            for (unsigned i = 0; i < order; ++i)
-                if (bound[i].parameter->type == OBJECT && bound[i].parameter->list_type &&
-                    equal(bound[i].input->token.text, local->name))
-                    fail("overlapping list outputs");
-            values[bound[order].index] = emit_c_name("meo_v_", local->name);
             continue;
         } else if ((parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER) ||
                    parameter->type == NATIVE_BUFFER_ARG || parameter->type == NATIVE_CONST_BUFFER_ARG ||

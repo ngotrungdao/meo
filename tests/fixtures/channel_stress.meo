@@ -5,7 +5,10 @@ import std.console { print }; void main() {
     Isolate<int64> s_reader = isolate {
         int64 v_i = 0;
         int64 v_item;
-        while (v_rx.receive(v_item) == ChannelStatus.Received) {
+        while (true) {
+            ReceiveResult<int64> v_delivery1 = v_rx.receive();
+            if (v_delivery1.status != ChannelStatus.Received) { break; }
+            v_item = v_delivery1.value;
             if (v_item != v_i) {
                 return -1;
             }

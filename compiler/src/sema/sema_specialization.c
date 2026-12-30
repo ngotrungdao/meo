@@ -23,7 +23,7 @@ Function *resolved_specialization(Expression *call, Function *method) {
 
 void validate_specializations(void) {
     specialize_functions();
-    validate_late_generic_structs();
+    validate_pending_layouts();
     validate_specialization_types();
     validate_late_generic_classes();
 }
@@ -76,7 +76,7 @@ static int scan_expression(Expression *e, int *live) {
     if (e->kind == INDEX || (e->kind == VARIABLE && (e->type_arguments || generic_signature(e->token))) ||
         (e->kind == LAMBDA && !e->lambda->task_body) ||
         (e->kind == CALL && (e->specialization || (e->left && e->left->specialization) ||
-                             generic_signature(e->token) || generic_struct_export(e->token) >= 0)) ||
+                             generic_signature(e->token) || generic_alias_export(e->token) >= 0)) ||
         (e->kind == NEW_OBJECT && !e->list_type && !e->runtime_type && !e->token.generic_type &&
          generic_class_export(e->token) >= 0) ||
         ((e->kind == METHOD || e->kind == FIELD) && generic_method_named(e->token.text)))
@@ -459,7 +459,7 @@ static void reply_expression(Expression *e, ReplyCheck **work, Function *fn, int
         if (!e->left || e->left->kind != VARIABLE) break;
         if (extended && !e->direct_call) {
             StructType *s = find_struct(e->token);
-            if (!s || (!s->reply_checked && !s->reply_text_fields) || s->constructor) break;
+            if (!s || (!s->reply_checked && !s->reply_text_fields)) break;
             for (Expression *arg = e->arguments; arg; arg = arg->next)
                 reply_expression(arg, work, fn, extended);
             return;
@@ -540,7 +540,7 @@ static void reply_statements(Statement *body, ReplyCheck **work, Function *fn, i
         case THROW: {
             Expression *e = s->value;
             StructType *ex = e && e->kind == CALL && !e->arguments ? find_struct(e->token) : NULL;
-            if (!ex || !ex->exception_type || ex->fields || ex->constructor || ex->generic_instance)
+            if (!ex || !ex->exception_type || ex->fields || ex->generic_instance)
                 fail("c_reply can throw only an empty exception");
             continue;
         }
@@ -585,7 +585,28 @@ static void verify_replies(void) {
     verify_reply_mode(2);
 }
 
+/* A call must never manufacture a weak argument from an owner.
+   Check the written expression before lowering can acquire a handle. */
+static void require_explicit_reference(Expression *arg) {
+    if (arg->kind != VARIABLE && arg->kind != FIELD) return;
+    const char *name = arg->token.text;
+    if (*name == '_') ++name;
+    if (name[0] != 's' || name[1] != '_') return;
+    Binding *source = arg->kind == VARIABLE ? find_local(arg->token.text) : lookup_binding(arg);
+    if (source && (source->type == OBJECT || source->closure_owner)) {
+        locate(arg->token);
+        if (source->runtime_type == RT_NATIVE_RESOURCE)
+            fail("strong argument '%s' cannot cross a Meo call boundary; NativeResource does not support local weak aliases",
+                 arg->token.text);
+        fail("strong argument '%s' cannot cross a Meo call boundary; use a compatible weak argument",
+             arg->token.text);
+    }
+}
+
 static void arguments(Expression *args, Function *target, StructType *callable) {
+    if ((target && !target->external) || callable)
+        for (Expression *a = args; a; a = a->next)
+            require_explicit_reference(a);
     if (target && reply_provider(target)) {
         discover_reply(args, target);
         return;
@@ -603,6 +624,11 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
         for (unsigned i = 0; i < count; ++i) {
             Binding *p = bound[i].parameter;
             Expression *input = bound[i].input;
+            if (p->type == NATIVE_BUFFER_ARG || p->type == NATIVE_CONST_BUFFER_ARG ||
+                p->type == NATIVE_BYTE_ARRAY_ARG || p->type == NATIVE_CONST_BYTE_ARRAY_ARG) {
+                locate(input->token);
+                buffer_argument_binding(bound, i);
+            }
             /* A known value local can be checked without emitting C. Resource
                fields and transfer slots have their own ownership checks. */
             if (p->native_pointer && !p->native_struct_array && !p->native_erased_pointer &&
@@ -649,6 +675,10 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
                         source->local_owner->callback_exposed = 1;
                 }
             }
+            if (p->type == OBJECT && p->runtime_type == RT_NATIVE_BUFFER) {
+                locate(bound[i].input->token);
+                buffer_argument_binding(bound, i);
+            }
             if (p->resource_mode) {
                 /* Transferred fields and call results acquire their final
                    binding during lowering. Check known owners here too. */
@@ -685,6 +715,10 @@ static void discover_index(Expression *e, Statement *assignment) {
     Function *method = access.method;
     if (!method) {
         discover(e->right, access.key.type, access.key.referent);
+        if (assignment && access.item.type == WEAK && is_null_literal(assignment->value)) {
+            locate(assignment->value->token);
+            fail("cannot assign null to a weak entry; use %s", access.map ? "remove(key)" : "removeAt(index)");
+        }
         if (assignment)
             discover(assignment->value, access.item.type, access.item.referent);
         return;
@@ -705,6 +739,7 @@ static void discover_index(Expression *e, Statement *assignment) {
     arguments(e->arguments, method, NULL);
     if (meo_context->effect_discovery) {
         Binding *receiver = object_binding(e->left);
+        expose_callback_receiver(receiver);
         e->exact_receiver = receiver && sema_effects_exact_receiver(e, receiver);
         CallArgument *bound = method->external ? NULL :
             bind_call_arguments(e->arguments, method, parameter_count(method));
@@ -721,22 +756,33 @@ static int builtin_arguments(Expression *e) {
         require_conversion_syntax(e);
         return 1;
     }
+    if (is_native_pointer(receiver_type) &&
+        (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer"))) {
+        locate(e->token);
+        if (!e->unsafe_context)
+            fail("%s.%s requires an unsafe block", type_name(receiver_type), e->token.text);
+        if (equal(e->token.text, "copyFromBuffer")) {
+            if (receiver_type != NATIVE_PTR) fail("NativeConstPtr cannot copy into native memory");
+        } else if (e->arguments && e->arguments->kind == VARIABLE) {
+            Binding *buffer = find_local(e->arguments->token.text);
+            if (buffer && buffer->runtime_type == RT_NATIVE_BUFFER) require_buffer_write(buffer);
+        }
+    }
     if (native_conversion_name(e->token.text)) {
         Binding *binding = (e->left->kind == VARIABLE || e->left->kind == FIELD)
                          ? lookup_binding(e->left) : NULL;
         NativeConversion op = resolve_native_conversion(e, binding ? binding->runtime_type : RT_NONE,
                                                         receiver_type);
         if (op) {
+            if (op == NATIVE_BOUNDED_COPY && !e->unsafe_context) {
+                locate(e->token);
+                fail("%s.copyUtf8Z requires an unsafe block",
+                     binding && binding->runtime_type == RT_NATIVE_RESOURCE ? "NativeResource" : type_name(receiver_type));
+            }
             for (Expression *a = e->arguments; a; a = a->next)
                 discover(a, op == NATIVE_BUFFER_WRITE && a == e->arguments ? TEXT : INTEGER, NULL);
             return 1;
         }
-    }
-    StructType *endpoint = struct_for_type(receiver_type);
-    if (endpoint && endpoint->endpoint_message && endpoint->sender &&
-        (equal(e->token.text, "send") || equal(e->token.text, "trySend"))) {
-        discover(e->arguments, endpoint->endpoint_message->type, NULL);
-        return 1;
     }
     if (receiver_type == TEXT || (is_primitive_scalar(receiver_type) && equal(e->token.text, "toString"))) {
         Function *target = resolve_default_call(e, receiver_type)->declaration;
@@ -749,6 +795,8 @@ static int builtin_arguments(Expression *e) {
     int tag = receiver ? receiver->list_type : 0;
     if (!tag)
         return 0;
+    for (Expression *a = e->arguments; a; a = a->next)
+        require_explicit_reference(a);
     if (map_or_set_tag(tag) && map_type(tag)->stream_value && equal(e->token.text, "insert")) {
         resolve_builtin_method(e, receiver);
         Expression *factory = e->arguments->next;
@@ -759,6 +807,7 @@ static int builtin_arguments(Expression *e) {
     }
     if (meo_context->report) {
         BuiltinMethod method = resolve_builtin_method(e, receiver);
+        if (method.operation == COLLECTION_SWAP) list_swap_argument(e, receiver);
         require_collection_arguments(e, tag, method.operation);
     }
     CollectionShape shape = collection_shape(tag, receiver->class_type);
@@ -773,6 +822,10 @@ static int builtin_arguments(Expression *e) {
             discover(a, INTEGER, NULL);
         else {
             CollectionMember member = shape.members[shape.count == 2 && a != e->arguments];
+            if (member.type == WEAK && list_tag(tag) && equal(name, "replaceAt") && is_null_literal(a)) {
+                locate(a->token);
+                fail("cannot assign null to a weak entry; use removeAt(index)");
+            }
             discover(a, member.type, member.referent);
         }
     }
@@ -784,6 +837,8 @@ static void discover(Expression *e, Type expected, Class *weak) {
     if (!needs_visit(e)) return;
     semantic_cursor(e);
     locate(e->token);
+    if (meo_context->current_class && expected)
+        check_class_record(expected, LIST_NONE, e->token);
     Function *target = NULL;
     StructType *callable = NULL;
     switch (e->kind) {
@@ -811,6 +866,8 @@ static void discover(Expression *e, Type expected, Class *weak) {
                 sema_effects_task(e->lambda);
             sema_effects_enter_function_scope(e->lambda);
         }
+        if (meo_context->current_class)
+            check_method_records(e->lambda);
         SemanticScope scope = enter_lambda_scope(e->lambda);
         if (callable && callable->callable_type)
             discover_block(e->lambda->body, callable->callable_result, callable->callable_result_class);
@@ -837,24 +894,20 @@ static void discover(Expression *e, Type expected, Class *weak) {
         if (meo_context->report) require_callable_local(local);
         Token name = e->left && e->left->kind == VARIABLE ? e->left->token : e->token;
         StructType *structure = find_struct(name);
-        if (!structure && !local)
-            structure = infer_struct_constructor(e, expected, 1);
         if (structure) {
+            if (meo_context->current_class)
+                check_class_record(structure->type, LIST_NONE, name);
             if (meo_context->report) require_constructible(structure);
-            target = structure->constructor;
-            if (!target) {
-                if (meo_context->report) require_positional_arguments(e);
-                Binding *field = structure->fields;
-                for (Expression *arg = e->arguments; arg; arg = arg->next) {
-                    if (meo_context->report) require_field_argument(structure, field, arg);
-                    discover_value(arg, field ? field->type : INVALID, field ? field->class_type : NULL);
-                    if (field)
-                        field = field->next;
-                }
-                if (meo_context->report) require_field_argument(structure, field, NULL);
-                return;
+            if (meo_context->report) require_positional_arguments(e);
+            Binding *field = structure->fields;
+            for (Expression *arg = e->arguments; arg; arg = arg->next) {
+                if (meo_context->report) require_field_argument(structure, field, arg);
+                discover_value(arg, field ? field->type : INVALID, field ? field->class_type : NULL);
+                if (field)
+                    field = field->next;
             }
-            break;
+            if (meo_context->report) require_field_argument(structure, field, NULL);
+            return;
         }
         target = local ? find_function_call(e) : resolve_call_target(e, NULL, expected, weak, 1);
         if (meo_context->report) target = require_function_target(e, target);
@@ -878,27 +931,50 @@ static void discover(Expression *e, Type expected, Class *weak) {
         discover(e->left, INVALID, NULL);
         {
             Binding *channel = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
-            StructType *enum_type = struct_for_type(channel ? channel->type : hint(e->left));
-            if (enum_type && enum_type->enum_type) {
+            if (!channel && e->left->kind == VARIABLE) {
+                StructType *type = find_struct(e->left->token);
+                Type input = type && type->enum_type ? enum_integer_input(e) : INVALID;
+                if (input) {
+                    require_visible(e->left->token, type->exported);
+                    if (is_null_literal(e->arguments))
+                        fail("enum conversion requires a non-null %s", type_name(input));
+                    discover_value(e->arguments, input, NULL);
+                    flow_invalidate_receiver();
+                    return;
+                }
+            }
+            StructType *receiver_layout = struct_for_type(channel ? channel->type : hint(e->left));
+            if (receiver_layout && receiver_layout->enum_type) {
+                /* User methods need the same argument and effect analysis as
+                   other calls. Only intrinsic enum operations stop here. */
+                Function *method = find_struct_method(receiver_layout, e->token.text);
+                if (method && !method->static_method) {
+                    target = resolve_struct_method(e, receiver_layout);
+                    break;
+                }
+                if (enum_integer_result(e)) return;
                 for (Expression *arg = e->arguments; arg; arg = arg->next)
                     discover(arg, INVALID, NULL);
                 flow_invalidate_receiver();
                 return;
             }
-            if (channel && channel->class_type && channel->class_type->channel_message &&
-                (equal(e->token.text, "sender") || equal(e->token.text, "receiver") ||
-                 equal(e->token.text, "close"))) {
+            StructType *endpoint = receiver_layout && receiver_layout->endpoint_message ? receiver_layout : NULL;
+            if (endpoint || (channel && channel->class_type && channel->class_type->channel_message)) {
+                locate(e->token);
+                require_channel_operation(e, channel, endpoint);
                 if (meo_context->effect_discovery) sema_effects_builtin_method(e);
-                for (Expression *arg = e->arguments; arg; arg = arg->next)
-                    discover(arg, INVALID, NULL);
-                flow_invalidate_receiver();
-                return;
-            }
-            StructType *endpoint = struct_for_type(channel ? channel->type : hint(e->left));
-            if (endpoint && endpoint->endpoint_message) {
-                if (meo_context->effect_discovery) sema_effects_builtin_method(e);
-                for (Expression *arg = e->arguments; arg; arg = arg->next)
-                    discover(arg, endpoint->sender ? endpoint->endpoint_message->type : INVALID, NULL);
+                if (endpoint && endpoint->sender) {
+                    Expression *arg = e->arguments;
+                    Type message = endpoint->endpoint_message->type;
+                    if (meo_context->report) {
+                        locate(arg->token);
+                        if (is_null_literal(arg) && !has_nullable_storage(message))
+                            require_value_type(message, WEAK, 0);
+                        Binding *input = arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
+                        if (input) require_value_binding(input);
+                    }
+                    discover_value(arg, message, NULL);
+                }
                 flow_invalidate_receiver();
                 return;
             }
@@ -922,6 +998,14 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     case FIELD: {
         discover(e->left, INVALID, NULL);
+        if (equal(e->token.text, "value") && e->left->kind == VARIABLE) {
+            Binding *local = find_local(e->left->token.text);
+            StructType *s = local ? struct_for_type(local->type) : NULL;
+            if (s && s->receive_payload) {
+                locate(e->token);
+                require_received(local);
+            }
+        }
         if (meo_context->effect_discovery && e->left->kind == VARIABLE &&
             !find_local(e->left->token.text)) {
             Class *class_type = find_class(e->left->token);
@@ -936,6 +1020,8 @@ static void discover(Expression *e, Type expected, Class *weak) {
         return;
     }
     case NEW_OBJECT:
+        if (meo_context->current_class && e->list_type)
+            check_class_record(OBJECT, e->list_type, e->token);
         if (weak && !e->list_type && !e->runtime_type && !e->token.generic_type) {
             Token name;
             TypeArgument *args;
@@ -991,8 +1077,6 @@ static void discover(Expression *e, Type expected, Class *weak) {
             operand = inference_hint(e->right);
         if (!operand && !comparison(e->token.text))
             operand = expected;
-        if (equal(e->token.text, "+") && (operand == TEXT || hint(e->left) == TEXT || hint(e->right) == TEXT))
-            e->text_concatenation = 1;
         Type left = operand;
         if (equal(e->token.text, "??")) {
             if (!operand)
@@ -1001,6 +1085,10 @@ static void discover(Expression *e, Type expected, Class *weak) {
         }
         discover(e->left, left, NULL);
         discover(e->right, operand, NULL);
+        /* Probing for concatenation earlier can specialize generic operands
+           at the default literal width before they receive their context. */
+        if (equal(e->token.text, "+") && (operand == TEXT || hint(e->left) == TEXT || hint(e->right) == TEXT))
+            e->text_concatenation = 1;
         return;
     }
     default:
@@ -1008,7 +1096,9 @@ static void discover(Expression *e, Type expected, Class *weak) {
         discover(e->right, INTEGER, NULL);
         break;
     }
-    if (e->kind == METHOD && target && target->mutates_receiver) require_mutable_path(e->left);
+    /* Also catch temporaries, such as readRow().v_id, with no record local. */
+    if (meo_context->current_class && (target || callable))
+        check_class_record(target ? target->type : callable->callable_result, LIST_NONE, e->token);
     if (meo_context->effect_discovery) {
         if (e->kind == CALL) {
             if (callable) {
@@ -1016,24 +1106,22 @@ static void discover(Expression *e, Type expected, Class *weak) {
             } else if (target) {
                 CallArgument *bound = target->external ? NULL :
                     bind_call_arguments(e->arguments, target, parameter_count(target));
-                if (target->struct_owner)
-                    sema_effects_constructor_call(e, target, bound);
-                else
-                    sema_effects_call(e, target, bound);
+                sema_effects_call(e, target, bound);
             }
         } else if (e->kind == METHOD) {
-            sema_effects_builtin_method(e);
+            /* Enum members are values, not managed fields. Analyze the
+               declared method below without probing a collection receiver. */
+            if (!target || !target->struct_owner)
+                sema_effects_builtin_method(e);
             if (target) {
                 if (target->owner && !target->static_method && !target->struct_owner) {
                     Binding *receiver = object_binding(e->left);
+                    expose_callback_receiver(receiver);
                     e->exact_receiver = receiver && sema_effects_exact_receiver(e, receiver);
                 }
                 CallArgument *bound = target->external ? NULL :
                     bind_call_arguments(e->arguments, target, parameter_count(target));
-                if (target->struct_owner)
-                    sema_effects_constructor_call(e, target, bound);
-                else
-                    sema_effects_call(e, target, bound);
+                sema_effects_call(e, target, bound);
             }
         } else if (e->kind == NEW_OBJECT && target) {
             CallArgument *bound = target->external ? NULL :
@@ -1078,6 +1166,8 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case OBSERVE: {
             Class *owner = NULL;
             Type type = declaration_type(s, &owner);
+            if (meo_context->current_class)
+                check_class_record(type, s->list_type, s->token);
             Class *actual = owner;
             if (s->kind == OWN && owner && s->constructor.text) {
                 if (!s->list_type && !s->runtime_type) {
@@ -1122,7 +1212,31 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     source->local_owner->callback_exposed = 1;
                 }
             }
+            Binding *view_source = NULL;
+            if (s->kind == OWN && s->runtime_type == RT_NATIVE_VIEW && s->value &&
+                s->value->arguments && s->value->arguments->kind == VARIABLE) {
+                view_source = find_local(s->value->arguments->token.text);
+                if (view_source && view_source->runtime_type == RT_NATIVE_RESOURCE && !s->value->unsafe_context) {
+                    locate(s->value->token);
+                    fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
+                }
+            }
+            Function *callback_stop = NULL;
             if (s->kind == OWN && s->runtime_type == RT_NATIVE_CALLBACK && s->value) {
+                if (!s->value->unsafe_context) {
+                    locate(s->token);
+                    fail("NativeCallback construction requires an unsafe block");
+                }
+                if (meo_context->effect_discovery) {
+                    Expression *start = s->value->arguments;
+                    Expression *stop = start ? start->next : NULL;
+                    if (start && start->kind == VARIABLE && stop && stop->kind == VARIABLE) {
+                        Function *provider = find_function_with_arity(start->token, 3);
+                        callback_stop = find_function_with_arity(stop->token, 1);
+                        if (provider && provider->external) sema_effects_native(provider);
+                        if (callback_stop && callback_stop->external) sema_effects_native(callback_stop);
+                    }
+                }
                 Expression *event = s->value->arguments;
                 for (int i = 0; i < 2 && event; ++i) event = event->next;
                 Binding *listener = event && event->kind == VARIABLE && !event->token.qualified &&
@@ -1189,6 +1303,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 if (factory->kind != TRANSFER) {
                     Function *opener;
                     release = resolve_resource_factory(s, &opener);
+                    if (meo_context->effect_discovery && opener) sema_effects_native(opener);
                 } else if (factory->left->kind == VARIABLE) {
                     Binding *source = find_local(factory->left->token.text);
                     require_resource_transfer(source, "NativeResource move requires transfer of a strong NativeResource local");
@@ -1209,10 +1324,17 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             if (meo_context->effect_discovery && s->kind == OWN &&
                 s->runtime_type == RT_NATIVE_RESOURCE && release)
                 sema_effects_native(release);
+            if (meo_context->effect_discovery && s->kind == OWN && !s->runtime_type)
+                sema_effects_destroy(actual, s->list_type, !s->list_type);
             bind_declaration(s, type, owner);
+            flow_local_initializer(meo_context->locals, s->value);
+            if (view_source)
+                meo_context->locals->native_resource_const = native_view_readonly(view_source);
             if (s->kind == OWN && meo_context->locals &&
                 (meo_context->effect_discovery || meo_context->locals->closure_owner))
                 meo_context->locals->local_owner = s;
+            if (callback_stop)
+                meo_context->locals->native_resource_release = callback_stop;
             if (release)
                 bind_resource_contract(meo_context->locals, release);
             break;
@@ -1220,6 +1342,12 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
         case RETURN:
             validate_return_ownership(s->value);
             discover_value(s->value, result, result_class);
+            if ((result == WEAK || (struct_for_type(result) && struct_for_type(result)->callable_type)) &&
+                flow_local_target(s->value)) {
+                locate(s->value->token);
+                fail("cannot return a %s whose owner expires on return",
+                     result == WEAK ? "weak reference" : "callable");
+            }
             break;
         case ASSIGN: {
             Expression *dest = s->destination;
@@ -1237,9 +1365,11 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 binding = resolve_field(dest);
             if (binding && binding->native_resource_contract.text && s->value->kind == NEW_OBJECT &&
                 s->value->runtime_type == RT_NATIVE_RESOURCE) {
-                resolve_resource_field_factory(s->value, binding);
-                if (meo_context->effect_discovery)
+                Function *opener = resolve_resource_field_factory(s->value, binding);
+                if (meo_context->effect_discovery) {
+                    sema_effects_native(opener);
                     sema_effects_native(binding->native_resource_release);
+                }
             }
             if (meo_context->report) {
                 if (dest->kind == FIELD)
@@ -1270,8 +1400,11 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     fail("embedded field '%s' requires new %s() or null", binding->name, binding->class_type->name.text);
                 construction_type(s->value, binding->class_type, 0);
             }
-            if (binding && binding->type == EMBEDDED)
+            if (binding && binding->type == EMBEDDED) {
+                if (meo_context->effect_discovery && !binding->runtime_type)
+                    sema_effects_destroy(binding->class_type, binding->list_type, 0);
                 flow_invalidate_receiver();
+            }
             if (meo_context->effect_discovery && binding && binding->type == WEAK &&
                 s->value && s->value->kind == VARIABLE) {
                 Binding *source = find_local(s->value->token.text);
@@ -1410,6 +1543,13 @@ static void visit_function(Function *function) {
     Specialization *previous = set_specialization_context(function->generic_instance ? function->generic_instance :
         meo_context->current_class ? meo_context->current_class->generic_instance : meo_context->current_struct ? meo_context->current_struct->generic_instance : NULL);
     bind_parameters(function);
+    /* Lowering invokes a zero-argument base even for a synthesized
+       constructor with no statements. Record it before the first site. */
+    if (meo_context->effect_discovery && class_initializer(function) &&
+        function->owner->base && (!function->body || function->body->kind != SUPER)) {
+        Function *base = class_constructor(function->owner->base, NULL);
+        if (base && !base->parameters) sema_effects_call(NULL, base, NULL);
+    }
     discover_block(function->body, function->type, function->result_class);
     if (meo_context->effect_discovery) sema_effects_end_function();
     meo_context->semantic_function = previous_function;
@@ -1426,7 +1566,6 @@ void discover_specializations(void) {
     for (;;) {
         if (*structure) {
             StructType *type = *structure;
-            visit_function(type->constructor);
             for (Function *m = type->methods; m; m = m->next)
                 visit_function(m);
             structure = &type->layout_next;

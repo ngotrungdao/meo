@@ -9,9 +9,10 @@ void check(bool v_ok, int64 v_step) {
 
 int64 draw(ui.StorageMode v_mode) {
     ui.Context s_panel = new ui.Context(v_mode);
-    ui.Image v_logo = s_panel.registerImage();
+    int64 v_logo = s_panel.registerImage();
     NativeBuffer s_pixels = new NativeBuffer(13580);
-    check(s_panel.copyAtlas(s_panel.font(), s_pixels) == 13580, 1);
+    NativeBuffer w_pixels = s_pixels;
+    check(s_panel.copyAtlas(s_panel.font(), w_pixels) == 13580, 1);
     s_panel.beginInput();
     s_panel.pointer(0, 0, false);
     s_panel.endInput();
@@ -24,15 +25,18 @@ int64 draw(ui.StorageMode v_mode) {
     // A virtual data set. Only the records in the viewport need widgets.
     int64 v_selected = 1;
     s_panel.row(112, 0, 1);
-    ui.VisibleRows v_rows = s_panel.beginList("Records", 24, 10000);
-    check(v_rows.v_open && v_rows.v_first == 0 && v_rows.v_end > 1 && v_rows.v_end < 10, 9);
-    if (v_rows.v_open) {
+    ui.VisibleRows s_rows = new ui.VisibleRows();
+    ui.VisibleRows w_rows = s_rows;
+    s_panel.beginList("Records", 24, 10000, w_rows);
+    check(s_rows.v_open && s_rows.v_first == 0 && s_rows.v_end > 1 && s_rows.v_end < 10, 9);
+    if (s_rows.v_open) {
         List<int64> s_widths = new List<int64>();
+        List<int64> w_widths = s_widths;
         s_widths.add(0);
         s_widths.add(72);
-        s_panel.columns(24, s_widths);
-        int64 v_row = v_rows.v_first;
-        while (v_row < v_rows.v_end) {
+        s_panel.columns(24, w_widths);
+        int64 v_row = s_rows.v_first;
+        while (v_row < s_rows.v_end) {
             bool v_on = s_panel.selectable("Record", ui.Alignment.Left, v_selected == v_row);
             if (v_on) { v_selected = v_row; }
             else if (v_selected == v_row) { v_selected = -1; }
@@ -43,22 +47,28 @@ int64 draw(ui.StorageMode v_mode) {
     }
     check(v_selected == 1, 10);
     s_panel.end(ui.Scope.Window);
-    ui.Frame v_frame = s_panel.convert(1703936);
-    NativeBuffer s_vertices = new NativeBuffer(20 * v_frame.v_vertices);
-    NativeBuffer s_indices = new NativeBuffer(4 * v_frame.v_indices);
-    check(s_panel.copyVertices(v_frame, s_vertices) == s_vertices.count(), 4);
-    check(s_panel.copyIndices(v_frame, s_indices) == s_indices.count(), 5);
+    ui.Frame s_frame = new ui.Frame();
+    ui.Frame w_frame = s_frame;
+    s_panel.convert(1703936, w_frame);
+    NativeBuffer s_vertices = new NativeBuffer(20 * s_frame.v_vertices);
+    NativeBuffer w_vertices = s_vertices;
+    NativeBuffer s_indices = new NativeBuffer(4 * s_frame.v_indices);
+    NativeBuffer w_indices = s_indices;
+    check(s_panel.copyVertices(w_frame, w_vertices) == s_vertices.count(), 4);
+    check(s_panel.copyIndices(w_frame, w_indices) == s_indices.count(), 5);
     int64 v_next = 0;
     bool v_seen = false;
     int64 v_i = 0;
-    while (v_i < v_frame.v_batches) {
-        ui.Batch v_batch = s_panel.batch(v_frame, v_i);
-        check(v_batch.v_first == v_next && v_batch.v_count > 0, 6);
+    ui.Batch s_batch = new ui.Batch();
+    ui.Batch w_batch = s_batch;
+    while (v_i < s_frame.v_batches) {
+        s_panel.batch(w_frame, v_i, w_batch);
+        check(s_batch.v_first == v_next && s_batch.v_count > 0, 6);
         v_i = v_i + 1;
-        v_next = v_next + v_batch.v_count;
-        if (v_batch.v_image.v_id == v_logo.v_id) { v_seen = true; }
+        v_next = v_next + s_batch.v_count;
+        if (s_batch.v_image == v_logo) { v_seen = true; }
     }
-    check(v_seen && v_next == v_frame.v_indices, 7);
+    check(v_seen && v_next == s_frame.v_indices, 7);
     s_panel.clear();
     s_panel.unregisterImage(v_logo);
     s_panel.close();
@@ -68,10 +78,18 @@ int64 draw(ui.StorageMode v_mode) {
 void form(ui.StorageMode v_mode) {
     ui.Context s_panel = new ui.Context(v_mode);
     NativeBuffer s_name = new NativeBuffer(64);
+    NativeBuffer w_name = s_name;
     NativeBuffer s_notes = new NativeBuffer(256);
+    NativeBuffer w_notes = s_notes;
     int64 v_name = 0;
     int64 v_notes = 0;
     int64 v_frame = 0;
+    ui.EditResult s_first = new ui.EditResult();
+    ui.EditResult w_first = s_first;
+    ui.EditResult s_second = new ui.EditResult();
+    ui.EditResult w_second = s_second;
+    ui.Frame s_frame = new ui.Frame();
+    ui.Frame w_frame = s_frame;
     while (v_frame < 3) {
         s_panel.beginInput();
         if (v_frame == 0) {
@@ -84,13 +102,13 @@ void form(ui.StorageMode v_mode) {
         s_panel.endInput();
         check(s_panel.beginWindow("Form", 480, 440), 11);
         s_panel.row(32, 0, 1);
-        ui.EditResult v_first = s_panel.field(1, s_name, v_name, ui.FieldMode.SingleLine, ui.InputFilter.Text);
-        v_name = v_first.v_length;
+        s_panel.field(1, w_name, v_name, ui.FieldMode.SingleLine, ui.InputFilter.Text, w_first);
+        v_name = s_first.v_length;
         s_panel.row(88, 0, 1);
-        ui.EditResult v_second = s_panel.field(2, s_notes, v_notes, ui.FieldMode.Multiline, ui.InputFilter.Text);
-        v_notes = v_second.v_length;
-        check(v_name == 5 && v_first.v_active == (v_frame == 0), 12);
-        check(v_second.v_committed == (v_frame == 2), 13);
+        s_panel.field(2, w_notes, v_notes, ui.FieldMode.Multiline, ui.InputFilter.Text, w_second);
+        v_notes = s_second.v_length;
+        check(v_name == 5 && s_first.v_active == (v_frame == 0), 12);
+        check(s_second.v_committed == (v_frame == 2), 13);
         s_panel.row(32, 0, 2);
         check(s_panel.intProperty("Count", -10, -2, 10, 1, true) == -2, 14);
         check(s_panel.floatProperty("Rate", -1.0, -0.25, 1.0, 0.05, true) == -0.25, 15);
@@ -99,7 +117,8 @@ void form(ui.StorageMode v_mode) {
         s_panel.row(120, 0, 1);
         check(s_panel.colorPicker(305419896, true) == 305419896, 18);
         s_panel.end(ui.Scope.Window);
-        check(s_panel.convert(1703936).v_indices > 0, 19);
+        s_panel.convert(1703936, w_frame);
+        check(s_frame.v_indices > 0, 19);
         s_panel.clear();
         v_frame = v_frame + 1;
     }

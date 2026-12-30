@@ -88,6 +88,31 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
                         emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     Value target = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, callable->type));
+    Type result_type = callable->callable_result;
+    int may_skip = callable_may_skip(e, binding);
+    int nullable_result = result_type != VOID && result_type != WEAK && may_skip;
+    if (nullable_result && !nullable_type(base_value_type(result_type)))
+        fail("weak callable result type '%s' cannot be represented as nullable",
+             type_name(result_type));
+    const char *storage = NULL;
+    if (result_type == WEAK)
+        storage = weak_result.code;
+    else if (result_type != VOID)
+        storage = emit_c_lowering_temporary(ctx, (Value){
+            emit_c_format("(%s){0}", emit_c_type(result_type)), result_type
+        }).code;
+
+    /* Keep the result outside the optional argument scope. The target is
+       evaluated once, but argument evaluation may invalidate its weak link. */
+    const char *live = may_skip ?
+        emit_c_format("%s.invoke && (!%s.target || meo_weak_target(%s.target))",
+                      target.code, target.code, target.code) : NULL;
+    const char *present = nullable_result && !has_nullable_storage(result_type) ?
+        emit_c_lowering_temporary(ctx, (Value){"0", BOOL}).code : NULL;
+    int guard_arguments = may_skip && e->weak_access && e->arguments;
+    if (guard_arguments)
+        fprintf(ctx->output, "    if (%s) {\n", live);
+    const char *argument_scope = guard_arguments ? emit_c_lowering_cleanup_mark(ctx) : NULL;
     const char *arguments = "";
     CallableParameter *parameter = callable->callable_parameters;
     Expression *argument = e->arguments;
@@ -106,38 +131,20 @@ Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *c
     }
     require_callable_slot(callable, parameter, argument);
 
-    Type result_type = callable->callable_result;
-    int may_skip = callable_may_skip(e, binding);
-    int nullable_result = result_type != VOID && result_type != WEAK && may_skip;
-    if (nullable_result && !nullable_type(base_value_type(result_type)))
-        fail("weak callable result type '%s' cannot be represented as nullable",
-             type_name(result_type));
-    /* A skipped nullable call already has zeroed (absent) storage. Only
-       a plain value needs a separate presence bit. Test the target once,
-       before invocation and before releasing argument temporaries. */
-    const char *storage = NULL;
-    if (result_type == WEAK)
-        storage = weak_result.code;
-    else if (result_type != VOID)
-        storage = emit_c_lowering_temporary(ctx, (Value){
-            emit_c_format("(%s){0}", emit_c_type(result_type)), result_type
-        }).code;
-
-    const char *present = NULL;
-    if (may_skip) {
-        const char *live = emit_c_format("%s.invoke && (!%s.target || meo_weak_target(%s.target))",
-                                         target.code, target.code, target.code);
-        if (nullable_result && !has_nullable_storage(result_type)) {
-            present = emit_c_lowering_temporary(ctx, (Value){live, BOOL}).code;
-            live = present;
-        }
-        fprintf(ctx->output, "    if (%s) ", live);
-    } else {
+    if (present)
+        fprintf(ctx->output, "    %s = %s;\n", present, live);
+    if (may_skip)
+        fprintf(ctx->output, "    if (%s) ", present ? present : live);
+    else
         fputs("    ", ctx->output);
-    }
     if (storage) fprintf(ctx->output, "%s = ", storage);
     fprintf(ctx->output, "%s.invoke(%s.target%s%s);\n", target.code, target.code,
             *arguments ? ", " : "", arguments);
+    if (guard_arguments) {
+        /* Pop argument owners before their C locals leave scope. */
+        emit_c_lowering_cleanup_to(ctx, argument_scope);
+        fputs("    }\n", ctx->output);
+    }
     emit_c_lowering_cleanup_to(ctx, boundary);
     flow_invalidate_receiver();
     if (result_type == VOID) return (Value){"(void)0", VOID};

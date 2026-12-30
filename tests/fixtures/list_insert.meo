@@ -23,15 +23,17 @@ void main() {
 
     List<weak Note> s_notes = new List<weak Note>();
     Note s_survivor = new Note();
+    Note w_survivor = s_survivor;
     s_survivor.v_id = 9;
     {
         Note s_target = new Note();
+        Note w_target = s_target;
         s_target.v_id = 5;
-        s_notes.add(s_target);
-        s_notes.add(s_survivor);
-        s_notes.add(s_target);
-        s_notes.add(s_survivor);
-        s_notes.insertAt(0, s_survivor);
+        s_notes.add(w_target);
+        s_notes.add(w_survivor);
+        s_notes.add(w_target);
+        s_notes.add(w_survivor);
+        s_notes.insertAt(0, w_survivor);
         print(s_notes.count() == 5 && (s_notes[1]?.v_id ?? 0) == 5 && (s_notes[3]?.v_id ?? 0) == 5);
     }
     print(s_notes.count() == 3);
@@ -39,8 +41,9 @@ void main() {
     print(s_notes.removeExpired() == 0 && s_notes.count() == 3);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_words = new List<string>();
     List<string> w_words = s_box.e_words;
-    w_words?.insertAt(0, replace_words(s_box));
+    w_words?.insertAt(0, replace_words(w_ref_box));
     print(w_words == null && (s_box.e_words?.join(",") ?? "") == "replacement");
 }

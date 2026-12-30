@@ -1,11 +1,12 @@
 import std.console { print };
-struct Điểm {
+class Điểm {
     int64 v_x;
     int64? v_y;
 }
 
 class ConTrỏ {
-    Điểm v_vị_trí;
+    Điểm e_vị_trí;
+    constructor() { this.e_vị_trí = new Điểm(); }
 }
 
 void main() {
@@ -13,14 +14,16 @@ void main() {
     {
         ConTrỏ s_con_trỏ = new ConTrỏ();
         w_con_trỏ = s_con_trỏ;
-        s_con_trỏ.v_vị_trí.v_x = 10;
+        s_con_trỏ.e_vị_trí?.v_x = 10;
 
-        Điểm v_bản_sao = w_con_trỏ?.v_vị_trí ?? Điểm(0, null);
-        v_bản_sao.v_x = 20;
-        print(`Trước khi thay: ${s_con_trỏ.v_vị_trí.v_x}`);
+        Điểm w_vị_trí = s_con_trỏ.e_vị_trí;
+        Điểm s_bản_sao = new Điểm.copy(w_vị_trí) ?? new Điểm();
+        s_bản_sao.v_x = 20;
+        print(`Trước khi thay: ${s_con_trỏ.e_vị_trí?.v_x}`);
 
-        w_con_trỏ?.v_vị_trí = v_bản_sao;
-        print(`Sau khi thay: ${s_con_trỏ.v_vị_trí.v_x}`);
+        w_con_trỏ?.e_vị_trí = new Điểm();
+        w_con_trỏ?.e_vị_trí?.v_x = s_bản_sao.v_x;
+        print(`Sau khi thay: ${s_con_trỏ.e_vị_trí?.v_x}`);
     }
-    print(`Sau khi hết phạm vi: ${w_con_trỏ?.v_vị_trí == null}`);
+    print(`Sau khi hết phạm vi: ${w_con_trỏ?.e_vị_trí == null}`);
 }

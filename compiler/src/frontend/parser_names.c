@@ -20,11 +20,11 @@ static int reserved_name(const char *name) {
         equal(name, "c_unsigned_long_long") || equal(name, "c_intmax_t") || equal(name, "c_uintmax_t") ||
         equal(name, "Map") || equal(name, "Set") || equal(name, "Task") ||
         equal(name, "await") || equal(name, "async") || equal(name, "Isolate") || equal(name, "isolate") ||
-        equal(name, "Channel") || equal(name, "Sender") || equal(name, "Receiver") ||
+        equal(name, "ReceiveResult") || equal(name, "Channel") || equal(name, "Sender") || equal(name, "Receiver") ||
         equal(name, "this") || equal(name, "constructor") || equal(name, "extends") ||
         equal(name, "super") || equal(name, "protected") || equal(name, "virtual") ||
         equal(name, "override") || equal(name, "abstract") || equal(name, "interface") ||
-        equal(name, "implements") || equal(name, "struct") || equal(name, "required") ||
+        equal(name, "implements") || equal(name, "struct") || equal(name, "record") || equal(name, "required") ||
         equal(name, "module") || equal(name, "import") || equal(name, "public") || equal(name, "as") ||
         equal(name, "enum") || equal(name, "flags") || equal(name, "switch") || equal(name, "case") ||
         equal(name, "default") || equal(name, "static") || equal(name, "is") ||

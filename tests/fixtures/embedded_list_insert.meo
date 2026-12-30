@@ -27,6 +27,7 @@ void main() {
     print(s_empty.count() == 1 && s_empty[0] != null);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_nodes = new List<embed Node>();
     List<embed Node> w_list = s_box.e_nodes;
     w_list?.insertAt(0, new Node(1, null));
@@ -42,10 +43,10 @@ void main() {
     w_list?.removeAt(2);
     print(w_second == null && w_child == null);
 
-    w_list?.insertAt(0, new Node(5, s_box));
+    w_list?.insertAt(0, new Node(5, w_ref_box));
     print(w_list == null);
     s_box.e_nodes = new List<embed Node>();
     List<embed Node> w_fresh = s_box.e_nodes;
-    w_fresh?.insertAt(0, new Node(expire(s_box), null));
+    w_fresh?.insertAt(0, new Node(expire(w_ref_box), null));
     print(w_fresh == null);
 }

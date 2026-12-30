@@ -1,6 +1,6 @@
 module captions;
 import std.console { print };
-struct Label {
+record Label {
     string v_title;
     string v_detail;
 }

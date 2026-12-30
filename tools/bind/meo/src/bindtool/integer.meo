@@ -5,47 +5,71 @@ import std.text;
 
 // Two's-complement words, least significant first. Each unsigned 32-bit
 // word fits in a signed Meo int64 with room for carry and decimal scaling.
-struct Wide {
+// Results are caller-owned. Stage all four words before changing a destination
+// so an operation can also use its input as its destination.
+class Wide {
     int64 v_a;
     int64 v_b;
     int64 v_c;
     int64 v_d;
+
+    void assign(int64 v_a, int64 v_b, int64 v_c, int64 v_d) {
+        this?.v_a = v_a;
+        this?.v_b = v_b;
+        this?.v_c = v_c;
+        this?.v_d = v_d;
+    }
+
+    bool matches(int64 v_a, int64 v_b, int64 v_c, int64 v_d) {
+        return this?.v_a == v_a && this?.v_b == v_b && this?.v_c == v_c && this?.v_d == v_d;
+    }
 }
 
-bool negative(Wide v_x) { return v_x.v_d >= 2147483648; }
+bool negative(Wide w_x) { return (w_x?.v_d ?? throw ReviewError("missing integer")) >= 2147483648; }
 
-Wide addWords(Wide v_x, Wide v_y, int64 v_carry) {
+void copyWords(Wide w_x, Wide w_out) {
+    w_out?.assign(w_x?.v_a ?? throw ReviewError("missing integer"), w_x?.v_b ?? throw ReviewError("missing integer"),
+                  w_x?.v_c ?? throw ReviewError("missing integer"), w_x?.v_d ?? throw ReviewError("missing integer"));
+}
+
+// Adding the complement and one subtracts y modulo 2^128. Check the sign
+// before publishing the result, including when the destination aliases x.
+void addWords(Wide w_x, Wide w_y, bool v_subtract, bool v_check, Wide w_out) {
     final int64 v_base = 4294967296;
-    int64 v_a = v_x.v_a + v_y.v_a + v_carry;
-    int64 v_b = v_x.v_b + v_y.v_b + v_a / v_base;
-    int64 v_c = v_x.v_c + v_y.v_c + v_b / v_base;
-    int64 v_d = v_x.v_d + v_y.v_d + v_c / v_base;
-    return Wide(v_a % v_base, v_b % v_base, v_c % v_base, v_d % v_base);
-}
-
-Wide invertWords(Wide v_x) {
-    return Wide(4294967295 - v_x.v_a, 4294967295 - v_x.v_b,
-                4294967295 - v_x.v_c, 4294967295 - v_x.v_d);
-}
-
-Wide oppositeBits(Wide v_x) {
-    return addWords(invertWords(v_x), Wide(0,0,0,0), 1);
-}
-
-Wide addWide(Wide v_x, Wide v_y) {
-    Wide v_result = addWords(v_x, v_y, 0);
-    if (negative(v_x) == negative(v_y) && negative(v_x) != negative(v_result)) {
+    int64 v_ya = w_y?.v_a ?? throw ReviewError("missing integer");
+    int64 v_yb = w_y?.v_b ?? throw ReviewError("missing integer");
+    int64 v_yc = w_y?.v_c ?? throw ReviewError("missing integer");
+    int64 v_yd = w_y?.v_d ?? throw ReviewError("missing integer");
+    int64 v_carry = 0;
+    if (v_subtract) {
+        v_ya = 4294967295 - v_ya;
+        v_yb = 4294967295 - v_yb;
+        v_yc = 4294967295 - v_yc;
+        v_yd = 4294967295 - v_yd;
+        v_carry = 1;
+    }
+    int64 v_a = (w_x?.v_a ?? throw ReviewError("missing integer")) + v_ya + v_carry;
+    int64 v_b = (w_x?.v_b ?? throw ReviewError("missing integer")) + v_yb + v_a / v_base;
+    int64 v_c = (w_x?.v_c ?? throw ReviewError("missing integer")) + v_yc + v_b / v_base;
+    int64 v_d = (w_x?.v_d ?? throw ReviewError("missing integer")) + v_yd + v_c / v_base;
+    if (v_check && negative(w_x) == (v_yd >= 2147483648) && negative(w_x) != (v_d % v_base >= 2147483648)) {
         throw ReviewError("integer overflow");
     }
-    return v_result;
+    w_out?.assign(v_a % v_base, v_b % v_base, v_c % v_base, v_d % v_base);
 }
 
-Wide subtractWide(Wide v_x, Wide v_y) {
-    Wide v_result = addWords(v_x, invertWords(v_y), 1);
-    if (negative(v_x) != negative(v_y) && negative(v_x) != negative(v_result)) {
-        throw ReviewError("integer overflow");
-    }
-    return v_result;
+void oppositeBits(Wide w_x, Wide w_out) {
+    Wide s_zero = new Wide();
+    Wide w_zero = s_zero;
+    addWords(w_zero, w_x, true, false, w_out);
+}
+
+void addWide(Wide w_x, Wide w_y, Wide w_out) {
+    addWords(w_x, w_y, false, true, w_out);
+}
+
+void subtractWide(Wide w_x, Wide w_y, Wide w_out) {
+    addWords(w_x, w_y, true, true, w_out);
 }
 
 int64 maskWord(int64 v_x, int64 v_y) {
@@ -60,115 +84,143 @@ int64 maskWord(int64 v_x, int64 v_y) {
     return v_result;
 }
 
-Wide andWide(Wide v_x, Wide v_y) {
-    return Wide(maskWord(v_x.v_a, v_y.v_a), maskWord(v_x.v_b, v_y.v_b),
-                maskWord(v_x.v_c, v_y.v_c), maskWord(v_x.v_d, v_y.v_d));
+void andWide(Wide w_x, Wide w_y, Wide w_out) {
+    if (w_x == null || w_y == null) { throw ReviewError("missing integer"); }
+    w_out?.assign(maskWord(w_x?.v_a ?? 0, w_y?.v_a ?? 0), maskWord(w_x?.v_b ?? 0, w_y?.v_b ?? 0),
+                  maskWord(w_x?.v_c ?? 0, w_y?.v_c ?? 0), maskWord(w_x?.v_d ?? 0, w_y?.v_d ?? 0));
 }
 
-Wide shiftWide(Wide v_x, int64 v_n) {
+void shiftWide(Wide w_x, int64 v_n, Wide w_out) {
     if (v_n < 0 || v_n > 64) { throw ReviewError("unsupported shift"); }
+    Wide s_result = new Wide();
+    Wide w_result = s_result;
+    copyWords(w_x, w_result);
     while (v_n > 0) {
-        v_x = addWide(v_x, v_x);
+        addWide(w_result, w_result, w_result);
         v_n = v_n - 1;
     }
-    return v_x;
+    copyWords(w_result, w_out);
 }
 
 // Long division of unsigned bits. Callers supply only divisors 2 and 10.
-Wide divideWords(Wide v_x, int64 v_n) {
+void divideWords(Wide w_x, int64 v_n) {
     final int64 v_base = 4294967296;
-    int64 v_c = v_x.v_c + v_x.v_d % v_n * v_base;
-    int64 v_b = v_x.v_b + v_c % v_n * v_base;
-    int64 v_a = v_x.v_a + v_b % v_n * v_base;
-    return Wide(v_a / v_n, v_b / v_n, v_c / v_n, v_x.v_d / v_n);
+    int64 v_d = w_x?.v_d ?? throw ReviewError("missing integer");
+    int64 v_c = (w_x?.v_c ?? throw ReviewError("missing integer")) + v_d % v_n * v_base;
+    int64 v_b = (w_x?.v_b ?? throw ReviewError("missing integer")) + v_c % v_n * v_base;
+    int64 v_a = (w_x?.v_a ?? throw ReviewError("missing integer")) + v_b % v_n * v_base;
+    w_x?.assign(v_a / v_n, v_b / v_n, v_c / v_n, v_d / v_n);
 }
 
-Wide multiplyWords(Wide v_x, Wide v_y) {
-    Wide v_zero = Wide(0,0,0,0);
-    if (negative(v_y)) {
-        v_y = oppositeBits(v_y);
-        if (v_x != v_zero) { v_x = subtractWide(v_zero, v_x); }
-    }
-    Wide v_result = v_zero;
-    while (v_y != v_zero) {
-        if (v_y.v_a % 2 == 1) { v_result = addWide(v_result, v_x); }
-        v_y = divideWords(v_y, 2);
-        if (v_y != v_zero) { v_x = addWide(v_x, v_x); }
-    }
-    return v_result;
+void multiplyWide(Wide w_x, Wide w_y, Wide w_out) {
+    Wide s_x = new Wide();
+    Wide w_ref_x = s_x;
+    Wide s_y = new Wide();
+    Wide w_ref_y = s_y;
+    Wide s_result = new Wide();
+    Wide w_result = s_result;
+    copyWords(w_x, w_ref_x);
+    copyWords(w_y, w_ref_y);
+    try {
+        if (negative(w_ref_y)) {
+            oppositeBits(w_ref_y, w_ref_y);
+            subtractWide(w_result, w_ref_x, w_ref_x);
+        }
+        while (!s_y.matches(0,0,0,0)) {
+            if (s_y.v_a % 2 == 1) { addWide(w_result, w_ref_x, w_result); }
+            divideWords(w_ref_y, 2);
+            if (!s_y.matches(0,0,0,0)) { addWide(w_ref_x, w_ref_x, w_ref_x); }
+        }
+    } catch (ReviewError v_overflow) { throw ReviewError("integer product out of bounds"); }
+    copyWords(w_result, w_out);
 }
 
-string wideText(Wide v_x) {
+string wideText(Wide w_x) {
+    Wide s_x = new Wide();
+    Wide w_ref_x = s_x;
     string v_result = "";
-    bool v_negative = negative(v_x);
-    if (v_negative) { v_x = oppositeBits(v_x); }
-    while (v_x != Wide(0,0,0,0)) {
+    bool v_negative = negative(w_x);
+    if (v_negative) { oppositeBits(w_x, w_ref_x); }
+    else { copyWords(w_x, w_ref_x); }
+    while (!s_x.matches(0,0,0,0)) {
         // 2^32, 2^64 and 2^96 all end in 6.
-        int64 v_digit = (v_x.v_a + 6 * (v_x.v_b + v_x.v_c + v_x.v_d)) % 10;
+        int64 v_digit = (s_x.v_a + 6 * (s_x.v_b + s_x.v_c + s_x.v_d)) % 10;
         v_result = v_digit.toString() + v_result;
-        v_x = divideWords(v_x, 10);
+        divideWords(w_ref_x, 10);
     }
     if (v_negative) { return "-" + v_result; }
     if (v_result == "") { return "0"; }
     return v_result;
 }
 
-Wide authorInteger(string v_text) {
+void authorInteger(string v_text, Wide w_out) {
     if (v_text == "" || v_text == "-") { throw ReviewError("invalid integer"); }
     bool v_negative = v_text.startsWith("-");
     int64 v_i = 0;
     if (v_negative) { v_i = 1; }
-    Wide v_x = Wide(0,0,0,0);
+    final int64 v_base = 4294967296;
+    int64 v_a = 0;
+    int64 v_b = 0;
+    int64 v_c = 0;
+    int64 v_d = 0;
     NativeBuffer s_bytes = new NativeBuffer(v_text.byteLength());
-    final int64 v_end = text.encodeUtf8(v_text, s_bytes, 0);
+    NativeBuffer w_bytes = s_bytes;
+    final int64 v_end = text.encodeUtf8(v_text, w_bytes, 0);
     while (v_i < v_end) {
         // V::num checks the prefix before consuming each digit (2^100).
         int64 v_digit = s_bytes[v_i] - 48;
-        if (v_digit < 0 || v_digit > 9 || v_x.v_d > 16 || (v_x.v_d == 16 && v_x != Wide(0,0,0,16))) {
+        if (v_digit < 0 || v_digit > 9 || v_d > 16 || (v_d == 16 && (v_a != 0 || v_b != 0 || v_c != 0))) {
             throw ReviewError("invalid or oversized integer");
         }
-        v_x = addWide(addWide(shiftWide(v_x, 3), shiftWide(v_x, 1)), Wide(v_digit,0,0,0));
+        v_a = v_a * 10 + v_digit;
+        v_b = v_b * 10 + v_a / v_base;
+        v_c = v_c * 10 + v_b / v_base;
+        v_d = v_d * 10 + v_c / v_base;
+        v_a = v_a % v_base;
+        v_b = v_b % v_base;
+        v_c = v_c % v_base;
         v_i = v_i + 1;
     }
-    if (v_negative) { return oppositeBits(v_x); }
-    return v_x;
+    w_out?.assign(v_a, v_b, v_c, v_d);
+    if (v_negative) { oppositeBits(w_out, w_out); }
 }
 
-int64 authorIndex(Wide v_x) {
-    int64 v_n = wideText(v_x).tryParseInt64() ?? throw ReviewError("index outside supported range");
+int64 authorIndex(Wide w_x) {
+    int64 v_n = wideText(w_x).tryParseInt64() ?? throw ReviewError("index outside supported range");
     if (v_n < -2147483648 || v_n > 2147483647) { throw ReviewError("index outside supported range"); }
     return v_n;
 }
 
-Wide multiplyWide(Wide v_x, Wide v_y) {
-    try { return multiplyWords(v_x, v_y); }
-    catch (ReviewError v_overflow) { throw ReviewError("integer product out of bounds"); }
+bool lessWide(Wide w_x, Wide w_y) {
+    if (negative(w_x) != negative(w_y)) { return negative(w_x); }
+    if (w_x?.v_d != w_y?.v_d) { return (w_x?.v_d ?? 0) < (w_y?.v_d ?? 0); }
+    if (w_x?.v_c != w_y?.v_c) { return (w_x?.v_c ?? 0) < (w_y?.v_c ?? 0); }
+    if (w_x?.v_b != w_y?.v_b) { return (w_x?.v_b ?? 0) < (w_y?.v_b ?? 0); }
+    return (w_x?.v_a ?? 0) < (w_y?.v_a ?? 0);
 }
 
-bool lessWide(Wide v_x, Wide v_y) {
-    if (negative(v_x) != negative(v_y)) { return negative(v_x); }
-    if (v_x.v_d != v_y.v_d) { return v_x.v_d < v_y.v_d; }
-    if (v_x.v_c != v_y.v_c) { return v_x.v_c < v_y.v_c; }
-    if (v_x.v_b != v_y.v_b) { return v_x.v_b < v_y.v_b; }
-    return v_x.v_a < v_y.v_a;
-}
-
-Wide powerOfTwo(Wide v_base, int64 v_n) {
-    if (v_base != Wide(2,0,0,0)) { throw ReviewError("unsupported power"); }
-    return shiftWide(Wide(1,0,0,0), v_n);
+void powerOfTwo(Wide w_base, int64 v_n, Wide w_out) {
+    if (w_base?.matches(2,0,0,0) != true) { throw ReviewError("unsupported power"); }
+    Wide s_one = new Wide();
+    Wide w_one = s_one;
+    s_one.assign(1,0,0,0);
+    shiftWide(w_one, v_n, w_out);
 }
 
 // Clang reports four unsigned 16-bit fragments, low first.
-Wide measuredInteger(int64 v_a, int64 v_b, int64 v_c, int64 v_d, bool v_signed) {
+void measuredInteger(int64 v_a, int64 v_b, int64 v_c, int64 v_d, bool v_signed, Wide w_out) {
     if (v_a < 0 || v_a > 65535 || v_b < 0 || v_b > 65535 ||
         v_c < 0 || v_c > 65535 || v_d < 0 || v_d > 65535) {
         throw ReviewError("invalid integer fragment");
     }
     int64 v_extension = 0;
     if (v_signed && v_d >= 32768) { v_extension = 4294967295; }
-    return Wide(v_a + 65536 * v_b, v_c + 65536 * v_d, v_extension, v_extension);
+    w_out?.assign(v_a + 65536 * v_b, v_c + 65536 * v_d, v_extension, v_extension);
 }
 
-string assertionBits(Wide v_x) {
-    return wideText(Wide(v_x.v_a, v_x.v_b, 0, 0));
+string assertionBits(Wide w_x) {
+    Wide s_bits = new Wide();
+    Wide w_bits = s_bits;
+    s_bits.assign(w_x?.v_a ?? throw ReviewError("missing integer"), w_x?.v_b ?? throw ReviewError("missing integer"), 0, 0);
+    return wideText(w_bits);
 }

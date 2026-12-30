@@ -10,8 +10,9 @@ int64 lỗi(Nút w_đầu, Nút w_sau, int64 v_số_chia) {
 void main() {
     Nút s_đầu = new Nút();
     Nút s_sau = new Nút();
+    Nút w_ref_sau = s_sau;
     s_đầu.w_kế = s_sau;
     s_sau.w_kế = s_đầu;
     // Retained weak arguments must be released when a later argument faults.
-    print(lỗi(null, s_sau, 1 / s_sau.v_giá_trị));
+    print(lỗi(null, w_ref_sau, 1 / s_sau.v_giá_trị));
 }

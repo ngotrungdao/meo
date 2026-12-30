@@ -23,11 +23,13 @@ void show<S : iterable<T>, T : value>(S w_source) {
 void readAll<T : value>(Sequence<T> w_source) { show(w_source); }
 void main() {
     Child<string?> s_child = new Child<string?>();
+    Child<string?> w_child = s_child;
     s_child.v_item = "child";
-    show(s_child);
-    show<Child<string?>, string?>(s_child);
-    readAll(s_child);
+    show(w_child);
+    show<Child<string?>, string?>(w_child);
+    readAll(w_child);
     Box<int64?> s_number = new Box<int64?>();
+    Box<int64?> w_number = s_number;
     s_number.v_item = 42;
-    show(s_number);
+    show(w_number);
 }

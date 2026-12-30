@@ -14,6 +14,7 @@ void main() {
     // Reach the intended arithmetic failure without lazy initialization in finally.
     Registry.v_message = "";
     Item s_item = new Item(`item ${7}`);
+    Item w_ref_item = s_item;
     Registry.w_saved = s_item;
-    Item w_result = fail(s_item);
+    Item w_result = fail(w_ref_item);
 }

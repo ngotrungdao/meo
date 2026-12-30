@@ -47,6 +47,7 @@ static inline const char *parser_binding_name(Parser *p, Binding *binding,
 }
 Token parser_named_type(Parser *p);
 Type parser_type(Parser *p);
+Type parser_receive_result(Parser *p);
 Type parser_nullable_named_struct(Token name);
 Token contextual_constructor(Token name, Token destination);
 Token parser_object_type(Parser *p, int *list_type, RuntimeType *runtime);
@@ -71,7 +72,7 @@ void parser_arguments(Parser *p, Expression *call, int depth);
 int parser_starts_lambda(Parser *p);
 void parser_function_body(Parser *p, Function *function, int abstract_method);
 int parser_has_prefix(const char *name, char prefix);
-void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_scoped_list);
+void parser_binding(Parser *p, Binding *binding, int allow_embedded);
 Statement *parser_statement(Parser *p, int depth);
 Statement *parser_block(Parser *p, int depth);
 SwitchArm *parser_switch_arms(Parser *p, int expression, int depth);
@@ -82,19 +83,18 @@ Function *parser_c_export_function(Parser *p);
 int parser_starts_method(Parser *p);
 void parser_class_body(Parser *p, Class *class_type);
 void parser_interface_body(Parser *p, Class *interface_type);
-void parser_struct_body(Parser *p, StructType *structure);
 void parser_exception(Parser *p, int exported);
 void parser_enum(Parser *p, int exported, int flags);
 void parser_callable_signature(Parser *p, StructType *callable);
 int parser_starts_generic(Parser *p);
-Function *parser_generic(Parser *p, int exported, Class *owner, StructType *structure,
+Function *parser_generic(Parser *p, int exported, Class *owner,
                          int static_method, int abstract_method);
-struct GenericStruct *parser_find_generic_struct(Token name);
+struct GenericAlias *parser_find_generic_alias(Token name);
 struct GenericClass *parser_find_generic_class(Token name);
 void parser_generic_class(Parser *p, Token name, int exported, int interface_type,
-                          int abstract_class);
+                          int abstract_class, int noncopyable);
 Token *parser_final(Parser *p);
-void parser_struct(Parser *p, int exported);
+void parser_record(Parser *p, int exported);
 void parser_native_struct(Parser *p);
 void parser_callable_alias(Parser *p, int exported);
 Function *parser_external(Parser *p);

@@ -117,8 +117,7 @@ Keep implementations in a package using established host libraries as needed.
 delays and I/O deadlines already exist. Developers also need durations,
 instants, timestamps, dates, times, UTC offsets and a stopwatch. Support
 Unix time, ISO 8601 parsing and formatting, checked arithmetic, leap years
-and local conversion. Prefer allocation-free value structs for ordinary
-arithmetic. Named zones and historical daylight-saving rules can follow.
+and local conversion. Use integer milliseconds for ordinary arithmetic. Named zones and historical daylight-saving rules can follow.
 
 **Randomness.** Give simulations, games and tests an explicitly owned seeded
 generator with bounded integers, floating-point samples, Boolean values,
@@ -137,10 +136,10 @@ float64 distance(float64 v_x, float64 v_y) {
 }
 
 void main() {
-    time.Instant v_start = time.monotonic();
+    int64 v_start = time.monotonic();
     random.Generator s_rng = new random.Generator(12345);
     int64 v_number = s_rng.nextInt(0, 100);
-    time.Duration v_elapsed = time.elapsed(v_start);
+    int64 v_elapsed = time.elapsed(v_start);
 }
 ```
 
@@ -228,7 +227,7 @@ Add typed numeric and Boolean access, required and optional fields, defaults,
 array lengths, member queries and useful error paths. Preserve the difference
 between a missing field and JSON null. Provide a bounded writer for new
 documents, JSON Lines and incremental parsing for large inputs. Consider
-generated struct serialization later.
+generated class serialization later.
 
 ```meo
 // Proposed construction API.
@@ -305,7 +304,7 @@ Consider size, licensing, platform coverage, update frequency and API stability.
 ## Core language decisions
 
 Meo already supports static types, generics, interfaces, inheritance,
-structs, explicit class copying, nullable values, checked arithmetic,
+explicit class copying, nullable values, checked arithmetic,
 exceptions, closures, tasks, channels, atomics, custom iteration, pattern
 matching, final declarations and C integration. Focus on everyday friction.
 The [V1 rule hierarchy](language/specification.md#which-rule-governs) governs
@@ -458,7 +457,7 @@ the binding tool. Distinguish missing optional tools from a broken compiler.
 ### API documentation
 
 Build `meo doc` on the compiler analysis used by the LSP. Generate modules,
-classes, structs, fields, signatures, constraints, exceptions, examples and
+classes, fields, signatures, constraints, exceptions, examples and
 cross-references. Explain ownership on every resource-bearing API. For
 example, the documentation for `filesystem.readBytes` should state that the
 caller owns the destination, ownership remains with the caller, the return

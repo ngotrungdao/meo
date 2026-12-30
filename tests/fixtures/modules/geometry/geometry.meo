@@ -10,9 +10,9 @@ int64 scale(int64 v_input, int64 v_factor, int64 v_offset) {
     return _multiply(v_input, v_factor) + v_offset;
 }
 
-public struct Point { int64 v_x; }
+public class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } }
 
-public int64 sum(Point v_point) { return v_point.v_x; }
+public int64 sum(Point w_point) { return w_point?.v_x ?? 0; }
 
 public class Counter {
     int64 _v_count;

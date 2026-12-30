@@ -8,12 +8,13 @@ weak Holder source(Holder w_holder, Action v_action) {
 }
 void main() {
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_values = new List<int64>();
     s_holder.e_values?.add(1);
     s_holder.e_values?.add(2);
     Action v_job = safe;
     atomic {
-        for (int64 v_item in source(s_holder, v_job)?.e_values) {
+        for (int64 v_item in source(w_ref_holder, v_job)?.e_values) {
             print(v_item);
             v_job = pause;
         }

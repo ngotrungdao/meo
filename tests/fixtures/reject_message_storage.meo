@@ -1,2 +1,2 @@
-struct Box<T : message> { T v_item; }
-void main() { Box<Sender<int64>> v_box; }
+class Box<T : message> { T v_item; }
+void main() { Box<Sender<int64>> s_box = new Box<Sender<int64>>(); }

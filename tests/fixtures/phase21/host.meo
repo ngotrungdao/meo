@@ -44,24 +44,30 @@ void publishFiles() {
 
 void childCase(string v_case) {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("helper.py");
     s_args.add(v_case);
     s_args.add("");
     s_args.add("two words");
     s_args.add("quoted\"é\\");
     NativeBuffer s_in = new NativeBuffer(3);
+    NativeBuffer w_in = s_in;
     s_in[0] = 255;
     s_in[1] = 0;
     s_in[2] = 10;
     NativeBuffer s_out = new NativeBuffer(131072);
+    NativeBuffer w_out = s_out;
     NativeBuffer s_err = new NativeBuffer(131072);
+    NativeBuffer w_err = s_err;
     int64 v_timeout = 15000;
     if (v_case == "timeout") { v_timeout = 500; }
     try {
-        process.Capture v_cap = runHost(filesystem.readText("python.path"), s_args, paths.canonical("child"),
-                                        s_in, s_out, s_err, v_timeout, true);
-        if (v_case != "ok" || v_cap.v_status != 7 || v_cap.v_stdoutBytes != 131072 ||
-            v_cap.v_stderrBytes != 131072 || s_out[0] != 255 || s_out[1] != 0 || s_out[2] != 10 ||
+        process.Capture s_cap = new process.Capture();
+        process.Capture w_cap = s_cap;
+        runHost(filesystem.readText("python.path"), w_args, paths.canonical("child"),
+                                        w_in, w_out, w_err, v_timeout, true, w_cap);
+        if (v_case != "ok" || s_cap.v_status != 7 || s_cap.v_stdoutBytes != 131072 ||
+            s_cap.v_stderrBytes != 131072 || s_out[0] != 255 || s_out[1] != 0 || s_out[2] != 10 ||
             s_out[131071] != 90 || s_err[131071] != 128) { throw HostFailure(); }
     } catch (process.ProcessError v_err) {
         if (v_case != v_err.v_operation) { throw v_err; }

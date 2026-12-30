@@ -1,40 +1,51 @@
-import std.console { print }; exception Stop { string v_reason; }
+import std.console { print };
+exception Stop { string v_reason; }
 class Note {}
-struct Entry<T : value> { T v_data; Note w_note; }
-struct Record { Entry<string> v_left; Entry<string> v_right; }
-class Store { Record? v_saved; }
-Record overwrite(Store w_store, Record v_item) {
+class Entry<T : value> { T v_data; Note w_note; }
+class Record {
+    Entry<string> e_left;
+    Entry<string> e_right;
+    constructor() {
+        this.e_left = new Entry<string>();
+        this.e_right = new Entry<string>();
+    }
+}
+class Store { string? v_saved; }
+string overwrite(Store w_store, string v_item) {
     w_store?.v_saved = v_item;
-    v_item.v_left.v_data = "discarded";
+    v_item = "discarded";
     return v_item;
 }
-Record interrupt(Record v_item) {
-    if (v_item.v_left.v_data != "") { throw Stop(v_item.v_right.v_data); }
-    return v_item;
+string interrupt(Record w_item) {
+    if (w_item?.e_left?.v_data != "") { throw Stop(w_item?.e_right?.v_data ?? ""); }
+    return "";
 }
 void main() {
     Note s_note = new Note();
-    Record v_record;
-    v_record.v_left.v_data = `left:${42}`;
-    v_record.v_left.w_note = s_note;
-    v_record.v_right.v_data = `right:${84}`;
-    v_record.v_right.w_note = s_note;
-    Record? v_slot;
+    Record s_record = new Record();
+    Record w_copySource_record = s_record;
+    Record w_record = s_record;
+    s_record.e_left?.v_data = `left:${42}`;
+    s_record.e_left?.w_note = s_note;
+    s_record.e_right?.v_data = `right:${84}`;
+    s_record.e_right?.w_note = s_note;
+    string? v_slot;
     try {
-        v_slot ??= interrupt(v_record);
+        v_slot ??= interrupt(w_record);
     } catch (Stop v_error) { print(v_error.v_reason); }
     print(v_slot == null);
-    v_slot ??= v_record;
-    Record v_saved = v_slot;
-    v_slot.v_left.v_data = "changed";
-    print(v_saved.v_left.v_data);
+    v_slot ??= s_record.e_left?.v_data ?? "";
+    Record s_saved = new Record.copy(w_copySource_record) ?? new Record();
+    s_record.e_left?.v_data = "changed";
+    print(s_saved.e_left?.v_data);
     Store s_store = new Store();
-    s_store.v_saved ??= overwrite(s_store, v_saved);
-    Record? v_result = s_store.v_saved;
+    Store w_ref_store = s_store;
+    s_store.v_saved ??= overwrite(w_ref_store, v_slot);
+    string? v_result = s_store.v_saved;
     if (v_result != null) {
-        Record v_copy = v_result ?? null;
+        string v_copy = v_result;
         v_result = null;
-        print(v_copy.v_left.v_data);
-        print(v_copy.v_right.w_note != null);
+        print(v_copy);
+        print(s_saved.e_right?.w_note != null);
     }
 }

@@ -1,6 +1,5 @@
-import std.console { print }; struct Key { string v_text; }
-bool seen<T : hashable>(T v_key) {
+import std.console { print }; bool seen<T : hashable>(T v_key) {
     Set<T> s_items = new Set<T>();
     return s_items.add(v_key);
 }
-void main() { print(seen(Key(`item:${1}`))); }
+void main() { print(seen((`item:${1}`))); }

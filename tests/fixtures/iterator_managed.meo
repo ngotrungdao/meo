@@ -1,4 +1,5 @@
-import std.console { print }; struct Entry { string v_label; }
+import std.console { print };
+
 class Source iterates Cursor {}
 class Cursor {
     bool v_sent;
@@ -8,9 +9,9 @@ class Cursor {
         this?.v_sent = true;
         return true;
     }
-    Entry current() { return Entry("owned" + " copy"); }
+    string current() { return "owned" + " copy"; }
 }
 void main() {
     Source s_source = new Source();
-    for (Entry v_copy in s_source) { print(v_copy.v_label); }
+    for (string v_copy in s_source) { print(v_copy); }
 }

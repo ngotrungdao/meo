@@ -4,7 +4,7 @@ import std.math;
 
 extern "C" atomic_safe float64 meoConfigDouble(const nativebuffer v_bytes);
 
-public struct Calendar {
+public class Calendar {
     string v_kind;
     int64 v_year;
     int64 v_month;
@@ -55,7 +55,9 @@ public class Writer {
         if (v_value.byteLength() > 64 || v_value.contains("\n") || v_value.contains("\r") ||
             v_value.contains("#")) { throw TomlError(v_key, "invalid date"); }
         Document s_test = new Document("d = " + v_value, 68);
-        s_test.calendarAt("/d");
+        Calendar s_value = new Calendar();
+        Calendar w_value = s_value;
+        s_test.calendarAt("/d", w_value);
         this?._put(v_key, v_value);
     }
     string snapshot() {

@@ -3,10 +3,15 @@ import std.console { print };
 
 void main() {
     NativeBuffer s_in = new NativeBuffer(2048);
+    NativeBuffer w_in = s_in;
     NativeBuffer s_out = new NativeBuffer(2060);
+    NativeBuffer w_out = s_out;
     NativeBuffer s_control = new NativeBuffer(125);
+    NativeBuffer w_control = s_control;
     http.Frames s_decoder = new http.Frames(true);
-    int64 v_n = http.frame(2, true, true, s_in, 16, s_out);
-    s_decoder.receive(s_out, v_n, s_in, s_control);
+    http.Event s_event = new http.Event();
+    http.Event w_event = s_event;
+    int64 v_n = http.frame(2, true, true, w_in, 16, w_out);
+    s_decoder.receive(w_out, v_n, w_in, w_control, w_event);
     print("ok");
 }

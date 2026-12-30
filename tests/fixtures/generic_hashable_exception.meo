@@ -1,5 +1,4 @@
 import std.console { print }; exception Failure { string v_message; }
-struct Key { string v_text; }
 void fail<T : hashable>(T v_key, string v_label) {
     Map<T, string> s_values = new Map<T, string>();
     s_values[v_key] = v_label;
@@ -7,7 +6,7 @@ void fail<T : hashable>(T v_key, string v_label) {
 }
 void main() {
     try {
-        fail(Key(`key:${7}`), `failed:${8}`);
+        fail((`key:${7}`), `failed:${8}`);
     } catch (Failure v_error) {
         print(v_error.v_message);
     }

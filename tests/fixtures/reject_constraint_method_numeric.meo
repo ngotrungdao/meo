@@ -1,8 +1,8 @@
-import std.console { print }; struct Box<T : unmanaged> {
+import std.console { print }; class Box<T : unmanaged> {
     T v_value;
     U identity<U : numeric>(U v_value) { return v_value; }
 }
 void main() {
-    Box<int64> v_box = Box<int64>(1);
-    print(v_box.identity("text"));
+    Box<int64> s_box = new Box<int64>();
+    print(s_box.identity("text"));
 }

@@ -76,26 +76,30 @@ void scoped() {
     Window s_owner = new Window("Méo", 32, 32, true);
     Window s_first = new Window("first", 32, 32, true);
     NativeBuffer s_bytes = new NativeBuffer(32);
+    NativeBuffer w_bytes = s_bytes;
     s_owner.textInput(true);
     s_owner.setClipboardText("Méo");
-    if (s_owner.clipboardText(s_bytes) != "Méo") { throw SdlError("clipboard", "mismatch"); }
+    if (s_owner.clipboardText(w_bytes) != "Méo") { throw SdlError("clipboard", "mismatch"); }
     int64 v_id = s_owner.id();
     NativeBuffer s_pixels = new NativeBuffer(8);
+    NativeBuffer w_pixels = s_pixels;
     s_pixels[0] = 255;
     s_pixels[3] = 255;
-    TextureId v_original = TextureId(0);
-    try { v_original = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, s_pixels, 4); }
+    int64 v_original = 0;
+    try { v_original = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, w_pixels, 4); }
     catch (OutOfMemoryException v_oom) {
         unsafe { msdl_no_textures(); }
         rethrow;
     }
-    TextureId v_second = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, s_pixels, 4);
+    int64 v_second = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, w_pixels, 4);
     s_owner.destroyTexture(v_original);
-    s_owner.updateTexture(v_second, s_pixels, 8);
+    s_owner.updateTexture(v_second, w_pixels, 8);
     s_owner.drawTexture(v_second, 1, 1);
     unsafe { msdl_reset(v_id); }
-    Event v_reset = s_first.nextEvent(10, s_bytes);
-    if (v_reset.v_kind != EventKind.RenderReset || v_reset.v_windowId != v_id) {
+    Event s_reset = new Event();
+    Event w_reset = s_reset;
+    if (!s_first.nextEvent(10, w_bytes, w_reset)) { throw SdlError("events", "missing reset"); }
+    if (s_reset.v_kind != EventKind.RenderReset || s_reset.v_windowId != v_id) {
         throw SdlError("reset", "wrong window");
     }
     try {
@@ -112,23 +116,31 @@ void scoped() {
     }
     unsafe { msdl_retry(); }
     s_owner.recreateRenderer();
-    TextureId v_replacement = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, s_pixels, 4);
+    int64 v_replacement = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, w_pixels, 4);
     s_owner.clear(0);
     s_owner.drawTexture(v_replacement, 2, 2);
     if (s_owner.pixel(2, 2) != 16711680) { throw SdlError("reset", "missing pixel"); }
     s_owner.present();
     unsafe { msdl_trace(s_first.id(), v_id); }
-    Event v_close = s_owner.nextEvent(10, s_bytes);
-    if (v_close.v_kind != EventKind.Close || v_close.v_windowId != s_first.id()) {
+    Event s_close = new Event();
+    Event w_close = s_close;
+    if (!s_owner.nextEvent(10, w_bytes, w_close)) { throw SdlError("events", "missing close"); }
+    if (s_close.v_kind != EventKind.Close || s_close.v_windowId != s_first.id()) {
         throw SdlError("close", "wrong window");
     }
     s_first.close();
-    Event v_key = s_owner.nextEvent(0, s_bytes);
-    Event v_edit = s_owner.nextEvent(0, s_bytes);
-    Event v_commit = s_owner.nextEvent(0, s_bytes);
-    if (v_key.v_kind != EventKind.KeyDown || v_key.v_windowId != v_id || !v_key.v_repeat ||
-        v_key.v_timestampNs != 101 || v_edit.v_kind != EventKind.Edit || v_edit.v_start != 1 ||
-        v_edit.v_text != "Méo" || v_commit.v_kind != EventKind.Text || v_commit.v_text != "世界") {
+    Event s_key = new Event();
+    Event w_key = s_key;
+    if (!s_owner.nextEvent(0, w_bytes, w_key)) { throw SdlError("events", "missing key"); }
+    Event s_edit = new Event();
+    Event w_edit = s_edit;
+    if (!s_owner.nextEvent(0, w_bytes, w_edit)) { throw SdlError("events", "missing edit"); }
+    Event s_commit = new Event();
+    Event w_commit = s_commit;
+    if (!s_owner.nextEvent(0, w_bytes, w_commit)) { throw SdlError("events", "missing commit"); }
+    if (s_key.v_kind != EventKind.KeyDown || s_key.v_windowId != v_id || !s_key.v_repeat ||
+        s_key.v_timestampNs != 101 || s_edit.v_kind != EventKind.Edit || s_edit.v_start != 1 ||
+        s_edit.v_text != "Méo" || s_commit.v_kind != EventKind.Text || s_commit.v_text != "世界") {
         throw SdlError("events", "copy or dispatch mismatch");
     }
     s_owner.clear(42);

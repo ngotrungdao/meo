@@ -1,17 +1,12 @@
-import std.console { print }; struct Pair<X : unmanaged, Y : unmanaged> {
-    X v_first;
-    Y v_second;
-}
-
-class Worker {
-    Pair<U, V> copy<U : unmanaged, V : unmanaged>(Pair<U, V> v_pair, {U v_other}) {
+import std.console { print }; class Worker {
+    U copy<U : unmanaged, V : unmanaged>(U v_pair, V v_flag, {U v_other}) {
         return v_pair;
     }
 }
 
 void main() {
     Worker s_worker = new Worker();
-    Pair<int64, bool> v_pair = Pair<int64, bool>(1, true);
-    Pair<int64, bool> v_result = s_worker.copy<int64, bool>(v_pair, v_other = 2);
-    print(v_result.v_first == 1);
+    int64 v_pair = 1;
+    int64 v_result = s_worker.copy<int64, bool>(v_pair, true, v_other = 2);
+    print(v_result == 1);
 }

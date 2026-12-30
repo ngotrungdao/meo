@@ -13,8 +13,7 @@ class Box {
 
 void missing() { print("unexpected"); }
 
-void finish(Box w_box) {
-    Action v_job = w_box?.v_job ?? missing;
+void finish(Action v_job) {
     try {} finally { v_job(); }
 }
 
@@ -24,10 +23,11 @@ void main() {
         int64 v_id = 42;
         string v_label = `closure ${v_id}`;
         Action s_job = () { print(v_label); };
-        Box s_box = new Box(s_job);
+        Action w_job = s_job;
+        Box s_box = new Box(w_job);
         v_saved = s_box.v_job;
         try { throw Done(); }
-        finally { finish(s_box); }
+        finally { finish(v_saved); }
     } catch (Done v_error) {
         v_saved();
         print("caught");

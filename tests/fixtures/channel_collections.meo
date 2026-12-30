@@ -1,4 +1,5 @@
-import std.console { print }; struct Batch {
+import std.console { print };
+record Batch {
     string v_name;
     Map<string, embed List<embed Set<string>>> e_groups;
 }
@@ -22,7 +23,8 @@ void main() {
         await s_producer;
     }
     Batch v_result;
-    v_rx.receive(v_result);
+    ReceiveResult<Batch> v_delivery1 = v_rx.receive();
+    if (v_delivery1.status == ChannelStatus.Received) { v_result = v_delivery1.value; }
     print(v_result.v_name);
     Set<string> w_copy = v_result.e_groups?.["team"]?.[0];
     print(w_copy?.contains("red tag") ?? false);
@@ -37,8 +39,10 @@ void main() {
     }
     yield();
     w_copy?.clear();
-    v_rx.receive(v_result);
-    v_rx.receive(v_result);
+    ReceiveResult<Batch> v_delivery2 = v_rx.receive();
+    if (v_delivery2.status == ChannelStatus.Received) { v_result = v_delivery2.value; }
+    ReceiveResult<Batch> v_delivery3 = v_rx.receive();
+    if (v_delivery3.status == ChannelStatus.Received) { v_result = v_delivery3.value; }
     Set<string> w_saved = v_result.e_groups?.["team"]?.[0];
     print(w_saved?.contains("red tag") ?? false);
 }

@@ -77,9 +77,9 @@ typedef struct CompilerContext {
     unsigned next_iteration_id, lambda_count;
 
     struct GenericClass *generic_classes;
-    struct GenericStruct *generic_structs;
+    struct GenericAlias *generic_aliases;
     struct GenericFunction *generics;
-    Specialization *struct_specializations, *active;
+    Specialization *alias_specializations, *active;
     unsigned counts[INSTANCE_KINDS];
     int specializations_sealed;
     GenericTypeUse *type_uses, **type_use_tail, **next_type_use;

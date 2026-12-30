@@ -42,6 +42,7 @@ bool seesNamed(Animal w_animal) {
 
 void main() {
     Puppy s_puppy = new Puppy();
+    Puppy w_puppy = s_puppy;
     s_puppy.v_number = 7;
     Animal w_animal = s_puppy;
     Dog w_dog = w_animal as? Dog;
@@ -80,7 +81,7 @@ void main() {
     print(w_embedded == null);
 
     List<weak Animal> s_animals = new List<weak Animal>();
-    s_animals.add(s_puppy);
+    s_animals.add(w_puppy);
     print((s_animals[indexOnce()] as? Dog)?.v_number == 7);
 
     Animal w_expired;
@@ -95,8 +96,9 @@ void main() {
     catch (InvalidCastException v_expiredError) { print("expired"); }
 
     Box<Dog> s_box = new Box<Dog>();
+    Box<Dog> w_ref_box = s_box;
     Named w_box = s_box;
-    print(seesNamed(s_box));
+    print(seesNamed(w_ref_box));
     print((w_box as? Box<Dog>) != null);
     print((w_box as? Box<Cat>) == null);
     print((s_box as? Named)?.id() == 9);

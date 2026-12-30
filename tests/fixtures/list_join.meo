@@ -36,15 +36,16 @@ void main() {
     print(v_message.startsWith("Bình||An|"));
 
     Box s_box = new Box();
-    print(s_box.e_words?.join(clear_list(s_box)) == null);
+    Box w_ref_box = s_box;
+    print(s_box.e_words?.join(clear_list(w_ref_box)) == null);
     s_box.e_words = new List<string>();
     print((s_box.e_words?.join(", ") ?? "missing") == "");
     s_box.e_words?.add("old");
     List<string> w_words = s_box.e_words;
     print((w_words?.join(", ") ?? "missing") == "old");
-    print(w_words?.join(replace_list(s_box)) == null);
+    print(w_words?.join(replace_list(w_ref_box)) == null);
     print((s_box.e_words?.join(", ") ?? "missing") == "new");
-    print(w_words?.join(clear_list(s_box)) == null);
+    print(w_words?.join(clear_list(w_ref_box)) == null);
     print((s_box.e_words?.join(", ") ?? "missing") == "new");
 
     List<string> s_long = new List<string>();

@@ -20,16 +20,19 @@ T twice<T : unmanaged & integer & numeric & hashable & integer>(T v_input) {
 }
 void main() {
     Child s_child = new Child();
-    print(live(s_child));
+    Child w_child = s_child;
+    print(live(w_child));
     Host<Child> s_host = new Host<Child>();
     Leaf<Child> s_leaf = new Leaf<Child>();
-    print(s_host.ok(s_leaf));
+    Leaf<Child> w_leaf = s_leaf;
+    print(s_host.ok(w_leaf));
     print(twice(4));
     int64? v_empty = null;
     print(copy(v_empty) == null);
     print(copy<string?>("ok") ?? "bad");
     TextPayload s_data = new TextPayload();
+    TextPayload w_data = s_data;
     Consumer s_consumer = new Consumer();
     Reader w_reader = s_consumer;
-    print(w_reader?.read<TextPayload, string>(s_data, "abc") ?? -1);
+    print(w_reader?.read<TextPayload, string>(w_data, "abc") ?? -1);
 }

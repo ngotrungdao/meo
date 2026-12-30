@@ -15,12 +15,15 @@ class RecordTable {
     bool v_descending;
     string v_record;
     string v_group;
-    ui.Bounds v_firstCell;
-    ui.Bounds v_groupHeader;
-    ui.Bounds v_filter;
+    ui.Bounds e_firstCell;
+    ui.Bounds e_groupHeader;
+    ui.Bounds e_filter;
     int64 v_firstId;
 
     constructor() {
+        this.e_firstCell = new ui.Bounds();
+        this.e_groupHeader = new ui.Bounds();
+        this.e_filter = new ui.Bounds();
         this.v_width = 150;
         this.v_record = "";
         this.v_group = "";
@@ -31,11 +34,14 @@ class RecordTable {
     }
     string _filter(ui.Context w_ui, int64 v_id, string v_text) {
         NativeBuffer s_bytes = new NativeBuffer(64);
-        int64 v_size = text.encodeUtf8(v_text, s_bytes, 0);
+        NativeBuffer w_bytes = s_bytes;
+        int64 v_size = text.encodeUtf8(v_text, w_bytes, 0);
         try {
-            ui.EditResult v_result = w_ui?.field(v_id, s_bytes, v_size, ui.FieldMode.SingleLine,
-                                                  ui.InputFilter.Text) ?? throw gui.GuiError("missing table");
-            return text.decodeUtf8(s_bytes, 0, v_result.v_length);
+            ui.EditResult s_result = new ui.EditResult();
+            ui.EditResult w_result = s_result;
+            if (w_ui?.field(v_id, w_bytes, v_size, ui.FieldMode.SingleLine,
+                                                  ui.InputFilter.Text, w_result) != true) { throw gui.GuiError("missing table"); }
+            return text.decodeUtf8(w_bytes, 0, s_result.v_length);
         } catch (ui.UiError v_error) {
             if (v_error.v_code != -2 && v_error.v_code != -3) { rethrow; }
             return v_text;
@@ -46,7 +52,7 @@ class RecordTable {
         w_ui?.label("Filter record");
         w_ui?.label("Filter group");
         w_ui?.row(32, 0, 2);
-        this?.v_filter = w_ui?.bounds() ?? throw gui.GuiError("missing filter");
+        if (w_ui?.bounds(this?.e_filter) != true) { throw gui.GuiError("missing filter"); }
         string v_record = this?._filter(w_ui, 101, this?.v_record ?? "") ?? "";
         string v_group = this?._filter(w_ui, 102, this?.v_group ?? "") ?? "";
         this?.v_record = v_record;
@@ -56,9 +62,10 @@ class RecordTable {
         int64 v_width = w_ui?.intSlider(80, this?.v_width ?? 150, 240, 10, true) ?? 150;
         this?.v_width = v_width;
         List<int64> s_sizes = new List<int64>();
+        List<int64> w_sizes = s_sizes;
         s_sizes.add(v_width);
         s_sizes.add(0);
-        w_ui?.columns(30, s_sizes);
+        w_ui?.columns(30, w_sizes);
         string v_order = " +";
         if (this?.v_descending == true) { v_order = " -"; }
         string v_left = "Record";
@@ -66,7 +73,7 @@ class RecordTable {
         if (this?.v_byGroup == true) { v_right = v_right + v_order; }
         else { v_left = v_left + v_order; }
         if (w_ui?.button(v_left, true) == true) { this?.sort(false); }
-        this?.v_groupHeader = w_ui?.bounds() ?? throw gui.GuiError("missing header");
+        if (w_ui?.bounds(this?.e_groupHeader) != true) { throw gui.GuiError("missing header"); }
         if (w_ui?.button(v_right, true) == true) { this?.sort(true); }
         // 128 records in eight groups. Walk either index in either direction.
         List<int64> s_ids = new List<int64>();
@@ -88,14 +95,16 @@ class RecordTable {
         if (v_space < 72) { v_space = 72; }
         if (v_space > 600) { v_space = 600; }
         w_ui?.row(v_space, 0, 1);
-        ui.VisibleRows v_rows = w_ui?.beginList("Records", 24, s_ids.count()) ?? throw gui.GuiError("records");
-        if (v_rows.v_open) {
-            w_ui?.columns(24, s_sizes);
-            v_i = v_rows.v_first;
-            while (v_i < v_rows.v_end) {
+        ui.VisibleRows s_rows = new ui.VisibleRows();
+        ui.VisibleRows w_rows = s_rows;
+        if (w_ui?.beginList("Records", 24, s_ids.count(), w_rows) != true) { throw gui.GuiError("records"); }
+        if (s_rows.v_open) {
+            w_ui?.columns(24, w_sizes);
+            v_i = s_rows.v_first;
+            while (v_i < s_rows.v_end) {
                 int64 v_current = s_ids[v_i];
-                if (v_i == v_rows.v_first) {
-                    this?.v_firstCell = w_ui?.bounds() ?? throw gui.GuiError("missing row");
+                if (v_i == s_rows.v_first) {
+                    if (w_ui?.bounds(this?.e_firstCell) != true) { throw gui.GuiError("missing row"); }
                     this?.v_firstId = v_current;
                 }
                 bool v_on = this?.v_selected == v_current;
@@ -235,6 +244,7 @@ class Workbench implements gui.View {
         w_ui?.row(30, 0, 1);
         w_ui?.label("Recent values");
         NativeBuffer s_points = new NativeBuffer(24);
+        NativeBuffer w_points = s_points;
         int64 v_i = 0;
         for (int64 v_value in this?._e_history) {
             s_points[v_i] = v_value;
@@ -242,7 +252,7 @@ class Workbench implements gui.View {
         }
         if (v_i == 1) { s_points[1] = v_n; v_i = 2; }
         w_ui?.row(126, 0, 1);
-        w_ui?.chart(s_points, v_i);
+        w_ui?.chart(w_points, v_i);
         w_ui?.row(26, 0, 1);
         if (this?.v_mobile == true) {
             string v_action = "Close workbench";
@@ -265,7 +275,8 @@ class Workbench implements gui.View {
                 return;
             }
             NativeBuffer s_bytes = new NativeBuffer(128);
-            string v_add = w_app?.clipboardText(s_bytes) ?? "";
+            NativeBuffer w_bytes = s_bytes;
+            string v_add = w_app?.clipboardText(w_bytes) ?? "";
             int64 v_len = v_add.byteLength();
             if (v_len == 0 || v_len + v_note.byteLength() > 128) {
                 this?.v_preview = "Empty or too long";
@@ -283,26 +294,27 @@ class Workbench implements gui.View {
             this?.v_preview = "Appended";
         } catch (sdl.SdlError v_error) { this?.v_preview = "Clipboard unavailable or too long"; }
     }
-    void _notes(ui.Context w_ui, gui.Input v_input) {
+    void _notes(ui.Context w_ui, gui.Input w_input) {
         w_ui?.row(56, 0, 1);
         this?._heading(w_ui, "Quick note");
         NativeBuffer s_bytes = new NativeBuffer(128);
-        int64 v_len = text.encodeUtf8(this?.v_note ?? "", s_bytes, 0);
+        NativeBuffer w_bytes = s_bytes;
+        int64 v_len = text.encodeUtf8(this?.v_note ?? "", w_bytes, 0);
         w_ui?.row(42, 0, 1);
         try {
-            int64 v_used = w_ui?.edit(s_bytes, v_len, this?._v_focus == true) ?? 0;
+            int64 v_used = w_ui?.edit(w_bytes, v_len, this?._v_focus == true) ?? 0;
             this?._v_focus = false;
-            this?.v_note = text.decodeUtf8(s_bytes, 0, v_used);
+            this?.v_note = text.decodeUtf8(w_bytes, 0, v_used);
             w_ui?.row(26, 0, 1);
             w_ui?.label(`${v_used} / 128 bytes`);
         } catch (ui.UiError v_error) {
             if (v_error.v_code != -3) { rethrow; }
             w_ui?.label("Note full");
         }
-        if (v_input.v_composition != "") {
-            int64 v_end = v_input.v_composition.codePointCount();
+        if ((w_input?.v_composition ?? throw gui.GuiError("expired input")) != "") {
+            int64 v_end = (w_input?.v_composition ?? throw gui.GuiError("expired input")).codePointCount();
             if (v_end > 48) { v_end = 48; }
-            w_ui?.label(v_input.v_composition.slice(0, v_end));
+            w_ui?.label((w_input?.v_composition ?? throw gui.GuiError("expired input")).slice(0, v_end));
         }
         w_ui?.row(36, 0, 2);
         if (this?.v_mobile == true) {
@@ -314,22 +326,22 @@ class Workbench implements gui.View {
         w_ui?.row(28, 0, 1);
         w_ui?.label(this?.v_preview ?? "");
     }
-    void layout(ui.Context w_ui, gui.Input v_input) {
+    void layout(ui.Context w_ui, gui.Input w_input) {
         if (this?.v_mobile == true) { w_ui?.row(36, 0, 4); }
         else { w_ui?.row(36, 0, 5); }
         if (w_ui?.button("Counter", true) == true) { this?.v_page = 0; }
         string v_calc = "Calculator";
-        if (v_input.v_width < 620) { v_calc = "Calc"; }
+        if ((w_input?.v_width ?? throw gui.GuiError("expired input")) < 620) { v_calc = "Calc"; }
         if (w_ui?.button(v_calc, true) == true) { this?.v_page = 1; }
         bool v_notes = w_ui?.button("Notes", true) == true;
         if (v_notes) { this?.v_page = 2; }
         if (w_ui?.button("Settings", true) == true) { this?.v_page = 3; }
         if (this?.v_mobile != true && w_ui?.button("Records", true) == true) { this?.v_page = 4; }
-        if (this?.v_page == 0) { this?._counter(w_ui, v_input.v_key); }
-        else if (this?.v_page == 4) { this?.e_table?.layout(w_ui, v_input.v_height); }
+        if (this?.v_page == 0) { this?._counter(w_ui, (w_input?.v_key ?? throw gui.GuiError("expired input"))); }
+        else if (this?.v_page == 4) { this?.e_table?.layout(w_ui, (w_input?.v_height ?? throw gui.GuiError("expired input"))); }
         else if (this?.v_page == 1) { this?._calculator(w_ui); }
         else if (this?.v_page == 2) {
-            this?._notes(w_ui, v_input);
+            this?._notes(w_ui, w_input);
             // Focus after the tab press. Nuklear treats that press as a click outside the field.
             if (v_notes) { this?._v_focus = true; }
         }

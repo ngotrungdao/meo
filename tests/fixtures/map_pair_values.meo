@@ -8,10 +8,11 @@ import std.console { print }; string first_value(Map<string, string?> w_map) {
 
 void main() {
     Map<string, string?> s_map = new Map<string, string?>();
+    Map<string, string?> w_ref_map = s_map;
     s_map.insert("skip:" + "key", null);
     s_map.insert("dynamic:" + "key", "dynamic:" + "value");
     s_map.insert("unused", "unused");
-    print(first_value(s_map) == "dynamic:key=dynamic:value");
+    print(first_value(w_ref_map) == "dynamic:key=dynamic:value");
     print(s_map.remove("skip:key"));
 
     int64 v_seen = 0;

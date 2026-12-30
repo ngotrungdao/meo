@@ -9,5 +9,6 @@ string label<T : Product & Describer>(T w_item) {
 }
 void main() {
     Tea s_tea = new Tea();
-    print(label(s_tea));
+    Tea w_tea = s_tea;
+    print(label(w_tea));
 }

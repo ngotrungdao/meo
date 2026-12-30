@@ -236,10 +236,11 @@ import std.console { print };
 alias Action = void Function();
 void pause() { yield(); }
 void mark() { print(42); }
-void guarded(NativeBuffer s_bytes) { Action v_fn = mark; v_fn(); }
+void guarded(NativeBuffer w_bytes) { Action v_fn = mark; v_fn(); }
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(1);
-    guarded(s_bytes);
+    NativeBuffer w_ref_bytes = s_bytes;
+    guarded(w_ref_bytes);
 }
 """
     put(main, source)

@@ -7,13 +7,19 @@ exception BadDeadline {}
 void main() {
     string v_tool = filesystem.readText("tool.path");
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     NativeBuffer s_in = new NativeBuffer(0);
+    NativeBuffer w_in = s_in;
     NativeBuffer s_out = new NativeBuffer(8);
+    NativeBuffer w_out = s_out;
     NativeBuffer s_err = new NativeBuffer(8);
-    bool v_expire = filesystem.info("expire").v_exists;
+    NativeBuffer w_err = s_err;
+    bool v_expire = filesystem.exists("expire");
     try {
-        process.Capture v_done = process.capture(v_tool, s_args, ".", null, s_in, s_out, s_err, 5000);
-        if (v_expire || v_done.v_status != 10) { throw BadDeadline(); }
+        process.Capture s_done = new process.Capture();
+        process.Capture w_done = s_done;
+        process.capture(v_tool, w_args, ".", null, w_in, w_out, w_err, 5000, w_done);
+        if (v_expire || s_done.v_status != 10) { throw BadDeadline(); }
     } catch (process.ProcessError v_error) {
         if (!v_expire || v_error.v_operation != "timeout") { throw BadDeadline(); }
     }

@@ -27,6 +27,7 @@
 · [Phase 28C — Unsafe resource transfers](#phase-28c--unsafe-resource-transfers)
 · [Phase 28D — Permanent native resource ownership](#phase-28d--permanent-native-resource-ownership)
 · [Phase 29 — Classes, abstract classes and inheritance](#phase-29--classes-abstract-classes-and-inheritance)
+· [Phase 30 — Language consistency and correctness](#phase-30--language-consistency-and-correctness)
 
 ## 11.1 — Pin the baseline
 
@@ -8089,3 +8090,167 @@ objects and release derived fields before base fields on every exit.
   - [x] **29.8.1** Reconcile [abstract method guidance](language/syntax.md#abstract-classes-and-interfaces) with [generic dispatch](../tests/fixtures/generic_virtual.meo), overload guidance with current rejection cases, and the [copy guide](language/class-copy-and-field-prefixes.md) with [derived and generic copy tests](../tests/harness/class_copy.py). Preserve historical decisions.
   - [x] **29.8.2** For each changed rule, create a real project with `meo create cli`, check, build and run it in release and debug. Verify rejected programs report the source location and preserve the previous executable. Run Windows x64 and WSL Linux x64 sequentially and report experimental macOS arm64 separately.
   - [x] **29.8.3** Trace ownership through construction, replacement, copying, cancellation and destruction. Exercise success, rejection, exceptions and allocation failure with zero live tracked allocations and balanced native releases. Verify weak expiry and exactly-once cleanup through base and interface views.
+
+## Data-only structs
+
+The [previous milestone](../struct_class_redesign.md#completed-milestone-data-only-structs)
+superseded the earlier struct method, constructor and receiver rules,
+including the mutating receiver checks in 19A. At that milestone ordinary
+and generic structs had public fields only. A `final` value field received
+its type default or its positional argument. Option A supersedes those
+declarations.
+
+- [x] Reject private fields, declaration initializers, methods and custom
+  constructors, including in unused generic declarations.
+- [x] Remove struct receiver inference and dispatch. Preserve enum methods,
+  direct field writes, recursive copies, weak expiry and cleanup on failure.
+- [x] [Migrate existing code](language/syntax.md#migrating-struct-behavior)
+  to positional construction, ordinary functions and classes. Keep editor
+  navigation and debugger inspection for fields.
+- [x] Verify the [project and cleanup cases](../tests/harness/struct_data_tests.py)
+  on Windows x64 and then Linux x64 through WSL. Both passed all 24
+  rejection and rollback cases, the 179-site runtime fault sweep in both
+  modes and the 161-site compiler fault sweep. See the
+  [verification results](../struct_class_redesign.md#verification-results).
+
+## Removing ordinary structs (Option A)
+
+[Option A](../struct_class_redesign.md#removing-ordinary-structs-option-a)
+removes ordinary struct declarations. Classes own application data.
+[Records](language/syntax.md#boundary-records) describe typed channel
+snapshots, C exports and ordered text replies. Imported C layouts keep
+`extern "C" struct`. The [migration guide](guides/class-migration.md)
+covers the revision 69 standard package changes.
+
+- [x] Inventory public APIs and establish regression and allocation baselines.
+  Prove caller-owned results and mutation of embedded class state.
+  The Windows runtime ledger measured 104 allocation attempts for the
+  ownership examples, 58 for nested messages and 115 for derived copies.
+  Each ended at zero live bytes. One-shot and persistent failures passed
+  at all 58 message and 115 copy sites.
+- [x] Agree on C export and callback layouts, channel payloads and the
+  migration path for existing packages before removing ordinary syntax.
+- [x] Migrate the standard library, binding author, generators, packages,
+  applications, examples and tests with the current grammar available.
+- [x] Reject ordinary declarations, remove obsolete compiler paths and
+  update the specification, editor tooling and migration guidance.
+- [x] Keep class and record storage separate through nested collections,
+  generic class fields and closure captures. Use top-level functions to
+  convert between objects and messages in both database applications.
+- [x] Rebuild and verify the toolchain on Windows x64 and Linux through WSL.
+  The [verification results](../struct_class_redesign.md#option-a-verification-results)
+  cover the quick tier, packages, C clients, typed channels, debugger and
+  allocation checks. They also list the unrun and unsupported cases.
+
+## Phase 30 — Language consistency and correctness
+
+The [work order](../phase%2030.md) distinguishes approved changes from
+proposals. Recheck earlier findings against the class and record redesign.
+
+- [x] **30.1 Checked channel results.** Use [`ReceiveResult<T>`](language/concurrency.md#using-channels)
+  for `receive()` and `tryReceive()`. Check the status before reading the
+  payload. Reject output arguments and preserve normal `final` and nullable
+  assignment rules. Windows x64 and WSL Linux x64 passed the
+  [project and cleanup tests](../tests/harness/phase30.py) with 14 rejection
+  cases, 99 runtime allocation sites and 150 compiler allocation failures.
+- [x] **30.2 Atomic blocks and cleanup.** Enforce the
+  [suspension rules](language/concurrency.md#suspension-in-cleanup) for
+  enum methods, implicit base construction, callbacks and dynamic dispatch.
+  Compare [restricted calls](../tests/harness/phase30_2.py) with and
+  without a peer task. Preserve nonblocking channel operations.
+  Windows x64 and WSL Linux x64 passed 45 rejection cases, debug and
+  release execution, and failed-build rollback. Runtime checks covered
+  30 allocation sites with zero live bytes at exit. Compiler cleanup passed
+  151 allocation failures on Windows and 150 on Linux.
+- [x] **30.3 Native calls and destruction.** Check the
+  [native promise](language/concurrency.md#using-atomic-blocks) for
+  explicit close and implicit cleanup through embedded fields, collections,
+  inherited owners and scope exit. Keep resource queries and weak removal
+  legal. Check [unsafe boundaries and release accounting](../tests/harness/phase30_3.py).
+  Windows x64 and WSL Linux x64 passed 29 rejection cases, debug and
+  release execution, bounds checks and rollback. Nine native acquisitions
+  matched nine releases. Runtime probes covered 30 allocation sites and
+  compiler probes covered 157, with zero tracked allocations left live.
+- [x] **30.4 Parameters and borrowing.** Align the [parameter table](language/type-capabilities.md#parameters-and-results)
+  with scoped access, callback views and C export copies. Verify
+  [borrow diagnostics and filesystem rollback](../tests/harness/phase30_4.py).
+  The 30.11 migration supersedes these original signatures.
+  Windows x64 and WSL Linux x64 passed 24 rejection cases, debug and
+  release, directory rollback and the frozen C and C++ export clients.
+  Runtime checks covered 52 allocation sites and compiler checks covered
+  148, with zero live tracked allocations. The scoped buffer suite also
+  passed 18 rejections and 75 allocation sites on both hosts. Copied and
+  borrowed callback frames passed release and stopped-dispatch checks.
+- [x] **30.5 Closures and exceptions.** Reject capture of a catch binding
+  or a strong callable owner. Require [explicit handles](language/functions-and-closures.md#callable-ownership)
+  before capture. Verify [snapshots, expiry and rollback](../tests/harness/phase30_5.py).
+  Windows x64 and WSL Linux x64 passed 12 source-located rejections,
+  debug and release execution, failed-build rollback and 19 existing
+  runtime cases. The new probes covered 87 runtime allocation sites and
+  152 compiler allocation failures with zero live tracked allocations.
+- [x] **30.6 Tasks, isolates and channels.** Check [completion and capture types](language/type-capabilities.md#capture-suspension-and-communication)
+  and channel calls during semantic analysis. Verify [nested snapshots,
+  isolate-local roots, endpoint captures and repeated awaits](../tests/harness/phase30_6.py).
+  Windows x64 and WSL Linux x64 passed 36 project rejections, debug
+  and release execution, rollback, native record checks and 17 runtime
+  cases. The snapshot probe covered 165 runtime allocation sites and
+  compiler cleanup covered 148 failure points with zero live tracked
+  allocations. Linux ASan warned about partial support for context switching.
+- [x] **30.7 Cancellation and resources.** A TLS session tracks a local
+  operation through a weak reference. Cancellation expires it even when
+  the cleanup budget skips `finally`. The session stays disconnected until
+  reconnect. Close, reconnect or destruction retires any remaining handle.
+  [Session tests](../tests/harness/phase30_7.py) on Windows x64 and WSL
+  Linux x64 held a worker across reconnect, rejected overlapping calls
+  and verified exactly one release per owner after last use. Debug,
+  release and tracked runs passed with budgets 10,000 and zero. WSL
+  loopback TLS balanced two connections and four operations per tracked
+  run with zero live bytes. ASan warned about partial context switching
+  support. Windows networking and macOS were not run.
+- [x] **30.8 Classes and records.** Add opt-in
+  [`noncopyable class`](language/class-copy-and-field-prefixes.md#identity-and-copying)
+  across inheritance, generic specializations and embedded fields. Preserve
+  weak targets and exact-type checks. Keep [record conversions in top-level
+  functions and measure nested copies](guides/class-migration.md#measure-the-cost-of-each-snapshot).
+  Windows x64 and WSL Linux x64 passed [13 project rejections, rollback,
+  debug and release](../tests/harness/phase30_8.py), 118 runtime allocation
+  sites across three probes and 154 compiler allocation failures with zero
+  live tracked bytes. Linux ASan warned about partial context switching support.
+- [x] **30.9 Calls and callbacks.** [Optional calls](language/functions-and-closures.md#callable-ownership)
+  skip arguments on absent targets and recheck before dispatch. Make
+  captures read-only and reject provably dead weak and callable returns.
+  Preserve weak parameter returns and ordinary overload priority. Point
+  named argument errors at their labels. Windows x64 and WSL Linux x64
+  passed [20 project rejections, debug, release and rollback](../tests/harness/phase30_9.py),
+  20 runtime cases and 773 existing rejection checks. The new probes
+  covered 134 runtime allocation sites and 161 compiler failures with
+  zero live tracked bytes.
+- [x] **30.10 Primitives and collections.** Check signed and unsigned
+  64-bit conversions for all enums and flags. Out-of-range output raises
+  `ConversionError`, invalid input raises `EnumConversionError` and
+  `try` variants return null. Rename conflicting members and methods.
+  Replace weak null assignments with `removeAt(index)` or `remove(key)`.
+  Reject expired replacements and retain automatic cleanup on target death.
+  Windows x64 and WSL Linux x64 passed the [project tests](../tests/harness/phase30_10.py)
+  in debug and release, 11 rejections with rollback, 26 runtime cases and
+  773 existing rejection checks. The focused probes covered 77 runtime
+  allocation sites and 158 compiler failures with zero live tracked bytes.
+- [x] **30.11 Visible ownership.** Reject direct strong arguments to
+  Meo functions, methods, constructors, callables, collection methods and
+  class copy. Create an explicit weak observation before calling. A copy
+  requires its existing same-class fallback. Native resource owners
+  cannot be passed to Meo or given local weak aliases. Unsafe C adapters
+  and export copies retain their separate contracts.
+  Replace scoped list parameters with ordinary weak lists. Exchange
+  value list contents without exchanging storage pointers. Directory
+  output commits only after enumeration and close, with a live destination.
+  Use `NativeBuffer w_data = s_data;` for scoped buffer access. Preserve
+  read-only access and detect conflicting aliases through forwarding.
+  Migrate revision 70 packages, applications, author tools and examples.
+  Windows x64 and WSL Linux x64 passed the [project and cleanup checks](../tests/harness/phase30_4.py)
+  with 40 rejections, debug and release execution, rollback, 80 runtime
+  allocation sites and 155 compiler failures with zero live tracked bytes.
+  Both hosts passed 19 runtime cases, 773 rejection checks, the quick tier,
+  final values, class copy, scoped buffers and 15 installed-package projects.
+  Windows also emitted C for 72 examples without running them.
+- [ ] **30.12** Verify project diagnostics, rollback and allocation cleanup.

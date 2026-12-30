@@ -3,22 +3,33 @@ import std.text;
 import std.bytes;
 
 // A negative group denotes a literal byte interval in the replacement.
-struct Piece { int64 v_group; int64 v_from; int64 v_to; }
+class Piece {
+    final int64 v_group;
+    final int64 v_from;
+    final int64 v_to;
+    constructor(int64 v_group, int64 v_from, int64 v_to) {
+        this.v_group = v_group;
+        this.v_from = v_from;
+        this.v_to = v_to;
+    }
+}
 
-void _template(const NativeBuffer s_template, List<string> w_names, List<Piece> w_pieces) {
+void _template(const NativeBuffer w_template, List<string> w_names, List<embed Piece> w_pieces) {
     List<int64> s_data = new List<int64>();
+    List<int64> w_data = s_data;
     List<int64> s_offsets = new List<int64>();
-    _decode(s_template, s_data, s_offsets);
+    List<int64> w_offsets = s_offsets;
+    _decode(w_template, w_data, w_offsets);
     int64 v_i = 0;
     int64 v_lo = 0;
     while (v_i < s_data.count()) {
         if (s_data[v_i] != 36) { v_i = v_i + 1; continue; }
         int64 v_at = v_i;
-        if (v_i > v_lo) { w_pieces?.add(Piece(-1, s_offsets[v_lo], s_offsets[v_i])); }
+        if (v_i > v_lo) { w_pieces?.add(new Piece(-1, s_offsets[v_lo], s_offsets[v_i])); }
         v_i = v_i + 1;
-        int64 v_c = _rxPeek(s_data, v_i);
+        int64 v_c = _rxPeek(w_data, v_i);
         if (v_c == 36) {
-            w_pieces?.add(Piece(-1, s_offsets[v_at], s_offsets[v_i]));
+            w_pieces?.add(new Piece(-1, s_offsets[v_at], s_offsets[v_i]));
             v_i = v_i + 1;
         } else {
             int64 v_group = -1;
@@ -29,7 +40,7 @@ void _template(const NativeBuffer s_template, List<string> w_names, List<Piece> 
                 if (v_i == s_data.count() || v_i == v_begin || v_i - v_begin > 64) {
                     throw PatternError("replacement name", v_at);
                 }
-                string v_name = text.decodeUtf8(s_template, s_offsets[v_begin], s_offsets[v_i] - s_offsets[v_begin]);
+                string v_name = text.decodeUtf8(w_template, s_offsets[v_begin], s_offsets[v_i] - s_offsets[v_begin]);
                 v_group = w_names?.indexOf(v_name) ?? -1;
                 v_i = v_i + 1;
             } else if (_rxDigit(v_c)) {
@@ -43,17 +54,17 @@ void _template(const NativeBuffer s_template, List<string> w_names, List<Piece> 
             if (v_group < 0 || v_group >= (w_names?.count() ?? 0)) {
                 throw PatternError("replacement group", v_at);
             }
-            w_pieces?.add(Piece(v_group, 0, 0));
+            w_pieces?.add(new Piece(v_group, 0, 0));
         }
         v_lo = v_i;
     }
-    if (v_lo < s_data.count()) { w_pieces?.add(Piece(-1, s_offsets[v_lo], s_template.count())); }
+    if (v_lo < s_data.count()) { w_pieces?.add(new Piece(-1, s_offsets[v_lo], w_template.count())); }
 }
 
-int64 _append(const NativeBuffer s_src, int64 v_lo, int64 v_hi, NativeBuffer s_out, int64 v_at) {
+int64 _append(const NativeBuffer w_src, int64 v_lo, int64 v_hi, NativeBuffer w_out, int64 v_at) {
     int64 v_n = v_hi - v_lo;
-    if (v_n > s_out.count() - v_at) { throw LimitError("output bytes", -1); }
-    bytes.copyRange(s_src, v_lo, s_out, v_at, v_n);
+    if (v_n > w_out.count() - v_at) { throw LimitError("output bytes", -1); }
+    bytes.copyRange(w_src, v_lo, w_out, v_at, v_n);
     return v_at + v_n;
 }
 
@@ -61,43 +72,51 @@ string _replace(Program w_p, string v_input, string v_repl, int64 v_limit, bool 
     if (v_limit < 0 || v_limit > 1048576) { throw LimitError("output bytes", -1); }
     if (v_repl.byteLength() > 16384) { throw LimitError("replacement bytes", -1); }
     NativeBuffer s_tpl = new NativeBuffer(v_repl.byteLength());
-    text.encodeUtf8(v_repl, s_tpl, 0);
-    List<Piece> s_parts = new List<Piece>();
-    if (v_expand) { _template(s_tpl, w_p?.e_names, s_parts); }
-    else { s_parts.add(Piece(-1, 0, s_tpl.count())); }
+    NativeBuffer w_tpl = s_tpl;
+    text.encodeUtf8(v_repl, w_tpl, 0);
+    List<embed Piece> s_parts = new List<embed Piece>();
+    List<embed Piece> w_parts = s_parts;
+    if (v_expand) { _template(w_tpl, w_p?.e_names, w_parts); }
+    else { s_parts.add(new Piece(-1, 0, s_tpl.count())); }
 
     NativeBuffer s_src = new NativeBuffer(_size(v_input));
-    text.encodeUtf8(v_input, s_src, 0);
+    NativeBuffer w_ref_src = s_src;
+    text.encodeUtf8(v_input, w_ref_src, 0);
     Machine s_m = new Machine(w_p, v_expand);
-    _decode(s_src, s_m.e_data, s_m.e_bytes);
+    Machine w_m = s_m;
+    _decode(w_ref_src, s_m.e_data, s_m.e_bytes);
     NativeBuffer s_out = new NativeBuffer(v_limit);
+    NativeBuffer w_ref_out = s_out;
     int64 v_last = 0;
     int64 v_written = 0;
     int64 v_count = 0;
-    while (_advance(s_m, w_p)) {
-        Span v_match = s_m.group(0) ?? throw PatternError("missing match", -1);
-        if (v_count == 65536) { throw LimitError("matches", v_match.v_start); }
+    Span s_match = new Span();
+    Span w_match = s_match;
+    Span s_span = new Span();
+    Span w_span = s_span;
+    while (_advance(w_m, w_p)) {
+        if (!s_m.group(0, w_match)) { throw PatternError("missing match", -1); }
+        if (v_count == 65536) { throw LimitError("matches", s_match.v_start); }
         v_count = v_count + 1;
         s_m.v_work = s_m.v_work + s_parts.count();
-        if (s_m.v_work > 64000000) { throw LimitError("work", v_match.v_start); }
-        int64 v_begin = s_m.e_bytes?.[v_match.v_start] ?? 0;
-        v_written = _append(s_src, v_last, v_begin, s_out, v_written);
-        for (Piece v_piece in s_parts) {
-            if (v_piece.v_group < 0) {
-                v_written = _append(s_tpl, v_piece.v_from, v_piece.v_to, s_out, v_written);
+        if (s_m.v_work > 64000000) { throw LimitError("work", s_match.v_start); }
+        int64 v_begin = s_m.e_bytes?.[s_match.v_start] ?? 0;
+        v_written = _append(w_ref_src, v_last, v_begin, w_ref_out, v_written);
+        for (Piece w_piece in s_parts) {
+            int64 v_group = w_piece?.v_group ?? throw PatternError("piece", -1);
+            if (v_group < 0) {
+                v_written = _append(w_tpl, w_piece?.v_from ?? 0, w_piece?.v_to ?? 0, w_ref_out, v_written);
             } else {
-                Span? v_maybe = s_m.group(v_piece.v_group);
-                if (v_maybe != null) {
-                    Span v_span = v_maybe ?? throw PatternError("capture", -1);
-                    int64 v_lo = s_m.e_bytes?.[v_span.v_start] ?? 0;
-                    int64 v_hi = s_m.e_bytes?.[v_span.v_end] ?? 0;
-                    v_written = _append(s_src, v_lo, v_hi, s_out, v_written);
+                if (s_m.group(v_group, w_span)) {
+                    int64 v_lo = s_m.e_bytes?.[s_span.v_start] ?? 0;
+                    int64 v_hi = s_m.e_bytes?.[s_span.v_end] ?? 0;
+                    v_written = _append(w_ref_src, v_lo, v_hi, w_ref_out, v_written);
                 }
             }
         }
-        v_last = s_m.e_bytes?.[v_match.v_end] ?? 0;
+        v_last = s_m.e_bytes?.[s_match.v_end] ?? 0;
         if (v_once) { break; }
     }
-    v_written = _append(s_src, v_last, s_src.count(), s_out, v_written);
-    return text.decodeUtf8(s_out, 0, v_written);
+    v_written = _append(w_ref_src, v_last, s_src.count(), w_ref_out, v_written);
+    return text.decodeUtf8(w_ref_out, 0, v_written);
 }

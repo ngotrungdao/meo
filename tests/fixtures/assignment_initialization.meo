@@ -1,7 +1,10 @@
-import std.console { print }; exception Stop {}
-struct Entry {
+import std.console { print };
+exception Stop {}
+class Entry {
     string v_text;
     int64 v_count;
+    constructor() {}
+    constructor(int64 v_count) { this.v_count = v_count; }
 }
 class Item {
     string v_label;
@@ -10,7 +13,7 @@ class Item {
 }
 class State {
     static int64 v_number = number(1);
-    static Entry v_entry = initial();
+    static Entry s_entry = new Entry(number(3));
     static string v_failed = fail();
     static string? v_pending;
     static Item w_watch;
@@ -18,11 +21,6 @@ class State {
 int64 number(int64 v_digit) {
     print(v_digit);
     return v_digit;
-}
-Entry initial() {
-    Entry v_entry;
-    print(3);
-    return v_entry;
 }
 string fail() { throw Stop(); }
 string skipped() { print("unexpected"); return "unused"; }
@@ -32,8 +30,8 @@ string populate() {
 }
 void main() {
     State.v_number = number(2);
-    State.v_entry.v_count = number(4);
-    print(State.v_number == 2 && State.v_entry.v_count == 4);
+    State.s_entry.v_count = number(4);
+    print(State.v_number == 2 && State.s_entry.v_count == 4);
     try { State.v_failed = skipped(); }
     catch (Stop v_error) { print("caught"); }
     State.v_pending ??= populate();
@@ -49,19 +47,19 @@ void main() {
     int64 v_zero;
     bool v_flag;
     string v_empty;
-    Entry v_original;
-    Entry? v_optional;
+    Entry s_original = new Entry();
+    string? v_optional;
     Item s_item = new Item();
     print(v_zero == 0 && !v_flag && v_empty == "");
-    print(v_original.v_text == "" && v_original.v_count == 0 && v_optional == null);
+    print(s_original.v_text == "" && s_original.v_count == 0 && v_optional == null);
     print(s_item.v_label == "" && s_item.w_peer == null && s_item.e_child == null);
-    v_original.v_text = "ab" + "cd";
-    v_original = v_original;
-    v_optional ??= v_original;
-    v_original.v_text = "changed";
-    Entry v_copy = v_optional ?? v_original;
-    print(v_copy.v_text);
-    string v_keep = v_copy.v_text;
+    s_original.v_text = "ab" + "cd";
+    s_original.v_text = s_original.v_text;
+    v_optional ??= s_original.v_text;
+    s_original.v_text = "changed";
+    string v_copy = v_optional ?? s_original.v_text;
+    print(v_copy);
+    string v_keep = v_copy;
     v_keep = v_keep;
     try { v_keep = fail(); }
     catch (Stop v_replacement) { print(v_keep); }

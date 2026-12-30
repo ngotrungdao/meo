@@ -81,7 +81,8 @@ export "C" void fail_buffer(NativeBuffer s_data) {
 
 export "C" int64 call_transform() {
     NativeBuffer s_data = new NativeBuffer(1);
-    return transform(s_data);
+    NativeBuffer w_data = s_data;
+    return transform(w_data);
 }
 
 export "C" string label_buffer(NativeBuffer s_data) {

@@ -1,8 +1,4 @@
 import std.console { print };
-struct Address {
-    string v_city;
-}
-
 class Shared {
     static Map<string?, string?> s_labels = new Map<string?, string?>();
     static Set<int64?> s_numbers = new Set<int64?>();
@@ -25,8 +21,8 @@ void main() {
     print(`Local null key: ${s_prices[null] ?? 0}`);
     print(`Local null element: ${s_names.contains(null) && s_labels[0] == null}`);
 
-    Address? v_address;
+    string? v_address;
     print(`Optional address absent: ${v_address == null}`);
-    v_address = Address("Hanoi");
-    print(`Optional address: ${(v_address ?? Address("unknown")).v_city}`);
+    v_address = "Hanoi";
+    print(`Optional address: ${v_address ?? "unknown"}`);
 }

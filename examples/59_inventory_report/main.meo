@@ -1,7 +1,11 @@
 import std.console { print };
-struct Delivery {
+class Delivery {
     string v_product;
     int64 v_quantity;
+    constructor(string v_product, int64 v_quantity) {
+        this.v_product = v_product;
+        this.v_quantity = v_quantity;
+    }
 }
 
 exception InvalidDelivery {
@@ -16,15 +20,15 @@ int64 checkedQuantity(int64 v_quantity) {
 }
 
 void main() {
-    List<Delivery> s_deliveries = new List<Delivery>();
-    s_deliveries.add(Delivery("tea", 2));
-    s_deliveries.add(Delivery("coffee", 5));
-    s_deliveries.add(Delivery("tea", 1));
+    List<embed Delivery> s_deliveries = new List<embed Delivery>();
+    s_deliveries.add(new Delivery("tea", 2));
+    s_deliveries.add(new Delivery("coffee", 5));
+    s_deliveries.add(new Delivery("tea", 1));
 
     Map<string, int64> s_stock = new Map<string, int64>();
-    for (Delivery v_delivery in s_deliveries) {
-        int64 v_previous = s_stock[v_delivery.v_product] ?? 0;
-        s_stock[v_delivery.v_product] = v_previous + checkedQuantity(v_delivery.v_quantity);
+    for (Delivery w_delivery in s_deliveries) {
+        int64 v_previous = s_stock[(w_delivery?.v_product ?? "")] ?? 0;
+        s_stock[(w_delivery?.v_product ?? "")] = v_previous + checkedQuantity((w_delivery?.v_quantity ?? 0));
     }
 
     Set<string> s_reorder = new Set<string>();

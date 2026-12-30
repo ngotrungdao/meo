@@ -1,13 +1,17 @@
 import std.console { print };
-struct Note {
+class Note {
     string v_title;
+    constructor(string v_title) {
+        this.v_title = v_title;
+    }
 }
 
 void main() {
-    Note v_original = Note(`Title ${42}`);
-    Note v_copy = v_original;
-    v_copy.v_title = "Revised";
+    Note s_original = new Note(`Title ${42}`);
+    Note w_copySource_original = s_original;
+    Note s_copy = new Note.copy(w_copySource_original) ?? new Note(`Title ${42}`);
+    s_copy.v_title = "Revised";
 
-    print(v_original.v_title);
-    print(v_copy.v_title);
+    print(s_original.v_title);
+    print(s_copy.v_title);
 }

@@ -24,11 +24,13 @@ void helper(bool v_stall) {
 
 bool supervise(string v_mode) {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add(v_mode);
-    p.ChildProcess s_child = new p.ChildProcess("probe-async_provider.exe", s_args);
+    p.ChildProcess s_child = new p.ChildProcess("probe-async_provider.exe", w_args);
     NativeBuffer s_reply = new NativeBuffer(1);
+    NativeBuffer w_reply = s_reply;
     if (!s_child.waitAsync(p.StreamReady.Stdout, 5000).has(p.StreamReady.Stdout)) { return false; }
-    if (s_child.readStdout(s_reply, 0, 1) != 1 || s_reply[0] != 82) { return false; }
+    if (s_child.readStdout(w_reply, 0, 1) != 1 || s_reply[0] != 82) { return false; }
     if (v_mode == "stall") {
         // Verify the drain warning and a missed exit deadline. Scope exit reaps the helper.
         if (!s_child.waitAsync(p.StreamReady.Stderr, 5000).has(p.StreamReady.Stderr)) { return false; }

@@ -1,0 +1,9 @@
+class Item {}
+void main() {
+    Item s_live = new Item();
+    Item w_dead;
+    { Item s_temp = new Item(); w_dead = s_temp; }
+    Map<string, weak Item> s_map = new Map<string, weak Item>();
+    s_map["key"] = s_live;
+    s_map["k" + "ey"] = w_dead;
+}

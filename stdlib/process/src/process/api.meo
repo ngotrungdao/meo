@@ -33,19 +33,20 @@ int64 _argumentCount() {
     unsafe { return _checked(meoProcessCount()); }
 }
 
-int64 _read(int64 v_index, NativeBuffer s_bytes, int64 v_capacity) {
-    unsafe { return _checked(meoProcessArgument(v_index, s_bytes, v_capacity)); }
+int64 _read(int64 v_index, NativeBuffer w_bytes, int64 v_capacity) {
+    unsafe { return _checked(meoProcessArgument(v_index, w_bytes, v_capacity)); }
 }
 
 string? _argumentAt(int64 v_index) {
     if (v_index < 0) { return null; }
     NativeBuffer s_bytes = new NativeBuffer(0);
-    int64 v_size = _read(v_index, s_bytes, 0);
+    NativeBuffer w_ref_bytes = s_bytes;
+    int64 v_size = _read(v_index, w_ref_bytes, 0);
     if (v_size == 0) { return null; }
     s_bytes.resize(v_size);
-    if (_read(v_index, s_bytes, v_size) != v_size) { throw ProcessError("arguments", 0); }
+    if (_read(v_index, w_ref_bytes, v_size) != v_size) { throw ProcessError("arguments", 0); }
     try {
-        return text.decodeUtf8(s_bytes, 0, v_size - 1);
+        return text.decodeUtf8(w_ref_bytes, 0, v_size - 1);
     } catch (native.NativeStringError v_error) {
         unsafe { throw ProcessError("encoding", meoProcessEncodingError()); }
     }
@@ -121,13 +122,14 @@ public class ChildProcess {
             v_i = v_i + 1;
         }
         NativeBuffer s_data = new NativeBuffer(v_size);
-        int64 v_at = text.encodeUtf8(v_executable, s_data, 0);
+        NativeBuffer w_ref_data = s_data;
+        int64 v_at = text.encodeUtf8(v_executable, w_ref_data, 0);
         s_data[v_at] = 0;
         v_i = 0;
         while (v_i < v_count) {
             string v_value = w_arguments?.[v_i] ?? "";
             v_at = v_at + 1;
-            v_at = v_at + text.encodeUtf8(v_value, s_data, v_at);
+            v_at = v_at + text.encodeUtf8(v_value, w_ref_data, v_at);
             s_data[v_at] = 0;
             v_i = v_i + 1;
         }
@@ -150,16 +152,16 @@ public class ChildProcess {
         return v_code;
     }
 
-    int64 readStdout(NativeBuffer s_data, int64 v_offset, int64 v_length) {
-        unsafe { return _result(meoChildRead(this?._e_child, 1, s_data, s_data.count(), v_offset, v_length)); }
+    int64 readStdout(NativeBuffer w_data, int64 v_offset, int64 v_length) {
+        unsafe { return _result(meoChildRead(this?._e_child, 1, w_data, w_data.count(), v_offset, v_length)); }
     }
 
-    int64 readStderr(NativeBuffer s_data, int64 v_offset, int64 v_length) {
-        unsafe { return _result(meoChildRead(this?._e_child, 2, s_data, s_data.count(), v_offset, v_length)); }
+    int64 readStderr(NativeBuffer w_data, int64 v_offset, int64 v_length) {
+        unsafe { return _result(meoChildRead(this?._e_child, 2, w_data, w_data.count(), v_offset, v_length)); }
     }
 
-    int64 writeStdin(const NativeBuffer s_data, int64 v_offset, int64 v_length) {
-        unsafe { return _result(meoChildWrite(this?._e_child, s_data, s_data.count(), v_offset, v_length)); }
+    int64 writeStdin(const NativeBuffer w_data, int64 v_offset, int64 v_length) {
+        unsafe { return _result(meoChildWrite(this?._e_child, w_data, w_data.count(), v_offset, v_length)); }
     }
 
     // Only the local registration survives suspension. Recheck the weak receiver after wakeup.
@@ -199,7 +201,7 @@ public class ChildProcess {
 
 extern "C" atomic_safe int64 meoChildOptions(nativeresource v_child, const nativebuffer v_data, int64 v_size, int64 v_count);
 
-public struct Capture {
+public class Capture {
     int64 v_status;
     int64 v_stdoutBytes;
     int64 v_stderrBytes;
@@ -215,14 +217,14 @@ int64 _packedSize(string v_first, List<string> w_items) {
     return v_size;
 }
 
-void _pack(NativeBuffer s_bytes, string v_first, List<string> w_items) {
-    int64 v_at = text.encodeUtf8(v_first, s_bytes, 0);
-    s_bytes[v_at] = 0;
+void _pack(NativeBuffer w_bytes, string v_first, List<string> w_items) {
+    int64 v_at = text.encodeUtf8(v_first, w_bytes, 0);
+    w_bytes[v_at] = 0;
     int64 v_i = 0;
     while (v_i < (w_items?.count() ?? 0)) {
         v_at = v_at + 1;
-        v_at = v_at + text.encodeUtf8(w_items?.[v_i] ?? "", s_bytes, v_at);
-        s_bytes[v_at] = 0;
+        v_at = v_at + text.encodeUtf8(w_items?.[v_i] ?? "", w_bytes, v_at);
+        w_bytes[v_at] = 0;
         v_i = v_i + 1;
     }
 }
@@ -252,6 +254,7 @@ public void checkpoint() {
 public void environment(List<string> w_items, int64 v_limit) {
     if (w_items == null || v_limit < 0) { throw ProcessError("arguments", 0); }
     NativeBuffer s_data = new NativeBuffer(0);
+    NativeBuffer w_ref_data = s_data;
     int64 v_size = 0;
     unsafe {
         v_size = meoEnvironmentBlock(s_data, 0);
@@ -263,7 +266,7 @@ public void environment(List<string> w_items, int64 v_limit) {
     int64 v_i = 0;
     while (v_i < v_size) {
         if (s_data[v_i] == 0) {
-            try { w_items?.add(text.decodeUtf8(s_data, v_start, v_i - v_start)); }
+            try { w_items?.add(text.decodeUtf8(w_ref_data, v_start, v_i - v_start)); }
             catch (native.NativeStringError v_bad) { throw ProcessError("encoding", 0); }
             v_start = v_i + 1;
         }
@@ -283,31 +286,30 @@ int64 _remaining(int64 v_start, int64 v_timeout) {
 
 // A null environment inherits. An empty list requests an empty environment.
 // Capacities are separate hard bounds. Only a successful result reports valid lengths.
-public Capture capture(string v_executable, List<string> w_args, string v_cwd,
-                       List<string> w_environment, const NativeBuffer s_input,
-                       NativeBuffer s_out, NativeBuffer s_err, int64 v_timeout) {
-    TextCapture v_done = _capture(v_executable, w_args, v_cwd, w_environment, s_input,
-                                  s_out, s_err, v_timeout, s_out.count(), s_err.count(), false);
-    return v_done.v_counts;
+public void capture(string v_executable, List<string> w_args, string v_cwd,
+                    List<string> w_environment, const NativeBuffer w_input,
+                    NativeBuffer w_out, NativeBuffer w_err, int64 v_timeout, Capture w_result) {
+    _capture(v_executable, w_args, v_cwd, w_environment, w_input,
+             w_out, w_err, v_timeout, w_out.count(), w_err.count(), false, w_result);
 }
 
 // Keep binary capture fixed-capacity. Text commands can reuse short-lived
 // scratch space and grow privately after the first byte beyond it arrives.
 // Decode stdout on success, or stderr on failure when present.
-public struct TextCapture {
-    Capture v_counts;
+public class TextCapture extends Capture {
     string v_text;
 }
 
-public TextCapture captureText(string v_executable, List<string> w_args, string v_cwd,
-                               List<string> w_environment, const NativeBuffer s_input,
-                               NativeBuffer s_out, NativeBuffer s_err, int64 v_timeout,
-                               int64 v_outLimit, int64 v_errLimit) {
-    if (v_outLimit < s_out.count() || v_errLimit < s_err.count()) {
+public void captureText(string v_executable, List<string> w_args, string v_cwd,
+                        List<string> w_environment, const NativeBuffer w_input,
+                        NativeBuffer w_out, NativeBuffer w_err, int64 v_timeout,
+                        int64 v_outLimit, int64 v_errLimit, TextCapture w_result) {
+    if (v_outLimit < w_out.count() || v_errLimit < w_err.count()) {
         throw ProcessError("arguments", 0);
     }
-    return _capture(v_executable, w_args, v_cwd, w_environment, s_input,
-                    s_out, s_err, v_timeout, v_outLimit, v_errLimit, true);
+    string v_text = _capture(v_executable, w_args, v_cwd, w_environment, w_input,
+                             w_out, w_err, v_timeout, v_outLimit, v_errLimit, true, w_result);
+    w_result?.v_text = v_text;
 }
 
 int64 _nextCapacity(int64 v_size, int64 v_limit) {
@@ -316,18 +318,19 @@ int64 _nextCapacity(int64 v_size, int64 v_limit) {
     return v_size + v_size;
 }
 
-void _prefix(const NativeBuffer s_source, NativeBuffer s_dest) {
+void _prefix(const NativeBuffer w_source, NativeBuffer w_dest) {
     int64 v_i = 0;
-    while (v_i < s_source.count()) {
-        s_dest[v_i] = s_source[v_i];
+    while (v_i < w_source.count()) {
+        w_dest[v_i] = w_source[v_i];
         v_i = v_i + 1;
     }
 }
 
-TextCapture _capture(string v_executable, List<string> w_args, string v_cwd,
-                     List<string> w_environment, const NativeBuffer s_input,
-                     NativeBuffer s_out, NativeBuffer s_err, int64 v_timeout,
-                     int64 v_outLimit, int64 v_errLimit, bool v_text) {
+string _capture(string v_executable, List<string> w_args, string v_cwd,
+                     List<string> w_environment, const NativeBuffer w_input,
+                     NativeBuffer w_out, NativeBuffer w_err, int64 v_timeout,
+                     int64 v_outLimit, int64 v_errLimit, bool v_text, Capture w_result) {
+    if (w_result == null) { throw ProcessError("destination", 0); }
     if (v_timeout <= 0 || v_executable == "" || v_cwd == "") { throw ProcessError("arguments", 0); }
     int64 v_start = 0;
     unsafe { v_start = meoChildClock(); }
@@ -335,14 +338,18 @@ TextCapture _capture(string v_executable, List<string> w_args, string v_cwd,
     if (v_start == -1) { throw ProcessError("unsupported", 0); }
     if (v_start < 0) { throw ProcessError("clock", 0); }
     NativeBuffer s_cmd = new NativeBuffer(_packedSize(v_executable, w_args));
+    NativeBuffer w_cmd = s_cmd;
     NativeBuffer s_opts = new NativeBuffer(_packedSize(v_cwd, w_environment));
+    NativeBuffer w_opts = s_opts;
     NativeBuffer s_extra = new NativeBuffer(1);
     NativeBuffer s_largeOut = new NativeBuffer(0);
+    NativeBuffer w_largeOut = s_largeOut;
     NativeBuffer s_largeErr = new NativeBuffer(0);
-    int64 v_roomOut = s_out.count();
-    int64 v_roomErr = s_err.count();
-    _pack(s_cmd, v_executable, w_args);
-    _pack(s_opts, v_cwd, w_environment);
+    NativeBuffer w_largeErr = s_largeErr;
+    int64 v_roomOut = w_out.count();
+    int64 v_roomErr = w_err.count();
+    _pack(w_cmd, v_executable, w_args);
+    _pack(w_opts, v_cwd, w_environment);
     unsafe {
         NativeResource s_child = new NativeResource(meoChildCreate(), meoChildDrop);
         int64 v_ok = _result(meoChildOptions(s_child, s_opts, s_opts.count(), w_environment?.count() ?? -1));
@@ -363,10 +370,10 @@ TextCapture _capture(string v_executable, List<string> w_args, string v_cwd,
             _remaining(v_start, v_timeout);
             int64 v_mask = 0;
             if (!v_closed) {
-                if (v_in < s_input.count()) {
-                    v_in = v_in + _result(meoChildWrite(s_child, s_input, s_input.count(), v_in, s_input.count() - v_in));
+                if (v_in < w_input.count()) {
+                    v_in = v_in + _result(meoChildWrite(s_child, w_input, w_input.count(), v_in, w_input.count() - v_in));
                 }
-                if (v_in == s_input.count()) { v_closed = _result(meoChildCloseInput(s_child)) != 0; }
+                if (v_in == w_input.count()) { v_closed = _result(meoChildCloseInput(s_child)) != 0; }
                 if (!v_closed) { v_mask = v_mask + 4; }
             }
             if (!v_doneOut) {
@@ -377,13 +384,13 @@ TextCapture _capture(string v_executable, List<string> w_args, string v_cwd,
                         if (v_out == v_outLimit) { throw ProcessError("outLimit", 0); }
                         v_roomOut = _nextCapacity(v_out, v_outLimit);
                         s_largeOut.resize(v_roomOut);
-                        if (v_out == s_out.count()) { _prefix(s_out, s_largeOut); }
+                        if (v_out == w_out.count()) { _prefix(w_out, w_largeOut); }
                         s_largeOut[v_out] = s_extra[0];
                     }
-                } else if (v_roomOut > s_out.count()) {
+                } else if (v_roomOut > w_out.count()) {
                     v_OutRead = _result(meoChildRead(s_child, 1, s_largeOut, v_roomOut, v_out, v_roomOut - v_out));
                 } else {
-                    v_OutRead = _result(meoChildRead(s_child, 1, s_out, v_roomOut, v_out, v_roomOut - v_out));
+                    v_OutRead = _result(meoChildRead(s_child, 1, w_out, v_roomOut, v_out, v_roomOut - v_out));
                 }
                 if (v_OutRead == -1) { v_doneOut = true; }
                 else {
@@ -399,13 +406,13 @@ TextCapture _capture(string v_executable, List<string> w_args, string v_cwd,
                         if (v_err == v_errLimit) { throw ProcessError("errLimit", 0); }
                         v_roomErr = _nextCapacity(v_err, v_errLimit);
                         s_largeErr.resize(v_roomErr);
-                        if (v_err == s_err.count()) { _prefix(s_err, s_largeErr); }
+                        if (v_err == w_err.count()) { _prefix(w_err, w_largeErr); }
                         s_largeErr[v_err] = s_extra[0];
                     }
-                } else if (v_roomErr > s_err.count()) {
+                } else if (v_roomErr > w_err.count()) {
                     v_ErrRead = _result(meoChildRead(s_child, 2, s_largeErr, v_roomErr, v_err, v_roomErr - v_err));
                 } else {
-                    v_ErrRead = _result(meoChildRead(s_child, 2, s_err, v_roomErr, v_err, v_roomErr - v_err));
+                    v_ErrRead = _result(meoChildRead(s_child, 2, w_err, v_roomErr, v_err, v_roomErr - v_err));
                 }
                 if (v_ErrRead == -1) { v_doneErr = true; }
                 else {
@@ -425,11 +432,14 @@ TextCapture _capture(string v_executable, List<string> w_args, string v_cwd,
         string v_result = "";
         if (v_text) {
             if (v_status != 0 && v_err != 0) {
-                if (v_err > s_err.count()) { v_result = text.decodeUtf8(s_largeErr, 0, v_err); }
-                else { v_result = text.decodeUtf8(s_err, 0, v_err); }
-            } else if (v_out > s_out.count()) { v_result = text.decodeUtf8(s_largeOut, 0, v_out); }
-            else { v_result = text.decodeUtf8(s_out, 0, v_out); }
+                if (v_err > w_err.count()) { v_result = text.decodeUtf8(w_largeErr, 0, v_err); }
+                else { v_result = text.decodeUtf8(w_err, 0, v_err); }
+            } else if (v_out > w_out.count()) { v_result = text.decodeUtf8(w_largeOut, 0, v_out); }
+            else { v_result = text.decodeUtf8(w_out, 0, v_out); }
         }
-        return TextCapture(Capture(v_status, v_out, v_err), v_result);
+        w_result?.v_status = v_status;
+        w_result?.v_stdoutBytes = v_out;
+        w_result?.v_stderrBytes = v_err;
+        return v_result;
     }
 }

@@ -31,7 +31,7 @@ def main():
                 # for the handshake and still run the full offline frame tests.
                 handshake, = [line for line in source.splitlines() if "http.upgrade(" in line]
                 source = source.replace(handshake, """
-    try { http.upgrade(v_request); throw Failed(1); }
+    try { http.upgrade(s_request); throw Failed(1); }
     catch (http.HttpError v_provider) { check(v_provider.v_stage == "handshake", 1); }
 """)
                 source += '\nvoid main() { protocol(); print("offline"); }\n'

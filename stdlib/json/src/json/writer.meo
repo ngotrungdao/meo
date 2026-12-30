@@ -77,12 +77,15 @@ public class Writer {
         string v_data = this?._e_parts?.join("") ?? "";
         // Use the document parser with exactly sized scratch. No node escapes.
         NativeBuffer s_data = new NativeBuffer(v_size);
+        NativeBuffer w_data = s_data;
         NativeBuffer s_tmp = new NativeBuffer(v_size);
-        text.encodeUtf8(v_data, s_data, 0);
-        List<Entry> s_nodes = new List<Entry>();
+        NativeBuffer w_tmp = s_tmp;
+        text.encodeUtf8(v_data, w_data, 0);
+        List<embed Node> s_nodes = new List<embed Node>();
+        List<embed Node> w_nodes = s_nodes;
         s_nodes.reserve(this?._v_nodes ?? 0);
-        int64 v_at = _parse(s_data, s_tmp, s_nodes, _space(s_data, 0), 100, v_size);
-        if (_space(s_data, v_at) != v_size) { throw JsonError("trailing data", v_at); }
+        int64 v_at = _parse(w_data, w_tmp, w_nodes, null, _space(w_data, 0), 100, v_size);
+        if (_space(w_data, v_at) != v_size) { throw JsonError("trailing data", v_at); }
         return v_data;
     }
 }
@@ -116,12 +119,13 @@ public class Lines {
         int64 v_n = w_bytes?.count() ?? 0;
         if (v_n == 0) { return null; }
         NativeBuffer s_bytes = new NativeBuffer(v_n);
+        NativeBuffer w_ref_bytes = s_bytes;
         int64 v_i = 0;
         while (v_i < v_n) {
             s_bytes[v_i] = (w_bytes?.[v_i] ?? throw JsonError("expired", v_i)).toInt64();
             v_i = v_i + 1;
         }
-        string v_line = text.decodeUtf8(s_bytes, 0, v_n);
+        string v_line = text.decodeUtf8(w_ref_bytes, 0, v_n);
         Document s_check = new Document(v_line, v_n, this?._v_nodes ?? 0, 100);
         this?._e_bytes?.clear();
         return v_line;

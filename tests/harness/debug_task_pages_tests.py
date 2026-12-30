@@ -70,8 +70,8 @@ class Holder {
     }
 }
 enum Color : uint8 { Red = 1, Green = 2 }
-struct Pair { int64 v_number; bool v_ready; }
-struct Box { Pair v_pair; }
+class Pair { int64 v_number; bool v_ready; constructor(int64 v_number, bool v_ready) { this.v_number = v_number; this.v_ready = v_ready; } }
+class Box { Pair e_pair; constructor() { this.e_pair = new Pair(11, true); } }
 class Leaf {
     int64 v_x;
     constructor(int64 v_x) { this.v_x = v_x; }
@@ -97,9 +97,9 @@ void parked(Receiver<string> v_rx, int64 v_depth, Leaf w_shared) {
     s_owned.add(new Leaf(64));
     List<weak Leaf> s_observers = new List<weak Leaf>();
     s_observers.add(w_live);
-    List<Pair> s_pairs = new List<Pair>();
-    s_pairs.add(Pair(29, false));
-    Pair? v_pair = Pair(12, true);
+    List<embed Pair> s_pairs = new List<embed Pair>();
+    s_pairs.add(new Pair(29, false));
+    Pair s_pair = new Pair(12, true);
     List<int64> s_list = new List<int64>();
     int64 v_index = 0;
     while (v_index < 19) {
@@ -113,7 +113,7 @@ void parked(Receiver<string> v_rx, int64 v_depth, Leaf w_shared) {
     float64 v_ratio = 1.25;
     bool v_flag = true;
     Color v_color = Color.Green;
-    Box v_box = Box(Pair(11, true));
+    Box s_box = new Box();
     int64 v_changed = 13;
     v_changed = 14;
     Link s_cycle = new Link();
@@ -165,7 +165,7 @@ void parked(Receiver<string> v_rx, int64 v_depth, Leaf w_shared) {
         NativeResource s_open = new NativeResource(makeTag(1), dropTag);
         NativeResource s_closed = new NativeResource(makeTag(2), dropTag);
         s_closed.close();
-        v_rx.receive(v_result);
+        ReceiveResult<string> v_delivery1 = v_rx.receive(); if (v_delivery1.status == ChannelStatus.Received) { v_result = v_delivery1.value; }
     }
 }
 
@@ -196,7 +196,7 @@ void main() {
     print(v_again);
 }
 """.replace("    PEERS", "".join(
-    f'    Task<void> s_peer{i} = async {{ string v_out = ""; v_rx.receive(v_out); }};\n'
+    f'    Task<void> s_peer{i} = async {{ string v_out = ""; v_rx.receive(); }};\n'
     for i in range(15)))
 
 
@@ -312,9 +312,9 @@ def inspect(dap, frame, stage):
     assert "embedded" in leaf["value"] and "parent #" in leaf["value"], leaf
     for ref in (values["w_live"], leaf):
         assert named(dap, ref)["v_x"]["value"] == "93"
-    pair = named(dap, values["v_box"])["v_pair"]
+    pair = named(dap, values["s_box"])["e_pair"]
     assert named(dap, pair)["v_number"]["value"] == "11"
-    assert named(dap, values["v_pair"])["v_number"]["value"] == "12"
+    assert named(dap, values["s_pair"])["v_number"]["value"] == "12"
     for name, field, expected in (("s_owned", "v_x", "64"), ("s_observers", "v_x", "93"),
                                   ("s_pairs", "v_number", "29")):
         first = page(dap, values[name])[0]

@@ -11,6 +11,7 @@ def programs():
     # Two copies of each key, plus a miss, distinguish first and last matches.
     setup = """
     List<int64> s_items = new List<int64>();
+    List<int64> w_items = s_items;
     int64 v_i = 0;
     while (v_i < 1024) {
         s_items.add(v_i % 512);
@@ -45,7 +46,7 @@ def programs():
         expected = 200 * (512 if boolean else sum(range(512)) + 512 * 512 * reverse - 1)
         for variant, prefix, call in [
             ("method", "", f"s_items.{method}(v_target)"),
-            ("helper", helper, "locate(s_items, v_target)"),
+            ("helper", helper, "locate(w_items, v_target)"),
         ]:
             body = (f"if ({call}) {{ v_sum = v_sum + 1; }}" if boolean
                     else f"v_sum = v_sum + {call};")
@@ -63,23 +64,25 @@ def programs():
         } else {
             if (FULL) { v_sum = v_sum + 1; }
         }"""
-        yield ("isEmpty", variant, prefix, setup + "List<int64> s_empty = new List<int64>();",
-               5130000, body.replace("EMPTY", expr.replace("ITEM", "s_empty")).replace(
-                   "FULL", expr.replace("ITEM", "s_items")), 10000)
+        yield ("isEmpty", variant, prefix, setup + "List<int64> s_empty = new List<int64>(); List<int64> w_empty = s_empty;",
+               5130000, body.replace("EMPTY", expr.replace("ITEM", "w_empty" if prefix else "s_empty")).replace(
+                   "FULL", expr.replace("ITEM", "w_items" if prefix else "s_items")), 10000)
 
     for kind in ("weak", "embed"):
         setup = f"""
         List<{kind} Item> s_items = new List<{kind} Item>();
         Item s_other = new Item();
+        Item w_other = s_other;
         int64 v_i = 0;
         while (v_i < 1024) {{
-            s_items.add({"s_other" if kind == "weak" else "new Item()"});
+            s_items.add({"w_other" if kind == "weak" else "new Item()"});
             v_i = v_i + 1;
         }}
         Item s_missing = new Item();
+        Item w_missing = s_missing;
         """
         yield ("identity", kind, "class Item {}", setup, 10000,
-               "v_sum = v_sum + s_items.indexOf(s_missing);", -10000)
+               "v_sum = v_sum + s_items.indexOf(w_missing);", -10000)
 
 
 MAIN = """

@@ -22,9 +22,9 @@ def instrument():
         ("string v_path = inRoot(s_tool.v_root, s_tool.v_root, v_entry)", "setup"),
         ("bool v_combined = v_work", "macros+deps"),
         ("checkDependencies(s_tool, v_dir, v_before)", "validate"),
-        ("json.Node v_nodes = field(s_ast", "walk"),
+        ("json.Node w_nodes = field(s_ast", "walk"),
         ('string v_afterFile = "";', "probe+deps"),
-        ("List<Option> s_api = new List<Option>();\n    List<Option> s_decls", "classify"),
+        ("List<embed Option> s_api = new List<embed Option>();\n    List<embed Option> s_decls", "classify"),
         ('string v_after = "";\n    if (v_afterFile', "revalidate"),
         ('s_temp.clear();\n    putText(w_cmd?.e_args?.[1]', "publish"),
     ]:

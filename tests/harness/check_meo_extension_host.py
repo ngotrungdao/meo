@@ -16,14 +16,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = """module editor_host;
 import std.process as p;
 
-struct Sample { int64 v_number; }
+class Sample { int64 v_number; constructor(int64 v_input) { this.v_number = v_input; } }
 class Badge {
     int64 v_number;
     constructor(int64 v_code) { this.v_number = v_code; }
 }
 int64 touch(int64 v_input) {
     string v_label = "雪";
-    Sample v_sample = Sample(v_input);
+    Sample s_sample = new Sample(v_input);
     Badge s_badge = new Badge(42);
     Badge w_badge = s_badge;
     int64 v_balance = 41;

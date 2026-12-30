@@ -89,8 +89,9 @@ def main():
 module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     try {
-        p.ChildProcess s_child = new p.ChildProcess("/system/bin/true", s_args);
+        p.ChildProcess s_child = new p.ChildProcess("/system/bin/true", w_args);
         s_child.wait(p.StreamReady.Exit, -1);
         print(s_child.exitCode() ?? -1);
     } catch (p.ProcessError v_error) { print(v_error.v_operation); print(v_error.v_code); }
@@ -122,11 +123,13 @@ int main(int argc, char **argv) {
 module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("-c"); s_args.add("echo $$ > child.pid; printf x; exec sleep 30");
-    p.ChildProcess s_child = new p.ChildProcess("/system/bin/sh", s_args);
+    p.ChildProcess s_child = new p.ChildProcess("/system/bin/sh", w_args);
     NativeBuffer s_buffer = new NativeBuffer(1);
+    NativeBuffer w_buffer = s_buffer;
     s_child.wait(p.StreamReady.Stdout, -1);
-    s_child.readStdout(s_buffer, 0, 1);
+    s_child.readStdout(w_buffer, 0, 1);
     string v_message = `value:${s_buffer[0]}`;
     print(v_message);
 }

@@ -305,17 +305,11 @@ typedef enum {
     LITERAL, VARIABLE, CALL, NEGATE, BINARY, FIELD, NEW_OBJECT, INDEX, METHOD, SWITCH_EXPRESSION,
     LAMBDA, CAST, TYPE_TEST, TRANSFER, AWAIT, LOGICAL_NOT
 } ExpressionKind;
-typedef enum { SWITCH_CONSTANT, SWITCH_NULL, SWITCH_TYPE, SWITCH_STRUCT, SWITCH_DEFAULT } SwitchPatternKind;
-typedef struct SwitchBinding {
-    Token name;
-    struct SwitchPattern *nested;
-    struct SwitchBinding *next;
-} SwitchBinding;
+typedef enum { SWITCH_CONSTANT, SWITCH_NULL, SWITCH_TYPE, SWITCH_DEFAULT } SwitchPatternKind;
 typedef struct SwitchPattern {
     SwitchPatternKind kind;
     struct Expression *constant;
     Token type_name, binding;
-    SwitchBinding *bindings;
 } SwitchPattern;
 typedef struct SwitchArm {
     SwitchPattern *pattern;
@@ -394,7 +388,7 @@ typedef struct Binding {
     int exception_value;
     int exception_frame_storage;
     int static_member;
-    int closure_owner;
+    int closure_owner, captured_snapshot, owned_here;
     struct Statement *local_owner;
     struct InitNode *init_node;
     /* Export-only ABI annotation: 1 copy-in, 2 copy-in/out. */
@@ -428,6 +422,7 @@ typedef struct Binding {
     unsigned reply_bytes, reply_entries; /* Zero uses the original copy limits. */
     int native_string_depth; /* -1: cstring vector; positive: UTF-8 view dimensions */
     int native_nullable;
+    struct Binding *borrow_root; /* Scope-local identity for alias checks. */
     enum { BUFFER_LOCAL, BUFFER_READ, BUFFER_MUT } buffer_mode;
     int native_resource_const;
     Type native_resource_pointee;
@@ -465,6 +460,8 @@ static inline int resource_accessible(const Binding *b) {
 struct StructType {
     struct Specialization *generic_instance;
     TypeArgument *endpoint_message;
+    Type receive_result; /* Receiver<T> -> immutable local result */
+    Type receive_payload;
     int sender;
     Token name;
     Token external_use;
@@ -480,7 +477,10 @@ struct StructType {
     /* Retain value uses parsed before a later opaque declaration. */
     Token value_use;
     int exception_type;
+    Token catch_use;
     int enum_type, flags_type;
+    int boundary_record; /* A source record, distinct from native and compiler-defined types. */
+    int channel_payload; /* Visiting (-1) or validated height of a channel payload. */
     int library_depth; /* Export dependencies include collection elements, unlike native layout. */
     int enum_backing;
     uint64_t flags_mask;
@@ -496,7 +496,7 @@ struct StructType {
     Binding *fields;
     struct EnumMember *enum_members;
     struct EnumMember *flags_none, *flags_all;
-    struct Function *methods, *constructor;
+    struct Function *methods; /* Enum methods only. */
     struct StructType *next;
     struct StructType *layout_next;
 };
@@ -522,7 +522,7 @@ typedef struct Class {
     int indexed;
     struct Class *base;
     int ordered;
-    int abstract_class, interface_type;
+    int abstract_class, interface_type, noncopyable;
     int generated_closure;
     int copy_depth; /* 0 unchecked, -1 visiting, positive verified ownership depth */
     Type task_result;
@@ -621,7 +621,6 @@ typedef struct Function {
     Statement *body;
     Class *owner;
     StructType *struct_owner;
-    int mutates_receiver;
     int protected_member;
     int declares_virtual;
     int declares_override;
@@ -850,6 +849,7 @@ int flow_receiver_boundary(Expression *e);
 Binding *flow_read(Binding *declared);
 int binding_assignable(Binding *source, Class *expected);
 int flow_present(Binding *binding);
+void require_received(Binding *binding);
 void flow_stored(Statement *statement, int nullable_rhs);
 FlowState flow_snapshot(void);
 void flow_end_scope(FlowState entry);
@@ -872,7 +872,6 @@ FlowBranch flow_begin_if(Expression *condition);
 void flow_begin_else(FlowBranch *branch);
 FlowRoutes flow_end_if(FlowBranch branch, FlowRoutes yes, FlowRoutes no);
 FlowRoutes flow_append(FlowRoutes before, StatementKind kind, FlowRoutes nested);
-int struct_pattern_irrefutable(SwitchPattern *pattern, StructType *structure);
 typedef struct {
     Expression *subject;
     SwitchArm *arms;
@@ -945,6 +944,8 @@ BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
 Binding *indexed_stream_map(Expression *call);
 Type hint(Expression *e);
 Type primitive_method_result(Expression *call, Type source);
+Type enum_integer_input(Expression *call);
+Type enum_integer_result(Expression *call);
 int callable_may_skip(Expression *call, Binding *binding);
 const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver);
 struct MeoCursorQuery;
@@ -979,7 +980,6 @@ int same_pattern_name(Token left, Token right);
 int match_pattern_arguments(TypeArgument *arguments, TypePattern *patterns, TypeArgument *slots);
 int generic_method_signature_matches(Function *left, Function *right);
 GenericConstraintRelation generic_method_constraints_relation(Function *required, Function *implementation);
-GenericSignature *generic_struct_signature(Token name);
 Token inferred_type_use(Token name, TypeArgument *arguments);
 typedef struct {
     Expression *input;
@@ -989,6 +989,8 @@ typedef struct {
 
 void require_buffer_write(const Binding *buffer);
 Binding *buffer_argument_binding(CallArgument *bound, unsigned order);
+Binding *list_swap_argument(Expression *call, Binding *receiver);
+int native_view_readonly(const Binding *backing);
 Binding *resource_argument_binding(CallArgument *bound, unsigned order);
 
 void require_positional_arguments(Expression *call);
@@ -1031,6 +1033,8 @@ void analyze_closure(Function *lambda, StructType *callable);
 StructType *analyze_task_closure(Function *body, Type result);
 int snapshot_cursor(Class *cursor);
 int task_result_supported(StructType *structure, int isolate);
+void require_task_result(Type result, int isolate);
+void require_channel_operation(Expression *call, Binding *local, StructType *endpoint);
 int isolate_value(Type type);
 GenericSignature *callable_pattern(TypePattern *pattern);
 void validate_specialization_types(void);
@@ -1038,11 +1042,12 @@ FILE *open_function_output(void);
 int generic_function_export(Token name);
 int generic_class_export(Token name);
 int generic_interface_export(Token name);
-int generic_struct_export(Token name);
-void validate_generic_struct_names(void);
-StructType *intern_generic_struct(GenericTypeUse *use);
-StructType *resolve_generic_struct(GenericTypeUse *use);
-void validate_late_generic_structs(void);
+int generic_alias_export(Token name);
+void validate_generic_alias_names(void);
+void validate_deferred_class_fields(void);
+StructType *intern_generic_alias(GenericTypeUse *use);
+StructType *resolve_generic_alias(GenericTypeUse *use);
+void validate_pending_layouts(void);
 Class *resolve_generic_class(GenericTypeUse *use);
 void validate_late_generic_classes(void);
 void resolve_final_read(Expression *e);

@@ -51,21 +51,23 @@ void main() { unsafe {
     Derived s_good = new Derived(false);
     print(s_good.read());
     NativeResource s_out = new NativeResource(transfer s_good.forward());
-    s_good.change(s_out);
-    s_good.inspect(s_out);
+    NativeView s_outView = new NativeView(s_out, 0, 1);
+    s_outView[0] = 42;
+    print(read_byte(s_out));
     s_good.replace();
     s_good.failedReplace();
     s_good.close();
     s_good.close();
     Outer s_outer = new Outer();
+    Outer w_outer = s_outer;
     s_outer.e_box = new Box();
     s_outer.e_box?.e_r.close();
     refill(s_outer.e_box?.e_r);
     print(read_byte(s_outer.e_box?.e_r));
     s_outer.e_box?.e_r.close();
-    s_outer.e_box?.dropDuringReplace(s_outer);
+    s_outer.e_box?.dropDuringReplace(w_outer);
     s_outer.e_box = new Box();
-    NativeResource s_missed = new NativeResource(transfer s_outer.e_box?.takeAfter(drop(s_outer)));
+    NativeResource s_missed = new NativeResource(transfer s_outer.e_box?.takeAfter(drop(w_outer)));
     print(s_missed.isOpen());
     int64 v_count = 0;
     while (v_count < 100) {

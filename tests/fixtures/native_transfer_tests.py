@@ -901,7 +901,7 @@ bool generic_named<T : unmanaged>({required T v_item}) { return true; }
             ('extern "C" bool bad(c_take_if_false Item? v_p);', "cannot be nullable or an array"),
             ('extern "C" void bad(c_take_always Item[] v_p);', "cannot be nullable or an array"),
             ('extern "C" bool bad(c_take_if_true NativePtr v_p);', "supported scalar type"),
-            ('struct Managed { string v_text; } extern "C" bool bad(c_take_if_true Managed v_p);', "requires a C struct type"),
+            ('enum Managed { Active } extern "C" bool bad(c_take_if_true Managed v_p);', "requires a C struct type"),
         ):
             emit(DECL + declaration + "void main() {}", error)
 

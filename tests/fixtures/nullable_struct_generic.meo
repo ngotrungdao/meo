@@ -1,18 +1,19 @@
-import std.console { print }; struct Pair<T : unmanaged> { T v_value; }
-struct Label { string v_text; }
-bool empty<T : unmanaged>(Pair<T>? v_pair) { return v_pair == null; }
+import std.console { print };
+class Pair<T : unmanaged> { T v_value; constructor(T v_value) { this.v_value = v_value; } }
+bool empty<T : unmanaged>(Pair<T> w_pair) { return w_pair == null; }
 T? optional<T : value>(T v_item) { return v_item; }
-int64 countPairs<T : unmanaged>(List<Pair<T>?> w_items) { return w_items?.count() ?? -1; }
+int64 countPairs<T : unmanaged>(List<weak Pair<T>> w_items) { return w_items?.count() ?? -1; }
 void main() {
-    Pair<int64>? v_pair = Pair<int64>(4);
-    print(empty<int64>(v_pair) == false);
+    Pair<int64> s_pair = new Pair<int64>(4);
+    Pair<int64> w_ref_pair = s_pair;
+    print(empty<int64>(w_ref_pair) == false);
     print(empty<int64>(null));
-    Pair<int64> v_value = Pair<int64>(9);
-    print(optional(v_value) == v_value);
-    Label v_label = Label(`generic value ${123}`);
-    Label? v_result = optional(v_label);
+    print(optional(s_pair.v_value) == s_pair.v_value);
+    string v_label = `generic value ${123}`;
+    string? v_result = optional(v_label);
     print(v_result == v_label);
-    List<Pair<int64>?> s_pairs = new List<Pair<int64>?>();
-    s_pairs.add(v_pair);
-    print(countPairs(s_pairs) == 1 && countPairs<int64>(s_pairs) == 1);
+    List<weak Pair<int64>> s_pairs = new List<weak Pair<int64>>();
+    List<weak Pair<int64>> w_pairs = s_pairs;
+    s_pairs.add(w_ref_pair);
+    print(countPairs(w_pairs) == 1 && countPairs<int64>(w_pairs) == 1);
 }

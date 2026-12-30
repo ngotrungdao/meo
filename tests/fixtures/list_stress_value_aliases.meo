@@ -22,16 +22,17 @@ string replace_list(Catalog w_catalog) {
 
 string make_report() {
     Catalog s_catalog = new Catalog();
+    Catalog w_ref_catalog = s_catalog;
     s_catalog.e_names = new List<string>();
     List<string> w_names = s_catalog.e_names;
     w_names?.add("Bình".toUpper());
     w_names?.add("An");
-    w_names?.replaceAt(index_once(s_catalog), shift_before_replace(s_catalog));
+    w_names?.replaceAt(index_once(w_ref_catalog), shift_before_replace(w_ref_catalog));
     print(s_catalog.v_calls == 2);
     print((w_names?.join("|") ?? "") == "prefix|joined:replacement|An");
 
     string v_snapshot = w_names?.join(" · ") ?? "";
-    w_names?.insertAt(0, replace_list(s_catalog));
+    w_names?.insertAt(0, replace_list(w_ref_catalog));
     print(w_names == null && (s_catalog.e_names?.join("|") ?? "") == "fresh");
     print((s_catalog.e_names?.indexOf("discarded:value") ?? 0) == -1);
     return v_snapshot;

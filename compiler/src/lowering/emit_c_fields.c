@@ -4,14 +4,6 @@
 #include "../codegen/c/emit_c_types.h"
 #include "../codegen/c/emit_c_values.h"
 
-int emit_c_lowering_is_struct_this(Expression *e) {
-    return meo_context->current_struct && e->kind == VARIABLE && equal(e->token.text, "this");
-}
-
-const char *emit_c_lowering_struct_this_code(EmitCContext *ctx) {
-    return emit_c_direct_struct_receiver(ctx->current_function) ? "(*meo_struct_receiver)" : "meo_struct_receiver";
-}
-
 const char *emit_c_lowering_strong_field_receiver(EmitCContext *ctx, Expression *base) {
     if (base->kind == VARIABLE)
         return emit_c_name("meo_v_", base->token.text);
@@ -110,12 +102,10 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
             Expression *root = e->left;
             while (root->kind == FIELD && !root->weak_access)
                 root = root->left;
-            if (root->kind == VARIABLE && (!emit_c_lowering_is_struct_this(root) ||
-                                           emit_c_direct_struct_receiver(ctx->current_function)))
+            if (root->kind == VARIABLE)
                 return (Value){emit_c_lowering_struct_place(ctx, e, 0), field->type};
         }
-        Value parent = emit_c_lowering_is_struct_this(e->left) ? (Value){emit_c_lowering_struct_this_code(ctx), meo_context->current_struct->type} :
-                       emit_c_lowering_lower(ctx, e->left, INVALID);
+        Value parent = emit_c_lowering_lower(ctx, e->left, INVALID);
         if (emit_c_lowering_nullable(parent))
             fail("use a fallback before accessing a field of a nullable struct result");
         const char *code = emit_c_format("(%s).%s", parent.code, emit_c_field_name(field));
@@ -168,18 +158,13 @@ const char *emit_c_static_place(EmitCContext *ctx, Expression *e, Binding *field
 }
 
 const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *e, int receiver) {
-    if (emit_c_lowering_is_struct_this(e)) {
-        if (!emit_c_direct_struct_receiver(ctx->current_function))
-            fail("cannot mutate the receiver of a read-only struct method");
-        return emit_c_lowering_struct_this_code(ctx);
-    }
     if (receiver) {
         Binding *binding = e->kind == VARIABLE ? find_local(e->token.text) :
                            e->kind == FIELD ? resolve_field(e) : NULL;
         if (e->kind == VARIABLE && flow_present(binding))
             return emit_c_format("(%s).value", emit_c_name("meo_v_", binding->name));
         if (binding && has_nullable_storage(binding->type))
-            fail("use a fallback before accessing a field or method of a nullable struct");
+            fail("use a fallback before accessing a field of a nullable struct");
     }
     if (e->kind == VARIABLE)
         if (find_local(e->token.text) && find_local(e->token.text)->exception_value)

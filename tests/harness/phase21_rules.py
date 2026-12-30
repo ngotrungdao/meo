@@ -11,34 +11,46 @@ from types import SimpleNamespace
 from phase21_candidate import fingerprint, require, run, flat_source, compile_probe, ROOT
 
 
-def tracked(compiler, root, sanitize):
+def tracked(compiler, root, sanitize, *, validate=True):
     # Exercise the same decision engine without measuring a second Clang process.
     source = flat_source().replace("try { runCommand(); }", """try {
         json.Document s_report = new json.Document(filesystem.readText("report.json",v_documentLimit),v_documentLimit,v_documentLimit,100);
+        json.Document w_report = s_report;
         if (s_report.child(s_report.root(),"contracts") != null) {
-            BindingImage v_image = bindingPlan(s_report,s_report.root(),"vendor","public.h");
-            console.writeExact(authorJson(v_image.v_rows,false,v_documentLimit)+v_image.v_meo+v_image.v_header+v_image.v_unit);
+            BindingImage s_image = new BindingImage();
+            BindingImage w_image = s_image;
+            bindingPlan(w_report,s_report.root(),"vendor","public.h",w_image);
+            console.writeExact(authorJson(s_image.v_rows,false,v_documentLimit)+s_image.v_meo+s_image.v_header+s_image.v_unit);
             return;
         }
         if (s_report.child(s_report.root(),"queue") != null) {
-            List<Option> s_tokens = new List<Option>();
-            string v_template = queueTemplate(s_report,field(s_report,s_report.root(),"queue"),"meo_events_listen_events_",s_tokens);
-            List<Option> s_encoded = new List<Option>();
-            for (Option v_token in s_tokens) { s_encoded.add(Option(v_token.v_key,quoted(v_token.v_value))); }
-            console.writeExact(authorJson(pairsObject(s_encoded),false,v_documentLimit) + v_template);
+            List<embed Option> s_tokens = new List<embed Option>();
+            List<embed Option> w_tokens = s_tokens;
+            string v_template = queueTemplate(w_report,field(w_report,s_report.root(),"queue"),"meo_events_listen_events_",w_tokens);
+            List<embed Option> s_encoded = new List<embed Option>();
+            List<embed Option> w_encoded = s_encoded;
+            for (Option w_token in s_tokens) {
+                s_encoded.add(new Option(w_token?.v_key ?? throw ReviewError("missing key"),
+                    quoted(w_token?.v_value ?? throw ReviewError("missing value"))));
+            }
+            console.writeExact(authorJson(pairsObject(w_encoded),false,v_documentLimit) + v_template);
             return;
         }
-        if (s_report.child(s_report.root(),"signatures") != null) { checkCallPlan(s_report,s_report.root()); return; }
+        if (s_report.child(s_report.root(),"signatures") != null) { checkCallPlan(w_report,s_report.root()); return; }
         json.Document s_choices = new json.Document(filesystem.readText("choices.json",v_documentLimit),v_documentLimit,v_documentLimit,100);
+        json.Document w_choices = s_choices;
         List<string> s_names = new List<string>();
-        console.writeExact(authorJson(expandDirect(s_report,s_report.root(),s_choices,s_choices.root(),s_names),true,v_documentLimit));
+        List<string> w_names = s_names;
+        console.writeExact(authorJson(expandDirect(w_report,s_report.root(),w_choices,s_choices.root(),w_names),true,v_documentLimit));
     }""")
     source += (ROOT/"tests/fixtures/phase21/calls.meo").read_text()
     (root/"author.meo").write_bytes(source.encode())
     run(compiler, "--emit-c", "author.meo", "program.c", cwd=root)
+    # Both modes use the same indexed allocation ledger as native_bind_matrix.
+    checks = ["-DMEO_RUNTIME_VALIDATE"] if validate else []
     probe, env = compile_probe(SimpleNamespace(compiler=compiler,root=root),"tracked",
         ROOT/"tests/fixtures/allocation_probe.c",compiler.parent/"stdlib",sanitize,
-        "-DMEO_RUNTIME_VALIDATE","-DMEO_REPORT_LIVE_BYTES","-DMEO_COUNT_ATTEMPTS",
+        "-O1","-DMEO_AUTHOR_MATRIX",*checks,"-DMEO_REPORT_LIVE_BYTES","-DMEO_COUNT_ATTEMPTS",
         "-DMEO_AST_PROFILE","-DMEO_TRACK_REALLOC","-DPROCESS_ARGUMENT_PROBE","-DMEO_AUTHOR_PROBE")
     return probe, env
 
@@ -52,17 +64,21 @@ def verified(path, field):
     return data, key
 
 
-def exercise(compiler, ref, candidate, root, sanitize):
+def exercise(compiler, ref, candidate, root, sanitize, *, validate=True):
     run(compiler, "create", "cli", "rules", cwd=root)
     app = root / "rules"
     run(compiler, "update", cwd=app)
     run(compiler, "build", "--locked", "--offline", cwd=app)
     (app/"VERSION").write_bytes(b"1.0\n")
 
-    probe, env = tracked(compiler,root,sanitize)
+    print("Tracked author:", "runtime validation" if validate else "release probe", flush=True)
+    probe, env = tracked(compiler,root,sanitize,validate=validate)
+    # The 30 KiB owner report took 118s with live-graph checks on Windows.
+    # Replaying a full approved AST also retains its expanded contracts.
+    probe_timeout = 600 if validate else 120
 
     def verify_live(expected, **extra):
-        p = subprocess.run([probe],cwd=app,env=dict(env,**extra),capture_output=True,timeout=120)
+        p = subprocess.run([probe],cwd=app,env=dict(env,**extra),capture_output=True,timeout=probe_timeout)
         if expected is not None and p.stdout and p.stdout != expected:
             i = next((i for i,(a,b) in enumerate(zip(expected,p.stdout)) if a!=b),min(len(expected),len(p.stdout)))
             raise RuntimeError((i,expected[max(0,i-40):i+70],p.stdout[max(0,i-40):i+70]))
@@ -230,6 +246,9 @@ if __name__ == "__main__":
     for key in ("compiler","reference","candidate"):
         parser.add_argument("--"+key,type=Path,required=True)
     parser.add_argument("--sanitize",action="store_true")
+    parser.add_argument("--release-probe", action="store_true",
+                        help="compare release output with full allocation tracking, without per-operation runtime validation")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="rule comparisons ") as temp:
-        exercise(args.compiler.resolve(),args.reference.resolve(),args.candidate.resolve(),Path(temp).resolve(),args.sanitize)
+        exercise(args.compiler.resolve(),args.reference.resolve(),args.candidate.resolve(),
+                 Path(temp).resolve(),args.sanitize,validate=not args.release_probe)

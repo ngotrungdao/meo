@@ -6,16 +6,16 @@ import std.order;
 
 exception ProfileError {}
 
-int64 fileKeys(json.Document w_doc, json.Node v_node) {
-    json.Kind v_kind = w_doc?.kind(v_node) ?? throw ProfileError();
+int64 fileKeys(json.Document w_doc, json.Node w_node) {
+    json.Kind v_kind = w_doc?.kind(w_node) ?? throw ProfileError();
     if (v_kind != json.Kind.Object && v_kind != json.Kind.Array) { return 0; }
     int64 v_count = 0;
-    if (v_kind == json.Kind.Object && w_doc?.child(v_node, "file") != null) { v_count = 1; }
-    json.Node? v_it = w_doc?.first(v_node);
-    while (v_it != null) {
-        json.Node v_child = v_it ?? v_node;
-        v_count = v_count + fileKeys(w_doc, v_child);
-        v_it = w_doc?.next(v_node, v_child);
+    if (v_kind == json.Kind.Object && w_doc?.child(w_node, "file") != null) { v_count = 1; }
+    json.Node w_it = w_doc?.first(w_node);
+    while (w_it != null) {
+        json.Node w_child = w_it;
+        v_count = v_count + fileKeys(w_doc, w_child);
+        w_it = w_doc?.next(w_node, w_child);
     }
     return v_count;
 }
@@ -24,19 +24,23 @@ void main() {
     string v_mode = filesystem.readText("mode", 32);
     if (v_mode == "inventory") {
         NativeBuffer s_names = new NativeBuffer(65536);
-        int64 v_end = filesystem.readBytes("names", s_names);
+        NativeBuffer w_names = s_names;
+        int64 v_end = filesystem.readBytes("names", w_names);
         List<string> s_keys = new List<string>();
+        List<string> w_keys = s_keys;
         int64 v_at = 0;
+        builder.Line s_entry = new builder.Line();
+        builder.Line w_entry = s_entry;
         while (v_at < v_end) {
-            builder.Line v_entry = builder.scanLine(s_names, v_at, v_end, true) ?? builder.Line("", 0);
-            if (v_entry.v_next <= v_at) { throw ProfileError(); }
-            s_keys.add(v_entry.v_text);
-            v_at = v_entry.v_next;
+            if (!builder.scanLine(w_names, v_at, v_end, true, w_entry)) { throw ProfileError(); }
+            if (s_entry.v_next <= v_at) { throw ProfileError(); }
+            s_keys.add(s_entry.v_text);
+            v_at = s_entry.v_next;
         }
-        order.sortStrings(s_keys);
+        order.sortStrings(w_keys);
         int64 v_pos = 0;
         for (string v_key in s_keys) {
-            if (order.lowerBound(s_keys, v_key) != v_pos) { throw ProfileError(); }
+            if (order.lowerBound(w_keys, v_key) != v_pos) { throw ProfileError(); }
             v_pos = v_pos + 1;
         }
         print(s_keys.join("|"));
@@ -44,15 +48,16 @@ void main() {
     }
     if (v_mode == "walk" || v_mode == "prune") {
         json.Document s_ast = new json.Document(filesystem.readText("whole", 65536), 65536, 4096, 32);
-        json.Node v_nodes = s_ast.child(s_ast.root(), "inner") ?? throw ProfileError();
+        json.Document w_ast = s_ast;
+        json.Node w_nodes = s_ast.child(s_ast.root(), "inner");
         int64 v_total = 0;
-        json.Node? v_it = s_ast.first(v_nodes);
-        while (v_it != null) {
-            json.Node v_decl = v_it ?? v_nodes;
-            if (v_mode == "walk" || s_ast.hasMemberBelow(v_decl, "file")) {
-                v_total = v_total + fileKeys(s_ast, v_decl);
+        json.Node w_it = s_ast.first(w_nodes);
+        while (w_it != null) {
+            json.Node w_decl = w_it;
+            if (v_mode == "walk" || s_ast.hasMemberBelow(w_decl, "file")) {
+                v_total = v_total + fileKeys(w_ast, w_decl);
             }
-            v_it = s_ast.next(v_nodes, v_decl);
+            w_it = s_ast.next(w_nodes, w_decl);
         }
         print(v_total);
         return;
@@ -68,11 +73,13 @@ void main() {
         int64 v_n = 0;
         if (v_mode == "read") {
             NativeBuffer s_full = new NativeBuffer(5530);
-            v_n = filesystem.readBytes("probe.h", s_full);
+            NativeBuffer w_full = s_full;
+            v_n = filesystem.readBytes("probe.h", w_full);
         } else {
             NativeBuffer s_part = new NativeBuffer(512);
+            NativeBuffer w_part = s_part;
             while (v_n < 5530) {
-                int64 v_got = filesystem.readAt("probe.h", s_part, v_n);
+                int64 v_got = filesystem.readAt("probe.h", w_part, v_n);
                 if (v_got < 1) { throw ProfileError(); }
                 v_n = v_n + v_got;
             }

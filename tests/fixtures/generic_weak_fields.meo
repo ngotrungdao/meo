@@ -43,8 +43,9 @@ void main() {
     }
 
     Other s_other = new Other();
+    Other w_other = s_other;
     s_other.v_number = 31;
-    Observer<Other> s_other_observer = new Observer<Other>(s_other);
+    Observer<Other> s_other_observer = new Observer<Other>(w_other);
     s_other_observer.w_item = null;
     print(s_other_observer.read_backup() == 31);
 

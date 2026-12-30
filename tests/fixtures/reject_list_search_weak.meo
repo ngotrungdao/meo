@@ -4,5 +4,6 @@ class Other {}
 void main() {
     List<weak Item> s_items = new List<weak Item>();
     Other s_other = new Other();
-    print(s_items.contains(s_other));
+    Other w_other = s_other;
+    print(s_items.contains(w_other));
 }

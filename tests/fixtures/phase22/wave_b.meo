@@ -13,11 +13,12 @@ void bad() { throw Failed(); }
 
 void words() {
     List<string> s_parts = new List<string>();
+    List<string> w_parts = s_parts;
     s_parts.add("prefix");
-    text.split("🦊界界é界", "界", s_parts, 4, 30);
+    text.split("🦊界界é界", "界", w_parts, 4, 30);
     if (s_parts.count() != 5 || s_parts[1] != "🦊" || s_parts[2] != "" ||
         s_parts[3] != "é" || s_parts[4] != "") { throw Failed(); }
-    try { text.split("x:y", ":", s_parts, 1, 4); throw Failed(); }
+    try { text.split("x:y", ":", w_parts, 1, 4); throw Failed(); }
     catch (text.TextError v_limit) {}
     testing.equal(5, s_parts.count());
     text.Tokens s_words = new text.Tokens(" a　b\tc ", text.SplitMode.Words, "", 3, 32);
@@ -48,17 +49,17 @@ void documents() {
     s_writer.end();
     s_writer.end();
     json.Document s_doc = new json.Document(s_writer.snapshot(), 256, 10, 4);
-    json.Node v_values = s_doc.requireField(s_doc.root(), "a/b");
-    testing.equal(5, s_doc.count(v_values));
-    json.Node v_number = s_doc.at(v_values, 0) ?? throw Failed();
-    testing.equal(-7, s_doc.integerAt(v_number));
-    testing.equalText("/a~1b/0", s_doc.path(v_number));
-    if (!s_doc.booleanAt(s_doc.at(v_values, 1) ?? throw Failed())) { throw Failed(); }
-    testing.equalText("é", s_doc.stringAt(s_doc.at(v_values, 2) ?? throw Failed()));
-    testing.near(2.5, s_doc.floatAt(s_doc.at(v_values, 4) ?? throw Failed()), 0.0);
+    json.Node w_values = s_doc.requireField(s_doc.root(), "a/b");
+    testing.equal(5, s_doc.count(w_values));
+    json.Node w_number = s_doc.at(w_values, 0);
+    testing.equal(-7, s_doc.integerAt(w_number));
+    testing.equalText("/a~1b/0", s_doc.path(w_number));
+    if (!s_doc.booleanAt(s_doc.at(w_values, 1))) { throw Failed(); }
+    testing.equalText("é", s_doc.stringAt(s_doc.at(w_values, 2)));
+    testing.near(2.5, s_doc.floatAt(s_doc.at(w_values, 4)), 0.0);
     try { s_doc.requireField(s_doc.root(), "a~"); throw Failed(); }
     catch (json.JsonError v_missing) { testing.equalText("missing /a~0", v_missing.v_reason); }
-    try { s_doc.integerAt(v_values); throw Failed(); }
+    try { s_doc.integerAt(w_values); throw Failed(); }
     catch (json.JsonError v_wrong) { testing.equalText("wrong type /a~1b", v_wrong.v_reason); }
     json.Lines s_rows = new json.Lines(4, 1);
     s_rows.feed(34);
@@ -68,7 +69,7 @@ void documents() {
     testing.equalText("\"é\"", s_rows.feed(10) ?? "");
     s_rows.feed(49);
     testing.equalText("1", s_rows.finish() ?? "");
-    if (s_doc.at(v_values, 3) == null || s_doc.at(v_values, 5) != null) { throw Failed(); }
+    if (s_doc.at(w_values, 3) == null || s_doc.at(w_values, 5) != null) { throw Failed(); }
     json.Writer s_invalid = new json.Writer(32);
     s_invalid.beginObject(null);
     try { s_invalid.snapshot(); throw Failed(); } catch (json.JsonError v_incomplete) {}
@@ -89,8 +90,10 @@ void documents() {
     toml.Document s_cfg = new toml.Document(s_out.snapshot(), 256);
     testing.near(1.5, s_cfg.floatAt("/rate"), 0.0);
     testing.equalText("a\nb", s_cfg.stringAt("/label"));
-    toml.Calendar v_date = s_cfg.calendarAt("/when");
-    if (v_date.v_day != 29 || v_date.v_microseconds != 123456 || v_date.v_offsetMinutes != 330) { throw Failed(); }
+    toml.Calendar s_date = new toml.Calendar();
+    toml.Calendar w_date = s_date;
+    s_cfg.calendarAt("/when", w_date);
+    if (s_date.v_day != 29 || s_date.v_microseconds != 123456 || s_date.v_offsetMinutes != 330) { throw Failed(); }
 }
 
 void options() {
@@ -100,6 +103,7 @@ void options() {
     s_parser.option("mode", "", false, false, "fast");
     s_parser.flag("verbose", "v");
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("build");
     s_args.add("--input=a");
     s_args.add("-i");
@@ -107,7 +111,7 @@ void options() {
     s_args.add("-v");
     s_args.add("--");
     s_args.add("--help");
-    s_parser.parseArgs(s_args);
+    s_parser.parseArgs(w_args);
     testing.equalText("build", s_parser.selected());
     testing.equalText("b", s_parser.value("input", 1) ?? "");
     testing.equalText("fast", s_parser.value("mode", 0) ?? "");

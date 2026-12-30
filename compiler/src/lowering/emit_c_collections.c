@@ -121,13 +121,15 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     BuiltinOperation op = method.operation;
     require_collection_arguments(e, binding->list_type, op);
     if (op == COLLECTION_SWAP) {
-        Expression *arg = e->arguments;
-        Binding *other = arg && arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
-        if (!value_list(binding->list_type) || binding->type != OBJECT || e->left->kind != VARIABLE ||
-            e->weak_access || !other || arg->next || other->type != OBJECT || other->list_type != binding->list_type)
-            fail("swapContents requires two matching strong local value lists");
-        fprintf(ctx->output, "    meo_list_swap_values(%s, %s);\n",
-                emit_c_name("meo_v_", binding->name), emit_c_name("meo_v_", other->name));
+        Binding *other = list_swap_argument(e, binding);
+        const char *list = emit_c_name("meo_v_", binding->name);
+        if (binding->type == WEAK) {
+            list = emit_c_format("((MeoEmbeddedList *)meo_weak_target(%s))", list);
+            fprintf(ctx->output, "    if (%s) ", list);
+        }
+        fprintf(ctx->output, "    meo_list_swap_values(%s, (MeoEmbeddedList *)meo_weak_target(%s));\n",
+                list, emit_c_name("meo_v_", other->name));
+        flow_invalidate_receiver();
         return (Value){"(void)0", VOID};
     }
     if (op == COLLECTION_COUNT || op == COLLECTION_CAPACITY || op == COLLECTION_EMPTY ||

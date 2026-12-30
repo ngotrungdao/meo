@@ -1,33 +1,25 @@
-import std.console { print }; struct Payload {
-    string v_text;
-    string v_note;
-}
-
-struct Entry {
-    int64 v_id;
-    Payload v_payload;
-}
+import std.console { print };
 
 // The test allocator recognizes this allocation while the collection is alive.
 class CleanupCheckpoint { int64 v_marker; }
 
-Entry make_entry(int64 v_id) {
-    return Entry(v_id, Payload(`text:${v_id}`, `note:${v_id}`));
+string make_entry(int64 v_id) {
+    return `text:${v_id}:note:${v_id}`;
 }
 
-Entry lookup_entry() {
-    return Entry(2, Payload("text:2", "note:2"));
+string lookup_entry() {
+    return "text:2:note:2";
 }
 
 void check_list() {
-    List<Entry> s_list = new List<Entry>();
+    List<string> s_list = new List<string>();
     s_list.add(make_entry(1));
     s_list.add(make_entry(2));
     s_list.add(make_entry(3));
     s_list.removeAt(1);
     {
         CleanupCheckpoint s_checkpoint = new CleanupCheckpoint();
-        print(s_list.count() == 2 && s_list[0].v_id == 1 && s_list[1].v_id == 3);
+        print(s_list.count() == 2 && s_list[0] == "text:1:note:1" && s_list[1] == "text:3:note:3");
     }
     s_list.clear();
     {
@@ -37,7 +29,7 @@ void check_list() {
 }
 
 void check_map() {
-    Map<Entry, Entry> s_map = new Map<Entry, Entry>();
+    Map<string, string> s_map = new Map<string, string>();
     s_map.insert(make_entry(1), make_entry(11));
     s_map.insert(make_entry(2), make_entry(12));
     s_map.insert(make_entry(3), make_entry(13));
@@ -54,7 +46,7 @@ void check_map() {
 }
 
 void check_set() {
-    Set<Entry> s_set = new Set<Entry>();
+    Set<string> s_set = new Set<string>();
     s_set.add(make_entry(1));
     s_set.add(make_entry(2));
     s_set.add(make_entry(3));

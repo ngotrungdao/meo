@@ -27,13 +27,14 @@ class Node {
 
 void main() {
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_node = new Node();
     Node w_node = s_box.e_node;
     w_node?.v_name = `node:${4}`;
     w_node?.v_number = 4;
     print(w_node?.name());
     print(w_node?.incremented());
-    print(w_node?.conditional_name(s_box, false));
-    print(w_node?.conditional_name(s_box, true));
+    print(w_node?.conditional_name(w_ref_box, false));
+    print(w_node?.conditional_name(w_ref_box, true));
     print(w_node?.name() == null);
 }

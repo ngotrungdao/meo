@@ -115,19 +115,20 @@ module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     fs.createFile("binary.dat");
     NativeBuffer s_bytes = new NativeBuffer(3);
+    NativeBuffer w_bytes = s_bytes;
     s_bytes[0] = 0; s_bytes[1] = 255; s_bytes[2] = 65;
-    print(fs.writeAt("binary.dat", s_bytes, 3, 0));
-    print(fs.info("binary.dat").v_size);
+    print(fs.writeAt("binary.dat", w_bytes, 3, 0));
+    print(fs.size("binary.dat"));
     fs.truncateFile("binary.dat", 2);
-    print(fs.readAt("binary.dat", s_bytes, 0));
+    print(fs.readAt("binary.dat", w_bytes, 0));
     print(s_bytes[1]);
     fs.writeText("café.txt", "café!");
     print(fs.readText("café.txt"));
-    print(fs.info("missing").v_exists);
-    print(fs.info(".").v_kind == fs.PathKind.Directory);
+    print(fs.exists("missing"));
+    print(fs.kind(".") == fs.PathKind.Directory);
     try { fs.createFile("binary.dat"); } catch (fs.FileError v_exists) { print(v_exists.v_operation); }
-    try { fs.writeAt("binary.dat", s_bytes, 4, 0); } catch (fs.FileError v_length) { print(v_length.v_operation); }
-    try { fs.writeAt("binary.dat", s_bytes, 1, 9223372036854775807); } catch (fs.FileError v_range) { print(v_range.v_operation); }
+    try { fs.writeAt("binary.dat", w_bytes, 4, 0); } catch (fs.FileError v_length) { print(v_length.v_operation); }
+    try { fs.writeAt("binary.dat", w_bytes, 1, 9223372036854775807); } catch (fs.FileError v_range) { print(v_range.v_operation); }
     try { fs.truncateFile("binary.dat", -1); } catch (fs.FileError v_negative) { print(v_negative.v_operation); }
     try { fs.writeText(".", "x"); } catch (fs.FileError v_directory) { print(v_directory.v_operation); }
 }
@@ -194,12 +195,13 @@ void main() {
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(1);
-    try { fs.readAt("fifo", s_bytes, 0); }
+    NativeBuffer w_bytes = s_bytes;
+    try { fs.readAt("fifo", w_bytes, 0); }
     catch (fs.FileError v_read) { print(v_read.v_operation); }
     try { fs.writeText("fifo", "x"); }
     catch (fs.FileError v_write) { print(v_write.v_operation); }
-    print(fs.info("fifo").v_kind == fs.PathKind.Other);
-    print(fs.info("dangling").v_exists);
+    print(fs.kind("fifo") == fs.PathKind.Other);
+    print(fs.exists("dangling"));
 }
 """)
         run([probe], "type\nopen\ntrue\nfalse")
@@ -271,8 +273,8 @@ void main() {
         build("""\
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
-    List<string> s_names = new List<string>(); s_names.add("old");
-    try { fs.listDirectory("invalid-names", s_names, 10, 100); }
+    List<string> s_names = new List<string>(); List<string> w_names = s_names; s_names.add("old");
+    try { fs.listDirectory("invalid-names", w_names, 10, 100); }
     catch (fs.FileError v_error) { print(v_error.v_operation); }
     print(s_names.count()); print(s_names.contains("old"));
 }
@@ -293,7 +295,7 @@ void main() {
     fs.rename("moves/source", "moves/moved");
     fs.removeFile("moves/moved"); fs.removeFile("moves/existing");
     fs.rename("moves", "moved-directory");
-    print(fs.info("moved-directory").v_kind == fs.PathKind.Directory);
+    print(fs.kind("moved-directory") == fs.PathKind.Directory);
     fs.removeDirectory("moved-directory");
     try { fs.removeFile("missing"); }
     catch (fs.FileError v_missing) { print(v_missing.v_operation); }
@@ -354,7 +356,7 @@ void main() {
     fs.writeText("atomic-source", "keep");
     try { fs.rename("atomic-source", "atomic-destination"); }
     catch (fs.FileError v_error) { print(v_error.v_operation); }
-    print(fs.info("atomic-source").v_exists); print(fs.info("atomic-destination").v_exists);
+    print(fs.exists("atomic-source")); print(fs.exists("atomic-destination"));
 }
 """)
         run([probe], "rename\ntrue\nfalse", fault="rename-unsupported")

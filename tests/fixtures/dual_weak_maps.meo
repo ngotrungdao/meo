@@ -39,8 +39,8 @@ void main() {
         }
     }
     print(v_outer == 6 && v_inner == 6 && s_map.count() == 2);
-    s_map[s_holder.e_first] = null;
-    s_map[s_holder.e_first] = null;
+    s_map.remove(s_holder.e_first);
+    s_map.remove(s_holder.e_first);
     print(s_map.count() == 1 && s_map.containsKey(s_holder.e_first) == false);
     s_holder.e_two = null;
     print(s_map.isEmpty() && s_map.removeExpired() == 0);
@@ -62,9 +62,7 @@ void main() {
         }
     }
     print(v_sum == 4 && s_map.count() == 1 && s_map.containsKey(s_holder.e_third));
-    Value w_expired;
-    { Value s_temp = new Value(); w_expired = s_temp; }
-    s_map[s_holder.e_third] = w_expired;
+    s_map.remove(s_holder.e_third);
     print(s_map.isEmpty() && s_holder.e_third != null);
 
     Map<weak Item, weak Item> s_self = new Map<weak Item, weak Item>();

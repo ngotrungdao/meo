@@ -13,8 +13,10 @@ public class Document {
         int64 v_n = v_source.byteLength();
         if (v_n > v_limit || v_n > 2147483600) { throw TomlError("", "size"); }
         NativeBuffer s_src = new NativeBuffer(v_n);
-        int64 v_written = text.encodeUtf8(v_source, s_src, 0);
+        NativeBuffer w_src = s_src;
+        int64 v_written = text.encodeUtf8(v_source, w_src, 0);
         NativeBuffer s_error = new NativeBuffer(200);
+        NativeBuffer w_error = s_error;
         unsafe {
             this._e_state = new NativeResource(meoConfigParse(s_src, v_written), meoConfigDrop);
             if (!this._e_state.isOpen()) { throw TomlError("", "allocation"); }
@@ -22,16 +24,18 @@ public class Document {
             if (v_len > 0) {
                 int64 v_at = meoConfigRead(this._e_state, s_src, 0, 7, 0, s_error, 200);
                 int64 v_size = meoConfigRead(this._e_state, s_src, 0, 8, 0, s_error, 200);
-                string v_key = text.decodeUtf8(s_src, v_at, v_size);
-                throw TomlError(v_key, text.decodeUtf8(s_error, 0, v_len));
+                string v_key = text.decodeUtf8(w_src, v_at, v_size);
+                throw TomlError(v_key, text.decodeUtf8(w_error, 0, v_len));
             }
         }
     }
 
     string _read(string v_path, int64 v_mode, int64 v_index) {
         NativeBuffer s_path = new NativeBuffer(v_path.byteLength());
-        int64 v_n = text.encodeUtf8(v_path, s_path, 0);
+        NativeBuffer w_path = s_path;
+        int64 v_n = text.encodeUtf8(v_path, w_path, 0);
         NativeBuffer s_out = new NativeBuffer(32);
+        NativeBuffer w_out = s_out;
         int64 v_len = 0;
         unsafe {
             v_len = meoConfigRead(this?._e_state, s_path, v_n, v_mode, v_index, s_out, 32);
@@ -45,12 +49,13 @@ public class Document {
         if (v_len == -1) { throw TomlError(v_path, "missing"); }
         if (v_len == -2) { throw TomlError(v_path, "wrong type"); }
         if (v_len < 0) { throw TomlError(v_path, "invalid path"); }
-        return text.decodeUtf8(s_out, 0, v_len);
+        return text.decodeUtf8(w_out, 0, v_len);
     }
 
     float64 floatAt(string v_path) {
         NativeBuffer s_key = new NativeBuffer(v_path.byteLength());
-        int64 v_n = text.encodeUtf8(v_path, s_key, 0);
+        NativeBuffer w_key = s_key;
+        int64 v_n = text.encodeUtf8(v_path, w_key, 0);
         NativeBuffer s_value = new NativeBuffer(8);
         unsafe {
             int64 v_size = meoConfigRead(this?._e_state, s_key, v_n, 9, 0, s_value, 8);
@@ -60,17 +65,27 @@ public class Document {
         }
     }
 
-    Calendar calendarAt(string v_path) {
+    void calendarAt(string v_path, Calendar w_result) {
+        if (w_result == null) { throw TomlError(v_path, "destination"); }
         string v_kind = this?.kind(v_path) ?? "";
-        return Calendar(v_kind,
-            (this?._read(v_path, 10, 0) ?? "").parseInt64(),
-            (this?._read(v_path, 10, 1) ?? "").parseInt64(),
-            (this?._read(v_path, 10, 2) ?? "").parseInt64(),
-            (this?._read(v_path, 10, 3) ?? "").parseInt64(),
-            (this?._read(v_path, 10, 4) ?? "").parseInt64(),
-            (this?._read(v_path, 10, 5) ?? "").parseInt64(),
-            (this?._read(v_path, 10, 6) ?? "").parseInt64(),
-            (this?._read(v_path, 10, 7) ?? "").parseInt64());
+        int64 v_year = (this?._read(v_path, 10, 0) ?? "").parseInt64();
+        int64 v_month = (this?._read(v_path, 10, 1) ?? "").parseInt64();
+        int64 v_day = (this?._read(v_path, 10, 2) ?? "").parseInt64();
+        int64 v_hour = (this?._read(v_path, 10, 3) ?? "").parseInt64();
+        int64 v_minute = (this?._read(v_path, 10, 4) ?? "").parseInt64();
+        int64 v_second = (this?._read(v_path, 10, 5) ?? "").parseInt64();
+        int64 v_microseconds = (this?._read(v_path, 10, 6) ?? "").parseInt64();
+        int64 v_offsetMinutes = (this?._read(v_path, 10, 7) ?? "").parseInt64();
+
+        w_result?.v_kind = v_kind;
+        w_result?.v_year = v_year;
+        w_result?.v_month = v_month;
+        w_result?.v_day = v_day;
+        w_result?.v_hour = v_hour;
+        w_result?.v_minute = v_minute;
+        w_result?.v_second = v_second;
+        w_result?.v_microseconds = v_microseconds;
+        w_result?.v_offsetMinutes = v_offsetMinutes;
     }
 
     string kind(string v_path) { return this?._read(v_path, 1, 0) ?? ""; }

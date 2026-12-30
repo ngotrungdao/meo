@@ -41,8 +41,9 @@ still regenerate from the pinned source. The executable uses embedded data
 and std.text decomposition. Preserve original filenames for all file I/O.
 
 Each command owns its documents and child output buffers. Source points
-and scalar contracts use copied strings. Node IDs are checked by their
-owning documents. A review replays the report and validates decisions
+and scalar contracts use copied strings. JSON node references are weak.
+Keep the document alive through each read. It checks the identity of
+each supplied node. A review replays the report and validates decisions
 before generating output. Generation compares the entire reconstructed
 approval, including the selected executable's digest.
 
@@ -69,6 +70,12 @@ fragments and private binding assembly. The assembly test lowers
 the approved inputs in Meo and compares all files and line mappings against
 independently generated reference output. Regenerate the
 embedded event fragments with `python -B tools/bind/meo/embed.py`.
+
+By default the instrumented author also checks runtime invariants during
+execution. For a separate release comparison, add `--release-probe`.
+That mode retains allocation tracking, zero-live-byte checks, output
+comparisons and rollback tests. It omits the per-operation invariant
+checks. Report each mode separately.
 
 Use `tests/harness/phase21_commands.py` with `--compiler`, `--reference`
 and `--candidate` pointing to separate executables. The candidate harness

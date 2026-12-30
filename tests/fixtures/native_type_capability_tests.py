@@ -13,6 +13,8 @@ struct Address { void *ptr; };
 struct ReadOnly { const void *ptr; };
 struct Words { const char *ptr; };
 struct Nested { struct Address address; };
+struct Wrapper { struct Nested inner; };
+struct Envelope { struct Plain data; };
 """
 DECL = "import std.console { print }; " + """
 extern "C" struct Plain { int64 v_number as "number"; }
@@ -20,13 +22,12 @@ extern "C" struct Address { NativePtr v_ptr as "ptr"; }
 extern "C" struct ReadOnly { NativeConstPtr v_ptr as "ptr"; }
 extern "C" struct Words { cstring v_ptr as "ptr"; }
 extern "C" struct Nested { Address v_address as "address"; }
-struct Wrapper { Nested v_inner; }
-struct Envelope { Plain v_data; }
+extern "C" struct Wrapper { Nested v_inner as "inner"; }
+extern "C" struct Envelope { Plain v_data as "data"; }
 void check<T : message>() {}
 T identity<T : value>(T v_arg) { return v_arg; }
 T plain<T : unmanaged>(T v_arg) { return v_arg; }
-struct Slot<T : unmanaged> { T v_data; }
-struct Value<T : value> { T v_data; }
+class Slot<T : unmanaged> { T v_data; }
 class Box<T : value> { T v_data; }
 """
 
@@ -53,8 +54,7 @@ def main():
         for record in ("Address", "ReadOnly", "Words", "Nested", "Wrapper", "Wrapper?"):
             reject(f"{record} v_x; identity<{record}>(v_x);", pointers)
             reject(f"{record} v_x; plain(v_x);", pointers)
-            reject(f"Slot<{record}> v_slot;", pointers)
-            reject(f"Value<{record}> v_value;", pointers)
+            reject(f"Slot<{record}> s_slot = new Slot<{record}>();", pointers)
             reject(f"Box<{record}> s_box = new Box<{record}>();", pointers)
         for record in ("Plain", "Envelope", "Envelope?"):
             reject(f"check<{record}>();", "channel messages require values")
@@ -69,20 +69,24 @@ def main():
         # Pointer-free C records remain ordinary local values, including
         # inside a same-isolate task. Keep direct native record copies legal.
         source.write_text(DECL + """
+alias Read = int64 Function();
 void main() {
     Address v_address;
     Address v_copy = v_address;
     print(v_copy.v_ptr == null);
     Plain v_x;
     v_x.v_number = 42;
-    Slot<Plain> v_slot;
-    Box<Value<Plain>> s_box = new Box<Value<Plain>>();
-    s_box.v_data = Value<Plain>(identity<Plain>(v_x));
-    v_slot.v_data = s_box.v_data.v_data;
-    Task<Plain> s_task = async { return plain(v_x); };
+    Slot<Plain> s_slot = new Slot<Plain>();
+    Box<Envelope> s_box = new Box<Envelope>();
+    s_box.v_data = Envelope(identity<Plain>(v_x));
+    s_slot.v_data = s_box.v_data.v_data;
+    Envelope v_env = Envelope(v_x);
+    Read s_read = () { return v_env.v_data.v_number; };
+    Task<Plain> s_task = async { return plain(v_env.v_data); };
+    print(s_read());
     Plain v_y = await s_task;
     print(v_y.v_number);
-    print(v_slot.v_data.v_number);
+    print(s_slot.v_data.v_number);
 }
 """)
         status, text = run_command(command, root)
@@ -97,7 +101,7 @@ void main() {
             if status:
                 raise RuntimeError(text)
         status, text = run_command([executable], root)
-        if status or text != "true\n42\n42":
+        if status or text != "true\n42\n42\n42":
             raise RuntimeError(f"record value compatibility: {status}\n{text}")
         print("PASS native record capability checks")
 

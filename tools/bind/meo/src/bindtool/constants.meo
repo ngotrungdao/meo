@@ -10,23 +10,23 @@ import std.builder;
 
 // Filtered Clang dumps concatenate JSON objects. Only this reader accepts
 // multiple roots. Decode each complete slice through the ordinary parser.
-int64 clangSpace(const NativeBuffer s_data, int64 v_at, int64 v_end) {
+int64 clangSpace(const NativeBuffer w_data, int64 v_at, int64 v_end) {
     while (v_at < v_end) {
-        int64 v_c = s_data[v_at];
+        int64 v_c = w_data[v_at];
         if (v_c != 32 && v_c != 13 && v_c != 10 && v_c != 9) { break; }
         v_at = v_at + 1;
     }
     return v_at;
 }
 
-int64 clangRootEnd(const NativeBuffer s_data, int64 v_at, int64 v_end) {
-    if (v_at < 0 || v_end > s_data.count() || v_at >= v_end || s_data[v_at] != 123) {
+int64 clangRootEnd(const NativeBuffer w_data, int64 v_at, int64 v_end) {
+    if (v_at < 0 || v_end > w_data.count() || v_at >= v_end || w_data[v_at] != 123) {
         throw ReviewError("missing Clang type probe");
     }
     int64 v_depth = 0;
     bool v_quote = false;
     while (v_at < v_end) {
-        int64 v_ch = s_data[v_at];
+        int64 v_ch = w_data[v_at];
         v_at = v_at + 1;
         if (v_quote && v_ch == 92) { v_at = v_at + 1; }
         else if (v_ch == 34) { v_quote = !v_quote; }
@@ -41,58 +41,69 @@ int64 clangRootEnd(const NativeBuffer s_data, int64 v_at, int64 v_end) {
     throw ReviewError("incomplete Clang type probe");
 }
 
-string property(json.Document w_doc, json.Node v_entry, string v_key) {
-    json.Node? v_item = w_doc?.child(v_entry, v_key);
-    if (v_item == null) { return ""; }
-    return w_doc?.value(v_item ?? v_entry) ?? throw ReviewError("expired document");
+string property(json.Document w_doc, json.Node w_entry, string v_key) {
+    json.Node w_item = w_doc?.child(w_entry, v_key);
+    if (w_item == null) { return ""; }
+    return w_doc?.value(nodeOr(w_item, w_entry)) ?? throw ReviewError("expired document");
 }
 
-void measureEnums(json.Document w_doc, json.Node v_root, Map<string, int64> w_parts, Set<string> w_enums) {
-    json.Node v_all = field(w_doc, v_root, "inner");
-    json.Node? v_cursor = w_doc?.first(v_all);
-    while (v_cursor != null) {
-        json.Node v_object = v_cursor ?? throw ReviewError("missing declaration");
-        json.Node? v_entries = w_doc?.child(v_object, "inner");
-        if (property(w_doc, v_object, "kind") == "EnumDecl" && v_entries != null) {
-            bool v_probe = property(w_doc, v_object, "name") == "__MeoIntegerValues";
-            json.Node v_list = v_entries ?? v_object;
-            json.Node? v_item = w_doc?.first(v_list);
-            while (v_item != null) {
-                json.Node v_member = v_item ?? throw ReviewError("missing enum");
-                if (property(w_doc, v_member, "kind") == "EnumConstantDecl") {
-                    string v_name = property(w_doc, v_member, "name");
+void measureEnums(json.Document w_doc, json.Node w_root, Map<string, int64> w_parts, Set<string> w_enums) {
+    json.Node w_all = field(w_doc, w_root, "inner");
+    json.Node w_cursor = w_doc?.first(w_all);
+    while (w_cursor != null) {
+        json.Node w_object = w_cursor;
+        json.Node w_entries = w_doc?.child(w_object, "inner");
+        if (property(w_doc, w_object, "kind") == "EnumDecl" && w_entries != null) {
+            bool v_probe = property(w_doc, w_object, "name") == "__MeoIntegerValues";
+            json.Node w_list = nodeOr(w_entries, w_object);
+            json.Node w_item = w_doc?.first(w_list);
+            while (w_item != null) {
+                json.Node w_member = requiredNode(w_item, "missing enum");
+                if (property(w_doc, w_member, "kind") == "EnumConstantDecl") {
+                    string v_name = property(w_doc, w_member, "name");
                     if (v_probe) {
-                        json.Node v_value = w_doc?.first(field(w_doc, v_member, "inner")) ?? throw ReviewError("missing measurement");
-                        int64 v_number = property(w_doc, v_value, "value").tryParseInt64() ?? throw ReviewError("invalid measurement");
+                        json.Node w_value = requiredNode(w_doc?.first(field(w_doc, w_member, "inner")), "missing measurement");
+                        int64 v_number = property(w_doc, w_value, "value").tryParseInt64() ?? throw ReviewError("invalid measurement");
                         w_parts?.insert(v_name, v_number);
                     } else { w_enums?.add(v_name); }
                 }
-                v_item = w_doc?.next(v_list, v_member);
+                w_item = w_doc?.next(w_list, w_member);
             }
         }
-        v_cursor = w_doc?.next(v_all, v_object);
+        w_cursor = w_doc?.next(w_all, w_object);
     }
 }
 
-struct Constant {
+class Constant {
     string v_name;
     string v_kind;
     int64 v_width;
     bool v_signed;
-    Wide v_value;
+    string v_value;
+    string v_bits;
+
+    constructor(string v_name, string v_kind, int64 v_width, bool v_signed, string v_value, string v_bits) {
+        this.v_name = v_name;
+        this.v_kind = v_kind;
+        this.v_width = v_width;
+        this.v_signed = v_signed;
+        this.v_value = v_value;
+        this.v_bits = v_bits;
+    }
 }
 
 void measureConstants(Toolchain w_tool, string v_file, List<string> w_flags, List<string> w_names,
-                      List<Constant> w_output) {
+                      List<embed Constant> w_output) {
     string v_compiler = w_tool?.v_compiler ?? throw ReviewError("expired toolchain");
     string v_root = w_tool?.v_root ?? "";
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c");
     for (string v_flag in w_flags) { s_args.add(v_flag); }
     s_args.add("-include"); s_args.add(v_file);
     int64 v_base = s_args.count();
     s_args.add("-E"); s_args.add("-dM"); s_args.add("-");
-    string v_macros = cTool(v_compiler, v_root, s_args, "");
+    string v_macros = cTool(v_compiler, v_root, w_args, "");
     while (s_args.count() > v_base) { s_args.removeAt(s_args.count() - 1); }
     builder.Builder s_source = new builder.Builder(v_documentLimit);
     s_source.append("enum __MeoIntegerValues {\n");
@@ -118,11 +129,14 @@ void measureConstants(Toolchain w_tool, string v_file, List<string> w_flags, Lis
     s_args.add("-Werror=gnu-folding-constant"); s_args.add("-Werror=integer-overflow");
     s_args.add("-Werror=shift-count-overflow"); s_args.add("-fsyntax-only");
     s_args.add("-Xclang"); s_args.add("-ast-dump=json"); s_args.add("-");
-    string v_dump = cTool(v_compiler, v_root, s_args, s_source.snapshot());
+    string v_dump = cTool(v_compiler, v_root, w_args, s_source.snapshot());
     json.Document s_ast = new json.Document(v_dump, v_outputLimit, v_outputLimit, 100);
+    json.Document w_ast = s_ast;
     Map<string, int64> s_parts = new Map<string, int64>();
+    Map<string, int64> w_ref_parts = s_parts;
     Set<string> s_enums = new Set<string>();
-    measureEnums(s_ast, s_ast.root(), s_parts, s_enums);
+    Set<string> w_ref_enums = s_enums;
+    measureEnums(w_ast, s_ast.root(), w_ref_parts, w_ref_enums);
     v_i = 0;
     for (string v_name in w_names) {
         bool v_macro = v_macros.contains("#define " + v_name + " ");
@@ -133,42 +147,44 @@ void measureConstants(Toolchain w_tool, string v_file, List<string> w_flags, Lis
             throw ReviewError(v_name + ": unsupported integer width");
         }
         bool v_signed = (s_parts[v_key + "1"] ?? throw ReviewError("missing signedness")) == 1;
-        Wide v_value = measuredInteger(s_parts[v_key + "2"] ?? -1, s_parts[v_key + "3"] ?? -1,
-            s_parts[v_key + "4"] ?? -1, s_parts[v_key + "5"] ?? -1, v_signed);
+        Wide s_value = new Wide();
+        Wide w_ref_value = s_value;
+        measuredInteger(s_parts[v_key + "2"] ?? -1, s_parts[v_key + "3"] ?? -1,
+            s_parts[v_key + "4"] ?? -1, s_parts[v_key + "5"] ?? -1, v_signed, w_ref_value);
         string v_kind = "enumerator";
         if (v_macro) { v_kind = "macro"; }
-        w_output?.add(Constant(v_name, v_kind, v_width, v_signed, v_value));
+        w_output?.add(new Constant(v_name, v_kind, v_width, v_signed, wideText(w_ref_value), assertionBits(w_ref_value)));
         v_i = v_i + 1;
     }
 }
 
-string constantJson(Constant v_constant) {
+string constantJson(Constant w_constant) {
     string v_sign = "false";
-    if (v_constant.v_signed) { v_sign = "true"; }
-    return "{\"kind\":\"" + v_constant.v_kind + "\",\"signed\":" + v_sign +
-        ",\"value\":" + wideText(v_constant.v_value) + ",\"width\":" + v_constant.v_width.toString() + "}";
+    if ((w_constant?.v_signed ?? throw ReviewError("expired Constant"))) { v_sign = "true"; }
+    return "{\"kind\":\"" + (w_constant?.v_kind ?? throw ReviewError("expired Constant")) + "\",\"signed\":" + v_sign +
+        ",\"value\":" + (w_constant?.v_value ?? throw ReviewError("expired Constant")) + ",\"width\":" + (w_constant?.v_width ?? throw ReviewError("expired Constant")).toString() + "}";
 }
 
-string assertion(Constant v_item) {
-    string v_name = v_item.v_name;
+string assertion(Constant w_item) {
+    string v_name = (w_item?.v_name ?? throw ReviewError("expired Constant"));
     string v_sign = "0";
-    if (v_item.v_signed) { v_sign = "1"; }
-    return "_Static_assert(sizeof(" + v_name + ") * __CHAR_BIT__ == " + v_item.v_width.toString() +
+    if ((w_item?.v_signed ?? throw ReviewError("expired Constant"))) { v_sign = "1"; }
+    return "_Static_assert(sizeof(" + v_name + ") * __CHAR_BIT__ == " + (w_item?.v_width ?? throw ReviewError("expired Constant")).toString() +
         ", \"" + v_name + " width\");\n_Static_assert(((__typeof__(" + v_name + "))-1 < (__typeof__(" +
         v_name + "))0) == " + v_sign + ", \"" + v_name + " signedness\");\n_Static_assert((unsigned long long)((" +
-        v_name + ") | 0) == " + assertionBits(v_item.v_value) + "ULL, \"" + v_name + " value\");\n";
+        v_name + ") | 0) == " + (w_item?.v_bits ?? throw ReviewError("expired Constant")) + "ULL, \"" + v_name + " value\");\n";
 }
 
-string finalDeclaration(Constant v_item) {
+string finalDeclaration(Constant w_item) {
     string v_type = "uint";
-    if (v_item.v_signed) { v_type = "int"; }
-    return "public final " + v_type + v_item.v_width.toString() + " v_" + v_item.v_name +
-        " = " + wideText(v_item.v_value) + ";\n";
+    if ((w_item?.v_signed ?? throw ReviewError("expired Constant"))) { v_type = "int"; }
+    return "public final " + v_type + (w_item?.v_width ?? throw ReviewError("expired Constant")).toString() + " v_" + (w_item?.v_name ?? throw ReviewError("expired Constant")) +
+        " = " + (w_item?.v_value ?? throw ReviewError("expired Constant")) + ";\n";
 }
 
 string headerFolder(string v_root, string v_file) {
     string v_dir = paths.parent(v_file);
-    while (v_dir != v_root && !filesystem.info(v_dir + "/meo.toml").v_exists) {
+    while (v_dir != v_root && !filesystem.exists(v_dir + "/meo.toml")) {
         string v_next = paths.parent(v_dir);
         if (v_next == v_dir) { throw ReviewError("outside workspace"); }
         v_dir = v_next;
@@ -178,31 +194,36 @@ string headerFolder(string v_root, string v_file) {
 
 void headerOptions(Toolchain w_tool, string v_dir, List<string> w_flags) {
     string v_path = v_dir + "/meo.toml";
-    if (filesystem.info(v_path).v_exists) {
-        w_tool?.record(v_path);
+    if (filesystem.exists(v_path)) {
+        w_tool?.trackFile(v_path);
         toml.Document s_doc = new toml.Document(filesystem.readText(v_path, 1048576), 1048576);
-        if (hasConfig(s_doc, "/native")) { settings(w_tool, s_doc, v_dir, w_flags); }
+        toml.Document w_ref_doc = s_doc;
+        if (hasConfig(w_ref_doc, "/native")) { settings(w_tool, w_ref_doc, v_dir, w_flags); }
     }
 }
 
 void providerUnits(Toolchain w_tool, string v_dir, List<string> w_flags) {
     string v_path = v_dir + "/meo.toml";
-    if (!filesystem.info(v_path).v_exists) { return; }
+    if (!filesystem.exists(v_path)) { return; }
     toml.Document s_doc = new toml.Document(filesystem.readText(v_path, 1048576), 1048576);
-    if (!hasConfig(s_doc, "/native/source") || s_doc.stringAt("/native/source") != "bindings.h") { return; }
+    toml.Document w_ref_doc = s_doc;
+    if (!hasConfig(w_ref_doc, "/native/source") || s_doc.stringAt("/native/source") != "bindings.h") { return; }
     List<string> s_units = new List<string>();
-    configList(s_doc, "/native/units", s_units);
+    List<string> w_units = s_units;
+    configList(w_ref_doc, "/native/units", w_units);
     if (!s_units.contains("bindings.c")) { return; }
     List<string> s_libs = new List<string>();
-    configList(s_doc, "/native/libraries", s_libs);
+    List<string> w_libs = s_libs;
+    configList(w_ref_doc, "/native/libraries", w_libs);
     for (string v_lib in s_libs) {
         string v_archive = inRoot(v_dir, v_dir, v_lib);
         NativeBuffer s_magic = new NativeBuffer(8);
+        NativeBuffer w_magic = s_magic;
         if (v_lib.startsWith("/") || v_lib.contains(":") || paths.extension(v_archive) != ".a" ||
-            filesystem.readAt(v_archive, s_magic, 0) != 8 || text.decodeUtf8(s_magic, 0, 8) != "!<arch>\n") {
+            filesystem.readAt(v_archive, w_magic, 0) != 8 || text.decodeUtf8(w_magic, 0, 8) != "!<arch>\n") {
             throw ReviewError("expected a regular static archive: " + v_lib);
         }
-        w_tool?.record(v_archive);
+        w_tool?.trackFile(v_archive);
     }
     for (string v_unit in s_units) {
         if (v_unit != "bindings.c") {
@@ -217,60 +238,67 @@ void providerUnits(Toolchain w_tool, string v_dir, List<string> w_flags) {
 void verifyConstants(Command w_cmd, string v_root) {
     string v_name = w_cmd?.e_args?.[0] ?? "";
     Toolchain s_tool = new Toolchain(v_root, w_cmd?.v_compiler ?? "");
+    Toolchain w_ref_tool = s_tool;
     json.Document s_doc = new json.Document(filesystem.readText(w_cmd?.e_args?.[1] ?? "", v_documentLimit),
         v_documentLimit, v_documentLimit, 100);
-    json.Node v_top = s_doc.root();
-    checkNumbers(s_doc, v_top);
-    json.Node v_expected = s_doc.child(v_top, "constants") ?? throw ReviewError("missing reviewed constants");
-    if (s_doc.kind(v_expected) != json.Kind.Object || s_doc.first(v_expected) == null) { throw ReviewError("missing reviewed constants"); }
-    if (property(s_doc, v_top, "constant_header") != v_name || property(s_doc, v_top, "target") != s_tool.v_target) {
+    json.Document w_ref_doc = s_doc;
+    json.Node w_top = s_doc.root();
+    checkNumbers(w_ref_doc, w_top);
+    json.Node w_expected = requiredNode(s_doc.child(w_top, "constants"), "missing reviewed constants");
+    if (s_doc.kind(w_expected) != json.Kind.Object || s_doc.first(w_expected) == null) { throw ReviewError("missing reviewed constants"); }
+    if (property(w_ref_doc, w_top, "constant_header") != v_name || property(w_ref_doc, w_top, "target") != s_tool.v_target) {
         throw ReviewError("constant header or target changed");
     }
     string v_file = inRoot(s_tool.v_root, s_tool.v_root, v_name);
     string v_dir = headerFolder(s_tool.v_root, v_file);
     List<string> s_flags = new List<string>();
-    headerOptions(s_tool, v_dir, s_flags);
-    scanIncludes(s_tool, v_dir, v_file, s_flags, null, true);
+    List<string> w_ref_flags = s_flags;
+    headerOptions(w_ref_tool, v_dir, w_ref_flags);
+    scanIncludes(w_ref_tool, v_dir, v_file, w_ref_flags, null, true);
     List<string> s_names = new List<string>();
-    json.Node? v_it = s_doc.first(v_expected);
-    while (v_it != null) {
-        json.Node v_key = v_it ?? throw ReviewError("missing constant");
-        s_names.add(s_doc.key(v_key));
-        v_it = s_doc.next(v_expected, v_key);
+    List<string> w_ref_names = s_names;
+    json.Node w_it = s_doc.first(w_expected);
+    while (w_it != null) {
+        json.Node w_key = w_it;
+        s_names.add(s_doc.key(w_key));
+        w_it = s_doc.next(w_expected, w_key);
     }
-    List<Constant> s_items = new List<Constant>();
-    measureConstants(s_tool, v_file, s_flags, s_names, s_items);
+    List<embed Constant> s_items = new List<embed Constant>();
+    List<embed Constant> w_items = s_items;
+    measureConstants(w_ref_tool, v_file, w_ref_flags, w_ref_names, w_items);
     builder.Builder s_checks = new builder.Builder(v_documentLimit);
     Map<string, string> s_lines = new Map<string, string>();
-    for (Constant v_item in s_items) {
-        json.Node v_prev = field(s_doc, v_expected, v_item.v_name);
-        json.Document s_actual = new json.Document(constantJson(v_item), 256, 8, 3);
+    for (Constant w_item in s_items) {
+        json.Node w_prev = field(w_ref_doc, w_expected, (w_item?.v_name ?? throw ReviewError("expired Constant")));
+        json.Document s_actual = new json.Document(constantJson(w_item), 256, 8, 3);
+        json.Document w_actual = s_actual;
         List<string> s_fields = new List<string>();
         s_fields.add("kind"); s_fields.add("width"); s_fields.add("signed"); s_fields.add("value");
         for (string v_attr in s_fields) {
-            if (part(s_doc, v_prev, v_attr) != part(s_actual, s_actual.root(), v_attr)) {
-                throw ReviewError(v_name + ": " + v_item.v_name + " " + v_attr + " changed from " +
-                    property(s_doc, v_prev, v_attr) + " to " + property(s_actual, s_actual.root(), v_attr));
+            if (part(w_ref_doc, w_prev, v_attr) != part(w_actual, s_actual.root(), v_attr)) {
+                throw ReviewError(v_name + ": " + (w_item?.v_name ?? throw ReviewError("expired Constant")) + " " + v_attr + " changed from " +
+                    property(w_ref_doc, w_prev, v_attr) + " to " + property(w_actual, s_actual.root(), v_attr));
             }
         }
-        s_checks.append(assertion(v_item));
-        s_lines.insert(v_item.v_name, finalDeclaration(v_item));
+        s_checks.append(assertion(w_item));
+        s_lines.insert((w_item?.v_name ?? throw ReviewError("expired Constant")), finalDeclaration(w_item));
     }
-    if (s_doc.child(v_top, "provider") != null) { providerUnits(s_tool, v_dir, s_flags); }
+    if (s_doc.child(w_top, "provider") != null) { providerUnits(w_ref_tool, v_dir, w_ref_flags); }
     string v_inputs = pairsObject(s_tool.e_inputs);
-    if (part(s_doc, v_top, "inputs") != authorJson(v_inputs, false, v_inputs.byteLength()) ||
-        part(s_doc, v_top, "clang") != authorJson(s_tool.v_clang, false, s_tool.v_clang.byteLength())) {
+    if (part(w_ref_doc, w_top, "inputs") != authorJson(v_inputs, false, v_inputs.byteLength()) ||
+        part(w_ref_doc, w_top, "clang") != authorJson(s_tool.v_clang, false, s_tool.v_clang.byteLength())) {
         throw ReviewError("constant inputs or toolchain changed");
     }
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c");
     for (string v_flag in s_flags) { s_args.add(v_flag); }
     s_args.add("-include"); s_args.add(v_file); s_args.add("-fsyntax-only"); s_args.add("-");
-    final string v_result = cTool(s_tool.v_compiler, s_tool.v_root, s_args, s_checks.snapshot());
-    scanIncludes(s_tool, v_dir, v_file, s_flags, null, true);
+    final string v_result = cTool(s_tool.v_compiler, s_tool.v_root, w_args, s_checks.snapshot());
+    scanIncludes(w_ref_tool, v_dir, v_file, w_ref_flags, null, true);
     if (v_inputs != pairsObject(s_tool.e_inputs)) { throw ReviewError("constant inputs or toolchain changed"); }
     if (w_cmd?.get("finals") != null) {
-        order.sortStrings(s_names);
+        order.sortStrings(w_ref_names);
         builder.Builder s_final = new builder.Builder(v_documentLimit);
         for (string v_symbol in s_names) { s_final.append(s_lines[v_symbol] ?? throw ReviewError("missing constant")); }
         try { putText(w_cmd?.get("finals") ?? "", s_final.snapshot(), true); }

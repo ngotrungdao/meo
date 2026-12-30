@@ -635,11 +635,11 @@ static const struct {
     const char *phase;
     size_t expected_live;
 } collection_cleanup_checks[] = {
-    {"List removeAt", 6}, /* Collection, buffer, and two strings per surviving element. */
+    {"List removeAt", 4}, /* Collection, buffer, and one string per surviving element. */
     {"List clear", 1},
-    {"Map remove", 12}, /* Collection, table, and an entry plus four strings per survivor. */
+    {"Map remove", 8}, /* Collection, table, entry, key and value per survivor. */
     {"Map clear", 1},
-    {"Set remove", 8}, /* Collection, table, and an entry plus two strings per survivor. */
+    {"Set remove", 6}, /* Collection, table, and an entry plus a string per survivor. */
     {"Set clear", 1},
 };
 

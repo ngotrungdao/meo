@@ -29,11 +29,13 @@ void main() {
 
     List<weak Note> s_weak = new List<weak Note>();
     Note s_alive = new Note();
+    Note w_alive = s_alive;
     s_alive.v_number = 9;
     {
         Note s_target = new Note();
-        s_weak.add(s_target);
-        s_weak.add(s_alive);
+        Note w_target = s_target;
+        s_weak.add(w_target);
+        s_weak.add(w_alive);
         s_weak.reserve(32);
         s_weak.reserve(65);
         print(s_weak.capacity() == 65 && s_weak.count() == 2 && s_weak[0] != null);
@@ -52,12 +54,13 @@ void main() {
     print(s_embedded.capacity() == 0);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_words?.reserve(must_skip());
     print(s_box.e_words?.capacity() == null);
     s_box.e_words = new List<string>();
     s_box.e_words?.reserve(7);
     print((s_box.e_words?.capacity() ?? 0) == 7 && (s_box.e_words?.count() ?? -1) == 0);
     List<string> w_words = s_box.e_words;
-    w_words?.reserve(expire(s_box));
+    w_words?.reserve(expire(w_ref_box));
     print(w_words == null && s_box.e_words?.capacity() == null);
 }

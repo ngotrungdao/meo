@@ -85,9 +85,10 @@ int main(void) {
     report_attempts = 1;
     static const char *geometry_source =
         "module app;\n"
-        "public struct Point {\n"
+        "public class Point {\n"
         "    int64 v_x;\n"
         "    int64 v_y;\n"
+        "    constructor(int64 v_x, int64 v_y) { this.v_x = v_x; this.v_y = v_y; }\n"
         "}\n"
         "public class Counter {\n"
         "    int64 v_value;\n"
@@ -117,9 +118,9 @@ int main(void) {
         "}\n"
         "void main() {\n"
         "    outer: while (true) { while (true) { break outer; } }\n"
-        "    Point v_point = Point(4, 5);\n"
+        "    Point s_point = new Point(4, 5);\n"
         "    Counter s_counter = new Counter(10);\n"
-        "    int64 v_value = add(v_point.v_x, v_point.v_y);\n"
+        "    int64 v_value = add(s_point.v_x, s_point.v_y);\n"
         "    int64 v_bumped = s_counter.bump(v_value);\n"
         "    int64 v_checked = use_shadow(v_sum = 3);\n"
         "    int64 v_local = local_shadow();\n"
@@ -151,7 +152,7 @@ int main(void) {
     size_t v_shadow = find_symbol(&result, "function", "v_shadow", AP, NULL, "int64");
     size_t bump = find_symbol(&result, "method", "bump", GP, "Counter", "int64");
     size_t field_x = find_symbol(&result, "field", "v_x", GP, "Point", "int64");
-    size_t point = find_symbol(&result, "struct", "Point", GP, NULL, "Point");
+    size_t point = find_symbol(&result, "class", "Point", GP, NULL, "Point");
     size_t counter = find_symbol(&result, "class", "Counter", GP, NULL, "Counter");
     size_t mode = find_symbol(&result, "enum", "Mode", GP, NULL, "Mode");
     size_t high = find_symbol(&result, "enum_member", "High", GP, "Mode", "Mode");
@@ -184,11 +185,11 @@ int main(void) {
     size_t loop = find_symbol(&result, "loop_label", "outer", AP, "", "loop label");
     if (loop == (size_t)-1 ||
         !reference_at(&result, loop, AP, text_offset(app_source, "outer;"), NULL) ||
-        !reference_at(&result, add, AP, text_offset(app_source, "add(v_point.v_x"), "int64") ||
+        !reference_at(&result, add, AP, text_offset(app_source, "add(s_point.v_x"), "int64") ||
         !reference_at(&result, bump, AP, text_offset(app_source, "bump(v_value"), "int64") ||
         !reference_at(&result, field_x, AP,
-                      text_offset(app_source, "v_point.v_x") + strlen("v_point."), "int64") ||
-        !reference_at(&result, point, AP, text_offset(app_source, "Point v_point"), "Point") ||
+                      text_offset(app_source, "s_point.v_x") + strlen("s_point."), "int64") ||
+        !reference_at(&result, point, AP, text_offset(app_source, "Point s_point"), "Point") ||
         !reference_at(&result, counter, AP,
                       text_offset(app_source, "Counter(10)"), "Counter") ||
         !reference_at(&result, use_shadow, AP, text_offset(app_source, "use_shadow(v_sum = 3)"), "int64") ||

@@ -1,6 +1,6 @@
 module inputs;
 
-struct Point { int32 v_x; char4 v_label; }
+record Point { int32 v_x; char4 v_label; }
 class State {
     static int64 v_calls = 0;
     static string v_saved = "";

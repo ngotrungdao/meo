@@ -4,7 +4,7 @@
 
 static const char *const legend[] = {
     "namespace", "class", "interface", "struct", "enum", "enumMember",
-    "function", "method", "property", "parameter", "variable", "label"
+    "function", "method", "property", "parameter", "variable", "label", "type"
 };
 
 static int token_kind(const char *kind) {
@@ -13,6 +13,8 @@ static int token_kind(const char *kind) {
         "function", "method", "field", "parameter", "local", "loop_label"
     };
     if (!strcmp(kind, "constant")) return 10;
+    if (!strcmp(kind, "record")) return 3;
+    if (!strcmp(kind, "exception") || !strcmp(kind, "alias")) return 12;
     if (!strcmp(kind, "flags")) return 4;
     if (!strcmp(kind, "external") || !strcmp(kind, "task") || !strcmp(kind, "isolate")) return 6;
     for (size_t i = 0; i < sizeof(kinds)/sizeof(*kinds); ++i)

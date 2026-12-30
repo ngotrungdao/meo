@@ -3,5 +3,6 @@ class Worker implements Job { void work() { yield(); } }
 void run(Job w_job) { w_job?.work(); }
 void main() {
     Worker s_worker = new Worker();
-    try {} finally { run(s_worker); }
+    Worker w_worker = s_worker;
+    try {} finally { run(w_worker); }
 }

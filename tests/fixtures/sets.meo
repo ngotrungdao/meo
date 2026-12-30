@@ -1,9 +1,12 @@
-import std.console { print }; struct Key { int64 v_number; bool v_flag; }
+import std.console { print };
+string key(int64 v_number, bool v_flag) { return `${v_number}:${v_flag}`; }
 class Box { Set<string> e_names; }
 
 void main() {
     Set<string> s_left = new Set<string>();
+    Set<string> w_left = s_left;
     Set<string> s_right = new Set<string>();
+    Set<string> w_right = s_right;
     print(s_left.isEmpty() && s_left.count() == 0);
     print(s_left.add("dynamic:" + "key"));
     print(s_left.add("dynamic:" + "key") == false && s_left.count() == 1);
@@ -12,16 +15,16 @@ void main() {
     s_right.add("right:" + "key");
 
     Set<string> w_destination = s_left;
-    s_left.union(s_right, s_left);
+    s_left.union(w_right, w_left);
     string v_merged = "";
     for (string v_name in w_destination) {
         v_merged = v_merged + "|" + v_name;
         print(s_left.add(v_name) == false);
     }
     print(v_merged == "|dynamic:key|shared|right:key");
-    s_left.intersection(s_right, s_right);
+    s_left.intersection(w_right, w_right);
     print(s_right.count() == 2 && s_right.contains("right:key"));
-    s_left.difference(s_right, s_right);
+    s_left.difference(w_right, w_right);
     print(s_right.count() == 1 && s_right.contains("dynamic:key"));
 
     print(s_left.remove("shared") && s_left.remove("missing") == false);
@@ -30,9 +33,9 @@ void main() {
     for (string v_again in s_left) { v_reordered = v_reordered + "|" + v_again; }
     print(v_reordered == "|dynamic:key|right:key|shared");
 
-    Set<Key> s_keys = new Set<Key>();
-    print(s_keys.add(Key(2, true)) && s_keys.contains(Key(2, true)));
-    print(s_keys.add(Key(2, true)) == false && s_keys.contains(Key(2, false)) == false);
+    Set<string> s_keys = new Set<string>();
+    print(s_keys.add(key(2, true)) && s_keys.contains(key(2, true)));
+    print(s_keys.add(key(2, true)) == false && s_keys.contains(key(2, false)) == false);
     s_left.clear();
     print((w_destination?.isEmpty() ?? false) && s_right.count() == 1);
 

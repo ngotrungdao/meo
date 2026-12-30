@@ -7,9 +7,9 @@ import std.process;
 exception Failed { string v_check; }
 
 void fresh(http.Client w_client, string v_base, bool v_reused) {
-    Reply v_reply = exchange(w_client, Request(v_base + "/fresh", "", "", 4000), "", "result");
+    string v_reply = exchange(w_client, v_base + "/fresh", "", "", 4000, "", "result");
     string v_headers = w_client?.headers() ?? "";
-    if (v_reply.v_status != 200 || v_reply.v_size != 2 || filesystem.readText("result", 2) != "ok" ||
+    if (v_reply != "HTTP 200 2 bytes\n" || filesystem.readText("result", 2) != "ok" ||
         v_headers.contains("X-Reused") != v_reused) { throw Failed("connection state"); }
 }
 
@@ -17,7 +17,7 @@ void interrupted(http.Client w_client, string v_url, string v_body, bool v_pause
     int64 v_timeout = 4000;
     if (v_pause) { v_timeout = 250; }
     try {
-        exchange(w_client, Request(v_url, "", "", v_timeout), v_body, "result");
+        exchange(w_client, v_url, "", "", v_timeout, v_body, "result");
         throw Failed("unexpected success");
     } catch (http.HttpError v_error) {
         if (v_pause) {
@@ -32,16 +32,17 @@ void interrupted(http.Client w_client, string v_url, string v_body, bool v_pause
 void main() {
     string v_base = process.argumentAt(0) ?? throw Failed("missing base");
     http.Client s_client = new http.Client();
+    http.Client w_ref_client = s_client;
     try {
-        fresh(s_client, v_base, false);
-        fresh(s_client, v_base, true);
-        exchange(s_client, Request(v_base + "/silent-close", "", "", 4000), "", "result");
-        interrupted(s_client, v_base + "/must-not-replay", "", false);
-        fresh(s_client, v_base, false);
-        interrupted(s_client, v_base + "/interrupted", messageBody(filesystem.readText("message.txt", 8192)), false);
-        fresh(s_client, v_base, false);
-        interrupted(s_client, v_base + "/pause", "", true);
-        fresh(s_client, v_base, false);
+        fresh(w_ref_client, v_base, false);
+        fresh(w_ref_client, v_base, true);
+        exchange(w_ref_client, v_base + "/silent-close", "", "", 4000, "", "result");
+        interrupted(w_ref_client, v_base + "/must-not-replay", "", false);
+        fresh(w_ref_client, v_base, false);
+        interrupted(w_ref_client, v_base + "/interrupted", messageBody(filesystem.readText("message.txt", 8192)), false);
+        fresh(w_ref_client, v_base, false);
+        interrupted(w_ref_client, v_base + "/pause", "", true);
+        fresh(w_ref_client, v_base, false);
     } finally { s_client.stop(); }
     console.write("recovery-ok\n");
 }

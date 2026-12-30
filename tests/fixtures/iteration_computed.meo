@@ -171,29 +171,32 @@ int64 viaCall(Holder w_holder, int64 v_mode, int64? v_number) {
 }
 void main() {
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_values = new List<int64>();
     s_holder.e_values?.add(1);
     s_holder.e_values?.add(2);
-    print(read(s_holder, true, 42));
-    print(read(s_holder, false, 42));
+    print(read(w_ref_holder, true, 42));
+    print(read(w_ref_holder, false, 42));
     Map<int64, embed List<int64>> s_map = new Map<int64, embed List<int64>>();
+    Map<int64, embed List<int64>> w_ref_map = s_map;
     s_map.insert(1, new List<int64>());
     s_map[1]?.add(3);
-    print(indexed(s_map, 10));
-    print(nested(s_holder, 43));
-    print(nestedIndex(s_map, 44));
-    print(viaCall(s_holder, 0, 45));
-    print(viaCall(s_holder, 1, 46));
-    print(viaCall(s_holder, 2, 47));
-    print(viaCall(s_holder, 3, 48));
-    print(viaCall(s_holder, 4, 49));
+    print(indexed(w_ref_map, 10));
+    print(nested(w_ref_holder, 43));
+    print(nestedIndex(w_ref_map, 44));
+    print(viaCall(w_ref_holder, 0, 45));
+    print(viaCall(w_ref_holder, 1, 46));
+    print(viaCall(w_ref_holder, 2, 47));
+    print(viaCall(w_ref_holder, 3, 48));
+    print(viaCall(w_ref_holder, 4, 49));
     Range s_range = new Range();
+    Range w_ref_range = s_range;
     Seven s_reader = new Seven();
     Two s_number = new Two();
     s_range.w_reader = s_reader;
     s_range.w_number = s_number;
     s_range.v_retry = true;
-    print(viaCursor(s_range, 50));
-    print(viaCall(s_holder, 5, 51));
-    print(viaCall(s_holder, 6, 52));
+    print(viaCursor(w_ref_range, 50));
+    print(viaCall(w_ref_holder, 5, 51));
+    print(viaCall(w_ref_holder, 6, 52));
 }

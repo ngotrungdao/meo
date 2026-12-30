@@ -1,3 +1,2 @@
-struct Cell<T : value> { T v_item; }
 void plain<U : unmanaged>() {}
-void main() { plain<Cell<string>>(); }
+void main() { plain<string?>(); }

@@ -1,10 +1,10 @@
-import std.console { print }; exception Interrupted {}
-struct Message { string v_text; }
+import std.console { print };
+exception Interrupted {}
 
-Message message(bool v_fail) {
+string message(bool v_fail) {
     try {
         try {
-            return Message("original" + " value");
+            return "original" + " value";
         } finally {
             print("inner");
         }
@@ -24,8 +24,8 @@ string recover() {
 }
 
 void main() {
-    print(message(false).v_text);
-    try { print(message(true).v_text); }
+    print(message(false));
+    try { print(message(true)); }
     catch (Interrupted v_error) { print("caught"); }
     print(recover());
 }

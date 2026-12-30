@@ -6,14 +6,6 @@ import std.json;
 import std.text;
 
 exception RequestError { string v_reason; }
-struct Request {
-    string v_url;
-    string v_ca;
-    string v_token;
-    int64 v_timeout;
-}
-struct Reply { int64 v_status; int64 v_size; }
-
 string messageBody(string v_message) {
     json.Writer s_writer = new json.Writer(65536);
     s_writer.beginObject(null);
@@ -23,51 +15,58 @@ string messageBody(string v_message) {
 }
 
 // The caller owns the client. Publish only a complete successful response.
-Reply exchange(http.Client w_client, Request v_request, string v_body, string v_output) {
-    http.Url v_url = http.parseUrl(v_request.v_url);
-    if (v_url.v_scheme != "https" && (v_url.v_hostname != "127.0.0.1" ||
-        v_request.v_token != "" || v_request.v_ca != "")) {
+string exchange(http.Client w_client, string v_url, string v_ca, string v_token, int64 v_timeout,
+                 string v_body, string v_output) {
+    http.Url s_url = new http.Url();
+    http.Url w_url = s_url;
+    http.parseUrl(v_url, w_url);
+    if (s_url.v_scheme != "https" && (s_url.v_hostname != "127.0.0.1" ||
+        v_token != "" || v_ca != "")) {
         throw RequestError("HTTPS required except for anonymous IPv4 loopback");
     }
     string v_method = "GET";
     if (v_body != "") { v_method = "POST"; }
     NativeBuffer s_body = new NativeBuffer(v_body.byteLength());
-    int64 v_size = text.encodeUtf8(v_body, s_body, 0);
+    NativeBuffer w_body = s_body;
+    int64 v_size = text.encodeUtf8(v_body, w_body, 0);
     NativeBuffer s_chunk = new NativeBuffer(4096);
+    NativeBuffer w_chunk = s_chunk;
     NativeBuffer s_output = new NativeBuffer(4096);
+    NativeBuffer w_output = s_output;
     int64 v_sent = 0;
     int64 v_used = 0;
     bool v_done = false;
     try {
-        w_client?.start(v_method, v_request.v_url, v_request.v_ca, v_size, 1048576, v_request.v_timeout, 0);
+        w_client?.start(v_method, v_url, v_ca, v_size, 1048576, v_timeout, 0);
         if (v_size > 0) { w_client?.header("Content-Type", "application/json"); }
-        if (v_request.v_token != "") { w_client?.header("Authorization", "Bearer " + v_request.v_token); }
+        if (v_token != "") { w_client?.header("Authorization", "Bearer " + v_token); }
         while (true) {
             http.Progress v_step = w_client?.nextAsync() ?? throw RequestError("missing client");
             if (v_step == http.Progress.Done) { break; }
             if (v_step == http.Progress.Upload) {
                 int64 v_send = v_size - v_sent;
                 if (v_send > s_chunk.count()) { v_send = s_chunk.count(); }
-                bytes.copyRange(s_body, v_sent, s_chunk, 0, v_send);
-                w_client?.upload(s_chunk, v_send);
+                bytes.copyRange(w_body, v_sent, w_chunk, 0, v_send);
+                w_client?.upload(w_chunk, v_send);
                 v_sent = v_sent + v_send;
             } else {
-                int64 v_n = w_client?.download(s_chunk) ?? throw RequestError("missing response");
+                int64 v_n = w_client?.download(w_chunk) ?? throw RequestError("missing response");
                 if (v_n > s_output.count() - v_used) {
                     int64 v_capacity = s_output.count() * 2;
                     if (v_capacity < v_used + v_n) { v_capacity = v_used + v_n; }
                     if (v_capacity > 1048576) { v_capacity = 1048576; }
                     s_output.resize(v_capacity);
                 }
-                bytes.copyRange(s_chunk, 0, s_output, v_used, v_n);
+                bytes.copyRange(w_chunk, 0, w_output, v_used, v_n);
                 v_used = v_used + v_n;
             }
         }
         int64 v_status = w_client?.status() ?? throw RequestError("missing status");
         if (v_status < 200 || v_status >= 300) { throw RequestError("HTTP " + v_status.toString()); }
-        filesystem.saveBytes(v_output, s_output, v_used);
+        string v_report = "HTTP " + v_status.toString() + " " + v_used.toString() + " bytes\n";
+        filesystem.saveBytes(v_output, w_output, v_used);
         v_done = true;
-        return Reply(v_status, v_used);
+        return v_report;
     } finally {
         // A failure between progress calls must also discard the connection.
         if (!v_done) { w_client?.stop(); }

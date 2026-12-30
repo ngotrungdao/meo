@@ -12,12 +12,12 @@ extern "C" atomic_safe int64 meoCrc32(const nativebuffer v_data, int64 v_size, i
 extern "C" int64 meoLegacySha1(const nativebuffer v_data, int64 v_size, int64 v_offset, int64 v_n, nativebuffer v_out, int64 v_capacity);
 
 // Only for protocols requiring SHA-1. The caller owns both buffers.
-public void sha1Legacy(const NativeBuffer s_data, int64 v_offset, int64 v_n, NativeBuffer s_out) {
-    if (v_offset < 0 || v_offset > s_data.count() || v_n < 0 ||
-        v_n > s_data.count() - v_offset || v_n > 4294967295) { throw HashError("range"); }
-    if (s_out.count() < 20) { throw HashError("capacity"); }
+public void sha1Legacy(const NativeBuffer w_data, int64 v_offset, int64 v_n, NativeBuffer w_out) {
+    if (v_offset < 0 || v_offset > w_data.count() || v_n < 0 ||
+        v_n > w_data.count() - v_offset || v_n > 4294967295) { throw HashError("range"); }
+    if (w_out.count() < 20) { throw HashError("capacity"); }
     unsafe {
-        if (meoLegacySha1(s_data, s_data.count(), v_offset, v_n, s_out, s_out.count()) != 0) {
+        if (meoLegacySha1(w_data, w_data.count(), v_offset, v_n, w_out, w_out.count()) != 0) {
             throw HashError("provider");
         }
     }
@@ -33,9 +33,9 @@ public class Sha256 {
         }
     }
 
-    void update(const NativeBuffer s_data, int64 v_offset, int64 v_n) {
+    void update(const NativeBuffer w_data, int64 v_offset, int64 v_n) {
         unsafe {
-            if (meoDigestAdd(this?._e_state, s_data, s_data.count(), v_offset, v_n) != 0) {
+            if (meoDigestAdd(this?._e_state, w_data, w_data.count(), v_offset, v_n) != 0) {
                 throw HashError("update");
             }
         }
@@ -43,56 +43,60 @@ public class Sha256 {
 
     string finish() {
         NativeBuffer s_out = new NativeBuffer(64);
+        NativeBuffer w_ref_out = s_out;
         unsafe {
             if (meoDigestFinish(this?._e_state, s_out) != 0) { throw HashError("finish"); }
         }
-        return text.decodeUtf8(s_out, 0, 64);
+        return text.decodeUtf8(w_ref_out, 0, 64);
     }
 }
 
-public int64 crc32(const NativeBuffer s_data, int64 v_offset, int64 v_n) {
+public int64 crc32(const NativeBuffer w_data, int64 v_offset, int64 v_n) {
     int64 v_crc = 0;
-    unsafe { v_crc = meoCrc32(s_data, s_data.count(), v_offset, v_n); }
+    unsafe { v_crc = meoCrc32(w_data, w_data.count(), v_offset, v_n); }
     if (v_crc < 0) { throw HashError("range"); }
     return v_crc;
 }
 
 public string sha256(string v_data) {
     NativeBuffer s_data = new NativeBuffer(v_data.byteLength());
-    int64 v_n = text.encodeUtf8(v_data, s_data, 0);
+    NativeBuffer w_ref_data = s_data;
+    int64 v_n = text.encodeUtf8(v_data, w_ref_data, 0);
     Sha256 s_hash = new Sha256();
-    s_hash.update(s_data, 0, v_n);
+    s_hash.update(w_ref_data, 0, v_n);
     return s_hash.finish();
 }
 
 // A single bounded snapshot is both authenticated and published. The hash
 // therefore covers exactly the bytes written even if the source changes.
 public void copyVerified(string v_source, string v_target, string v_expected, int64 v_limit) {
-    int64 v_size = filesystem.info(v_source).v_size;
+    int64 v_size = filesystem.size(v_source);
     if (v_size < 0 || v_size > v_limit) { throw HashError("limit"); }
     NativeBuffer s_data = new NativeBuffer(v_size);
-    int64 v_n = filesystem.readBytes(v_source, s_data);
+    NativeBuffer w_ref_data = s_data;
+    int64 v_n = filesystem.readBytes(v_source, w_ref_data);
     if (v_n != v_size) { throw HashError("truncation"); }
     Sha256 s_hash = new Sha256();
-    s_hash.update(s_data, 0, v_n);
+    s_hash.update(w_ref_data, 0, v_n);
     if (s_hash.finish() != v_expected) { throw HashError("digest"); }
-    filesystem.publishNew(v_target, s_data, v_n);
+    filesystem.publishNew(v_target, w_ref_data, v_n);
 }
 
 public string fileDigest(string v_path, int64 v_limit) {
-    int64 v_size = filesystem.info(v_path).v_size;
+    int64 v_size = filesystem.size(v_path);
     if (v_size < 0 || v_size > v_limit) { throw HashError("limit"); }
     int64 v_chunk = 1048576;
     if (v_size < v_chunk) { v_chunk = v_size + 1; }
     NativeBuffer s_data = new NativeBuffer(v_chunk);
+    NativeBuffer w_ref_data = s_data;
     Sha256 s_hash = new Sha256();
     filesystem.FileReader s_file = new filesystem.FileReader(v_path);
     int64 v_at = 0;
     while (true) {
-        int64 v_n = s_file.read(s_data);
+        int64 v_n = s_file.read(w_ref_data);
         if (v_n == 0) { break; }
         if (v_n > v_size - v_at) { throw HashError("growth"); }
-        s_hash.update(s_data, 0, v_n);
+        s_hash.update(w_ref_data, 0, v_n);
         v_at = v_at + v_n;
     }
     s_file.close();

@@ -32,6 +32,7 @@ void main() {
     s_store.install("fresh ");
     print(s_store.label() == "fresh milk");
     Product s_product = new Product(19);
+    Product w_ref_product = s_product;
     lib.Reader<Product> v_reader = cost;
-    print(lib.read(v_reader, s_product) == 19);
+    print(lib.read(v_reader, w_ref_product) == 19);
 }

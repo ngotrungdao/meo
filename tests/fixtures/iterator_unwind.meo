@@ -23,10 +23,11 @@ string first(Source w_source) {
 }
 void main() {
     Source s_source = new Source();
+    Source w_ref_source = s_source;
     int64 v_n = 0;
     while (v_n < 4) {
         s_source.v_mode = v_n;
-        try { print(first(s_source)); }
+        try { print(first(w_ref_source)); }
         catch (Stop v_stop) { print(v_n); }
         v_n = v_n + 1;
     }

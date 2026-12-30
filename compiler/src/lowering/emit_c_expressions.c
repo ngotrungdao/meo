@@ -34,50 +34,40 @@ Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type) {
 static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *structure) {
     require_constructible(structure);
     Expression *argument = e->arguments;
-    if (!structure->constructor)
-        require_positional_arguments(e);
+    require_positional_arguments(e);
     if (structure->native_array_fields) {
         require_field_argument(structure, structure->fields, argument);
         return (Value){emit_c_format("(%s){0}", emit_c_type(structure->type)), structure->type};
     }
-    if (structure->constructor || structure->managed) {
+    if (structure->managed) {
         const char *slot = emit_c_format("meo_constructed_value_%d", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(structure->type), slot,
                 emit_c_struct_default(structure));
         emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, structure->type);
         const char *scope = emit_c_lowering_cleanup_mark(ctx);
-        if (structure->constructor) {
-            e->direct_call = structure->constructor;
-            const char *args = emit_c_lowering_arguments(ctx, NULL, argument, structure->constructor, emit_c_format("&%s", slot));
-            fprintf(ctx->output, "    %s(%s);\n", emit_c_function_name(structure->constructor), args);
-        } else {
-            for (Binding *field = structure->fields; field; field = field->next) {
-                require_field_argument(structure, field, argument);
-                const char *member = emit_c_name("meo_field_", field->name);
-                if (field->type == WEAK) {
-                    const char *weak = emit_c_lowering_acquire_weak(ctx, argument, field->class_type, field->list_type);
-                    fprintf(ctx->output, "    %s.%s = %s;\n", slot, member, weak);
-                } else if (field->type == EMBEDDED) {
-                    if (!emit_c_is_null(argument)) {
-                        if (!matches_embedded_constructor(argument, field->class_type, field->list_type) ||
-                            argument->arguments)
-                            fail("embedded struct field '%s' requires a matching new collection or null", field->name);
-                        const char *owner;
-                        emit_c_stage_child(ctx, field->class_type, field->list_type, &owner);
-                        fprintf(ctx->output, "    %s.%s = %s.object;\n    meo_disarm_owner(&%s);\n",
-                                slot, member, owner, owner);
-                    }
-                } else {
-                    Value value = emit_c_lowering_expect(ctx, argument, field->type);
-                    fprintf(ctx->output, "    %s.%s = %s;\n", slot, member,
-                            emit_c_lowering_storage_code(value, field->type, 1));
+        for (Binding *field = structure->fields; field; field = field->next) {
+            require_field_argument(structure, field, argument);
+            const char *member = emit_c_name("meo_field_", field->name);
+            if (field->type == WEAK) {
+                const char *weak = emit_c_lowering_acquire_weak(ctx, argument, field->class_type, field->list_type);
+                fprintf(ctx->output, "    %s.%s = %s;\n", slot, member, weak);
+            } else if (field->type == EMBEDDED) {
+                if (!emit_c_is_null(argument)) {
+                    const char *owner;
+                    emit_c_stage_child(ctx, field->class_type, field->list_type, &owner);
+                    fprintf(ctx->output, "    %s.%s = %s.object;\n    meo_disarm_owner(&%s);\n",
+                            slot, member, owner, owner);
                 }
-                argument = argument->next;
+            } else {
+                Value value = emit_c_lowering_expect(ctx, argument, field->type);
+                fprintf(ctx->output, "    %s.%s = %s;\n", slot, member,
+                        emit_c_lowering_storage_code(value, field->type, 1));
             }
-            require_field_argument(structure, NULL, argument);
+            argument = argument->next;
         }
+        require_field_argument(structure, NULL, argument);
         emit_c_lowering_cleanup_to(ctx, scope);
-        return (Value){slot, structure->type, NULL, structure->managed};
+        return (Value){slot, structure->type, NULL, 1};
     }
     const char *values = "";
     for (Binding *field = structure->fields; field; field = field->next) {
@@ -310,8 +300,8 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             }
             require_variable(local, text);
         }
-        if (emit_c_lowering_is_struct_this(e) && meo_context->current_struct->enum_type)
-            return emit_c_lowering_read_storage(ctx, meo_context->current_struct->type, emit_c_lowering_struct_this_code(ctx));
+        if (meo_context->current_struct && equal(e->token.text, "this"))
+            return emit_c_lowering_read_storage(ctx, meo_context->current_struct->type, "meo_enum_receiver");
         require_value_binding(local);
         Value read = emit_c_lowering_read_storage(ctx, local->type, local->exception_value ?
                             emit_c_format("(*%s)", emit_c_name("meo_v_", text)) : emit_c_name("meo_v_", text));

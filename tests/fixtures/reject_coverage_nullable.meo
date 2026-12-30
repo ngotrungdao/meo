@@ -1,9 +1,5 @@
-import std.console { print }; struct Options { bool? v_enabled; }
-int64 choose(Options v_options) {
-    switch (v_options) {
-        case Options(v_flag):
-            switch (v_flag) { case true: return 1; case false: return 2; }
-        default: return 0;
-    }
+import std.console { print };
+int64 choose(bool? v_flag) {
+    switch (v_flag) { case true: return 1; case false: return 2; }
 }
-void main() { print(choose(Options(null))); }
+void main() { print(choose(null)); }

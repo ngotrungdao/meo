@@ -5,5 +5,6 @@ string describe<T : lib.Base & lib.Reader>(T w_item) {
 }
 void main() {
     lib.Item s_item = new lib.Item();
-    print(describe(s_item));
+    lib.Item w_ref_item = s_item;
+    print(describe(w_ref_item));
 }

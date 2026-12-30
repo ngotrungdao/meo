@@ -3,9 +3,8 @@
 > **Status:** current · **Authority:** normative language design · **Owner:** ownership
 
 [Final values](syntax.md#final-values) retain the same ownership and
-cleanup rules as their mutable counterparts. Copying a final struct
-preserves normal value semantics and weak expiry. Constructor failure
-still releases initialized storage. A final field is copied as part of
+cleanup rules as their mutable counterparts. Constructor failure still
+releases initialized storage. A final field is copied as part of
 fresh explicit class construction without rerunning its initializer.
 
 Code fragments that call `print` assume `import std.console { print };` at the top of the file.
@@ -39,14 +38,22 @@ roots as an approved exception; older historical descriptions may not.
 
 ## 3. Ownership and lifetime
 
+An application aggregate is a class instance with one owner. Passing an
+embedded child to a weak parameter lets the callee observe that child.
+The owner remains responsible for destruction. To duplicate data, construct
+a fresh owner explicitly with [class copying](class-copy-and-field-prefixes.md)
+when the class is eligible. For results with several fields, see the
+[caller-owned result example](../guides/class-migration.md).
+
 - Every managed object has exactly one logical owner. A function-local root is owned for its lexical scope; a class static strong property is an isolate-owned root, initialized lazily and destroyed at isolate shutdown. An embedded child is owned by its parent, without a separate user-visible strong pointer. Strong parameters, returns, and top-level strong globals are prohibited.
-- Strong binding is permanent; no copy, move, reassignment, transfer, adoption or reparenting. Fresh construction occurs directly in the intended owner. Instance class object-reference properties are weak or explicitly embedded; strong instance fields are prohibited. A static strong property is the sole class-level ownership exception and must initialize from a fresh constructor. Value properties (e.g. int, string, unmanaged struct) remain allowed. An embedded property is an ownership slot, not a transferable strong pointer.
-- An eligible class can be explicitly copied with `new Class.copy(source)` into a fresh strong local. This creates a separate ownership tree: inherited and own fields, owned fields and embedded children are copied, while weak observations still refer to their original targets. Generic classes and concrete classes derived from generic bases are eligible; each copied object has the concrete destination class and its dispatch behavior. It is not an ownership transfer or a second owner for the source. A weak source requires the explicit `?? new Class(...)` fallback; it still creates a new owner and never promotes the observed target. See [class copies](syntax.md#class-copies).
+- Strong binding is permanent; no copy, move, reassignment, transfer, adoption or reparenting. Fresh construction occurs directly in the intended owner. Instance class object-reference properties are weak or explicitly embedded; strong instance fields are prohibited. A static strong property is the sole class-level ownership exception and must initialize from a fresh constructor. Value fields can include `int64` and `string`. An embedded property is an ownership slot, not a transferable strong pointer.
+- An eligible class can be explicitly copied with `new Class.copy(w_source) ?? new Class(...)` into a fresh strong local. This creates a separate ownership tree: inherited and own fields, owned fields and embedded children are copied, while weak observations still refer to their original targets. Generic classes and concrete classes derived from generic bases are eligible; each copied object has the concrete destination class and its dispatch behavior. It is not an ownership transfer or a second owner for the source. A weak source requires the explicit `?? new Class(...)` fallback; it still creates a new owner and never promotes the observed target. See [class copies](syntax.md#class-copies).
 - The [explicit resource transfer rules](syntax.md#explicit-resource-transfers) apply only to native resource ownership slots inside `unsafe`. Between Meo slots, a transfer preserves the handle identity and its live views. The compiler still checks the release contract and ownership flow. Even inside `unsafe`, these rules do not permit strong managed-object fields, general managed-object moves or reparenting, or native resource handles in exported C signatures.
+- A [list parameter](syntax.md#scoped-list-parameters) uses `w_`. Create an explicit weak observation before calling a function or method. `swapContents` exchanges values and preserves both lists’ separate allocations, growing only as needed.
 - [Scoped buffer parameters](syntax.md#scoped-buffer-parameters) preserve the caller's single local owner. A synchronous callee can read or update bytes within its access mode. It cannot resize, retain or release the backing buffer.
 - [Weak resource parameters](syntax.md#weak-resource-parameters) use `w_` and `?.`. The caller keeps ownership. Only the pointee can be modified through a mutable parameter. A `const` parameter permits shared reads. Neither form can escape or suspend.
 - Dynamic embedding uses separately allocated stable identities, not inline class storage. Explicit creation prevents eager recursive allocation. Removal destroys the embedded object; parent destruction destroys its descendants. Ownership is a tree and cannot form cycles.
-- Weak references never extend lifetime. Weak access always uses `?.`, even after a null check. Expired reads produce null; writes/calls are skipped. Strong access uses `.`. No force unwrap. Ordinary method `this` is weak; constructors have restricted special `this`.
+- Weak references never extend lifetime. Weak access always uses `?.`, even after a null check. Expired reads produce null; writes/calls are skipped. Strong access uses `.`. No force unwrap. Ordinary class methods have a weak `this`. Class constructors have a restricted `this`.
 - Compiler may optimize validated regions but must not retain raw addresses across calls, suspension, callbacks or potentially invalidating operations. Retain temporary weak handles and revalidate immediately before final access. No suspension/reentrancy between final validation and primitive access. Cleanup temporaries on all exits.
 - Self-destruction through an owning parent is permitted. Active execution storage is retained only as necessary for safe unwinding, not to extend public object lifetime.
 - Ordinary functions may return value types, callable values, weak object references, or void. Returned weak references and bound-method receivers do not extend their targets' lifetimes. Strong and embedded managed-object ownership and capturing closure owners cannot be returned.
@@ -148,7 +155,7 @@ Window.w_selected --weak--> Button A
 Button A --weak--> Window (allowed; not an ownership cycle)
 ```
 
-Creating a new object directly in an embedded slot or embedded collection is supported. See [embedded fields](syntax.md#embedded-class-fields) for current syntax. The following operations are **not** supported: adopting an already-owned object into a parent, returning strong or embedded ownership, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable. A weak observation can be returned.
+Creating a new object directly in an embedded slot or embedded collection is supported. See [embedded fields](syntax.md#embedded-class-fields) for current syntax. The following operations are **not** supported: adopting an already-owned object into a parent, returning strong or embedded ownership, extracting an embedded child as an owner, moving a strong reference, promoting weak to strong, or assigning a new object to an already-bound strong variable. A weak observation can be returned when the target is not known to die with the function. See [weak object returns](syntax.md#weak-object-returns).
 
 ```meo
 class Person { int64 v_age; }
@@ -213,6 +220,14 @@ same resource throughout connection, reads, writes and shutdown.
 [`runAsync`](async-runtime.md#package-operations-789) may borrow the open
 field for one operation. The worker receives no managed pointer to the
 session and has no authority to release its handle.
+
+A TLS operation owns a local marker. The session holds only a weak
+reference to it and rejects overlapping calls while the marker lives.
+Cancelling the task destroys the marker even if the cleanup budget skips
+`finally`. The session stays disconnected. With a skipped cleanup the
+session still owns its previous handle until explicit `close()`, reconnect
+or session destruction. Reconnect closes that handle before acquiring
+another one. Call `close()` promptly if the session will sit idle.
 
 Scope exit destroys the sole managed owner. Closing invalidates the handle
 and its views immediately, including when an operation is still running.

@@ -7,26 +7,32 @@ class SimpleCache<T : object> { Set<weak T> e_items; }
 bool has_item<T : object>(T w_unused) {
     Set<weak Box<T>> s_items = new Set<weak Box<T>>();
     Box<T> s_item = new Box<T>();
-    return s_items.add(s_item) && s_items.contains(s_item);
+    Box<T> w_item = s_item;
+    return s_items.add(w_item) && s_items.contains(w_item);
 }
 
 void main() {
     Set<weak Box<Number>> s_numbers = new Set<weak Box<Number>>();
     Set<weak Box<Text>> s_strings = new Set<weak Box<Text>>();
     Box<Number> s_number = new Box<Number>();
+    Box<Number> w_number = s_number;
     Box<Text> s_string = new Box<Text>();
-    print(s_numbers.add(s_number) && s_strings.add(s_string));
+    Box<Text> w_string = s_string;
+    print(s_numbers.add(w_number) && s_strings.add(w_string));
     Number s_sample = new Number();
+    Number w_sample = s_sample;
     Text s_example = new Text();
-    print(has_item<Number>(s_sample) && has_item<Text>(s_example));
+    Text w_example = s_example;
+    print(has_item<Number>(w_sample) && has_item<Text>(w_example));
     Set<weak Box<Box<Number>>> s_nested = new Set<weak Box<Box<Number>>>();
     Box<Box<Number>> s_nested_item = new Box<Box<Number>>();
+    Box<Box<Number>> w_nested_item = s_nested_item;
     Cache<Box<Number>> s_cache = new Cache<Box<Number>>();
     s_cache.e_items = new Set<weak Box<Box<Number>>>();
     Set<weak Box<Box<Number>>> w_items = s_cache.e_items;
-    print(s_nested.add(s_nested_item) && has_item<Box<Number>>(s_number) && (w_items?.add(s_nested_item) ?? false));
+    print(s_nested.add(w_nested_item) && has_item<Box<Number>>(w_number) && (w_items?.add(w_nested_item) ?? false));
     SimpleCache<Box<Number>> s_simple = new SimpleCache<Box<Number>>();
     s_simple.e_items = new Set<weak Box<Number>>();
     Set<weak Box<Number>> w_simple = s_simple.e_items;
-    print(w_simple?.add(s_number) ?? false);
+    print(w_simple?.add(w_number) ?? false);
 }

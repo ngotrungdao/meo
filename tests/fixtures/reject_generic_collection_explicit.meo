@@ -3,5 +3,6 @@ class Other {}
 void inspect<T : object>(List<weak T> w_items) {}
 void main() {
     List<weak Other> s_items = new List<weak Other>();
-    inspect<Item>(s_items);
+    List<weak Other> w_ref_items = s_items;
+    inspect<Item>(w_ref_items);
 }

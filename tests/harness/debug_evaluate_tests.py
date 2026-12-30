@@ -36,6 +36,14 @@ static void *recordNew(void *ptr) {
     if (ptr) ++outstanding;
     return ptr;
 }
+/* Preserve the runtime allocator underneath the ledger. Channel programs
+   install their charged heap before loading this native header. */
+static void *recordAlloc(size_t n) {
+    return recordNew(malloc(n));
+}
+static void *recordCalloc(size_t n, size_t width) {
+    return recordNew(calloc(n, width));
+}
 static void *recordResize(void *old, size_t n) {
     ++events;
     int fresh = !old;
@@ -47,8 +55,12 @@ static void recordDrop(void *ptr) {
     if (ptr) { ++events; --outstanding; }
     free(ptr);
 }
-#define malloc(n) recordNew(malloc(n))
-#define calloc(n,w) recordNew(calloc(n,w))
+#undef malloc
+#undef calloc
+#undef realloc
+#undef free
+#define malloc(n) recordAlloc(n)
+#define calloc(n,w) recordCalloc(n,w)
 #define realloc(p,n) recordResize(p,n)
 #define free(p) recordDrop(p)
 """
@@ -60,10 +72,10 @@ extern "C" void checkpoint();
 extern "C" void verifyPause();
 
 final int64 v_twelve = 3 * 4;
-struct Pair { int64 v_x; int64 v_y; }
+record Pair { int64 v_x; int64 v_y; }
 enum Color : uint8 { Red = 1, Green = 2 }
 
-struct Box { Pair v_pair; }
+record Box { Pair v_pair; }
 class Child { int64 v_number; }
 class Counter {
     Child e_child;
@@ -82,7 +94,12 @@ class Counter {
 
 int64 inspect(int64 v_a, int64 v_b) {
     final Pair v_pair = Pair(11, v_twelve);
-    Box v_box = Box(v_pair);
+    Channel<Box> s_boxes = new Channel<Box>(1, 4096);
+    Sender<Box> v_tx = s_boxes.sender();
+    Receiver<Box> v_rx = s_boxes.receiver();
+    if (v_tx.trySend(Box(v_pair)) != ChannelStatus.Sent) { return 0; }
+    Box v_box;
+    ReceiveResult<Box> v_delivery1 = v_rx.tryReceive(); if (v_delivery1.status == ChannelStatus.Received) { v_box = v_delivery1.value; } if (v_delivery1.status != ChannelStatus.Received) { return 0; }
     final string v_text = "héllo🌍";
     string v_empty = "";
     string? v_none = null;
@@ -213,7 +230,7 @@ def main():
             }), timeout=30)["body"]["stackFrames"]
             if not stack or stack[0].get("name") != "evaluate_probe.inspect":
                 raise RuntimeError("evaluate probe did not stop in inspect: " +
-                                   repr(stack))
+                                   repr((stopped, stack, list(dap.pending)[-4:])))
             frame = stack[0]["id"]
             old_frame = frame
             scopes = dap.response(dap.send("scopes", {"frameId": frame}))["body"]["scopes"]
@@ -239,9 +256,9 @@ def main():
                 fields = dap.response(dap.send("variables", {
                     "variablesReference": box["variablesReference"],
                 }))["body"]["variables"]
-                box = next(field for field in fields if field["name"] == child)
-                if box["value"] != value:
-                    raise RuntimeError("aggregate expansion mismatch: " + repr(box))
+                box = next((field for field in fields if field["name"] == child), None)
+                if not box or box["value"] != value:
+                    raise RuntimeError("aggregate expansion mismatch: " + repr((child, fields)))
             expect_value(dap, frame, "v_box.v_pair.v_y", "12", "int64")
             expect_rejected(dap, frame, "v_pair[0]", "index")
             expect_value(dap, frame, "v_a", "1", "int64")

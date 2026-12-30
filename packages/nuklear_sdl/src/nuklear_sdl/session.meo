@@ -4,17 +4,27 @@ import sdl;
 import std.text;
 
 public exception GuiError { string v_reason; }
-public struct Input {
+public class Input {
     int64 v_width;
     int64 v_height;
     int64 v_key;
     string v_composition;
     int64 v_start;
     int64 v_length;
+
+    void assign(int64 v_width, int64 v_height, int64 v_key, string v_composition,
+                int64 v_start, int64 v_length) {
+        this?.v_width = v_width;
+        this?.v_height = v_height;
+        this?.v_key = v_key;
+        this?.v_composition = v_composition;
+        this?.v_start = v_start;
+        this?.v_length = v_length;
+    }
 }
 
 public interface View {
-    void layout(ui.Context w_ui, Input v_input);
+    void layout(ui.Context w_ui, Input w_input);
 }
 
 // The session owns both endpoints. Views borrow the active layout once.
@@ -82,62 +92,63 @@ public class Session {
         this?._idle();
         this?._e_window?.resize(v_width, v_height);
     }
-    string clipboardText(NativeBuffer s_bytes) {
+    string clipboardText(NativeBuffer w_bytes) {
         this?._idle();
-        return this?._e_window?.clipboardText(s_bytes) ?? throw GuiError("missing window");
+        return this?._e_window?.clipboardText(w_bytes) ?? throw GuiError("missing window");
     }
     void setClipboardText(string v_text) {
         this?._idle();
         this?._e_window?.setClipboardText(v_text);
     }
-    sdl.Event nextEvent(int64 v_ms, NativeBuffer s_text) {
+    bool nextEvent(int64 v_ms, NativeBuffer w_text, sdl.Event w_result) {
+        if (w_result == null) { return false; }
         this?._idle();
-        return this?._e_window?.nextEvent(v_ms, s_text) ?? throw GuiError("missing event");
+        return this?._e_window?.nextEvent(v_ms, w_text, w_result) ?? throw GuiError("missing event");
     }
 
-    void _upload(ui.Image v_image, int64 v_w, int64 v_h, NativeBuffer s_pixels) {
-        sdl.TextureId v_texture = this?._e_window?.createTexture(sdl.TextureFormat.Rgba8,
-            v_w, v_h, s_pixels, v_w * 4) ?? throw GuiError("missing renderer");
-        try { this?._e_images?.insert(v_image.v_id, v_texture.v_id); }
+    void _upload(int64 v_image, int64 v_w, int64 v_h, NativeBuffer w_pixels) {
+        int64 v_texture = this?._e_window?.createTexture(sdl.TextureFormat.Rgba8,
+            v_w, v_h, w_pixels, v_w * 4) ?? throw GuiError("missing renderer");
+        try { this?._e_images?.insert(v_image, v_texture); }
         catch {
             this?._e_window?.destroyTexture(v_texture);
             rethrow;
         }
     }
-    ui.Image upload(int64 v_width, int64 v_height, NativeBuffer s_pixels) {
+    int64 upload(int64 v_width, int64 v_height, NativeBuffer w_pixels) {
         this?._idle();
         if (v_width < 1 || v_width > 16384 || v_height < 1 || v_height > 16384) {
             throw GuiError("image dimensions");
         }
-        ui.Image v_image = this?._e_ui?.registerTexture(v_width, v_height) ?? throw GuiError("missing context");
-        try { this?._upload(v_image, v_width, v_height, s_pixels); }
+        int64 v_image = this?._e_ui?.registerTexture(v_width, v_height) ?? throw GuiError("missing context");
+        try { this?._upload(v_image, v_width, v_height, w_pixels); }
         catch {
             this?._e_ui?.unregisterImage(v_image);
             rethrow;
         }
         return v_image;
     }
-    ui.Image subImage(ui.Image v_source, int64 v_x, int64 v_y, int64 v_width, int64 v_height) {
+    int64 subImage(int64 v_source, int64 v_x, int64 v_y, int64 v_width, int64 v_height) {
         this?._idle();
         return this?._e_ui?.subImage(v_source, v_x, v_y, v_width, v_height) ?? throw GuiError("missing context");
     }
-    void removeSubImage(ui.Image v_image) {
+    void removeSubImage(int64 v_image) {
         this?._idle();
         this?._e_ui?.removeSubImage(v_image);
     }
-    void remove(ui.Image v_image) {
+    void remove(int64 v_image) {
         this?._idle();
-        if (v_image.v_id == this?._v_font) { throw GuiError("reserved atlas"); }
-        int64 v_id = this?._e_images?.[v_image.v_id] ?? throw GuiError("expired image");
-        this?._e_window?.destroyTexture(sdl.TextureId(v_id));
-        this?._e_images?.remove(v_image.v_id);
+        if (v_image == this?._v_font) { throw GuiError("reserved atlas"); }
+        int64 v_id = this?._e_images?.[v_image] ?? throw GuiError("expired image");
+        this?._e_window?.destroyTexture(v_id);
+        this?._e_images?.remove(v_image);
         this?._e_ui?.unregisterImage(v_image);
     }
     void recreate() {
         this?._idle();
         this?._v_reset = true;
         for (int64 v_image in this?._e_images) {
-            if (v_image != this?._v_font) { this?._e_ui?.unregisterImage(ui.Image(v_image)); }
+            if (v_image != this?._v_font) { this?._e_ui?.unregisterImage(v_image); }
         }
         this?._e_images?.clear();
         this?._v_font = 0;
@@ -145,24 +156,24 @@ public class Session {
         this?._v_reset = false;
     }
     void _atlas() {
-        ui.Image v_font = this?._e_ui?.font() ?? throw GuiError("missing font");
-        if (v_font.v_id == this?._v_font) { return; }
+        int64 v_font = this?._e_ui?.font() ?? throw GuiError("missing font");
+        if (v_font == this?._v_font) { return; }
         this?._uploadFont(v_font);
         this?._activate(v_font);
     }
-    void useStrokes(NativeBuffer s_data, int64 v_first, int64 v_count, int64 v_fallback, int64 v_height) {
+    void useStrokes(NativeBuffer w_data, int64 v_first, int64 v_count, int64 v_fallback, int64 v_height) {
         this?._idle();
-        ui.Image v_font = this?._e_ui?.bakeStrokes(s_data, v_first, v_count, v_fallback, v_height)
+        int64 v_font = this?._e_ui?.bakeStrokes(w_data, v_first, v_count, v_fallback, v_height)
             ?? throw GuiError("missing font");
         this?._publishFont(v_font);
     }
-    void useGrid(NativeBuffer s_pixels, int64 v_first, int64 v_count, int64 v_fallback, int64 v_height) {
+    void useGrid(NativeBuffer w_pixels, int64 v_first, int64 v_count, int64 v_fallback, int64 v_height) {
         this?._idle();
-        ui.Image v_font = this?._e_ui?.bakeGrid(s_pixels, v_first, v_count, v_fallback, v_height)
+        int64 v_font = this?._e_ui?.bakeGrid(w_pixels, v_first, v_count, v_fallback, v_height)
             ?? throw GuiError("missing font");
         this?._publishFont(v_font);
     }
-    void _publishFont(ui.Image v_font) {
+    void _publishFont(int64 v_font) {
         try { this?._uploadFont(v_font); }
         catch {
             this?._e_ui?.commitFont(v_font, false);
@@ -171,19 +182,20 @@ public class Session {
         this?._e_ui?.commitFont(v_font, true);
         this?._activate(v_font);
     }
-    void _uploadFont(ui.Image v_font) {
+    void _uploadFont(int64 v_font) {
         int64 v_w = this?._e_ui?.atlasWidth(v_font) ?? throw GuiError("missing width");
         int64 v_h = this?._e_ui?.atlasHeight(v_font) ?? throw GuiError("missing height");
         NativeBuffer s_pixels = new NativeBuffer(v_w * v_h * 4);
-        if (this?._e_ui?.copyAtlas(v_font, s_pixels) != s_pixels.count()) { throw GuiError("atlas size"); }
-        this?._upload(v_font, v_w, v_h, s_pixels);
+        NativeBuffer w_ref_pixels = s_pixels;
+        if (this?._e_ui?.copyAtlas(v_font, w_ref_pixels) != s_pixels.count()) { throw GuiError("atlas size"); }
+        this?._upload(v_font, v_w, v_h, w_ref_pixels);
     }
-    void _activate(ui.Image v_font) {
+    void _activate(int64 v_font) {
         int64 v_old = this?._v_font ?? 0;
-        this?._v_font = v_font.v_id;
+        this?._v_font = v_font;
         if (v_old > 0) {
             int64 v_id = this?._e_images?.[v_old] ?? throw GuiError("missing old atlas");
-            this?._e_window?.destroyTexture(sdl.TextureId(v_id));
+            this?._e_window?.destroyTexture(v_id);
             this?._e_images?.remove(v_old);
         }
     }
@@ -194,11 +206,12 @@ public class Session {
         this?._v_length = 0;
         this?._e_ui?.cancelInput();
     }
-    void _key(sdl.Event v_event) {
-        int64 v_key = v_event.v_key;
-        bool v_down = v_event.v_kind == sdl.EventKind.KeyDown;
-        bool v_command = (v_event.v_modifiers / 64) % 4 != 0 ||
-                         (v_event.v_modifiers / 1024) % 4 != 0;
+    void _key(sdl.Event w_event) {
+        int64 v_scan = w_event?.v_scan ?? throw GuiError("expired input");
+        int64 v_modifiers = w_event?.v_modifiers ?? throw GuiError("expired input");
+        int64 v_key = w_event?.v_key ?? throw GuiError("expired input");
+        bool v_down = (w_event?.v_kind ?? throw GuiError("expired input")) == sdl.EventKind.KeyDown;
+        bool v_command = (v_modifiers / 64) % 4 != 0 || (v_modifiers / 1024) % 4 != 0;
         if (v_command || !v_down) {
             if (v_key == 99) { this?._e_ui?.key(ui.Key.Copy, v_down); }
             if (v_key == 120) { this?._e_ui?.key(ui.Key.Cut, v_down); }
@@ -210,9 +223,10 @@ public class Session {
             this?._e_ui?.key(ui.Key.SelectAll, v_down);
         } else if (v_down && v_command && (v_key == 99 || v_key == 120)) {
             NativeBuffer s_copy = new NativeBuffer(1024);
-            int64 v_size = this?._e_ui?.copySelection(s_copy) ?? 0;
+            NativeBuffer w_copy = s_copy;
+            int64 v_size = this?._e_ui?.copySelection(w_copy) ?? 0;
             if (v_size > 0) {
-                this?._e_window?.setClipboardText(text.decodeUtf8(s_copy, 0, v_size));
+                this?._e_window?.setClipboardText(text.decodeUtf8(w_copy, 0, v_size));
                 if (v_key == 120) {
                     this?._e_ui?.key(ui.Key.Delete, true);
                     this?._e_ui?.key(ui.Key.Delete, false);
@@ -220,38 +234,39 @@ public class Session {
             }
         } else if (v_down && v_command && v_key == 118) {
             NativeBuffer s_paste = new NativeBuffer(1024);
-            this?._e_ui?.insertText(this?._e_window?.clipboardText(s_paste) ?? "");
+            NativeBuffer w_paste = s_paste;
+            this?._e_ui?.insertText(this?._e_window?.clipboardText(w_paste) ?? "");
         } else if (v_key == 8) { this?._e_ui?.key(ui.Key.Backspace, v_down); }
         else if (v_key == 127) { this?._e_ui?.key(ui.Key.Delete, v_down); }
         else if (v_key == 32) { this?._e_ui?.key(ui.Key.Space, v_down); }
-        else if (v_key == 9 && !v_event.v_repeat) {
+        else if (v_key == 9 && !(w_event?.v_repeat ?? throw GuiError("expired input"))) {
             if (!v_down) {
                 this?._e_ui?.key(ui.Key.Tab, false);
                 this?._e_ui?.key(ui.Key.BackTab, false);
-            } else if (v_event.v_modifiers % 4 != 0) { this?._e_ui?.key(ui.Key.BackTab, true); }
+            } else if (v_modifiers % 4 != 0) { this?._e_ui?.key(ui.Key.BackTab, true); }
             else { this?._e_ui?.key(ui.Key.Tab, true); }
         } else if (v_key == 27) { this?._e_ui?.key(ui.Key.Escape, v_down); }
-        else if (v_key == 13 || v_event.v_scan == 88) {
+        else if (v_key == 13 || v_scan == 88) {
             if (!v_down || v_command) { this?._e_ui?.key(ui.Key.Commit, v_down); }
             if (!v_down || !v_command) { this?._e_ui?.key(ui.Key.Enter, v_down); }
         }
-        else if (v_event.v_scan == 224 || v_event.v_scan == 228) { this?._e_ui?.key(ui.Key.Control, v_down); }
-        else if (v_event.v_scan == 226 || v_event.v_scan == 230) { this?._e_ui?.key(ui.Key.Alt, v_down); }
-        else if (v_event.v_scan >= 58 && v_event.v_scan <= 69) {
-            this?._e_ui?.key(ui.Key.fromInt64(ui.Key.F1.toInt64() + v_event.v_scan - 58), v_down);
+        else if (v_scan == 224 || v_scan == 228) { this?._e_ui?.key(ui.Key.Control, v_down); }
+        else if (v_scan == 226 || v_scan == 230) { this?._e_ui?.key(ui.Key.Alt, v_down); }
+        else if (v_scan >= 58 && v_scan <= 69) {
+            this?._e_ui?.key(ui.Key.fromInt64(ui.Key.F1.toInt64() + v_scan - 58), v_down);
         }
-        else if (v_event.v_scan == 75) { this?._e_ui?.key(ui.Key.PageUp, v_down); }
-        else if (v_event.v_scan == 78) { this?._e_ui?.key(ui.Key.PageDown, v_down); }
-        else if (v_event.v_scan == 225 || v_event.v_scan == 229) { this?._e_ui?.key(ui.Key.Shift, v_down); }
-        else if (v_event.v_scan == 74) { this?._e_ui?.key(ui.Key.Home, v_down); }
-        else if (v_event.v_scan == 77) { this?._e_ui?.key(ui.Key.End, v_down); }
-        else if (v_event.v_scan == 79) { this?._e_ui?.key(ui.Key.Right, v_down); }
-        else if (v_event.v_scan == 80) { this?._e_ui?.key(ui.Key.Left, v_down); }
-        else if (v_event.v_scan == 81) { this?._e_ui?.key(ui.Key.Down, v_down); }
-        else if (v_event.v_scan == 82) { this?._e_ui?.key(ui.Key.Up, v_down); }
+        else if (v_scan == 75) { this?._e_ui?.key(ui.Key.PageUp, v_down); }
+        else if (v_scan == 78) { this?._e_ui?.key(ui.Key.PageDown, v_down); }
+        else if (v_scan == 225 || v_scan == 229) { this?._e_ui?.key(ui.Key.Shift, v_down); }
+        else if (v_scan == 74) { this?._e_ui?.key(ui.Key.Home, v_down); }
+        else if (v_scan == 77) { this?._e_ui?.key(ui.Key.End, v_down); }
+        else if (v_scan == 79) { this?._e_ui?.key(ui.Key.Right, v_down); }
+        else if (v_scan == 80) { this?._e_ui?.key(ui.Key.Left, v_down); }
+        else if (v_scan == 81) { this?._e_ui?.key(ui.Key.Down, v_down); }
+        else if (v_scan == 82) { this?._e_ui?.key(ui.Key.Up, v_down); }
     }
-    void _translate(sdl.Event v_event, sdl.Display v_d) {
-        sdl.EventKind v_kind = v_event.v_kind;
+    void _translate(sdl.Event w_event, sdl.Display w_d) {
+        sdl.EventKind v_kind = w_event?.v_kind ?? throw GuiError("expired input");
         if (v_kind == sdl.EventKind.Minimize || v_kind == sdl.EventKind.Blur) {
             if (v_kind == sdl.EventKind.Minimize) { this?._v_suspended = true; }
             else { this?._v_focused = false; }
@@ -267,105 +282,129 @@ public class Session {
             }
             return;
         }
-        if (this?._v_suspended == true || this?._v_focused != true || v_event.v_synthetic) { return; }
+        if (this?._v_suspended == true || this?._v_focused != true || (w_event?.v_synthetic ?? throw GuiError("expired input"))) { return; }
         if (v_kind == sdl.EventKind.KeyDown || v_kind == sdl.EventKind.KeyUp) {
-            this?._key(v_event);
+            this?._key(w_event);
         } else if (v_kind == sdl.EventKind.Text && this?._v_typing == true) {
             this?._v_composition = "";
             this?._v_start = 0;
             this?._v_length = 0;
-            this?._e_ui?.insertText(v_event.v_text);
+            this?._e_ui?.insertText((w_event?.v_text ?? throw GuiError("expired input")));
         } else if (v_kind == sdl.EventKind.Edit && this?._v_typing == true) {
-            this?._v_composition = v_event.v_text;
-            this?._v_start = v_event.v_start;
-            this?._v_length = v_event.v_length;
+            this?._v_composition = w_event?.v_text ?? throw GuiError("expired input");
+            this?._v_start = w_event?.v_start ?? throw GuiError("expired input");
+            this?._v_length = w_event?.v_length ?? throw GuiError("expired input");
         } else if (v_kind == sdl.EventKind.TouchDown || v_kind == sdl.EventKind.TouchMove ||
                    v_kind == sdl.EventKind.TouchUp || v_kind == sdl.EventKind.TouchCancel) {
             if (v_kind == sdl.EventKind.TouchDown && this?._v_touch != true) {
-                this?._v_device = v_event.v_device;
-                this?._v_finger = v_event.v_finger;
+                this?._v_device = w_event?.v_device ?? throw GuiError("expired input");
+                this?._v_finger = w_event?.v_finger ?? throw GuiError("expired input");
                 this?._v_touch = true;
             }
-            if (this?._v_touch != true || this?._v_device != v_event.v_device ||
-                this?._v_finger != v_event.v_finger) { return; }
+            if (this?._v_touch != true || this?._v_device != (w_event?.v_device ?? throw GuiError("expired input")) ||
+                this?._v_finger != (w_event?.v_finger ?? throw GuiError("expired input"))) { return; }
             if (v_kind == sdl.EventKind.TouchCancel) { this?._cancel(); return; }
             bool v_down = v_kind != sdl.EventKind.TouchUp;
             this?._v_touch = v_down;
-            this?._e_ui?.mouse(v_event.v_x * v_d.v_windowWidth.toFloat64(),
-                                v_event.v_y * v_d.v_windowHeight.toFloat64(), 1, v_down);
+            this?._e_ui?.mouse((w_event?.v_x ?? throw GuiError("expired input")) * (w_d?.v_windowWidth ?? throw GuiError("expired input")).toFloat64(),
+                                (w_event?.v_y ?? throw GuiError("expired input")) * (w_d?.v_windowHeight ?? throw GuiError("expired input")).toFloat64(), 1, v_down);
         } else if (this?._v_touch != true) {
-            if (v_kind == sdl.EventKind.Motion) {
-                this?._e_ui?.mouse(v_event.v_x, v_event.v_y, 0, false);
-            } else if (v_kind == sdl.EventKind.Wheel) {
-                this?._e_ui?.mouse(v_event.v_x, v_event.v_y, 0, false);
-                this?._e_ui?.wheel(v_event.v_dx, v_event.v_dy);
-            } else if ((v_kind == sdl.EventKind.ButtonDown || v_kind == sdl.EventKind.ButtonUp) &&
-                       v_event.v_button >= 1 && v_event.v_button <= 5) {
+            if (v_kind == sdl.EventKind.Motion || v_kind == sdl.EventKind.Wheel) {
+                this?._e_ui?.mouse(w_event?.v_x ?? throw GuiError("expired input"),
+                                    w_event?.v_y ?? throw GuiError("expired input"), 0, false);
+                if (v_kind == sdl.EventKind.Wheel) {
+                    this?._e_ui?.wheel(w_event?.v_dx ?? throw GuiError("expired input"),
+                                        w_event?.v_dy ?? throw GuiError("expired input"));
+                }
+            } else if (v_kind == sdl.EventKind.ButtonDown || v_kind == sdl.EventKind.ButtonUp) {
+                int64 v_button = w_event?.v_button ?? throw GuiError("expired input");
+                if (v_button < 1 || v_button > 5) { return; }
                 bool v_pressed = v_kind == sdl.EventKind.ButtonDown;
-                int64 v_button = v_event.v_button;
+                float64 v_x = w_event?.v_x ?? throw GuiError("expired input");
+                float64 v_y = w_event?.v_y ?? throw GuiError("expired input");
                 if (v_button >= 4) { v_button = v_button + 1; }
-                this?._e_ui?.mouse(v_event.v_x, v_event.v_y, v_button, v_pressed);
-                if (v_button == 1 && (v_event.v_clicks == 2 || !v_pressed)) {
-                    this?._e_ui?.mouse(v_event.v_x, v_event.v_y, 4, v_pressed);
+                this?._e_ui?.mouse(v_x, v_y, v_button, v_pressed);
+                if (v_button == 1 && ((w_event?.v_clicks ?? throw GuiError("expired input")) == 2 || !v_pressed)) {
+                    this?._e_ui?.mouse(v_x, v_y, 4, v_pressed);
                 }
             }
         }
     }
-    void _draw(ui.Frame v_frame, sdl.Display v_d) {
-        NativeBuffer s_vertices = new NativeBuffer(20 * v_frame.v_vertices);
-        NativeBuffer s_indices = new NativeBuffer(4 * v_frame.v_indices);
-        if (this?._e_ui?.copyVertices(v_frame, s_vertices) != s_vertices.count() ||
-            this?._e_ui?.copyIndices(v_frame, s_indices) != s_indices.count()) {
+    void _draw(ui.Frame w_frame, sdl.Display w_d) {
+        int64 v_batches = w_frame?.v_batches ?? throw GuiError("expired input");
+        int64 v_indices = w_frame?.v_indices ?? throw GuiError("expired input");
+        NativeBuffer s_vertices = new NativeBuffer(20 * (w_frame?.v_vertices ?? throw GuiError("expired input")));
+        NativeBuffer w_vertices = s_vertices;
+        NativeBuffer s_indices = new NativeBuffer(4 * v_indices);
+        NativeBuffer w_indices = s_indices;
+        if (this?._e_ui?.copyVertices(w_frame, w_vertices) != s_vertices.count() ||
+            this?._e_ui?.copyIndices(w_frame, w_indices) != s_indices.count()) {
             throw GuiError("short frame");
         }
-        float64 v_sx = v_d.v_pixelWidth.toFloat64() / v_d.v_windowWidth.toFloat64();
-        float64 v_sy = v_d.v_pixelHeight.toFloat64() / v_d.v_windowHeight.toFloat64();
+        float64 v_sx = (w_d?.v_pixelWidth ?? throw GuiError("expired input")).toFloat64() /
+                       (w_d?.v_windowWidth ?? throw GuiError("expired input")).toFloat64();
+        float64 v_sy = (w_d?.v_pixelHeight ?? throw GuiError("expired input")).toFloat64() /
+                       (w_d?.v_windowHeight ?? throw GuiError("expired input")).toFloat64();
         int64 v_i = 0;
         int64 v_next = 0;
-        while (v_i < v_frame.v_batches) {
-            ui.Batch v_b = this?._e_ui?.batch(v_frame, v_i) ?? throw GuiError("missing batch");
-            int64 v_id = this?._e_images?.[v_b.v_image.v_id] ?? throw GuiError("unmapped image");
-            if (v_b.v_first != v_next || v_b.v_count <= 0 || v_b.v_count > v_frame.v_indices - v_next) {
+        ui.Batch s_b = new ui.Batch();
+        ui.Batch w_b = s_b;
+        while (v_i < v_batches) {
+            if (this?._e_ui?.batch(w_frame, v_i, w_b) != true) { throw GuiError("missing batch"); }
+            int64 v_id = this?._e_images?.[s_b.v_image] ?? throw GuiError("unmapped image");
+            if (s_b.v_first != v_next || s_b.v_count <= 0 || s_b.v_count > v_indices - v_next) {
                 throw GuiError("invalid batch");
             }
-            this?._e_window?.triangles(sdl.TextureId(v_id), s_vertices, s_indices,
-                v_next, v_b.v_count, v_b.v_clip.v_x, v_b.v_clip.v_y,
-                v_b.v_clip.v_width, v_b.v_clip.v_height, v_sx, v_sy);
-            v_next = v_next + v_b.v_count;
+            this?._e_window?.triangles(v_id, w_vertices, w_indices,
+                v_next, s_b.v_count, s_b.v_clipX, s_b.v_clipY,
+                s_b.v_clipWidth, s_b.v_clipHeight, v_sx, v_sy);
+            v_next = v_next + s_b.v_count;
             v_i = v_i + 1;
         }
-        if (v_next != v_frame.v_indices) { throw GuiError("incomplete frame"); }
+        if (v_next != v_indices) { throw GuiError("incomplete frame"); }
     }
-    bool frame(View w_view, sdl.Event v_event) {
+    bool frame(View w_view, sdl.Event w_event) {
         this?._idle();
         if (w_view == null) { throw GuiError("missing view"); }
-        if (v_event.v_kind == sdl.EventKind.Quit) { return false; }
-        if (v_event.v_kind != sdl.EventKind.None && v_event.v_windowId != this?.id()) { return true; }
-        if (v_event.v_kind == sdl.EventKind.Close) { return false; }
-        if (v_event.v_kind == sdl.EventKind.RenderLost || v_event.v_kind == sdl.EventKind.RenderReset ||
-            this?._v_reset == true) { this?.recreate(); }
+        sdl.EventKind v_kind = w_event?.v_kind ?? throw GuiError("expired input");
+        if (v_kind == sdl.EventKind.Quit) { return false; }
+        if (v_kind != sdl.EventKind.None && (w_event?.v_windowId ?? throw GuiError("expired input")) != this?.id()) { return true; }
+        if (v_kind == sdl.EventKind.Close) { return false; }
+        if (v_kind == sdl.EventKind.RenderLost || v_kind == sdl.EventKind.RenderReset || this?._v_reset == true) {
+            this?.recreate();
+        }
         this?._v_busy = true;
         try {
-            sdl.Display v_d = this?._e_window?.display() ?? throw GuiError("missing display");
+            sdl.Display s_d = new sdl.Display();
+            sdl.Display w_ref_d = s_d;
+            if (this?._e_window?.display(w_ref_d) != true) { throw GuiError("missing display"); }
             this?._e_ui?.beginInput();
-            this?._translate(v_event, v_d);
+            this?._translate(w_event, w_ref_d);
             this?._e_ui?.endInput();
-            if (this?._v_suspended == true || v_d.v_minimized || v_d.v_pixelWidth <= 0 ||
-                v_d.v_pixelHeight <= 0 || v_d.v_windowWidth < 96 || v_d.v_windowHeight < 64) {
+            if (this?._v_suspended == true || s_d.v_minimized || s_d.v_pixelWidth <= 0 ||
+                s_d.v_pixelHeight <= 0 || s_d.v_windowWidth < 96 || s_d.v_windowHeight < 64) {
                 return true;
             }
             this?._atlas();
-            if (this?._e_ui?.beginWindow(this?._v_title ?? "", v_d.v_windowWidth, v_d.v_windowHeight) == true) {
+            if (this?._e_ui?.beginWindow(this?._v_title ?? "", s_d.v_windowWidth, s_d.v_windowHeight) == true) {
                 int64 v_key = 0;
-                if (this?._v_focused == true && v_event.v_kind == sdl.EventKind.KeyDown &&
-                    !v_event.v_repeat && !v_event.v_synthetic) { v_key = v_event.v_key; }
-                w_view?.layout(this?._e_ui, Input(v_d.v_windowWidth, v_d.v_windowHeight, v_key,
-                    this?._v_composition ?? "", this?._v_start ?? 0, this?._v_length ?? 0));
+                if (this?._v_focused == true && v_kind == sdl.EventKind.KeyDown &&
+                    !(w_event?.v_repeat ?? throw GuiError("expired input")) &&
+                    !(w_event?.v_synthetic ?? throw GuiError("expired input"))) {
+                    v_key = w_event?.v_key ?? throw GuiError("expired input");
+                }
+                Input s_input = new Input();
+                Input w_ref_input = s_input;
+                s_input.assign(s_d.v_windowWidth, s_d.v_windowHeight, v_key,
+                    this?._v_composition ?? "", this?._v_start ?? 0, this?._v_length ?? 0);
+                w_view?.layout(this?._e_ui, w_ref_input);
                 this?._e_ui?.end(ui.Scope.Window);
             }
-            ui.Frame v_frame = this?._e_ui?.convert(1703936) ?? throw GuiError("missing frame");
+            ui.Frame s_frame = new ui.Frame();
+            ui.Frame w_ref_frame = s_frame;
+            if (this?._e_ui?.convert(1703936, w_ref_frame) != true) { throw GuiError("missing frame"); }
             this?._e_window?.clear(1184274);
-            this?._draw(v_frame, v_d);
+            this?._draw(w_ref_frame, w_ref_d);
             this?._e_window?.present();
             return true;
         } finally {

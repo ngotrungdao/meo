@@ -9,8 +9,9 @@ static const MeoSource entry[] = {
      "import builtin.console as terminal; import builtin.net; import builtin.native; "
      "import builtin.filesystem; import builtin.process; "
      "void main() { process.setExitCode(1); "
-     "filesystem.FileInfo v_info = filesystem.info(\".\"); "
-     "if (v_info.v_kind != filesystem.PathKind.Directory) { return; } "
+     "filesystem.FileInfo s_info = new filesystem.FileInfo(); "
+     "filesystem.info(\".\", s_info); "
+     "if (s_info.v_kind != filesystem.PathKind.Directory) { return; } "
      "try { filesystem.readText(\"\"); return; } catch (filesystem.FileError v_fileError) {} "
      "try { process.setExitCode(-1); } catch (process.ProcessError v_error) { "
      "if (process.argumentAt(-1) == null) { process.setExitCode(0); } } "
@@ -29,14 +30,14 @@ static const MeoSource b[] = {
     {"b\\main.meo", "module b; import helpers; public int64 value() { return helpers.number(); }"}
 };
 static const MeoSource helpers_a[] = {
-    {"helpers\\first.meo", "module helpers; struct Point { int64 v_x; } enum Status { Ready } "
-     "public int64 number() { Point v_point = Point(40); Status? v_status = Status.Ready; "
-     "if (v_status == Status.Ready) { return v_point.v_x; } return 0; }"}
+    {"helpers\\first.meo", "module helpers; class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } } enum Status { Ready } "
+     "public int64 number() { Point s_point = new Point(40); Status? v_status = Status.Ready; "
+     "if (v_status == Status.Ready) { return s_point.v_x; } return 0; }"}
 };
 static const MeoSource helpers_b[] = {
-    {"helpers\\second.meo", "module helpers; struct Point { int64 v_x; } enum Status { Ready } "
-     "public int64 number() { Point v_point = Point(2); Status? v_status = Status.Ready; "
-     "if (v_status == Status.Ready) { return v_point.v_x; } return 0; }"}
+    {"helpers\\second.meo", "module helpers; class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } } enum Status { Ready } "
+     "public int64 number() { Point s_point = new Point(2); Status? v_status = Status.Ready; "
+     "if (v_status == Status.Ready) { return s_point.v_x; } return 0; }"}
 };
 
 static const void *resolve(void *context, const void *requester, const char *name) {

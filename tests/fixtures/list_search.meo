@@ -1,7 +1,5 @@
-import std.console { print }; struct Point {
-    int64 v_x;
-    int64? v_y;
-}
+import std.console { print };
+string point(int64 v_x, int64? v_y) { return `${v_x}:${v_y}`; }
 
 class Box { List<string> e_words; }
 
@@ -46,24 +44,26 @@ void main() {
     print(s_nullable.contains("missing") == false);
     s_nullable.clear();
 
-    List<Point> s_points = new List<Point>();
-    s_points.add(Point(7, null));
-    s_points.add(Point(7, 1));
-    print(s_points.indexOf(Point(7, null)) == 0 && s_points.contains(Point(7, 1)));
-    print(s_points.contains(Point(7, 2)) == false);
+    List<string> s_points = new List<string>();
+    s_points.add(point(7, null));
+    s_points.add(point(7, 1));
+    print(s_points.indexOf(point(7, null)) == 0 && s_points.contains(point(7, 1)));
+    print(s_points.contains(point(7, 2)) == false);
 
     List<string> s_words = new List<string>();
+    List<string> w_ref_words = s_words;
     s_words.add("é");
     s_words.add("dynamic:" + "match");
-    print(s_words.contains("é") == false && find_owned(s_words) == 1);
-    print(s_words.indexOf(update(s_words)) == 0 && s_words.capacity() == 25);
+    print(s_words.contains("é") == false && find_owned(w_ref_words) == 1);
+    print(s_words.indexOf(update(w_ref_words)) == 0 && s_words.capacity() == 25);
 
     Box s_box = new Box();
-    print(s_box.e_words?.indexOf(retarget(s_box)) == null && s_box.e_words?.contains("new") == null);
+    Box w_ref_box = s_box;
+    print(s_box.e_words?.indexOf(retarget(w_ref_box)) == null && s_box.e_words?.contains("new") == null);
     s_box.e_words = new List<string>();
     s_box.e_words?.add("old");
     List<string> w_old = s_box.e_words;
-    print(w_old?.contains(retarget(s_box)) == null);
+    print(w_old?.contains(retarget(w_ref_box)) == null);
     print((s_box.e_words?.indexOf("new") ?? -1) == 0);
     print((s_box.e_words?.indexOf("missing") ?? -2) == -1);
 }

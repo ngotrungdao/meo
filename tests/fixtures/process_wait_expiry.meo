@@ -13,8 +13,9 @@ void main() {
     Box w_box = s_box;
     Task<void> s_owner = async {
         List<string> s_args = new List<string>();
+        List<string> w_args = s_args;
         s_args.add("hold");
-        p.ChildProcess s_child = new p.ChildProcess(v_path, s_args);
+        p.ChildProcess s_child = new p.ChildProcess(v_path, w_args);
         w_box?.w_child = s_child;
         while (!(w_box?.v_stop ?? true)) { yield(); }
     };

@@ -1,10 +1,8 @@
-import std.console { print }; struct Pair<T : unmanaged> { T v_x; }
-Pair<T> make<T : unmanaged>() { Pair<T> v_pair; return v_pair; }
-T read<T : unmanaged>(Pair<T> v_pair) { return v_pair.v_x; }
+import std.console { print }; T make<T : unmanaged>() { T v_pair; return v_pair; }
+T read<T : unmanaged>(T v_pair) { return v_pair; }
 
-struct Outer<T : unmanaged> { T v_inner; }
-T nested<T : unmanaged>({Outer<Pair<T>> v_outer}) { return v_outer.v_inner.v_x; }
-Outer<Pair<T>> create<T : unmanaged>() { Outer<Pair<T>> v_outer; return v_outer; }
+T nested<T : unmanaged>({T v_outer}) { return v_outer; }
+T create<T : unmanaged>() { T v_outer; return v_outer; }
 interface Read<T : value> { T get(); }
 class Item implements Read<int64> { int64 get() { return 23; } }
 class Child extends Item {}
@@ -15,25 +13,28 @@ int64 use<T : value>(Read<T> w_reader) { return w_reader?.get() ?? 0; }
 alias Inspect<T : object> = bool Function(weak T);
 class Methods {
     bool inspect<T : object>(Box<T> w_box) { return w_box?.w_item != null; }
-    static T readPair<T : unmanaged>(Pair<T> v_pair) { return v_pair.v_x; }
+    static T readPair<T : unmanaged>(T v_pair) { return v_pair; }
 }
 void main() {
-    Pair<int64> v_pair = make();
-    v_pair.v_x = 19;
+    int64 v_pair = make();
+    v_pair = 19;
     print(read<int64>(v_pair) == read(v_pair));
     print(Methods.readPair(v_pair));
-    Outer<Pair<int64>> v_outer = create();
-    v_outer.v_inner = v_pair;
+    int64 v_outer = create();
+    v_outer = v_pair;
     print(nested(v_outer = v_outer));
     Child s_child = new Child();
-    print(use(s_child));
+    Child w_child = s_child;
+    print(use(w_child));
     Read<int64> w_reader = s_child;
     print(use(w_reader));
     Derived s_box = new Derived();
+    Derived w_ref_box = s_box;
     s_box.w_item = s_child;
-    print(alive(s_box));
+    print(alive(w_ref_box));
     Box<Item> s_direct = new Box<Item>();
+    Box<Item> w_direct = s_direct;
     Methods s_methods = new Methods();
     Inspect<Box<Item>> v_check = s_methods.inspect;
-    print(alive(s_direct) || (v_check(s_direct) ?? true));
+    print(alive(w_direct) || (v_check(w_direct) ?? true));
 }

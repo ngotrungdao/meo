@@ -1882,7 +1882,7 @@ of this status table.
 
 ### Scoped outputs and streaming workers
 
-[Filesystem adapters](../architecture/filesystem-adapters.md) use scoped list parameters
+[Filesystem adapters](../architecture/filesystem-adapters.md) use weak list parameters
 and `swapContents` to commit staged names. A streaming `runAsync` adapter
 accepts a third `void *sink` argument. Its first slot holds a callback of
 type `int (*)(void *, const void *, size_t)`. Pass the sink as the first

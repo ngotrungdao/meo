@@ -131,7 +131,7 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
         if (!member) fail("unknown final enum member '%s'", op);
         return integer(t, member->value);
     }
-    if (record && !record->constructor && !record->enum_type && !record->exception_type &&
+    if (record && !record->enum_type && !record->exception_type &&
         !record->callable_type && e->kind == CALL && find_struct(e->token) == record) {
         Expression *a = e->arguments;
         for (Binding *field = record->fields; field; field = field->next) {

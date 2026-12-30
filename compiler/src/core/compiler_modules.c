@@ -820,7 +820,7 @@ NativeConversion resolve_native_conversion(Expression *e, RuntimeType runtime, T
         compiler_parse_source(snapshot_named(standard_conversions)->api, provider, 0, provider->package);
         provider->installed = provider->loaded = provider->resolved = 1;
         bind_error_adapter(provider);
-        validate_late_generic_structs();
+        validate_pending_layouts();
         locate(e->token);
     }
     e->conversion_provider = provider;

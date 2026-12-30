@@ -1,6 +1,2 @@
-class Note {}
-struct Pair<T : unmanaged> {
-    T v_item;
-    T w_note;
-}
-void main() {}
+class Pair<T : unmanaged> { T v_item; T w_note; }
+void main() { Pair<int64> s_pair = new Pair<int64>(); }

@@ -113,7 +113,8 @@ def ledger(work, compiler, pkg):
     good = probe("count")
     print(good.strip(), flush=True)
     attempts = int(re.search(r"allocation attempts (\d+)", good)[1])
-    if not 1 <= attempts <= 200:
+    # Caller-owned results include class instances and weak parameter handles.
+    if not 1 <= attempts <= 256:
         raise RuntimeError(good)
     for n in range(1, attempts + 1):
         for mode in ("once", "repeat"):

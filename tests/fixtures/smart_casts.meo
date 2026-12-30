@@ -25,7 +25,9 @@ string checkParameter(Animal w_animal) {
 
 void main() {
     Puppy s_puppy = new Puppy();
+    Puppy w_puppy = s_puppy;
     Cat s_cat = new Cat();
+    Cat w_cat = s_cat;
     Animal w_animal = s_puppy;
     if (w_animal is Dog) {
         print(w_animal?.name() ?? "expired");
@@ -42,8 +44,8 @@ void main() {
             print(w_animal?.name() ?? "expired");
         }
     }
-    print(checkParameter(s_puppy));
-    print(checkParameter(s_cat));
+    print(checkParameter(w_puppy));
+    print(checkParameter(w_cat));
     Matcher<Dog> s_matcher = new Matcher<Dog>();
     print(s_matcher.read(w_animal));
     if (w_animal is Named) {
@@ -57,10 +59,11 @@ void main() {
     print(w_animal is Cat);
 
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_dog = new Dog();
     Animal w_child = s_holder.e_dog;
     if (w_child is Dog) {
-        destroyDog(s_holder);
+        destroyDog(w_ref_holder);
         print(w_child?.name() ?? "expired");
     }
     print(w_child == null);

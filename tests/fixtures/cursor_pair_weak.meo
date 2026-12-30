@@ -17,6 +17,7 @@ void show<K : value, V : object, S : iterable<K, V>>(S w_source) {
 }
 void main() {
     Source s_source = new Source();
+    Source w_ref_source = s_source;
     s_source.e_item = new Item();
-    show(s_source);
+    show(w_ref_source);
 }

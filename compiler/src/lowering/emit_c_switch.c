@@ -20,7 +20,6 @@ typedef struct SwitchPlan {
     const char *condition;
     const char *constant_key;
     EnumMember *member;
-    StructType *struct_type;
 } SwitchPlan;
 
 static EnumMember *enum_pattern_member(StructType *enumeration, SwitchPattern *pattern) {
@@ -31,25 +30,6 @@ static EnumMember *enum_pattern_member(StructType *enumeration, SwitchPattern *p
     if (owner != enumeration)
         return NULL;
     return find_enum_member(enumeration, value->token.text);
-}
-
-static int struct_pattern_covers(SwitchPattern *prior, SwitchPattern *current,
-                                 StructType *structure) {
-    Binding *field = structure->fields;
-    SwitchBinding *left = prior->bindings, *right = current->bindings;
-    for (; field && left && right; field = field->next, left = left->next, right = right->next) {
-        if (!left->nested)
-            continue;
-        StructType *nested = struct_for_type(base_value_type(field->type));
-        if (!right->nested) {
-            if (has_nullable_storage(field->type) ||
-                !struct_pattern_irrefutable(left->nested, nested))
-                return 0;
-        } else if (!struct_pattern_covers(left->nested, right->nested, nested)) {
-            return 0;
-        }
-    }
-    return 1;
 }
 
 /* Match the subject's precision without rounding large integers through double.
@@ -76,7 +56,7 @@ static const char *literal_key(Expression *e, Type type) {
     return negative && !equal(text, "0") ? emit_c_format("-%s", text) : text;
 }
 
-static int pattern_covers(SwitchPlan *prior, SwitchPlan *current, StructType *structure) {
+static int pattern_covers(SwitchPlan *prior, SwitchPlan *current) {
     SwitchPattern *left = prior->arm->pattern, *right = current->arm->pattern;
     if (left->kind != right->kind)
         return 0;
@@ -84,47 +64,13 @@ static int pattern_covers(SwitchPlan *prior, SwitchPlan *current, StructType *st
         return 1;
     if (left->kind == SWITCH_TYPE)
         return same_declaration_name(left->type_name, right->type_name);
-    if (left->kind == SWITCH_STRUCT) {
-        StructType *a = find_struct(left->type_name);
-        StructType *b = find_struct(right->type_name);
-        return a && a == b && struct_pattern_covers(left, right, structure);
-    }
     if (prior->member)
         return prior->member->value == current->member->value;
     return left->kind == SWITCH_CONSTANT && equal(prior->constant_key, current->constant_key);
 }
 
-static void validate_struct_pattern(SwitchPattern *pattern, StructType *structure) {
-    StructType *matched = find_struct(pattern->type_name);
-    if (!structure || !matched || matched != structure || matched->enum_type)
-        fail("struct pattern type does not match the switch value");
-    require_visible(pattern->type_name, matched->exported);
-    Binding *field = structure->fields;
-    SwitchBinding *binding = pattern->bindings;
-    for (; field && binding; field = field->next, binding = binding->next) {
-        if (!binding->nested && equal(binding->name.text, "_"))
-            continue;
-        require_struct_field_access(structure, field);
-        if (binding->nested)
-            validate_struct_pattern(binding->nested, struct_for_type(base_value_type(field->type)));
-        else {
-            int reference = field->type == WEAK || field->type == EMBEDDED;
-            if (binding->name.text[0] != (reference ? 'w' : 'v'))
-                fail("struct pattern binding '%s' requires a %c_ name or '_'",
-                     binding->name.text, reference ? 'w' : 'v');
-        }
-    }
-    if (field || binding) {
-        unsigned field_count = 0;
-        for (field = structure->fields; field; field = field->next)
-            field_count++;
-        fail("struct pattern for '%s' must bind all %u field(s)",
-             structure->name.text, field_count);
-    }
-}
-
 static void emit_c_validate_switch_patterns(SwitchPlan *plans, SwitchArm *arms, SwitchSubject subject,
-                                     StructType *enumeration, StructType *structure,
+                                     StructType *enumeration,
                                      int expression_switch) {
     int has_default = 0, has_null = 0, has_true = 0, has_false = 0;
     SwitchPlan *plan = plans;
@@ -151,8 +97,6 @@ static void emit_c_validate_switch_patterns(SwitchPlan *plans, SwitchArm *arms, 
                 !is_subclass(subject.class_type, matched))
                 fail("type pattern '%s' cannot match '%s'",
                      matched->name.text, subject.class_type->name.text);
-        } else if (pattern->kind == SWITCH_STRUCT) {
-            validate_struct_pattern(pattern, structure);
         } else {
             if (subject.is_object)
                 fail("constant pattern cannot match an object reference");
@@ -176,7 +120,7 @@ static void emit_c_validate_switch_patterns(SwitchPlan *plans, SwitchArm *arms, 
             }
         }
         for (SwitchPlan *prior = plans; prior != plan; ++prior)
-            if (pattern_covers(prior, plan, structure))
+            if (pattern_covers(prior, plan))
                 fail("duplicate switch pattern");
     }
 
@@ -228,35 +172,15 @@ static SwitchSubject emit_c_switch_subject(EmitCContext *ctx, Expression *expres
     return subject;
 }
 
-static const char *struct_pattern_condition(SwitchPattern *pattern, StructType *structure,
-                                            const char *value, const char *condition) {
-    Binding *field = structure->fields;
-    SwitchBinding *binding = pattern->bindings;
-    for (; field && binding; field = field->next, binding = binding->next) {
-        if (!binding->nested)
-            continue;
-        const char *member = emit_c_format("(%s).%s", value, emit_c_field_name(field));
-        if (has_nullable_storage(field->type)) {
-            condition = emit_c_format("(%s && (%s).present)", condition, member);
-            member = emit_c_format("(%s).value", member);
-        }
-        condition = struct_pattern_condition(binding->nested,
-                                             struct_for_type(base_value_type(field->type)),
-                                             member, condition);
-    }
-    return condition;
-}
-
 static SwitchPlan *prepare_switch(EmitCContext *ctx, SwitchArm *arms, SwitchSubject subject,
                                   int expression_switch) {
     StructType *record = subject.is_object ? NULL : struct_for_type(subject.value.type);
     StructType *enumeration = record && record->enum_type ? record : NULL;
-    StructType *structure = enumeration ? NULL : record;
     size_t count = 0;
     for (SwitchArm *arm = arms; arm; arm = arm->next)
         count++;
     SwitchPlan *plans = allocate((count + 1) * sizeof(*plans));
-    emit_c_validate_switch_patterns(plans, arms, subject, enumeration, structure, expression_switch);
+    emit_c_validate_switch_patterns(plans, arms, subject, enumeration, expression_switch);
     for (size_t index = 0; index < count; ++index) {
         SwitchPattern *pattern = plans[index].arm->pattern;
         if (pattern->kind == SWITCH_DEFAULT)
@@ -268,44 +192,12 @@ static SwitchPlan *prepare_switch(EmitCContext *ctx, SwitchArm *arms, SwitchSubj
         } else if (pattern->kind == SWITCH_TYPE) {
             Class *matched = require_class(pattern->type_name);
             plans[index].condition = emit_c_type_match(ctx->output, &ctx->temporary_id, &ctx->interface_casts, subject.target, matched);
-        } else if (pattern->kind == SWITCH_STRUCT) {
-            plans[index].struct_type = structure;
-            plans[index].condition = struct_pattern_condition(
-                pattern, structure, subject.value.code,
-                subject.value.present ? subject.value.present : "1");
         } else {
             Value value = emit_c_lowering_expect(ctx, pattern->constant, subject.value.type);
             plans[index].condition = emit_c_value_equality(subject.value, value);
         }
     }
     return plans;
-}
-
-static void emit_struct_pattern_bindings(EmitCContext *ctx, SwitchPattern *pattern, StructType *structure,
-                                         const char *value) {
-    Binding *field = structure->fields;
-    SwitchBinding *binding = pattern->bindings;
-    for (; field && binding; field = field->next, binding = binding->next) {
-        const char *field_code = emit_c_format("(%s).%s", value, emit_c_field_name(field));
-        if (binding->nested) {
-            if (has_nullable_storage(field->type))
-                field_code = emit_c_format("(%s).value", field_code);
-            emit_struct_pattern_bindings(ctx, binding->nested,
-                                         struct_for_type(base_value_type(field->type)), field_code);
-        } else if (!equal(binding->name.text, "_")) {
-            const char *slot = emit_c_name("meo_v_", binding->name.text);
-            if (field->type == WEAK || field->type == EMBEDDED) {
-                fprintf(ctx->output, "    MeoWeakControl *%s = %s(%s);\n", slot,
-                        field->type == WEAK ? "meo_weak_copy" : "meo_weak_from_owner", field_code);
-                emit_c_lowering_track_weak(ctx, slot);
-                continue;
-            }
-            Value copy = emit_c_lowering_read_storage(ctx, field->type, field_code);
-            fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(field->type), slot,
-                    emit_c_lowering_storage_code(copy, field->type, 1));
-            emit_c_track_storage(ctx->output, &ctx->temporary_id, slot, field->type);
-        }
-    }
 }
 
 static void emit_c_switch_bindings(EmitCContext *ctx, SwitchPlan *plan, SwitchSubject subject) {
@@ -316,13 +208,10 @@ static void emit_c_switch_bindings(EmitCContext *ctx, SwitchPlan *plan, SwitchSu
         emit_c_lowering_track_weak(ctx, slot);
         return;
     }
-    if (pattern->kind == SWITCH_STRUCT) {
-        emit_struct_pattern_bindings(ctx, pattern, plan->struct_type, subject.value.code);
-    }
 }
 
 /* Both switch forms evaluate the subject once and own an independent
-   cleanup scope for each matched arm, including destructured copies. */
+   cleanup scope for each matched arm, including weak type bindings. */
 static void emit_switch_arms(EmitCContext *ctx, Expression *source, SwitchArm *arms,
                              Function *function, LoopBoundary *boundary,
                              const char *result, Type result_type) {

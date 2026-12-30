@@ -1,4 +1,12 @@
-import std.console { print }; struct Wide { uint64 v_number; uint64? v_optional; }
+import std.console { print };
+class Wide {
+    uint64 v_number;
+    uint64? v_optional;
+    constructor(uint64 v_number, uint64? v_optional) {
+        this.v_number = v_number;
+        this.v_optional = v_optional;
+    }
+}
 uint64 identity(uint64 v_value) { return v_value; }
 T twice<T : integer>(T v_value) { return v_value + v_value; }
 
@@ -8,7 +16,8 @@ void main() {
     print(v_max == "18446744073709551615".parseUInt64());
     print(v_high > 9223372036854775807);
     print(identity(v_max) == v_max);
-    print(Wide(v_max, v_high).v_optional == v_high);
+    Wide s_wide = new Wide(v_max, v_high);
+    print(s_wide.v_optional == v_high);
     print((v_max - 1) == 18446744073709551614);
     print(v_max / 3 == 6148914691236517205);
     print(v_max % 2 == 1);

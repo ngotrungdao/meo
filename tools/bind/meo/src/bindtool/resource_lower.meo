@@ -1,9 +1,9 @@
 module bindtool;
 import std.json;
 
-string lowerBytes(json.Document w_doc,json.Node v_entry,string v_symbol) {
-    string v_name = textField(w_doc,field(w_doc,v_entry,"binding"),"local");
-    string v_alignment = part(w_doc,field(w_doc,v_entry,"byte_adapter"),"alignment");
+string lowerBytes(json.Document w_doc,json.Node w_entry,string v_symbol) {
+    string v_name = textField(w_doc,field(w_doc,w_entry,"binding"),"local");
+    string v_alignment = part(w_doc,field(w_doc,w_entry,"byte_adapter"),"alignment");
     string v_raw = "raw_"+v_name;
     string v_external = "meo_wrap_"+v_symbol;
     string v_result = "Result_"+v_name;
@@ -12,8 +12,9 @@ string lowerBytes(json.Document w_doc,json.Node v_entry,string v_symbol) {
     string v_params = "";
     string v_cargs = "";
     string v_args = "";
-    List<json.Node> s_slots = new List<json.Node>();
-    itemsOf(w_doc,field(w_doc,v_entry,"parameters"),s_slots);
+    List<weak json.Node> s_slots = new List<weak json.Node>();
+    List<weak json.Node> w_slots = s_slots;
+    itemsOf(w_doc,field(w_doc,w_entry,"parameters"),w_slots);
     int64 v_i = 5;
     while (v_i < s_slots.count()) {
         string v_ix = v_i.toString();
@@ -42,11 +43,11 @@ string lowerBytes(json.Document w_doc,json.Node v_entry,string v_symbol) {
         v_result+
         " "+
         v_name+
-        "(const NativeBuffer s_src, int64 v_off, int64 v_n,\n        NativeBuffer s_dst, int64 v_at, int64 v_cap"+
+        "(const NativeBuffer w_src, int64 v_off, int64 v_n,\n        NativeBuffer w_dst, int64 v_at, int64 v_cap"+
         v_params+
         ") {\n    int64 v_count = 0;\n    unsafe {\n        int64 v_rc = "+
         v_raw+
-        "(s_src, s_src.count(), v_off, v_n,\n            s_dst, s_dst.count(), v_at, v_cap, v_count"+
+        "(w_src, w_src.count(), v_off, v_n,\n            w_dst, w_dst.count(), v_at, v_cap, v_count"+
         v_args+
         ");\n        return "+
         v_result+
@@ -67,33 +68,36 @@ string lowerBytes(json.Document w_doc,json.Node v_entry,string v_symbol) {
         ",\"helper\":"+splitSource(v_helper)+",\"unit\":"+splitSource(v_unit)+"}";
 }
 
-string factoryName(json.Document w_doc,json.Node v_contracts,string v_key) {
-    return textField(w_doc,field(w_doc,field(w_doc,v_contracts,v_key),"binding"),"local");
+string factoryName(json.Document w_doc,json.Node w_contracts,string v_key) {
+    return textField(w_doc,field(w_doc,field(w_doc,w_contracts,v_key),"binding"),"local");
 }
 
-string lowerOwner(json.Document w_doc,json.Node v_contracts,json.Node v_owner) {
-    List<json.Node> s_fields = new List<json.Node>();
-    itemsOf(w_doc,field(w_doc,v_owner,"fields"),s_fields);
+string lowerOwner(json.Document w_doc,json.Node w_contracts,json.Node w_owner) {
+    List<weak json.Node> s_fields = new List<weak json.Node>();
+    List<weak json.Node> w_fields = s_fields;
+    itemsOf(w_doc,field(w_doc,w_owner,"fields"),w_fields);
     List<string> s_lines = new List<string>();
+    List<string> w_lines = s_lines;
     List<string> s_close = new List<string>();
     List<string> s_active = new List<string>();
     List<string> s_calls = new List<string>();
     List<string> s_params = new List<string>();
-    s_lines.add("class "+textField(w_doc,v_owner,"class")+" {");
-    for (json.Node v_field in s_fields) {
-        string v_name = textField(w_doc,v_field,"name");
-        string v_factory = textField(w_doc,v_field,"factory");
-        string v_parent = property(w_doc,v_field,"parent");
+    s_lines.add("class "+textField(w_doc,w_owner,"class")+" {");
+    for (json.Node w_field in s_fields) {
+        string v_name = textField(w_doc,w_field,"name");
+        string v_factory = textField(w_doc,w_field,"factory");
+        string v_parent = property(w_doc,w_field,"parent");
         string v_dep = "";
         if (v_parent != "") { v_dep = " dependsOn "+v_parent; }
-        List<json.Node> s_slots = new List<json.Node>();
-        itemsOf(w_doc,field(w_doc,field(w_doc,v_contracts,v_factory),"parameters"),s_slots);
+        List<weak json.Node> s_slots = new List<weak json.Node>();
+        List<weak json.Node> w_slots = s_slots;
+        itemsOf(w_doc,field(w_doc,field(w_doc,w_contracts,v_factory),"parameters"),w_slots);
         List<string> s_args = new List<string>();
-        for (json.Node v_slot in s_slots) {
-            json.Node v_spec = field(w_doc,v_slot,"decision");
-            string v_kind = textField(w_doc,v_spec,"kind");
+        for (json.Node w_slot in s_slots) {
+            json.Node w_spec = field(w_doc,w_slot,"decision");
+            string v_kind = textField(w_doc,w_spec,"kind");
             if (v_kind == "owned") {
-                string v_release = factoryName(w_doc,v_contracts,textField(w_doc,v_spec,"release"));
+                string v_release = factoryName(w_doc,w_contracts,textField(w_doc,w_spec,"release"));
                 s_lines.add("    NativeResource<"+v_release+"> "+v_name+v_dep+";");
                 s_args.add("this?."+v_name);
             } else if (v_kind == "borrow") { s_args.add("this?."+v_parent); }
@@ -105,7 +109,7 @@ string lowerOwner(json.Document w_doc,json.Node v_contracts,json.Node v_owner) {
         }
         s_active.add("this?."+v_name+".isOpen()");
         s_close.add("        this?."+v_name+".close();");
-        s_calls.add("                v_rc = "+factoryName(w_doc,v_contracts,v_factory)+"("+s_args.join(", ")+");");
+        s_calls.add("                v_rc = "+factoryName(w_doc,w_contracts,v_factory)+"("+s_args.join(", ")+");");
         s_calls.add("                if (v_rc != 0 || !this?."+v_name+".isOpen()) {");
         s_calls.add("                    if (v_rc != 0) { return v_rc; }");
         s_calls.add("                    return -2147483649;");
@@ -130,5 +134,5 @@ string lowerOwner(json.Document w_doc,json.Node v_contracts,json.Node v_owner) {
     s_lines.add("        }");
     s_lines.add("    }");
     s_lines.add("}");
-    return lineArray(s_lines);
+    return lineArray(w_lines);
 }

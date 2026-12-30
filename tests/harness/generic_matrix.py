@@ -1,7 +1,6 @@
 """Cross-check explicit substitutions against docs/language/type-capabilities.md."""
 import argparse
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,16 +11,15 @@ BOUNDS = "value unmanaged numeric integer hashable object message".split()
 ROWS = {
     "value unmanaged numeric integer hashable message": "int8 int16 int32 int64 uint8 uint16 uint32 uint64",
     "value unmanaged numeric message": "float32 float64",
-    "value unmanaged hashable message": "bool char4 Mode Bits int64? Plain Pair<int64>",
-    "value hashable message": "string string? Text Text? Pair<string>",
-    "value unmanaged message": "float64? Vector",
-    "value message": "Mixed",
+    "value unmanaged hashable message": "bool char4 Mode Bits int64? uint32? Mode?",
+    "value hashable message": "string string?",
+    "value unmanaged message": "float64? float32?",
     "value unmanaged hashable": "Sender<int64> Receiver<int64> Record",
-    "value": "Action WithAction",
+    "value": "Action",
     "object": "Face Base Child Box<int64> native.Utf8Decoder process.ChildProcess",
     "": ("List<int64> Map<string,int64> Set<int64> NativeResource NativeBuffer NativeView "
          "NativeCallback Task<void> Isolate<void> Channel<int64> NativePtr NativeConstPtr "
-         "Opaque Address Nested Nested? Failure void net.TcpStream net.TcpListener"),
+         "Opaque Address Address? Failure void net.TcpStream net.TcpListener"),
 }
 OWNERS = set("List Map Set NativeResource NativeBuffer NativeView NativeCallback Task Isolate "
              "Channel TcpStream TcpListener".split())
@@ -37,12 +35,6 @@ class Base implements Face {}
 class TaggedChild extends Base implements Tagged<int64> {}
 class Child extends Base {}
 class Box<X : value> {}
-struct Plain { int64 v_x; }
-struct Text { string v_data; }
-struct Pair<X : value> { X v_data; }
-struct Vector { float64 v_x; }
-struct Mixed { Text v_text; Vector v_vector; }
-struct WithAction { Action v_call; }
 """
 # Only these arguments need Clang header validation. Keep each unrelated
 # substitution independent of the C toolchain.
@@ -50,7 +42,6 @@ NATIVE_PRELUDE = """
 extern "C" struct Opaque;
 extern "C" struct Record { int64 v_number as "number"; }
 extern "C" struct Address { NativePtr v_ptr as "ptr"; }
-struct Nested { Address v_data; }
 """
 HEADER = """#include <stdint.h>
 struct Opaque;
@@ -65,36 +56,30 @@ SITES = {
     "alias": ("alias Check<T : B> = void Function();", "Check<A> v_fn;"),
     "class": ("class Check<T : B> {}", "Check<A> w_item;"),
     "interface": ("interface Check<T : B> {}", "Check<A> w_item;"),
-    "struct": ("struct Check<T : B> { T v_item; }", "Check<A> v_item;"),
 }
 
 
 def cases(site):
     for bound in BOUNDS:
-        if site == "struct" and bound == "object":
-            # The declaration itself is illegal, regardless of substitution.
-            yield bound, "Child", False
-            continue
         for allowed, types in ROWS.items():
             for argument in types.split():
                 yield bound, argument, bound in allowed.split()
     for bound, yes, no in [
         ("numeric & hashable", "int64", "float64 string"),
-        ("hashable & message", "Text", "Receiver<int64> Vector"),
-        ("unmanaged & message", "Plain", "Text Record"),
+        ("hashable & message", "string", "Receiver<int64> float64"),
+        ("unmanaged & message", "int64", "string Record"),
     ]:
         yield bound, yes, True
         for argument in no.split():
             yield bound, argument, False
-    if site != "struct":
-        for bound, yes, no in [
-            ("Base", "Child", "Box<int64>"),
-            ("Face", "Child", "Box<int64>"),
-            ("Base & Tagged<int64>", "TaggedChild", "Child"),
-            ("Tagged<string>", "TagText", "TaggedChild"),
-        ]:
-            yield bound, yes, True
-            yield bound, no, False
+    for bound, yes, no in [
+        ("Base", "Child", "Box<int64>"),
+        ("Face", "Child", "Box<int64>"),
+        ("Base & Tagged<int64>", "TaggedChild", "Child"),
+        ("Tagged<string>", "TagText", "TaggedChild"),
+    ]:
+        yield bound, yes, True
+        yield bound, no, False
 
 
 def programs(site):
@@ -132,7 +117,7 @@ def programs(site):
     decl, use = SITES[site]
     for bound, argument, expected in cases(site):
         body = use.replace("<A>", f"<{argument}>")
-        native = argument.rstrip("?") in {"Opaque", "Record", "Address", "Nested"}
+        native = argument.rstrip("?") in {"Opaque", "Record", "Address"}
         prelude = PRELUDE + (NATIVE_PRELUDE if native else "")
         program = (prelude + decl.replace(": B", ": " + bound)
                    + "\nvoid main() { " + body + " }\n")
@@ -163,7 +148,7 @@ def check_site(compiler, site):
             rejected = diagnostic is not None or any(reason in error for reason in (
                 "type argument", "generic argument", "generic value argument", "expected an identifier",
                 "supported only as a strong local", "cannot be used as an object reference",
-                "unknown generic struct", "unknown struct", "unknown class",
+                "unknown generic value type", "unknown value type", "unknown class",
                 "channel messages require", "expected 'value', got 'object'",
                 "constraints incompatible with interface",
             ))
@@ -180,9 +165,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compiler", type=Path, required=True)
     compiler = parser.parse_args().compiler.resolve()
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        results = pool.map(lambda site: check_site(compiler, site), [*SITES, "implications", "nesting"])
-        counts = sum(results, Counter())
+    counts = Counter()
+    for site in [*SITES, "implications", "nesting"]:
+        counts.update(check_site(compiler, site))
     print(f"PASS generic matrix: {counts[True]} accepted, {counts[False]} rejected")
 
 

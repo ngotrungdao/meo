@@ -1,4 +1,4 @@
-struct Record { int64 v_number; }
+enum Record { Number }
 class Dog {}
 void main() {
     Dog s_dog = new Dog();

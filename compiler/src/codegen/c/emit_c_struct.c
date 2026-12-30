@@ -238,7 +238,8 @@ void emit_c_class_copies(FILE *out) {
         if (owner->copy_depth <= 0) continue;
         const char *type = emit_c_symbol("meo_class_", owner->name);
         /* The base portion of a derived instance shares the header.
-           Only independent roots and children require an exact type. */
+           A subclass starts with its base, so reach its header through
+           the complete object. Only roots and children need an exact type. */
         fprintf(out, "static void %s(%s *dst, const %s *src, const char *path, int line, int exact) {\n"
                      "    if (exact && ((const MeoObject *)src)->type != &%s_type)\n"
                      "        %s((%s){0}, path, line);\n",
@@ -254,12 +255,12 @@ void emit_c_class_copies(FILE *out) {
             if (field->type == WEAK) {
                 fprintf(out, "    %s = meo_weak_copy(%s);\n", to, from);
             } else if (field->type == EMBEDDED && field->list_type) {
-                fprintf(out, "    if (%s) meo_commit_child(&dst->header, &%s, %s(%s));\n",
+                fprintf(out, "    if (%s) meo_commit_child((MeoObject *)dst, &%s, %s(%s));\n",
                         from, to, collection_copy_name(field->list_type), from);
             } else if (field->type == EMBEDDED) {
                 const char *child = emit_c_symbol("meo_class_", field->class_type->name);
                 fprintf(out, "    if (%s) {\n"
-                             "        meo_require_embedded(meo_embedded_create(&dst->header, &%s, &%s_type));\n"
+                             "        meo_require_embedded(meo_embedded_create((MeoObject *)dst, &%s, &%s_type));\n"
                              "        %s((%s *)%s, (const %s *)%s, path, line, 1);\n    }\n",
                         from, to, child, emit_c_symbol("meo_copy_fields_", field->class_type->name),
                         child, to, child, from);

@@ -50,7 +50,7 @@ If any other historical rule conflicts with this section, this section wins; do 
 
 ## 2. Initial language design and syntax
 
-The language is a statically typed, Dart-like, native-compiled language that translates to C and uses Clang/LLVM. It combines function-scoped single ownership, dynamic embedding, weak object references, [managed and unmanaged value structs](types.md#5-values-and-type-system), isolates and stackful coroutines. Ordinary functions can suspend without async coloring. Explicit async blocks launch tasks. No user destructors or managed-object ownership transfer.
+The language is a statically typed, Dart-like, native-compiled language that translates to C and uses Clang/LLVM. It combines function-scoped single ownership, dynamic embedding, weak object references, [values and classes](types.md#5-values-and-type-system), isolates and stackful coroutines. Ordinary functions can suspend without async coloring. Explicit async blocks launch tasks. No user destructors or managed-object ownership transfer.
 
 A [native resource transfer](syntax.md#explicit-resource-transfers) requires
 an explicit `unsafe` block and changes the slot responsible for releasing
@@ -85,7 +85,7 @@ class Node {
     Node w_parent;
 }
 
-struct Point {
+class Point {
     float32 v_x;
     float32 v_y;
 }
@@ -222,7 +222,7 @@ This register maps the available numbered design-rule families to the substantiv
 | CO-01–203 | Arrays, lists, maps, sets, binary buffers, iteration and embedded elements (§6) |
 | IO-01–27, RS-01–15 | Async I/O and native resource lifetime (§12–13) |
 | EX-01–116 | Exceptions, finally, task errors, OOM and catch restrictions (§9) |
-| SV-01–95, EI-01–24 | Structs, mutation inference and effect contracts (§5, §8) |
+| SV-01–95, EI-01–24 | Historical struct proposals and effect contracts (§5, §8) |
 | EN-01–37, FL-01–21, TY-01–16 | Enums, flags, aliases and distinct types (§5) |
 | OOP-01–28, AC-01–13, MD-01–24, PR-01–17 | Classes, interfaces, visibility, modules and properties (§8) |
 | GN-01–44, RT-01–30 | Generics, type tests and casts (§8) |
@@ -245,7 +245,7 @@ This register maps the available numbered design-rule families to the substantiv
 | Strong managed-object parameters/returns, moves, adoption or reparenting | Weak object parameters and returns, permanent ownership. See the [native handle and adapter exceptions](ownership.md#ownership-compliance-audit) |
 | User-visible arena ownership or general-purpose borrowing | Function roots and dynamic embedding; internal allocator optimizations allowed, new mechanisms require approval |
 | Strong instance properties | Weak or embedded object properties, plus ordinary values |
-| Explicit mutating-method syntax | Compiler inference of mutation/effects |
+| Ordinary struct declarations and inferred receiver mutation | [Classes, explicit copies and caller-owned results](../guides/class-migration.md) for application data. Records require a channel, C export or ordered reply text row. Header-backed C types remain separate. |
 | Always allocate a weak control block or retain until object dies | Lazy block and reclaim when no weak handles/runtime need remain |
 | Recursive mandatory destruction | Allocation-free iterative destruction |
 | User-defined destructors | Generated runtime cleanup only; restricted trusted native cleanup contracts |

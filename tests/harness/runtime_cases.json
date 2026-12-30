@@ -1041,7 +1041,7 @@
         "Status":  0,
         "Name":  "nullable_promotion",
         "RuntimeValidation":  true,
-        "AllocationLimit":  128
+        "AllocationLimit":  192
     },
     {
         "Output":  "right:84\ntrue\nleft:42\nleft:42\ntrue",
@@ -1076,7 +1076,7 @@
         "Status":  0,
         "Name":  "pattern_exits",
         "RuntimeValidation":  true,
-        "AllocationLimit":  128
+        "AllocationLimit":  160
     },
     {
         "Output":  "present\n1\n2\n3\n5\n7\n8\n9\n10\n0",
@@ -1759,7 +1759,7 @@
         "Status":  0,
         "Name":  "bound_methods",
         "RuntimeValidation":  true,
-        "AllocationLimit":  256
+        "AllocationLimit":  384
     },
     {
         "Output":  "MEO integer arithmetic error",
@@ -1808,14 +1808,14 @@
         "Status":  0,
         "Name":  "static_collections",
         "RuntimeValidation":  true,
-        "AllocationLimit":  256
+        "CountAllocations": true
     },
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
         "Name":  "static_collection_relationships",
         "RuntimeValidation":  true,
-        "AllocationLimit":  512
+        "CountAllocations": true
     },
     {
         "Output":  "MEO integer arithmetic error",
@@ -1853,14 +1853,14 @@
         "Status":  0,
         "Name":  "generic_collection_parameters",
         "RuntimeValidation":  true,
-        "AllocationLimit":  256
+        "CountAllocations": true
     },
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
         "Name":  "nullable_collection_keys",
         "RuntimeValidation":  true,
-        "AllocationLimit":  512
+        "AllocationLimit":  576
     },
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
@@ -1928,7 +1928,7 @@
         "Status":  0,
         "Name":  "nullable_struct_static_collections",
         "RuntimeValidation":  true,
-        "AllocationLimit":  128
+        "AllocationLimit":  192
     },
     {
         "Output":  "MEO integer arithmetic error",
@@ -2415,7 +2415,8 @@
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
         "Name":  "weak_maps",
-        "AllocationLimit":  128
+        "CountAllocations": true,
+        "RuntimeValidation": true
     },
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
@@ -2661,6 +2662,41 @@
         "Status":  1,
         "Name":  "dual_weak_expired_key",
         "SweepFaults":  true
+    },
+    {
+        "Output": "MEO cannot insert a null or expired weak reference",
+        "Status": 1,
+        "Name": "weak_replacement_list",
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Output": "MEO cannot insert a null or expired weak reference",
+        "Status": 1,
+        "Name": "weak_replacement_replace",
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Output": "MEO cannot insert a null or expired weak reference",
+        "Status": 1,
+        "Name": "weak_replacement_map",
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Output": "MEO cannot insert a null or expired weak reference",
+        "Status": 1,
+        "Name": "weak_replacement_pair",
+        "RuntimeValidation": true,
+        "SweepFaults": true
+    },
+    {
+        "Output": "MEO cannot insert a null or expired weak reference",
+        "Status": 1,
+        "Name": "weak_replacement_embedded",
+        "RuntimeValidation": true,
+        "SweepFaults": true
     },
     {
         "Output":  "MEO cannot insert a null or expired weak reference",
@@ -3165,7 +3201,7 @@
         "Status":  0,
         "Name":  "managed_struct_scope_fallthrough",
         "EmptyBeforeCallocAfter":  3,
-        "Output":  "true"
+        "Output":  ""
     },
     {
         "Sources":  [
@@ -3175,7 +3211,7 @@
         "Status":  0,
         "Name":  "managed_struct_scope_break",
         "EmptyBeforeCallocAfter":  3,
-        "Output":  "true"
+        "Output":  ""
     },
     {
         "Sources":  [
@@ -3185,7 +3221,7 @@
         "Status":  0,
         "Name":  "managed_struct_scope_continue",
         "EmptyBeforeCallocAfter":  3,
-        "Output":  "true"
+        "Output":  ""
     },
     {
         "Sources":  [
@@ -3195,7 +3231,7 @@
         "Status":  0,
         "Name":  "managed_struct_scope_early_return",
         "EmptyBeforeCallocAfter":  3,
-        "Output":  "true"
+        "Output":  ""
     },
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
@@ -3351,7 +3387,7 @@
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
         "Status":  0,
         "Name":  "sets",
-        "AllocationLimit":  128
+        "AllocationLimit":  256
     },
     {
         "Output":  "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue",
@@ -3610,7 +3646,8 @@
     {
         "Output": "",
         "Status":  0,
-        "NoAllocations":  true,
+        "CountAllocations":  true,
+        "RuntimeValidation":  true,
         "Name":  "struct_methods"
     },
     {

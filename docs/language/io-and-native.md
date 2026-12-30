@@ -201,7 +201,7 @@ checks cover this target and the exercised signatures only.
   implemented scalar mappings remain later work.
 - Local native resource milestone: `NativeResource` strong locals own a unique handle acquired by a direct external `NativePtr` or typed `c_owned T` factory, and released by a matching external `void` function or supported status-release binding. Typed scalar and complete/incomplete native-struct pointees are supported; `c_in`/`c_inout` resource borrows must match the exact pointee and constness. Explicit idempotent close and scope/error cleanup release once; `nativeresource` parameters borrow open `void *` handles synchronously. Unsafe native code must honor unique-ownership, non-retention and release contracts. `c_owned_out T` separately acquires outputs into matching initially closed owners, registers NULL or unique handles regardless of the native status result, and cleans them up on scope exit and failure. Transfer parameters support independent binding-declared boolean, integer (including exact literal equality/inequality), pointer-nullness, or unconditional policies for multiple owners; this remains a narrow `NativeResource` mechanism, not general ownership transfer. See the [owned resource](syntax.md#owned-native-strings), [owned output](syntax.md#owned-native-output-slots), and [conditional transfer](syntax.md#conditional-native-ownership-transfer-pilot) contracts.
 - Native strings: `NativeResource.copyUtf8Z`, `NativePtr.copyUtf8Z`, and `NativeConstPtr.copyUtf8Z` perform bounded UTF-8 copies only inside `unsafe`, yielding independent Meo strings; conversion errors are catchable as `builtin.native.NativeStringError`. A `cstring` result or C struct field is a nullable `NativeConstPtr` borrowing exactly C `const char *`, not an automatic copy or owned return, and cannot feed mutable `void *`. For a field, reads and writes only access the borrowed pointer; the user must guarantee the pointer's lifetime, constness, and readable bound. Copy with `copyUtf8Z` inside `unsafe` using the actual readable extent. `cstring` parameters still copy for the call. See [owned](syntax.md#owned-native-strings) and [borrowed](syntax.md#borrowed-native-strings) contracts.
-- Scoped native structs: `extern "C" struct` defines a limited header-backed value. [Explicit C names](syntax.md#explicit-c-binding-names) allow a local name for a C tag, a typedef or a C function without changing its ownership contract. Imported external functions can pass and return it by value; `c_in`/`c_inout` borrow matching locals for synchronous calls. Fields support the 17 C integer aliases above, fixed-width integers, `bool`/C `_Bool`, `float32`/`float64` with C `float`/`double`, non-null `char4`/C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, borrowed `cstring`/C `const char *` exposed as `NativeConstPtr`, and already-defined native C structs embedded by value. The actual header-defined storage is used and field types, offsets, size, and alignment are checked; repeated borrows preserve identity. Pointer fields are nullable but non-owning; ordinary managed struct/class fields still reject native pointers. Invalid returned or mutably borrowed `char4` fields, including nested fields, cause application fatal cleanup or library `MEO_FATAL` and context poisoning. Nullable value fields remain unsupported. Separate [library exports](syntax.md#c-library-exports) support a limited unmanaged Meo struct slice by value. See the [import contract and limits](syntax.md#scoped-pointers-to-c-structs).
+- Scoped native structs: `extern "C" struct` defines a limited header-backed value. [Explicit C names](syntax.md#explicit-c-binding-names) allow a local name for a C tag, a typedef or a C function without changing its ownership contract. Imported external functions can pass and return it by value; `c_in`/`c_inout` borrow matching locals for synchronous calls. Fields support the 17 C integer aliases above, fixed-width integers, `bool`/C `_Bool`, `float32`/`float64` with C `float`/`double`, non-null `char4`/C `uint32_t`, `NativePtr`/C `void *`, `NativeConstPtr`/C `const void *`, borrowed `cstring`/C `const char *` exposed as `NativeConstPtr`, and already-defined native C structs embedded by value. The actual header-defined storage is used and field types, offsets, size, and alignment are checked; repeated borrows preserve identity. Pointer fields are nullable but non-owning; class fields still reject native pointers. Invalid returned or mutably borrowed `char4` fields, including nested fields, cause application fatal cleanup or library `MEO_FATAL` and context poisoning. Nullable value fields remain unsupported. Separate [library exports](syntax.md#c-library-exports) support a limited set of unmanaged export records by value. See the [import contract and limits](syntax.md#scoped-pointers-to-c-structs).
 - Scalar borrows: imported external parameters support non-null and nullable `c_in`/`c_inout` for fixed-width signed/unsigned integers, `float32`, `float64`, `char4`, `bool`, and all 17 C integer aliases, with exact C pointee and const types. Nullable absence passes `NULL`; present nullable locals use call-scoped staging, and mutable copyback never changes presence. Nullable parameters also accept matching non-null locals, without allowing the reverse. Bool uses staged C `_Bool`, not `uint8_t`; aliases stage exact C types with checked conversion. Repeated same-type borrows of one local share an address, including mixed nullable and non-null parameters. Non-null fixed-width integer, float, and `char4` storage remains borrowed directly; nullable values, bool, and aliases are staged. This does not add scalar borrows to the C library export ABI. The same scalar set supports [immediate-copy `c_borrow` results](syntax.md#borrowed-scalar-results). See the [scalar pointer contract](syntax.md#scoped-pointers-to-scalar-values).
 - Use repeatable `--c-header` and `--native-lib` inputs for precompiled DLLs and compatible static libraries, not user-provided C source. Packages may declare ordered `native.headers` and `native.libraries` paths. Explicit Meo declarations must match a supplied header and have exactly one provider among the supplied libraries; macros and static inline implementations cannot provide the external functions. `--emit-c` checks headers without linking or requiring libraries. Users deploy DLLs separately. See [initial C interoperability syntax](syntax.md#initial-c-interoperability-milestone).
 - Experimental macOS arm64 source, package and library builds accept compatible dylibs with deferred binding and [checked static archives](native-packages.md#static-archives-on-macos-arm64). See the [macOS Clang backend status](../records/platform/macos-backend-and-linker.md#experimental-macos-clang-backend).
@@ -432,7 +432,7 @@ dereferencing, pointer arithmetic, and general ownership transfer remain
 unsupported and require separate lifetime and ownership design.
 Header-backed C structs also support inherently nullable, non-owning
 `NativePtr`/C `void *` and `NativeConstPtr`/C `const void *` fields.
-Ordinary Meo struct and class fields still reject these types. The user owns
+Class fields still reject these types. The user owns
 pointee lifetimes and release; Meo does not dereference or free these fields.
 Native mutation through a pointer field remains unsafe, including through a
 shallow `c_in` struct borrow. See the [C struct contract](syntax.md#scoped-pointers-to-c-structs).
@@ -442,8 +442,8 @@ explicitly. Borrowed strings are copied while their native storage is known to
 remain valid; owned strings must be released exactly once on success and all
 error paths. Native memory is never implicitly freed with an unrelated allocator.
 
-Ordinary Meo struct layout is not automatically a C ABI promise. C-layout
-declarations must describe supported fields and their C types, declaration
+A class has no C ABI layout. A header-backed `extern "C" struct`
+declaration must describe supported fields and their C types, declaration
 order, nesting, target alignment, size and padding, and must be checked against
 the supplied C header for the target compiler. Field representation and offsets
 must agree, not just total size. Do not assume that separately declared C
@@ -452,10 +452,15 @@ conversion strategy. Managed references, nullable Meo representations, packed
 fields, bitfields, unions, flexible arrays, and compiler-specific attributes
 are not automatically C-compatible. Imported struct-by-value arguments and
 results are implemented for the limited header-backed fields in the syntax
-contract. Library exports separately support non-empty unmanaged Meo structs by
-value or through copy-in `c_in` and copy-in-out `c_inout` pointers, with fixed-width numeric, bool,
-char4 and recursively supported struct fields; see the
-[export contract](syntax.md#c-library-exports). Further combinations require
+contract. Declare a Meo-defined export layout with `record`, or
+`public record` for cross-module use. An unmanaged record can cross by value, through
+copy-in `c_in` or through copy-in-out `c_inout`. Its fields can hold
+fixed-width numbers, `bool`, `char4`, their supported nullable forms,
+enums, flags and recursively supported export records. Supported managed
+fields such as strings and embedded collections use generated views and
+the corresponding result release functions. See the
+[export contract](syntax.md#c-library-exports).
+Further combinations require
 calling-convention tests on each target and backend, including both directions.
 Reject unsupported combinations rather than emitting guessed layouts.
 The [historical Linux x86-64 probe](../records/platform/linux-and-android.md#linux-x86-64-c-struct-abi-probe)
@@ -657,9 +662,13 @@ elements use `struct meo_utf8_view` with `const char *bytes` and
 read-only ID array and count. Row lengths sum exactly to the flat count.
 Empty rows are valid. No descriptor can point to another descriptor.
 
-A [plain text record](syntax.md#ordered-synchronous-replies) uses a flat
-array of views in row order, then field declaration order. Count every
-view against the entry limit. Reject an incomplete final group. A null
+A [plain text record](syntax.md#ordered-synchronous-replies) uses an
+`record` declaration with non-null `string` fields. This
+special input form is available to an ordered reply as a list of rows.
+The C prototype takes a flat array of views in row order, then field
+declaration order. The ordered reply carries no record headers or
+per-row counts. Count every view against the entry limit. Reject an
+incomplete final group. A null
 pointer with zero length denotes an empty string. No field can be absent.
 Charge the view array, logical Meo record storage and UTF-8 bytes to
 one budget, including any other arrays and text in the dispatch.

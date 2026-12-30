@@ -163,8 +163,8 @@ _Static_assert(sizeof(meo_types) / sizeof(*meo_types) == NATIVE_C_ARRAY_BASE,
 StructType *find_struct(Token name) {
     StructType *found = NULL;
     if (name.generic_type)
-        found = generic_struct_export(name) < 0 ? NULL :
-            intern_generic_struct(name.generic_type);
+        found = generic_alias_export(name) < 0 ? NULL :
+            intern_generic_alias(name.generic_type);
     else {
         DeclarationName key = declaration_name(name);
         for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
@@ -192,7 +192,7 @@ StructType *struct_for_type(Type type) {
 
 StructType *intern_struct(Token name) {
     if (name.generic_type)
-        return intern_generic_struct(name.generic_type);
+        return intern_generic_alias(name.generic_type);
     StructType *structure = find_struct(name);
     if (!structure) {
         structure = allocate(sizeof(*structure));

@@ -1,10 +1,6 @@
-import std.console { print }; class Owner {
+import std.console { print };
+class Owner {
     Task<string> e_child;
-}
-
-struct Answer {
-    string v_message;
-    int64 v_code;
 }
 
 void main() {
@@ -42,14 +38,15 @@ void main() {
         yield();
     }
     print(await s_counter);
-    Task<Answer> s_answer = async {
-        return Answer("the" + " answer", 42);
+    Task<string> s_answer = async {
+        return "the" + " answer";
     };
-    Answer v_first = await s_answer;
-    v_first.v_message = "changed";
-    Answer v_second = await s_answer;
-    print(v_second.v_message);
-    print(v_second.v_code);
+    string v_first = await s_answer;
+    v_first = "changed";
+    string v_second = await s_answer;
+    print(v_second);
+    Task<int64> s_code = async { return 42; };
+    print(await s_code);
     Owner w_parent = s_parent;
     s_parent.e_child = async {
         try {

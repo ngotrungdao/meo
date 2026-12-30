@@ -41,7 +41,15 @@ def run(cmd, cwd, expected=0):
 
 def ledger(exe, folder, output, args=()):
     p, _ = run([exe, *args], folder)
-    match = re.fullmatch(r"peak (\d+) final 0\s+allocation attempts (\d+)\s*", p.stderr)
+    report = p.stderr
+    if sys.platform != "win32":
+        # POSIX ASan prints this once on the first task context switch.
+        warning = re.match(r"==\d+==WARNING: ASan doesn't fully support makecontext/swapcontext "
+                           r"functions and may produce false positives in some cases!\n", report)
+        if warning:
+            print(warning[0], end="", file=sys.stderr)
+            report = report[warning.end():]
+    match = re.fullmatch(r"peak (\d+) final 0\s+allocation attempts (\d+)\s*", report)
     check(match and p.stdout.strip() == output, (p.stdout, p.stderr))
     return dict(peak_bytes=int(match[1]), attempts=int(match[2]), final_bytes=0)
 

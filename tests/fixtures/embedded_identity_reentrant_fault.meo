@@ -5,6 +5,7 @@ class Key {
 }
 void main() {
     Map<embed Key, string> s_map = new Map<embed Key, string>();
+    Map<embed Key, string> w_ref_map = s_map;
     s_map.insert(new Key(null), "existing");
-    s_map.insert(new Key(s_map), "new");
+    s_map.insert(new Key(w_ref_map), "new");
 }

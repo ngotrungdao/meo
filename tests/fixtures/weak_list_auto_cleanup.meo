@@ -8,10 +8,11 @@ void main() {
     List<weak Item> s_items = new List<weak Item>();
     List<weak Item> s_other = new List<weak Item>();
     Item s_live = new Item();
+    Item w_live = s_live;
     s_live.v_value = 9;
     s_items.add(w_copy);
     s_items.add(w_copy);
-    s_items.add(s_live);
+    s_items.add(w_live);
     s_other.add(w_copy);
 
     int64 v_index = 0;

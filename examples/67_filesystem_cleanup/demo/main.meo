@@ -7,10 +7,10 @@ void main() {
         fs.createDirectory("meo-example-work");
         fs.createFile("meo-example-work/draft.txt");
         fs.rename("meo-example-work/draft.txt", "meo-example-work/ready.txt");
-        print(fs.info("meo-example-work/ready.txt").v_exists);
+        print(fs.exists("meo-example-work/ready.txt"));
         fs.removeFile("meo-example-work/ready.txt");
         fs.removeDirectory("meo-example-work");
-        print(fs.info("meo-example-work").v_exists);
+        print(fs.exists("meo-example-work"));
     } catch (fs.FileError v_error) {
         print(v_error.v_operation);
     }

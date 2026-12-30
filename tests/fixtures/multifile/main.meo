@@ -1,4 +1,5 @@
-import std.console { print }; void main() {
+import std.console { print };
+void main() {
     print(total(4));
     print(total(4, 5));
     int64 v_dividend = 12;
@@ -8,9 +9,10 @@ import std.console { print }; void main() {
     print(odd(6));
     Counter s_counter = new Counter();
     print(s_counter.recurse(v_n = 4));
-    Total v_total;
-    v_total.count(4);
-    print(v_total.v_value);
+    Total s_total = new Total();
+    Total w_total = s_total;
+    count(w_total, 4);
+    print(s_total.v_value);
 }
 
 bool odd(int64 v_n) {

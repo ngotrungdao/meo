@@ -10,6 +10,7 @@ void main() {
     Action v_target = pause;
     Action s_job = () { v_target(); };
     Box s_box = new Box();
+    Box w_argument = s_box;
     s_box.v_job = s_job;
-    finish(s_box);
+    finish(w_argument);
 }

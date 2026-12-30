@@ -76,13 +76,14 @@ bool localCollections<T : object>(T w_item) {
 
 void main() {
     Item s_item = new Item();
-    print(localCollections(s_item));
-    Registry<Item>.populate(s_item);
-    print(Registry<Item>.s_weakList.count() == 1 && Registry<Item>.s_weakSet.contains(s_item));
+    Item w_ref_item = s_item;
+    print(localCollections(w_ref_item));
+    Registry<Item>.populate(w_ref_item);
+    print(Registry<Item>.s_weakList.count() == 1 && Registry<Item>.s_weakSet.contains(w_ref_item));
     print(Registry<Item>.s_ownedList.count() == 1 && Registry<Item>.s_ownedSet.count() == 1);
     print((Registry<Item>.s_weakValues["weak"]?.v_name ?? "") == "owned:item" &&
           Registry<Item>.s_ownedValues["owned"] != null);
-    print(Registry<Item>.s_weakKeys.containsKey(s_item) && Registry<Item>.s_weakKeys[s_item] == null);
+    print(Registry<Item>.s_weakKeys.containsKey(w_ref_item) && Registry<Item>.s_weakKeys[s_item] == null);
     print(Registry<Item>.s_ownedKeys.count() == 1 && Registry<Item>.s_ownedPairs.count() == 1);
     print((Registry<Item>.s_weakPairs[s_item]?.v_name ?? "") == "owned:item" &&
           Registry<Item>.s_weakOwned[s_item] != null);
@@ -93,26 +94,29 @@ void main() {
     Registry<Item>.s_ownedValues.clear();
     print(w_list == null && w_map == null);
     Other s_other = new Other();
-    Registry<Other>.populate(s_other);
+    Other w_other = s_other;
+    Registry<Other>.populate(w_other);
     print(Registry<Other>.s_ownedList.count() == 1 && Registry<Item>.s_ownedList.isEmpty());
     Box<Item> s_box = new Box<Item>();
-    Registry<Box<Item>>.populate(s_box);
-    print(Registry<Box<Item>>.s_weakList.contains(s_box) && Registry<Box<Item>>.s_ownedPairs.count() == 1);
-    Vault<Item> s_vault = new Vault<Item>(s_item);
+    Box<Item> w_box = s_box;
+    Registry<Box<Item>>.populate(w_box);
+    print(Registry<Box<Item>>.s_weakList.contains(w_box) && Registry<Box<Item>>.s_ownedPairs.count() == 1);
+    Vault<Item> s_vault = new Vault<Item>(w_ref_item);
     print((s_vault.e_weak?.count() ?? 0) == 1 && (s_vault.e_owned?.count() ?? 0) == 1 &&
           (s_vault.e_map?.count() ?? 0) == 1 && (s_vault.e_set?.count() ?? 0) == 1);
-    PairRegistry<Item, Other>.s_entries.insert(s_item, new Other());
-    PairRegistry<Item, Other>.s_reverse.insert(new Item(), s_other);
+    PairRegistry<Item, Other>.s_entries.insert(w_ref_item, new Other());
+    PairRegistry<Item, Other>.s_reverse.insert(new Item(), w_other);
     print(PairRegistry<Item, Other>.s_entries.count() == 1 &&
           PairRegistry<Item, Other>.s_reverse.count() == 1 &&
           PairRegistry<Other, Item>.s_entries.isEmpty());
     Item w_expired;
     {
         Item s_short = new Item();
-        Registry<Item>.s_weakList.add(s_short);
-        Registry<Item>.s_weakSet.add(s_short);
-        Registry<Item>.s_weakKeys.insert(s_short, null);
-        Registry<Item>.s_weakOwned.insert(s_short, new Item());
+        Item w_short = s_short;
+        Registry<Item>.s_weakList.add(w_short);
+        Registry<Item>.s_weakSet.add(w_short);
+        Registry<Item>.s_weakKeys.insert(w_short, null);
+        Registry<Item>.s_weakOwned.insert(w_short, new Item());
         w_expired = Registry<Item>.s_weakOwned[s_short];
     }
     print(w_expired == null && Registry<Item>.s_weakList.count() == 1 &&

@@ -16,21 +16,29 @@ void exercise() {
     sdl.Window s_view = new sdl.Window("Méo display check", 320, 200, false);
     // Let the window manager finish mapping the new window before resizing.
     NativeBuffer s_text = new NativeBuffer(256);
+    NativeBuffer w_text = s_text;
     int64 v_wait = 0;
-    while (v_wait < 64 && s_view.nextEvent(50, s_text).v_kind != sdl.EventKind.None) {
+    sdl.Event s_event = new sdl.Event();
+    sdl.Event w_event = s_event;
+    while (v_wait < 64) {
+        if (!s_view.nextEvent(50, w_text, w_event)) { throw DisplayFailure(11); }
+        if (s_event.v_kind == sdl.EventKind.None) { break; }
         v_wait = v_wait + 1;
     }
     s_view.resize(480, 288);
-    sdl.Display v_info = s_view.display();
-    if (v_info.v_windowWidth != 480 || v_info.v_windowHeight != 288 ||
-        v_info.v_pixelWidth <= 0 || v_info.v_pixelHeight <= 0 || v_info.v_density <= 0.0 ||
-        v_info.v_scale <= 0.0) { throw DisplayFailure(1); }
+    sdl.Display s_info = new sdl.Display();
+    sdl.Display w_info = s_info;
+    if (!s_view.display(w_info)) { throw DisplayFailure(12); }
+    if (s_info.v_windowWidth != 480 || s_info.v_windowHeight != 288 ||
+        s_info.v_pixelWidth <= 0 || s_info.v_pixelHeight <= 0 || s_info.v_density <= 0.0 ||
+        s_info.v_scale <= 0.0) { throw DisplayFailure(1); }
     int64 v_count = s_view.displayCount();
     print("displays " + v_count.toString());
     int64 v_at = 0;
     while (v_at < v_count) {
         int64 v_target = s_view.centerOnDisplay(v_at);
-        if (s_view.display().v_id != v_target) { throw DisplayFailure(2); }
+        if (!s_view.display(w_info)) { throw DisplayFailure(12); }
+        if (s_info.v_id != v_target) { throw DisplayFailure(2); }
         v_at = v_at + 1;
     }
     s_view.clear(1449039);
@@ -44,9 +52,11 @@ void exercise() {
     // Keep fullscreen isolated from the user's desktop.
     if (virtualDesktop()) {
         s_view.fullscreen(true);
-        if (!s_view.display().v_fullscreen) { throw DisplayFailure(4); }
+        if (!s_view.display(w_info)) { throw DisplayFailure(12); }
+        if (!s_info.v_fullscreen) { throw DisplayFailure(4); }
         s_view.fullscreen(false);
-        if (s_view.display().v_fullscreen) { throw DisplayFailure(5); }
+        if (!s_view.display(w_info)) { throw DisplayFailure(12); }
+        if (s_info.v_fullscreen) { throw DisplayFailure(5); }
         try {
             s_view.minimize();
             throw DisplayFailure(6);
@@ -56,22 +66,25 @@ void exercise() {
         }
     } else if (testMinimize()) {
         s_view.minimize();
-        if (!s_view.display().v_minimized) { throw DisplayFailure(6); }
+        if (!s_view.display(w_info)) { throw DisplayFailure(12); }
+        if (!s_info.v_minimized) { throw DisplayFailure(6); }
         s_view.restore();
-        if (s_view.display().v_minimized) { throw DisplayFailure(7); }
+        if (!s_view.display(w_info)) { throw DisplayFailure(12); }
+        if (s_info.v_minimized) { throw DisplayFailure(7); }
     }
     s_view.clear(42);
     if (s_view.pixel(1, 1) != 42) { throw DisplayFailure(8); }
     NativeBuffer s_rgba = new NativeBuffer(4);
+    NativeBuffer w_rgba = s_rgba;
     s_rgba[0] = 255;
     s_rgba[3] = 255;
-    sdl.TextureId v_old = s_view.createTexture(sdl.TextureFormat.Rgba8, 1, 1, s_rgba, 4);
+    int64 v_old = s_view.createTexture(sdl.TextureFormat.Rgba8, 1, 1, w_rgba, 4);
     s_view.drawTexture(v_old, 1, 1);
     if (s_view.pixel(1, 1) != 16711680) { throw DisplayFailure(9); }
     s_view.present();
     s_view.recreateRenderer();
     s_view.clear(42);
-    sdl.TextureId v_new = s_view.createTexture(sdl.TextureFormat.Bgra8, 1, 1, s_rgba, 4);
+    int64 v_new = s_view.createTexture(sdl.TextureFormat.Bgra8, 1, 1, w_rgba, 4);
     s_view.drawTexture(v_new, 2, 2);
     if (s_view.pixel(1, 1) != 42 || s_view.pixel(2, 2) != 255) { throw DisplayFailure(10); }
     s_view.present();

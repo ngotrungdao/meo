@@ -700,13 +700,13 @@ static int handle_hover(MeoLspServer *server, const MeoJson *id,
 static long long symbol_kind_number(const char *kind) {
     if (!strcmp(kind, "module_alias")) return 2;
     if (!strcmp(kind, "constant")) return 14;
-    if (!strcmp(kind, "function") || !strcmp(kind, "task") ||
+    if (!strcmp(kind, "function") || !strcmp(kind, "alias") || !strcmp(kind, "task") ||
         !strcmp(kind, "isolate") || !strcmp(kind, "external"))
         return 12;
     if (!strcmp(kind, "method")) return 6;
-    if (!strcmp(kind, "class")) return 5;
+    if (!strcmp(kind, "class") || !strcmp(kind, "exception")) return 5;
     if (!strcmp(kind, "interface")) return 11;
-    if (!strcmp(kind, "struct")) return 23;
+    if (!strcmp(kind, "struct") || !strcmp(kind, "record")) return 23;
     if (!strcmp(kind, "enum") || !strcmp(kind, "flags")) return 10;
     if (!strcmp(kind, "field")) return 8;
     if (!strcmp(kind, "enum_member")) return 22;

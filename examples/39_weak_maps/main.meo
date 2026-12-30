@@ -5,8 +5,9 @@ void main() {
     Map<string, weak Person> s_people = new Map<string, weak Person>();
     {
         Person s_person = new Person();
+        Person w_person = s_person;
         s_person.v_name = "Bình";
-        s_people.insert("bình", s_person);
+        s_people.insert("bình", w_person);
         print(s_people["bình"]?.v_name ?? "");
     }
     print(s_people.containsKey("bình"));

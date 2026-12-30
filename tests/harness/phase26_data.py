@@ -134,6 +134,63 @@ def service(app, exe, tag, solo=None):
         p.stderr.close()
 
 
+def request_jobs(app, compiler, main, source, exe):
+    # Run last, after checking rollback against the real server executable.
+    # Keep the server code in the project, but never enter its listener.
+    probe = r'''
+Job? chunk(Request w_request, int64 v_slot, string v_data) {
+    NativeBuffer s_bytes = new NativeBuffer(v_data.byteLength());
+    NativeBuffer w_bytes = s_bytes;
+    int64 v_n = text.encodeUtf8(v_data, w_bytes, 0);
+    return readJob(w_request, w_bytes, v_n, v_slot);
+}
+
+void expectJob(Job? v_result, int64 v_slot, bool v_save, string v_body) {
+    Job v_job = v_result ?? throw notes.NoteError("missing job");
+    if (v_job.v_slot != v_slot || v_job.v_save != v_save || v_job.v_body != v_body) {
+        throw notes.NoteError("wrong job");
+    }
+}
+
+void main() {
+    Request s_save = new Request();
+    Request w_save = s_save;
+    if (chunk(w_save, 2, "POST /notes HTTP/1.1\r\nHost:") != null) {
+        throw notes.NoteError("partial head");
+    }
+    if (chunk(w_save, 2, " localhost\r\nContent-Length: 4\r\n\r\nte") != null) {
+        throw notes.NoteError("partial body");
+    }
+    Request s_fetch = new Request();
+    Request w_fetch = s_fetch;
+    expectJob(chunk(w_fetch, 1, "GET /notes HTTP/1.1\r\nHost: localhost\r\n\r\n"), 1, false, "");
+    expectJob(chunk(w_save, 2, "st"), 2, true, "test");
+    Request s_empty = new Request();
+    Request w_empty = s_empty;
+    expectJob(chunk(w_empty, 1, "POST /notes HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"), 1, true, "");
+    Request s_other = new Request();
+    Request w_other = s_other;
+    expectJob(chunk(w_other, 2, "POST /other HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\nx"), 2, false, "");
+    print("request jobs OK");
+}
+'''
+    try:
+        if source.count(b"void main()") != 1:
+            raise RuntimeError("expected one note_service entry point")
+        main.write_bytes(source.replace(b"void main()", b"void liveService()", 1) + probe.encode("utf8"))
+        run(app, compiler, "build")
+        result = run(app, compiler, "run")
+        if result != "request jobs OK":
+            raise RuntimeError(("release note_service request jobs", result))
+        run(app, compiler, "build", "--debug")
+        debug = run(app, exe.parent / "debug" / exe.name)
+        if debug != result:
+            raise RuntimeError(("debug note_service request jobs", debug))
+    finally:
+        main.write_bytes(source)
+    print("PASS offline note service request jobs in release and debug", flush=True)
+
+
 def projects(work, c, data, gui, live):
     for name in PROJECTS:
         app = create(work,c,name,data,gui)
@@ -178,9 +235,12 @@ def projects(work, c, data, gui, live):
             print("SKIP loopback (requires --live)")
         old=exe.read_bytes()
         main=app/"src"/name/"main.meo"
+        source=main.read_bytes()
         main.write_text("module "+name+";\nvoid main() { missing(); }\n")
         assert "missing" in run(app,c,"build",reject=True) and exe.read_bytes()==old
         print("PASS release, debug and rollback",name,flush=True)
+        if name=="note_service":
+            request_jobs(app, c, main, source, exe)
 
 
 if __name__=="__main__":

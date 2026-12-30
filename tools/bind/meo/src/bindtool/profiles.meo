@@ -2,21 +2,22 @@ module bindtool;
 import std.json;
 import std.text;
 
-string fixedProfile(json.Document w_report,json.Node v_surface,json.Node v_fn,string v_name,json.Document w_doc,json.Node v_choice) {
+string fixedProfile(json.Document w_report,json.Node w_surface,json.Node w_fn,string v_name,json.Document w_doc,json.Node w_choice) {
     string v_signature = "";
     string v_rank = "";
     List<string> s_types = new List<string>();
     List<string> s_names = new List<string>();
-    List<json.Node> s_items = new List<json.Node>();
-    if (w_doc?.child(v_choice,"macro") != null) {
-        json.Node v_macro = field(w_report,field(w_report,v_surface,"macros"),v_name);
-        json.Node v_spec = field(w_doc,v_choice,"macro");
-        policyFields(w_doc,v_spec,"result parameters","");
-        itemsOf(w_doc,field(w_doc,v_spec,"parameters"),s_items);
-        string v_body = property(w_report,v_macro,"definition");
+    List<weak json.Node> s_items = new List<weak json.Node>();
+    List<weak json.Node> w_items = s_items;
+    if (w_doc?.child(w_choice,"macro") != null) {
+        json.Node w_macro = field(w_report,field(w_report,w_surface,"macros"),v_name);
+        json.Node w_spec = field(w_doc,w_choice,"macro");
+        policyFields(w_doc,w_spec,"result parameters","");
+        itemsOf(w_doc,field(w_doc,w_spec,"parameters"),w_items);
+        string v_body = property(w_report,w_macro,"definition");
         int64 v_end = v_body.indexOf(")");
-        obligation(property(w_report,v_macro,"classification") == "adapter" && v_end > 0 && v_body.startsWith("(") &&
-            property(w_doc,v_spec,"result") == "int","expected a public function-like macro");
+        obligation(property(w_report,w_macro,"classification") == "adapter" && v_end > 0 && v_body.startsWith("(") &&
+            property(w_doc,w_spec,"result") == "int","expected a public function-like macro");
         string v_rest = v_body.slice(1,v_end).trim();
         if (v_rest != "") {
             v_rest = v_rest + ",";
@@ -29,39 +30,39 @@ string fixedProfile(json.Document w_report,json.Node v_surface,json.Node v_fn,st
             }
         }
         obligation(s_names.count() == s_items.count(),"expected fixed-arity int macro with matching parameter count");
-        for (json.Node v_item in s_items) {
-            obligation(fragment(w_doc,v_item) == "\"int\"","expected int macro parameters");
+        for (json.Node w_item in s_items) {
+            obligation(fragment(w_doc,w_item) == "\"int\"","expected int macro parameters");
             s_types.add("int");
         }
         v_rank = ",\"integer_rank\":\"int\"";
         v_signature = "int (void)";
         if (s_types.count() > 0) { v_signature = "int (" + s_types.join(", ") + ")"; }
     } else {
-        json.Node v_profile = field(w_doc,v_choice,"variadic");
-        policyFields(w_doc,v_profile,"format arguments","");
-        json.Node v_result = field(w_report,v_fn,"result");
-        json.Node v_params = field(w_report,v_fn,"parameters");
-        json.Node v_p = policyItem(w_report,v_params,0);
-        obligation(part(w_report,v_fn,"prototype") == "true" && part(w_report,v_fn,"variadic") == "true" &&
-            property(w_report,v_fn,"convention") == "cdecl" && property(w_report,v_result,"base") == "int" &&
-            part(w_report,v_result,"pointer_depth") == "0" && w_report?.next(v_params,v_p) == null &&
-            property(w_report,v_p,"base") == "char" && part(w_report,v_p,"pointer_depth") == "1" &&
-            part(w_report,v_p,"qualifiers") == "[{\"depth\":1,\"qualifiers\":\"const\"}]","invalid variadic prototype");
-        itemsOf(w_doc,field(w_doc,v_profile,"arguments"),s_items);
+        json.Node w_profile = field(w_doc,w_choice,"variadic");
+        policyFields(w_doc,w_profile,"format arguments","");
+        json.Node w_result = field(w_report,w_fn,"result");
+        json.Node w_params = field(w_report,w_fn,"parameters");
+        json.Node w_p = policyItem(w_report,w_params,0);
+        obligation(part(w_report,w_fn,"prototype") == "true" && part(w_report,w_fn,"variadic") == "true" &&
+            property(w_report,w_fn,"convention") == "cdecl" && property(w_report,w_result,"base") == "int" &&
+            part(w_report,w_result,"pointer_depth") == "0" && w_report?.next(w_params,w_p) == null &&
+            property(w_report,w_p,"base") == "char" && part(w_report,w_p,"pointer_depth") == "1" &&
+            part(w_report,w_p,"qualifiers") == "[{\"depth\":1,\"qualifiers\":\"const\"}]","invalid variadic prototype");
+        itemsOf(w_doc,field(w_doc,w_profile,"arguments"),w_items);
         List<string> s_fmt = new List<string>();
-        obligation(s_items.count() > 0 && s_items.count() <= 16 && part(w_doc,v_choice,"result") == "{\"kind\":\"value\"}","invalid variadic profile");
-        for (json.Node v_arg in s_items) {
-            string v_t = w_doc?.value(v_arg) ?? "";
+        obligation(s_items.count() > 0 && s_items.count() <= 16 && part(w_doc,w_choice,"result") == "{\"kind\":\"value\"}","invalid variadic profile");
+        for (json.Node w_arg in s_items) {
+            string v_t = w_doc?.value(w_arg) ?? "";
             if (v_t == "short" || v_t == "int" || v_t == "signed char") { s_fmt.add("%d"); }
             else if (v_t == "unsigned int") { s_fmt.add("%u"); }
             else if (v_t == "double" || v_t == "float") { s_fmt.add("%.1f"); }
             else { throw ReviewError("invalid promoted argument"); }
-            obligation(fragment(w_doc,policyItem(w_doc,field(w_doc,v_choice,"parameters"),s_types.count())) == "{\"kind\":\"value\"}","expected explicit scalar values");
+            obligation(fragment(w_doc,policyItem(w_doc,field(w_doc,w_choice,"parameters"),s_types.count())) == "{\"kind\":\"value\"}","expected explicit scalar values");
             s_types.add(v_t);
             s_names.add("null");
         }
-        obligation(property(w_doc,v_profile,"format") == s_fmt.join(" "),"format and promoted arguments disagree");
-        v_signature = property(w_report,v_fn,"spelling");
+        obligation(property(w_doc,w_profile,"format") == s_fmt.join(" "),"format and promoted arguments disagree");
+        v_signature = property(w_report,w_fn,"spelling");
     }
     List<string> s_params = new List<string>();
     string v_tail = ",\"pointer_depth\":0,\"qualifiers\":[],\"array_bounds\":[],\"typedefs\":[]}";

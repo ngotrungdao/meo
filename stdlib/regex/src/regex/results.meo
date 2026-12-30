@@ -5,12 +5,12 @@ module regex;
 public class Results {
     final string _v_input;
     List<string> _e_names;
-    List<Span?> _e_spans;
+    List<embed Span> _e_spans;
 
     constructor(Pattern w_pattern, string v_input, int64 v_maxMatches) {
         int64 v_groups = w_pattern?.groupCount() ?? throw PatternError("expired pattern", -1);
         this._e_names = new List<string>();
-        this._e_spans = new List<Span?>();
+        this._e_spans = new List<embed Span>();
         w_pattern?.appendSpans(v_input, this._e_spans, v_maxMatches);
         int64 v_i = 0;
         while (v_i < v_groups) {
@@ -22,29 +22,30 @@ public class Results {
 
     int64 count() { return (this?._e_spans?.count() ?? 0) / (this?._e_names?.count() ?? 1); }
 
-    Span? group(int64 v_index, int64 v_group) {
+    bool group(int64 v_index, int64 v_group, Span w_result) {
         int64 v_width = this?._e_names?.count() ?? 0;
         if (v_group < 0 || v_group >= v_width) { throw PatternError("group", -1); }
         if (v_index < 0 || v_index >= (this?.count() ?? 0)) { throw PatternError("result", -1); }
-        return this?._e_spans?.[v_index * v_width + v_group];
+        Span w_slot = this?._e_spans?.[v_index * v_width + v_group];
+        return _span(w_result, w_slot?.v_start ?? -1, w_slot?.v_end ?? -1);
     }
 
-    Span at(int64 v_index) {
-        return this?.group(v_index, 0) ?? throw PatternError("result", -1);
+    void at(int64 v_index, Span w_result) {
+        if (this?.group(v_index, 0, w_result) != true) { throw PatternError("result", -1); }
     }
 
-    Span? named(int64 v_index, string v_name) {
+    bool named(int64 v_index, string v_name, Span w_result) {
         if (v_name == "") { throw PatternError("name", -1); }
         int64 v_g = this?._e_names?.indexOf(v_name) ?? -1;
-        return this?.group(v_index, v_g);
+        return this?.group(v_index, v_g, w_result) ?? false;
     }
 
     string? text(int64 v_index, int64 v_group) {
-        Span? v_slot = this?.group(v_index, v_group);
-        if (v_slot == null) { return null; }
-        Span v_region = v_slot ?? throw PatternError("group", -1);
+        Span s_region = new Span();
+        Span w_region = s_region;
+        if (this?.group(v_index, v_group, w_region) != true) { return null; }
         string v_input = this?._v_input ?? "";
-        return v_input.slice(v_region.v_start, v_region.v_end);
+        return v_input.slice(s_region.v_start, s_region.v_end);
     }
 }
 

@@ -3,8 +3,28 @@ import std.text;
 
 public exception PatternError { string v_reason; int64 v_offset; }
 public exception LimitError { string v_reason; int64 v_offset; }
-public struct Span { int64 v_start; int64 v_end; }
-public struct Stats { int64 v_visits; int64 v_classes; int64 v_work; }
+public class Span {
+    int64 v_start;
+    int64 v_end;
+    bool v_matched;
+
+    constructor() {}
+    constructor(int64 v_start, int64 v_end) {
+        this.v_start = v_start;
+        this.v_end = v_end;
+        this.v_matched = v_start >= 0;
+    }
+}
+
+public class Stats { int64 v_visits; int64 v_classes; int64 v_work; }
+
+bool _span(Span w_result, int64 v_from, int64 v_to) {
+    if (w_result == null) { throw PatternError("destination", -1); }
+    w_result?.v_start = v_from;
+    w_result?.v_end = v_to;
+    w_result?.v_matched = v_from >= 0;
+    return v_from >= 0;
+}
 
 int64 _size(string v_text) {
     int64 v_n = v_text.byteLength();
@@ -26,8 +46,7 @@ public class Pattern {
             !v_source.containsAny(".^$|()[]{}*+?\\")) {
             this._v_literal = v_source;
             if (v_source.byteLength() == 1) {
-                Inst v_first = this._e_program?.e_code?.[0] ?? throw PatternError("instruction", 0);
-                this._v_separator = v_first.v_arg;
+                this._v_separator = this._e_program?.e_code?.[1] ?? throw PatternError("instruction", 0);
             }
         }
     }
@@ -37,24 +56,27 @@ public class Pattern {
         string v_literal = this?._v_literal ?? "";
         if (v_literal != "") { return v_text == v_literal; }
         NativeBuffer s_b = new NativeBuffer(v_len);
-        text.encodeUtf8(v_text, s_b, 0);
-        return _full(this?._e_program, s_b);
+        NativeBuffer w_b = s_b;
+        text.encodeUtf8(v_text, w_b, 0);
+        return _full(this?._e_program, w_b);
     }
 
-    Span? find(string v_text) {
+    bool find(string v_text, Span w_result) {
         int64 v_len = _size(v_text);
         string v_literal = this?._v_literal ?? "";
         if (v_literal != "") {
             int64 v_index = v_text.indexOf(v_literal);
-            if (v_index < 0) { return null; }
-            return Span(v_index, v_index + v_literal.codePointCount());
+            if (v_index < 0) { return _span(w_result, -1, -1); }
+            return _span(w_result, v_index, v_index + v_literal.codePointCount());
         }
         NativeBuffer s_b = new NativeBuffer(v_len);
-        text.encodeUtf8(v_text, s_b, 0);
+        NativeBuffer w_b = s_b;
+        text.encodeUtf8(v_text, w_b, 0);
         Machine s_m = new Machine(this?._e_program, false);
-        _decode(s_b, s_m.e_data, null);
-        if (!_search(s_m, this?._e_program, 0)) { return null; }
-        return s_m.group(0);
+        Machine w_m = s_m;
+        _decode(w_b, s_m.e_data, null);
+        if (!_search(w_m, this?._e_program, 0)) { return _span(w_result, -1, -1); }
+        return s_m.group(0, w_result);
     }
 
     int64 groupCount() { return this?._e_program?.e_names?.count() ?? 0; }
@@ -66,24 +88,26 @@ public class Pattern {
 
     // Each hit appends group zero followed by all subgroups in opening order.
     // Roll back the suffix on any failure, including growth of the caller's list.
-    void appendSpans(string v_text, List<Span?> w_out, int64 v_maxMatches) {
+    void appendSpans(string v_text, List<embed Span> w_out, int64 v_maxMatches) {
         int64 v_base = w_out?.count() ?? throw PatternError("destination", -1);
         if (v_maxMatches < 0 || v_maxMatches > 65536) { throw LimitError("matches", -1); }
         NativeBuffer s_b = new NativeBuffer(_size(v_text));
-        text.encodeUtf8(v_text, s_b, 0);
+        NativeBuffer w_b = s_b;
+        text.encodeUtf8(v_text, w_b, 0);
         Machine s_m = new Machine(this?._e_program, true);
-        _decode(s_b, s_m.e_data, null);
+        Machine w_m = s_m;
+        _decode(w_b, s_m.e_data, null);
         int64 v_groups = s_m.v_width / 2;
         int64 v_n = 0;
         bool v_done = false;
         try {
-            while (_advance(s_m, this?._e_program)) {
+            while (_advance(w_m, this?._e_program)) {
                 if (v_n >= v_maxMatches || v_n >= 262144 / v_groups) {
                     throw LimitError("matches", -1);
                 }
                 int64 v_i = 0;
                 while (v_i < v_groups) {
-                    w_out?.add(s_m.group(v_i));
+                    w_out?.add(new Span(s_m.e_best?.[2 * v_i] ?? -1, s_m.e_best?.[2 * v_i + 1] ?? -1));
                     v_i = v_i + 1;
                 }
                 v_n = v_n + 1;
@@ -102,7 +126,8 @@ public class Pattern {
         int64 v_base = w_out?.count() ?? throw PatternError("destination", -1);
         if (v_maxItems < 1 || v_maxItems > 65536) { throw LimitError("items", -1); }
         NativeBuffer s_b = new NativeBuffer(_size(v_text));
-        text.encodeUtf8(v_text, s_b, 0);
+        NativeBuffer w_b = s_b;
+        text.encodeUtf8(v_text, w_b, 0);
 
         int64 v_last = 0;
         int64 v_n = 1;
@@ -116,7 +141,7 @@ public class Pattern {
                     int64 v_byte = s_b[v_atByte];
                     if (v_byte == v_sep) {
                         if (v_n >= v_maxItems) { throw LimitError("items", v_scalar); }
-                        w_out?.add(text.decodeUtf8(s_b, v_last, v_atByte - v_last));
+                        w_out?.add(text.decodeUtf8(w_b, v_last, v_atByte - v_last));
                         v_last = v_atByte + 1;
                         v_n = v_n + 1;
                     }
@@ -125,17 +150,20 @@ public class Pattern {
                 }
             } else {
                 Machine s_m = new Machine(this?._e_program, false);
-                _decode(s_b, s_m.e_data, s_m.e_bytes);
-                while (_advance(s_m, this?._e_program)) {
-                    Span v_span = s_m.group(0) ?? throw PatternError("missing match", -1);
-                    if (v_n >= v_maxItems) { throw LimitError("items", v_span.v_start); }
-                    int64 v_at = s_m.e_bytes?.[v_span.v_start] ?? 0;
-                    w_out?.add(text.decodeUtf8(s_b, v_last, v_at - v_last));
-                    v_last = s_m.e_bytes?.[v_span.v_end] ?? 0;
+                Machine w_m = s_m;
+                _decode(w_b, s_m.e_data, s_m.e_bytes);
+                Span s_span = new Span();
+                Span w_span = s_span;
+                while (_advance(w_m, this?._e_program)) {
+                    if (!s_m.group(0, w_span)) { throw PatternError("missing match", -1); }
+                    if (v_n >= v_maxItems) { throw LimitError("items", s_span.v_start); }
+                    int64 v_at = s_m.e_bytes?.[s_span.v_start] ?? 0;
+                    w_out?.add(text.decodeUtf8(w_b, v_last, v_at - v_last));
+                    v_last = s_m.e_bytes?.[s_span.v_end] ?? 0;
                     v_n = v_n + 1;
                 }
             }
-            w_out?.add(text.decodeUtf8(s_b, v_last, s_b.count() - v_last));
+            w_out?.add(text.decodeUtf8(w_b, v_last, s_b.count() - v_last));
             v_done = true;
         } finally {
             if (!v_done) {
@@ -158,13 +186,18 @@ public class Pattern {
         return _replace(this?._e_program, v_text, v_template, v_maxBytes, true, false);
     }
 
-    Stats measure(string v_text) {
+    void measure(string v_text, Stats w_result) {
+        if (w_result == null) { throw PatternError("destination", -1); }
         NativeBuffer s_b = new NativeBuffer(_size(v_text));
-        text.encodeUtf8(v_text, s_b, 0);
+        NativeBuffer w_b = s_b;
+        text.encodeUtf8(v_text, w_b, 0);
         Machine s_m = new Machine(this?._e_program, false);
-        _decode(s_b, s_m.e_data, null);
-        _search(s_m, this?._e_program, 0);
-        return Stats(s_m.v_visits, s_m.v_classes, s_m.v_work);
+        Machine w_m = s_m;
+        _decode(w_b, s_m.e_data, null);
+        _search(w_m, this?._e_program, 0);
+        w_result?.v_visits = s_m.v_visits;
+        w_result?.v_classes = s_m.v_classes;
+        w_result?.v_work = s_m.v_work;
     }
 }
 

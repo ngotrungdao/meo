@@ -405,8 +405,7 @@ static int program_valid_statement(Statement *statement) {
 
 static void program_dump_function(FILE *output, Function *function, ProgramFunctions *lambdas) {
     (void)output;
-    int constructor = class_initializer(function) ||
-                      (function->struct_owner && function->struct_owner->constructor == function);
+    int constructor = class_initializer(function);
     fprintf(program_output, "function name=%s type=%s owner=%s origin=%s:%d kind=%s\n",
             program_function_name(function), program_type(function->type),
             function->owner ? function->owner->name.text :
@@ -430,7 +429,6 @@ int sema_program_dump(FILE *output, const char *entry_path) {
     program_entry_path = entry_path;
     ProgramFunctions functions = {0}, lambdas = {0};
     for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
-        program_add_function(&functions, structure->constructor);
         for (Function *method = structure->methods; method; method = method->next)
             program_add_function(&functions, method);
     }

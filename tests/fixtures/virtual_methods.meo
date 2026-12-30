@@ -40,10 +40,11 @@ string clear_leaf(Holder w_holder) {
 
 void main() {
     Animal s_base = new Animal();
+    Animal w_base = s_base;
     s_base.set_name("Rex", null);
     Leaf s_leaf = new Leaf();
     Animal w_view = s_leaf;
-    w_view?.set_name("Dot", s_base);
+    w_view?.set_name("Dot", w_base);
     print(s_base.describe("live"));
     print(w_view?.describe("weak"));
     Cat s_cat = new Cat();
@@ -51,8 +52,9 @@ void main() {
     print(w_view?.describe("sibling"));
 
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_leaf = new Leaf();
     w_view = s_holder.e_leaf;
-    w_view?.set_name(clear_leaf(s_holder), s_base);
+    w_view?.set_name(clear_leaf(w_ref_holder), w_base);
     print(w_view?.describe("gone") ?? "expired");
 }

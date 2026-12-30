@@ -17,6 +17,7 @@ class Dog {
 
 void main() {
     House s_house = new House();
+    House w_ref_house = s_house;
     s_house.e_dog = new Dog(1, null);
-    s_house.e_dog = new Dog(0, s_house);
+    s_house.e_dog = new Dog(0, w_ref_house);
 }

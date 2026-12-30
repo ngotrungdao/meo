@@ -8,6 +8,7 @@ void abort_call<T : object>(T w_item, string v_input) {
 
 void main() {
     Note s_note = new Note();
+    Note w_note = s_note;
     string v_input = `note:${7}`;
-    abort_call(s_note, v_input);
+    abort_call(w_note, v_input);
 }

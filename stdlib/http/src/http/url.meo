@@ -2,7 +2,7 @@ module http;
 import std.text;
 import std.address;
 
-public struct Url {
+public class Url {
     string v_scheme;
     string v_authority;
     string v_hostname;
@@ -15,7 +15,8 @@ void _urlBytes(string v_input) {
     int64 v_n = v_input.byteLength();
     if (v_n > 8192) { throw HttpError("url", -1); }
     NativeBuffer s_src = new NativeBuffer(v_n);
-    text.encodeUtf8(v_input, s_src, 0);
+    NativeBuffer w_src = s_src;
+    text.encodeUtf8(v_input, w_src, 0);
     int64 v_i = 0;
     int64 v_hex = 0;
     while (v_i < v_n) {
@@ -47,7 +48,8 @@ string _path(string v_path) {
     return "/" + s_stack.join("/");
 }
 
-public Url parseUrl(string v_url) {
+public void parseUrl(string v_url, Url w_result) {
+    if (w_result == null) { throw HttpError("destination", -1); }
     _urlBytes(v_url);
     string v_scheme = "http";
     int64 v_port = 80;
@@ -80,7 +82,10 @@ public Url parseUrl(string v_url) {
         v_host = v_rest.slice(1, v_at);
         v_suffix = v_rest.slice(v_at + 1, v_rest.byteLength());
         try {
-            if (address.parse(v_host).v_family != 6) { throw HttpError("url", -1); }
+            address.Ip s_ip = new address.Ip();
+            address.Ip w_ip = s_ip;
+            address.parse(v_host, w_ip);
+            if (s_ip.v_family != 6) { throw HttpError("url", -1); }
         } catch (address.AddressError v_bad) { throw HttpError("url", -1); }
     } else {
         v_at = v_rest.indexOf(":");
@@ -99,27 +104,37 @@ public Url parseUrl(string v_url) {
         v_port = v_digits.tryParseInt64() ?? throw HttpError("url", -1);
         if (v_port < 1 || v_port > 65535) { throw HttpError("url", -1); }
     }
-    return Url(v_scheme, v_rest, v_host, v_port, v_path + v_query, v_fragment);
+    string v_target = v_path + v_query;
+    w_result?.v_scheme = v_scheme;
+    w_result?.v_authority = v_rest;
+    w_result?.v_hostname = v_host;
+    w_result?.v_port = v_port;
+    w_result?.v_target = v_target;
+    w_result?.v_fragment = v_fragment;
 }
 
 public string resolveUrl(string v_base, string v_ref) {
-    Url v_url = parseUrl(v_base);
+    Url s_url = new Url();
+    Url w_url = s_url;
+    parseUrl(v_base, w_url);
     _urlBytes(v_ref);
-    string v_root = v_url.v_scheme + "://" + v_url.v_authority;
-    string v_path = v_url.v_target;
+    string v_root = s_url.v_scheme + "://" + s_url.v_authority;
+    string v_path = s_url.v_target;
     int64 v_q = v_path.indexOf("?");
     if (v_q >= 0) { v_path = v_path.slice(0, v_q); }
     string v_result = "";
-    if (v_ref == "") { v_result = v_root + v_url.v_target + v_url.v_fragment; }
-    else if (v_ref.startsWith("#")) { v_result = v_root + v_url.v_target + v_ref; }
+    if (v_ref == "") { v_result = v_root + s_url.v_target + s_url.v_fragment; }
+    else if (v_ref.startsWith("#")) { v_result = v_root + s_url.v_target + v_ref; }
     else if (v_ref.startsWith("?")) { v_result = v_root + v_path + v_ref; }
-    else if (v_ref.startsWith("//")) { v_result = v_url.v_scheme + ":" + v_ref; }
+    else if (v_ref.startsWith("//")) { v_result = s_url.v_scheme + ":" + v_ref; }
     else if (v_ref.startsWith("/")) { v_result = v_root + v_ref; }
     else {
         int64 v_colon = v_ref.indexOf(":");
         if (v_colon >= 0 && !v_ref.slice(0, v_colon).containsAny("/?#")) { v_result = v_ref; }
         else { v_result = v_root + v_path.slice(0, v_path.lastIndexOf("/") + 1) + v_ref; }
     }
-    Url v_target = parseUrl(v_result);
-    return v_target.v_scheme + "://" + v_target.v_authority + v_target.v_target + v_target.v_fragment;
+    Url s_target = new Url();
+    Url w_target = s_target;
+    parseUrl(v_result, w_target);
+    return s_target.v_scheme + "://" + s_target.v_authority + s_target.v_target + s_target.v_fragment;
 }

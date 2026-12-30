@@ -269,10 +269,77 @@ void sema_effects_task(Function *body) {
     call->launch = 1;
 }
 
+/* Only owning edges participate in destruction. Recursive fields and
+   repeated element types need one visit per operation. */
+typedef struct ReleaseVisit {
+    Class *owner;
+    struct ReleaseVisit *next;
+} ReleaseVisit;
+
+static Class *owned_element(Class *owner, int collection) {
+    while (collection) {
+        if (map_or_set_tag(collection)) {
+            MapType *map = map_type(collection);
+            if (!map || map->value != EMBEDDED) return NULL;
+            owner = map->referent;
+            collection = map->value_collection;
+        } else if (nested_list(collection) && !weak_list(collection)) {
+            collection = nested_list_child(collection);
+        } else return collection == LIST_EMBED ? owner : NULL;
+    }
+    return owner;
+}
+
+typedef struct ReleaseQueue {
+    ReleaseVisit *head, **tail;
+} ReleaseQueue;
+
+static void enqueue_release(ReleaseQueue *queue, Class *owner) {
+    for (; owner; owner = owner->base) {
+        if (!owner->fields) continue;
+        for (ReleaseVisit *v = queue->head; v; v = v->next)
+            if (v->owner == owner) return;
+        ReleaseVisit *visit = allocate(sizeof(*visit));
+        *visit = (ReleaseVisit){owner, NULL};
+        *queue->tail = visit;
+        queue->tail = &visit->next;
+    }
+}
+
+static void enqueue_embedded(ReleaseQueue *queue, Class *owner, int collection) {
+    Class *declared = owned_element(owner, collection);
+    if (!declared) return;
+    enqueue_release(queue, declared);
+    /* A field or collection can own a concrete subclass. Its release
+       contract follows its dynamic type even through a base-typed slot. */
+    for (Class *c = meo_context->classes; c; c = c->next)
+        if (c->base && is_subclass(c->base, declared))
+            enqueue_release(queue, c);
+}
+
+void sema_effects_destroy(Class *owner, int collection, int exact) {
+    ReleaseQueue queue = {0};
+    queue.tail = &queue.head;
+    if (exact) enqueue_release(&queue, owner);
+    else enqueue_embedded(&queue, owner, collection);
+    for (ReleaseVisit *v = queue.head; v; v = v->next) {
+        for (Binding *field = v->owner->fields; field; field = field->next) {
+            if (field->native_resource_release)
+                sema_effects_native(field->native_resource_release);
+            else if (field->type == EMBEDDED)
+                enqueue_embedded(&queue, field->class_type, field->list_type);
+        }
+    }
+}
+
 void sema_effects_builtin_method(Expression *expression) {
     Binding *receiver = lookup_binding(expression->left);
     if (receiver && (receiver->list_type || receiver->runtime_type)) {
         BuiltinMethod method = resolve_builtin_method(expression, receiver);
+        if (method.operation == COLLECTION_CLEAR || method.operation == COLLECTION_REMOVE ||
+            method.operation == COLLECTION_REMOVE_AT || method.operation == COLLECTION_REMOVE_ALL ||
+            method.operation == COLLECTION_REPLACE)
+            sema_effects_destroy(receiver->class_type, receiver->list_type, 0);
         if (method.operation == RUNTIME_WAIT)
             sema_effects_suspension(expression->token.text);
         if (receiver->runtime_type == RT_NATIVE_RESOURCE) {
@@ -328,6 +395,20 @@ static Target *join(Target *set, Target *other) {
 static void note_dispatch_target(Function *root, Function *target) {
     Node *node = node_for(root);
     node->dispatch = add(node->dispatch, target, NULL);
+}
+
+/* An instance method can replace a callback through this, or publish a
+   weak alias. Only fresh unexposed owners qualify for field tracking. */
+void expose_callback_receiver(Binding *receiver) {
+    if (!receiver || !receiver->local_owner || !receiver->class_type ||
+        receiver->type != OBJECT || receiver->local_owner->callback_exposed) return;
+    for (Binding *field = receiver->class_type->fields; field; field = field->next) {
+        StructType *type = struct_for_type(field->type);
+        if (type && type->callable_type) {
+            receiver->local_owner->callback_exposed = 1;
+            return;
+        }
+    }
 }
 
 int sema_effects_exact_receiver(Expression *expression, Binding *receiver) {

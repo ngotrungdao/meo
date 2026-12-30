@@ -52,10 +52,8 @@ void main() {
 
 `async` queues a block; it does not start a thread. `yield()` gives other
 runnable tasks a turn. `await` can suspend through ordinary calls. Use
-`Task<void>` for work without a result. Results can also be plain values,
-strings and value structs without object references. Embedded collections
-are excluded even in nested result structs because their copy operations
-can still fail fatally. Every successful await
+`Task<void>` for work without a result. Results can also be eligible values, including strings.
+Each successful await
 copies the retained result. `TaskResultCopyException` affects only the
 failed copy; another await may retry.
 
@@ -116,6 +114,13 @@ callback dispatch. A ready result or a zero timeout does not exempt a
 potentially blocking operation. Use `trySend` or `tryReceive` for nonblocking
 channel access. Launching a separate task does not run its body inline.
 
+These checks apply even when the program has no other runnable task.
+User-defined enum methods participate in the same analysis as ordinary
+functions. Constructing a derived class includes the selected base
+constructor, whether the call to `super()` is explicit, implicit or part
+of a compiler-supplied constructor. The [restricted call tests](../../tests/harness/phase30_2.py)
+compare these paths in both `finally` and `atomic`.
+
 #### Callable targets in cleanup
 
 Two values of the same callable type can have different suspension behavior.
@@ -163,17 +168,23 @@ named arguments. See the [constructor example](../../tests/fixtures/suspension_c
 A direct assignment can replace a target independently of other fields
 and owners. See the [field example](../../tests/fixtures/suspension_fields.meo).
 
-Passing a strong local directly to a read-only weak parameter preserves
-the proof. The compiler checks the helper body. It accepts ordinary free
-functions that copy callback fields, select fallbacks with `??` and invoke
-local callbacks without arguments, including inside atomic blocks and
-try/finally. Every possible fallback must also be safe. See the
-[weak parameter example](../../tests/fixtures/suspension_weak.meo).
+Meo rejects direct strong arguments. A weak alias exposes the owner,
+so the compiler conservatively treats a callback read through it as
+potentially suspending. Copy the callable value before exposing the owner
+when a non-suspending target must be proven. See the
+[callback example](../../tests/fixtures/suspension_weak.meo) and
+[rejected weak call](../../tests/fixtures/reject_suspend_weak_alias.meo).
 
-A separate weak alias, mutation, forwarding or an unrecognized helper
-disables the proof for the owner's lifetime. This exception to conservative
-exposure applies only to suspension analysis. Weak lifetime and resource
-checks are unchanged.
+Calling an instance method
+or binding it as a callback also exposes its receiver. The method may
+replace a callback field or publish a weak alias. A later read of the
+field therefore cannot rely on the previously assigned function.
+This conservative rule applies only to suspension analysis. Weak lifetime
+and resource checks are unchanged.
+
+For a bound virtual method, a fresh local constructed with its exact
+declared class identifies the implementation to check. A base-typed
+owner of a subclass still requires the compiler to consider overrides.
 
 Untracked reads have unknown targets. Both cleanup and atomic blocks reject
 invocations when a target remains unknown. The compiler limits specialization of
@@ -203,11 +214,18 @@ void main() {
 ```
 
 An isolate has its own statics and task scheduler. It may launch tasks and
-child isolates. The parent copies plain values, strings, eligible unmanaged
-structs and direct channel endpoints before launch. References, callables,
-native pointers and C records cannot cross this boundary. This includes C
-records nested in ordinary structs, even when every field is numeric.
+child isolates. The parent copies eligible values, strings and
+direct channel endpoints before launch. Class references, callables,
+native pointers and header-backed C structs cannot cross this boundary.
+To pass a group of values, capture a typed sender or receiver and use
+the [channel](#using-channels) to copy a record. A raw record cannot
+be a task or isolate capture or completion result.
 Endpoints are permitted only as direct captures. Use `Isolate<void>` for no result.
+Result restrictions apply to weak task and isolate declarations as well
+as launches. A callable alias, sender or receiver cannot be a completion
+result, even after generic substitution. A task can return a pointer-free
+header-backed C record within the same isolate. An isolate cannot return
+a C record. See the [type matrix](type-capabilities.md#capture-suspension-and-communication).
 `await` parks only the calling task. Multiple waiters and repeated awaits
 receive independent copies. A result-copy failure raises
 `TaskResultCopyException` locally and can be retried.
@@ -254,8 +272,9 @@ void main() {
     Isolate<void> s_worker = isolate {
         v_tx.send("ready");
     };
-    string v_item = "unchanged";
-    if (v_rx.receive(v_item) == ChannelStatus.Received) {
+    final ReceiveResult<string> v_result = v_rx.receive();
+    if (v_result.status == ChannelStatus.Received) {
+        final string v_item = v_result.value;
         print(v_item);
     }
     await s_worker;
@@ -274,9 +293,11 @@ remains stable after owner destruction. A copy cannot keep a channel alive.
 drain accepted messages before seeing `Closed`. Destroying the owner instead
 discards buffered messages and wakes pending operations with `Expired`.
 
-`send(value)` and `receive(v_item)` suspend only the calling task when
+`send(value)` and `receive()` suspend only the calling task when
 necessary. Neither is allowed in `finally`. The `trySend` and `tryReceive`
-variants never suspend. All four return a `ChannelStatus`:
+variants never suspend. Sends return `ChannelStatus`. Both receive methods
+take zero arguments and return `ReceiveResult<T>`. Its `status` field reports
+the outcome.
 
 | Status | Meaning |
 | --- | --- |
@@ -286,11 +307,61 @@ variants never suspend. All four return a `ChannelStatus`:
 | `Closed` | Sending has ended, or the closed channel has drained. |
 | `Expired` | No live owner exists for the endpoint. |
 
-Receive takes a mutable local of exactly the message type. Only `Received`
-replaces its contents. Send snapshots primitives, enums, strings, eligible
-nullable values and structs, including nested embedded lists, maps and sets.
-References, endpoints, callables, exceptions and native handles are excluded
-recursively. Snapshot allocation failure is a runtime fault, not `Full`.
+Bind the result to an initialized `v_` local. The binding is immutable
+even when `final` is omitted. Check that same local's `status` against
+`ChannelStatus.Received` in an `if` or `switch` before reading `value`.
+A received `T?` can itself be null. `Empty` is specific to `tryReceive()`.
+`Closed` follows draining and `Expired` indicates loss of the owner.
+None of these three statuses supplies a payload.
+
+Use explicit assignment inside the success branch to update an existing
+mutable local. The old `receive(destination)` and `tryReceive(destination)`
+forms are rejected. Keep the wrapper local and copy an eligible payload
+before capture. Leaving scope releases any unread message.
+
+Send snapshots eligible primitive, enum, flags, string
+and nullable values. For a message with multiple fields declare a `record`.
+Its public `v_` fields can include nested records. Its `e_` collections
+are copied recursively. The entire message must be free of object
+references, endpoints, callables, exceptions and native handles. Snapshot
+allocation failure raises a runtime fault.
+
+Both `send` and `trySend` take one positional value matching the message
+type. Receivers take no arguments. Channel owners provide `sender()`,
+`receiver()` and `close()`. The compiler checks the endpoint direction,
+argument count and message type before generating C.
+
+The sender can reuse a record after sending. This example prints `42`
+even though the sender clears its list before the receiver reads it.
+
+```meo
+import std.console { print };
+
+record Batch {
+    string v_name;
+    List<int64> e_rows;
+}
+
+void main() {
+    Channel<Batch> s_batches = new Channel<Batch>(1, 65536);
+    Sender<Batch> v_tx = s_batches.sender();
+    Receiver<Batch> v_rx = s_batches.receiver();
+    Batch v_batch = Batch("scores", new List<int64>());
+    v_batch.e_rows?.add(42);
+    if (v_tx.send(v_batch) == ChannelStatus.Sent) {
+        v_batch.e_rows?.clear();
+        ReceiveResult<Batch> v_delivery = v_rx.receive();
+        if (v_delivery.status == ChannelStatus.Received) {
+            Batch v_result = v_delivery.value;
+            print(v_result.e_rows?.[0] ?? 0);
+        }
+    }
+    s_batches.close();
+}
+```
+
+See the [nested collection fixture](../../tests/fixtures/channel_collections.meo)
+for an isolate producer, a cancelled sender and destination replacement.
 
 The first constructor argument bounds buffered message count; zero requires
 a sender and receiver to rendezvous. The second is a positive queued-byte
@@ -350,20 +421,31 @@ void main() {
 The author promises that the native implementation can execute without
 suspending or switching tasks, including through callbacks. The compiler
 cannot verify the C implementation. The promise also applies to native
-release functions that can run as part of cleanup in the block. Keep calls
-short. Blocking C code can stall the worker, and an atomic block offers
+release functions that can run as part of cleanup in the block.
+
+The compiler checks explicit close, replacement, removal, clearing and
+scope exit. It follows inherited and embedded owners, including elements
+owned by lists and maps. An embedded slot can hold a subclass, so the
+check includes possible subclass releases even when the slot could be
+empty. A directly constructed local uses its actual construction type. Reading `isOpen()` directly or through a
+borrow and removing a weak reference do not invoke a release. Native
+callback registration and retirement each need their own promise inside
+an atomic block. A closure, task or isolate body needs its own `unsafe`
+block for external calls, even when created inside one.
+
+Keep calls short. Blocking C code can stall the worker, and an atomic block offers
 no protection against synchronous reentry.
 
 ## 11. Isolates and communication
 
 - Independent heaps/schedulers, no shared mutable managed heap, parallel execution. Single owner strong/embed; main runtime-owned. No detached isolates, no transfer. Any isolate may own child isolates, tree recursive termination, unrelated isolates unaffected.
 - Owner destruction requests termination without suspension, immediately invalidates public handle. Cooperative checkpoints, termination priority over atomic, cancel tasks/I/O/channels, destroy objects/children, track terminating until safe reclamation, exactly once. Not catchable. Await suspends the caller task. Repeat awaits are allowed and isolates cannot restart. Unhandled worker exception isolated; bounded copied error record, local IsolateException, unobserved diagnostics, cancellation distinct.
-- Isolates may return void or one copied result from the plain-value subset of existing channel message types: primitives, enums, flags, eligible distinct and nullable values, strings, and eligible unmanaged structs. Apply the existing recursive message-eligibility checks. Callable references, native handles and object references cannot cross via isolate completion. Use channels for structured messages containing embedded data.
+- Isolates may return void or one copied result from the plain-value subset of existing channel message types, including primitives, enums, flags, eligible distinct and nullable values, and strings. Callable references, native handles, records and object references cannot cross via isolate completion. Use a channel for a record with multiple fields.
 - Lower function results using existing C value lowering and string cleanup. For a task or isolate, the runtime prepares one owner-bound completion result before publishing it. Each await receives its own value copy. Isolates use the existing message snapshot copy rules for the completion payload. A failed or cancelled preparation frees partial storage. A failed or cancelled await frees its temporary copy. A copy failure affects only that waiter. After commitment the delivered value belongs to the awaiting scope. Owner destruction releases the retained result after any active runtime access ends. Charge result storage and copies to the existing runtime budgets.
-- Capture primitive/value/string copies, dedicated message snapshots and endpoint tokens; no ordinary class/weak/strong/embed refs, tasks/closures/isolate refs. Prepare before start; failure cleanup. No mutable state inheritance.
+- Capture eligible values, strings and direct endpoint tokens. Class references, raw records, tasks, closures and isolates are excluded. Prepare captures before launch and release partial results on failure. No mutable state is inherited.
 - Configurable isolate count, per-isolate and process memory, parallelism limits. Initializing/terminating count until reclaimed, thread-safe reservation, creation fails rather than waits, runtime allocations count.
 - When main returns, the runtime stops accepting new tasks, isolates and channels, requests termination, unwinds tasks, drains asynchronous work and joins workers. The [shutdown warning](#native-blocking-and-shutdown) does not force termination.
-- Dedicated message types: primitives/string/eligible structs copied, nested embedded message data/collections recursively validated; no ordinary classes, weak refs, tasks, closures, native handles or endpoint messages. Sender snapshot before suspension; receiver writes into existing destination, independent lifetimes, reclaim buffer. No callbacks during snapshot.
+- Channel sends copy eligible values before suspension. A successful receive returns an independent payload and releases the message buffer. Snapshots run without callbacks.
 - Channels single logical owner, bounded message count and bytes, zero-capacity rendezvous, no unbounded buffers. Endpoint tokens ID/generation/permissions, copyable, nonowning, send/receive-only, explicitly distributed at isolate creation, no global named channels, no endpoint transfer in messages. Thread-safe registry and internal operation protection; expired tokens do not retain storage.
 - Full send/empty receive suspend current task; trySend/tryReceive nonblocking. Graceful close stops sends and drains queue, wakes waiters, closed-empty status, idempotent/no reopen. Destruction invalidates endpoints, discards queue, wakes waiters, reclaims after active ops; registry removal exactly once.
 - Send snapshot before suspend, source mutation/destruction independent. Commit synchronized with cancellation; before commit cancel removes pending and reclaims, after commit message unaffected, exactly once/no duplicates. Pending snapshots count toward limits.

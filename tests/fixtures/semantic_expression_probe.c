@@ -96,21 +96,21 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
     /* The same generic source produces distinct concrete declarations. */
     reset_bindings();
     bind_parameter(first->parameters);
-    BindingId parameter = locals->id;
+    BindingId parameter = meo_context->locals->id;
     bind_token(&first->body->token, first->type);
-    Binding *original = locals;
+    Binding *original = meo_context->locals;
     if (!parameter || !original->id || parameter == original->id)
         fail("missing or shared declaration identity");
-    locals = locals->next;
+    meo_context->locals = meo_context->locals->next;
     bind_token(&first->body->token, first->type);
-    if (locals == original || locals->id != original->id)
+    if (meo_context->locals == original || meo_context->locals->id != original->id)
         fail("repeated lowering lost declaration identity");
     reset_bindings();
     bind_parameter(second->parameters);
-    if (locals->id == parameter)
+    if (meo_context->locals->id == parameter)
         fail("specializations shared a parameter");
     bind_token(&second->body->token, second->type);
-    if (locals->id == original->id)
+    if (meo_context->locals->id == original->id)
         fail("specializations shared a local");
 
     Binding *capture = refs->body->next->value->lambda->captures;
@@ -122,44 +122,44 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
         fail("capture reused its source identity");
     reset_bindings();
     bind_parameter(capture);
-    if (locals->id != capture->id)
+    if (meo_context->locals->id != capture->id)
         fail("capture changed identity during rebinding");
 
     reset_bindings();
     Token name = {.text = "w_view"};
     bind_token(&name, WEAK);
-    locals->class_type = require_class((Token){.text = "Mapper"});
+    meo_context->locals->class_type = require_class((Token){.text = "Mapper"});
     Expression read = {.kind = VARIABLE, .token = name};
     Expression test = {.kind = TYPE_TEST, .token = worker->name, .left = &read};
     Expression negated = {.kind = LOGICAL_NOT, .left = &test};
     Expression either = {.kind = BINARY, .token = {.text = "||"}, .left = &negated, .right = &negated};
     FlowState entry = flow_begin_rhs(&either);
-    if (flow_read(locals)->class_type != worker || expression_value_type(&negated) != BOOL)
+    if (flow_read(meo_context->locals)->class_type != worker || expression_value_type(&negated) != BOOL)
         fail("negated short circuit lost its false proof");
     flow_restore(entry);
     FlowBranch negative = flow_begin_if(&either);
-    if (flow_read(locals) != locals) fail("negative test promoted a weak binding");
+    if (flow_read(meo_context->locals) != meo_context->locals) fail("negative test promoted a weak binding");
     flow_begin_else(&negative);
-    if (flow_read(locals)->class_type != worker) fail("else lost the common proof");
+    if (flow_read(meo_context->locals)->class_type != worker) fail("else lost the common proof");
     flow_end_if(negative, FLOW_NEXT, FLOW_NEXT);
     FlowBranch outer = flow_begin_if(&test);
     Binding *view = object_binding(&read);
-    if (view == locals || view->id != locals->id || view->class_type != worker ||
-        locals->class_type == worker)
+    if (view == meo_context->locals || view->id != meo_context->locals->id || view->class_type != worker ||
+        meo_context->locals->class_type == worker)
         fail("narrowing changed the declaration");
     FlowBranch inner = flow_begin_if(&test);
     flow_stored(&(Statement){.destination = &read}, 1);
-    if (flow_read(locals) != locals)
+    if (flow_read(meo_context->locals) != meo_context->locals)
         fail("write retained a stale proof");
     flow_begin_else(&inner);
-    if (flow_read(locals) != view)
+    if (flow_read(meo_context->locals) != view)
         fail("write leaked into sibling branch");
     flow_end_if(inner, FLOW_NEXT, FLOW_NEXT);
-    if (flow_read(locals) != locals)
+    if (flow_read(meo_context->locals) != meo_context->locals)
         fail("conditional write did not invalidate proof");
     flow_begin_else(&outer);
     flow_end_if(outer, FLOW_NEXT, FLOW_NEXT);
-    if (flow_read(locals) != locals)
+    if (flow_read(meo_context->locals) != meo_context->locals)
         fail("branch-local proof escaped");
     reset_bindings();
 
@@ -169,7 +169,7 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
     Expression nil = {.kind = LITERAL, .token = {.text = "null"}};
     Expression guard = {.kind = BINARY, .token = {.text = "!="}, .left = &nil, .right = &optional};
     FlowBranch present = flow_begin_if(&guard);
-    if (expression_value_type(&optional) != INTEGER || locals->type != NULL_INTEGER)
+    if (expression_value_type(&optional) != INTEGER || meo_context->locals->type != NULL_INTEGER)
         fail("nullable read changed storage or missed its proof");
     flow_begin_else(&present);
     if (expression_value_type(&optional) != NULL_INTEGER)
@@ -190,7 +190,7 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
 void emit_program(struct MeoSourceBuild *build) {
     (void)build;
     reset_bindings();
-    Function *entry = functions;
+    Function *entry = meo_context->functions;
     while (entry && !equal(entry->name.text, "main"))
         entry = entry->next;
     if (!entry)
@@ -210,7 +210,7 @@ void emit_program(struct MeoSourceBuild *build) {
     if (statement)
         fail("unexpected extra expression");
     /* This body has no generic operations. Resolution must still precede C emission. */
-    Function *iterate = functions;
+    Function *iterate = meo_context->functions;
     while (iterate && !equal(iterate->name.text, "iterate"))
         iterate = iterate->next;
     const Iteration *plan = iterate && iterate->body ? iterate->body->iteration : NULL;
@@ -219,7 +219,7 @@ void emit_program(struct MeoSourceBuild *build) {
         !equal(plan->items[1].referent->name.text, "Worker"))
         fail("missing or incorrect semantic iteration descriptor");
     check_reference_traits(plan->map);
-    Function *buffers = functions;
+    Function *buffers = meo_context->functions;
     while (buffers && !equal(buffers->name.text, "buffers"))
         buffers = buffers->next;
     Statement *owner = buffers ? buffers->body : NULL;
@@ -231,12 +231,12 @@ void emit_program(struct MeoSourceBuild *build) {
         Class *referent;
         Type type = declaration_type(owner, &referent);
         bind_declaration(owner, type, referent);
-        if (locals->class_type || locals->list_type || locals->runtime_type != identities[i])
+        if (meo_context->locals->class_type || meo_context->locals->list_type || meo_context->locals->runtime_type != identities[i])
             fail("runtime identity lost during binding");
         owner = owner->next;
     }
     reset_bindings();
-    Function *nested = functions;
+    Function *nested = meo_context->functions;
     while (nested && !equal(nested->name.text, "nested"))
         nested = nested->next;
     Expression *outer = nested && nested->body ? nested->body->value : NULL;
@@ -244,7 +244,7 @@ void emit_program(struct MeoSourceBuild *build) {
     if (!outer || !outer->specialization || !inner || !inner->specialization ||
         outer->specialization != inner->specialization || inner->specialization->type != TYPE_INT8)
         fail("nested literal and explicit type arguments must share one specialization");
-    Function *refs = functions;
+    Function *refs = meo_context->functions;
     while (refs && !equal(refs->name.text, "refs"))
         refs = refs->next;
     Statement *binding = refs ? refs->body : NULL;
@@ -252,18 +252,18 @@ void emit_program(struct MeoSourceBuild *build) {
         !binding->next || !binding->next->value || !binding->next->value->lambda ||
         !binding->next->value->lambda->captures || binding->next->value->lambda->closure_type)
         fail("references and captures must be resolved before environment generation");
-    Function *root = functions;
+    Function *root = meo_context->functions;
     while (root && !(root->abstract_method && root->generic_origin && equal(root->name.text, "map")))
         root = root->next;
-    Class *worker = classes;
+    Class *worker = meo_context->classes;
     while (worker && !equal(worker->name.text, "Worker"))
         worker = worker->next;
-    Function *target = root && worker ? interface_implementation(root, worker) : NULL;
+    Function *target = root && worker ? generic_implementation(root, worker) : NULL;
     if (!target || !target->body || !target->body->value ||
         !target->body->value->specialization ||
         !equal(target->body->value->specialization->name.text, "relay"))
         fail("incomplete generic interface discovery");
-    Function *read = functions;
+    Function *read = meo_context->functions;
     while (read && !(read->generic_origin && equal(read->name.text, "observeResource")))
         read = read->next;
     Binding *resource = read ? read->parameters : NULL;
@@ -272,7 +272,7 @@ void emit_program(struct MeoSourceBuild *build) {
         !resource->native_resource_release || !equal(resource->native_resource_release->name.text, "drop") ||
         resource->native_resource_release->native_release_thunk)
         fail("resource contract must resolve before lowering");
-    Function *task = functions;
+    Function *task = meo_context->functions;
     while (task && !equal(task->name.text, "taskCapture"))
         task = task->next;
     check_binding_ids(entry->body->value->specialization, inner->specialization, refs, task, worker);
@@ -291,7 +291,7 @@ int main(void) {
         "}\n"
         "T relay<T : value>(T v_input) { return v_input; }\n"
         "int64 via(Mapper w_mapper) { return w_mapper?.map(7) ?? 0; }\n"
-        "struct Entry { string v_text; }\n"
+        "enum Entry { Text, Empty }\n"
         "T keep<T : value>(T v_x) { T v_saved = v_x; return v_saved; }\n"
         "int8 nested() { return keep<int8>(keep(3)); }\n"
         "alias Unary<T : value> = T Function(T);\n"
@@ -313,8 +313,8 @@ int main(void) {
         "    keep<string>(switch (true) { case true => \"yes\", case false => \"no\" });\n"
         "    keep(\"42\".tryParseInt8());\n"
         "    keep<int8?>(\"42\".tryParseInt8());\n"
-        "    keep(switch (Entry(\"hi\")) { case Entry(v_name) => v_name, default => \"\" });\n"
-        "    keep<string>(switch (Entry(\"hi\")) { case Entry(v_name) => v_name, default => \"\" });\n"
+        "    keep(switch (Entry.Text) { case Entry.Text => \"hi\", default => \"\" });\n"
+        "    keep<string>(switch (Entry.Text) { case Entry.Text => \"hi\", default => \"\" });\n"
         "}\n";
     return meo_generate("semantic_expression_probe.meo", source, NULL, 1) && checked ? 0 : 1;
 }

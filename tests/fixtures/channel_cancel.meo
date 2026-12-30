@@ -14,24 +14,30 @@ import std.console { print }; void main() {
                 v_signal.send(0);
                 v_push.send(2);
             };
-            v_wait.receive(v_item);
+            ReceiveResult<int64> v_delivery1 = v_wait.receive();
+            if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
             if (v_i % 2 == 0) {
-                v_pop.receive(v_item);
+                ReceiveResult<int64> v_delivery2 = v_pop.receive();
+                if (v_delivery2.status == ChannelStatus.Received) { v_item = v_delivery2.value; }
             }
         }
         s_queue.close();
         if (v_i % 2 != 0) {
-            v_pop.receive(v_item);
+            ReceiveResult<int64> v_delivery3 = v_pop.receive();
+            if (v_delivery3.status == ChannelStatus.Received) { v_item = v_delivery3.value; }
         }
         if (v_item != 1) {
             print("lost first");
         }
-        if (v_pop.tryReceive(v_item) == ChannelStatus.Received) {
+        ReceiveResult<int64> v_delivery4 = v_pop.tryReceive();
+        if (v_delivery4.status == ChannelStatus.Received) {
+            v_item = v_delivery4.value;
             if (v_item != 2 || v_i % 2 != 0) {
                 print("unexpected second");
             }
         }
-        if (v_pop.tryReceive(v_item) != ChannelStatus.Closed) {
+        ReceiveResult<int64> v_delivery5 = v_pop.tryReceive();
+        if (v_delivery5.status != ChannelStatus.Closed) {
             print("duplicate");
         }
         v_i = v_i + 1;

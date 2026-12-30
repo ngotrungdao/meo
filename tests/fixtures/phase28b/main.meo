@@ -55,7 +55,9 @@ void report(Sender<int64> v_tx, int64 v_lane) {
 
 void expect(Receiver<int64> v_rx, int64 v_want) {
     int64 v_item = -1;
-    check(v_rx.receive(v_item) == ChannelStatus.Received && v_item == v_want, "lane");
+    ReceiveResult<int64> v_delivery1 = v_rx.receive();
+    if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
+    check(v_delivery1.status == ChannelStatus.Received && v_item == v_want, "lane");
 }
 
 void lanes() {
@@ -87,7 +89,9 @@ void lanes() {
 
 string take(Receiver<string> v_rx) {
     string v_text = "old";
-    check(v_rx.receive(v_text) == ChannelStatus.Received, "receive");
+    ReceiveResult<string> v_delivery2 = v_rx.receive();
+    if (v_delivery2.status == ChannelStatus.Received) { v_text = v_delivery2.value; }
+    check(v_delivery2.status == ChannelStatus.Received, "receive");
     return v_text;
 }
 
@@ -125,7 +129,7 @@ void pressure() {
     {
         Task<void> s_cancel = async {
             string v_value;
-            try { v_rx.receive(v_value); }
+            try { ReceiveResult<string> v_delivery3 = v_rx.receive(); if (v_delivery3.status == ChannelStatus.Received) { v_value = v_delivery3.value; } }
             finally { State.v_cleanup = State.v_cleanup + 1; }
         };
         yield();
@@ -139,7 +143,8 @@ void pressure() {
     await s_closed;
     check(take(v_rx) == "drain", "drain");
     string v_old = "old";
-    check(v_rx.tryReceive(v_old) == ChannelStatus.Closed && v_old == "old", "closed");
+    ReceiveResult<string> v_delivery4 = v_rx.tryReceive();
+    check(v_delivery4.status == ChannelStatus.Closed && v_old == "old", "closed");
 }
 
 void files(string v_name) {

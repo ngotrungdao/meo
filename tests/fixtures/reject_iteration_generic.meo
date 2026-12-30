@@ -1,2 +1,2 @@
 void read<T : value>(List<T> w_list) { for (int64 v_item in w_list) {} }
-void main() { List<string> s_words = new List<string>(); read(s_words); }
+void main() { List<string> s_words = new List<string>(); List<string> w_words = s_words; read(w_words); }

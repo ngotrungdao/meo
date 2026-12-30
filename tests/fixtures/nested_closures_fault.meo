@@ -1,13 +1,12 @@
 alias Reader = string Function();
-struct Label { string v_text; }
 class Registry { static Reader v_reader; }
 
 void main() {
-    Label? v_label = Label(`order ${42}`);
+    string? v_label = `order ${42}`;
     Reader s_outer = () {
         Reader s_inner = () {
-            Label v_copy = v_label ?? Label("missing");
-            return v_copy.v_text;
+            string v_copy = v_label ?? "missing";
+            return v_copy;
         };
         Registry.v_reader = s_inner;
         int64 v_fault = 1 / 0;

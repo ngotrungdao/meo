@@ -1,5 +1,1 @@
-struct Point { float64 v_x; }
-
-void main() {
-    Map<Point, int64> s_map = new Map<Point, int64>();
-}
+void main() { Map<float64, int64> s_map = new Map<float64, int64>(); }

@@ -580,7 +580,7 @@ def main():
              'void main() { int64 v_x = 0; unsafe { f(v_x, v_x); } }',
              "identical native pointee types"),
             (DECL + "void main() { unsafe { f_int8(1, 1, 1); } }", "matching non-null local"),
-            (DECL + "struct S { int8 v_x; } void main() { S v_s; unsafe { f_int8(v_s.v_x, v_s.v_x, v_s.v_x); } }", "matching non-null local"),
+            (DECL + "class S { int8 v_x; } void main() { S s_item = new S(); unsafe { f_int8(s_item.v_x, s_item.v_x, s_item.v_x); } }", "matching non-null local"),
             (DECL + "void main() { int16 v_x; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
             (DECL + "void main() { int8 v_x; f_int8(v_x, v_x, v_x); }", "requires an unsafe block"),
             (DECL + "void main() { result_int8(0); }", "requires an unsafe block"),

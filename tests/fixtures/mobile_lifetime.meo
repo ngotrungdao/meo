@@ -27,13 +27,19 @@ void lifecycle() {
 
 void unavailableProcess(string v_expected, string v_program) {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     NativeBuffer s_input = new NativeBuffer(0);
+    NativeBuffer w_input = s_input;
     NativeBuffer s_out = new NativeBuffer(8);
+    NativeBuffer w_out = s_out;
     NativeBuffer s_err = new NativeBuffer(8);
+    NativeBuffer w_err = s_err;
     s_out[0] = 42;
     s_err[0] = 17;
     try {
-        process.capture(v_program, s_args, ".", null, s_input, s_out, s_err, 5000);
+        process.Capture s_capture = new process.Capture();
+        process.Capture w_capture = s_capture;
+        process.capture(v_program, w_args, ".", null, w_input, w_out, w_err, 5000, w_capture);
         throw MobileFailure(3);
     } catch (process.ProcessError v_error) {
         if (v_error.v_operation != v_expected || (v_expected == "unsupported" && v_error.v_code != 0) ||
@@ -42,7 +48,7 @@ void unavailableProcess(string v_expected, string v_program) {
         }
     }
     try {
-        process.ChildProcess s_child = new process.ChildProcess(v_program, s_args);
+        process.ChildProcess s_child = new process.ChildProcess(v_program, w_args);
         throw MobileFailure(5);
     } catch (process.ProcessError v_start) {
         if (v_start.v_operation != v_expected) { throw MobileFailure(6); }

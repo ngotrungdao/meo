@@ -12,7 +12,8 @@ CASES = {
     "NativeResource": "NativeResource s_item = new NativeResource(acquire(), release);",
     "NativeCallback": "NativeCallback s_item = new NativeCallback(subscribe, unsubscribe, receive);",
     "ChildProcess": """List<string> s_args = new List<string>();
-        cli.ChildProcess s_item = new cli.ChildProcess("unused", s_args);""",
+List<string> w_args = s_args;
+        cli.ChildProcess s_item = new cli.ChildProcess("unused", w_args);""",
     "TcpListener": 'net.TcpListener s_item = net.listen("127.0.0.1", 0);',
     "TcpStream": 'net.TcpStream s_item = net.connectAsync("127.0.0.1", 80);',
 }

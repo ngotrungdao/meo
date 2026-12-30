@@ -14,12 +14,13 @@ string unexpected() { print("unexpected"); return "wrong"; }
 string stop() { throw Stop(); }
 void main() {
     Holder s_owner = new Holder();
+    Holder w_ref_owner = s_owner;
     s_owner.e_slot = new Slot();
-    s_owner.e_slot?.[expire(s_owner)] = unexpected();
+    s_owner.e_slot?.[expire(w_ref_owner)] = unexpected();
     s_owner.e_slot = new Slot();
-    s_owner.e_slot?.["x" + "!"] = expire(s_owner);
+    s_owner.e_slot?.["x" + "!"] = expire(w_ref_owner);
     s_owner.e_slot = new Slot();
-    print(s_owner.e_slot?.[expire(s_owner)] ?? "absent");
+    print(s_owner.e_slot?.[expire(w_ref_owner)] ?? "absent");
     s_owner.e_slot = new Slot();
     s_owner.e_slot?.["x"] = "safe" + "!";
     try { s_owner.e_slot?.["x" + "!"] = stop(); }

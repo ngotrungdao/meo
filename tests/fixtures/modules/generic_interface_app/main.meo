@@ -9,10 +9,11 @@ void main() {
     Reader<string> w_reader = s_reader;
     print(w_reader?.read());
     lib.Note s_note = new lib.Note();
+    lib.Note w_note = s_note;
     s_note.v_name = "module";
     lib.GenericFormatter<lib.Note> s_formatter = new lib.GenericFormatter<lib.Note>();
     lib.Formatter<lib.Note> w_formatter = s_formatter;
-    print(w_formatter?.format(s_note));
+    print(w_formatter?.format(w_note));
     AppTransformer s_transformer = new AppTransformer();
     lib.Transform w_transformer = s_transformer;
     print(w_transformer?.echo(`cross:${2}`));

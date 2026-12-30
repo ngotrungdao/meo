@@ -12,7 +12,8 @@ import std.text;
 // Hash the bytes we parse, and recheck the root and receipt after the walk.
 void releaseContents(string v_root,Receipt w_receipt) {
     List<string> s_names = new List<string>();
-    paths.walk(v_root,s_names,64,65534,v_documentLimit);
+    List<string> w_names = s_names;
+    paths.walk(v_root,w_names,64,65534,v_documentLimit);
     Set<string> s_seen = new Set<string>();
     int64 v_i = 0;
     for (string v_item in s_names) {
@@ -30,7 +31,7 @@ void releaseContents(string v_root,Receipt w_receipt) {
             string v_id = paths.identity(v_path);
             string v_sum = hash.fileDigest(v_path,v_documentLimit);
             obligation(paths.identity(v_path) == v_id,v_name + ": changed during verification");
-            w_receipt?.e_files?.add(ReceiptFile(v_name,v_sum));
+            w_receipt?.e_files?.add(new ReceiptFile(v_name,v_sum));
         }
     }
     order.sortStrings(w_receipt?.e_empty);
@@ -45,32 +46,36 @@ void verifyReleaseImage(string v_image,string v_digest,Toolchain w_tool) {
     string v_bytes = filesystem.readText(v_path,v_documentLimit);
     obligation(hash.sha256(v_bytes) == v_digest,v_failure);
     json.Document s_receipt = new json.Document(v_bytes,v_documentLimit,v_documentLimit,100);
-    json.Node v_top = s_receipt.root();
+    json.Document w_ref_receipt = s_receipt;
+    json.Node w_top = s_receipt.root();
     string v_target = w_tool?.v_target ?? throw ReviewError("expired toolchain");
     string v_platform = w_tool?.v_platform ?? throw ReviewError("expired toolchain");
-    obligation(property(s_receipt,v_top,"format") == "meo-native-release-1" &&
-        property(s_receipt,v_top,"target") == v_target &&
-        property(s_receipt,field(s_receipt,v_top,"configuration"),"platform") == v_platform,"incompatible release target");
+    obligation(property(w_ref_receipt,w_top,"format") == "meo-native-release-1" &&
+        property(w_ref_receipt,w_top,"target") == v_target &&
+        property(w_ref_receipt,field(w_ref_receipt,w_top,"configuration"),"platform") == v_platform,"incompatible release target");
     Receipt s_current = new Receipt(v_platform,v_target);
-    releaseContents(v_root,s_current);
-    json.Node v_files = field(s_receipt,v_top,"files");
+    Receipt w_current = s_current;
+    releaseContents(v_root,w_current);
+    json.Node w_files = field(w_ref_receipt,w_top,"files");
     List<string> s_names = new List<string>();
-    keyList(s_receipt,v_files,s_names);
+    List<string> w_names = s_names;
+    keyList(w_ref_receipt,w_files,w_names);
     Set<string> s_seen = new Set<string>();
     string v_drift = ": release file missing, added or changed";
-    for (ReceiptFile v_entry in s_current.e_files) {
-        obligation(part(s_receipt,v_files,v_entry.v_name) == quoted(v_entry.v_digest),v_entry.v_name+v_drift);
-        s_seen.add(v_entry.v_name);
+    for (ReceiptFile w_entry in s_current.e_files) {
+        obligation(part(w_ref_receipt,w_files,(w_entry?.v_name ?? throw ReviewError("expired ReceiptFile"))) == quoted((w_entry?.v_digest ?? throw ReviewError("expired ReceiptFile"))),(w_entry?.v_name ?? throw ReviewError("expired ReceiptFile"))+v_drift);
+        s_seen.add((w_entry?.v_name ?? throw ReviewError("expired ReceiptFile")));
     }
     for (string v_expected in s_names) { obligation(s_seen.contains(v_expected),v_expected+v_drift); }
     List<string> s_empty = new List<string>();
     for (string v_dir in s_current.e_empty) { s_empty.add(quoted(v_dir)); }
-    obligation(part(s_receipt,v_top,"empty") == "["+s_empty.join(",")+"]","release directory changed");
+    obligation(part(w_ref_receipt,w_top,"empty") == "["+s_empty.join(",")+"]","release directory changed");
     obligation(paths.identity(v_root) == v_id && hash.fileDigest(checkedFile(v_root,"receipt.json"),v_documentLimit) == v_digest,v_failure);
 }
 
 void releaseCommand(Command w_cmd,string v_root) {
     string v_digest = w_cmd?.get("digest") ?? throw ReviewError("missing field digest");
     Toolchain s_tool = new Toolchain(v_root,w_cmd?.v_compiler ?? "");
-    verifyReleaseImage(w_cmd?.e_args?.[0] ?? "",v_digest,s_tool);
+    Toolchain w_ref_tool = s_tool;
+    verifyReleaseImage(w_cmd?.e_args?.[0] ?? "",v_digest,w_ref_tool);
 }

@@ -3,5 +3,5 @@ void main() {
     Map<weak Item, weak Item> s_map = new Map<weak Item, weak Item>();
     Item s_item = new Item();
     s_map[s_item] = s_item;
-    for (Item w_item in s_map) { s_map[w_item] = null; }
+    for (Item w_item in s_map) { s_map.remove(w_item); }
 }

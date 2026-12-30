@@ -21,7 +21,8 @@ void main() { unsafe {
     }
     NativeResource s_live = new NativeResource(meter_open(0), meter_close);
     NativeBuffer s_bytes = new NativeBuffer(8);
-    if (meter_write(s_live, s_bytes, 8, 0) != 8) { throw Failure(); }
+    NativeBuffer w_bytes = s_bytes;
+    if (meter_write(s_live, w_bytes, 8, 0) != 8) { throw Failure(); }
     if (trial_mode() == 2) {
         NativeView s_view = new NativeView(s_bytes, 0, 8);
         s_bytes.resize(0);

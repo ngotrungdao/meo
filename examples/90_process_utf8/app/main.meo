@@ -12,14 +12,17 @@ void main() {
             return;
         }
         List<string> s_arguments = new List<string>();
+        List<string> w_arguments = s_arguments;
         int64 v_index = 1;
         while (v_index < process.argumentCount()) {
             s_arguments.add(process.argumentAt(v_index) ?? "");
             v_index = v_index + 1;
         }
-        process.ChildProcess s_child = new process.ChildProcess(v_executable ?? "", s_arguments);
+        process.ChildProcess s_child = new process.ChildProcess(v_executable ?? "", w_arguments);
         NativeBuffer s_input = new NativeBuffer(4096);
+        NativeBuffer w_input = s_input;
         NativeBuffer s_output = new NativeBuffer(4096);
+        NativeBuffer w_output = s_output;
         native.Utf8Decoder s_stdout = new native.Utf8Decoder();
         native.Utf8Decoder s_stderr = new native.Utf8Decoder();
         string v_input = "Hello from Meo!\n";
@@ -30,19 +33,19 @@ void main() {
         while (v_stdoutOpen || v_stderrOpen || v_closed == false) {
             if (v_sent < v_input.byteLength()) {
                 int64 v_available = s_input.writeUtf8(v_input, v_sent, 0);
-                v_sent = v_sent + s_child.writeStdin(s_input, 0, v_available);
+                v_sent = v_sent + s_child.writeStdin(w_input, 0, v_available);
             } else if (v_closed == false) {
                 v_closed = s_child.closeStdin();
             }
             if (v_stdoutOpen) {
-                int64 v_count = s_child.readStdout(s_output, 0, s_output.count());
+                int64 v_count = s_child.readStdout(w_output, 0, s_output.count());
                 if (v_count < 0) { s_stdout.finish(); v_stdoutOpen = false; }
-                else if (v_count > 0) { console.write(s_stdout.decode(s_output, 0, v_count)); }
+                else if (v_count > 0) { console.write(s_stdout.decode(w_output, 0, v_count)); }
             }
             if (v_stderrOpen) {
-                int64 v_errorCount = s_child.readStderr(s_output, 0, s_output.count());
+                int64 v_errorCount = s_child.readStderr(w_output, 0, s_output.count());
                 if (v_errorCount < 0) { s_stderr.finish(); v_stderrOpen = false; }
-                else if (v_errorCount > 0) { console.writeError(s_stderr.decode(s_output, 0, v_errorCount)); }
+                else if (v_errorCount > 0) { console.writeError(s_stderr.decode(w_output, 0, v_errorCount)); }
             }
             process.StreamReady v_interests = process.StreamReady.none;
             if (v_stdoutOpen) { v_interests = v_interests | process.StreamReady.Stdout; }

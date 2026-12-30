@@ -17,5 +17,6 @@ int64 test(Source w_source, int64? v_number) {
 }
 void main() {
     Source s_source = new Source();
-    print(test(s_source, 42));
+    Source w_ref_source = s_source;
+    print(test(w_ref_source, 42));
 }

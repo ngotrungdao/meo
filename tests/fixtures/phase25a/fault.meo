@@ -11,7 +11,8 @@ void main() {
         if (v_error.v_reason != "unclosed group" || v_error.v_offset != 0) { throw Failed(); }
     }
     regex.Pattern s_pattern = new regex.Pattern("(a)");
-    regex.Results s_hits = new regex.Results(s_pattern, "a", 1);
+    regex.Pattern w_pattern = s_pattern;
+    regex.Results s_hits = new regex.Results(w_pattern, "a", 1);
     if (s_hits.count() != 1 || s_hits.text(0, 1) != "a") { throw Failed(); }
 
     // The first replacement fits. Reject the second without publishing a prefix.
@@ -25,19 +26,20 @@ void main() {
     v_output = s_pattern.replaceAll("aa", "bb", 4);
     if (v_output != "bbbb" || s_hits.text(0, 1) != "a") { throw Failed(); }
     List<string> s_fields = new List<string>();
+    List<string> w_fields = s_fields;
     s_fields.add("prior");
     try {
-        s_pattern.appendParts("aab", s_fields, 2);
+        s_pattern.appendParts("aab", w_fields, 2);
         throw Failed();
     } catch (regex.LimitError v_cap) {
         if (s_fields.count() != 1 || s_fields[0] != "prior") { throw Failed(); }
     }
-    s_pattern.appendParts("aab", s_fields, 3);
+    s_pattern.appendParts("aab", w_fields, 3);
     if (s_fields.count() != 4 || s_fields[3] != "b") { throw Failed(); }
     if (!s_pattern.matches("a")) { throw Failed(); }
     regex.Pattern s_sep = new regex.Pattern(",");
     try {
-        s_sep.appendParts("é,🙂,", s_fields, 2);
+        s_sep.appendParts("é,🙂,", w_fields, 2);
         throw Failed();
     } catch (regex.LimitError v_items) {
         if (s_fields.count() != 4 || v_items.v_offset != 3) { throw Failed(); }

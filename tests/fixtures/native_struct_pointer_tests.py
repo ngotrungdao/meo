@@ -171,8 +171,8 @@ def main():
         ]
         for pointer in ("NativePtr", "NativeConstPtr"):
             cases.extend([
-                (f"struct Ordinary {{ {pointer} v_pointer; }} void main() {{}}",
-                 "requires a primitive, string, supported nullable, or struct value"),
+                (f"class Ordinary {{ static {pointer} v_pointer; }} void main() {{}}",
+                 "native pointer"),
                 (f"class Ordinary {{ {pointer} v_pointer; }} void main() {{}}",
                  "native pointers cannot be stored in class fields"),
             ])

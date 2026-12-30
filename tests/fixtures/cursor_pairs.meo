@@ -29,12 +29,13 @@ string first(Source w_source) {
 }
 void main() {
     Source s_source = new Source();
-    show(s_source);
-    print(first(s_source));
+    Source w_ref_source = s_source;
+    show(w_ref_source);
+    print(first(w_ref_source));
     s_source.v_fail = true;
     for (string v_key in s_source) { print(v_key); break; }
-    try { show<string, string, Source>(s_source); }
+    try { show<string, string, Source>(w_ref_source); }
     catch (Stop v_stop) { print("caught"); }
     s_source.v_fail = false;
-    print(first(s_source));
+    print(first(w_ref_source));
 }

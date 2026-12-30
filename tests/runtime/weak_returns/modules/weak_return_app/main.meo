@@ -7,12 +7,13 @@ void main() {
     lib.Item w_expired;
     {
         lib.Item s_item = new lib.Item(`module ${42}`);
-        lib.Item w_selected = lib.select(s_item);
-        lib.Item w_generic = lib.keep(s_item);
+        lib.Item w_ref_item = s_item;
+        lib.Item w_selected = lib.select(w_ref_item);
+        lib.Item w_generic = lib.keep(w_ref_item);
         lib.Selector<lib.Item> v_select = select;
         print(w_selected?.v_name == "module 42");
         print(w_generic?.v_name == "module 42");
-        print(v_select(s_item)?.v_name == "module 42");
+        print(v_select(w_ref_item)?.v_name == "module 42");
         w_expired = w_selected;
     }
     print(w_expired == null);

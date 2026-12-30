@@ -68,8 +68,6 @@ void emit_c_note_dispatch_target(Function *root, Function *target);
 
 Value emit_c_lowering_temporary(EmitCContext *ctx, Value value);
 int emit_c_lowering_nullable(Value value);
-int emit_c_lowering_is_struct_this(Expression *expression);
-const char *emit_c_lowering_struct_this_code(EmitCContext *ctx);
 Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected);
 Value emit_c_lower_reply(EmitCContext *ctx, Expression *e, Function *provider);
 Value emit_c_lowering_expect(EmitCContext *ctx, Expression *e, Type type);

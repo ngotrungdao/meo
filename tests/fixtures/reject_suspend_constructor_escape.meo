@@ -12,7 +12,8 @@ void safe() {}
 void replace(Jobs w_jobs) { w_jobs?.v_run = pause; }
 void main() {
     Jobs s_jobs = new Jobs(safe, pause);
-    replace(s_jobs);
+    Jobs w_ref_jobs = s_jobs;
+    replace(w_ref_jobs);
     Action v_copy = s_jobs.v_run;
     try {} finally { v_copy(); }
 }

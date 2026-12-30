@@ -7,10 +7,6 @@
 #include "emit_c_types.h"
 #include "emit_c_values.h"
 
-int emit_c_direct_struct_receiver(Function *function) {
-    return function->mutates_receiver || function == function->struct_owner->constructor;
-}
-
 int emit_c_is_entry(Function *function) {
     return !function->owner && !function->struct_owner &&
            equal(function->name.text, "main") &&
@@ -106,8 +102,7 @@ static void named_signature(FILE *output, Function *function, const char *name, 
         if (function->parameters)
             fputs(", ", output);
     } else if (function->struct_owner && !function->static_method) {
-        fprintf(output, "%s %smeo_struct_receiver",
-                emit_c_type(function->struct_owner->type), emit_c_direct_struct_receiver(function) ? "*" : "");
+        fprintf(output, "%s meo_enum_receiver", emit_c_type(function->struct_owner->type));
         if (function->parameters)
             fputs(", ", output);
     } else if (function->owner && !function->static_method) {

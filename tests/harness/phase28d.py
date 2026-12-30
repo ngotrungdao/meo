@@ -136,7 +136,7 @@ def project(root, c):
     print(f"PASS permanent fields, release/debug, 10 releases, cancellation, {i} rejections and rollback", flush=True)
 
 
-def allocations(root, c):
+def allocations(root, c, *, case=None):
     src = root / "fields.meo"
     exe = root / ("tracked" + c.suffix)
 
@@ -156,22 +156,27 @@ def allocations(root, c):
             raise RuntimeError(p)
         return p.stderr
 
-    build(LIFETIME)
-    tracked(output=EXPECTED, owners=10)
-    build(SIBLINGS)
-    tracked(owners=2)
-    for busy in (BUSY, BUSY_VIEW):
-        build(busy)
-        if BUSY_ERROR not in tracked(status=1, owners=1):
-            raise RuntimeError("synchronous read during a field lease")
-    build(FIELDS + "\nvoid main() { Box s_box = new Box(1); s_box.read(); s_box.open(2); }\n")
-    if "native resource field is already open" not in tracked(status=1, owners=1):
-        raise RuntimeError("live field accepted a second acquisition")
+    if case:
+        program, owners = case
+        build(program)
+    else:
+        owners = 3
+        build(LIFETIME)
+        tracked(output=EXPECTED, owners=10)
+        build(SIBLINGS)
+        tracked(owners=2)
+        for busy in (BUSY, BUSY_VIEW):
+            build(busy)
+            if BUSY_ERROR not in tracked(status=1, owners=1):
+                raise RuntimeError("synchronous read during a field lease")
+        build(FIELDS + "\nvoid main() { Box s_box = new Box(1); s_box.read(); s_box.open(2); }\n")
+        if "native resource field is already open" not in tracked(status=1, owners=1):
+            raise RuntimeError("live field accepted a second acquisition")
 
-    # The synchronous caller waits for both workers. Its allocation order
-    # is reproducible without injecting faults into the task coordination.
-    build(FIELDS + "\nvoid main() { exercise(); }\n")
-    count = int(re.search(r"allocation attempts (\d+)", tracked("count", owners=3))[1])
+        # The synchronous caller waits for both workers. Its allocation order
+        # is reproducible without injecting faults into the task coordination.
+        build(FIELDS + "\nvoid main() { exercise(); }\n")
+    count = int(re.search(r"allocation attempts (\d+)", tracked("count", owners=owners))[1])
     if not 0 < count <= 512:
         raise RuntimeError(count)
     for site in range(1, count + 1):
@@ -181,7 +186,10 @@ def allocations(root, c):
                     r"allocation failed|weak handle acquisition failed|exception storage failed|OutOfMemoryException",
                     error):
                 raise RuntimeError((site, mode, error))
-    tracked(owners=3)
+    tracked(owners=owners)
+    if case:
+        print(f"PASS {owners} balanced releases, {count} single and persistent denials, zero live bytes and retry")
+        return
     print(f"PASS field leases, live-field rejection, {count} single and persistent denials, zero live bytes and retry")
 
 

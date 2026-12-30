@@ -3,40 +3,32 @@ void check(bool v_ok) {
     if (!v_ok) { throw CheckFailed(); }
 }
 
-struct Point {
-    int64 _v_x;
+class Point {
+    int64 v_x;
     int64? v_y;
-
-    constructor(int64 v_x) {
-        this._v_x = v_x;
-    }
-
-    int64 read() { return this._v_x; }
-
-    int64 shift(int64 v_delta) {
-        this._v_x = this._v_x + v_delta;
-        return this._v_x;
-    }
 }
 
-struct Segment {
-    Point v_start;
-
-    constructor(int64 v_x) { this.v_start = Point(v_x); }
-
-    void move() {
-        check(this.v_start.shift(2) == 12);
+class Segment {
+    Point e_start;
+    constructor(int64 v_x) {
+        this.e_start = new Point();
+        this.e_start?.v_x = v_x;
+    }
+    void move(int64 v_delta) {
+        this?.e_start?.v_x = (this?.e_start?.v_x ?? 0) + v_delta;
     }
 }
 
 void main() {
-    Point v_default;
-    check(v_default.read() == 0);
-    Segment v_original = Segment(10);
-    Segment v_copy = v_original;
-    v_copy.move();
-    check(v_original.v_start.read() == 10);
-    check(v_copy.v_start.read() == 12);
-    check(v_copy.v_start.v_y == null);
-    check(Point(7).read() == 7);
+    Point s_default = new Point();
+    check(s_default.v_x == 0);
+    Segment s_original = new Segment(10);
+    Segment w_copySource_original = s_original;
+    Segment s_copy = new Segment.copy(w_copySource_original) ?? new Segment(10);
+    s_copy.move(2);
+    check(s_original.e_start?.v_x == 10);
+    check(s_copy.e_start?.v_x == 12);
+    check(s_copy.e_start?.v_y == null);
+    s_copy.e_start = null;
+    check(s_original.e_start != null);
 }

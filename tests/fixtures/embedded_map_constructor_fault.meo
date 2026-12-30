@@ -15,7 +15,8 @@ class Item {
 
 void main() {
     Map<string, weak Child> s_observers = new Map<string, weak Child>();
+    Map<string, weak Child> w_ref_observers = s_observers;
     Map<string, embed Item> s_items = new Map<string, embed Item>();
     s_items.insert("key", new Item(false, null));
-    s_items.replace("k" + "ey", new Item(true, s_observers));
+    s_items.replace("k" + "ey", new Item(true, w_ref_observers));
 }

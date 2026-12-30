@@ -28,12 +28,14 @@ void main() {
     print(read<Note>(null) == -1);
 
     Child s_child = new Child();
+    Child w_child = s_child;
     s_child.v_value = 9;
-    print(read<Note>(s_child) == 9);
-    print(read(s_child) == 9);
+    print(read<Note>(w_child) == 9);
+    print(read(w_child) == 9);
     Other s_other = new Other();
+    Other w_other = s_other;
     s_other.v_value = 17;
-    print(read(s_other) == 17);
+    print(read(w_other) == 17);
 
     Box s_box = new Box();
     s_box.e_note = new Note();

@@ -5,7 +5,6 @@
 
 typedef struct InterfaceCast InterfaceCast;
 
-int emit_c_direct_struct_receiver(Function *function);
 int emit_c_is_entry(Function *function);
 const char *emit_c_entry_return(void);
 const char *emit_c_parameter_name(Binding *parameter);

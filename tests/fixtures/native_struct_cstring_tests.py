@@ -123,7 +123,7 @@ def main():
         cases = [
             (DECL.replace("cstring v_text", "cstring? v_text") + "void main() {}",
              "C struct fields cannot be nullable"),
-            ('struct Ordinary { cstring v_text; } void main() {}', "unknown struct 'cstring'"),
+            ('class Ordinary { cstring v_text; } void main() {}', "cstring"),
             ('class Ordinary { cstring v_text; } void main() {}', "unknown"),
             (DECL + 'void main() { Words v_w = Words(null); v_w.v_text.copyUtf8Z(6); }',
              "requires an unsafe block"),

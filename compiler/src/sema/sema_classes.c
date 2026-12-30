@@ -175,8 +175,36 @@ void validate_contracts(Class *class_type) {
     }
 }
 
+/* Keep the conversion between objects and boundary data in free functions.
+   Check signatures even when a body is abstract or is a generic template. */
+void check_class_record(Type type, int tag, Token site) {
+    StructType *record = stored_record(type, tag);
+    if (record) {
+        locate(site);
+        fail("record '%s' cannot be used inside a class. Use a top-level function",
+             record->name.text);
+    }
+}
+
+void check_method_records(Function *method) {
+    check_class_record(method->type, LIST_NONE, method->name);
+    for (Binding *p = method->parameters; p; p = p->next)
+        check_class_record(p->type, p->list_type, p->declaration);
+}
+
+static void check_layout_field(Binding *field) {
+    StructType *record = stored_record(field->type, field->list_type);
+    if (record) {
+        locate(field->declaration);
+        fail("record '%s' cannot be stored in a class field. Use an embedded class",
+             record->name.text);
+    }
+}
+
 void validate_class_members(Class *class_type) {
     locate(class_type->name);
+    if (class_type->task_result)
+        require_task_result(class_type->task_result, class_type->isolate);
     if (find_class(class_type->name) != class_type)
         fail("duplicate class '%s'", class_type->name.text);
     /* Resolve a parameterized cursor before ordering and validating classes. */
@@ -206,6 +234,7 @@ void validate_class_members(Class *class_type) {
     }
     for (Binding *field = class_type->fields; field; field = field->next) {
         StructType *field_type = struct_for_type(base_value_type(field->type));
+        check_layout_field(field);
         if (field_type && field_type->exception_type)
             fail("exception values cannot be stored in fields");
         field->declaring_class = class_type;
@@ -236,6 +265,7 @@ void validate_class_members(Class *class_type) {
     }
     for (Binding *field = class_type->static_fields; field; field = field->next) {
         StructType *field_type = struct_for_type(base_value_type(field->type));
+        check_layout_field(field);
         if (field_type && field_type->exception_type)
             fail("exception values cannot be stored in static properties");
         field->declaring_class = class_type;
@@ -304,7 +334,7 @@ void validate_late_generic_classes(void) {
         pending_tail = &class_type->next;
     }
     append_ordered_classes(pending, tail, 1);
-    validate_late_generic_structs();
+    validate_pending_layouts();
     validate_generic_constraints();
 }
 

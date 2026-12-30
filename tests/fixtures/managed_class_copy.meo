@@ -1,0 +1,31 @@
+extern "C" void denyCopyAllocation(int64 v_offset);
+extern "C" void checkCopyCleanup();
+exception WrongCopy {}
+
+class Label {
+    string v_left;
+    string v_right;
+}
+
+void main() {
+    Label s_source = new Label();
+    Label w_copySource_source = s_source;
+    s_source.v_left = `left:${1}`;
+    s_source.v_right = `right:${2}`;
+    int64 v_site = 1;
+    while (v_site <= 3) {
+        try {
+            unsafe { denyCopyAllocation(v_site); }
+            Label s_partial = new Label.copy(w_copySource_source) ?? new Label();
+            throw WrongCopy();
+        } catch (OutOfMemoryException v_error) {
+            unsafe { checkCopyCleanup(); }
+            if (s_source.v_left != "left:1" || s_source.v_right != "right:2") { throw WrongCopy(); }
+        }
+        v_site = v_site + 1;
+    }
+    Label s_copy = new Label.copy(w_copySource_source) ?? new Label();
+    s_source.v_left = "changed";
+    s_source.v_right = "other";
+    if (s_copy.v_left != "left:1" || s_copy.v_right != "right:2") { throw WrongCopy(); }
+}

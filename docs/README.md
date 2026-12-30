@@ -40,6 +40,7 @@ precedence, and the implementation status for current platform scope.
 - [Foundational decisions](language/master-specification.md)
 - [Syntax](language/syntax.md)
 - [Types and values](language/types.md)
+- [Migrating structs and standard package calls](guides/class-migration.md)
 - [Type capabilities](language/type-capabilities.md)
 - [Ownership and lifetime](language/ownership.md)
 - [Class copying](language/class-copy-and-field-prefixes.md)

@@ -437,7 +437,7 @@ void main() {
         header.write_text(HEADER, encoding="utf-8")
 
         invalid_sources = (
-            (DECL + 'struct Ordinary { int64 v_number; } '
+            (DECL + 'enum Ordinary { Number } '
              'extern "C" struct CBad { Ordinary v_field as "field"; } void main() {}',
              "already-defined C struct type"),
             ('extern "C" void use_forward(CForward v_value); '

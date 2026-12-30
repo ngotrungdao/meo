@@ -22,7 +22,7 @@ Directory searches overlap up to two bounded asynchronous UTF-8 reads.
 The coordinator consumes them in sorted path order and owns the compiled
 pattern and match list. Traversal itself remains synchronous. On error
 the remaining task owner leaves scope and requests cancellation.
-Use standard library revision 68 with this checkout.
+Use standard library revision 69 with this checkout.
 
 ## Options
 

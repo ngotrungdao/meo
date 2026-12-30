@@ -9,16 +9,26 @@ import std.process;
 
 final int64 v_documentLimit = 67108864;
 
-json.Node field(json.Document w_doc, json.Node v_node, string v_name) {
-    return w_doc?.child(v_node, v_name) ?? throw ReviewError("missing field " + v_name);
+weak json.Node requiredNode(json.Node w_node, string v_reason) {
+    if (w_node == null) { throw ReviewError(v_reason); }
+    return w_node;
 }
 
-string fragment(json.Document w_doc, json.Node? v_node) {
-    if (v_node == null) { return "null"; }
+weak json.Node nodeOr(json.Node w_node, json.Node w_default) {
+    if (w_node == null) { return w_default; }
+    return w_node;
+}
+
+weak json.Node field(json.Document w_doc, json.Node w_node, string v_name) {
+    return requiredNode(w_doc?.child(w_node, v_name), "missing field " + v_name);
+}
+
+string fragment(json.Document w_doc, json.Node w_node) {
+    if (w_node == null) { return "null"; }
     int64 v_limit = 256;
     while (true) {
         try {
-            return w_doc?.encodeNode(v_node ?? throw ReviewError("missing node"), false, v_limit)
+            return w_doc?.encodeNode(w_node, false, v_limit)
                 ?? throw ReviewError("expired document");
         } catch (json.JsonError v_error) {
             if (v_error.v_reason != "output limit" || v_limit >= v_documentLimit) { throw v_error; }
@@ -28,120 +38,124 @@ string fragment(json.Document w_doc, json.Node? v_node) {
     throw ReviewError("document too large");
 }
 
-string part(json.Document w_doc, json.Node v_parent, string v_name) {
-    return fragment(w_doc, w_doc?.child(v_parent, v_name));
+string part(json.Document w_doc, json.Node w_parent, string v_name) {
+    return fragment(w_doc, w_doc?.child(w_parent, v_name));
 }
 
-void keysInto(json.Document w_doc, json.Node v_object, Set<string> w_names) {
-    if (w_doc?.kind(v_object) != json.Kind.Object) { throw ReviewError("expected object"); }
-    json.Node? v_it = w_doc?.first(v_object);
-    while (v_it != null) {
-        json.Node v_entry = v_it ?? throw ReviewError("missing node");
-        w_names?.add(w_doc?.key(v_entry) ?? throw ReviewError("expired document"));
-        v_it = w_doc?.next(v_object, v_entry);
+void keysInto(json.Document w_doc, json.Node w_object, Set<string> w_names) {
+    if (w_doc?.kind(w_object) != json.Kind.Object) { throw ReviewError("expected object"); }
+    json.Node w_it = w_doc?.first(w_object);
+    while (w_it != null) {
+        json.Node w_entry = w_it;
+        w_names?.add(w_doc?.key(w_entry) ?? throw ReviewError("expired document"));
+        w_it = w_doc?.next(w_object, w_entry);
     }
 }
 
-void selection(json.Document w_doc, json.Node v_report, json.Node v_discovery, Set<string> w_selected) {
-    json.Node v_list = field(w_doc, v_discovery, "requested");
-    json.Node? v_it = w_doc?.first(v_list);
-    if (v_it == null) {
-        keysInto(w_doc, field(w_doc, v_report, "declarations"), w_selected);
+void selection(json.Document w_doc, json.Node w_report, json.Node w_discovery, Set<string> w_selected) {
+    json.Node w_list = field(w_doc, w_discovery, "requested");
+    json.Node w_it = w_doc?.first(w_list);
+    if (w_it == null) {
+        keysInto(w_doc, field(w_doc, w_report, "declarations"), w_selected);
         return;
     }
-    if (w_doc?.kind(v_list) == json.Kind.Object) {
-        keysInto(w_doc, v_list, w_selected);
+    if (w_doc?.kind(w_list) == json.Kind.Object) {
+        keysInto(w_doc, w_list, w_selected);
         return;
     }
-    while (v_it != null) {
-        json.Node v_item = v_it ?? throw ReviewError("missing node");
-        if (w_doc?.kind(v_item) != json.Kind.Text) { throw ReviewError("expected symbol"); }
-        w_selected?.add(w_doc?.value(v_item) ?? throw ReviewError("expired document"));
-        v_it = w_doc?.next(v_list, v_item);
+    while (w_it != null) {
+        json.Node w_item = w_it;
+        if (w_doc?.kind(w_item) != json.Kind.Text) { throw ReviewError("expected symbol"); }
+        w_selected?.add(w_doc?.value(w_item) ?? throw ReviewError("expired document"));
+        w_it = w_doc?.next(w_list, w_item);
     }
 }
 
-bool changedRelease(json.Document w_doc, json.Node v_item, Set<string> w_edited) {
-    json.Node v_spec = field(w_doc, v_item, "decision");
-    string v_kind = w_doc?.value(field(w_doc, v_spec, "kind")) ?? "";
+bool changedRelease(json.Document w_doc, json.Node w_item, Set<string> w_edited) {
+    json.Node w_spec = field(w_doc, w_item, "decision");
+    string v_kind = w_doc?.value(field(w_doc, w_spec, "kind")) ?? "";
     if (v_kind != "owned" && v_kind != "take") { return false; }
-    return w_edited?.contains(w_doc?.value(field(w_doc, v_spec, "release")) ?? "") ?? false;
+    return w_edited?.contains(w_doc?.value(field(w_doc, w_spec, "release")) ?? "") ?? false;
 }
 
 // Both documents must contribute destructor changes before checking owners.
-void propagate(json.Document w_doc, json.Node? v_contracts, Set<string> w_edited,
+void propagate(json.Document w_doc, json.Node w_contracts, Set<string> w_edited,
                Set<string> w_affected, bool v_owners) {
-    if (v_contracts == null) { return; }
-    json.Node v_all = v_contracts ?? throw ReviewError("missing contracts");
-    json.Node? v_it = w_doc?.first(v_all);
-    while (v_it != null) {
-        json.Node v_row = v_it ?? throw ReviewError("missing contract");
-        string v_name = w_doc?.key(v_row) ?? "";
-        json.Node? v_children = null;
+    if (w_contracts == null) { return; }
+    json.Node w_all = requiredNode(w_contracts, "missing contracts");
+    json.Node w_it = w_doc?.first(w_all);
+    while (w_it != null) {
+        json.Node w_row = w_it;
+        string v_name = w_doc?.key(w_row) ?? "";
+        json.Node w_children = null;
         if (!v_owners) {
-            v_children = w_doc?.child(v_row, "parameters");
-            if (v_children != null && changedRelease(w_doc, field(w_doc, v_row, "result"), w_edited)) {
+            w_children = w_doc?.child(w_row, "parameters");
+            if (w_children != null && changedRelease(w_doc, field(w_doc, w_row, "result"), w_edited)) {
                 w_affected?.add(v_name);
             }
         } else {
-            json.Node? v_event = w_doc?.child(v_row, "event_for");
-            if (v_event != null && w_affected?.contains(w_doc?.value(v_event ?? v_row) ?? "") == true) {
+            json.Node w_event = w_doc?.child(w_row, "event_for");
+            if (w_event != null && w_affected?.contains(w_doc?.value(w_event) ?? "") == true) {
                 w_affected?.add(v_name);
             }
-            json.Node? v_owner = w_doc?.child(v_row, "owner");
-            if (v_owner != null) { v_children = field(w_doc, v_owner ?? v_row, "fields"); }
+            json.Node w_owner = w_doc?.child(w_row, "owner");
+            if (w_owner != null) { w_children = field(w_doc, w_owner, "fields"); }
         }
-        if (v_children != null) {
-            json.Node v_list = v_children ?? v_row;
-            json.Node? v_child = w_doc?.first(v_list);
-            while (v_child != null) {
-                json.Node v_item = v_child ?? throw ReviewError("missing item");
+        if (w_children != null) {
+            json.Node w_list = nodeOr(w_children, w_row);
+            json.Node w_child = w_doc?.first(w_list);
+            while (w_child != null) {
+                json.Node w_item = w_child;
                 if (v_owners) {
-                    string v_factory = w_doc?.value(field(w_doc, v_item, "factory")) ?? "";
+                    string v_factory = w_doc?.value(field(w_doc, w_item, "factory")) ?? "";
                     if (w_affected?.contains(v_factory) == true) { w_affected?.add(v_name); }
-                } else if (changedRelease(w_doc, v_item, w_edited)) { w_affected?.add(v_name); }
-                v_child = w_doc?.next(v_list, v_item);
+                } else if (changedRelease(w_doc, w_item, w_edited)) { w_affected?.add(v_name); }
+                w_child = w_doc?.next(w_list, w_item);
             }
         }
-        v_it = w_doc?.next(v_all, v_row);
+        w_it = w_doc?.next(w_all, w_row);
     }
 }
 
 string sortedNames(Set<string> w_names) {
     List<string> s_list = new List<string>();
+    List<string> w_ref_list = s_list;
     for (string v_name in w_names) { s_list.add(v_name); }
-    order.sortStrings(s_list);
+    order.sortStrings(w_ref_list);
     builder.Builder s_out = new builder.Builder(v_documentLimit);
+    builder.Builder w_out = s_out;
     s_out.append("[");
     for (string v_item in s_list) {
         if (s_out.byteLength() > 1) { s_out.append(","); }
-        quotedPart(s_out, v_item, v_documentLimit);
+        quotedPart(w_out, v_item, v_documentLimit);
     }
     s_out.append("]");
     return s_out.snapshot();
 }
 
-string providerVersion(json.Document w_doc, json.Node v_report) {
-    json.Node? v_provider = w_doc?.child(v_report, "provider");
-    if (v_provider == null) { return "null"; }
-    return part(w_doc, v_provider ?? v_report, "version");
+string providerVersion(json.Document w_doc, json.Node w_report) {
+    json.Node w_provider = w_doc?.child(w_report, "provider");
+    if (w_provider == null) { return "null"; }
+    return part(w_doc, nodeOr(w_provider, w_report), "version");
 }
 
 string changes(json.Document w_old, json.Document w_new) {
-    json.Node v_before = w_old?.root() ?? throw ReviewError("missing before");
-    json.Node v_after = w_new?.root() ?? throw ReviewError("missing after");
-    json.Node v_a = w_old?.child(v_before, "report") ?? v_before;
-    json.Node v_b = w_new?.child(v_after, "report") ?? v_after;
-    json.Node v_left = field(w_old, v_a, "discovery");
-    json.Node v_right = field(w_new, v_b, "discovery");
-    json.Node v_inputsA = field(w_old, v_a, "inputs");
-    json.Node v_inputsB = field(w_new, v_b, "inputs");
+    json.Node w_before = requiredNode(w_old?.root(), "missing before");
+    json.Node w_after = requiredNode(w_new?.root(), "missing after");
+    json.Node w_a = nodeOr(w_old?.child(w_before, "report"), w_before);
+    json.Node w_b = nodeOr(w_new?.child(w_after, "report"), w_after);
+    json.Node w_left = field(w_old, w_a, "discovery");
+    json.Node w_right = field(w_new, w_b, "discovery");
+    json.Node w_inputsA = field(w_old, w_a, "inputs");
+    json.Node w_inputsB = field(w_new, w_b, "inputs");
     Set<string> s_names = new Set<string>();
-    keysInto(w_old, v_inputsA, s_names);
-    keysInto(w_new, v_inputsB, s_names);
+    Set<string> w_ref_names = s_names;
+    keysInto(w_old, w_inputsA, w_ref_names);
+    keysInto(w_new, w_inputsB, w_ref_names);
     Set<string> s_inputs = new Set<string>();
+    Set<string> w_inputs = s_inputs;
     for (string v_key in s_names) {
-        if (part(w_old, v_inputsA, v_key) != part(w_new, v_inputsB, v_key)) { s_inputs.add(v_key); }
+        if (part(w_old, w_inputsA, v_key) != part(w_new, w_inputsB, v_key)) { s_inputs.add(v_key); }
     }
     List<string> s_scope = new List<string>();
     s_scope.add("target"); s_scope.add("clang"); s_scope.add("tools");
@@ -152,50 +166,57 @@ string changes(json.Document w_old, json.Document w_new) {
     int64 v_index = 0;
     for (string v_context in s_scope) {
         bool v_diff = false;
-        if (v_index < 6) { v_diff = part(w_old, v_a, v_context) != part(w_new, v_b, v_context); }
-        else { v_diff = fragment(w_old, field(w_old, v_left, v_context)) != fragment(w_new, field(w_new, v_right, v_context)); }
+        if (v_index < 6) { v_diff = part(w_old, w_a, v_context) != part(w_new, w_b, v_context); }
+        else { v_diff = fragment(w_old, field(w_old, w_left, v_context)) != fragment(w_new, field(w_new, w_right, v_context)); }
         if (v_diff) { s_context.add(json.quote(v_context, 64)); }
         v_index = v_index + 1;
     }
     Set<string> s_old = new Set<string>();
+    Set<string> w_ref_old = s_old;
     Set<string> s_new = new Set<string>();
-    selection(w_old, v_a, v_left, s_old);
-    selection(w_new, v_b, v_right, s_new);
+    Set<string> w_ref_new = s_new;
+    selection(w_old, w_a, w_left, w_ref_old);
+    selection(w_new, w_b, w_right, w_ref_new);
     Set<string> s_selected = new Set<string>();
     for (string v_oldKey in s_old) { s_selected.add(v_oldKey); }
     for (string v_newKey in s_new) { s_selected.add(v_newKey); }
     Set<string> s_direct = new Set<string>();
+    Set<string> w_direct = s_direct;
     Set<string> s_edited = new Set<string>();
+    Set<string> w_ref_edited = s_edited;
     Set<string> s_affected = new Set<string>();
-    json.Node? v_ca = w_old?.child(v_before, "contracts");
-    json.Node? v_cb = w_new?.child(v_after, "contracts");
-    bool v_changed = fragment(w_old, v_a) != fragment(w_new, v_b);
+    Set<string> w_ref_affected = s_affected;
+    json.Node w_ca = w_old?.child(w_before, "contracts");
+    json.Node w_cb = w_new?.child(w_after, "contracts");
+    bool v_changed = fragment(w_old, w_a) != fragment(w_new, w_b);
     for (string v_name in s_selected) {
         if (s_old.contains(v_name) != s_new.contains(v_name) ||
-            part(w_old, field(w_old, v_left, "api"), v_name) != part(w_new, field(w_new, v_right, "api"), v_name)) {
+            part(w_old, field(w_old, w_left, "api"), v_name) != part(w_new, field(w_new, w_right, "api"), v_name)) {
             s_direct.add(v_name);
         }
-        if (v_ca != null && v_cb != null && part(w_old, v_ca ?? v_before, v_name) != part(w_new, v_cb ?? v_after, v_name)) {
+        if (w_ca != null && w_cb != null && part(w_old, w_ca, v_name) != part(w_new, w_cb, v_name)) {
             s_edited.add(v_name);
         }
         if (v_changed || s_edited.contains(v_name)) { s_affected.add(v_name); }
     }
-    propagate(w_old, v_ca, s_edited, s_affected, false);
-    propagate(w_new, v_cb, s_edited, s_affected, false);
-    propagate(w_old, v_ca, s_edited, s_affected, true);
-    propagate(w_new, v_cb, s_edited, s_affected, true);
-    string v_result = "{\"changed_inputs\":" + sortedNames(s_inputs) + ",\"changed_context\":[" +
-        s_context.join(",") + "],\"changed_declarations\":" + sortedNames(s_direct) +
-        ",\"changed_contracts\":" + sortedNames(s_edited) + ",\"affected\":" + sortedNames(s_affected) +
-        ",\"provider_versions\":[" + providerVersion(w_old, v_a) + "," + providerVersion(w_new, v_b) + "]}";
+    propagate(w_old, w_ca, w_ref_edited, w_ref_affected, false);
+    propagate(w_new, w_cb, w_ref_edited, w_ref_affected, false);
+    propagate(w_old, w_ca, w_ref_edited, w_ref_affected, true);
+    propagate(w_new, w_cb, w_ref_edited, w_ref_affected, true);
+    string v_result = "{\"changed_inputs\":" + sortedNames(w_inputs) + ",\"changed_context\":[" +
+        s_context.join(",") + "],\"changed_declarations\":" + sortedNames(w_direct) +
+        ",\"changed_contracts\":" + sortedNames(w_ref_edited) + ",\"affected\":" + sortedNames(w_ref_affected) +
+        ",\"provider_versions\":[" + providerVersion(w_old, w_a) + "," + providerVersion(w_new, w_b) + "]}";
     return authorJson(v_result, true, v_result.byteLength() * 3 + 256);
 }
 
 void reviewDiff(string v_before, string v_after) {
     json.Document s_old = new json.Document(filesystem.readText(v_before, v_documentLimit), v_documentLimit, v_documentLimit, 100);
+    json.Document w_ref_old = s_old;
     json.Document s_new = new json.Document(filesystem.readText(v_after, v_documentLimit), v_documentLimit, v_documentLimit, 100);
-    checkNumbers(s_old, s_old.root());
-    checkNumbers(s_new, s_new.root());
+    json.Document w_ref_new = s_new;
+    checkNumbers(w_ref_old, s_old.root());
+    checkNumbers(w_ref_new, s_new.root());
     process.checkpoint();
-    console.writeExact(changes(s_old, s_new));
+    console.writeExact(changes(w_ref_old, w_ref_new));
 }

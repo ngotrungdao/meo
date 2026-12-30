@@ -14,10 +14,9 @@ void parser_arguments(Parser *p, Expression *call, int depth) {
                 advance(&next);
                 if (equal(next.token.text, "=")) {
                     label = p->token.text;
-                    if (meo_context->semantic_observer) {
-                        label_token = allocate(sizeof(*label_token));
-                        *label_token = p->token;
-                    }
+                    /* Diagnostics use the label span even without an IDE observer. */
+                    label_token = allocate(sizeof(*label_token));
+                    *label_token = p->token;
                     *p = next;
                     advance(p);
                 } else {

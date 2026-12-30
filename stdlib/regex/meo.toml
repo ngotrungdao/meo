@@ -1,4 +1,4 @@
 [package]
 name = "regex"
 kind = "library"
-stdlib_revision = 68
+stdlib_revision = 70

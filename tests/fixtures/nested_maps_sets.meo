@@ -9,7 +9,8 @@ int64 groupCount<T : hashable>(Map<string, embed Map<int32, embed Set<T>>> w_gro
 
 void main() {
     Catalog.s_groups.insert("one", new Map<int32, embed Set<string>>());
-    print(groupCount(Catalog.s_groups));
+    Map<string, embed Map<int32, embed Set<string>>> w_static_groups = Catalog.s_groups;
+    print(groupCount(w_static_groups));
     Map<int32, embed Set<string>> w_group = Catalog.s_groups["one"];
     w_group?.insert(3, new Set<string>());
     Set<string> w_tags = w_group?.[3];

@@ -1,4 +1,10 @@
-import std.console { print }; struct Point { int64 v_x; }
+import std.console { print };
+class Point {
+    int64 v_x;
+    constructor(int64 v_x) {
+        this.v_x = v_x;
+    }
+}
 class Store { List<string> e_names; }
 
 int64 reset(Store w_store) {
@@ -24,11 +30,11 @@ void main() {
     s_numbers.removeAt(0);
     print(s_numbers[0]);
 
-    List<Point> s_points = new List<Point>();
-    s_points.add(Point(9));
-    print(s_points[0].v_x);
-    for (Point v_point in s_points) {
-        print(v_point.v_x);
+    List<embed Point> s_points = new List<embed Point>();
+    s_points.add(new Point(9));
+    print(s_points[0]?.v_x ?? 0);
+    for (Point w_point in s_points) {
+        print(w_point?.v_x ?? 0);
     }
 
     List<string?> s_optional = new List<string?>();
@@ -42,6 +48,7 @@ void main() {
     print(s_optional[1]);
 
     Store s_store = new Store();
+    Store w_ref_store = s_store;
     s_store.e_names = new List<string>();
     List<string> w_names = s_store.e_names;
     w_names?.add(`name:${1}`);
@@ -49,10 +56,10 @@ void main() {
     w_names?.[0] = `changed:${2}`;
     print(v_saved);
     print(w_names?.[0]);
-    w_names?.[0] = expire(s_store);
+    w_names?.[0] = expire(w_ref_store);
     print(w_names?.[0] ?? "expired");
 
     s_store.e_names = new List<string>();
     s_store.e_names?.add("another");
-    print(s_store.e_names?.[reset(s_store)] ?? "expired");
+    print(s_store.e_names?.[reset(w_ref_store)] ?? "expired");
 }

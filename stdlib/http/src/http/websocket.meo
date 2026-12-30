@@ -10,53 +10,54 @@ import std.hash;
 // All eight bits are declared, so every byte is a valid flags value.
 flags MaskByte : uint8 { Bit0, Bit1, Bit2, Bit3, Bit4, Bit5, Bit6, Bit7 }
 
-struct FrameMask {
+void _copyPayload(const NativeBuffer w_data, int64 v_from, NativeBuffer w_out, int64 v_at,
+                  int64 v_n, bool v_masked, const NativeBuffer w_key, int64 v_maskAt) {
     MaskByte v_a;
     MaskByte v_b;
     MaskByte v_c;
     MaskByte v_d;
-}
-
-FrameMask _readMask(const NativeBuffer s_data, int64 v_at) {
-    return FrameMask(MaskByte.fromInt64(s_data[v_at]), MaskByte.fromInt64(s_data[v_at + 1]),
-        MaskByte.fromInt64(s_data[v_at + 2]), MaskByte.fromInt64(s_data[v_at + 3]));
-}
-
-void _copyPayload(const NativeBuffer s_data, int64 v_from, NativeBuffer s_out, int64 v_at,
-                  int64 v_n, bool v_masked, FrameMask v_bits) {
+    if (v_masked) {
+        v_a = MaskByte.fromInt64(w_key[v_maskAt]);
+        v_b = MaskByte.fromInt64(w_key[v_maskAt + 1]);
+        v_c = MaskByte.fromInt64(w_key[v_maskAt + 2]);
+        v_d = MaskByte.fromInt64(w_key[v_maskAt + 3]);
+    }
     int64 v_i = 0;
     while (v_i < v_n) {
-        int64 v_c = s_data[v_from + v_i];
+        int64 v_byte = w_data[v_from + v_i];
         if (v_masked) {
             MaskByte v_bit = switch (v_i % 4) {
-                case 0 => v_bits.v_a,
-                case 1 => v_bits.v_b,
-                case 2 => v_bits.v_c,
-                default => v_bits.v_d
+                case 0 => v_a,
+                case 1 => v_b,
+                case 2 => v_c,
+                default => v_d
             };
-            v_c = (MaskByte.fromInt64(v_c) ^ v_bit).toInt64();
+            v_byte = (MaskByte.fromInt64(v_byte) ^ v_bit).toInt64();
         }
-        s_out[v_at + v_i] = v_c;
+        w_out[v_at + v_i] = v_byte;
         v_i = v_i + 1;
     }
 }
 
 public string websocketAccept(string v_key) {
     NativeBuffer s_nonce = new NativeBuffer(16);
-    if (v_key.byteLength() != 24 || encoding.decodeBase64(v_key, false, s_nonce) != 16) {
+    NativeBuffer w_nonce = s_nonce;
+    if (v_key.byteLength() != 24 || encoding.decodeBase64(v_key, false, w_nonce) != 16) {
         throw HttpError("nonce", -1);
     }
     NativeBuffer s_digest = new NativeBuffer(20);
+    NativeBuffer w_digest = s_digest;
     NativeBuffer s_input = new NativeBuffer(60);
-    int64 v_n = text.encodeUtf8(v_key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", s_input, 0);
-    try { hash.sha1Legacy(s_input, 0, v_n, s_digest); }
+    NativeBuffer w_input = s_input;
+    int64 v_n = text.encodeUtf8(v_key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", w_input, 0);
+    try { hash.sha1Legacy(w_input, 0, v_n, w_digest); }
     catch (hash.HashError v_error) { throw HttpError("handshake", -1); }
-    return encoding.base64(s_digest, 20, false, 28);
+    return encoding.base64(w_digest, 20, false, 28);
 }
 
-public string upgrade(Request v_request) {
+public string upgrade(Request w_request) {
     return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
-        websocketAccept(v_request.v_key) + "\r\n\r\n";
+        websocketAccept(w_request?.v_key ?? throw HttpError("request", -1)) + "\r\n\r\n";
 }
 
 void _checkFrame(int64 v_op, bool v_final, int64 v_n) {
@@ -66,44 +67,49 @@ void _checkFrame(int64 v_op, bool v_final, int64 v_n) {
     }
 }
 
-void _checkClose(const NativeBuffer s_data, int64 v_n) {
+void _checkClose(const NativeBuffer w_data, int64 v_n) {
     if (v_n == 0) { return; }
-    int64 v_code = s_data[0] * 256 + s_data[1];
+    int64 v_code = w_data[0] * 256 + w_data[1];
     if (v_code < 1000 || v_code == 1004 || v_code == 1005 || v_code == 1006 ||
         (v_code > 1014 && v_code < 3000) || v_code >= 5000) { throw HttpError("close", -1); }
-    text.decodeUtf8(s_data, 2, v_n - 2);
+    text.decodeUtf8(w_data, 2, v_n - 2);
 }
 
-public int64 frame(int64 v_op, bool v_final, bool v_client, const NativeBuffer s_data, int64 v_n, NativeBuffer s_out) {
+public int64 frame(int64 v_op, bool v_final, bool v_client, const NativeBuffer w_data, int64 v_n, NativeBuffer w_out) {
     _checkFrame(v_op, v_final, v_n);
     int64 v_at = 2;
     if (v_n >= 126) { v_at = 4; }
     int64 v_mask = 0;
     if (v_client) { v_mask = 128; v_at = v_at + 4; }
-    if (v_n > s_data.count() || s_out.count() < v_at + v_n) { throw HttpError("capacity", -1); }
-    if (v_op == 8) { _checkClose(s_data, v_n); }
-    if (v_op == 1 && v_final) { text.decodeUtf8(s_data, 0, v_n); }
+    if (v_n > w_data.count() || w_out.count() < v_at + v_n) { throw HttpError("capacity", -1); }
+    if (v_op == 8) { _checkClose(w_data, v_n); }
+    if (v_op == 1 && v_final) { text.decodeUtf8(w_data, 0, v_n); }
     NativeBuffer s_key = new NativeBuffer(4);
-    if (v_client) { random.secureBytes(s_key, 4); }
-    s_out[0] = v_op;
-    if (v_final) { s_out[0] = v_op + 128; }
-    if (v_n < 126) { s_out[1] = v_n + v_mask; }
+    NativeBuffer w_ref_key = s_key;
+    if (v_client) { random.secureBytes(w_ref_key, 4); }
+    w_out[0] = v_op;
+    if (v_final) { w_out[0] = v_op + 128; }
+    if (v_n < 126) { w_out[1] = v_n + v_mask; }
     else {
-        s_out[1] = 126 + v_mask;
-        s_out[2] = v_n / 256;
-        s_out[3] = v_n % 256;
+        w_out[1] = 126 + v_mask;
+        w_out[2] = v_n / 256;
+        w_out[3] = v_n % 256;
     }
     int64 v_i = 0;
     if (v_client) {
-        while (v_i < 4) { s_out[v_at - 4 + v_i] = s_key[v_i]; v_i = v_i + 1; }
+        while (v_i < 4) { w_out[v_at - 4 + v_i] = s_key[v_i]; v_i = v_i + 1; }
     }
-    FrameMask v_bits;
-    if (v_client) { v_bits = _readMask(s_key, 0); }
-    _copyPayload(s_data, 0, s_out, v_at, v_n, v_client, v_bits);
+    _copyPayload(w_data, 0, w_out, v_at, v_n, v_client, w_ref_key, 0);
     return v_at + v_n;
 }
 
-public struct Event { int64 v_opcode; int64 v_size; int64 v_used; }
+public class Event { int64 v_opcode; int64 v_size; int64 v_used; }
+
+void _event(Event w_event, int64 v_op, int64 v_size, int64 v_used) {
+    w_event?.v_opcode = v_op;
+    w_event?.v_size = v_size;
+    w_event?.v_used = v_used;
+}
 
 // One decoder and one caller-owned assembly buffer per input direction.
 // Control payloads never overwrite an in-progress fragmented message.
@@ -114,20 +120,21 @@ public class Frames {
     bool _v_server;
     constructor(bool v_server) { this._v_server = v_server; }
 
-    Event receive(const NativeBuffer s_wire, int64 v_n, NativeBuffer s_message, NativeBuffer s_control) {
-        if (this?._v_closed != false || v_n < 0 || v_n > s_wire.count()) { throw HttpError("state", -1); }
-        if (v_n < 2) { return Event(0, 0, 0); }
-        int64 v_op = s_wire[0] % 128;
-        bool v_final = s_wire[0] >= 128;
-        bool v_masked = s_wire[1] >= 128;
+    void receive(const NativeBuffer w_wire, int64 v_n, NativeBuffer w_message, NativeBuffer w_control, Event w_event) {
+        if (w_event == null) { throw HttpError("destination", -1); }
+        if (this?._v_closed != false || v_n < 0 || v_n > w_wire.count()) { throw HttpError("state", -1); }
+        if (v_n < 2) { _event(w_event, 0, 0, 0); return; }
+        int64 v_op = w_wire[0] % 128;
+        bool v_final = w_wire[0] >= 128;
+        bool v_masked = w_wire[1] >= 128;
         if (this?._v_server != v_masked) { throw HttpError("mask", -1); }
-        int64 v_len = s_wire[1] % 128;
+        int64 v_len = w_wire[1] % 128;
         int64 v_at = 2;
         if (v_len == 127) { throw HttpError("oversize", -1); }
         if (v_len == 126) {
-            if (v_n < 4) { return Event(0, 0, 0); }
+            if (v_n < 4) { _event(w_event, 0, 0, 0); return; }
             v_at = 4;
-            v_len = s_wire[2] * 256 + s_wire[3];
+            v_len = w_wire[2] * 256 + w_wire[3];
             if (v_len < 126) { throw HttpError("length", -1); }
         }
         _checkFrame(v_op, v_final, v_len);
@@ -135,27 +142,27 @@ public class Frames {
         int64 v_old = this?._v_size ?? 0;
         int64 v_pending = this?._v_op ?? 0;
         if (v_op < 8) {
-            if ((v_op == 0) != (v_pending != 0) || v_len > s_message.count() - v_old) { throw HttpError("fragment", -1); }
-        } else if (v_len > s_control.count()) { throw HttpError("control", -1); }
-        if (v_n < v_at + v_len) { return Event(0, 0, 0); }
-        FrameMask v_bits;
-        if (v_masked) { v_bits = _readMask(s_wire, v_at - 4); }
+            if ((v_op == 0) != (v_pending != 0) || v_len > w_message.count() - v_old) { throw HttpError("fragment", -1); }
+        } else if (v_len > w_control.count()) { throw HttpError("control", -1); }
+        if (v_n < v_at + v_len) { _event(w_event, 0, 0, 0); return; }
         if (v_op >= 8) {
-            _copyPayload(s_wire, v_at, s_control, 0, v_len, v_masked, v_bits);
-            if (v_op == 8) { _checkClose(s_control, v_len); this?._v_closed = true; }
-            return Event(v_op, v_len, v_at + v_len);
+            _copyPayload(w_wire, v_at, w_control, 0, v_len, v_masked, w_wire, v_at - 4);
+            if (v_op == 8) { _checkClose(w_control, v_len); this?._v_closed = true; }
+            _event(w_event, v_op, v_len, v_at + v_len);
+            return;
         }
-        _copyPayload(s_wire, v_at, s_message, v_old, v_len, v_masked, v_bits);
+        _copyPayload(w_wire, v_at, w_message, v_old, v_len, v_masked, w_wire, v_at - 4);
         if (v_op == 0) { v_op = v_pending; }
         if (!v_final) {
             this?._v_op = v_op;
             this?._v_size = v_old + v_len;
-            return Event(0, 0, v_at + v_len);
+            _event(w_event, 0, 0, v_at + v_len);
+            return;
         }
-        if (v_op == 1) { text.decodeUtf8(s_message, 0, v_old + v_len); }
+        if (v_op == 1) { text.decodeUtf8(w_message, 0, v_old + v_len); }
         this?._v_size = 0;
         this?._v_op = 0;
-        return Event(v_op, v_old + v_len, v_at + v_len);
+        _event(w_event, v_op, v_old + v_len, v_at + v_len);
     }
 }
 
@@ -164,33 +171,41 @@ public void upgradeAsync(tls.Session w_link, io.Buffer w_inbox, string v_url, st
     if (w_link == null || w_inbox?.count() != 0 || (w_inbox?.space() ?? 0) < 49152 ||
         v_ms < 1) { throw HttpError("upgrade", -1); }
     bool v_ready = false;
-    time.Instant v_start = time.monotonic();
+    int64 v_start = time.monotonic();
     try {
-        Url v_u = parseUrl(v_url);
-        if (v_u.v_fragment != "") { throw HttpError("url", -1); }
+        Url s_u = new Url();
+        Url w_u = s_u;
+        parseUrl(v_url, w_u);
+        if (s_u.v_fragment != "") { throw HttpError("url", -1); }
         NativeBuffer s_nonce = new NativeBuffer(16);
-        random.secureBytes(s_nonce, 16);
-        string v_key = encoding.base64(s_nonce, 16, false, 24);
-        string v_request = "GET " + v_u.v_target + " HTTP/1.1\r\nHost: " + v_u.v_authority +
+        NativeBuffer w_nonce = s_nonce;
+        random.secureBytes(w_nonce, 16);
+        string v_key = encoding.base64(w_nonce, 16, false, 24);
+        string v_request = "GET " + s_u.v_target + " HTTP/1.1\r\nHost: " + s_u.v_authority +
             "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + v_key + "\r\n\r\n";
         NativeBuffer s_head = new NativeBuffer(v_request.byteLength());
-        text.encodeUtf8(v_request, s_head, 0);
+        NativeBuffer w_head = s_head;
+        text.encodeUtf8(v_request, w_head, 0);
         io.Buffer s_out = new io.Buffer(s_head.count());
-        s_out.writeAll(s_head, 0, s_head.count());
-        w_link?.connectAsync(v_u.v_hostname, v_u.v_port, v_u.v_scheme == "https", v_ca, v_ms);
-        if (w_link?.writeAsync(s_out, s_head.count(), v_ms - time.elapsed(v_start).v_millis) != s_head.count()) {
+        io.Buffer w_ref_out = s_out;
+        s_out.writeAll(w_head, 0, s_head.count());
+        w_link?.connectAsync(s_u.v_hostname, s_u.v_port, s_u.v_scheme == "https", v_ca, v_ms);
+        if (w_link?.writeAsync(w_ref_out, s_head.count(), v_ms - time.elapsed(v_start)) != s_head.count()) {
             throw HttpError("write", -1);
         }
         string? v_raw = null;
         while (v_raw == null) {
             if ((w_inbox?.count() ?? 0) >= 32768 ||
-                (w_link?.readAsync(w_inbox, 16384, v_ms - time.elapsed(v_start).v_millis) ?? 0) == 0) {
+                (w_link?.readAsync(w_inbox, 16384, v_ms - time.elapsed(v_start)) ?? 0) == 0) {
                 throw HttpError("upgrade", -1);
             }
             v_raw = w_inbox?.readUntil("\r\n\r\n", false);
         }
         string v_head = v_raw ?? "";
-        if (parseResponse(v_head, false).v_status != 101) { throw HttpError("upgrade", -1); }
+        Response s_response = new Response();
+        Response w_response = s_response;
+        parseResponse(v_head, false, w_response);
+        if (s_response.v_status != 101) { throw HttpError("upgrade", -1); }
         text.Tokens s_fields = new text.Tokens(v_head, text.SplitMode.Delimiter, "\r\n", 129, 32768);
         bool v_connection = false;
         bool v_upgrade = false;

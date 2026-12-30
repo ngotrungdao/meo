@@ -3,5 +3,6 @@ class Other {}
 void main() {
     Set<weak Item> s_items = new Set<weak Item>();
     Other s_other = new Other();
-    s_items.add(s_other);
+    Other w_other = s_other;
+    s_items.add(w_other);
 }

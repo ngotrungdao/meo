@@ -8,30 +8,34 @@ exception Failed {}
 
 void main() {
     NativeBuffer s_data = new NativeBuffer(16);
+    NativeBuffer w_data = s_data;
     bytes.Cursor s_cursor = new bytes.Cursor(16);
-    s_cursor.write(s_data, 1, 1, false);
-    s_cursor.write(s_data, 18446744073709551615, 8, true);
-    s_cursor.write(s_data, 258, 2, false);
-    try { s_cursor.write(s_data, 256, 1, true); throw Failed(); }
+    s_cursor.write(w_data, 1, 1, false);
+    s_cursor.write(w_data, 18446744073709551615, 8, true);
+    s_cursor.write(w_data, 258, 2, false);
+    try { s_cursor.write(w_data, 256, 1, true); throw Failed(); }
     catch (bytes.ByteError v_width) {}
-    try { s_cursor.read(s_data, 8, false); throw Failed(); }
+    try { s_cursor.read(w_data, 8, false); throw Failed(); }
     catch (bytes.ByteError v_end) {}
     if (s_cursor.position() != 11) { throw Failed(); }
     s_cursor.reset();
-    s_cursor.advance(s_data, 1);
-    if (s_cursor.read(s_data, 8, false) != 18446744073709551615 ||
-        s_cursor.read(s_data, 2, true) != 513) { throw Failed(); }
+    s_cursor.advance(w_data, 1);
+    if (s_cursor.read(w_data, 8, false) != 18446744073709551615 ||
+        s_cursor.read(w_data, 2, true) != 513) { throw Failed(); }
     NativeBuffer s_copy = new NativeBuffer(16);
-    bytes.copyRange(s_data, 0, s_copy, 0, 16);
-    if (bytes.compare(s_data, s_copy) != 0) { throw Failed(); }
-    bytes.moveRange(s_data, 0, 2, 11);
-    bytes.moveRange(s_data, 2, 0, 11);
+    NativeBuffer w_copy = s_copy;
+    bytes.copyRange(w_data, 0, w_copy, 0, 16);
+    if (bytes.compare(w_data, w_copy) != 0) { throw Failed(); }
+    bytes.moveRange(w_data, 0, 2, 11);
+    bytes.moveRange(w_data, 2, 0, 11);
     if (s_data[0] != 1 || s_data[10] != 2) { throw Failed(); }
     s_cursor.reset();
-    s_cursor.append(s_data, "a\r\nb");
-    if (builder.scanLine(s_data, 0, 2, false) != null) { throw Failed(); }
-    builder.Line v_line = builder.scanLine(s_data, 0, 4, true) ?? builder.Line("", -1);
-    if (v_line.v_next != 3 || v_line.v_text != "a") { throw Failed(); }
+    s_cursor.append(w_data, "a\r\nb");
+    builder.Line s_line = new builder.Line();
+    builder.Line w_line = s_line;
+    if (builder.scanLine(w_data, 0, 2, false, w_line)) { throw Failed(); }
+    if (!builder.scanLine(w_data, 0, 4, true, w_line)) { throw Failed(); }
+    if (s_line.v_next != 3 || s_line.v_text != "a") { throw Failed(); }
     builder.Builder s_text = new builder.Builder(4);
     s_text.append("ab");
     s_text.appendInteger(42);
@@ -40,11 +44,12 @@ void main() {
     s_text.reset();
     if (v_snapshot != "ab42" || s_text.snapshot() != "") { throw Failed(); }
     List<string> s_names = new List<string>();
+    List<string> w_names = s_names;
     s_names.add("z");
     s_names.add("a");
     s_names.add("a");
-    order.sortStrings(s_names);
-    if (s_names.join("") != "aaz" || order.lowerBound(s_names, "z") != 2 ||
+    order.sortStrings(w_names);
+    if (s_names.join("") != "aaz" || order.lowerBound(w_names, "z") != 2 ||
         order.compareInteger("18446744073709551616", "18446744073709551615", 20) <= 0 ||
         order.compareInteger("-9223372036854775809", "-9223372036854775808", 20) >= 0) { throw Failed(); }
     print(42);

@@ -37,21 +37,26 @@ public class Builder {
 }
 
 // Offsets are bytes. A partial line is left unconsumed until the last chunk.
-public struct Line {
+public class Line {
     string v_text;
     int64 v_next;
 }
 
-public Line? scanLine(const NativeBuffer s_data, int64 v_at, int64 v_end, bool v_last) {
-    if (v_at < 0 || v_end < v_at || v_end > s_data.count()) { throw TextLimit(v_end); }
-    if (v_at == v_end) { return null; }
+public bool scanLine(const NativeBuffer w_data, int64 v_at, int64 v_end, bool v_last, Line w_line) {
+    if (w_line == null) { throw TextLimit(v_end); }
+    if (v_at < 0 || v_end < v_at || v_end > w_data.count()) { throw TextLimit(v_end); }
+    if (v_at == v_end) { return false; }
     int64 v_i = v_at;
-    while (v_i < v_end && s_data[v_i] != 10) { v_i = v_i + 1; }
+    while (v_i < v_end && w_data[v_i] != 10) { v_i = v_i + 1; }
     if (v_i == v_end) {
-        if (!v_last) { return null; }
-        return Line(text.decodeUtf8(s_data, v_at, v_i - v_at), v_i);
+        if (!v_last) { return false; }
+        w_line?.v_text = text.decodeUtf8(w_data, v_at, v_i - v_at);
+        w_line?.v_next = v_i;
+        return true;
     }
     int64 v_length = v_i - v_at;
-    if (v_i > v_at && s_data[v_i - 1] == 13) { v_length = v_length - 1; }
-    return Line(text.decodeUtf8(s_data, v_at, v_length), v_i + 1);
+    if (v_i > v_at && w_data[v_i - 1] == 13) { v_length = v_length - 1; }
+    w_line?.v_text = text.decodeUtf8(w_data, v_at, v_length);
+    w_line?.v_next = v_i + 1;
+    return true;
 }

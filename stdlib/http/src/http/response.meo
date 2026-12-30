@@ -2,7 +2,7 @@ module http;
 import std.text;
 
 // Negative lengths distinguish chunk framing (-1) and EOF framing (-2).
-public struct Response {
+public class Response {
     int64 v_status;
     int64 v_length;
     bool v_close;
@@ -19,7 +19,8 @@ string _fieldName(string v_line) {
     return v_key.toLower();
 }
 
-public Response parseResponse(string v_head, bool v_headOnly) {
+public void parseResponse(string v_head, bool v_headOnly, Response w_result) {
+    if (w_result == null) { throw HttpError("destination", -1); }
     if (v_head.byteLength() > 32768) { throw HttpError("head", -1); }
     _asciiHead(v_head);
     text.Tokens s_lines = new text.Tokens(v_head, text.SplitMode.Delimiter, "\r\n", 129, 32768);
@@ -54,7 +55,10 @@ public Response parseResponse(string v_head, bool v_headOnly) {
     }
     if ((v_code < 200 || v_code == 204) && v_len != -2) { throw HttpError("framing", -1); }
     if (v_headOnly || v_code < 200 || v_code == 204 || v_code == 304) { v_len = 0; }
-    return Response(v_code, v_len, v_close || v_len == -2, v_location);
+    w_result?.v_status = v_code;
+    w_result?.v_length = v_len;
+    w_result?.v_close = v_close || v_len == -2;
+    w_result?.v_location = v_location;
 }
 
 public int64 chunkSize(string v_line, int64 v_budget) {

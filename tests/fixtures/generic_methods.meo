@@ -36,22 +36,22 @@ class Settings {
 
 class SpecialFormatter extends Formatter {}
 
-struct Holder {
-    string v_label;
+class Holder {
+    string v_data;
 
     T select<T : value>(T v_value) {
         return v_value;
     }
 
     T rename<T : value>(string v_label, T v_value) {
-        this.v_label = v_label;
+        this?.v_data = (v_label);
         return v_value;
     }
 
     T change<T : value>(T v_value) {
         switch (true) {
-            case true: this.v_label = "switch";
-            default: this.v_label = "other";
+            case true: this?.v_data = ("switch");
+            default: this?.v_data = ("other");
         }
         return v_value;
     }
@@ -76,10 +76,11 @@ void main() {
     print((v_present ?? "") == "present");
     print(Settings.v_value);
     Note s_note = new Note();
+    Note w_ref_note = s_note;
     s_note.v_value = 9;
-    print(s_formatter.read(s_note));
+    print(s_formatter.read(w_ref_note));
     print(s_formatter.read<Note>(null));
-    print(s_formatter.withNote("fixed", s_note));
+    print(s_formatter.withNote("fixed", w_ref_note));
     print(s_formatter.repeat(`recursive:${2}`, 2));
     Note w_expired;
     {
@@ -89,14 +90,15 @@ void main() {
     print(s_formatter.read(w_expired));
     SpecialFormatter s_special = new SpecialFormatter();
     print(s_special.identity("inherited"));
-    Holder v_holder = Holder("before");
-    print(v_holder.select<int64>(3));
-    print(v_holder.rename("after", `value:${4}`));
-    print(v_holder.v_label);
-    print(v_holder.change(8));
-    print(v_holder.v_label);
-    print(v_holder.readNote(s_note));
-    Holder v_copy = s_formatter.identity(v_holder);
-    v_holder.v_label = "later";
-    print(v_copy.v_label);
+    Holder s_holder = new Holder();
+    s_holder.v_data = ("before");
+    print(s_holder.select<int64>(3));
+    print(s_holder.rename("after", `value:${4}`));
+    print(s_holder.v_data);
+    print(s_holder.change(8));
+    print(s_holder.v_data);
+    print(s_holder.readNote(w_ref_note));
+    string v_copy = s_formatter.identity(s_holder.v_data);
+    s_holder.v_data = "later";
+    print(v_copy);
 }

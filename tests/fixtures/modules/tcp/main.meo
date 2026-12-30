@@ -7,13 +7,14 @@ void exchange(string v_address) {
     net.TcpStream s_client = net.connectAsync(v_address, v_port, 5000);
     net.TcpStream s_peer = s_server.acceptAsync();
     NativeBuffer s_buffer = new NativeBuffer(4);
+    NativeBuffer w_buffer = s_buffer;
     s_buffer[1] = 255;
-    print(s_client.writeAsync(s_buffer, 1, 1));
-    print(s_peer.readAsync(s_buffer, 2, 2, 5000));
+    print(s_client.writeAsync(w_buffer, 1, 1));
+    print(s_peer.readAsync(w_buffer, 2, 2, 5000));
     print(s_buffer[2]);
     s_client.close();
     s_client.close();
-    print(s_peer.readAsync(s_buffer, 0, 1));
+    print(s_peer.readAsync(w_buffer, 0, 1));
     s_server.close();
 }
 

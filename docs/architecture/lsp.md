@@ -61,11 +61,14 @@ semantic analysis. Each occurrence carries:
 - the resolved Meo type for that occurrence.
 
 The symbol snapshot includes functions, methods, constructors, classes,
-structs, enums, flags, enum members, fields and source locals/parameters. Field
+records, C struct declarations, aliases, exceptions, enums, flags,
+enum members, fields and source locals/parameters. Field
 and local symbols use their declaration spans, not the enclosing type span.
 
 The compiler records reference targets during local lookup, field resolution,
-call binding, selective import checking and class/struct type resolution.
+call binding, selective import checking and type resolution. Hover labels
+a Meo record as `record`. The standard LSP `struct` category represents
+it in semantic tokens and document symbols.
 A named argument label points to its declared parameter. A selective import
 can refer to several overloads at the same byte range. `this` is not emitted as a local symbol/reference; it remains the
 receiver type of its function.

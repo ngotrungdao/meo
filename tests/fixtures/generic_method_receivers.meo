@@ -1,32 +1,29 @@
-import std.console { print }; struct Record {
-    string v_label;
+import std.console { print }; string label<T : value>(string v_record, T v_unused) {
+    return v_record;
+}
 
-    string label<T : value>(T v_unused) {
-        return this.v_label;
-    }
-
+class Store {
+    string v_record;
     T set<T : value>(T v_value) {
-        this.v_label = "updated";
+        this?.v_record = ("updated");
         return v_value;
     }
-
     T forward<T : value>(T v_value) {
-        return this.set<T>(v_value);
+        return this?.set<T>(v_value) ?? v_value;
     }
 }
 
-class Store { Record v_record; }
-
 int64 replace(Store w_store) {
-    w_store?.v_record = Record("replacement");
+    w_store?.v_record = ("replacement");
     return 0;
 }
 
 void main() {
     Store s_store = new Store();
-    s_store.v_record = Record(`original:${1}`);
-    print(s_store.v_record.label(replace(s_store)));
-    print(s_store.v_record.v_label);
-    print(s_store.v_record.forward(`value:${2}`));
-    print(s_store.v_record.v_label);
+    Store w_ref_store = s_store;
+    s_store.v_record = (`original:${1}`);
+    print(label(s_store.v_record, replace(w_ref_store)));
+    print(s_store.v_record);
+    print(s_store.forward(`value:${2}`));
+    print(s_store.v_record);
 }

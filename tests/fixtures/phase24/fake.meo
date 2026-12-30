@@ -4,18 +4,20 @@ exception Failed {}
 void scripted(int64 v_case) {
     Session s_link = new Session();
     io.Buffer s_buf = new io.Buffer(8);
+    io.Buffer w_buf = s_buf;
     NativeBuffer s_raw = new NativeBuffer(2);
+    NativeBuffer w_raw = s_raw;
     try {
         s_link.connectAsync("fixture", v_case, true, "", 100);
-        if (v_case == 2) { s_link.readAsync(s_buf, 2, 100); }
+        if (v_case == 2) { s_link.readAsync(w_buf, 2, 100); }
         if (v_case == 3 || v_case == 5) {
-            s_buf.writeAll(s_raw, 0, 2);
-            s_link.writeAsync(s_buf, 2, 100);
+            s_buf.writeAll(w_raw, 0, 2);
+            s_link.writeAsync(w_buf, 2, 100);
         }
         if (v_case == 4) { s_link.shutdownAsync(100); }
         if (v_case != 6) { throw Failed(); }
-        if (s_link.readAsync(s_buf, 2, 1000) != 1) { throw Failed(); }
-        s_buf.readExact(s_raw, 0, 1);
+        if (s_link.readAsync(w_buf, 2, 1000) != 1) { throw Failed(); }
+        s_buf.readExact(w_raw, 0, 1);
         if (s_raw[0] != 42) { throw Failed(); }
         s_link.shutdownAsync(1000);
     } catch (TransportError v_error) {

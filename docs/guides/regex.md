@@ -2,7 +2,7 @@
 
 > **Status:** current · **Authority:** standard package usage · **Owner:** language implementation
 
-Use `std.regex` from standard package revision 65 or later. For a fixed
+Use the current `std.regex` package and its [caller-owned results](class-migration.md). For a fixed
 delimiter or exact text search, keep using `std.text` or the ordinary
 [string operations](../language/syntax.md#string-values). They avoid the
 cost of compiling a pattern and allocating a matcher.
@@ -22,8 +22,9 @@ void main() {
     print(s_id.matches("Café-42"));
     regex.Results s_hits = new regex.Results(s_id, "🙂 Café-42", 4);
     if (s_hits.count() > 0) {
-        regex.Span v_whole = s_hits.at(0);
-        print(v_whole.v_start);
+        regex.Span s_whole = new regex.Span();
+        s_hits.at(0, s_whole);
+        print(s_whole.v_start);
         print(s_hits.text(0, 1) ?? "");
     }
     print(s_id.expandAll("Café-42", "$2/${name}", 80));
@@ -39,8 +40,9 @@ and drops each file's results before opening the next file.
 
 - `regex.matches(text, pattern)` compiles once per call. Reuse a local
   `regex.Pattern s_p = new regex.Pattern(pattern);` for repeated work.
-- `s_p.matches(text)` requires the **whole** input. `s_p.find(text)` returns
-  the first `regex.Span?` or `null`. The fields `v_start` and `v_end` are
+- `s_p.matches(text)` requires the **whole** input. `s_p.find(text, s_span)`
+  fills a caller-owned `regex.Span` and returns true for a match.
+  The fields `v_start` and `v_end` are
   zero-based `int64` scalar indices. The start is inclusive, the end exclusive.
   An empty span is a successful match.
 - Search prefers the earliest start and then the first successful alternative.
@@ -80,13 +82,15 @@ assertion, lookaround, recursion, backreference or embedded code.
 
 Create `new regex.Results(s_p, text, maxMatches)` in a strong local or
 embedded field. It owns the input value, names and spans independently of the
-compiled pattern. `count()` returns the match count. `at(i)` returns group zero.
-`group(i, g)` and `named(i, name)` return nullable spans. `text(i, g)` explicitly
+compiled pattern. `count()` returns the match count. `at(i, s_span)` writes
+group zero into a caller-owned `regex.Span`. `group(i, g, s_span)` and
+`named(i, name, s_span)` return true for participating captures.
+`text(i, g)` explicitly
 copies the substring, so request it only for groups you need. Group zero is
 the entire match. Groups are numbered from one in opening order. Names are
 unique ASCII identifiers, starting with a letter or underscore.
 
-An unmatched group yields `null`. A participating empty group yields a span
+An unmatched group yields false and `text(i, g)` returns null. A participating empty group yields a span
 of length zero and text `""`. Repetition records the last successful capture
 along the winning path. A zero-width loop stops when it would revisit the
 same instruction at the same input position. `s_p.groupCount()` includes
@@ -100,7 +104,8 @@ group zero. `s_p.groupName(g)` returns an empty string for unnamed groups.
 | `new regex.Parts(s_p, text, maxItems)` | Owned split with `count()` and `at(i)`. Keep leading, trailing and adjacent empty fields. Omit separators and their captures. |
 
 For an existing list, `s_p.appendSpans(text, s_spans, maxMatches)` appends
-`List<regex.Span?>` entries in group order for each hit. The stride is
+`List<embed regex.Span>` entries in group order for each hit.
+Check `v_matched` for each entry before reading its bounds. The stride is
 `groupCount()`. `s_p.appendParts(text, s_strings, maxItems)` appends to a
 `List<string>`. The caller owns the lists. An error rolls back appended items.
 A list can retain increased capacity. Do not append during iteration.
@@ -153,8 +158,8 @@ For a fixed pattern, a single search or full match takes linear work in the
 input length. Each instruction is visited at most once per position. Class
 membership uses binary search. Capture copying adds work proportional to the
 group count. Repeated searches may rescan a suffix after a higher-priority
-branch fails. The operation shares a finite work budget. `s_p.measure(text)`
-runs a first search and returns `regex.Stats` with instruction visits
+branch fails. The operation shares a finite work budget. `s_p.measure(text, s_stats)`
+runs a first search and fills a caller-owned `regex.Stats` with instruction visits
 (`v_visits`), interval probes (`v_classes`) and metered work (`v_work`,
 including state-slot copies). These are counters, not elapsed times.
 

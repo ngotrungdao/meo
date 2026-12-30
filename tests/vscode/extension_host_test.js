@@ -247,9 +247,10 @@ async function run() {
     const { variables } = await session.customRequest("variables", {
       variablesReference: scope.variablesReference,
     });
-    for (const [expression, expected] of [["v_label", '"雪" [3 bytes]'], ["v_sample", "Sample"]]) {
+    for (const [expression, expected] of [["v_label", '"雪" [3 bytes]'], ["s_sample", /^Sample #\d+ \(strong, root\)$/]]) {
       const local = variables.find(variable => variable.name === expression);
-      assert.strictEqual(local.value, expected);
+      if (expected instanceof RegExp) assert.match(local.value, expected);
+      else assert.strictEqual(local.value, expected);
       await Promise.all(["watch", "hover"].map(async context => {
         const result = await session.customRequest("evaluate", { expression, frameId: item.id, context });
         assert.strictEqual(result.result, local.value);

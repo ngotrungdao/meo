@@ -1,9 +1,9 @@
-import std.console { print }; void main() {
+void main() {
     {
-        Text v_flat = Text(`flat:${1}`);
-        Nested v_nested = Nested(Text(`inner:${2}`), `note:${3}`);
+        string v_flat = `flat:${1}`;
+        string v_inner = `inner:${2}`;
+        string? v_note = `note:${3}`;
     }
     // All three buffers must be gone before this allocation.
     Checkpoint s_checkpoint = new Checkpoint();
-    print(true);
 }

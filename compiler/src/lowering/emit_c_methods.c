@@ -9,25 +9,12 @@
 #include "../codegen/c/emit_c_values.h"
 #include <string.h>
 
-static Value lower_struct_method(EmitCContext *ctx, Expression *e, StructType *structure) {
+static Value lower_enum_method(EmitCContext *ctx, Expression *e, StructType *structure) {
     Function *method = resolve_struct_method(e, structure);
-    if (method->generic_template)
-        method = resolved_specialization(e, method);
-    if (emit_c_lowering_is_struct_this(e->left) && ctx->current_function == meo_context->current_struct->constructor)
-        fail("constructor 'this' cannot call instance methods");
     Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
     const char *scope = emit_c_lowering_cleanup_mark(ctx);
-    const char *receiver;
-    if (method->mutates_receiver) {
-        require_mutable_path(e->left);
-        const char *place = emit_c_lowering_struct_place(ctx, e->left, 1);
-        receiver = emit_c_format("meo_struct_address_%d", ++ctx->temporary_id);
-        fprintf(ctx->output, "    %s *%s = &%s;\n", emit_c_type(structure->type), receiver, place);
-    } else {
-        Value snapshot = emit_c_lowering_is_struct_this(e->left) ? emit_c_lowering_read_storage(ctx, structure->type, emit_c_lowering_struct_this_code(ctx)) :
-                         emit_c_lowering_expect(ctx, e->left, structure->type);
-        receiver = emit_c_lowering_temporary(ctx, snapshot).code;
-    }
+    Value value = emit_c_lowering_expect(ctx, e->left, structure->type);
+    const char *receiver = emit_c_lowering_temporary(ctx, value).code;
     const char *arguments = emit_c_lowering_arguments(ctx, e, e->arguments, method, receiver);
     const char *call = emit_c_format("%s(%s)", emit_c_function_name(method), arguments);
     if (method->type == VOID) {
@@ -76,15 +63,20 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
         return (Value){emit_c_format("INT64_C(%u)", count), INTEGER};
     }
 
-    if (!equal(e->token.text, "fromInt64") && !equal(e->token.text, "tryFromInt64"))
+    Type input = enum_integer_input(e);
+    if (!input)
         fail("enum '%s' has no static method '%s'", enumeration->name.text, e->token.text);
-    if (!e->arguments || e->arguments->next || e->arguments->argument_label)
-        fail("enum conversion expects one positional int64 argument");
 
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-    Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
+    Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, input));
     const char *valid = emit_c_enum_valid_expression(enumeration, source.code);
-    if (equal(e->token.text, "fromInt64")) {
+    /* Never let C's mixed-sign comparisons identify -1 with UINT64_MAX. */
+    int unsigned_backing = emit_c_enum_backing_unsigned(enumeration->enum_backing);
+    if (input == TYPE_UINT64 && !unsigned_backing)
+        valid = emit_c_format("(%s <= INT64_MAX && %s)", source.code, valid);
+    if (input == INTEGER && unsigned_backing && !enumeration->flags_type)
+        valid = emit_c_format("(%s >= 0 && %s)", source.code, valid);
+    if (strncmp(e->token.text, "tryFrom", 7)) {
         Token error_name = {NAME, "EnumConversionError", 0, NULL, NULL, NULL, NULL};
         StructType *error = find_struct(error_name);
         if (!error || !error->exception_type)
@@ -101,8 +93,9 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
 
     Type nullable_enum = nullable_type(enumeration->type);
     const char *slot = emit_c_format("meo_enum_conversion_%u", (unsigned)++ctx->temporary_id);
-    fprintf(ctx->output, "    %s %s = {%s, (%s)(%s)};\n",
-            emit_c_type(nullable_enum), slot, valid, emit_c_type(enumeration->type), source.code);
+    fprintf(ctx->output, "    %s %s = {0};\n"
+                         "    if (%s) { %s.present = 1; %s.value = (%s)%s; }\n",
+            emit_c_type(nullable_enum), slot, valid, slot, slot, emit_c_type(enumeration->type), source.code);
     Value result = emit_c_unpack_storage((Value){slot, nullable_enum}, NULL);
     emit_c_lowering_cleanup_to(ctx, boundary);
     return result;
@@ -230,28 +223,19 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
     const char *method = e->token.text;
     const char *slot = emit_c_name("meo_v_", local->name);
     Type status = find_struct((Token){NAME, "ChannelStatus"})->type;
-    if (e->type_arguments || e->weak_access)
-        fail("channel operations require an ordinary method call");
+    require_channel_operation(e, local, endpoint);
     if (!endpoint) {
-        if (local->type != OBJECT || e->arguments)
-            fail("channel owner operations require a strong local and no arguments");
         if (equal(method, "close"))
             return emit_c_lowering_temporary(ctx, (Value){emit_c_format("meo_channel_close(%s)", slot), status});
-        if (!equal(method, "sender") && !equal(method, "receiver"))
-            fail("Channel<T> supports sender(), receiver() and close()");
         Type type = hint(e);
         return (Value){emit_c_format("(%s){%s->token}", emit_c_type(type), slot), type};
     }
     int send = endpoint->sender;
     int block = equal(method, send ? "send" : "receive");
-    if (!block && !equal(method, send ? "trySend" : "tryReceive"))
-        fail("invalid operation '%s' for %s endpoint", method, send ? "sender" : "receiver");
     if (block && ctx->finally_depth)
         fail("blocking channel operations are not allowed in finally");
     if (block) emit_c_note_suspension(ctx, method);
     Expression *arg = e->arguments;
-    if (!arg || arg->next || arg->argument_label)
-        fail("%s requires one positional argument", method);
     Type type = endpoint->endpoint_message->type;
     const char *ctype = emit_c_type(type);
     int id = ++ctx->temporary_id;
@@ -264,11 +248,11 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
         fprintf(ctx->output, "    %s %s = %s;\n", ctype, value,
                 emit_c_lowering_storage_code(source, type, 0));
     } else {
-        Binding *destination = arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
-        if (!destination || destination->type != type || destination->exception_value ||
-            equal(destination->name, "this"))
-            fail("receive requires a mutable local of the exact message type");
-        value = emit_c_name("meo_v_", destination->name);
+        StructType *result = struct_for_type(endpoint->receive_result);
+        value = emit_c_format("meo_received_%d", id);
+        fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(result->type), value,
+                emit_c_struct_default(result));
+        emit_c_track_storage(ctx->output, &ctx->temporary_id, value, result->type);
     }
     fprintf(ctx->output, "    MeoChannelOp %s = {0};\n    MeoOwner %s_guard;\n"
                          "    meo_track_value(&%s_guard, &%s, meo_channel_cleanup, NULL);\n", op, op, op, op);
@@ -285,12 +269,16 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
         emit_c_format("meo_channel_run(&%s, %s.token, %d, %d)", op, slot, send, block), status});
     if (!send) {
         fprintf(ctx->output, "    if (%s == MEO_RECEIVED) {\n", result.code);
-        channel_copy(ctx->output, type, value, data, id);
+        channel_copy(ctx->output, type, emit_c_format("%s.%s", value, emit_c_name("meo_field_", "value")), data, id);
         fputs("    }\n", ctx->output);
     }
     fputs("    meo_release_owner();\n", ctx->output);
     if (block)
         flow_invalidate_receiver();
+    if (!send) {
+        fprintf(ctx->output, "    %s.%s = %s;\n", value, emit_c_name("meo_field_", "status"), result.code);
+        return (Value){value, endpoint->receive_result};
+    }
     return result;
 }
 
@@ -452,7 +440,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             fail("method '%s' is not generic", e->token.text);
         for (Function *method = structure->methods; method; method = method->next) {
             if (!method->static_method && equal(method->name.text, e->token.text))
-                return lower_struct_method(ctx, e, structure);
+                return lower_enum_method(ctx, e, structure);
         }
         if (structure->flags_type && equal(e->token.text, "has")) {
             if (e->weak_access || !e->arguments || e->arguments->next ||
@@ -466,13 +454,17 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         if (e->weak_access || e->arguments)
             fail("enum value methods do not accept weak access or arguments");
         Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, structure->type));
-        if (equal(e->token.text, "toInt64")) {
-            if (emit_c_enum_backing_unsigned(structure->enum_backing))
-                fprintf(ctx->output, "    if ((uint64_t)%s > (uint64_t)INT64_MAX) {\n"
-                                "        fputs(\"MEO enum value does not fit int64\\n\", stderr);\n"
-                                "        meo_cleanup_and_exit();\n"
-                                "    }\n", receiver.code);
-            return (Value){emit_c_format("(int64_t)%s", receiver.code), INTEGER};
+        Type integer = enum_integer_result(e);
+        if (integer) {
+            Type target = base_value_type(integer);
+            int unsigned_backing = emit_c_enum_backing_unsigned(structure->enum_backing);
+            const char *valid = "1";
+            if (target == INTEGER && unsigned_backing)
+                valid = emit_c_format("((uint64_t)%s <= INT64_MAX)", receiver.code);
+            if (target == TYPE_UINT64 && !unsigned_backing)
+                valid = emit_c_format("(%s >= 0)", receiver.code);
+            Value result = {emit_c_format("(%s ? (%s)%s : 0)", valid, emit_c_type(target), receiver.code), target};
+            return emit_c_conversion_result(ctx, e, integer, result, valid);
         }
         if (equal(e->token.text, "name")) {
             if (structure->flags_type)
@@ -495,7 +487,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         fail("enum '%s' has no instance method '%s'", structure->name.text, e->token.text);
     }
     if (structure)
-        return lower_struct_method(ctx, e, structure);
+        fail("struct '%s' has no method '%s'", structure->name.text, e->token.text);
     Binding *receiver = object_binding(e->left);
     if (!receiver->list_type && !receiver->runtime_type)
         return lower_method(ctx, e, receiver);

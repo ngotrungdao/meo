@@ -18,7 +18,7 @@ alias AlertCheck = bool Function(int64);
 class Metrics {
     static int64 v_readings = 0;
 
-    static void record(int64 v_count) {
+    static void addReading(int64 v_count) {
         Metrics.v_readings = Metrics.v_readings + v_count;
     }
 }
@@ -40,7 +40,7 @@ void report() {
             v_sum = v_sum + s_readings[v_index];
             v_index = v_index + 1;
         }
-        Metrics.record(v_count);
+        Metrics.addReading(v_count);
 
         int64 v_threshold = 20;
         AlertCheck s_isHigh = (int64 v_average) {

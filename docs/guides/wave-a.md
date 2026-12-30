@@ -53,7 +53,7 @@ uses the platform math library. Allow for last-bit differences across hosts.
 ## Time
 
 [std.time](../../stdlib/time/src/time/api.meo) uses milliseconds. Read
-`monotonic()` before work and `elapsed(start)` afterwards. An `Instant`
+`monotonic()` before work and `elapsed(start)` afterwards. A monotonic tick count
 has a host-specific origin. Never persist it as wall time. Clock resolution
 can be coarser than a millisecond and short operations may measure zero.
 
@@ -62,16 +62,18 @@ import std.time;
 import std.console { print };
 
 void main() {
-    time.Timestamp v_stamp = time.parseIso("1970-01-01T05:30:00+05:30");
-    print(time.formatIso(v_stamp, time.UtcOffset(0)));
+    int64 v_stamp = time.parseIso("1970-01-01T05:30:00+05:30");
+    print(time.formatIso(v_stamp, 0));
 }
 ```
 
 This prints `1970-01-01T00:00:00.000Z`. `now()` produces a signed Unix
 timestamp. Use `seconds`, `plus`, `add` and `between(start, end)` for checked
-duration arithmetic. `atOffset` and `timestamp` convert between a timestamp
-and `DateTime(Date, Time, UtcOffset)`. Offsets are signed minutes up to
-14 hours in either direction. `addDays`, `isLeapYear` and `daysInMonth` use
+duration arithmetic. Ticks, timestamps and durations use `int64` milliseconds.
+Pass a caller-owned `time.DateTime` to `atOffset(stamp, minutes, s_local)`.
+Use `timestamp(s_local)` for the reverse conversion. Read the date and clock
+fields directly on the object. `v_offsetMinutes` is signed and ranges up to
+14 hours in either direction. `addDays(s_date, days, s_result)`, `isLeapYear` and `daysInMonth` use
 the proleptic Gregorian calendar. Calendar conversion accepts years 1–9999.
 Validate user-constructed fields through conversion before relying on them.
 

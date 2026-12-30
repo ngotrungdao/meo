@@ -119,7 +119,8 @@ void main() {
     fs.writeText("meo-write-text-example.txt", "Hello, Meo!");
     try {
         List<string> s_args = new List<string>();
-        p.ChildProcess s_child = new p.ChildProcess("/system/bin/true", s_args);
+        List<string> w_args = s_args;
+        p.ChildProcess s_child = new p.ChildProcess("/system/bin/true", w_args);
         s_child.wait(p.StreamReady.Exit, -1);
         if ((s_child.exitCode() ?? -1) == 0) { fs.writeText("child-status", "ok"); }
         else { fs.writeText("child-status", "nonzero"); }

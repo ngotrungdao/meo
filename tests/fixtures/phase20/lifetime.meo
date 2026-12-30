@@ -10,9 +10,9 @@ void main() {
     try {
         paths.TemporaryDirectory s_temp = new paths.TemporaryDirectory(v_home);
         v_stage = s_temp.v_path;
-        if (!filesystem.info(v_stage).v_exists) { return; }
+        if (!filesystem.exists(v_stage)) { return; }
         throw Failed();
     } catch (Failed v_expected) {}
-    if (filesystem.info(v_stage).v_exists) { throw Failed(); }
+    if (filesystem.exists(v_stage)) { throw Failed(); }
     print(42);
 }

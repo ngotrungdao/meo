@@ -50,11 +50,13 @@ void display(Cards w_cards) {
 }
 void main() {
     Bookmarks s_saved = new Bookmarks();
+    Bookmarks w_ref_saved = s_saved;
     {
         Board s_board = new Board();
+        Board w_board = s_board;
         s_board.add("draft");
         s_board.add("final");
-        display(s_board);
+        display(w_board);
         Card w_first = s_board[0];
         s_saved.add(w_first);
         s_saved.add(s_board[1]);
@@ -64,7 +66,7 @@ void main() {
             s_board.remove(0);
         }
         print(w_first == null);
-        display(s_saved);
+        display(w_ref_saved);
     }
     print(s_saved.count());
 }

@@ -253,9 +253,9 @@ if lib.meo_p3_lib_context_destroy(context): sys.exit(3)
         for statement in (
             "CPoint v_point = CPoint(2147483648, 0);",
             "CPoint v_point = CPoint(0, 0); v_point.v_x = -2147483649;",
-            "Holder v_holder = Holder(CPoint(0, 0)); v_holder.v_point.v_x = 2147483648;",
+            "Holder s_holder = new Holder(); s_holder.v_point.v_x = 2147483648;",
         ):
-            source.write_text(DECLARATIONS + "struct Holder { CPoint v_point; } "
+            source.write_text(DECLARATIONS + "class Holder { CPoint v_point; } "
                               "void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
                               + statement + " }", encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", header, source, generated)
@@ -279,7 +279,7 @@ if lib.meo_p3_lib_context_destroy(context): sys.exit(3)
              "duplicate C struct field"),
             (DECLARATIONS.replace('c_int v_x as "x";', 'c_int v_x as "1x";') + "void main() {}",
              "portable C identifier"),
-            ('struct Point { int64 v_x; } extern "C" void f(c_in Point v_point); void main() {}',
+            ('enum Point { Origin } extern "C" void f(c_in Point v_point); void main() {}',
              "requires a C struct type"),
             ('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
              'export "C" CPoint point_make() { return CPoint(1, 2); } void main() {}',

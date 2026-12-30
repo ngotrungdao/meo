@@ -47,13 +47,19 @@ e_con_chó   embed public
 _e_con_chó  embed private
 ```
 
+A strong local or static owner cannot be an argument to a Meo function,
+constructor, method or callable. This includes collection methods and class
+copy. Create a compatible weak observation first. Arguments already weak
+can be forwarded. An owner may still receive a method call, initialize a
+weak reference or participate in an explicit unsafe C adapter contract.
+There is no implicit conversion from a strong owner at a Meo call site.
+
 The prefix remains part of the identifier. The compiler uses it to determine ownership and visibility.
 
 Meo declarations reserve the standalone prefixes `s_`, `w_`, and `e_`. External C symbols retain their native spelling.
 
-Struct patterns follow the same visibility rules as direct field access.
-Outside the declaring struct, use `_` to skip a private field. Binding the
-field or matching a nested pattern against it requires access to that field.
+Use classes to group application fields. See [migrating struct behavior](#migrating-struct-behavior).
+Use [records](#boundary-records) for typed messages and supported C boundaries.
 
 ## Variable declarations
 
@@ -67,8 +73,8 @@ int64 v_đôi_mắt = 23;
 
 `final` is contextual. It precedes an explicit value type. The name
 keeps its usual `v_` prefix. An initialized value cannot be reassigned,
-including via `??=`, a writable C argument, a nested value field or a
-mutating struct method. A mutable copy retains ordinary value semantics.
+including via `??=`, a writable C argument or a nested value field.
+A mutable copy retains ordinary value semantics.
 
 ```meo
 module sizes;
@@ -98,7 +104,7 @@ int64 size(final int64 v_blocks) {
   qualified aliases and selective imports apply. A module value cannot be
   called as a function.
 - Static class finals require an initializer and retain isolate-local
-  lazy initialization. Instance fields may have a declaration initializer
+  lazy initialization. Class instance fields may have a declaration initializer
   or receive one direct `this` assignment on every successful constructor
   path. Declaration initializers execute in field order after explicit
   `super`. Reads before initialization, repeated writes and initialization
@@ -112,12 +118,12 @@ int64 size(final int64 v_blocks) {
 
 An omitted initializer gives an ordinary mutable value its type default. For example, an
 `int64` starts at zero, a `bool` at false, and a `string` at the empty
-string. Nullable values and weak references start absent. Struct fields
-use their own type defaults. Strong owners require fresh construction
+string. Nullable values and weak references start absent.
+Strong owners require fresh construction
 and keep their binding for its lifetime.
 
 Resolve the destination before evaluating the right side. A first write
-to a static property, including a field inside a static struct, runs its
+to a static property runs its
 initializer first. If initialization throws, the right side does not run.
 If the right side throws, the assignment does not commit. Side effects
 that already occurred remain visible.
@@ -148,7 +154,7 @@ class ConChó {
 
 Value variables, properties, and parameters must use `v_`, or `_v_` where private visibility applies.
 
-- Functions and methods pass values by value using `v_`. This prefix covers primitives, strings, enums, structs, and ordinary noncapturing function references.
+- Functions and methods pass values by value using `v_`. This prefix covers primitives, strings, enums, flags, and ordinary noncapturing function references.
 - Managed object properties use `w_` for weak references or `e_` for embedded children.
 - Functions and methods accept managed object parameters as weak references using `w_`. Ownership stays with the existing owner, including the parent of an embedded child.
 - Strong managed roots (`s_`) are function-local or class static. Strong closure locals keep their original environment for the whole scope. Assign a callable copy to a `v_` or `w_` local when the target must change.
@@ -523,7 +529,7 @@ An object-constrained generic type parameter can be used as a weak or embedded c
 
 Generic functions and methods, including static methods, can accept these collection types as weak parameters. Type arguments can be inferred from compatible collection arguments or supplied explicitly. Collection element types and ownership must match; a null argument alone cannot determine a type argument. Passing a collection weakly does not extend its lifetime.
 
-Lists and map values support nullable value types, including structs. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. A nullable struct is hashable when its underlying struct is hashable. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](../../examples/92_nullable_collections/main.meo).
+Lists and map values support nullable value types. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](../../examples/92_nullable_collections/main.meo).
 
 All lists support `count()`, `isEmpty()`, and `clear()`. The first two return `int64` and `bool`, respectively. `count()` includes null value entries. Use `?.` on weak and embedded lists. An absent receiver yields null for both queries and skips `clear()`.
 
@@ -541,7 +547,7 @@ For value and weak-reference lists, use `add(value)` to append, `list[i]` to rea
 
 `insertAt(index, value)` shifts later entries one position to the right. For an embedded list, use `insertAt(index, new T(...))` to construct a child under the list's ownership, just as with `add(new T(...))`. Valid positions range from zero through `count()`, inclusive. The runtime checks the index before evaluating the element and rechecks the receiver and index before insertion. Insertion during active iteration raises a runtime error.
 
-`replaceAt(index, value)` replaces the entry at an existing index. For value and weak lists, it follows indexed assignment rules; replacing a weak entry with null or an expired reference removes it and shifts later indices. Such removal is not allowed during iteration. Embedded lists use `replaceAt(index, new T(...))`. The old subtree is destroyed at commit, after the replacement has been constructed and the receiver and index have been rechecked. Embedded replacement during active iteration raises a runtime error.
+`replaceAt(index, value)` replaces the entry at an existing index. Value and weak lists follow indexed assignment rules. A weak replacement must be live. Use `removeAt(index)` outside iteration to delete an entry and shift later indices. Embedded lists use `replaceAt(index, new T(...))`. The old subtree is destroyed at commit, after the replacement has been constructed and the receiver and index have been rechecked. Embedded replacement during active iteration raises a runtime error.
 
 `List<string>.join(separator)` returns a new string with the separator inserted between consecutive entries. An empty list produces an empty string. Empty entries still take part, and an empty separator concatenates the entries directly. Use `?.join(separator)` on a weak or embedded list. The result is null if the receiver is absent or expires while the separator is evaluated.
 
@@ -555,7 +561,7 @@ All list types support `remove(value)`. It applies the same matching rules as `i
 
 `removeAll(value)` uses the same rules as `remove(value)` and returns the number of entries removed as `int64`. It preserves the relative order of surviving entries and retains the list's capacity. On an embedded list, a live object can match at most one entry. An absent or expired receiver accessed through `?.` returns null.
 
-Weak-list insertion rejects null or expired references. Assigning one to an existing index removes that entry. When a target is destroyed, all entries referring to it are removed and their handles released; later indices shift. Active iteration continues safely and skips removed entries. `removeExpired()` is retained for compatibility and returns zero after automatic cleanup. Replacing or removing a live entry, or destroying the list, releases its stored handle. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained null slots.
+Weak-list insertion and replacement require live references. Indexed assignment and `replaceAt` reject literal null at compile time. A weak expression that evaluates to null or has expired raises a runtime error before replacement. When a target is destroyed, all entries referring to it are removed and their handles released; later indices shift. Active iteration continues safely and skips removed entries. `removeExpired()` is retained for compatibility and returns zero after automatic cleanup. Replacing or removing a live entry, or destroying the list, releases its stored handle. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained null slots.
 
 ### Embedded elements
 
@@ -666,7 +672,7 @@ for examples, evaluation order and ownership rules.
 
 ## Maps
 
-`Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe it. Supported value key types are all signed and unsigned fixed-width integers (`int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, and `uint64`), `char4`, `bool`, `string`, enums, flags, structs made recursively from eligible key fields (including nullable fields), and their nullable forms. Floating-point types and structs containing them are not supported as value keys. Value maps support nullable values and structs.
+`Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe it. Supported value key types are all signed and unsigned fixed-width integers (`int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, and `uint64`), `char4`, `bool`, `string`, enums, flags, and their nullable forms. Floating-point types are not supported as value keys. Value maps support nullable values.
 
 `Map<weak T, V>` uses non-owning object-identity keys and supports value types, weak references, or embedded objects for `V`. `Map<embed T, V>` constructs and owns fresh key objects with `insert(new T(...), value)`; existing weak references can be used to look up, update, or remove those keys. Missing indexed updates fail rather than adopting the referenced object. Embedded keys are compared by live object identity.
 
@@ -693,11 +699,11 @@ Existing executables must be rebuilt to apply either switch.
 
 Use `?.[key]` and `?.method(...)` with weak or embedded map references. The runtime rechecks the map after evaluating arguments. An absent or expired receiver skips the operation and yields null when it would otherwise return a value. Inserting a new key, removing an existing key, or clearing a map during active iteration raises a runtime error.
 
-A weak-value map accepts existing compatible live object references. Inserting null or an expired reference raises a runtime error; indexed assignment of one removes the key if present. When a target dies, entries referring to it are removed and their handles and keys released. Active iterators continue safely, skipping removed entries. Explicit removal during iteration still raises a runtime error. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained keys with null values.
+A weak-value map accepts existing compatible live object references. Insertion and indexed assignment require a live value. Indexed assignment rejects literal null at compile time and a null or expired reference at runtime. Migrate `s_map[key] = null` to `s_map.remove(key)`. Nullable value maps still store null as a value. When a target dies, entries referring to it are removed and their handles and keys released. Active iterators continue safely, skipping removed entries. Explicit removal during iteration still raises a runtime error. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained keys with null values.
 
 A weak-key map compares object identity. Inserting or assigning with a null or expired key raises a runtime error; lookup and removal with one report a missing key. The key is rechecked after evaluating the value. When a key's target dies, its entry and value are released automatically, including during iteration. Current weak key bindings become null and iterators continue without skipping surviving entries. Destroying the map unregisters its keys without destroying their targets. Retained capacity may reflect the peak live size.
 
-For `Map<weak K, weak V>`, expiration of either target removes the entry and unregisters the other reference, including when both references point to the same object. Inserting requires both targets to be live; assigning a null or expired value removes an existing entry, while a null or expired key is an error.
+For `Map<weak K, weak V>`, expiration of either target removes the entry and unregisters the other reference, including when both references point to the same object. Insertion and assignment require both targets to be live. Use `remove(key)` for explicit removal.
 
 Embedded maps use `insert(key, new T(...))` for a new key and `replace(key, new T(...))` for an existing key. Indexed access observes the owned object and yields null for a missing key. Replacement destroys the old subtree only after the new one is ready to commit. Removing a key or clearing the map destroys its owned objects. The runtime rejects structural edits through an alias while an element constructor is running.
 
@@ -887,18 +893,14 @@ void main() {
     s_original.e_engine = new Engine();
     s_original.e_engine?.v_power = 100;
 
-    Car s_copy = new Car.copy(s_original);
+    Car w_observed = s_original;
+    Car s_copy = new Car.copy(w_observed) ?? new Car();
     s_copy.e_engine?.v_power = 250;
 }
 ```
 
-The source must be a local or parameter of exactly the destination class.
-A strong local is copied directly. A weak local or parameter is accepted
-when paired with an explicit fresh fallback of the same class:
-
-```meo
-Car s_copy = new Car.copy(w_observed) ?? new Car();
-```
+The source must be an explicit weak local or parameter of exactly the
+destination class. A same-class fallback is required.
 
 The destination must be a fresh strong local. The fallback is evaluated only
 when the weak target is null or expired. Use a fresh constructor of the same
@@ -909,7 +911,7 @@ embedded fields, static properties, returns, or ordinary function arguments;
 assignment still never copies a class.
 
 Copying creates a new independently owned object. Scalars, enums, flags,
-structs, nullable values, strings, and managed structs are copied with their
+nullable values and strings are copied with their
 normal value semantics. Present owned collections are copied recursively;
 an absent collection stays absent. An embedded child is duplicated with a
 fresh identity and a new owner. Weak fields in the copy still observe the
@@ -921,6 +923,14 @@ interface implementations remain those of the concrete destination class.
 The live source and each copied embedded object must match the destination
 class exactly at runtime. A mismatch throws `InvalidCastException` at the
 copy site. Neither mismatches nor allocation failures select the fallback.
+
+Use `noncopyable class` to prohibit structural copying, including the
+weak-source form with a fallback. This contextual modifier follows
+`public` when present and can appear on either side of `abstract`.
+The restriction applies to every generic specialization, every subclass
+and any class that embeds such an object directly or transitively.
+Weak references to the object remain eligible for copying. See
+[identity and copying](class-copy-and-field-prefixes.md#identity-and-copying).
 
 Abstract classes, interface declarations, generated capture/task/channel/isolate
 types, and classes with an ineligible field are not copyable. Every instance
@@ -1073,7 +1083,15 @@ weak T observe<T : object>(T w_value) { return w_value; }
 alias Finder<T : object> = weak T Function(weak T);
 ```
 
-The result is a non-owning weak handle, including when returned from a strong local or embedded child. It can be null or expire when the target's owner is destroyed or replaces the child; returning a function-local owner therefore produces an expired reference after the function exits. Generic arguments can be inferred from parameters or an expected weak result type, or supplied explicitly. Function, method, and callable signatures must agree on the result's class or interface. Cleanup also applies on exceptions and runtime failures. See [52_callbacks](../../examples/52_callbacks/main.meo).
+The result is a non-owning weak handle. It can be null or expire when the
+target's owner is destroyed or replaces a child. Meo rejects a return
+when it can prove that the target belongs to the returning function.
+This includes direct returns, local aliases and embedded children.
+Returning a weak parameter is legal because the caller may still own
+the target. See [callable ownership](functions-and-closures.md#callable-ownership)
+for examples and the corresponding rule for bound methods.
+
+Generic arguments can be inferred from parameters or an expected weak result type, or supplied explicitly. Function, method, and callable signatures must agree on the result's class or interface. Cleanup also applies on exceptions and runtime failures. See [52_callbacks](../../examples/52_callbacks/main.meo).
 
 ## Object casts
 
@@ -1258,11 +1276,11 @@ Smart casts do not propagate into closure captures or apply to fields or collect
 
 - A weak reference (`w_`) can be `null`. It starts as null without an initializer, can be assigned `null`, and behaves as null after its target is destroyed.
 - A strong owner (`s_`) is non-null. It receives a newly constructed object at declaration and owns it until scope exit.
-- Plain value types such as `int64`, `string`, enums, and structs are non-null. Add `?` to allow absence, for example `int64?`, `string?`, or `Point?`. These use `v_` bindings and start as `null` without an initializer.
+- Plain value types such as `int64`, `string`, enums, and flags are non-null. Add `?` to allow absence, for example `int64?`, `string?`, or `bool?`. These use `v_` bindings and start as `null` without an initializer.
 
 A stable nullable local or parameter can be read as its payload when a
 null check proves it present. This applies to primitives, strings, enums,
-flags, structs and specialized generic values. A guard can appear on either
+flags and specialized generic values. A guard can appear on either
 side of a comparison. Negation, short-circuit operands and the two branches
 of an `if` use the corresponding proof.
 
@@ -1362,80 +1380,107 @@ void main() {
 }
 ```
 
-Nullable values store their presence flag and payload inline. A nullable string or struct uses the existing value copy and cleanup rules for its payload. Nullable structs remain value types: assignment copies a present value, and clearing or replacing it releases any owned string fields. Use a presence guard on a stable local or parameter, or supply a fallback with `??`, before accessing a nullable struct’s fields or methods.
+Nullable values store their presence flag and payload inline. A nullable string uses the existing value copy and cleanup rules for its payload. Assignment copies a present value. Clearing or replacing it releases owned storage and weak handles. Use a presence guard on a stable local or parameter, or supply a fallback with `??`, before reading the payload.
 
 A weak access such as `w_chó?.v_tên` can still yield null when the receiver is absent. In that case, no field is read and the field's declared type stays `string`. Use `??` when the result needs a non-null fallback.
 
 ## Struct values
 
-Declare inline value types with `struct`. Struct bindings and fields use `v_`. A declaration without an initializer applies the type defaults to every field, including nested fields. For a struct without a custom constructor, use `TypeName(...)` to provide one value per field in declaration order.
+An ordinary `struct` declaration is a source error, including `public`
+or generic declarations. The compiler reports the keyword even when no
+code uses the declaration. Native records follow the
+[scoped C pointer rules](#scoped-pointers-to-c-structs).
+
+### Boundary records
+
+Use `record` for a channel message, a [C export](#declaring-an-exported-c-layout)
+or an [ordered reply text row](#ordered-synchronous-replies). A declaration
+must participate in at least one of these uses. A nested record qualifies
+through a field, collection member or supported C array. A typed
+`Channel<T>`, `Sender<T>` or `Receiver<T>` supplies a channel use.
+Add `public` before `record` for cross-module use.
 
 ```meo
-import std.console { print };
-struct Điểm {
-    int64 v_x;
-    int64? v_y;
-}
+record Item { final int64 v_id; string v_text; }
+record Envelope { Item v_item; List<Item> e_items; }
 
-void main() {
-    Điểm v_điểm = Điểm(10, null);
-    Điểm v_bản_sao = v_điểm;
-    v_bản_sao.v_x = 20;
-    print(v_điểm.v_x);
+Envelope payload(int64 v_id) {
+    Item v_item = Item(v_id, "original");
+    Envelope v_row = Envelope(v_item, new List<Item>());
+    v_row.e_items?.add(v_item);
+    return v_row;
 }
 ```
 
-Assignment, parameters, and returns copy the complete value. `==` and `!=` compare fields of the same struct type recursively, including exact string contents and the presence of nullable fields. Padding has no effect on equality.
+The [complete example](../../tests/harness/struct_data_tests.py) sends
+`Envelope` through a channel and then clears the sender's list. The receiver
+still reads the original entry. See [channel snapshots](concurrency.md#using-channels)
+for the byte budget, cancellation and receive rules.
 
-Structs support primitive fields, string fields, their supported nullable forms, and nested structs. A class can also contain a struct field. Reading that field through a weak class reference gives a potentially absent value copy, which can be given a fallback with `??`. Assign a replacement struct through `?.` to update such a field. Direct nested mutation is supported for locals and fields reached through a live strong owner.
+* A public `v_` field holds a scalar, string, enum, flags, another record or
+  a supported nullable value. An `e_` field owns a list, map or set.
+  Check every element, key and value recursively. Nested collections use
+  `embed`. Ordinary key and element restrictions still apply.
+* No weak references, class instances, interface references, native
+  pointers, callable handles or channel endpoints can occur anywhere in
+  the data. In particular, both `List<weak Employee>` and
+  `List<embed Employee>` are invalid. Use an employee ID or a nested
+  record of the data to be copied.
+* A default value uses the type defaults, including empty embedded slots.
+  Positional construction supplies fields in declaration order. A `final`
+  value field follows the same initialization rule and rejects later writes.
+  Private fields, initializers, methods, custom constructors, static fields
+  and generic record declarations are errors.
+* Keep classes and records separate in both directions. Class fields,
+  including private, static and weak collection fields, cannot contain a
+  record at any depth. This includes nullable records, map keys and set
+  elements. A concrete record field is invalid even in an unused generic
+  class. A typed channel endpoint holds a handle and stores no message.
+* Use a top-level function to read a record into an object or construct a
+  message from an object. Methods and constructors cannot take, return or
+  use records or collections of records. This also covers temporary values
+  and field initializers. See the [conversion example](../guides/class-migration.md#identify-the-boundary-before-choosing-a-record).
+* Copying a record copies its owned collections. Records cannot be ordinary
+  generic type arguments, closure captures or task or isolate results.
+  A closure cannot retain a weak view of a collection of records either.
+  Give a worker a typed endpoint and send the record through the channel.
+* Each C boundary checks its own narrower representation and release rules.
 
-Ordinary non-generic structs can also observe objects and collections through `w_` fields and own collections through `e_` fields. The compiler rejects recursive inline layouts and strong object fields. A struct is stored inline, but its string buffers and owned collections can live on the heap.
+### Migrating struct behavior
 
-### String fields and copying
+For a group of application fields use a class. Decide who owns it.
+For a single number or text result, return that value directly.
 
 ```meo
 import std.console { print };
-struct Note {
-    string v_title;
+
+class Bag {
+    List<int64> e_items;
+    constructor() { this.e_items = new List<int64>(); }
+}
+
+class Holder {
+    Bag e_bag;
+    constructor() { this.e_bag = new Bag(); }
+    void add() { this?.e_bag?.e_items?.add(1); }
 }
 
 void main() {
-    Note v_original = Note("First");
-    Note v_copy = v_original;
-    v_copy.v_title = "Revised";
-    print(v_original.v_title); // First
+    Holder s_h = new Holder();
+    s_h.add();
+    print(s_h.e_bag?.e_items?.count() ?? 0);
+    s_h.e_bag?.e_items?.add(2);
+    print(s_h.e_bag?.e_items?.count() ?? 0);
 }
 ```
 
-A struct copy prepares all managed fields, including fields in nested structs, before committing a replacement. On allocation failure, runtime cleanup releases the partial copy without first overwriting the destination. Successful assignment releases the old destination and installs the prepared value. Parameters and returns preserve value semantics. Structs with only unmanaged fields keep their allocation-free copy behavior.
-
-```meo
-import std.console { print };
-struct Report {
-    List<string> e_names;
-    List<string> w_source;
-}
-
-void main() {
-    Report v_a = Report(new List<string>(), null);
-    v_a.e_names?.add("first");
-    v_a.w_source = v_a.e_names;
-    Report v_b = v_a;
-    v_b.e_names?.add("second");
-    print(v_a.e_names?.count() ?? 0); // 1
-    v_a.e_names = null;
-    print(v_b.w_source == null);      // true
-    print(v_b.e_names?.count() ?? 0); // 2
-}
-```
-
-- An `e_` collection field starts empty (`null`). Initialize it with a matching fresh `new` or clear it with `null`. A copy creates independent lists, maps and sets, recursively copying their owned contents in iteration order. Arbitrary embedded class instances, including those inside owned collections, are not copyable.
-- A `w_` field or weak entry keeps observing the **original** target, even when the same struct owns that target. Destruction of the original expires these observations; there is no automatic redirection to the copy.
-- Struct equality and list value searches compare owned contents recursively in iteration order, including map and set order. An absent collection differs from a live empty one. Weak fields compare by live target identity; expired references compare as null. This does not change ordinary collection identity lookup. Structs containing these reference fields are neither hashable nor `unmanaged`.
-
-A struct may declare one custom `constructor(...)`. Call it as `TypeName(...)`. Its fields start at their type defaults, and it initializes them through `this.`. A custom constructor replaces the generated field-wise constructor. Default initialization of an uninitialized declaration still applies the type defaults.
-
-Struct methods use `this.`. The compiler infers mutation from field writes and calls to mutating methods on the receiver or its nested fields. Read-only methods receive a snapshot taken before argument evaluation. Mutating methods update a writable local or a field reached through a strong owner. To update a struct field reached through a weak reference, copy the value, mutate the copy, then assign the replacement through `?.`. A mutating method cannot target a temporary, and struct `this` cannot escape.
+Both accesses reach the stored list and print 1 then 2. Replacing the
+bag expires weak observations of the old child. Use
+[explicit class copies](#class-copies) where independent state is needed.
+A caller can create a destination and pass a weak observation for an
+operation that updates several fields. See the
+[migration guide](../guides/class-migration.md) for failure behavior,
+collection keys and lifetimes.
 
 ## Multiple source files
 
@@ -1482,8 +1527,10 @@ An absent receiver skips the arguments of a direct weak method call such
 as `w_calc?.apply(argument())`. If the receiver expires during argument
 evaluation, dispatch is skipped. A stored method reference is a callable
 value. Calling `v_bound(argument())` evaluates the argument before checking
-whether the bound receiver is still live. Neither form keeps the object
-alive. See the [invocation example](../../tests/fixtures/invocation_consistency.meo).
+whether the bound receiver is still live. An explicit optional invocation
+`v_bound?.(argument())` checks availability first and skips the argument
+if absent. Otherwise arguments run in written order and the saved target
+is checked again before dispatch. Neither form keeps the object alive. See the [invocation example](../../tests/fixtures/invocation_consistency.meo).
 
 ## Directory modules and imports
 
@@ -1503,7 +1550,7 @@ Command-line builds accept `std.*` and the [legacy `builtin.*` spellings](core-p
 
 A file can combine qualified and selective imports of the same module. Each import binding must have a unique name in the file. A selected name also cannot conflict with a top-level declaration in the importing module. A selective import requires at least one name and allows a trailing comma. Each selected name must identify a public declaration, even if it is unused. For an overloaded function, only its public overloads are callable from another module. Wildcard imports are unsupported.
 
-Top-level functions, classes, structs, and interfaces are module-internal unless declared `public`. A top-level name beginning with `_` stays private to its module and cannot be declared public. An underscore-prefixed class member stays private to its declaring class.
+Top-level functions, classes and interfaces are module-internal unless declared `public`. A top-level name beginning with `_` stays private to its module and cannot be declared public. An underscore-prefixed class member stays private to its declaring class.
 
 ### Built-in console input
 
@@ -1606,14 +1653,15 @@ On Windows and experimental Linux, `std.process` also supports owned children wi
 ```dart
 List<string> s_arguments = new List<string>();
 s_arguments.add("--version");
-process.ChildProcess s_child = new process.ChildProcess("program", s_arguments);
+List<string> w_arguments = s_arguments;
+process.ChildProcess s_child = new process.ChildProcess("program", w_arguments);
 NativeBuffer s_bytes = new NativeBuffer(4096);
 ```
 
 `ChildProcess` is an ordinary owning class. A fresh strong local or an
 embedded field owns its private native resource. A weak reference does
 not keep the child alive. Owners cannot be copied or captured by a closure.
-The constructor accepts a strong or weak local `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. On Windows, an absolute path is used directly; a bare name is looked up with `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Windows relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently. Linux uses `posix_spawnp`, accepts relative paths, and requires `posix_spawn_file_actions_addclosefrom_np` to prevent unrelated descriptor inheritance; if unavailable, launch reports `platform` with `ENOSYS`. macOS uses `posix_spawn` with close-on-exec by default. For a name without a slash, the process package searches `PATH` in order, using the system default when unset and the current directory for empty entries. An executable text file without a recognized interpreter reports `start` with `ENOEXEC`. No shell retry occurs. Executable and argument strings must be UTF-8 and contain no NUL.
+The constructor accepts a weak `List<string>`; a null or expired list throws `ProcessError`. Arguments are borrowed only during construction. The executable and arguments are separate; no shell is invoked implicitly. On Windows, an absolute path is used directly; a bare name is looked up with `SearchPathW` using the current `PATH`, adding `.exe` if there is no extension. `PATHEXT` is not used. Windows relative paths containing separators are not yet supported; relative `PATH` entries are relative to the working directory. Windows command-line quoting targets the usual Windows argument parsing rules; programs with custom parsers may interpret arguments differently. Linux uses `posix_spawnp`, accepts relative paths, and requires `posix_spawn_file_actions_addclosefrom_np` to prevent unrelated descriptor inheritance; if unavailable, launch reports `platform` with `ENOSYS`. macOS uses `posix_spawn` with close-on-exec by default. For a name without a slash, the process package searches `PATH` in order, using the system default when unset and the current directory for empty entries. An executable text file without a recognized interpreter reports `start` with `ENOEXEC`. No shell retry occurs. Executable and argument strings must be UTF-8 and contain no NUL.
 
 For Android feasibility testing, generated C uses a separate child-launch path
 that requires kernel and sandbox support for `close_range` with
@@ -1816,7 +1864,8 @@ import std.filesystem as fs;
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(1024);
     try {
-        int64 v_count = fs.readAt("data.bin", s_bytes, 0);
+        NativeBuffer w_bytes = s_bytes;
+        int64 v_count = fs.readAt("data.bin", w_bytes, 0);
         print(v_count);
     } catch (fs.FileError v_error) {
         print(v_error.v_operation);
@@ -1917,7 +1966,8 @@ void main() {
         s_bytes[2] = 65;
         s_bytes[3] = 128;
         fs.createFile("meo-binary-example.bin");
-        int64 v_written = fs.writeAt("meo-binary-example.bin", s_bytes, 4, 0);
+        NativeBuffer w_bytes = s_bytes;
+        int64 v_written = fs.writeAt("meo-binary-example.bin", w_bytes, 4, 0);
         print(v_written);
         if (v_written != 4) {
             print("Short write");
@@ -1925,7 +1975,8 @@ void main() {
         }
 
         NativeBuffer s_read = new NativeBuffer(4);
-        int64 v_count = fs.readAt("meo-binary-example.bin", s_read, 0);
+        NativeBuffer w_read = s_read;
+        int64 v_count = fs.readAt("meo-binary-example.bin", w_read, 0);
         print(v_count);
         int64 v_index = 0;
         while (v_index < v_count) {
@@ -2022,7 +2073,7 @@ Both operations validate the opened handle's type and close it before returning 
 
 `fs.createDirectory(path)` exclusively creates one directory, without creating parents; an existing path is an error. Once created, the directory may remain even if a subsequent failure is reported.
 
-`fs.listDirectory(path, s_names, maxEntries, maxBytes)` returns `void` and replaces the contents of a strong local `List<string>` only after successful enumeration and close. It lists immediate entry names, excluding `.` and `..`; order is unspecified and concurrent changes are not a snapshot. Both limits are nonnegative `int64` values; `maxEntries` bounds the number of names and `maxBytes` bounds their combined UTF-8 byte lengths, excluding terminators. Exceeding either limit reports `limit`; a failure leaves the destination unchanged. The destination must not be actively iterated. Arguments are evaluated left to right, and path and search handles are cleaned up on allocation failure as well as normal error paths.
+`fs.listDirectory(path, w_names, maxEntries, maxBytes)` returns `void` and replaces the contents of the live weak list argument only after successful enumeration and close. It lists immediate entry names, excluding `.` and `..`; order is unspecified and concurrent changes are not a snapshot. Both limits are nonnegative `int64` values; `maxEntries` bounds the number of names and `maxBytes` bounds their combined UTF-8 byte lengths, excluding terminators. A missing destination at commit reports `output`. Exceeding either limit reports `limit`; a failure leaves the destination unchanged. The destination must not be actively iterated. Arguments are evaluated left to right, and path and search handles are cleaned up on allocation failure as well as normal error paths.
 
 `fs.removeFile(path)` removes a file, and `fs.removeDirectory(path)` removes an empty directory without recursive deletion. `fs.rename(source, destination)` moves or renames a file or directory without replacing an existing destination or copying across filesystems. On Linux this requires `renameat2` with `RENAME_NOREPLACE` support from the kernel and filesystem. macOS uses `renamex_np` with `RENAME_EXCL`. Unsupported systems report a `rename` error without falling back to a race-prone replacement. Missing sources and OS errors are reported as `FileError`; paths are evaluated left to right. These operations are synchronous and subject to host filesystem link, sharing, and concurrency semantics.
 
@@ -2128,9 +2179,37 @@ U+10FFFF, excluding surrogates; an invalid scalar returns
 `char4` result as `uint32_t` only when it is a valid scalar; if an invalid value
 reaches the result boundary, it returns `MEO_FAILED` without writing the
 result.
+
+### Declaring an exported C layout
+
+Use `record` for a layout defined by Meo at a C boundary.
+Use `extern "C" struct` for a layout supplied by a C header. The two
+directions have different validation rules. A class reference cannot
+replace a by-value C parameter.
+
+```meo
+record Point {
+    int32 v_x;
+    int32 v_y;
+}
+
+export "C" Point swap(Point v_point) {
+    return Point(v_point.v_y, v_point.v_x);
+}
+```
+
+Declare a [record](#boundary-records) for each Meo layout. The bridge
+copies values into the supported C views. The same record can also be a
+channel payload when its fields satisfy both contracts.
+
+Changing an existing exported layout declaration from `struct` to
+`record` preserves field order, symbol names, the ABI version
+and the release contract. See the
+[mixed C and C++ client cases](../../tests/fixtures/c_exports_structs.meo).
+
 Nullable scalar parameters/results, managed values outside the forms below, general pointers,
 callbacks and generics are not part of this export contract. Non-null,
-non-empty, unmanaged Meo structs are supported by value when their fields are
+non-empty, unmanaged export layouts are supported by value when their fields are
 fixed-width integers,
 `float32`, `float64`, `bool`, `char4`, their nullable forms, enums, flags,
 or nested supported structs. The generated
@@ -2171,12 +2250,12 @@ For exception lowering, eligible unmanaged Meo bindings changed between a
 optimized tests cover caught and nested-catch cases; every managed value and
 exception-unwinding path has not been independently verified.
 
-**Direct managed structs (ABI `0x00020006`).** A managed Meo struct can
+**Direct managed structs (ABI `0x00020006`).** A managed export layout can
 be a direct export argument or result. Its C representation is a view, not
 the Meo object layout. Use the generated header. For example:
 
 ```meo
-struct Report {
+record Report {
     int64 v_id;
     string v_title;
     List<string> e_names;
@@ -2196,7 +2275,7 @@ collection rules below, including map pairs and recursive child views.
 `present == false` requires null data and length zero. With `present == true`,
 zero length means a live empty collection even when data is null.
 
-An ordinary struct argument takes the view by value. `c_in` takes a non-null
+A by-value layout parameter receives the view directly. `c_in` takes a non-null
 pointer to a const view. In both cases C keeps all ranges readable and
 unchanged for the call. Meo validates and copies all fields before invoking
 the body. Invalid views, including duplicate keys or set elements, return
@@ -2237,8 +2316,8 @@ export "C" int64 sum(c_array List<int32> w_values) { ... }
 export "C" int32 update(c_array_inout List<int32> w_values) { ... }
 ```
 
-`T` may be a fixed-width numeric value, `bool`, `char4`, enum, flags, or an unmanaged Meo
-struct whose fields satisfy the struct-export rules above, including nested
+`T` may be a fixed-width numeric value, `bool`, `char4`, enum, flags, or an unmanaged C export
+layout whose fields satisfy the struct-export rules above, including nested
 unmanaged structs. The header uses exact C scalar types (`_Bool` for `bool`,
 `uint32_t` for `char4`) and package-namespaced struct types. The wrapper
 validates length/multiplication bounds and nested `char4` values, and copies
@@ -2526,8 +2605,9 @@ final contents as a separate library-owned buffer, which must be released with
 `buffer_release`. Input length cannot exceed `INT64_MAX`; null input is valid
 only for an empty buffer. Output slots, including the function result, must
 not overlap. Multiple outputs are published only on `MEO_OK`; errors leave
-them unchanged. Meo callers can pass an existing strong `NativeBuffer` local
-and observe its mutations directly. `NativeBuffer` return values remain
+them unchanged. Buffer export parameters keep their adapter-owned copy
+contract. Direct Meo calls cannot supply an owner or scoped reference to
+a resizable export buffer. `NativeBuffer` return values remain
 unsupported.
 
 After `MEO_EXCEPTION`, `last_error` copies the exception type name, source path,
@@ -2881,7 +2961,7 @@ extern "C" struct Outer { Inner v_inner as "inner"; }
 
 The corresponding C member must have the declared struct type, not merely
 an identical layout. Both declarations must define the child before its
-parent; ordinary Meo structs, forward-defined children, recursive inline
+parent. Meo records, forward-defined children, recursive inline
 structs, and nullable nested values are not supported.
 For `cstring`, the header must use exactly `const char *`, not `char *` or
 `const void *`.
@@ -3149,7 +3229,7 @@ results, array returns, or arbitrary typed-pointer returns; the separate
 result. See
 [focused platform evidence](../records/platform/native-runtime-and-abi.md#borrowed-scalar-results).
 
-`NativePtr` is an inherently nullable, opaque, non-owning native address value. It defaults to `null`, can be passed or returned by functions, and supports equality and null comparisons. It is not a strong owner or managed object. It cannot be dereferenced, ordered, converted to an integer or managed reference, stored in ordinary class or struct fields or collections, used as a generic type argument, or captured by a closure. The header-backed C struct fields described above are an exception. Its lifetime and any release required by the native API remain the caller's responsibility; the compiler does not validate the address or free it. `NativePtr?` is invalid because the type is already nullable.
+`NativePtr` is an inherently nullable, opaque, non-owning native address value. It defaults to `null`, can be passed or returned by functions, and supports equality and null comparisons. It is not a strong owner or managed object. It cannot be dereferenced, ordered, converted to an integer or managed reference, stored in ordinary class or struct fields or collections, used as a generic type argument, or captured by a closure. A header-backed C struct may store a native pointer. A closure or task cannot capture that struct, including through nested C fields. Copy eligible fields first. See [capture and communication](type-capabilities.md#capture-suspension-and-communication). Its lifetime and any release required by the native API remain the caller's responsibility; the compiler does not validate the address or free it. `NativePtr?` is invalid because the type is already nullable.
 
 `NativeConstPtr` has the same nullable, non-owning and opaque restrictions,
 and maps to C `const void *` in external declarations. It cannot be assigned
@@ -3365,37 +3445,51 @@ print(s_data[2]); // 0
 
 #### Scoped list parameters
 
-A top-level Meo function may take a value list such as `List<string> s_names`
-as a scoped mutable parameter. Pass a matching strong local. The caller
-keeps ownership. The borrow cannot alias another output, escape through a
-capture or cross suspension. `s_names.swapContents(s_staged)` exchanges
-storage between matching value lists while preserving both owner identities.
-Active iteration prevents replacement. The staged local releases the old
-contents on scope exit.
+List parameters use ordinary weak access. Declare a weak reference in the
+caller before passing a local owner. The same argument rule applies to Meo
+functions, methods, constructors, callables and collection methods.
+
+```meo
+void addName(List<string> w_names) { w_names?.add("Ada"); }
+void main() {
+    List<string> s_names = new List<string>();
+    List<string> w_names = s_names;
+    addName(w_names);
+}
+```
+
+`swapContents` takes an explicit weak local or parameter of the same value
+list type. A weak receiver uses `w_names?.swapContents(w_pending)`. A missing
+receiver skips dispatch. An expired argument fails before mutation. Active
+iteration prevents the exchange. Each list retains its own allocation unless
+it needs to grow. Growth completes before values change. Both lists keep
+their identities. The filesystem package stages names separately and
+exchanges the values only after directory enumeration and close succeed.
 
 See [streaming workers](native-packages.md#scoped-outputs-and-streaming-workers)
 for the three-argument native adapter accepted by `NativeBuffer.runAsync`.
 
 #### Scoped buffer parameters
 
-An ordinary `NativeBuffer s_data` parameter gives the callee mutable access
-to the caller's bytes until return or unwinding. `const NativeBuffer s_data`
-permits shared reads. The `s_` spelling follows the existing filesystem API.
-The caller remains the sole owner. Passing a parameter does not allocate
-a second owner, copy the bytes or install a second destructor.
+Use `NativeBuffer w_data = s_data;` to refer to a local buffer. This
+binding must have an initializer and cannot escape its source scope. It
+shares the same storage without allocating a second owner or registering
+a second destructor. A parameter uses `NativeBuffer w_data` for exclusive
+writes or `const NativeBuffer w_data` for shared reads. Forwarding or
+creating another reference preserves read-only access and alias identity.
 
 ```meo
-int64 first(const NativeBuffer s_data) {
-    if (s_data.count() == 0) { return -1; }
-    return s_data[0];
+int64 first(const NativeBuffer w_data) {
+    if (w_data.count() == 0) { return -1; }
+    return w_data[0];
 }
 
-void putFirst(NativeBuffer s_data, int64 v_byte) {
-    if (s_data.count() > 0) { s_data[0] = v_byte; }
+void putFirst(NativeBuffer w_data, int64 v_byte) {
+    if (w_data.count() > 0) { w_data[0] = v_byte; }
 }
 ```
 
-Pass a local buffer or another compatible parameter. Multiple parameters
+Pass an explicit `w_` reference or another compatible parameter. Multiple parameters
 may name the same buffer only when all are read-only. A mutable parameter
 may be forwarded for reading. A read-only parameter cannot be forwarded
 for writing, including through a native pointer, filesystem read or local
@@ -3691,11 +3785,9 @@ void clear(NativeResource<release> w_item) {
     }
 }
 
-// Given a strong local s_data with the same release declaration:
-// print(inspect(s_data));
-// clear(s_data);
-// s_data.close();
-// print(inspect(s_data));  // -1
+void reset(NativeResource<release> w_data) {
+    if (inspect(w_data) > 0) { clear(w_data); }
+}
 ```
 
 - `const NativeResource<release>` permits shared reads, including
@@ -3703,7 +3795,8 @@ void clear(NativeResource<release> w_item) {
 - `NativeResource<release>` permits exclusive access to the pointee.
   It requires a mutable release contract. It can be forwarded for reading
   or writing. A read-only reference cannot be forwarded for writing.
-- Pass a strong local, a compatible weak resource parameter or `null`.
+- Pass a compatible weak resource parameter or `null`. Direct owner
+  arguments and local `NativeResource w_` aliases are rejected.
   Non-null arguments must match the exact typed release declaration. A local
   can appear in multiple resource positions only if all are read-only.
 - Neither form permits closing, reopening, replacing, transferring, capturing
@@ -3711,7 +3804,7 @@ void clear(NativeResource<release> w_item) {
   directly or through a callee. Ownership transfers to native C functions
   retain their existing explicit contracts.
 
-A closed owner can be passed for inspection. `w_item?.isOpen()` yields
+`w_item?.isOpen()` yields
 `false` for a live closed owner and `null` for a missing or expired target.
 Access to native data still requires an open handle. Unsafe C functions must
 honor the declared access mode and must never retain the pointer.
@@ -4380,7 +4473,7 @@ usual `?.` and `??` rules apply. Input snapshots are read-only. Supply
 to authorize a list of observations. Expired entries disappear. Aliases
 and the relative order of live entries are preserved.
 
-A text record is an ordinary, nonempty Meo struct with only non-null
+A text record is a nonempty `record` with only non-null
 `string` fields and no explicit constructor. In `copy List<Label>` the
 bridge constructs a private value for each complete group of UTF-8 views.
 The field order is declaration order. A handler may copy an element into
@@ -4627,7 +4720,20 @@ The optional unsigned backing type defaults to `uint32`; `uint8`, `uint16`, `uin
 
 Same-type `|`, `&`, and `^` combine values; `~` flips only declared bits. Bitwise precedence follows C: `&` binds more tightly than `^`, then `|`; comparisons bind more tightly than these operators. Use parentheses around combinations in comparisons. `value.has(requested)` tests whether every requested bit is present, so `value.has(Permission.none)` is true. Equality and inequality require the same flags type. Arithmetic and implicit integer conversions are not allowed.
 
-`Permission.fromInt64(value)` rejects negative values and unknown bits with `EnumConversionError`; `tryFromInt64` returns null instead. `value.toInt64()` fails with normal cleanup if a `uint64` value does not fit. Nullable flags, value copying, struct and class fields, lists, maps and sets follow existing enum value rules. Declared members can be iterated in declaration order; `count` counts only those members. `name()` is not supported on flags combinations. A flags switch requires a `default`, because combinations are not limited to individual members.
+All enums and flags support both signed and unsigned 64-bit conversions.
+`fromInt64` and `fromUInt64` require an input in the underlying type's range
+and a declared enum value or a combination of declared flag bits (including
+zero). Invalid input raises `EnumConversionError`. `tryFromInt64` and
+`tryFromUInt64` return null on the same failures. No conversion truncates
+or reinterprets the sign bit.
+
+`toInt64()` and `toUInt64()` raise catchable `ConversionError` for values
+outside the destination range. This includes an unsigned flag with bit 63
+set converted to `int64` (previously fatal) and a negative enum converted
+to `uint64`. `tryToInt64()` and `tryToUInt64()` return null instead.
+Rename user methods that conflict with these built-in names.
+
+Nullable flags, value copying, record and class fields, lists, maps and sets follow existing enum value rules. Declared members can be iterated in declaration order; `count` counts only those members. `name()` is not supported on flags combinations. A flags switch requires a `default`, because combinations are not limited to individual members.
 
 Switch statements and expressions use these forms:
 
@@ -4645,7 +4751,7 @@ string v_label = switch (v_status) {
 };
 ```
 
-Supported patterns are constant values (including enum members), `null`, runtime class types, and positional struct destructuring, including nested structs:
+Switch patterns match constant values, including enum members, null and runtime class types.
 
 ```meo
 switch (w_animal) {
@@ -4653,11 +4759,6 @@ switch (w_animal) {
     case null: print("expired");
     default: print("other");
 }
-
-int64 v_number = switch (v_point) {
-    case Point(v_x, v_y) => v_x + v_y,
-    default => 0
-};
 ```
 
 A match on a local or parameter can narrow the subject itself. For example,
@@ -4682,11 +4783,9 @@ See the [indexed iterator and switch example](../../tests/fixtures/indexed_itera
 
 A switch on `bool?` needs a null arm or a default in addition to both
 Boolean cases to cover every value. A statement may leave a path unmatched.
-These rules apply at every nesting depth. For example, a nested switch
-on a `bool` bound by an outer struct pattern covers all values with
-`true` and `false`. A `bool?` binding can also be absent.
+These rules apply at every nesting depth.
 
-Object pattern bindings use `w_` and remain weak. Struct fields bind in declaration order: value fields produce independent `v_` copies, and weak or embedded fields produce `w_` observations of the matched snapshot. `_` can ignore a struct field. Nested struct patterns must match the corresponding field's underlying struct type and bind all its fields. A nested pattern on a nullable struct field matches only when that field is present; if it is null, matching continues with the next arm. Subjects are evaluated once, arms never fall through, and `break` exits the nearest switch or loop while `continue` targets the nearest loop. Enum switches without `default` must cover every member, plus `null` for nullable enums. Switch expressions require all enum members, both bool values, or a `default`. Collection/rest and custom-extractor patterns are deferred.
+Object pattern bindings use `w_` and remain weak. Read fields explicitly through a live object.
 
 ## Unsupported syntax
 
@@ -4695,8 +4794,8 @@ Object pattern bindings use `w_` and remain weak. Struct fields bind in declarat
 | Arithmetic compound assignment, postfix increment, chained assignments and assignments inside expressions | Write separate statements such as `v_n = v_n + 1;`. Nullable destinations also support `??=`. |
 | Ternary `?:` | Use an `if` statement or an exhaustive switch expression. |
 | C-style `for` and `do`/`while` | Use `for ... in` for iteration or `while` for a condition. |
-| Default or variadic parameters and overloads distinguished only by type | Supply all arguments. Top-level functions may overload by arity. |
-| Method or constructor overloading | Give methods distinct names and declare at most one constructor per class. |
+| Default or variadic parameters and overloads distinguished only by type | Supply all arguments. Top-level functions, class methods and class constructors may [overload by arity](#function-overloads-and-named-parameters). |
+| Ordinary struct declarations and positional patterns | Use [classes and explicit field access](#migrating-struct-behavior). |
 | Multiple keys in one index operation | Pass one key per index operation. |
 | Switch guards and collection patterns | Test conditions or inspect collection elements in ordinary control flow. |
 
@@ -4726,9 +4825,15 @@ class Labels {
 
 Each specialization is a concrete callable type; `Transform<string>` is distinct from `Transform<int64>`. Generic alias parameters support the same constraints as generic functions. Aliases can be used in functions, static and instance methods, callable fields and local variables, and imported through modules. A generic function can infer type arguments from a typed generic callable argument, the signature of a function or bound method, or typed lambda parameters. A single direct return expression can also supply result evidence. Callable ownership and capture rules remain unchanged: strong closure owners are local or embedded, while copied callable handles do not extend their lifetime. This does not make an individual closure polymorphic. See [52_callbacks](../../examples/52_callbacks/main.meo).
 
-Closures may be nested. Values referenced only by an inner closure are carried through the enclosing closures as needed: each closure snapshots its values when it is created, while captured weak references remain weak. An inner closure cannot capture an outer strong owner or embedded object, even indirectly. An embedded inner closure may outlive the invocation that created it; a copied callable handle, including one in a static field, does not keep its owner alive.
+Captured bindings are read-only in closures, tasks and isolates. To change
+a snapshot, initialize a fresh local from it. A captured weak handle can
+still be used to call methods on its live target. Meo rejects a returned
+handle known to depend on a local closure owner or local method receiver.
+See [callable ownership](functions-and-closures.md#callable-ownership).
 
-Instance methods can be used as callable values with an expected matching signature: `Transform<string> v_format = s_menu.format;` or `w_menu?.format` for a weak receiver. The bound receiver is always weak, even when created from a strong local. The callable can be copied, stored, passed, or returned without extending the receiver's lifetime. Calls through it return null if the receiver is null or expired; void calls are skipped. Callable arguments are evaluated before the availability check, as with other callable values. Virtual and interface methods dispatch normally. Generic methods can be specialized from the expected callable signature or with explicit type arguments, such as `s_menu.identity<string>`. See [52_callbacks](../../examples/52_callbacks/main.meo).
+Closures may be nested. Values referenced only by an inner closure are carried through the enclosing closures as needed: each closure snapshots its values when it is created, while captured weak references remain weak. An inner closure cannot capture an outer strong owner or embedded object, even indirectly. To reference an outer closure, [copy its callable handle](functions-and-closures.md#callable-ownership) into a `w_` or `v_` binding before capture. A catch binding cannot be captured. Copy eligible fields first. An embedded inner closure may outlive the invocation that created it; a copied callable handle, including one in a static field, does not keep its owner alive.
+
+Instance methods can be used as callable values with an expected matching signature: `Transform<string> v_format = s_menu.format;` or `w_menu?.format` for a weak receiver. The bound receiver is always weak, even when created from a strong local. The callable can be copied, stored, passed, or returned without extending the receiver's lifetime. Calls through it return null if the receiver is null or expired; void calls are skipped. An ordinary call evaluates arguments before checking availability. An explicit `?.(...)` checks availability both before argument evaluation and before dispatch. Virtual and interface methods dispatch normally. Generic methods can be specialized from the expected callable signature or with explicit type arguments, such as `s_menu.identity<string>`. See [52_callbacks](../../examples/52_callbacks/main.meo).
 
 ```meo
 import std.console { print };
@@ -4748,25 +4853,27 @@ void main() {
 - Inference matches positional and named arguments to their parameter types. A typed argument provides its value type. An expected result type can fill an unresolved parameter, as in `string v_text = default_value();` for a function returning `T`. Numeric literals use a type already determined by the call when possible and otherwise default to `int64` or `float64`. A bare `null` needs another source of type information. Missing or conflicting inference produces a compiler error.
 - Nested calls share type information before literal defaults are chosen. Given `T echo<T : value>(T v_input)`, `int8 v_n = echo(echo(3));` uses the same specialization as `echo<int8>(echo<int8>(3))`. Numeric arithmetic and switch arms made entirely of numeric literals also accept a contextual width. A fractional literal selects `float64` when a slot has no stronger evidence.
 - A nullable result context can lift an integer or numeric result into nullable storage. The type argument itself still satisfies the numeric constraint. The left operand of `??` receives a nullable context. Inference preserves the declared ownership of each argument and never converts an owner into a copyable value.
-- A `value` type argument can be a supported primitive, string, nullable value, or declared struct. Value parameters use `v_` or `_v_`. A generic function may also return `void`.
+- A `value` type argument can be a supported primitive, string, nullable value, enum, flags type or callable alias. Value parameters use `v_` or `_v_`. A generic function may also return `void`.
 - `Sender<T>` and `Receiver<T>` satisfy `value`, `unmanaged` and `hashable` in explicit and inferred calls. A token preserves its direction and generation. Copying it leaves channel ownership unchanged.
 - A parameter such as `Sender<T> v_tx` infers the message type from a sender, including inside `List<Sender<T>>`. Receivers preserve their own direction. A sender's message type supplies the expected argument type to `send` and `trySend`. Endpoint tokens cannot themselves be sent as messages, even inside a collection in a record.
 - Collection inference matches each nested ownership qualifier. For example, `Map<string, embed List<T>>` can infer `T` from `Map<string, embed List<int64>>`. A map of weak lists cannot substitute for a map of embedded lists.
 - A complete C record may be a generic value argument when its by-value fields contain no native pointers. The restriction follows nested records and nullable payloads, including borrowed `cstring` fields. It does not change the record layout or direct C calls.
-- Function and method parameters can also use `unmanaged`, `numeric`, or `integer`. `unmanaged` accepts supported numeric and boolean values, `char4`, enums, structs without managed fields (including nested fields), and their nullable forms; it rejects strings and objects. The implemented `numeric` constraint accepts all signed and unsigned integer widths plus `float32` and `float64`; `integer` accepts all signed and unsigned integer widths. Neither constraint includes `bool` or `char4`. Nullable type arguments do not satisfy `numeric` or `integer`; a parameter of type `T?` may nevertheless use an underlying non-nullable `T` satisfying the constraint.
-- `T : hashable` accepts exactly the supported `Map` key and `Set` element value types, including nullable hashable values and structs whose fields are recursively hashable. This includes all fixed-width integer types and `char4`; it rejects floating-point types (including nullable floats), callable values, objects, and structs containing unsupported fields. Functions, methods, classes, structs and interfaces can use `hashable` directly or combine it with `unmanaged`, for example `T : unmanaged & hashable`.
+- Function and method parameters can also use `unmanaged`, `numeric`, or `integer`. `unmanaged` accepts supported numeric and boolean values, `char4`, enums, and their nullable forms; it rejects strings and objects. The implemented `numeric` constraint accepts all signed and unsigned integer widths plus `float32` and `float64`; `integer` accepts all signed and unsigned integer widths. Neither constraint includes `bool` or `char4`. Nullable type arguments do not satisfy `numeric` or `integer`; a parameter of type `T?` may nevertheless use an underlying non-nullable `T` satisfying the constraint.
+- `T : hashable` accepts exactly the supported `Map` key and `Set` element value types, including nullable hashable values. This includes all fixed-width integer types and `char4`; it rejects floating-point types (including nullable floats), callable values and objects. Functions, methods, classes and interfaces can use `hashable` directly or combine it with `unmanaged`, for example `T : unmanaged & hashable`.
 - A function, method, class, or interface type parameter may name a class or interface constraint, such as `T : Base` or `T : Reader<int64>`. A class bound accepts that class or a subclass. An interface bound accepts that interface or a class implementing it directly or through a base class. Generic interface and base specializations are invariant. A constraint can refer to other type parameters, as in `T : Reader<U>`. Type names follow the declaration's module visibility rules.
 - `T : message` accepts value arguments eligible for channel snapshots, including strings and eligible nullable and nested records. The recursive check excludes object references, callable handles, endpoints and C records. Numeric types satisfy `message`. Isolate results follow separate rules. This constraint gives no new ownership rights.
-- Join constraints on one parameter with `&`, for example `T : Base & Reader` or `T : numeric & integer`. The argument must satisfy every constraint. Object constraints, including named classes and interfaces, cannot be combined with value constraints. Classes and interfaces can mix value and object constraints on separate parameters. Struct parameters must imply `value`.
+- Join constraints on one parameter with `&`, for example `T : Base & Reader` or `T : numeric & integer`. The argument must satisfy every constraint. Object constraints, including named classes and interfaces, cannot be combined with value constraints. Classes and interfaces can mix value and object constraints on separate parameters.
 - A named constraint restricts the class type, not ownership. Function parameters still use weak references, and generic class fields use the usual weak or embedded rules. An interface type satisfies `object` and its own named bound. Its instances are weak views. A specialization requiring embedded interface storage is invalid.
 - Generic functions follow the existing module visibility and import rules. One generic declaration per name per module is supported. For a call without explicit type arguments, an ordinary function of the same name and arity takes precedence under the current overload rules.
-- The compiler checks the body for each used type tuple and emits one concrete C function per tuple. Recursive calls reuse an existing specialization with the same arguments. The compiler allows 1,024 distinct specializations per build in each of three groups. Functions and methods share one group, classes and interfaces share another, and structs and callable aliases share the third. A repeated use of an existing specialization is valid at the limit. A new tuple beyond the limit produces a diagnostic with the request site and up to eight preceding specializations when available. These compiler budgets do not limit runtime calls.
+- The compiler checks the body for each used type tuple and emits one concrete C function per tuple. Recursive calls reuse an existing specialization with the same arguments. The compiler allows 1,024 distinct specializations per build in each of three groups. Functions and methods share one group, classes and interfaces share another, and callable aliases use the third. A repeated use of an existing specialization is valid at the limit. A new tuple beyond the limit produces a diagnostic with the request site and up to eight preceding specializations when available. These compiler budgets do not limit runtime calls.
 - Explicit and inferred calls share the same specialization for the same type tuple. It uses normal value copying and scope cleanup, including cleanup of live string values in both caller and callee when an allocation fails.
 - Partial type-argument lists and other function constraints are future milestones.
 
 ### Generic methods
 
-Classes and structs, including generic classes and structs, can declare generic methods with the same constraints, explicit arguments, inference, and specialization rules as generic functions. Class methods may also be `static`:
+Classes, including generic classes, can declare generic methods with the
+same constraints, explicit arguments, inference and specialization rules
+as generic functions. Class methods may also be `static`.
 
 ```meo
 import std.console { print };
@@ -4783,7 +4890,7 @@ void main() {
 }
 ```
 
-On a generic type, the owner type arguments are fixed by the receiver and the method's own arguments are explicit or inferred independently. Static calls use `GenericClass<Concrete>.method<T>(...)`. A method type parameter cannot reuse an enclosing type parameter's name. Instance methods use ordinary class weak-receiver and struct value/mutation rules. Generic method calls use the existing value and weak-reference cleanup rules, including exception and allocation-failure cleanup. Generic instance methods support `virtual`, `abstract` and `override`. Each override must preserve the base signature, maintain or widen visibility and accept every type tuple allowed by the base. Dispatch selects the implementation on the actual receiver for the requested tuple. Static methods remain nonvirtual. Generic enum methods are unsupported.
+On a generic type, the owner type arguments are fixed by the receiver and the method's own arguments are explicit or inferred independently. Static calls use `GenericClass<Concrete>.method<T>(...)`. A method type parameter cannot reuse an enclosing type parameter's name. Class instance methods use a weak receiver. Generic method calls use the existing value and weak-reference cleanup rules, including exception and allocation-failure cleanup. Generic instance methods support `virtual`, `abstract` and `override`. Each override must preserve the base signature, maintain or widen visibility and accept every type tuple allowed by the base. Dispatch selects the implementation on the actual receiver for the requested tuple. Static methods remain nonvirtual. Generic enum methods are unsupported.
 
 ### Generic interfaces
 
@@ -4843,7 +4950,7 @@ void main() {
 - A class or interface argument supplies the static reference type for `T`. The parameter uses `w_` or `_w_` to specify weak ownership. A `T : object` type parameter can appear as a weak parameter or be forwarded to another generic call.
 - Generic functions and methods can also take a named weak parameter such as `Note w_note`, `Box<T> w_box` or `Reader<T> w_reader`. After substitution the ordinary weak argument rules apply. A matching weak class or interface view can supply nested arguments. The nested arguments remain invariant.
 - Inference uses the static class of the argument, including an expired weak reference. A bare `null` supplies no class. A matching weak result destination can determine a missing class argument. Supply it explicitly when neither inputs nor the destination determine it. Conflicting inferred classes produce a compile-time error. Explicit calls can use the ordinary weak upcast rules.
-- A live strong or embedded object can be observed through a weak parameter. The call uses the ordinary weak-reference lifetime rules, so it releases its temporary handles on return or runtime failure and cannot extend the object's lifetime. Access through `?.` skips expired targets.
+- Use a weak observation of an owner as the argument. A direct `s_` argument is rejected. The call uses the ordinary weak-reference lifetime rules, so it releases its temporary handles on return or runtime failure and cannot extend the object's lifetime. Access through `?.` skips expired targets.
 - Function signatures support class type arguments in weak parameters and weak returns. Embedded or strong parameters and ownership returns are outside the supported syntax.
 
 A collection, native resource, buffer, view, native callback, I/O handle,
@@ -4935,26 +5042,8 @@ class Observer<T : object> {
 
 ## Generic structs
 
-```meo
-import std.console { print };
-struct Pair<T : unmanaged> {
-    T v_left;
-    T v_right;
-}
-
-Pair<int64> changed(Pair<int64> v_pair) {
-    v_pair.v_left = 42;
-    return v_pair;
-}
-
-void main() {
-    Pair<int64> v_original = Pair<int64>(3, 4);
-    Pair<int64> v_changed = changed(v_original);
-    print(v_original.v_left); // 3
-    print(v_changed.v_left);  // 42
-}
-```
-
-- Struct parameters accept value constraints including `value`, `message`, `hashable`, `unmanaged`, `numeric` and `integer`. Type names require all arguments. A constructor can infer them from the destination, constructor parameters or positional fields. For example, `Cell<int8> v_item = Cell(3);` gives the literal type `int8`. Without a destination, `Cell("abc")` infers `Cell<string>`. For example, `struct Cell<T : value> { T v_item; }` accepts `Cell<string?>` and `Cell<Cell<string>>`.
-- Each specialization is an ordinary struct value. Assignment, parameter passing, and return copy the value. Existing struct constructors, methods, and field layout rules apply.
-- `T : unmanaged` rejects strings, nullable strings, structs that contain them recursively, and object references as type arguments. A generic struct can separately declare a concrete string field. That makes the specialization managed even if its type arguments are unmanaged. Ordinary weak fields preserve their target identity without extending lifetime. Embedded copyable collections are copied independently. A struct cannot own a class instance, directly or through a collection. Recursive inline layouts remain prohibited.
+Use a [generic class](#generic-classes-with-embedded-and-weak-fields) with
+explicit ownership for aggregate state. An unused generic struct fails at
+its declaration. Type parameters constrained to values still work with
+scalars, strings and eligible built-in or declared values. See
+[generic class copying](../../examples/47_generic_structs/main.meo).

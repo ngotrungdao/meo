@@ -17,7 +17,6 @@ int64 destroy(FirstOwner w_owner) {
     return 7;
 }
 
-struct Label { string v_text; }
 class Note { int64 v_number; }
 class LateNote { int64 v_number; }
 
@@ -70,10 +69,9 @@ class MultipleChecker implements MultipleCheck {
     int64 get<U : Readable>(U w_item) { return w_item?.get() ?? -1; }
 }
 
-struct Box<T : unmanaged> { T v_value; }
-interface Boxer { Box<T> wrap<T : unmanaged>(T v_value); }
+interface Boxer { T wrap<T : unmanaged>(T v_value); }
 class BoxerImpl implements Boxer {
-    Box<U> wrap<U : unmanaged>(U v_value) { return Box<U>(v_value); }
+    U wrap<U : unmanaged>(U v_value) { return (v_value); }
 }
 
 interface Recurse { int64 countdown<T : integer>(T v_count); }
@@ -113,38 +111,44 @@ void main() {
     print(w_second?.identity<int64>(4));
     print(w_inherited?.identity(5));
     Note s_note = new Note();
+    Note w_note = s_note;
     s_note.v_number = 12;
     GenericChannel<Note> s_channel = new GenericChannel<Note>();
     MessagePort<string> w_channel = s_channel;
     print(w_channel?.send("x", `item:${6}`, v_extra = 1));
-    Label v_label = w_channel?.send<Label>("x", Label(`label:${5}`), v_extra = 1) ?? Label("missing");
-    print(v_label.v_text);
-    print(w_channel?.read(s_note));
+    string v_label = w_channel?.send<string>("x", (`label:${5}`), v_extra = 1) ?? ("missing");
+    print(v_label);
+    print(w_channel?.read(w_note));
     List<string> s_items = new List<string>();
+    List<string> w_ref_items = s_items;
     s_items.add("item");
     CounterOps s_ops = new CounterOps();
     CollectionOps w_ops = s_ops;
-    print(w_ops?.count<string>(s_items));
+    print(w_ops?.count<string>(w_ref_items));
     GenericChild<Note> s_child = new GenericChild<Note>();
+    GenericChild<Note> w_child = s_child;
     Checker s_checker = new Checker();
     GenericCheck<Note> w_checker = s_checker;
-    print(w_checker?.check(s_child));
+    print(w_checker?.check(w_child));
     DependentChecker s_dependent = new DependentChecker();
     DependentCheck w_dependent = s_dependent;
-    print(w_dependent?.check(s_child, s_note));
+    print(w_dependent?.check(w_child, w_note));
     Pet s_pet = new Pet();
+    Pet w_pet = s_pet;
     RestrictedChild<Pet> s_restricted = new RestrictedChild<Pet>();
+    RestrictedChild<Pet> w_restricted = s_restricted;
     ImpliedChecker s_implied = new ImpliedChecker();
     ImpliedCheck w_implied = s_implied;
-    print(w_implied?.check(s_restricted, s_pet));
+    print(w_implied?.check(w_restricted, w_pet));
     ReadableItem s_item = new ReadableItem();
+    ReadableItem w_ref_item = s_item;
     MultipleChecker s_multiple = new MultipleChecker();
     MultipleCheck w_multiple = s_multiple;
-    print(w_multiple?.get(s_item));
+    print(w_multiple?.get(w_ref_item));
     BoxerImpl s_boxer = new BoxerImpl();
     Boxer w_boxer = s_boxer;
-    Box<int64> v_box = w_boxer?.wrap(17) ?? Box<int64>(0);
-    print(v_box.v_value);
+    int64 v_box = w_boxer?.wrap(17) ?? (0);
+    print(v_box);
     Recursive s_recursive = new Recursive();
     Recurse w_recursive = s_recursive;
     print(w_recursive?.countdown(3));
@@ -164,11 +168,13 @@ void main() {
         w_expired = s_temporary;
     }
     Counter s_counter = new Counter();
-    print(w_expired?.identity(bump(s_counter)) ?? -1);
+    Counter w_ref_counter = s_counter;
+    print(w_expired?.identity(bump(w_ref_counter)) ?? -1);
     print(s_counter.v_count);
     FirstOwner s_owner = new FirstOwner();
+    FirstOwner w_ref_owner = s_owner;
     s_owner.e_item = new First();
     Numeric w_revalidated = s_owner.e_item;
-    print(w_revalidated?.identity(destroy(s_owner)) ?? -1);
+    print(w_revalidated?.identity(destroy(w_ref_owner)) ?? -1);
     print(w_revalidated == null);
 }

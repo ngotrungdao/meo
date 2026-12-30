@@ -18,7 +18,8 @@ weak Table source(Table w_table) { print("source"); return w_table; }
 string label(int64 v_key) { return `item ${v_key}`; }
 void main() {
     Table s_table = new Table();
-    for (int64 v_item in source(s_table)) {
+    Table w_ref_table = s_table;
+    for (int64 v_item in source(w_ref_table)) {
         string v_text = switch (v_item) {
             case -1 => label(1),
             case -2 => label(2),

@@ -36,7 +36,9 @@ void main() {
     Shared.s_watch.add(w_first);
     Shared.s_views.insert("first", w_first);
     Shared.s_keys.insert(w_first, "first");
-    Shared.s_owned.union(Shared.s_owned, Shared.s_union);
+    Set<embed Node> w_static_owned = Shared.s_owned;
+    Set<weak Node> w_static_union = Shared.s_union;
+    Shared.s_owned.union(w_static_owned, w_static_union);
     print(Shared.s_watch.remove(w_first) && Shared.s_views.remove("first") &&
           Shared.s_keys.remove(w_first) && w_first != null && Shared.s_owned.count() == 2);
     Shared.s_watch.add(w_first);
@@ -130,9 +132,9 @@ void main() {
 
     Shared.s_owned.add(new Node(9));
     Shared.s_owned.add(new Node(10));
-    Shared.s_owned.union(Shared.s_owned, Shared.s_union);
+    Shared.s_owned.union(w_static_owned, w_static_union);
     int64 v_seen = 0;
-    for (Node w_observed in Shared.s_union) {
+    for (Node w_observed in w_static_union) {
         v_seen = v_seen + 1;
         if (w_observed?.v_id == 9) { Shared.s_owned.remove(w_observed); }
     }
@@ -145,7 +147,7 @@ void main() {
     int64 v_identical = 0;
     Node w_identicalFirst;
     Node w_identicalSecond;
-    for (Node w_identical in Shared.s_owned) {
+    for (Node w_identical in w_static_owned) {
         v_identical = v_identical + 1;
         if (v_identical == 1) { w_identicalFirst = w_identical; }
         else { w_identicalSecond = w_identical; }

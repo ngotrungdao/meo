@@ -6,17 +6,19 @@ int64 replaceDuringTimeout(Box w_box) {
 
 void revalidate() {
     Box s_box = new Box(41);
+    Box w_ref_box = s_box;
     NativeBuffer s_bytes = new NativeBuffer(1);
     s_bytes[0] = 17;
     unsafe {
-        int64 v_status = s_bytes.runAsync(field_work, s_box.e_item, replaceDuringTimeout(s_box));
+        int64 v_status = s_bytes.runAsync(field_work, s_box.e_item, replaceDuringTimeout(w_ref_box));
         verify(v_status == -3 && s_bytes[0] == 17, 6);
     }
     verify(s_box.read() == 44, 7);
     Parent s_parent = new Parent();
+    Parent w_parent = s_parent;
     s_parent.e_box = new Box(45);
     unsafe {
-        int64 v_gone = s_bytes.runAsync(field_work, s_parent.e_box?.e_item, discard(s_parent));
+        int64 v_gone = s_bytes.runAsync(field_work, s_parent.e_box?.e_item, discard(w_parent));
         verify(v_gone == -3 && s_bytes[0] == 17, 8);
     }
 }

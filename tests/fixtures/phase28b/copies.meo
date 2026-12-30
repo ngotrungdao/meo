@@ -16,6 +16,8 @@ void main() {
     string v_second = await s_worker;
     string v_result = "empty";
     s_jobs.close();
-    if (v_read.receive(v_result) == ChannelStatus.Received &&
+    ReceiveResult<string> v_delivery1 = v_read.receive();
+    if (v_delivery1.status == ChannelStatus.Received) { v_result = v_delivery1.value; }
+    if (v_delivery1.status == ChannelStatus.Received &&
         v_result == v_first && v_result == v_second) { print(v_result); }
 }

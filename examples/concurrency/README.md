@@ -1,6 +1,6 @@
 # Concurrency examples
 
-Use a matching revision 68 compiler and standard packages. Run these
+Use a matching revision 69 compiler and standard packages. Run these
 commands from this directory.
 
 ```text

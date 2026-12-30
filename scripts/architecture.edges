@@ -17,6 +17,8 @@ call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c select
 call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c uses_native_symbol->compiler_uses_helper
 call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c uses_native_symbol->first_module
 call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c uses_native_symbol->ready_declares
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c receive_result->find_struct
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c receive_result->intern_struct
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->ready_operation
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->ready_owner
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->token_module
@@ -39,7 +41,6 @@ call compiler/src/lowering/emit_c_statement_jumps.c compiler/src/core/compiler_m
 call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c emit_c_lower_template->compiler_default_binding
 call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c template_operation->compiler_default_binding
 call compiler/src/lowering/emit_c_switch.c compiler/src/core/compiler_modules.c emit_c_validate_switch_patterns->require_visible
-call compiler/src/lowering/emit_c_switch.c compiler/src/core/compiler_modules.c validate_struct_pattern->require_visible
 call compiler/src/core/compiler.c compiler/src/codegen/c/emit_c.c generate_source->emit_program
 call compiler/src/core/compiler_internal.h compiler/src/core/compiler_modules.c declaration_name->token_module
 call compiler/src/core/compiler_internal.h compiler/src/core/compiler_modules.c source_external->token_module
@@ -108,29 +109,30 @@ call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_ca
 call compiler/src/frontend/parser_generic_validation.c compiler/src/sema/sema_capabilities.c validate_type_argument->value_type_candidate
 call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c validate_type_argument->intern_struct
 call compiler/src/frontend/parser_generic_validation.c compiler/src/types/sema_types.c validate_type_argument->struct_for_type
-call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c intern_generic_struct->token_module
+call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c intern_generic_alias->token_module
 call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c parser_callable_alias->require_visible
 call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c parser_generic->require_visible
-call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c parser_struct->require_visible
+call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c validate_deferred_class_fields->require_visible
+call compiler/src/frontend/parser_declarations.c compiler/src/core/compiler_modules.c parser_record->require_visible
 call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c resolve_generic_class->require_visible
-call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c resolve_generic_struct->require_visible
+call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c resolve_generic_alias->require_visible
 call compiler/src/frontend/generic_instances.c compiler/src/core/compiler_modules.c specialize_generic->require_visible
 call compiler/src/frontend/generic_instances.c compiler/src/sema/sema.c specialize_generic->resolve_parameter
 call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c parser_callable_alias->find_class
 call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c parser_callable_alias->find_function
 call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c parser_generic_class->find_class
 call compiler/src/frontend/generic_instances.c compiler/src/symbols/sema_lookup.c specialize_generic->require_class
-call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c validate_generic_struct_names->find_class
-call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c validate_generic_struct_names->find_function
+call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c validate_generic_alias_names->find_class
+call compiler/src/frontend/parser_generics.c compiler/src/symbols/sema_lookup.c validate_generic_alias_names->find_function
 call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c generic_type_parts->base_value_type
 call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c generic_type_parts->struct_for_type
-call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c intern_generic_struct->intern_struct
+call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c intern_generic_alias->intern_struct
 call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c parser_callable_alias->find_struct
+call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c validate_deferred_class_fields->find_struct
 call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c parser_callable_alias->intern_struct
-call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c parser_struct->find_struct
-call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c parser_struct->intern_struct
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_record->find_struct
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_record->intern_struct
 call compiler/src/frontend/generic_instances.c compiler/src/types/sema_types.c same_type_arguments->struct_for_type
-call compiler/src/frontend/parser_generics.c compiler/src/types/sema_types.c scan_generic_struct_body->type_of
 call compiler/src/frontend/parser_headers.c compiler/src/core/compiler_modules.c check_import_binding->imported_module
 call compiler/src/frontend/parser_headers.c compiler/src/core/compiler_modules.c check_import_binding->selective_module
 call compiler/src/frontend/parser_headers.c compiler/src/core/compiler_modules.c parser_headers->module_import
@@ -150,8 +152,6 @@ call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c p
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_binding->nullable_type
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_binding->struct_for_type
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_statement->struct_for_type
-call compiler/src/frontend/parser_switch.c compiler/src/core/compiler_modules.c starts_struct_pattern->imported_module
-call compiler/src/frontend/parser_switch.c compiler/src/types/sema_types.c starts_struct_pattern->find_struct
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parse_object_type->ready_owner
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parse_object_type->token_module
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type_pattern->resolve_import_qualifier
@@ -166,6 +166,7 @@ call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parse_
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parse_object_type->reference_list_type
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_current_type->find_struct
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_current_type->type_of
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c skip_type->type_of
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_nullable_named_struct->intern_struct
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_nullable_named_struct->nullable_type
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->base_value_type
@@ -186,7 +187,7 @@ call compiler/src/sema/sema.c compiler/src/frontend/parser_generic_validation.c 
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_functions->generic_function_export
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_selective_imports->generic_class_export
 call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_selective_imports->generic_function_export
-call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_selective_imports->generic_struct_export
+call compiler/src/sema/sema.c compiler/src/frontend/parser_generics.c validate_selective_imports->generic_alias_export
 call compiler/src/sema/sema_callable.c compiler/src/core/compiler_modules.c analyze_closure->require_visible
 call compiler/src/sema/sema_callable.c compiler/src/core/compiler_modules.c ordinary_reference->require_visible
 call compiler/src/sema/sema_callable.c compiler/src/frontend/parser_generics.c resolve_callable_reference->generic_signature
@@ -204,24 +205,20 @@ call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c r
 call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_signature->runtime_traits
 call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c deferred_input->require_visible
 call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c infer_callable_input->require_visible
-call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c infer_struct_constructor->require_visible
 call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c resolve_call_target->require_visible
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_constraints.c infer_callable_input->callable_pattern
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_constraints.c matches_generic->same_pattern_name
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_constraints.c project_result->same_pattern_name
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_constraints.c resolve_views->match_pattern_arguments
-call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c constructor_signature->generic_struct_signature
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c deferred_input->generic_method_named
 call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c deferred_input->generic_method_signature
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c deferred_input->generic_signature
-call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c finish_constructor->inferred_type_use
-call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c finish_constructor->resolve_generic_struct
 call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c finish_specialization->specialize_call
 call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c finish_specialization->specialize_method_call
 call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c infer_callable_input->generic_method_signature
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c infer_callable_input->generic_signature
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c infer_input->generic_class_export
-call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c infer_input->generic_struct_export
+call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c infer_input->generic_alias_export
 call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c matches_generic->generic_type_parts
 call compiler/src/sema/sema_inference.c compiler/src/frontend/generic_instances.c resolve_call_target->generic_method_signature
 call compiler/src/sema/sema_inference.c compiler/src/frontend/parser_generics.c resolve_call_target->generic_signature
@@ -235,13 +232,14 @@ call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c fin
 call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c require_class->require_visible
 call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c resolve_member->require_visible
 call compiler/src/symbols/sema_lookup.c compiler/src/core/compiler_modules.c resolve_static_method->require_visible
-call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c declaration_type->generic_struct_export
-call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c find_class->generic_struct_export
+call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c declaration_type->generic_alias_export
+call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c find_class->generic_alias_export
 call compiler/src/symbols/sema_lookup.c compiler/src/frontend/generic_instances.c find_class->resolve_generic_class
 call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c require_class->generic_class_export
 call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c require_class->generic_interface_export
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c builtin_arguments->native_conversion_name
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c builtin_arguments->resolve_native_conversion
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover->require_visible
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c scan_expression->native_conversion_name
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c discover->generic_type_parts
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c discover->inferred_type_use
@@ -251,7 +249,7 @@ call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_insta
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generics.c scan_expression->generic_class_export
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generics.c scan_expression->generic_method_named
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generics.c scan_expression->generic_signature
-call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generics.c scan_expression->generic_struct_export
+call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generics.c scan_expression->generic_alias_export
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c validate_specializations->specialize_functions
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c visit_function->set_specialization_context
 call compiler/src/sema/sema_finals.c compiler/src/core/compiler_modules.c definition->require_visible
@@ -261,9 +259,9 @@ call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generic_valid
 call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generics.c validate_structs->generic_class_export
 call compiler/src/types/sema_types.c compiler/src/core/compiler_modules.c intern_struct->token_module
 call compiler/src/types/sema_types.c compiler/src/core/compiler_modules.c reference_traits->runtime_traits
-call compiler/src/types/sema_types.c compiler/src/frontend/parser_generics.c find_struct->generic_struct_export
-call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c find_struct->intern_generic_struct
-call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c intern_struct->intern_generic_struct
+call compiler/src/types/sema_types.c compiler/src/frontend/parser_generics.c find_struct->generic_alias_export
+call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c find_struct->intern_generic_alias
+call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c intern_struct->intern_generic_alias
 call compiler/src/types/sema_types.c compiler/src/frontend/generic_instances.c same_element->same_collection_referent
 
 # Scoped TLS bindings and driver link-unit observations
@@ -294,8 +292,6 @@ context compiler/src/lowering/emit_c_exceptions.c emit_c_lower_try->locals
 context compiler/src/lowering/emit_c_exceptions.c emit_finally_inline->current_this_live
 context compiler/src/lowering/emit_c_exceptions.c emit_finally_inline->locals
 context compiler/src/lowering/emit_c_expressions.c emit_c_lowering_lower->current_struct
-context compiler/src/lowering/emit_c_fields.c emit_c_lower_field->current_struct
-context compiler/src/lowering/emit_c_fields.c emit_c_lowering_is_struct_this->current_struct
 context compiler/src/lowering/emit_c_functions.c emit_c_lower_program_functions->classes
 context compiler/src/lowering/emit_c_functions.c emit_c_lower_program_functions->current_class
 context compiler/src/lowering/emit_c_functions.c emit_c_lower_program_functions->current_struct
@@ -305,7 +301,6 @@ context compiler/src/lowering/emit_c_functions.c lower_body->current_class
 context compiler/src/lowering/emit_c_functions.c lower_body->current_struct
 context compiler/src/lowering/emit_c_functions.c lower_body->current_this_live
 context compiler/src/lowering/emit_c_functions.c lower_body->locals
-context compiler/src/lowering/emit_c_methods.c lower_struct_method->current_struct
 context compiler/src/lowering/emit_c_operators.c emit_c_lower_operator->current_this_live
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_after_types->map_types
 context compiler/src/codegen/c/emit_c_runtime.c emit_c_runtime_prefix->disabled_features
@@ -326,12 +321,11 @@ context compiler/src/core/analysis.c cursor_members->generics
 context compiler/src/core/analysis.c cursor_scope->classes
 context compiler/src/core/analysis.c cursor_scope->functions
 context compiler/src/core/analysis.c cursor_scope->generic_classes
-context compiler/src/core/analysis.c cursor_scope->generic_structs
+context compiler/src/core/analysis.c cursor_scope->generic_aliases
 context compiler/src/core/analysis.c cursor_scope->generics
 context compiler/src/core/analysis.c cursor_scope->locals
 context compiler/src/core/analysis.c cursor_scope->structs
 context compiler/src/core/compiler_internal.h semantic_cursor->semantic_observer
-context compiler/src/frontend/parser_expressions.c parser_arguments->semantic_observer
 context compiler/src/core/analysis.c capture_symbols->classes
 context compiler/src/core/analysis.c capture_symbols->functions
 context compiler/src/core/analysis.c capture_symbols->structs
@@ -382,6 +376,7 @@ context compiler/src/core/compiler_modules.c select_module_sources->modules
 context compiler/src/core/compiler_modules.c select_module_sources->package_context
 context compiler/src/core/compiler_modules.c token_module->entry_module
 context compiler/src/frontend/lexer.c advance->line
+context compiler/src/sema/sema_flow.c require_received->current_flow
 context compiler/src/source/source.c source_register->sources
 context compiler/src/frontend/parser.c parser_declarations->classes
 context compiler/src/frontend/parser.c parser_declarations->functions
@@ -396,20 +391,19 @@ context compiler/src/frontend/parser_generic_validation.c validate_generic_const
 context compiler/src/frontend/parser_generics.c parser_find_generic_function->generics
 context compiler/src/frontend/parser_generics.c generic_method_named->generics
 context compiler/src/frontend/generic_instances.c inferred_type_use->active
-context compiler/src/frontend/generic_instances.c intern_generic_struct->struct_specializations
-context compiler/src/frontend/parser_generics.c parser_callable_alias->generic_structs
+context compiler/src/frontend/generic_instances.c intern_generic_alias->alias_specializations
+context compiler/src/frontend/parser_generics.c parser_callable_alias->generic_aliases
 context compiler/src/frontend/parser_generics.c parser_find_generic_class->generic_classes
-context compiler/src/frontend/parser_generics.c parser_find_generic_struct->generic_structs
+context compiler/src/frontend/parser_generics.c parser_find_generic_alias->generic_aliases
 context compiler/src/frontend/parser_generics.c parser_generic->generics
 context compiler/src/frontend/parser_generics.c parser_generic_class->generic_classes
 context compiler/src/frontend/generic_instances.c parser_generic_method_template->generics
-context compiler/src/frontend/parser_generics.c parser_struct->generic_structs
 context compiler/src/frontend/generic_instances.c queue_generic_call->active
 context compiler/src/frontend/generic_instances.c queue_generic_call->generic_call_tail
 context compiler/src/frontend/generic_instances.c register_generic_type->type_use_tail
 context compiler/src/frontend/generic_instances.c resolve_generic_class->active
 context compiler/src/frontend/generic_instances.c resolve_generic_class->classes
-context compiler/src/frontend/generic_instances.c resolve_generic_struct->active
+context compiler/src/frontend/generic_instances.c resolve_generic_alias->active
 context compiler/src/frontend/generic_instances.c seal_specializations->specializations_sealed
 context compiler/src/frontend/generic_instances.c set_specialization_context->active
 context compiler/src/frontend/generic_instances.c specialization->counts
@@ -420,7 +414,8 @@ context compiler/src/frontend/generic_instances.c specialize_functions->next_typ
 context compiler/src/frontend/generic_instances.c specialize_generic->active
 context compiler/src/frontend/generic_instances.c specialize_generic->functions
 context compiler/src/frontend/generic_instances.c specialize_generic->specializations_sealed
-context compiler/src/frontend/parser_generics.c validate_generic_struct_names->generic_structs
+context compiler/src/frontend/parser_generics.c validate_generic_alias_names->generic_aliases
+context compiler/src/frontend/parser_generics.c validate_deferred_class_fields->generic_classes
 context compiler/src/frontend/parser_types.c parse_object_type->classes
 context compiler/src/frontend/parser_types.c parser_check_disabled_collection->disabled_features
 context compiler/src/sema/sema.c validate_functions->classes
@@ -431,10 +426,10 @@ context compiler/src/sema/sema.c validate_selective_imports->functions
 context compiler/src/sema/sema.c validate_specialization_types->map_types
 context compiler/src/sema/sema.c validate_specialization_types->structs
 context compiler/src/sema/sema_callable.c closure_captures->locals
+context compiler/src/sema/sema_callable.c resolve_callable_reference->effect_discovery
 context compiler/src/sema/sema_classes.c order_classes->classes
 context compiler/src/sema/sema_classes.c validate_late_generic_classes->classes
 context compiler/src/sema/sema_expressions.c expression_type->structs
-context compiler/src/sema/sema_capabilities.c require_value_binding->current_struct
 context compiler/src/sema/sema_flow.c arm_outcome->current_flow
 context compiler/src/sema/sema_flow.c arm_proofs->current_flow
 context compiler/src/sema/sema_flow.c common->current_flow
@@ -461,6 +456,7 @@ context compiler/src/sema/sema_flow.c flow_finish_switch->current_this_live
 context compiler/src/sema/sema_flow.c flow_leave_arm->current_flow
 context compiler/src/sema/sema_flow.c flow_leave_arm->current_this_live
 context compiler/src/sema/sema_flow.c flow_leave_arm->locals
+context compiler/src/sema/sema_flow.c flow_local_target->current_flow
 context compiler/src/sema/sema_flow.c flow_live_receiver->current_this_live
 context compiler/src/sema/sema_flow.c flow_plan_control->current_flow
 context compiler/src/sema/sema_flow.c flow_plan_control->current_this_live
@@ -469,16 +465,19 @@ context compiler/src/sema/sema_flow.c flow_present->current_flow
 context compiler/src/sema/sema_flow.c flow_read->current_flow
 context compiler/src/sema/sema_flow.c flow_restore->current_flow
 context compiler/src/sema/sema_flow.c flow_snapshot->current_flow
+context compiler/src/sema/sema_flow.c flow_stored->current_flow
 context compiler/src/sema/sema_flow.c forget->current_flow
 context compiler/src/sema/sema_flow.c proof_scope->current_flow
 context compiler/src/sema/sema_flow.c proof_scope->locals
 context compiler/src/sema/sema_flow.c protected_proofs->locals
 context compiler/src/sema/sema_flow.c record->current_flow
+context compiler/src/sema/sema_flow.c record_fact->current_flow
 context compiler/src/sema/sema_flow.c region_path->current_flow
 context compiler/src/sema/sema_flow.c region_path->locals
 context compiler/src/sema/sema_flow.c split->current_flow
 context compiler/src/sema/sema_flow.c split->locals
 context compiler/src/sema/sema_flow.c statement_proofs->current_flow
+context compiler/src/sema/sema_flow.c statement_proofs->locals
 context compiler/src/sema/sema_flow.c throw_errors->current_flow
 context compiler/src/sema/sema_flow.c unwind_pending->locals
 context compiler/src/sema/sema_iteration.c bind_iteration->locals
@@ -509,6 +508,7 @@ context compiler/src/symbols/sema_lookup.c save_scope->current_flow
 context compiler/src/symbols/sema_lookup.c save_scope->current_this_live
 context compiler/src/symbols/sema_lookup.c save_scope->declared
 context compiler/src/symbols/sema_lookup.c save_scope->locals
+context compiler/src/sema/sema_specialization.c discover->current_class
 context compiler/src/sema/sema_specialization.c discover->current_this_live
 context compiler/src/sema/sema_specialization.c discover_sequence->current_class
 context compiler/src/sema/sema_specialization.c discover_sequence->current_this_live
@@ -531,8 +531,7 @@ context compiler/src/sema/sema_finals.c definition->functions
 context compiler/src/sema/sema_finals.c resolve_final_read->has_module_finals
 context compiler/src/sema/sema_finals.c validate_module_finals->functions
 context compiler/src/sema/sema_finals.c validate_module_finals->structs
-context compiler/src/sema/sema_structs.c infer_struct_mutation->structs
-context compiler/src/sema/sema_structs.c validate_late_generic_structs->structs
+context compiler/src/sema/sema_structs.c validate_pending_layouts->structs
 context compiler/src/sema/sema_structs.c validate_structs->functions
 context compiler/src/sema/sema_structs.c validate_structs->struct_layouts
 context compiler/src/sema/sema_structs.c validate_structs->structs
@@ -719,6 +718,7 @@ call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_sequence->token_module
 context compiler/src/codegen/c/emit_c_struct.c emit_c_class_copies->classes
 context compiler/src/codegen/c/emit_c_struct.c emit_c_struct_collection_copies->classes
+context compiler/src/effects/sema_effects.c enqueue_embedded->classes
 context compiler/src/effects/sema_effects.c prepare_dispatch_targets->classes
 context compiler/src/effects/sema_effects.c sema_effects_builtin_method->report
 context compiler/src/effects/sema_effects.c sema_effects_call->report
@@ -908,6 +908,8 @@ call stdlib/process/native/process.h runtime/async/readiness_runtime.h meo_watch
 context compiler/src/frontend/parser_generics.c skip_contents->semantic_observer
 call compiler/src/frontend/parser_generics.c compiler/src/core/compiler_modules.c skip_contents->resolve_import_qualifier
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c skip_type->resolve_import_qualifier
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c skip_type->imported_module
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c skip_type->selective_module
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c checked_source->meo_debug_map_sources
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c checked_source->meo_map_source_stamp
 call driver/debug/debug_view.c compiler/src/debug/debug_map.c location_problem->meo_debug_map_statement_count

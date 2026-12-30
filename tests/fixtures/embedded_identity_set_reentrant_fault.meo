@@ -5,6 +5,7 @@ class Item {
 }
 void main() {
     Set<embed Item> s_set = new Set<embed Item>();
+    Set<embed Item> w_ref_set = s_set;
     s_set.add(new Item(null));
-    s_set.add(new Item(s_set));
+    s_set.add(new Item(w_ref_set));
 }

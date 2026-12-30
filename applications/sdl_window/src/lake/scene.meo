@@ -18,27 +18,27 @@ void pine(sdl.Window w_view, int64 v_x, int64 v_y, int64 v_scale) {
 }
 
 // One transparent 7 x 7 sprite, shared by the brightest stars.
-void starPixels(NativeBuffer s_rgba, bool v_night) {
+void starPixels(NativeBuffer w_rgba, bool v_night) {
     int64 v_at = 0;
     while (v_at < 49) {
         int64 v_x = math.absInt(v_at % 7 - 3);
         int64 v_y = math.absInt(v_at / 7 - 3);
         int64 v_offset = v_at * 4;
         if (v_x == 0 || v_y == 0 || v_x + v_y == 2) {
-            s_rgba[v_offset] = 255;
-            s_rgba[v_offset + 1] = 226;
-            s_rgba[v_offset + 2] = 191;
+            w_rgba[v_offset] = 255;
+            w_rgba[v_offset + 1] = 226;
+            w_rgba[v_offset + 2] = 191;
             if (v_night) {
-                s_rgba[v_offset] = 211;
-                s_rgba[v_offset + 2] = 255;
+                w_rgba[v_offset] = 211;
+                w_rgba[v_offset + 2] = 255;
             }
-            s_rgba[v_offset + 3] = 255 - 64 * (v_x + v_y);
+            w_rgba[v_offset + 3] = 255 - 64 * (v_x + v_y);
         }
         v_at = v_at + 1;
     }
 }
 
-void scene(sdl.Window w_view, bool v_night, sdl.TextureId v_sprite) {
+void scene(sdl.Window w_view, bool v_night, int64 v_sprite) {
     w_view?.clear(rgb(22, 32, 79));
     int64 v_i = 0;
     while (v_i < 64) {

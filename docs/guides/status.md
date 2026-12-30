@@ -15,7 +15,7 @@ allocation failures and scaling under bounded desktop workloads.
 [`transfer` inside `unsafe`](../language/syntax.md#explicit-resource-transfers).
 [Phase 28D](../roadmap.md#phase-28d--permanent-native-resource-ownership)
 adds [direct field construction](../language/syntax.md#direct-resource-field-construction)
-and checked field access for native workers. Use revision 68 of the standard
+and checked field access for native workers. Use revision 70 of the standard
 packages with this compiler. Standard packages keep each native resource
 in one owner. External wrappers can still use explicit transfers inside `unsafe`.
 The [Phase 25B library experiment](mobile-libraries.md) runs one Meo
@@ -101,10 +101,13 @@ and [installation guide](installation.md).
 The current compiler supports:
 
 - functions, closures, control flow, explicit checked casts and exceptions;
-- structs, managed/unmanaged values, enums, flags, nullable primitive values;
+- primitive values, strings, enums, flags and nullable values. Use a
+  `record` for channel messages, C export layouts and ordered reply text
+  rows. The [migration guide](class-migration.md) covers the removal of
+  ordinary structs and the new standard package signatures.
 - classes, single inheritance, interfaces, virtual dispatch and generic
   classes/interfaces/inheritance;
-- generic functions, structs, classes and methods with constraints and
+- generic functions, classes and methods with constraints and
   monomorphized specializations;
 - ownership, weak and embedded references, native resource release rules,
   deterministic cleanup and allocation-failure unwind checks;
@@ -261,7 +264,7 @@ The current compiler supports:
   locals, booleans and typed enum/flags numbers from sidecar metadata,
   including Locals for a selected non-top frame. Nullable primitive values and
   encoding-safe, length-bounded string values use internal DAP child/readMemory
-  queries; simple sidecar-backed struct fields are presented on expansion;
+  queries; simple sidecar-backed class fields are presented on expansion;
   synthetic helper frames without user statements are hidden by default while
   closure bodies remain visible for stepping. Statement-level synthetic
   markers for generated cleanup remain deferred.

@@ -25,9 +25,9 @@ CASES = {
         ("int64 v_x = 1;\nint8 v_y = v_x.toInt8(1);", "numeric conversion"),
     ],
     "constructor": [
-        ("struct Pair { int64 v_n; }@Pair v_p = Pair(1);", None),
-        ("struct Pair { int64 v_n; }@Pair v_p = Pair();", "too few"),
-        ("struct Pair { int64 v_n; }@Pair v_p = Pair(1, 2);", "too many"),
+        ("class Pair { int64 v_n; constructor(int64 v_n) { this.v_n = v_n; } }@Pair s_p = new Pair(1);", None),
+        ("class Pair { int64 v_n; constructor(int64 v_n) { this.v_n = v_n; } }@Pair s_p = new Pair();", "argument"),
+        ("class Pair { int64 v_n; constructor(int64 v_n) { this.v_n = v_n; } }@Pair s_p = new Pair(1, 2);", "argument"),
         ("class Box { int64 v_n; }@Box s_b = new Box(1);", "expects no arguments"),
     ],
     "field": [

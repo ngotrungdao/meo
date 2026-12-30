@@ -26,14 +26,15 @@ void main() {
     try { testing.withTemp(".", failAfterWrite); throw testing.AssertionError("missing failure"); }
     catch (Stop v_stop) {}
     log.Logger s_file = new log.Logger(log.Level.Info, log.Destination.File, "events.jsonl", 512);
-    List<log.Field> s_fields = new List<log.Field>();
-    s_fields.add(log.Field("token", "never-print", true));
-    s_fields.add(log.Field("name", "A\nB", false));
-    s_file.write(log.Level.Debug, "skip", s_fields);
-    s_file.write(log.Level.Info, "first", s_fields);
-    s_file.write(log.Level.Warn, "second", s_fields);
+    List<embed log.Field> s_fields = new List<embed log.Field>();
+    List<embed log.Field> w_fields = s_fields;
+    s_fields.add(new log.Field("token", "never-print", true));
+    s_fields.add(new log.Field("name", "A\nB", false));
+    s_file.write(log.Level.Debug, "skip", w_fields);
+    s_file.write(log.Level.Info, "first", w_fields);
+    s_file.write(log.Level.Warn, "second", w_fields);
     log.Logger s_err = new log.Logger(log.Level.Error, log.Destination.ErrorStream, "", 512);
-    s_err.write(log.Level.Error, "error", s_fields);
+    s_err.write(log.Level.Error, "error", w_fields);
     log.Logger s_out = new log.Logger(log.Level.Info, log.Destination.Output, "", 512);
-    s_out.write(log.Level.Info, "output", s_fields);
+    s_out.write(log.Level.Info, "output", w_fields);
 }

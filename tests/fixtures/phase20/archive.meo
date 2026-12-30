@@ -8,29 +8,33 @@ exception Failed {}
 
 void main() {
     NativeBuffer s_input = new NativeBuffer(9);
-    int64 v_n = text.encodeUtf8("123456789", s_input, 0);
-    if (hash.crc32(s_input, 0, v_n) != 3421780262 ||
+    NativeBuffer w_input = s_input;
+    int64 v_n = text.encodeUtf8("123456789", w_input, 0);
+    if (hash.crc32(w_input, 0, v_n) != 3421780262 ||
         hash.sha256("") != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") { throw Failed(); }
     hash.Sha256 s_h = new hash.Sha256();
-    s_h.update(s_input, 0, 4);
-    s_h.update(s_input, 4, 5);
+    s_h.update(w_input, 0, 4);
+    s_h.update(w_input, 4, 5);
     if (s_h.finish() != hash.sha256("123456789")) { throw Failed(); }
     try { s_h.finish(); throw Failed(); } catch (hash.HashError v_used) {}
     NativeBuffer s_zip = new NativeBuffer(1024);
-    List<zip.Entry> s_files = new List<zip.Entry>();
-    s_files.add(zip.Entry("empty/", 0, 0));
-    s_files.add(zip.Entry("data.bin", 0, v_n));
-    int64 v_length = zip.store(s_files, s_input, s_zip);
-    filesystem.publishNew("image.zip", s_zip, v_length);
-    try { filesystem.publishNew("image.zip", s_zip, 0); throw Failed(); }
+    NativeBuffer w_zip = s_zip;
+    List<embed zip.Entry> s_files = new List<embed zip.Entry>();
+    List<embed zip.Entry> w_files = s_files;
+    s_files.add(new zip.Entry("empty/", 0, 0));
+    s_files.add(new zip.Entry("data.bin", 0, v_n));
+    int64 v_length = zip.store(w_files, w_input, w_zip);
+    filesystem.publishNew("image.zip", w_zip, v_length);
+    try { filesystem.publishNew("image.zip", w_zip, 0); throw Failed(); }
     catch (filesystem.FileError v_exists) {}
     NativeBuffer s_read = new NativeBuffer(v_length);
-    if (filesystem.readBytes("image.zip", s_read) != v_length) { throw Failed(); }
-    filesystem.saveBytes("image.zip", s_read, v_length);
+    NativeBuffer w_read = s_read;
+    if (filesystem.readBytes("image.zip", w_read) != v_length) { throw Failed(); }
+    filesystem.saveBytes("image.zip", w_read, v_length);
     final string v_digest = hash.fileDigest("image.zip", 1024);
     try { hash.copyVerified("image.zip", "bad.zip", "wrong", 1024); throw Failed(); }
     catch (hash.HashError v_hash) {}
-    if (filesystem.info("bad.zip").v_exists) { throw Failed(); }
+    if (filesystem.exists("bad.zip")) { throw Failed(); }
     hash.copyVerified("image.zip", "copy.zip", v_digest, 1024);
     print(hash.fileDigest("copy.zip", 1024));
 }

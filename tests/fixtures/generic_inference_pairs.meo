@@ -1,8 +1,13 @@
 import std.console { print }; alias Convert<T : value, U : value> = U Function(T);
-struct Pair<T : value, U : value> { T v_a; U v_b; }
+class Pair<T : value, U : value> {
+    T v_a;
+    U v_b;
+    constructor(T v_a, U v_b) { this.v_a = v_a; this.v_b = v_b; }
+}
+exception Missing {}
 class Item {}
 class Ops {
-    static U second<T : value, U : value>(Pair<T, U> v_pair) { return v_pair.v_b; }
+    static U second<T : value, U : value>(Pair<T, U> w_pair) { return w_pair?.v_b ?? throw Missing(); }
     static U blank<T : value, U : value>(T v_input) { U v_result; return v_result; }
 }
 T keep<T : value>(T v_x) { return v_x; }
@@ -15,13 +20,15 @@ void main() {
     print(v_a == v_b && v_a == 7);
     string? v_null = keep(null);
     print(v_null == keep<string?>(null));
-    Pair<int8, string> v_pair = Pair(keep(3), keep("saved"));
-    print(Ops.second(v_pair) == Ops.second<int8, string>(v_pair));
+    Pair<int8, string> s_pair = new Pair(keep(3), keep("saved"));
+    Pair<int8, string> w_ref_pair = s_pair;
+    print(Ops.second(w_ref_pair) == Ops.second<int8, string>(w_ref_pair));
     Convert<int8, bool> v_f = Ops.blank;
     Convert<int8, bool> v_g = Ops.blank<int8, bool>;
     print((v_f(v_n) ?? true) == (v_g(v_n) ?? true));
     Item s_item = new Item();
+    Item w_item = s_item;
     Item w_inferred = view(null);
     print(w_inferred == null && view<Item>(null) == null);
-    print(view(s_item) != null && view<Item>(s_item) != null);
+    print(view(w_item) != null && view<Item>(w_item) != null);
 }

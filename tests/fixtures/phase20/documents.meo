@@ -13,36 +13,43 @@ void reject(string v_source, int64 v_depth) {
 
 void main() {
     json.Document s_doc = new json.Document("{\"z\":[42,null],\"a\":\"\\ud83d\\ude00\",\"n\":18446744073709551616}", 256, 16, 8);
-    json.Node v_root = s_doc.root();
-    json.Node v_array = s_doc.child(v_root, "z") ?? v_root;
-    if (!s_doc.hasMemberBelow(v_root,"a") || s_doc.hasMemberBelow(v_array,"a") ||
-        s_doc.hasMemberBelow(v_array,"")) { throw Failed(); }
+    json.Node w_root = s_doc.root();
+    json.Node w_array = s_doc.child(w_root, "z");
+    if (!s_doc.hasMemberBelow(w_root,"a") || s_doc.hasMemberBelow(w_array,"a") ||
+        s_doc.hasMemberBelow(w_array,"")) { throw Failed(); }
     json.Document s_nested = new json.Document("[{\"\":\"é\",\"fi\\u006ce\":1}]", 128, 10, 8);
     if (!s_nested.hasMemberBelow(s_nested.root(),"file") ||
         !s_nested.hasMemberBelow(s_nested.root(),"")) { throw Failed(); }
     try { s_doc.hasMemberBelow(s_nested.root(),"file"); throw Failed(); }
     catch (json.JsonError v_memberForeign) {}
-    if (s_doc.value(s_doc.at(v_array, 0) ?? v_root) != "42" ||
-        s_doc.kind(s_doc.at(v_array, 1) ?? v_root) != json.Kind.Null ||
-        s_doc.child(v_root, "absent") != null) { throw Failed(); }
+    if (s_doc.value(s_doc.at(w_array, 0)) != "42" ||
+        s_doc.kind(s_doc.at(w_array, 1)) != json.Kind.Null ||
+        s_doc.child(w_root, "absent") != null) { throw Failed(); }
     if (s_doc.encode(false, 256) != "{\"a\":\"\\ud83d\\ude00\",\"n\":18446744073709551616,\"z\":[42,null]}") { throw Failed(); }
     try { s_doc.encode(true, 4); throw Failed(); } catch (json.JsonError v_small) {}
-    json.Node v_first = s_doc.first(v_root) ?? v_root;
-    json.Node v_second = s_doc.next(v_root, v_first) ?? v_root;
-    json.Node v_last = s_doc.next(v_root, v_second) ?? v_root;
-    if (s_doc.key(v_first) != "z" || s_doc.key(v_second) != "a" || s_doc.key(v_last) != "n" ||
-        s_doc.next(v_root, v_last) != null || s_doc.encodeNode(v_first, false, 9) != "[42,null]" ||
+    json.Node w_first = s_doc.first(w_root);
+    json.Node w_second = s_doc.next(w_root, w_first);
+    json.Node w_last = s_doc.next(w_root, w_second);
+    if (s_doc.key(w_first) != "z" || s_doc.key(w_second) != "a" || s_doc.key(w_last) != "n" ||
+        s_doc.next(w_root, w_last) != null || s_doc.encodeNode(w_first, false, 9) != "[42,null]" ||
         json.quote("a\n", 5) != "\"a\\n\"") { throw Failed(); }
-    try { s_doc.next(v_root, s_doc.first(v_first) ?? v_root); throw Failed(); }
+    try { s_doc.next(w_root, s_doc.first(w_first)); throw Failed(); }
     catch (json.JsonError v_parent) {}
     try { json.quote("a\n", 4); throw Failed(); } catch (json.JsonError v_short) {}
-    json.Node v_other;
+    json.Node w_other = null;
     {
         json.Document s_other = new json.Document("true", 4, 1, 0);
-        v_other = s_other.root();
-        try { s_doc.value(v_other); throw Failed(); } catch (json.JsonError v_foreign) {}
+        w_other = s_other.root();
+        try { s_doc.value(w_other); throw Failed(); } catch (json.JsonError v_foreign) {}
     }
-    try { s_doc.kind(v_other); throw Failed(); } catch (json.JsonError v_stale) {}
+    if (w_other != null) { throw Failed(); }
+    json.Node s_impostor = new json.Node(0, json.Kind.Object, "", "", 0, -1);
+    json.Node w_impostor = s_impostor;
+    try { s_doc.kind(w_impostor); throw Failed(); }
+    catch (json.JsonError v_invalid) {
+        if (v_invalid.v_reason != "invalid node" || v_invalid.v_offset != -1) { throw Failed(); }
+    }
+    try { s_doc.kind(w_other); throw Failed(); } catch (json.JsonError v_stale) {}
     reject("[1,]", 2);
     reject("[[]]", 0);
     reject("{\"a\":1,\"\\u0061\":2}", 3);

@@ -149,23 +149,25 @@ class ReadSession {
 void read_session() {
     ReadSession s_session = new ReadSession();
 }
-int64 convert(NativeBuffer s_input, NativeBuffer s_dest, int64 v_at,
+int64 convert(NativeBuffer w_input, NativeBuffer w_dest, int64 v_at,
               int64 v_n, int64 v_cap, int64 v_mode) {
-    if (v_at < 0 || v_at > s_input.count() || v_n <= 0 ||
-        v_n > s_input.count() - v_at || v_n > 2147483647 ||
-        v_cap <= 0 || v_cap > s_dest.count() || v_cap > 2147483647) { return -1; }
+    if (v_at < 0 || v_at > w_input.count() || v_n <= 0 ||
+        v_n > w_input.count() - v_at || v_n > 2147483647 ||
+        v_cap <= 0 || v_cap > w_dest.count() || v_cap > 2147483647) { return -1; }
     NativeBuffer s_copy = new NativeBuffer(v_n);
+    NativeBuffer w_copy = s_copy;
     NativeBuffer s_stage = new NativeBuffer(v_cap);
+    NativeBuffer w_stage = s_stage;
     int64 v_i = 0;
-    while (v_i < v_n) { s_copy[v_i] = s_input[v_at + v_i]; v_i = v_i + 1; }
+    while (v_i < v_n) { s_copy[v_i] = w_input[v_at + v_i]; v_i = v_i + 1; }
     int64 v_written = v_cap;
     unsafe {
-        int64 v_rc = codec(s_stage, v_written, s_copy, s_copy, v_n, v_mode);
+        int64 v_rc = codec(w_stage, v_written, w_copy, w_copy, v_n, v_mode);
         if (v_rc != 0) { return v_rc; }
     }
     if (v_written < 0 || v_written > v_cap) { return -2; }
     v_i = 0;
-    while (v_i < v_written) { s_dest[v_i] = s_stage[v_i]; v_i = v_i + 1; }
+    while (v_i < v_written) { w_dest[v_i] = s_stage[v_i]; v_i = v_i + 1; }
     return v_written;
 }
 int64 offset() { print(71); return 1; }
@@ -197,18 +199,20 @@ void main() { unsafe {
     read_session();
     print(ledger());
     NativeBuffer s_src = new NativeBuffer(1);
+    NativeBuffer w_src = s_src;
     NativeBuffer s_dst = new NativeBuffer(2);
+    NativeBuffer w_dst = s_dst;
     s_dst[0] = 99;
-    print(convert(s_src, s_dst, 0, 1, 0, 0));
-    print(convert(s_src, s_dst, 1, 9223372036854775807, 2, 0));
-    print(convert(s_src, s_dst, -1, 1, 2, 0));
-    print(convert(s_src, s_dst, 0, 1, 3, 0));
+    print(convert(w_src, w_dst, 0, 1, 0, 0));
+    print(convert(w_src, w_dst, 1, 9223372036854775807, 2, 0));
+    print(convert(w_src, w_dst, -1, 1, 2, 0));
+    print(convert(w_src, w_dst, 0, 1, 3, 0));
     print(calls());
-    print(convert(s_src, s_dst, offset(), grow(s_src), 1, 0));
-    print(convert(s_src, s_dst, 1, 2, 2, 1));
-    print(convert(s_src, s_dst, 1, 2, 2, 2));
+    print(convert(w_src, w_dst, offset(), grow(w_src), 1, 0));
+    print(convert(w_src, w_dst, 1, 2, 2, 1));
+    print(convert(w_src, w_dst, 1, 2, 2, 2));
     print(s_dst[0]);
-    print(convert(s_src, s_dst, 1, 2, 2, 0));
+    print(convert(w_src, w_dst, 1, 2, 2, 0));
     print(s_dst.readUtf8(0, 2)); print(calls());
 } }
 """

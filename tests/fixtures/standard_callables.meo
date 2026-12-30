@@ -9,9 +9,13 @@ alias Sink<T : value> = void Function(T);
 alias Count = int64 Function();
 alias Lookup = string? Function(int64);
 
-struct Input {
+class Input {
     Read v_line;
     Lookup v_at;
+    constructor(Read v_line, Lookup v_at) {
+        this.v_line = v_line;
+        this.v_at = v_at;
+    }
 }
 
 Sink<string> output() {
@@ -23,9 +27,9 @@ void copyLine(Read v_read, Sink<string> v_send) {
 }
 
 void main() {
-    Input v_input = Input(readLine, argumentAt);
-    Read v_read = v_input.v_line;
-    Lookup v_lookup = v_input.v_at;
+    Input s_input = new Input(readLine, argumentAt);
+    Read v_read = s_input.v_line;
+    Lookup v_lookup = s_input.v_at;
     Count v_count = argumentCount;
     Sink<int64> v_status = setExitCode;
     Sink<string> v_out = output();

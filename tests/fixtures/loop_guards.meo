@@ -21,7 +21,8 @@ void main() {
     Animal w_item = s_box.e_pet;
     print(guard(w_item));
     Animal s_other = new Animal();
-    print(guard(s_other));
+    Animal w_other = s_other;
+    print(guard(w_other));
     while (w_item is Dog && read(w_item) == "dog") {
         print(read(w_item));
         s_box.e_pet = null;

@@ -39,10 +39,13 @@ class Matrix {
     }
 }
 
-struct Row {
+class Row {
     Matrix w_matrix;
     int64 v_index;
-    float32 at(int64 v_col) { return this.w_matrix?.read(this.v_index, v_col) ?? throw Invalid(); }
+}
+
+float32 at(Row w_row, int64 v_col) {
+    return w_row?.w_matrix?.read(w_row?.v_index ?? 0, v_col) ?? throw Invalid();
 }
 
 extern "C" struct Link;
@@ -121,25 +124,28 @@ void pool() {
 void main() {
     try { Matrix s_bad = new Matrix(0, 2); throw testing.AssertionError("zero"); } catch (Invalid v_zero) {}
     try { Matrix s_big = new Matrix(0x4000_0000_0000_0000, 2); throw testing.AssertionError("overflow"); } catch (Invalid v_size) {}
-    Row v_view;
+    Row s_view = new Row();
+    Row w_view = s_view;
     {
         Matrix s_matrix = new Matrix(2, 3);
         s_matrix.write(1, 2, 1.25);
-        v_view = Row(s_matrix, 1);
-        testing.check(v_view.at(2) == 1.25, "float32 view");
-        try { v_view.at(3); throw testing.AssertionError("bounds"); } catch (Invalid v_bad) {}
+        s_view.w_matrix = s_matrix;
+        s_view.v_index = 1;
+        testing.check(at(w_view, 2) == 1.25, "float32 view");
+        try { at(w_view, 3); throw testing.AssertionError("bounds"); } catch (Invalid v_bad) {}
     }
-    try { v_view.at(0); throw testing.AssertionError("stale"); } catch (Invalid v_dead) {}
+    try { at(w_view, 0); throw testing.AssertionError("stale"); } catch (Invalid v_dead) {}
     try { pool(); } catch (Invalid v_cancel) {}
     unsafe {
         testing.check(balanced() == 1, "release counts");
     }
     List<int64> s_existing = new List<int64>();
+    List<int64> w_existing = s_existing;
     s_existing.add(99);
-    try { query(s_existing, true); } catch (Invalid v_stop) {}
+    try { query(w_existing, true); } catch (Invalid v_stop) {}
     testing.equal(1, s_existing.count());
     testing.equal(99, s_existing[0]);
-    query(s_existing, false);
+    query(w_existing, false);
     QueryRows s_snapshot = new QueryRows();
     testing.equal(7, s_existing[1]);
     testing.equal(42, s_existing[2]);

@@ -364,11 +364,14 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
     }
     prefix[at++] = '_';
     prefix[at] = 0;
+    /* Eight fixed slots including NULL, three debug options and two
+       library flags appended below, even when no symbols are defined. */
+    const size_t fixed_slots = 8 + 3 + 2;
     if (symbol_count > SIZE_MAX / sizeof(*defines) ||
-        symbol_count > SIZE_MAX / sizeof(*compile) - 10)
+        symbol_count > SIZE_MAX / sizeof(*compile) - fixed_slots)
         goto cleanup;
     defines = calloc(symbol_count ? symbol_count : 1, sizeof(*defines));
-    compile = calloc(symbol_count + 10, sizeof(*compile));
+    compile = calloc(symbol_count + fixed_slots, sizeof(*compile));
     if (!defines || !compile)
         goto cleanup;
     size_t index = 0;
@@ -390,7 +393,7 @@ static int link_linux_native(const char *source, const char *output, FILE *symbo
         }
         ++define_count;
     }
-    if (!meo_linux_clang_native_compile_command_profile(&toolchain, compile, symbol_count + 10,
+    if (!meo_linux_clang_native_compile_command_profile(&toolchain, compile, symbol_count + fixed_slots,
                                                          source, object, defines, define_count,
                                                          profile)) {
         fputs("could not construct native compilation command\n", stderr);

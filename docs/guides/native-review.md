@@ -1166,9 +1166,10 @@ before accepting a header.
 For [lists of text records](../../tests/harness/native_reply_text_tests.py),
 set `inputs` to `["copy List<Label>"]` and add
 `"text_records":{"Label":["v_title","v_detail"]}` inside `reply`.
-Keep the `text` and `snapshots` contracts. The generator declares `Label`
-once with non-null string fields in that exact order. Every use of the
-same name must agree. The C count is the total number of UTF-8 views.
+Keep the `text` and `snapshots` contracts. The generator emits
+`record Label` once with non-null string fields in that exact
+order. Every use of the same name must agree. The C count is the total
+number of UTF-8 views.
 For two records the order is title, detail, title, detail. Review provider
 field order manually because the C prototype cannot distinguish them.
 

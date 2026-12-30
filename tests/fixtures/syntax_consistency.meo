@@ -1,4 +1,5 @@
-import std.console { print }; struct Record { int64 _v_hidden; int64 v_public; }
+import std.console { print };
+class Record { int64 v_ignored; int64 v_public; }
 class Trace {
     static int64 v_steps = 0;
     static int64 mark(int64 v_digit) {
@@ -28,9 +29,10 @@ void main() {
         };
         print(v_choice == 1 && Trace.v_steps == 123055);
     }
-    Record v_record;
-    v_record.v_public = 9;
-    switch (v_record) {
-        case Record(_, v_visible): print(v_visible == 9);
+    Record s_record = new Record();
+    Record w_record = s_record;
+    s_record.v_public = 9;
+    switch (w_record) {
+        case is Record w_visible: print(w_visible?.v_public == 9);
     }
 }

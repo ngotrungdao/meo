@@ -9,7 +9,7 @@ int generic_method_named(const char *name) {
     return 0;
 }
 
-static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int iterable);
+static TypeParameter *parse_type_parameters(Parser *p, int iterable);
 
 Token parser_collection_referent(Parser *p) {
     TypeArgument *argument = parser_current_type_argument(p);
@@ -56,19 +56,18 @@ void parser_callable_alias(Parser *p, int exported) {
     require_visible(name, exported);
     StructType *callable = find_struct(name);
     if ((callable && callable->defined) || find_class(name) || find_function(name) ||
-        parser_find_generic_class(name) || parser_find_generic_struct(name) ||
+        parser_find_generic_class(name) || parser_find_generic_alias(name) ||
         generic_function_export(name) >= 0)
         fail("duplicate type or function '%s'", name.text);
     if (equal(p->token.text, "<")) {
-        GenericStruct *generic = allocate(sizeof(*generic));
+        GenericAlias *generic = allocate(sizeof(*generic));
         generic->name = name;
         generic->exported = exported;
-        generic->callable = 1;
-        generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 0);
+        generic->parameters = parse_type_parameters(p, 0);
         require(p, "=");
         generic->body = *p;
-        generic->next = meo_context->generic_structs;
-        meo_context->generic_structs = generic;
+        generic->next = meo_context->generic_aliases;
+        meo_context->generic_aliases = generic;
         take(p, "weak");
         if (!parser_deferred_type(p))
             fail("expected callable result type");
@@ -122,7 +121,7 @@ int parser_starts_generic(Parser *p) {
 
 /* Generic bodies may never be instantiated. Follow file qualifiers while
    consuming their tokens, without treating member names or prose as uses. */
-static void skip_contents(Parser *p, const char *open, const char *close);
+static void skip_contents(Parser *p, GenericClass *owner);
 
 static void observe_template(Parser *p) {
     Token token = p->token;
@@ -140,7 +139,7 @@ static void observe_template(Parser *p) {
             embedded.file = token.range.file;
             embedded.line = token.line;
             advance(&embedded);
-            skip_contents(&embedded, "{", "}");
+            skip_contents(&embedded, NULL);
             cursor = embedded.rest;
         } else {
             cursor++;
@@ -149,16 +148,21 @@ static void observe_template(Parser *p) {
     locate(token);
 }
 
-static void skip_contents(Parser *p, const char *open, const char *close) {
-    int after_dot = 0;
+static void skip_contents(Parser *p, GenericClass *owner) {
+    int after_dot = 0, member_start = 1;
     unsigned depth = 1;
     while (depth) {
         Token token = p->token;
         if (token.kind == END)
-            fail("expected '%s' in generic function", close);
+            fail("expected '}' in generic function");
         parser_check_disabled_collection(p);
-        if (equal(token.text, open)) depth++;
-        if (equal(token.text, close) && !--depth) return;
+        if (equal(token.text, "{")) depth++;
+        if (equal(token.text, "}") && !--depth) return;
+        if (owner && depth == 1) {
+            if (member_start && token.kind == NAME)
+                parser_deferred_field(p, owner);
+            member_start = equal(token.text, ";") || equal(token.text, "}");
+        }
         if (meo_context->semantic_observer && token.kind == TEMPLATE)
             observe_template(p);
         int candidate = !after_dot && token.kind == NAME;
@@ -169,13 +173,13 @@ static void skip_contents(Parser *p, const char *open, const char *close) {
     }
 }
 
-static void skip_balanced(Parser *p, const char *open, const char *close) {
-    require(p, open);
-    skip_contents(p, open, close);
+static void skip_body(Parser *p, GenericClass *owner) {
+    require(p, "{");
+    skip_contents(p, owner);
     advance(p);
 }
 
-static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int iterable) {
+static TypeParameter *parse_type_parameters(Parser *p, int iterable) {
     require(p, "<");
     TypeParameter *parameters = NULL;
     TypeParameter **tail = &parameters;
@@ -190,7 +194,6 @@ static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int 
         *tail = allocate(sizeof(**tail));
         (*tail)->name = name;
         TypeConstraint **constraint_tail = &(*tail)->constraints;
-        Token first = p->token;
         do {
             TypeConstraint *constraint = allocate(sizeof(*constraint));
             constraint->bound = *p;
@@ -221,12 +224,6 @@ static TypeParameter *parse_type_parameters(Parser *p, Constraint required, int 
         if ((facts & OBJECT_CONSTRAINT) && (facts & VALUE_CONSTRAINT)) {
             locate(name);
             fail("type parameter '%s' cannot combine object and value constraints", name.text);
-        }
-        /* A struct parameter supplies a copyable value, never an owner. */
-        if (required && !(facts & required)) {
-            locate(first);
-            fail("expected '%s', got '%s'", builtin_constraint(required)->name,
-                 first.text);
         }
         normalize_constraints(*tail);
         tail = &(*tail)->next;
@@ -266,7 +263,7 @@ int generic_interface_export(Token name) {
 }
 
 void parser_generic_class(Parser *p, Token name, int exported, int interface_type,
-                                int abstract_class) {
+                                int abstract_class, int noncopyable) {
     if (parser_find_generic_class(name) || find_class(name))
         fail("duplicate %s '%s'", interface_type ? "interface" : "class", name.text);
     GenericClass *generic = allocate(sizeof(*generic));
@@ -274,7 +271,8 @@ void parser_generic_class(Parser *p, Token name, int exported, int interface_typ
     generic->exported = exported;
     generic->interface_type = interface_type;
     generic->abstract_class = abstract_class;
-    generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 0);
+    generic->noncopyable = noncopyable;
+    generic->parameters = parse_type_parameters(p, 0);
     generic->body = *p;
     generic->next = meo_context->generic_classes;
     meo_context->generic_classes = generic;
@@ -289,99 +287,19 @@ void parser_generic_class(Parser *p, Token name, int exported, int interface_typ
     if (take(p, "iterates") && !parser_deferred_type(p))
         fail("expected an iterator class");
     take(p, "indexed");
-    skip_balanced(p, "{", "}");
+    skip_body(p, interface_type ? NULL : generic);
 }
 
-GenericStruct *parser_find_generic_struct(Token name) {
-    for (GenericStruct *generic = meo_context->generic_structs; generic; generic = generic->next)
+GenericAlias *parser_find_generic_alias(Token name) {
+    for (GenericAlias *generic = meo_context->generic_aliases; generic; generic = generic->next)
         if (same_declaration_name(generic->name, name))
             return generic;
     return NULL;
 }
 
-int generic_struct_export(Token name) {
-    GenericStruct *generic = parser_find_generic_struct(name);
+int generic_alias_export(Token name) {
+    GenericAlias *generic = parser_find_generic_alias(name);
     return generic ? generic->exported : -1;
-}
-
-/* Validate ownership on the template itself. Specialized bodies still go
-   through the normal struct parser and full field and layout checks. */
-static void scan_generic_struct_body(Parser *p, GenericStruct *generic) {
-    TypeParameter *outer = generic->parameters;
-    GenericSignature *signature = generic->constructor_signature = allocate(sizeof(*signature));
-    signature->function.name = generic->name;
-    signature->function.exported = generic->exported;
-    signature->result_pattern = allocate(sizeof(TypePattern));
-    signature->result_pattern->name = generic->name;
-    TypePattern **part = &signature->result_pattern->arguments;
-    Binding **field_tail = &signature->function.parameters;
-    for (TypeParameter *arg = outer; arg; arg = arg->next) {
-        *part = allocate(sizeof(TypePattern));
-        (*part)->parameter = ++signature->type_count;
-        part = &(*part)->next;
-    }
-    TypeParameter *saved = p->type_parameters;
-    unsigned previous_count = p->generic_inference_count;
-    p->type_parameters = outer;
-    p->generic_inference_count = signature->type_count;
-    require(p, "{");
-    while (!take(p, "}")) {
-        if (take(p, "constructor")) {
-            generic->constructor_parameters = allocate(sizeof(Parser));
-            *generic->constructor_parameters = *p;
-            skip_balanced(p, "(", ")");
-            skip_balanced(p, "{", "}");
-        } else if (parser_starts_generic(p)) {
-            take(p, "weak");
-            parser_deferred_type(p);
-            parser_name(p, 0);
-            TypeParameter *parameters = parse_type_parameters(p, ANY_CONSTRAINT, 1);
-            for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next)
-                for (TypeParameter *enclosing = outer; enclosing; enclosing = enclosing->next)
-                    if (equal(parameter->name.text, enclosing->name.text)) {
-                        locate(parameter->name);
-                        fail("method type parameter '%s' conflicts with enclosing type parameter",
-                             parameter->name.text);
-                    }
-            skip_balanced(p, "(", ")");
-            skip_balanced(p, "{", "}");
-        } else if (parser_starts_method(p)) {
-            take(p, "weak");
-            parser_deferred_type(p);
-            parser_name(p, 0);
-            skip_balanced(p, "(", ")");
-            skip_balanced(p, "{", "}");
-        } else {
-            /* Parse the shape without instantiating collection elements or
-               nested types. Concrete fields use parser_struct_body below. */
-            parser_check_disabled_collection(p);
-            int collection = parser_starts_collection(p);
-            TypePattern *type = parser_type_pattern(p, 0);
-            Token field = parser_name(p, 0);
-            int value = parser_has_prefix(field.text, 'v');
-            Binding *parameter = allocate(sizeof(*parameter));
-            parameter->name = field.text;
-            parameter->declaration = field;
-            parameter->type_pattern = type;
-            parameter->type_parameter = type->parameter;
-            parameter->type = value ? INTEGER : WEAK;
-            *field_tail = parameter;
-            field_tail = &parameter->next;
-            int weak = parser_has_prefix(field.text, 'w');
-            int embedded = parser_has_prefix(field.text, 'e');
-            locate(field);
-            if (embedded && !collection)
-                fail("struct fields cannot own class instances; use a weak reference instead");
-            if ((collection && !weak && !embedded) ||
-                (!collection && !value && !weak) || (weak && (type->parameter || type->nullable)) ||
-                type_of(type->name.text) == VOID)
-                fail("invalid generic struct field '%s': expected a value, weak reference or copyable collection",
-                     field.text);
-            require(p, ";");
-        }
-    }
-    p->type_parameters = saved;
-    p->generic_inference_count = previous_count;
 }
 
 /* A typed destination can supply a constructor tuple only for the
@@ -403,53 +321,33 @@ static TypeArgument *signature_placeholders(TypeParameter *parameters) {
     return head;
 }
 
-GenericSignature *generic_struct_signature(Token name) {
-    GenericStruct *generic = parser_find_generic_struct(name);
-    if (!generic || generic->callable)
-        return NULL;
-    if (generic->constructor_parameters) {
-        Parser parser = *generic->constructor_parameters;
-        parser.generic_signature_probe = 1;
-        parser.type_arguments = signature_placeholders(generic->parameters);
-        Function *constructor = &generic->constructor_signature->function;
-        constructor->parameters = NULL;
-        parser_function_parameters(&parser, constructor);
-        generic->constructor_parameters = NULL;
-    }
-    return generic->constructor_signature;
-}
-
-void parser_struct(Parser *p, int exported) {
-    Token name = parser_name(p, 0);
-    require_visible(name, exported);
-    StructType *structure = find_struct(name);
-    if (parser_find_generic_struct(name) || (structure && structure->defined))
-        fail("duplicate struct '%s'", name.text);
-    if (equal(p->token.text, "<")) {
-        GenericStruct *generic = allocate(sizeof(*generic));
-        generic->name = name;
-        generic->exported = exported;
-        generic->parameters = parse_type_parameters(p, VALUE_CONSTRAINT, 0);
-        generic->body = *p;
-        generic->next = meo_context->generic_structs;
-        meo_context->generic_structs = generic;
-        scan_generic_struct_body(p, generic);
-        return;
-    }
-    structure = intern_struct(name);
-    structure->exported = exported;
-    structure->name = name;
-    parser_struct_body(p, structure);
-}
-
-void validate_generic_struct_names(void) {
-    for (GenericStruct *generic = meo_context->generic_structs; generic; generic = generic->next) {
+void validate_generic_alias_names(void) {
+    for (GenericAlias *generic = meo_context->generic_aliases; generic; generic = generic->next) {
         Token name = generic->name;
         if (find_class(name) || parser_find_generic_class(name) || find_function(name) ||
             parser_find_generic_function(name)) {
             locate(name);
-            fail("generic struct '%s' conflicts with another declaration", name.text);
+            fail("generic alias '%s' conflicts with another declaration", name.text);
         }
+    }
+}
+
+/* A template can remain unused. Resolve its concrete field names once all
+   imports are valid. Both lists are prepended, so retain the first source
+   occurrence by scanning to the end. */
+void validate_deferred_class_fields(void) {
+    Token first = {0};
+    for (GenericClass *owner = meo_context->generic_classes; owner; owner = owner->next) {
+        for (DeferredFieldType *field = owner->field_types; field; field = field->next) {
+            StructType *type = find_struct(field->name);
+            if (type && type->boundary_record)
+                first = field->name;
+        }
+    }
+    if (first.text) {
+        require_visible(first, find_struct(first)->exported);
+        locate(first);
+        fail("record '%s' cannot be stored in a class field. Use an embedded class", first.text);
     }
 }
 
@@ -481,7 +379,7 @@ TypeArgument *parser_combined_type_arguments(TypeArgument *method, TypeArgument 
     return combined;
 }
 
-Function *parser_generic(Parser *p, int exported, Class *owner, StructType *structure,
+Function *parser_generic(Parser *p, int exported, Class *owner,
                                int static_method, int abstract_method) {
     GenericFunction *generic = allocate(sizeof(*generic));
     generic->outer_parameters = p->type_parameters;
@@ -492,16 +390,16 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     take(p, "weak");
     parser_deferred_type(p);
     generic->name = parser_name(p, 0);
-    if (!owner && !structure)
+    if (!owner)
         require_visible(generic->name, exported);
-    if (!owner && !structure && equal(generic->name.text, "main"))
+    if (!owner && equal(generic->name.text, "main"))
         fail("reserved generic function name '%s'", generic->name.text);
-    if (!owner && !structure && parser_find_generic_function(generic->name))
+    if (!owner && parser_find_generic_function(generic->name))
         fail("duplicate generic function '%s'", generic->name.text);
     generic->exported = exported;
     generic->next = meo_context->generics;
     meo_context->generics = generic;
-    generic->parameters = parse_type_parameters(p, ANY_CONSTRAINT, 1);
+    generic->parameters = parse_type_parameters(p, 1);
     for (TypeParameter *parameter = generic->parameters; parameter; parameter = parameter->next) {
         for (TypeParameter *outer = generic->outer_parameters; outer; outer = outer->next)
             if (equal(parameter->name.text, outer->name.text)) {
@@ -524,9 +422,8 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     signature->function.name = generic->name;
     signature->function.exported = exported;
     signature->function.owner = owner;
-    signature->function.struct_owner = structure;
     signature->function.static_method = static_method;
-    signature->function.generic_template = owner || structure;
+    signature->function.generic_template = owner != NULL;
     signature->function.abstract_method = abstract_method;
     int weak_result = take(&result, "weak");
     signature->result_parameter = parser_inference_parameter_index(&result);
@@ -567,10 +464,8 @@ Function *parser_generic(Parser *p, int exported, Class *owner, StructType *stru
     }
     if (signature->function.abstract_method)
         require(p, ";");
-    else if (structure)
-        signature->function.body = parser_block(p, 0);
     else
-        skip_balanced(p, "{", "}");
+        skip_body(p, NULL);
     p->type_parameters = generic->outer_parameters;
     p->type_arguments = generic->outer_arguments;
     p->generic_signature_probe = previous_signature_probe;

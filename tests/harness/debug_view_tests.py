@@ -16,7 +16,7 @@ SOURCE = """module m5_probe;
 
 enum Color : uint8 { Red = 1, Green = 2 }
 flags Permission { Read, Write, Execute }
-struct Pair { int64 v_x; int64 v_y; }
+class Pair { int64 v_x; int64 v_y; constructor(int64 v_x, int64 v_y) { this.v_x = v_x; this.v_y = v_y; } }
 
 int64 add(int64 v_a, int64 v_b) {
     int64 v_sum = v_a + v_b;
@@ -27,7 +27,7 @@ int64 add(int64 v_a, int64 v_b) {
     int64? v_optional_some = 7;
     string v_text = "hello";
     string v_unicode = "héllo";
-    Pair v_pair = Pair(11, 12);
+    Pair s_pair = new Pair(11, 12);
     return v_sum;
 }
 
@@ -88,10 +88,10 @@ def drive(compiler, caller, source, raw_c=False):
         variables = dap.response(dap.send("variables", {
             "variablesReference": locals_scope["variablesReference"],
         }))["body"]["variables"]
-        struct_fields = []
+        pair_fields = []
         for item in variables:
-            if item.get("name") == "v_pair" and item.get("variablesReference"):
-                struct_fields = dap.response(dap.send("variables", {
+            if item.get("name") == "s_pair" and item.get("variablesReference"):
+                pair_fields = dap.response(dap.send("variables", {
                     "variablesReference": item["variablesReference"],
                 }))["body"]["variables"]
                 break
@@ -111,7 +111,7 @@ def drive(compiler, caller, source, raw_c=False):
         disconnect = dap.send("disconnect", {})
         dap.response(disconnect, timeout=30)
         dap.process.wait(timeout=30)
-        return frames, variables, outer_variables, struct_fields
+        return frames, variables, outer_variables, pair_fields
     finally:
         dap.close()
         if raw_c:
@@ -138,7 +138,7 @@ def main():
         project = work / "m5_probe"
         source = project / "src" / "m5_probe" / "main.meo"
         source.write_text(SOURCE, encoding="utf-8")
-        frames, variables, outer_variables, struct_fields = drive(
+        frames, variables, outer_variables, pair_fields = drive(
             compiler, source.parent, source)
         names = [frame.get("name") for frame in frames]
         if names != ["m5_probe.add", "m5_probe.main"]:
@@ -152,7 +152,7 @@ def main():
                     "v_optional_some": ("int64?", "7"),
                     "v_text": ("string", "\"hello\" [5 bytes]"),
                     "v_unicode": ("string", "\"héllo\" [6 bytes]"),
-                    "v_pair": ("Pair", None)}
+                    "s_pair": ("Pair", None)}
         if set(variables) != set(expected):
             raise RuntimeError("locals were not the sidecar's source locals: " +
                                repr(sorted(variables)))
@@ -161,13 +161,13 @@ def main():
                     variables[name].get("value") != value):
                 raise RuntimeError("wrong presented local " + name + ": " +
                                    json.dumps(variables[name]))
-        struct_fields = {item["name"]: item for item in struct_fields}
-        if set(struct_fields) != {"v_x", "v_y"} or \
-                struct_fields["v_x"].get("type") != "int64" or \
-                struct_fields["v_x"].get("value") != "11" or \
-                struct_fields["v_y"].get("value") != "12":
-            raise RuntimeError("struct fields were not mapped from the sidecar: " +
-                               json.dumps(struct_fields))
+        pair_fields = {item["name"]: item for item in pair_fields}
+        if set(pair_fields) != {"v_x", "v_y"} or \
+                pair_fields["v_x"].get("type") != "int64" or \
+                pair_fields["v_x"].get("value") != "11" or \
+                pair_fields["v_y"].get("value") != "12":
+            raise RuntimeError("class fields were not mapped from the sidecar: " +
+                               json.dumps(pair_fields))
         if any(name.startswith("meo_") for name in variables):
             raise RuntimeError("generated temporaries leaked into presented locals")
         outer_variables = {item["name"]: item for item in outer_variables}

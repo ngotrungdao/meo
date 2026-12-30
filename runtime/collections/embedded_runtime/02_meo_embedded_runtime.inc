@@ -658,16 +658,6 @@ static void meo_check_source_write(MeoObject *object, MeoWeakControl *staged, Me
 static int meo_list_iterating(MeoEmbeddedList *list) {
     return list->active_iterators || meo_iterated_parent(&list->header, 0, 0);
 }
-static void meo_list_swap_values(MeoEmbeddedList *a, MeoEmbeddedList *b) {
-    if (meo_list_iterating(a) || meo_list_iterating(b)) meo_require_list(MEO_EMBED_ITERATING);
-    if (a == b) return;
-    if (a->version == UINT64_MAX || b->version == UINT64_MAX) meo_require_list(MEO_EMBED_LIMIT);
-    unsigned char *data = a->storage;
-    size_t count = a->count, capacity = a->capacity;
-    a->storage = b->storage; a->count = b->count; a->capacity = b->capacity;
-    b->storage = data; b->count = count; b->capacity = capacity;
-    ++a->version; ++b->version;
-}
 static void meo_adjust_iterators(MeoOwner *entry, size_t index) {
     for (; entry; entry = entry->iterator_next)
         if (*entry->iterator_position > index)
@@ -765,6 +755,36 @@ static MeoEmbedStatus meo_list_reserve(MeoEmbeddedList *list, int64_t minimum) {
     return MEO_EMBED_OK;
 }
 
+/* Exchange live values, never the allocations backing the lists. Only
+   the shorter list can need growth. Finish all failing work first. */
+static void meo_list_swap_values(MeoEmbeddedList *a, MeoEmbeddedList *b) {
+    if (!b) meo_require_list(MEO_EMBED_INVALID_WEAK);
+    if (meo_list_iterating(a) || meo_list_iterating(b)) meo_require_list(MEO_EMBED_ITERATING);
+#ifdef MEO_STRING_LIST_VIEW
+    if (meo_string_list_source == a || meo_string_list_source == b) meo_require_list(MEO_EMBED_ITERATING);
+#endif
+    if (a == b) return;
+    if (a->version == UINT64_MAX || b->version == UINT64_MAX) meo_require_list(MEO_EMBED_LIMIT);
+    MeoEmbeddedList *small = a->count <= b->count ? a : b;
+    MeoEmbeddedList *large = small == a ? b : a;
+    size_t common = small->count, total = large->count, size = small->element_size;
+    meo_require_list(meo_list_reserve(small, (int64_t)total));
+    for (size_t i = 0; i < common * size; ++i) {
+        unsigned char byte = small->storage[i];
+        small->storage[i] = large->storage[i];
+        large->storage[i] = byte;
+    }
+    if (common < total) {
+        size_t tail = (total - common) * size;
+        memcpy(small->storage + common * size, large->storage + common * size, tail);
+        memset(large->storage + common * size, 0, tail);
+    }
+    small->count = total;
+    large->count = common;
+    ++a->version;
+    ++b->version;
+}
+
 static void meo_list_release_storage(MeoEmbeddedList *list) {
     if (list->drop_element)
         for (size_t i = 0; i < list->count; ++i)
@@ -811,19 +831,16 @@ struct MeoWeakEntry {
     void (*expire)(MeoWeakEntry *);
     MeoWeakEntry *next, **previous_link;
     #ifdef MEO_RUNTIME_VALIDATE
-    MeoWeakEntry *debug_previous, *debug_next;
+    MeoWeakEntry *debug_previous, *debug_next, *debug_chain;
     #endif
 };
 
 #ifdef MEO_RUNTIME_VALIDATE
 static int meo_debug_has_weak_entry(const MeoWeakEntry *candidate) {
-    size_t steps = 0;
-    for (MeoWeakEntry *entry = meo_debug_weak_entries; entry; entry = entry->debug_next) {
-        if (entry == candidate)
-            return 1;
-        if (++steps > meo_debug_live_weak_entries)
-            return 0;
-    }
+    size_t bucket = meo_debug_bucket((uintptr_t)candidate);
+    for (MeoWeakEntry *entry = meo_active_runtime->debug_index->entries[bucket]; entry;
+         entry = entry->debug_chain)
+        if (entry == candidate) return 1;
     return 0;
 }
 static void meo_debug_register_weak_entry(MeoWeakEntry *entry) {
@@ -937,21 +954,49 @@ static void meo_debug_check_owner(MeoOwner *owner, int stable_state) {
         owner->visit_value(owner->value_slot, meo_debug_count_weak_reference);
 }
 
+/* Index the registries before examining any cross-links. Every registry
+   walk is bounded even on unstable states. Collisions use exact pointer
+   equality. Validation never allocates, including under fault injection. */
+static void meo_debug_build_index(MeoDebugIndex *index, int stable_state) {
+    size_t count = 0;
+    for (MeoAllocation *node = meo_debug_allocations; node; node = node->links.debug_next) {
+        if (++count > meo_debug_live_allocations)
+            meo_debug_fail("object allocation registry contains a cycle");
+        size_t bucket = meo_debug_bucket((uintptr_t)node);
+        node->links.debug_chain = index->allocations[bucket];
+        index->allocations[bucket] = node;
+    }
+    count = 0;
+    for (MeoWeakControl *block = meo_debug_weak_controls; block; block = block->debug_next) {
+        if (++count > meo_debug_live_weak_controls)
+            meo_debug_fail("weak control registry contains a cycle");
+        size_t bucket = meo_debug_bucket((uintptr_t)block);
+        block->debug_chain = index->controls[bucket];
+        index->controls[bucket] = block;
+        if (stable_state) block->debug_reference_count = 0;
+    }
+    meo_debug_require(count == meo_debug_live_weak_controls,
+                     "live weak control block count is inconsistent");
+    count = 0;
+    for (MeoWeakEntry *entry = meo_debug_weak_entries; entry; entry = entry->debug_next) {
+        if (++count > meo_debug_live_weak_entries)
+            meo_debug_fail("weak collection entry registry contains a cycle");
+        size_t bucket = meo_debug_bucket((uintptr_t)entry);
+        entry->debug_chain = index->entries[bucket];
+        index->entries[bucket] = entry;
+    }
+}
+
 static void meo_validate_runtime(int stable_state) {
     size_t allocation_count = 0;
     MeoAllocation *previous_allocation = NULL;
     if (stable_state) {
         meo_debug_require(!meo_invalidating_subtree, "subtree invalidation at stable state");
         meo_debug_require(!meo_pending_expirations, "pending expiration at stable state");
-        size_t reset_count = 0;
-        for (MeoWeakControl *block = meo_debug_weak_controls; block; block = block->debug_next) {
-            if (++reset_count > meo_debug_live_weak_controls)
-                meo_debug_fail("weak control registry contains a cycle");
-            block->debug_reference_count = 0;
-        }
-        meo_debug_require(reset_count == meo_debug_live_weak_controls,
-                         "live weak control block count is inconsistent");
     }
+    MeoDebugIndex index = {0};
+    meo_debug_build_index(&index, stable_state);
+    meo_active_runtime->debug_index = &index;
     for (MeoAllocation *node = meo_debug_allocations; node; node = node->links.debug_next) {
         if (++allocation_count > meo_debug_live_allocations)
             meo_debug_fail("object allocation registry contains a cycle");
@@ -1133,6 +1178,7 @@ static void meo_validate_runtime(int stable_state) {
     meo_debug_require(weak_entry_count == meo_debug_live_weak_entries &&
                      linked_entry_count == weak_entry_count,
                      "weak collection entry counts are inconsistent");
+    meo_active_runtime->debug_index = NULL;
 }
 #endif
 
@@ -1259,24 +1305,10 @@ static MeoEmbedStatus meo_list_add_weak(MeoEmbeddedList *list, MeoWeakControl **
 
 static MeoEmbedStatus meo_list_set_weak(MeoEmbeddedList *list, size_t index, MeoWeakControl **owned) {
     MeoWeakEntry **slot = meo_list_stored_at(list, index);
-    int live = meo_weak_target(*owned) != NULL;
-    if (!live) {
-        if (meo_list_iterating(list))
-            return MEO_EMBED_ITERATING;
-        if (list->version == UINT64_MAX)
-            return MEO_EMBED_LIMIT;
-        meo_weak_entry_drop(slot);
-        --list->count;
-        memmove(slot, slot + 1, (list->count - index) * sizeof(*slot));
-        ((MeoWeakEntry **)list->storage)[list->count] = NULL;
-        meo_list_reindex_weak(list, index);
-        ++list->version;
-        meo_weak_release(*owned);
-        *owned = NULL;
-        return MEO_EMBED_OK;
-    }
-    MeoWeakEntry *entry = live ? malloc(sizeof(*entry)) : NULL;
-    if (live && !entry)
+    if (!meo_weak_target(*owned))
+        return MEO_EMBED_INVALID_WEAK;
+    MeoWeakEntry *entry = malloc(sizeof(*entry));
+    if (!entry)
         return MEO_EMBED_NO_MEMORY;
     meo_weak_entry_drop(slot);
     *slot = entry;

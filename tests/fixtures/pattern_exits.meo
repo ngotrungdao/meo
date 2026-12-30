@@ -1,4 +1,12 @@
-import std.console { print }; struct Pair { string v_name; int64 v_number; }
+import std.console { print };
+class Pair {
+    string v_name;
+    int64 v_number;
+    constructor(string v_name, int64 v_number) {
+        this.v_name = v_name;
+        this.v_number = v_number;
+    }
+}
 T copy<T : value>(T v_value) { return v_value; }
 int64 choose(bool v_flag, int64? v_n) {
     switch (v_flag) {
@@ -21,10 +29,10 @@ int64 boolChoice(bool? v_flag) {
 string label(string? v_text) {
     return switch (v_text) { case null => "empty", default => copy(v_text) };
 }
-string unpack(Pair? v_record) {
-    switch (v_record) {
-        case Pair(v_result, _): return v_result;
+string unpack(Pair w_record) {
+    switch (w_record) {
         case null: return "none";
+        default: return w_record?.v_name ?? "none";
     }
 }
 void main() {
@@ -37,15 +45,17 @@ void main() {
     print(boolChoice(false));
     print(label("hello"));
     print(label(null));
-    Pair? v_pair = Pair(`saved${3}`, 3);
-    print(unpack(v_pair));
+    Pair s_pair = new Pair(`saved${3}`, 3);
+    Pair w_pair = s_pair;
+    print(unpack(w_pair));
     print(unpack(null));
-    switch (v_pair) {
-        case Pair(v_name, v_number):
-            Pair v_copy = v_pair;
-            v_pair = null;
+    switch (w_pair) {
+        case is Pair w_live:
+            string v_name = w_live?.v_name ?? "";
+            Pair s_copy = new Pair.copy(w_live) ?? new Pair("missing", 0);
+            w_pair = null;
             print(v_name);
-            print(v_copy.v_number);
+            print(s_copy.v_number);
             break;
         default: return;
     }

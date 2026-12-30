@@ -133,7 +133,7 @@ def main():
                 ("console", 'p.write("ok");', "meoConsoleWrite", "meoConsoleRead meoConsoleArm"),
                 ("console", "p.readLine();", "meoConsoleRead", "meoConsoleWrite meoConsoleArm"),
                 ("process", "p.argumentCount();", "meoProcessCount", "meoProcessExit meoChildDrop"),
-                ("filesystem", 'p.info("x");', "meoFsInfo", "meoFsWorker meoFsSaveText meoFsNext"),
+                ("filesystem", 'p.exists("x");', "meoFsInfo", "meoFsWorker meoFsSaveText meoFsNext"),
                 ("filesystem", 'p.readTextAsync("x");', "meoFsWorker", "meoFsDirOpen meoFsSaveText"),
                 ("net", 'p.TcpListener s_l = p.listen("127.0.0.1", 0); s_l.localPort();',
                  "meoNetListen meoNetPort", "meoNetConnect meoNetAccept meoNetRead meoNetWrite"),

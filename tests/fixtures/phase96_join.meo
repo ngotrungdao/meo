@@ -20,9 +20,10 @@ string clear(Box w_box) {
 }
 void main() {
     List<string> s_words = new List<string>();
+    List<string> w_ref_words = s_words;
     check(s_words.join(separator()) == "" && Trace.v_calls == 1);
     s_words.add("a");
-    check(s_words.join(mutate(s_words)) == "a:b" && Trace.v_calls == 2);
+    check(s_words.join(mutate(w_ref_words)) == "a:b" && Trace.v_calls == 2);
     try { string v_bad = s_words.join(stop()); throw Wrong(); }
     catch (Stop v_error) { check(Trace.v_calls == 3 && s_words.count() == 2); }
     string v_nul = (0).toChar4().toString();
@@ -33,13 +34,14 @@ void main() {
     s_words.clear();
     check(v_saved == "a" + v_nul + "b" + v_nul + v_nul + v_nul + (128512).toChar4().toString());
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     check(s_box.e_words?.join(stop()) == null && Trace.v_calls == 3);
     s_box.e_words = new List<string>();
     s_box.e_words?.add("old");
     List<string> w_old = s_box.e_words;
-    check(w_old?.join(replace(s_box)) == null && Trace.v_calls == 4);
+    check(w_old?.join(replace(w_ref_box)) == null && Trace.v_calls == 4);
     check((s_box.e_words?.join(separator()) ?? "") == "new" && Trace.v_calls == 5);
-    check(s_box.e_words?.join(clear(s_box)) == null && Trace.v_calls == 6);
+    check(s_box.e_words?.join(clear(w_ref_box)) == null && Trace.v_calls == 6);
     check(w_old?.join(stop()) == null && Trace.v_calls == 6);
     s_words.add("a".repeat(31));
     s_words.add("b".repeat(64));

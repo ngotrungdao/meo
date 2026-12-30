@@ -1,24 +1,16 @@
-import std.console { print }; struct Payload {
-    string v_text;
-    string v_note;
-}
-
-struct Entry {
-    int64 v_id;
-    Payload v_payload;
-}
+import std.console { print };
 
 // The allocation probe inspects the live collection at these checkpoints.
 class ReplacementCheckpoint { int64 v_marker; }
 
-Entry make_entry(int64 v_id) {
-    return Entry(v_id, Payload(`text:${v_id}`, `note:${v_id}`));
+string make_entry(int64 v_id) {
+    return `text:${v_id}:note:${v_id}`;
 }
 
 void check_list() {
-    List<Entry> s_list = new List<Entry>();
+    List<string> s_list = new List<string>();
     s_list.add(make_entry(1));
-    Entry v_replacement = make_entry(2);
+    string v_replacement = make_entry(2);
     {
         ReplacementCheckpoint s_before = new ReplacementCheckpoint();
     }
@@ -26,15 +18,15 @@ void check_list() {
     {
         ReplacementCheckpoint s_after = new ReplacementCheckpoint();
     }
-    print(s_list.count() == 1 && s_list[0] == Entry(2, Payload("text:2", "note:2")));
-    print(v_replacement == Entry(2, Payload("text:2", "note:2")));
+    print(s_list.count() == 1 && s_list[0] == "text:2:note:2");
+    print(v_replacement == "text:2:note:2");
 }
 
 void check_map() {
-    Map<Entry, Entry> s_map = new Map<Entry, Entry>();
-    Entry v_key = make_entry(3);
+    Map<string, string> s_map = new Map<string, string>();
+    string v_key = make_entry(3);
     s_map.insert(v_key, make_entry(4));
-    Entry v_replacement = make_entry(5);
+    string v_replacement = make_entry(5);
     {
         ReplacementCheckpoint s_before = new ReplacementCheckpoint();
     }
@@ -42,9 +34,9 @@ void check_map() {
     {
         ReplacementCheckpoint s_after = new ReplacementCheckpoint();
     }
-    Entry v_default;
-    print(s_map.count() == 1 && (s_map[v_key] ?? v_default) == Entry(5, Payload("text:5", "note:5")));
-    print(v_replacement == Entry(5, Payload("text:5", "note:5")));
+    string v_default;
+    print(s_map.count() == 1 && (s_map[v_key] ?? v_default) == "text:5:note:5");
+    print(v_replacement == "text:5:note:5");
 }
 
 void main() {

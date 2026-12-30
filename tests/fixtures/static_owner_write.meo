@@ -1,10 +1,11 @@
-import std.console { print }; struct Details { int64 v_count; }
+import std.console { print };
+class Details { int64 v_count; }
 class Item {
     string v_text;
-    Details v_details;
+    Details e_details;
     Item e_child;
     Item w_link;
-    constructor() { print("init"); }
+    constructor() { this.e_details = new Details(); print("init"); }
 }
 string input() { print("input"); return "new" + " text"; }
 class Registry {
@@ -12,11 +13,11 @@ class Registry {
     static Item s_public = new Item();
     static void update() {
         Registry._s_root.v_text = input();
-        Registry._s_root.v_details.v_count = 42;
+        Registry._s_root.e_details?.v_count = 42;
         Registry._s_root.e_child = new Item();
         Registry._s_root.w_link = Registry._s_root.e_child;
         print(Registry._s_root.v_text);
-        print(Registry._s_root.v_details.v_count);
+        print(Registry._s_root.e_details?.v_count);
         print(Registry._s_root.w_link != null);
         Registry._s_root.e_child = null;
         print(Registry._s_root.w_link == null);

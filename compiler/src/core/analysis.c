@@ -478,15 +478,16 @@ static void cursor_scope(MeoCursorQuery *q, Token at) {
             cursor_callable(q, c->name.text, "constructor", f, NULL, NULL);
     }
     for (StructType *s = meo_context->structs; s; s = s->next) {
-        if (s->generic_instance || !cursor_visible(at, s->name, s->exported)) continue;
-        if (s->enum_type || s->callable_type || s->native_opaque)
+        if (s->generic_instance || s->endpoint_message || !cursor_visible(at, s->name, s->exported)) continue;
+        if (s->exception_type || s->boundary_record || (s->native_struct && !s->native_opaque))
+            cursor_callable(q, s->name.text, "constructor", NULL, s->fields, NULL);
+        else if (s->enum_type || s->callable_type || s->native_opaque)
             cursor_value(q, s->name.text, "type", s->name.text);
-        else cursor_callable(q, s->name.text, "constructor", s->constructor, s->fields, NULL);
     }
     for (GenericClass *g = meo_context->generic_classes; g; g = g->next)
         if (cursor_visible(at, g->name, g->exported))
             cursor_value(q, g->name.text, "type", g->name.text);
-    for (GenericStruct *g = meo_context->generic_structs; g; g = g->next)
+    for (GenericAlias *g = meo_context->generic_aliases; g; g = g->next)
         if (cursor_visible(at, g->name, g->exported))
             cursor_value(q, g->name.text, "type", g->name.text);
 }
@@ -525,9 +526,6 @@ static void cursor_members(MeoCursorQuery *q, Expression *call) {
                 cursor_callable(q, owner->generic_instance->name.text, "constructor", f, NULL, NULL);
             } while (f && (f = f->next_constructor));
         }
-        if (structure && structure->generic_instance)
-            cursor_callable(q, structure->generic_instance->name.text, "constructor",
-                            structure->constructor, structure->fields, NULL);
         return;
     }
     for (; owner || structure; owner = owner ? owner->base : NULL) {
@@ -589,11 +587,15 @@ static int capture_symbols(void *data) {
                 return 0;
     }
     for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
+        if (structure->endpoint_message) continue;
         /* Only explicit aliases let the editor change the local declaration
            and its references without changing an external C name. */
         const char *kind = structure->native_struct && !structure->native_alias ? "external" :
-                           structure->enum_type ? "enum" :
-                           structure->flags_type ? "flags" : "struct";
+                           structure->native_struct ? "struct" :
+                           structure->boundary_record ? "record" :
+                           structure->exception_type ? "exception" :
+                           structure->callable_type ? "alias" :
+                           structure->flags_type ? "flags" : "enum";
         if (!symbol_add(symbols, kind, structure->name.text, type_name(structure->type),
                         "", structure->name, structure, ANALYSIS_TARGET_STRUCT))
             return 0;
@@ -611,8 +613,6 @@ static int capture_symbols(void *data) {
                             type_name(structure->type), structure->name.text,
                             member->name, member, ANALYSIS_TARGET_ENUM_MEMBER))
                 return 0;
-        if (!capture_function_symbol(symbols, structure->constructor))
-            return 0;
         for (Function *method = structure->methods; method; method = method->next)
             if (!capture_function_symbol(symbols, method))
                 return 0;

@@ -3,17 +3,23 @@ import std.filesystem { info, FileInfo, PathKind };
 import std.filesystem as fs;
 
 void main() {
-    FileInfo v_file = info("existing.bin");
-    print(v_file.v_exists);
-    print(v_file.v_kind == PathKind.File);
-    print(v_file.v_kind == fs.PathKind.File);
-    print(v_file.v_size);
-    FileInfo v_missing = info("missing.bin");
-    print(v_missing.v_exists == false);
-    print(v_missing.v_kind == PathKind.Missing);
-    print(v_missing.v_size);
-    FileInfo v_directory = info(".");
-    print(v_directory.v_exists);
-    print(v_directory.v_kind == PathKind.Directory);
-    print(v_directory.v_size);
+    FileInfo s_file = new FileInfo();
+    FileInfo w_file = s_file;
+    info("existing.bin", w_file);
+    print(s_file.v_exists);
+    print(s_file.v_kind == PathKind.File);
+    print(s_file.v_kind == fs.PathKind.File);
+    print(s_file.v_size);
+    FileInfo s_missing = new FileInfo();
+    FileInfo w_missing = s_missing;
+    info("missing.bin", w_missing);
+    print(s_missing.v_exists == false);
+    print(s_missing.v_kind == PathKind.Missing);
+    print(s_missing.v_size);
+    FileInfo s_directory = new FileInfo();
+    FileInfo w_directory = s_directory;
+    info(".", w_directory);
+    print(s_directory.v_exists);
+    print(s_directory.v_kind == PathKind.Directory);
+    print(s_directory.v_size);
 }

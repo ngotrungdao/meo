@@ -18,7 +18,8 @@ class Node {
 
 void main() {
     List<weak Leaf> s_watch = new List<weak Leaf>();
+    List<weak Leaf> w_ref_watch = s_watch;
     List<embed Node> s_nodes = new List<embed Node>();
-    s_nodes.add(new Node(s_watch, false));
-    s_nodes.replaceAt(0, new Node(s_watch, true));
+    s_nodes.add(new Node(w_ref_watch, false));
+    s_nodes.replaceAt(0, new Node(w_ref_watch, true));
 }

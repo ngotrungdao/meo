@@ -1,67 +1,44 @@
-import std.console { print }; struct Pair<T : unmanaged> {
+import std.console { print }; class Pair<T : value> {
     T v_left;
     T v_right;
     constructor(T v_left, T v_right) {
         this.v_left = v_left;
         this.v_right = v_right;
     }
-    T left() { return this.v_left; }
-    void replace(T v_value) { this.v_left = v_value; }
 }
-
-struct Sample {
-    int64 v_count;
+class Box<T : value> {
+    Pair<T> e_pair;
+    constructor(T v_a, T v_b) { this.e_pair = new Pair<T>(v_a, v_b); }
 }
-
-struct Holder<T : unmanaged> {
-    T v_item;
-    int64 count() { return this.v_item.v_count; }
-}
-
-int64 inspect<T : value>(Holder<T> v_holder) {
-    return v_holder.count();
-}
-
-Pair<int64> changed(Pair<int64> v_pair) {
-    v_pair.replace(9);
-    return v_pair;
-}
-
 T identity<T : value>(T v_value) { return v_value; }
-
 T make_late<T : value>(T v_value) {
-    Pair<T> v_pair = Pair<T>(v_value, v_value);
-    return v_pair.left();
+    Pair<T> s_pair = new Pair<T>(v_value, v_value);
+    return s_pair.v_left;
 }
-
-class Box {
-    Pair<int64> v_pair;
-}
+int64 inspect<T : value>(Box<T> w_box) { return w_box?.e_pair?.v_left ?? -1; }
 
 void main() {
-    Pair<int64> v_original = Pair<int64>(3, 4);
-    Pair<int64> v_changed = changed(v_original);
-    print(v_original.left() == 3 && v_changed.left() == 9);
-    print(identity(v_original) == v_original);
-    print(identity<Pair<int64>>(v_changed) == v_changed);
-
-    Pair<Sample> v_default;
-    print(v_default.v_left.v_count == 0);
-    Pair<Sample> v_copy = v_default;
-    v_copy.v_left.v_count = 8;
-    print(v_default.v_left.v_count == 0 && v_copy.v_left.v_count == 8);
-
-    Pair<Pair<int64>> v_nested = Pair<Pair<int64>>(v_original, v_changed);
-    print(v_nested.v_left == v_original);
-    print(v_nested.v_right == v_changed);
-
-    Pair<int64?> v_optional = Pair<int64?>(null, 7);
-    print(v_optional.v_left == null && (v_optional.v_right ?? 0) == 7);
+    Pair<int64> s_original = new Pair<int64>(3, 4);
+    Pair<int64> w_copySource_original = s_original;
+    Pair<int64> s_changed = new Pair<int64>.copy(w_copySource_original) ?? new Pair<int64>(3, 4);
+    s_changed.v_left = 9;
+    print(s_original.v_left == 3 && s_changed.v_left == 9);
+    print(identity(s_original.v_right) == 4);
+    print(identity<int64>(s_changed.v_left) == 9);
+    Box<int64> s_default = new Box<int64>(0, 0);
+    Box<int64> w_copySource_default = s_default;
+    print(s_default.e_pair?.v_left == 0);
+    Box<int64> s_copy = new Box<int64>.copy(w_copySource_default) ?? new Box<int64>(0, 0);
+    Box<int64> w_copy = s_copy;
+    s_copy.e_pair?.v_left = 8;
+    print(s_default.e_pair?.v_left == 0 && s_copy.e_pair?.v_left == 8);
+    Box<int64> s_nested = new Box<int64>(s_original.v_left, s_changed.v_left);
+    print(s_nested.e_pair?.v_left == s_original.v_left);
+    print(s_nested.e_pair?.v_right == s_changed.v_left);
+    Pair<int64?> s_optional = new Pair<int64?>(null, 7);
+    print(s_optional.v_left == null && (s_optional.v_right ?? 0) == 7);
     print(make_late(true));
-    print(inspect<Sample>(Holder<Sample>(v_copy.v_left)) == 8);
-
-    Box s_box = new Box();
-    s_box.v_pair = v_changed;
-    s_box.v_pair.v_left = 14;
-    print(s_box.v_pair.v_left == 14 && v_changed.v_left == 9);
+    print(inspect<int64>(w_copy) == 8);
+    s_nested.e_pair?.v_right = 14;
+    print(s_nested.e_pair?.v_right == 14 && s_changed.v_left == 9);
 }

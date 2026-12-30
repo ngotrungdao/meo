@@ -13,10 +13,8 @@ class Derived extends Printer {
         for (U v_item in w_source) { print(v_item); break; }
     }
 }
-struct Tools {
-    void show<T : value, S : iterable<T>>(S w_source) {
-        for (T v_item in w_source) { print(v_item); }
-    }
+void show<T : value, S : iterable<T>>(S w_source) {
+    for (T v_item in w_source) { print(v_item); }
 }
 class Named iterates Cursor {}
 class Cursor {
@@ -36,15 +34,16 @@ class Util {
 }
 void main() {
     List<string> s_items = new List<string>();
+    List<string> w_items = s_items;
     s_items.add("one");
     s_items.add("two");
     Derived s_printer = new Derived();
     Visitor w_visitor = s_printer;
     Printer w_base = s_printer;
-    w_visitor?.visit(s_items);
-    w_base?.visit<string, List<string>>(s_items);
-    Tools v_tools = Tools();
-    v_tools.show(s_items);
+    w_visitor?.visit(w_items);
+    w_base?.visit<string, List<string>>(w_items);
+    show(w_items);
     Named s_named = new Named();
-    Util.show(s_named);
+    Named w_named = s_named;
+    Util.show(w_named);
 }

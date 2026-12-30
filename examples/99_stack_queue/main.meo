@@ -64,24 +64,29 @@ void copyTo<S : iterable<T>, T : value>(S w_source, List<T> w_output) {
 
 void main() {
     Stack<string> s_history = new Stack<string>();
+    Stack<string> w_history = s_history;
     s_history.push("first");
     s_history.push("sec" + "ond");
     List<string?> s_snapshot = new List<string?>();
-    copyTo(s_history, s_snapshot);
+    List<string?> w_snapshot = s_snapshot;
+    copyTo(w_history, w_snapshot);
     print(s_history.pop() ?? "empty");
     print(s_history[0] ?? "empty");
     print(s_history.pop() ?? "empty");
     print(s_history.pop() ?? "empty");
     List<string?> s_copy = new List<string?>();
-    copyTo(s_snapshot, s_copy);
+    List<string?> w_copy = s_copy;
+    copyTo(w_snapshot, w_copy);
     s_snapshot.clear();
     for (string? v_word in s_copy) { print(v_word ?? "missing"); }
 
     Queue<int64> s_jobs = new Queue<int64>();
+    Queue<int64> w_jobs = s_jobs;
     s_jobs.enqueue(10);
     s_jobs.enqueue(20);
     List<int64?> s_pending = new List<int64?>();
-    copyTo(s_jobs, s_pending);
+    List<int64?> w_pending = s_pending;
+    copyTo(w_jobs, w_pending);
     for (int64? v_job in s_pending) { print(v_job ?? -1); }
     print(s_jobs.dequeue() ?? -1);
     s_jobs.enqueue(30);

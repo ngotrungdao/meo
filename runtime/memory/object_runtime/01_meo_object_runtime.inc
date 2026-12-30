@@ -20,7 +20,7 @@ struct MeoWeakControl {
 #ifdef MEO_RUNTIME_VALIDATE
     size_t debug_reference_count;
     int debug_invalidating;
-    struct MeoWeakControl *debug_previous, *debug_next;
+    struct MeoWeakControl *debug_previous, *debug_next, *debug_chain;
 #endif
 };
 struct MeoObject {
@@ -36,7 +36,7 @@ union MeoAllocation {
         MeoAllocation *pending_next;
         int pending;
         #ifdef MEO_RUNTIME_VALIDATE
-        MeoAllocation *debug_previous, *debug_next;
+        MeoAllocation *debug_previous, *debug_next, *debug_chain;
         int debug_owned;
         uint64_t debug_identity;
         #endif
@@ -46,6 +46,19 @@ union MeoAllocation {
 };
 
 #ifdef MEO_RUNTIME_VALIDATE
+/* Scratch for a single, non-suspending validation pass. Buckets contain
+   only registry members, never a candidate supplied by an ownership link.
+   The chain fields are rebuilt from the live registries on every pass. */
+enum { MEO_DEBUG_BUCKETS = 128 };
+typedef struct MeoDebugIndex {
+    MeoAllocation *allocations[MEO_DEBUG_BUCKETS];
+    MeoWeakControl *controls[MEO_DEBUG_BUCKETS];
+    MeoWeakEntry *entries[MEO_DEBUG_BUCKETS];
+} MeoDebugIndex;
+static size_t meo_debug_bucket(uintptr_t address) {
+    return ((address >> 4) ^ (address >> 12)) % MEO_DEBUG_BUCKETS;
+}
+
 /* Entries describe suspended stacks and must remain valid until unregistered. */
 typedef struct MeoDebugOwnerStack {
     struct MeoOwner *owners;
@@ -136,6 +149,7 @@ typedef struct MeoRuntimeState {
 #endif
 #ifdef MEO_RUNTIME_VALIDATE
     MeoDebugOwnerStack *debug_suspended_owner_stacks;
+    MeoDebugIndex *debug_index;
     MeoAllocation *debug_allocations;
     MeoWeakControl *debug_weak_controls;
     MeoWeakEntry *debug_weak_entries;
@@ -363,33 +377,30 @@ static void meo_debug_require(int condition, const char *message) {
         meo_debug_fail(message);
 }
 static int meo_debug_has_allocation(const MeoAllocation *candidate) {
-    size_t steps = 0;
-    for (MeoAllocation *node = meo_debug_allocations; node; node = node->links.debug_next) {
-        if (node == candidate)
-            return 1;
-        if (++steps > meo_debug_live_allocations)
-            return 0;
-    }
+    size_t bucket = meo_debug_bucket((uintptr_t)candidate);
+    for (MeoAllocation *node = meo_active_runtime->debug_index->allocations[bucket]; node;
+         node = node->links.debug_chain)
+        if (node == candidate) return 1;
     return 0;
 }
 static int meo_debug_has_object(const MeoObject *candidate) {
+    /* Debugger probes also query membership outside a validation pass. */
+    MeoDebugIndex *index = meo_active_runtime->debug_index;
+    size_t bucket = meo_debug_bucket((uintptr_t)candidate - sizeof(MeoAllocation));
+    MeoAllocation *first = index ? index->allocations[bucket] : meo_debug_allocations;
     size_t steps = 0;
-    for (MeoAllocation *node = meo_debug_allocations; node; node = node->links.debug_next) {
-        if (meo_payload(node) == candidate)
-            return 1;
-        if (++steps > meo_debug_live_allocations)
-            return 0;
+    for (MeoAllocation *node = first; node;
+         node = index ? node->links.debug_chain : node->links.debug_next) {
+        if (meo_payload(node) == candidate) return 1;
+        if (++steps > meo_debug_live_allocations) return 0;
     }
     return 0;
 }
 static int meo_debug_has_weak_control(const MeoWeakControl *candidate) {
-    size_t steps = 0;
-    for (MeoWeakControl *block = meo_debug_weak_controls; block; block = block->debug_next) {
-        if (block == candidate)
-            return 1;
-        if (++steps > meo_debug_live_weak_controls)
-            return 0;
-    }
+    size_t bucket = meo_debug_bucket((uintptr_t)candidate);
+    for (MeoWeakControl *block = meo_active_runtime->debug_index->controls[bucket]; block;
+         block = block->debug_chain)
+        if (block == candidate) return 1;
     return 0;
 }
 static void meo_debug_count_weak_reference(MeoWeakControl *block) {

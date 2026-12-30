@@ -21,6 +21,7 @@ void main() {
     print(s_root.e_child?.v_name);
 
     Village s_village = new Village();
+    Village w_ref_village = s_village;
     s_village.e_house = new House();
     s_village.e_house?.e_dog = new Dog("old", 0, null);
     Dog w_old = s_village.e_house?.e_dog;
@@ -29,7 +30,7 @@ void main() {
     print(s_village.e_house?.e_dog?.v_name);
 
     // The receiver can expire while a staged child constructor runs.
-    s_village.e_house?.e_dog = new Dog("discard", 1, s_village);
+    s_village.e_house?.e_dog = new Dog("discard", 1, w_ref_village);
     print(s_village.e_house == null);
 
     List<embed Dog> s_dogs = new List<embed Dog>();

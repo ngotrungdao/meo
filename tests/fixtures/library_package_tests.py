@@ -364,7 +364,7 @@ def main():
         collision = package("collision", '''module collision;
 import alpha;
 import beta;
-struct Mixed { float32 v_fraction; int32 v_count; }
+record Mixed { float32 v_fraction; int32 v_count; }
 export "C" Mixed identity(Mixed v_value) { return v_value; }
 export "C" int32 struct_Mixed() { return 42; }
 export "C" Mixed valid_Mixed(Mixed v_value) { return v_value; }
@@ -377,7 +377,7 @@ export "C" beta.Mixed beta_identity(beta.Mixed v_value) { return v_value; }
             directory = collision / "src" / module
             directory.mkdir()
             (directory / "lib.meo").write_text(
-                f"module {module}; public struct Mixed {{ int32 {field}; }}",
+                f"module {module}; public record Mixed {{ int32 {field}; }}",
                 encoding="utf-8")
         collision_bundle = build(collision)
         collision_library = collision_bundle / ("collision.dll" if windows else "libcollision.so")
@@ -418,7 +418,7 @@ int main(void) {
 
         # Native C identifiers are not reserved for generated private names.
         native_names = package("pkg", '''module pkg;
-struct Box { int32 v_value; }
+record Box { int32 v_value; }
 extern "C" int32 meo_t706b67_m706b67_s426f78();
 extern "C" int32 meo_t706b67_m706b67_s426f78_();
 extern "C" int32 meo_f_312e706b672e757064617465_1_inout();
@@ -641,22 +641,29 @@ sys.exit(1)
             raise RuntimeError("Failed build left a staged library directory")
 
         for declaration, diagnostic in (
+            ('public record Orphan { int32 v_value; } '
+             'export "C" int32 localUse() { Orphan v_item = Orphan(1); return v_item.v_value; }',
+             "record 'Orphan' must be used by a channel, C export or c_reply text row"),
+            ('record Record<T : value> { T v_item; } export "C" void ok() {}',
+             "records cannot be generic"),
             ('export "C" NativePtr bad() { return null; }', "C export result must be"),
             ('export "C" int64 bad(NativePtr v_value) { return 1; }', "C export parameters must be"),
             ('export "C" uint64? bad() { return null; }', "C export result must be"),
             ('export "C" void bad(bool? v_value) {}', "C export parameters must be"),
             ('export "C" void bad(c_in int32 v_value) {}', "C export c_in parameter requires"),
             ('export "C" void bad(c_inout int32 v_value) {}', "C export c_inout parameter requires"),
-            ('struct Record { string v_text; } export "C" void bad(c_inout Record v_item) {}',
+            ('record Record { string v_text; } export "C" void bad(c_inout Record v_item) {}',
              "C export parameter struct 'Record'"),
-            ('struct Record { string v_text; } export "C" void bad(c_array_inout List<Record> w_items) {}',
+            ('record Record { string v_text; } export "C" void bad(c_array_inout List<Record> w_items) {}',
              "C export array element struct 'Record'"),
-            ('class Owner {} struct Record { Owner w_owner; } export "C" void bad(c_array_out List<Record> w_items) {}',
+            ('class Owner {} record Record { Owner w_owner; } export "C" void bad(c_array_out List<Record> w_items) {}',
              "no weak references"),
-            ('struct Node { List<Node> e_items; } export "C" void bad(Node v_node) {}',
+            ('record Node { List<Node> e_items; } export "C" void bad(Node v_node) {}',
              "recursive C export collection"),
-            ('class Owner {} struct Record { List<weak Owner> e_items; } export "C" void bad(Record v_item) {}',
-             "C array annotations require"),
+            ('class Owner {} record Record { List<weak Owner> e_items; } '
+             'export "C" void bad(Record v_item) {}', "only value or embedded collection elements"),
+            ('class Owner {} record Record { List<embed Owner> e_items; } '
+             'export "C" void bad(Record v_item) {}', "only value or embedded collection elements"),
             ('export "C" char4? bad() { return null; }', "C export result must be"),
             ('export "C" int64 context_create() { return 1; }', "reserved C export name"),
             ('export "C" int64 abi_version() { return 1; }', "reserved C export name"),
@@ -668,15 +675,15 @@ sys.exit(1)
             if diagnostic not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
                 raise RuntimeError(f"Incorrect C export rejection: {result.stderr}")
         source.write_text(
-            "module exports; class Owner {} struct Managed { string v_text; Owner w_owner; } "
+            'module exports; class Owner {} record Managed { string v_text; Owner w_owner; } '
             'export "C" Managed bad(Managed v_value) { return v_value; }',
             encoding="utf-8")
         result = run([compiler, "build"], cwd=first, expect=1)
-        if ("C export result struct 'Managed' must be non-empty and contain only" not in result.stderr or
+        if ("no weak references" not in result.stderr or
                 (library.read_bytes(), header.read_bytes()) != original):
             raise RuntimeError(f"Weak C export struct was not rejected safely: {result.stderr}")
         source.write_text(
-            'module exports; struct Empty {} '
+            'module exports; record Empty {} '
             'export "C" Empty bad(Empty v_value) { return v_value; }',
             encoding="utf-8")
         result = run([compiler, "build"], cwd=first, expect=1)

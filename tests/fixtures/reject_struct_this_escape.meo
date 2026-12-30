@@ -1,6 +1,5 @@
 struct Point {
     int64 v_x;
-    Point leak() { return this; }
+    static Point origin() { return Point(0); }
 }
-
 void main() {}

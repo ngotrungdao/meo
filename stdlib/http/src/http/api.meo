@@ -10,8 +10,9 @@ public string component(string v_text) {
     int64 v_n = v_text.byteLength();
     if (v_n > 8192) { throw HttpError("component", -1); }
     NativeBuffer s_bytes = new NativeBuffer(v_n);
-    text.encodeUtf8(v_text, s_bytes, 0);
-    return encoding.percent(s_bytes, v_n, v_n * 3);
+    NativeBuffer w_bytes = s_bytes;
+    text.encodeUtf8(v_text, w_bytes, 0);
+    return encoding.percent(w_bytes, v_n, v_n * 3);
 }
 
 public class Client {
@@ -21,19 +22,25 @@ public class Client {
     int64 _v_fields;
     bool _v_redirect;
     bool _v_waiting;
-    time.Instant _v_start;
+    int64 _v_start;
     constructor() {
         this._e_exchange = new Exchange();
     }
 
     string resolve(string v_base, string v_ref) { return resolveUrl(v_base, v_ref); }
     string host(string v_url) {
-        string v_name = parseUrl(v_url).v_hostname;
+        Url s_url = new Url();
+        Url w_url = s_url;
+        parseUrl(v_url, w_url);
+        string v_name = s_url.v_hostname;
         if (v_name.contains(":")) { return "[" + v_name + "]"; }
         return v_name;
     }
     string query(string v_url) {
-        string v_target = parseUrl(v_url).v_target;
+        Url s_url = new Url();
+        Url w_url = s_url;
+        parseUrl(v_url, w_url);
+        string v_target = s_url.v_target;
         int64 v_q = v_target.indexOf("?");
         if (v_q < 0) { throw HttpError("url", -1); }
         return v_target.slice(v_q + 1, v_target.byteLength());
@@ -42,7 +49,7 @@ public class Client {
     void start(string v_method, string v_url, string v_ca, int64 v_bytes, int64 v_limit, int64 v_ms, int64 v_redirects) {
         if (this?._v_waiting != false) { throw HttpError("busy", -1); }
         string v_target = this?.resolve(v_url, "") ?? throw HttpError("url", -1);
-        time.Instant v_start = time.monotonic();
+        int64 v_start = time.monotonic();
         this?._e_exchange?.begin(v_method, v_target, v_ca, v_bytes, v_limit, v_ms, v_redirects);
         this?._v_status = 0;
         this?._v_ms = v_ms;
@@ -59,13 +66,13 @@ public class Client {
         this?._v_fields = (this?._v_fields ?? 0) + 1;
     }
 
-    void upload(const NativeBuffer s_src, int64 v_size) {
-        if (v_size < 1 || v_size > s_src.count()) { throw HttpError("upload", -1); }
-        this?._e_exchange?.push(s_src, v_size);
+    void upload(const NativeBuffer w_src, int64 v_size) {
+        if (v_size < 1 || v_size > w_src.count()) { throw HttpError("upload", -1); }
+        this?._e_exchange?.push(w_src, v_size);
     }
 
-    int64 download(NativeBuffer s_dest) {
-        return this?._e_exchange?.take(s_dest) ?? throw HttpError("expired", -1);
+    int64 download(NativeBuffer w_dest) {
+        return this?._e_exchange?.take(w_dest) ?? throw HttpError("expired", -1);
     }
     string headers() { return this?._e_exchange?.headers() ?? ""; }
     int64 status() { return this?._v_status ?? 0; }
@@ -82,7 +89,7 @@ public class Client {
             while (true) {
                 int64 v_ms = this?._v_ms ?? 0;
                 if (v_ms == 0) { throw HttpError("closed", -1); }
-                if (time.elapsed(this?._v_start ?? throw HttpError("expired", -1)).v_millis >= v_ms) {
+                if (time.elapsed(this?._v_start ?? throw HttpError("expired", -1)) >= v_ms) {
                     throw HttpError("timeout", -1);
                 }
                 int64 v_step = this?._e_exchange?.advance() ?? -1;

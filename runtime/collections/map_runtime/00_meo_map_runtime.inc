@@ -255,17 +255,10 @@ static void meo_map_link_weak(MeoValueMap *map, MeoMapEntry *installed, size_t o
 
 static MeoEmbedStatus meo_map_put_weak(MeoValueMap *map, const void *key, MeoMapEntry *staged,
                                      int insert_only, size_t offset, MeoWeakControl **owned) {
-    int live = meo_weak_target(*owned) != NULL;
-    if (!live) {
-        if (insert_only)
-            return MEO_EMBED_INVALID_WEAK;
-        meo_map_remove(map, key);
-        meo_weak_release(*owned);
-        *owned = NULL;
-        return MEO_EMBED_OK;
-    }
-    MeoWeakEntry *entry = live ? malloc(sizeof(*entry)) : NULL;
-    if (live && !entry)
+    if (!meo_weak_target(*owned))
+        return MEO_EMBED_INVALID_WEAK;
+    MeoWeakEntry *entry = malloc(sizeof(*entry));
+    if (!entry)
         return MEO_EMBED_NO_MEMORY;
     MeoWeakEntry **slot = meo_map_weak_slot(staged, offset);
     *slot = entry;
@@ -291,14 +284,8 @@ static MeoEmbedStatus meo_map_put_weak_key(MeoValueMap *map, MeoMapEntry *staged
 static MeoEmbedStatus meo_map_put_weak_pair(MeoValueMap *map, MeoMapEntry *staged, int insert_only,
                                           size_t key_offset, MeoWeakControl **key,
                                           size_t value_offset, MeoWeakControl **value) {
-    if (!meo_weak_target(*key))
+    if (!meo_weak_target(*key) || !meo_weak_target(*value))
         return MEO_EMBED_INVALID_WEAK;
-    if (!meo_weak_target(*value)) {
-        if (insert_only)
-            return MEO_EMBED_INVALID_WEAK;
-        meo_map_remove(map, key);
-        return MEO_EMBED_OK;
-    }
     MeoWeakEntry *key_entry = malloc(sizeof(*key_entry));
     if (!key_entry)
         return MEO_EMBED_NO_MEMORY;

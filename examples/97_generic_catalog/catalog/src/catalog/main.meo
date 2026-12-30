@@ -1,12 +1,16 @@
 module catalog;
 
-public struct Entry<K : hashable, V : value> {
+public class Entry<K : hashable, V : value> {
     K v_key;
     V v_value;
+    constructor(K v_key, V v_value) {
+        this.v_key = v_key;
+        this.v_value = v_value;
+    }
 }
 
-public void add<K : hashable, V : value>(Map<K, V> w_index, Entry<K, V> v_entry) {
-    w_index?.insert(v_entry.v_key, v_entry.v_value);
+public void add<K : hashable, V : value>(Map<K, V> w_index, K v_key, V v_value) {
+    w_index?.insert(v_key, v_value);
 }
 
 public class Selection<T : object> {

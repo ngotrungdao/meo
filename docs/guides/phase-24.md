@@ -13,8 +13,10 @@ No additional syntax or regex package is required.
 
 ## Addresses and sockets
 
-- `std.address.parse` accepts numeric IPs. `endpoint` adds a checked port.
-  `resolveAsync(name, family, ms)` returns the first unscoped address for
+- `address.parse(name, s_ip)` accepts numeric IPs. Pass a caller-owned
+  `address.Ip`. Use `address.endpoint(name, port, s_endpoint)` with an
+  `address.Endpoint` for a checked port and direct IP fields.
+  `address.resolveAsync(name, family, ms, s_ip)` writes the first unscoped address for
   family 4 or 6. Provide an ASCII name of at most 253 bytes and a positive
   timeout. The existing blocking pool owns the private 256-byte request.
   Timeout or cancellation withdraws delivery. OS resolution may still run
@@ -121,14 +123,15 @@ this client. The CA argument to `start` is unchanged.
 The default accepts ASCII HTTP/1.1 response heads, fixed, bodyless, chunked
 and EOF-delimited responses. It rejects conflicting lengths, chunk
 extensions and unsupported transfer codings. Trailer lines share an 8 KiB
-budget. Use `http.parseUrl` and `http.resolveUrl` for URL work without a
+budget. Use `http.parseUrl(url, s_url)` with a caller-owned `http.Url` and
+`http.resolveUrl` for URL work without a
 client. The parser accepts ASCII hostnames and bracketed numeric IPv6,
 with explicit percent escapes for non-ASCII path and query bytes.
 
 ## HTTP server and WebSocket
 
-`http.parseHead` consumes the head without its final separator and takes
-a maximum body length. It supports ASCII HTTP/1.1 origin-form GET, HEAD and
+`http.parseHead(head, limit, s_request)` consumes the head without its
+final separator. Pass the maximum body length and a caller-owned `http.Request`. It supports ASCII HTTP/1.1 origin-form GET, HEAD and
 POST with one Host, at most 64 headers, a 32 KiB head and an 8 KiB request
 line. Duplicate lengths, transfer coding and Expect are rejected. Close on
 parse failure. Drain the declared body before dispatch. `route` compares
@@ -137,7 +140,7 @@ close. Use one request per stream. The fixture drains two outstanding requests
 sequentially. This is a small protocol layer for application-owned listeners.
 
 For incremental input, feed `http.RequestReader` bounded chunks, poll
-`head(eof)` until a request is available and drain `body(out, eof)` until
+`head(eof, s_request)` until it returns true and drain `body(out, eof)` until
 `complete()`. The input queue holds 48 KiB. Use `responseHead(length, limit)`
 before streaming exactly that many bytes. The application controls admission,
 socket timeouts and drain policy.
@@ -151,7 +154,8 @@ For a version 13 upgrade with Connection set to Upgrade, use `upgrade`.
 The handshake uses `std.hash.sha1Legacy` with system SHA-1 (Linux libcrypto.so.3, Windows Crypt32,
 macOS CommonCrypto). Keep one `Frames(server)` decoder per direction and
 reuse distinct wire, message and control buffers. Supply the available wire
-length to `receive`. Zero used bytes means more data is needed. Otherwise
+length and a caller-owned `http.Event` to `receive(wire, n, message, control, s_event)`.
+Zero used bytes means more data is needed. Otherwise
 consume exactly the reported bytes. Opcode zero means a fragment was staged.
 Only read completed messages. Close on error. Data frames are at most
 65,535 bytes each. The message buffer bounds reassembly. Control frames

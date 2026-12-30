@@ -3,5 +3,6 @@ class Note {}
 void main() {
     List<embed Note> s_notes = new List<embed Note>();
     Note s_existing = new Note();
-    s_notes.add(s_existing);
+    Note w_existing = s_existing;
+    s_notes.add(w_existing);
 }

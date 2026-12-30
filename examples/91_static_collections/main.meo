@@ -45,7 +45,9 @@ void main() {
     Catalog<Product>.s_samples.add(new Product("sample"));
     Catalog<Product>.s_observers.add(w_coffee);
     print(`${w_coffee?.v_name ?? ""}: ${Catalog<Product>.s_featured.count() == 1 && Catalog<Product>.s_samples.count() == 1}`);
-    print(`Counts: ${productCount(Catalog<Product>.s_products)}, ${CollectionStats.observerCount<Product>(Catalog<Product>.s_observers)}`);
+    Map<string, embed Product> w_products = Catalog<Product>.s_products;
+    Set<weak Product> w_observers = Catalog<Product>.s_observers;
+    print(`Counts: ${productCount(w_products)}, ${CollectionStats.observerCount<Product>(w_observers)}`);
     Catalog<Product>.s_products.remove("coffee");
     print(`Removed observation: ${w_coffee == null && Catalog<Product>.s_observers.isEmpty() && Catalog<Product>.s_featured.isEmpty()}`);
 }

@@ -1,7 +1,2 @@
-import std.console { print }; struct Key<T : unmanaged> { T v_value; }
 T copy<T : hashable>(T v_value) { return v_value; }
-int64 late<T : value>(T v_unused) {
-    copy<Key<float64>>(Key<float64>(1.5));
-    return 0;
-}
-void main() { print(late(1)); }
+void main() { copy<float64>(1.0); }

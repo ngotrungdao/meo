@@ -27,17 +27,19 @@ T expected<T : value, U : value>(Tag<T, U> w_src) {
 }
 void main() {
     Leaf s_leaf = new Leaf();
-    print(fixed(s_leaf));
-    print(retry(s_leaf, s_leaf));
-    int64 v_result = expected(s_leaf);
+    Leaf w_leaf = s_leaf;
+    print(fixed(w_leaf));
+    print(retry(w_leaf, w_leaf));
+    int64 v_result = expected(w_leaf);
     print(v_result);
-    print(select(s_leaf, "key"));
-    print(base(s_leaf));
+    print(select(w_leaf, "key"));
+    print(base(w_leaf));
     VerifyLeaf s_verify = new VerifyLeaf();
     Verify w_verify = s_verify;
-    print(w_verify?.check(s_leaf, 1) ?? false);
+    print(w_verify?.check(w_leaf, 1) ?? false);
     Same s_same = new Same();
-    print(source(s_same));
+    Same w_same = s_same;
+    print(source(w_same));
     Tag<int64, string> w_first = s_leaf;
     Tag<string, int64> w_second = w_first as? Tag<string, int64>;
     print(w_second?.echo(9) ?? 0);

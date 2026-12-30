@@ -5,45 +5,55 @@ import std.text;
 
 // Private assembly stage. Only compiler-side plans may supply source lines.
 // No installed command reads a saved plan or trusts generated code from a review.
-struct BindingImage {
+class BindingImage {
     string v_meo;
     string v_header;
     string v_unit;
     string v_rows;
-}
 
-void appendLines(json.Document w_doc,json.Node v_row,string v_key,List<string> w_dest) {
-    if (w_doc?.child(v_row,v_key) == null) { return; }
-    List<json.Node> s_lines = new List<json.Node>();
-    itemsOf(w_doc,field(w_doc,v_row,v_key),s_lines);
-    for (json.Node v_line in s_lines) {
-        obligation(w_doc?.kind(v_line) == json.Kind.Text,"expected generated line");
-        w_dest?.add(w_doc?.value(v_line) ?? throw ReviewError("missing generated line"));
+    void assign(string v_meo, string v_header, string v_unit, string v_rows) {
+        this?.v_meo = v_meo;
+        this?.v_header = v_header;
+        this?.v_unit = v_unit;
+        this?.v_rows = v_rows;
     }
 }
 
-void addDefinitions(json.Document w_doc,json.Node v_root,List<string> w_meo,List<string> w_header) {
+void appendLines(json.Document w_doc,json.Node w_row,string v_key,List<string> w_dest) {
+    if (w_doc?.child(w_row,v_key) == null) { return; }
+    List<weak json.Node> s_lines = new List<weak json.Node>();
+    List<weak json.Node> w_lines = s_lines;
+    itemsOf(w_doc,field(w_doc,w_row,v_key),w_lines);
+    for (json.Node w_line in s_lines) {
+        obligation(w_doc?.kind(w_line) == json.Kind.Text,"expected generated line");
+        w_dest?.add(w_doc?.value(w_line) ?? throw ReviewError("missing generated line"));
+    }
+}
+
+void addDefinitions(json.Document w_doc,json.Node w_root,List<string> w_meo,List<string> w_header) {
     Set<string> s_added = new Set<string>();
     List<string> s_tags = new List<string>();
+    List<string> w_tags = s_tags;
     List<string> s_groups = new List<string>();
     s_groups.add("layouts"); s_groups.add("records"); s_groups.add("tags");
     for (string v_group in s_groups) {
-        json.Node v_rows = field(w_doc,v_root,v_group);
-        json.Node? v_cur = w_doc?.first(v_rows);
-        while (v_cur != null) {
-            json.Node v_row = v_cur ?? v_rows;
-            v_cur = w_doc?.next(v_rows,v_row);
-            string v_name = w_doc?.key(v_row) ?? "";
+        json.Node w_rows = field(w_doc,w_root,v_group);
+        json.Node w_cur = w_doc?.first(w_rows);
+        while (w_cur != null) {
+            json.Node w_row = w_cur;
+            w_cur = w_doc?.next(w_rows,w_row);
+            string v_name = w_doc?.key(w_row) ?? "";
             if (v_group == "layouts") {
-                w_meo?.add("struct " + v_name + " {");
+                w_meo?.add("record " + v_name + " {");
                 List<string> s_fields = new List<string>();
-                appendLines(w_doc,v_rows,v_name,s_fields);
+                List<string> w_fields = s_fields;
+                appendLines(w_doc,w_rows,v_name,w_fields);
                 for (string v_member in s_fields) { w_meo?.add("    string " + v_member + ";"); }
                 w_meo?.add("}");
             } else if (v_group == "records") {
                 s_added.add(v_name);
                 w_header?.add(v_name + ";");
-                string v_decl = textField(w_doc,v_rows,v_name);
+                string v_decl = textField(w_doc,w_rows,v_name);
                 while (v_decl != "") {
                     int64 v_i = v_decl.indexOf("\n");
                     if (v_i < 0) { w_meo?.add(v_decl); break; }
@@ -51,97 +61,101 @@ void addDefinitions(json.Document w_doc,json.Node v_root,List<string> w_meo,List
                     v_decl = v_decl.slice(v_i+1,v_decl.codePointCount());
                 }
             } else {
-                string v_tag = w_doc?.value(v_row) ?? "";
+                string v_tag = w_doc?.value(w_row) ?? "";
                 if (!s_added.contains(v_tag)) { s_tags.add(v_tag); s_added.add(v_tag); }
             }
         }
     }
-    order.sortStrings(s_tags);
+    order.sortStrings(w_tags);
     for (string v_opaque in s_tags) {
         w_header?.add(v_opaque + ";");
         w_meo?.add("extern \"C\" struct " + recordName(v_opaque) + " as " + quoted(v_opaque) + ";");
     }
 }
 
-BindingImage renderBindings(string v_module,string v_header,json.Document w_doc,json.Node v_root) {
+void renderBindings(string v_module,string v_header,json.Document w_doc,json.Node w_root, BindingImage w_output) {
     obligation(identifier(v_module) && !v_header.contains("\n") && !v_header.contains("\r") && !v_header.contains("\""),"invalid binding path");
-    json.Node v_rows = field(w_doc,v_root,"planned");
-    json.Node v_contracts = field(w_doc,v_root,"contracts");
+    json.Node w_rows = field(w_doc,w_root,"planned");
+    json.Node w_contracts = field(w_doc,w_root,"contracts");
     List<string> s_meo = new List<string>();
+    List<string> w_ref_meo = s_meo;
     List<string> s_header = new List<string>();
+    List<string> w_ref_header = s_header;
     List<string> s_unit = new List<string>();
+    List<string> w_unit = s_unit;
     s_meo.add("module " + v_module + ";");
     s_header.add("#include <stdint.h>"); s_header.add("#include <stddef.h>");
     s_unit.add("#include \"" + v_header + "\""); s_unit.add("#include \"bindings.h\"");
     List<string> s_names = new List<string>();
     bool v_helper = false;
-    json.Node? v_it = w_doc?.first(v_rows);
-    while (v_it != null) {
-        json.Node v_item = v_it ?? v_rows;
-        s_names.add(w_doc?.key(v_item) ?? throw ReviewError("missing symbol"));
-        if (w_doc?.child(v_item,"helper") != null) { v_helper = true; }
-        v_it = w_doc?.next(v_rows,v_item);
+    json.Node w_it = w_doc?.first(w_rows);
+    while (w_it != null) {
+        json.Node w_item = w_it;
+        s_names.add(w_doc?.key(w_item) ?? throw ReviewError("missing symbol"));
+        if (w_doc?.child(w_item,"helper") != null) { v_helper = true; }
+        w_it = w_doc?.next(w_rows,w_item);
     }
     if (v_helper) { s_unit.add("#include <limits.h>"); s_unit.add("#include <stdlib.h>"); s_unit.add("#include <string.h>"); }
-    addDefinitions(w_doc,v_root,s_meo,s_header);
-    List<Option> s_rows = new List<Option>();
+    addDefinitions(w_doc,w_root,w_ref_meo,w_ref_header);
+    List<embed Option> s_rows = new List<embed Option>();
     Map<string,string> s_units = new Map<string,string>();
     List<string> s_profiles = new List<string>();
     s_profiles.add("owner"); s_profiles.add("byte_adapter"); s_profiles.add("events"); s_profiles.add("accessors");
     s_profiles.add("variadic"); s_profiles.add("worker"); s_profiles.add("reply");
     bool v_any = false;
     for (string v_name in s_names) {
-        json.Node v_row = field(w_doc,v_rows,v_name);
-        json.Node v_entry = field(w_doc,v_contracts,v_name);
-        string v_origin = textField(w_doc,v_entry,"source");
-        string v_info = extendedObject(part(w_doc,v_entry,"binding"),"\"source\":" + quoted(v_origin) + ",\"decision\":" + quoted("functions." + v_name));
-        if (w_doc?.child(v_row,"declaration") == null) {
-            obligation(w_doc?.child(v_entry,"manual") != null || w_doc?.child(v_entry,"exclude") != null ||
-                w_doc?.child(v_row,"event_for") != null || w_doc?.child(v_row,"worker_for") != null,"explicit exclusion or manual adapter required");
-            s_rows.add(Option(v_name,v_info));
+        json.Node w_row = field(w_doc,w_rows,v_name);
+        json.Node w_entry = field(w_doc,w_contracts,v_name);
+        string v_origin = textField(w_doc,w_entry,"source");
+        string v_info = extendedObject(part(w_doc,w_entry,"binding"),"\"source\":" + quoted(v_origin) + ",\"decision\":" + quoted("functions." + v_name));
+        if (w_doc?.child(w_row,"declaration") == null) {
+            obligation(w_doc?.child(w_entry,"manual") != null || w_doc?.child(w_entry,"exclude") != null ||
+                w_doc?.child(w_row,"event_for") != null || w_doc?.child(w_row,"worker_for") != null,"explicit exclusion or manual adapter required");
+            s_rows.add(new Option(v_name,v_info));
             continue;
         }
         obligation(!v_origin.contains("\n") && !v_origin.contains("\r"),"invalid source path");
         v_any = true;
         string v_note = "// " + v_origin + " functions." + v_name;
         for (string v_key in s_profiles) {
-            if (w_doc?.child(v_entry,v_key) != null) { v_info = extendedObject(v_info,quoted(v_key) + ":" + part(w_doc,v_entry,v_key)); }
+            if (w_doc?.child(w_entry,v_key) != null) { v_info = extendedObject(v_info,quoted(v_key) + ":" + part(w_doc,w_entry,v_key)); }
         }
         v_info = extendedObject(v_info,"\"meo_line\":" + (s_meo.count()+2).toString() + ",\"header_line\":" + (s_header.count()+2).toString());
-        s_meo.add(v_note); s_meo.add(textField(w_doc,v_row,"declaration"));
-        appendLines(w_doc,v_row,"additional",s_meo);
-        if (w_doc?.child(v_row,"helper") != null) {
+        s_meo.add(v_note); s_meo.add(textField(w_doc,w_row,"declaration"));
+        appendLines(w_doc,w_row,"additional",w_ref_meo);
+        if (w_doc?.child(w_row,"helper") != null) {
             v_info = extendedObject(v_info,"\"helper_line\":" + (s_meo.count()+1).toString());
-            appendLines(w_doc,v_row,"helper",s_meo);
+            appendLines(w_doc,w_row,"helper",w_ref_meo);
         }
-        s_header.add(v_note); s_header.add(textField(w_doc,v_row,"prototype"));
-        appendLines(w_doc,v_row,"headers",s_header);
-        if (w_doc?.first(field(w_doc,v_row,"unit")) != null) {
+        s_header.add(v_note); s_header.add(textField(w_doc,w_row,"prototype"));
+        appendLines(w_doc,w_row,"headers",w_ref_header);
+        if (w_doc?.first(field(w_doc,w_row,"unit")) != null) {
             string v_start = (s_unit.count()+2).toString();
             s_units.insert(v_name,v_start);
             v_info = extendedObject(v_info,"\"unit_line\":" + v_start);
             s_unit.add(v_note);
-            appendLines(w_doc,v_row,"unit",s_unit);
+            appendLines(w_doc,w_row,"unit",w_unit);
         }
-        if (w_doc?.child(v_row,"exports") != null) {
+        if (w_doc?.child(w_row,"exports") != null) {
             v_info = extendedObject(v_info,"\"meo_end\":" + s_meo.count().toString() + ",\"header_end\":" +
                 s_header.count().toString() + ",\"unit_end\":" + s_unit.count().toString());
         }
-        s_rows.add(Option(v_name,v_info));
+        s_rows.add(new Option(v_name,v_info));
     }
     obligation(v_any,"no generated bindings selected");
-    List<Option> s_output = new List<Option>();
-    for (Option v_source in s_rows) {
-        json.Node v_plan = field(w_doc,v_rows,v_source.v_key);
-        string v_meta = v_source.v_value;
-        string v_target = property(w_doc,v_plan,"event_for");
-        if (v_target == "") { v_target = property(w_doc,v_plan,"worker_for"); }
+    List<embed Option> s_output = new List<embed Option>();
+    List<embed Option> w_ref_output = s_output;
+    for (Option w_source in s_rows) {
+        json.Node w_plan = field(w_doc,w_rows,(w_source?.v_key ?? throw ReviewError("expired Option")));
+        string v_meta = (w_source?.v_value ?? throw ReviewError("expired Option"));
+        string v_target = property(w_doc,w_plan,"event_for");
+        if (v_target == "") { v_target = property(w_doc,w_plan,"worker_for"); }
         if (v_target != "") { v_meta = extendedObject(v_meta,"\"unit_line\":" + (s_units[v_target] ?? throw ReviewError("missing adapter"))); }
-        if (w_doc?.child(v_plan,"owner_code") != null) {
+        if (w_doc?.child(w_plan,"owner_code") != null) {
             v_meta = extendedObject(v_meta,"\"owner_line\":" + (s_meo.count()+1).toString());
-            appendLines(w_doc,v_plan,"owner_code",s_meo);
+            appendLines(w_doc,w_plan,"owner_code",w_ref_meo);
         }
-        s_output.add(Option(v_source.v_key,v_meta));
+        s_output.add(new Option((w_source?.v_key ?? throw ReviewError("expired Option")),v_meta));
     }
-    return BindingImage(s_meo.join("\n")+"\n",s_header.join("\n")+"\n",s_unit.join("\n")+"\n",pairsObject(s_output));
+    w_output?.assign(s_meo.join("\n")+"\n",s_header.join("\n")+"\n",s_unit.join("\n")+"\n",pairsObject(w_ref_output));
 }

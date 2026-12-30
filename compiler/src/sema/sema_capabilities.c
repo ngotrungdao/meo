@@ -28,8 +28,6 @@ int value_type_candidate(Type type) {
 }
 
 void require_value_binding(Binding *binding) {
-    if (meo_context->current_struct && !meo_context->current_struct->enum_type && equal(binding->name, "this"))
-        fail("struct 'this' cannot escape; use a field or method on it");
     if (binding->type == OBJECT)
         fail("strong owner '%s' can only be used for field access; ownership cannot escape its scope. "
              "Construct in the caller or pass a destination", binding->name);
@@ -96,6 +94,7 @@ static int class_copy_value(Type type, int tag, unsigned depth) {
     if (is_primitive_scalar(base) || base == TEXT) return 1;
     StructType *s = struct_for_type(base);
     if (!s || s->native_struct || s->native_opaque || s->contains_native_pointer ||
+        s->boundary_record ||
         s->callable_type || s->endpoint_message || s->exception_type) return 0;
     for (Binding *field = s->fields; field; field = field->next)
         if (!class_copy_value(field->type, field->list_type, depth + 1)) return 0;
@@ -105,6 +104,8 @@ static int class_copy_value(Type type, int tag, unsigned depth) {
 /* Bound both compiler traversal and the generated helper call stack.
    A cached subtree still counts against the caller's remaining depth. */
 static int class_copy_depth(Class *owner, int depth) {
+    if (owner->noncopyable)
+        fail("class '%s' is noncopyable", owner->name.text);
     if (owner->copy_depth < 0)
         fail("recursive embedded class '%s' cannot be copied", owner->name.text);
     if (depth >= 64 || owner->copy_depth > 64 - depth)
@@ -145,15 +146,10 @@ Binding *class_copy_source(Statement *s, Class *owner) {
     Binding *source = arg->kind == VARIABLE && !arg->type_arguments ? find_local(arg->token.text) : NULL;
     if (!source || source->runtime_type || source->list_type ||
         source->class_type != owner || equal(source->name, "this") ||
-        (source->type != OBJECT && source->type != WEAK))
-        fail("copy source must be a strong local of class '%s' or a weak local with fallback",
-             owner->name.text);
-    if (source->type == WEAK) {
-        if (!s->copy_fallback)
-            fail("weak copy requires '?? new %s()' fallback", owner->name.text);
-    } else if (s->copy_fallback) {
-        fail("copy fallback requires a weak source");
-    }
+        source->type != WEAK)
+        fail("copy source must be an explicit w_ weak local of class '%s'", owner->name.text);
+    if (!s->copy_fallback)
+        fail("weak copy requires '?? new %s()' fallback", owner->name.text);
     if (s->copy_fallback) {
         Expression *fallback = s->copy_fallback;
         if (fallback->kind != NEW_OBJECT || fallback->list_type || fallback->runtime_type ||
@@ -169,33 +165,50 @@ Binding *class_copy_source(Statement *s, Class *owner) {
     return source;
 }
 
-void require_copyable_collection(int tag) {
-    CollectionShape shape = collection_shape(tag, NULL);
-    if (!shape.count)
-        fail("struct fields cannot own class instances; use a weak reference instead");
-    for (unsigned i = 0; i < shape.count; ++i)
-        if (shape.members[i].type == EMBEDDED)
-            require_copyable_collection(shape.members[i].child);
-}
-
-static void check_message(Type type, int tag, unsigned depth) {
-    if (depth > 128)
+/* Traverse every storage edge, including map keys and nested collections.
+   A record declaration is checked even when no channel refers to it. Only
+   traversal from an endpoint marks records as part of a channel payload. */
+static int check_snapshot(Type type, int tag, int channel, int depth) {
+    if (depth >= 128)
         fail("channel message nesting is recursive or too deep");
     if (type == EMBEDDED) {
         CollectionShape shape = collection_shape(tag, NULL);
         if (!shape.count || weak_list(tag))
-            fail("channel messages cannot contain object references");
-        for (unsigned i = 0; i < shape.count; ++i)
-            check_message(shape.members[i].type, shape.members[i].child, depth + 1);
-        return;
+            fail("record fields support only value or embedded collection elements");
+        int height = 0;
+        for (unsigned i = 0; i < shape.count; ++i) {
+            int child = check_snapshot(shape.members[i].type, shape.members[i].child,
+                                       channel, depth + 1);
+            if (child > height) height = child;
+        }
+        return height + 1;
     }
-    StructType *s = struct_for_type(base_value_type(type));
-    if (type == WEAK || type == OBJECT || is_native_pointer(type) ||
-        (s && (s->native_struct || s->native_opaque || s->exception_type || s->callable_type || s->endpoint_message)))
+    Type base = base_value_type(type);
+    if (is_primitive_scalar(base) || base == TEXT) return 1;
+    StructType *s = struct_for_type(base);
+    if (s && s->enum_type) return 1;
+    if (!s || !s->boundary_record) {
+        if (!channel || depth)
+            fail("record fields support only value or embedded collection elements");
         fail("channel messages require values without references, handles or endpoints");
-    if (s)
-        for (Binding *field = s->fields; field; field = field->next)
-            check_message(field->type, field->list_type, depth + 1);
+    }
+    if (!channel) return 1;
+    if (s->channel_payload < 0 || s->channel_payload > 128 - depth)
+        fail("channel message nesting is recursive or too deep");
+    if (s->channel_payload) return s->channel_payload;
+    s->channel_payload = -1;
+    int height = 0;
+    for (Binding *field = s->fields; field; field = field->next) {
+        locate(field->declaration);
+        int child = check_snapshot(field->type, field->list_type, 1, depth + 1);
+        if (child > height) height = child;
+    }
+    return s->channel_payload = height + 1;
+}
+
+void require_record_field(Binding *field) {
+    locate(field->declaration);
+    check_snapshot(field->type, field->list_type, 0, 0);
 }
 
 void validate_message_argument(Type type, Token use) {
@@ -206,7 +219,7 @@ void validate_message_argument(Type type, Token use) {
         return;
     }
     locate(use);
-    check_message(type, 0, 0);
+    check_snapshot(type, 0, 1, 0);
 }
 
 /* Explicit specializations can precede layout. Inferred ones may arrive
@@ -216,6 +229,10 @@ void validate_generic_value_storage(StructType *structure, Token use) {
         if (!structure->generic_value_use.text)
             structure->generic_value_use = use;
         return;
+    }
+    if (structure->boundary_record) {
+        locate(use);
+        fail("record '%s' cannot be used as a generic type argument", structure->name.text);
     }
     if (structure->contains_native_pointer) {
         locate(use);
@@ -227,7 +244,8 @@ int task_result_supported(StructType *structure, int isolate) {
     if (!structure)
         return 1;
     if (structure->exception_type || structure->native_opaque || structure->callable_type ||
-        structure->endpoint_message || (isolate && structure->native_struct))
+        structure->boundary_record || structure->endpoint_message || structure->receive_payload ||
+        structure->contains_native_pointer || (isolate && structure->native_struct))
         return 0;
     for (Binding *field = structure->fields; field; field = field->next)
         if (field->type == EMBEDDED || field->type == WEAK || is_native_pointer(field->type) ||
@@ -236,16 +254,69 @@ int task_result_supported(StructType *structure, int isolate) {
     return 1;
 }
 
+/* Check declarations as well as concrete task bodies discovered after
+   generic specialization. Only direct captures can carry endpoints. */
+void require_task_result(Type result, int isolate) {
+    StructType *structure = struct_for_type(base_value_type(result));
+    if (structure && structure->boundary_record)
+        fail("record '%s' cannot be a task or isolate result. Use a channel", structure->name.text);
+    if (isolate && !isolate_value(result))
+        fail("isolate result must be a plain value or string");
+    if (!isolate && (is_native_pointer(result) || !task_result_supported(structure, 0)))
+        fail("task result must be a value without object references");
+}
+
 int isolate_value(Type type) {
     StructType *structure = struct_for_type(base_value_type(type));
     return type != WEAK && type != OBJECT && type != EMBEDDED && !is_native_pointer(type) &&
            (!structure || (!structure->managed && task_result_supported(structure, 1)));
 }
 
-void require_capture(Function *lambda, Binding *local) {
-    StructType *captured = struct_for_type(local->type);
+/* Closure captures become fields after ordinary classes have been checked.
+   Apply the same rule to both, including weak views of nested collections. */
+static StructType *find_restricted_record(Type type, int tag, int capture) {
+    if (!tag) {
+        StructType *layout = struct_for_type(base_value_type(type));
+        if (layout && (layout->boundary_record || (capture && layout->contains_native_pointer)))
+            return layout;
+        return NULL;
+    }
+    CollectionShape shape = collection_shape(tag, NULL);
+    for (unsigned i = 0; i < shape.count; ++i) {
+        CollectionMember member = shape.members[i];
+        StructType *record = find_restricted_record(member.type, member.child, capture);
+        if (record) return record;
+    }
+    return NULL;
+}
+
+StructType *stored_record(Type type, int tag) {
+    return find_restricted_record(type, tag, 0);
+}
+
+void require_capture(Function *lambda, Binding *local, const Token *use) {
+    if (local->exception_value) {
+        locate(*use);
+        fail("%s cannot capture an exception; copy its fields first",
+             lambda->isolate_body ? "isolate" : lambda->task_body ? "async" : "closure");
+    }
+    if (local->closure_owner) {
+        locate(*use);
+        fail("cannot capture strong closure owner '%s'; copy it to a callable handle before capture",
+             local->name);
+    }
+    StructType *record = find_restricted_record(local->type, local->list_type, 1);
+    if (record && record->boundary_record)
+        fail("record '%s' cannot be captured by a closure", record->name.text);
+    if (record && !lambda->isolate_body) {
+        locate(*use);
+        fail("cannot capture C record '%s' containing a native pointer; copy eligible fields first",
+             record->name.text);
+    }
+    StructType *captured = struct_for_type(base_value_type(local->type));
+    if (captured && captured->receive_payload) fail("cannot capture ReceiveResult; copy a checked payload first");
     if (lambda->isolate_body && !(captured && captured->endpoint_message) &&
-        (!isolate_value(local->type) || local->exception_value))
+        !isolate_value(local->type))
         fail("isolate capture '%s' must be a plain value or string", local->name);
     if (local->buffer_mode) fail(local->list_type ? "cannot capture a scoped List" : "cannot capture a scoped NativeBuffer");
     if (resource_borrowed(local)) fail("cannot capture a weak resource parameter");
@@ -262,8 +333,6 @@ void require_capture(Function *lambda, Binding *local) {
     require_value_binding(local);
     if (is_native_pointer(local->type))
         fail("closure cannot capture native pointer '%s'", local->name);
-    if (lambda->task_body && local->exception_value)
-        fail("async cannot capture an exception; copy its fields first");
 }
 
 static int library_abi_struct_supported(StructType *structure, int direct) {
@@ -273,6 +342,8 @@ static int library_abi_struct_supported(StructType *structure, int direct) {
         return 0;
     if (structure->enum_type)
         return 1;
+    if (!structure->boundary_record)
+        return 0;
     if (structure->library_depth < 0)
         fail("recursive C export collection through struct '%s' requires a finite view type", structure->name.text);
     if (structure->library_depth)

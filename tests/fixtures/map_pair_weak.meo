@@ -12,12 +12,15 @@ int64 save_first(Map<string, weak Note> w_notes, Observer w_saved) {
 
 void main() {
     Map<string, weak Note> s_notes = new Map<string, weak Note>();
+    Map<string, weak Note> w_ref_notes = s_notes;
     Observer s_saved = new Observer();
+    Observer w_ref_saved = s_saved;
     {
         Note s_note = new Note();
+        Note w_ref_note = s_note;
         s_note.v_id = 22;
-        s_notes.insert("live:" + "key", s_note);
-        print(save_first(s_notes, s_saved) == 22);
+        s_notes.insert("live:" + "key", w_ref_note);
+        print(save_first(w_ref_notes, w_ref_saved) == 22);
         for (string v_name, Note w_snapshot in s_notes) {
             if (w_snapshot == null) { continue; }
             s_notes[v_name] = s_note;

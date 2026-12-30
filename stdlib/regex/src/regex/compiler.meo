@@ -2,57 +2,65 @@ module regex;
 
 // 0 accept, 1 scalar, 2 dot, 3 class, 4 jump, 5 split, 6 start,
 // 7 end, 8 save. Split tries x before y. All other edges use x.
-struct Inst {
-    int64 v_op;
-    int64 v_arg;
-    int64 v_x;
-    int64 v_y;
+// Four cells per instruction: operation, argument and outgoing x, y edges.
+// PCs remain instruction indices. Flat storage avoids a weak acquisition per step.
+final int64 v_instructionWidth = 4;
+
+void _instruction(List<int64> w_code, int64 v_pc, int64 v_op, int64 v_arg, int64 v_x, int64 v_y) {
+    int64 v_at = v_pc * v_instructionWidth;
+    w_code?.[v_at] = v_op;
+    w_code?.[v_at + 1] = v_arg;
+    w_code?.[v_at + 2] = v_x;
+    w_code?.[v_at + 3] = v_y;
 }
 
-// v_base is the beginning of a pre-sized fragment. v_after is the
-// continuation to patch into all successful exits from that fragment.
-struct EmitJob { int64 v_node; int64 v_base; int64 v_after; }
-
-Inst _rxSplit(int64 v_enter, int64 v_leave, bool v_lazy) {
-    if (v_lazy) { return Inst(5, 0, v_leave, v_enter); }
-    return Inst(5, 0, v_enter, v_leave);
+void _rxSplit(List<int64> w_code, int64 v_pc, int64 v_enter, int64 v_leave, bool v_lazy) {
+    if (v_lazy) { _instruction(w_code, v_pc, 5, 0, v_leave, v_enter); }
+    else { _instruction(w_code, v_pc, 5, 0, v_enter, v_leave); }
 }
 
-void _rxLowerRepeat(List<Inst> w_code, List<EmitJob> w_jobs, EmitJob v_job,
-                    Expr v_part, int64 v_stride) {
-    int64 v_base = v_job.v_base;
-    int64 v_exit = v_job.v_after;
-    int64 v_body = v_part.v_left;
-    if (v_part.v_max < 0 && v_part.v_min == 0) {
+// Each pending job is a triple of node, pre-sized fragment start, continuation.
+void _queue(List<int64> w_jobs, int64 v_node, int64 v_base, int64 v_after) {
+    w_jobs?.add(v_node);
+    w_jobs?.add(v_base);
+    w_jobs?.add(v_after);
+}
+
+void _rxLowerRepeat(List<int64> w_code, List<int64> w_jobs, int64 v_base, int64 v_exit,
+                    int64 v_body, List<int64> w_tree, int64 v_node, int64 v_stride) {
+    int64 v_max = w_tree?.[v_node + 5] ?? -1;
+    int64 v_min = w_tree?.[v_node + 4] ?? 0;
+    bool v_lazy = w_tree?.[v_node + 6] == 1;
+    if (v_max < 0 && v_min == 0) {
         // Treat star as optional plus. With one shared split the visited
         // check would discard a preferred empty first match and its saves.
         int64 v_loop = v_base + 1 + v_stride;
-        w_code?.[v_base] = _rxSplit(v_base + 1, v_exit, v_part.v_lazy);
-        w_code?.[v_loop] = _rxSplit(v_base + 1, v_exit, v_part.v_lazy);
-        w_jobs?.add(EmitJob(v_body, v_base + 1, v_loop));
+        _rxSplit(w_code, v_base, v_base + 1, v_exit, v_lazy);
+        _rxSplit(w_code, v_loop, v_base + 1, v_exit, v_lazy);
+        _queue(w_jobs, v_body, v_base + 1, v_loop);
         return;
     }
     int64 v_i = 0;
     int64 v_next = 0;
-    while (v_i < v_part.v_min) {
+    while (v_i < v_min) {
         v_next = v_base + v_stride;
-        if (v_i + 1 == v_part.v_max) { v_next = v_exit; }
-        w_jobs?.add(EmitJob(v_body, v_base, v_next));
+        if (v_i + 1 == v_max) { v_next = v_exit; }
+        _queue(w_jobs, v_body, v_base, v_next);
         v_base = v_base + v_stride;
         v_i = v_i + 1;
     }
-    if (v_part.v_max < 0) {
+    if (v_max < 0) {
         // Plus and {m,} loop back to the last mandatory copy.
-        w_code?.[v_base] = _rxSplit(v_base - v_stride, v_exit, v_part.v_lazy);
+        _rxSplit(w_code, v_base, v_base - v_stride, v_exit, v_lazy);
         return;
     }
-    while (v_i < v_part.v_max) {
+    while (v_i < v_max) {
         // A skipped optional copy exits the entire repetition.
-        w_code?.[v_base] = _rxSplit(v_base + 1, v_exit, v_part.v_lazy);
+        _rxSplit(w_code, v_base, v_base + 1, v_exit, v_lazy);
         v_base = v_base + 1;
         v_next = v_base + v_stride;
-        if (v_i + 1 == v_part.v_max) { v_next = v_exit; }
-        w_jobs?.add(EmitJob(v_body, v_base, v_next));
+        if (v_i + 1 == v_max) { v_next = v_exit; }
+        _queue(w_jobs, v_body, v_base, v_next);
         v_base = v_base + v_stride;
         v_i = v_i + 1;
     }
@@ -60,105 +68,116 @@ void _rxLowerRepeat(List<Inst> w_code, List<EmitJob> w_jobs, EmitJob v_job,
 
 // Child regions are disjoint. Every pending edge can be resolved when
 // its instruction is written, including forward edges and loop backedges.
-void _rxLower(List<Expr> w_tree, int64 v_root, List<Inst> w_code) {
+void _rxLower(List<int64> w_tree, int64 v_root, List<int64> w_code) {
     int64 v_width = _rxWidth(w_tree, v_root);
-    w_code?.reserve(v_width + 1);
-    int64 v_i = 0;
-    while (v_i < v_width) {
-        w_code?.add(Inst(-1, 0, -1, -1));
-        v_i = v_i + 1;
-    }
-    w_code?.add(Inst(0, 0, -1, -1));
-    List<EmitJob> s_jobs = new List<EmitJob>();
-    s_jobs.reserve(v_width);
-    s_jobs.add(EmitJob(v_root, 0, v_width));
+    _fill(w_code, (v_width + 1) * v_instructionWidth);
+    List<int64> s_jobs = new List<int64>();
+    List<int64> w_ref_jobs = s_jobs;
+    s_jobs.reserve(v_width * 3);
+    _queue(w_ref_jobs, v_root, 0, v_width);
     while (!s_jobs.isEmpty()) {
-        int64 v_last = s_jobs.count() - 1;
-        EmitJob v_job = s_jobs[v_last];
+        int64 v_last = s_jobs.count() - 3;
+        int64 v_node = s_jobs[v_last];
+        int64 v_at = s_jobs[v_last + 1];
+        int64 v_exit = s_jobs[v_last + 2];
+        s_jobs.removeAt(v_last + 2);
+        s_jobs.removeAt(v_last + 1);
         s_jobs.removeAt(v_last);
-        Expr v_part = w_tree?.[v_job.v_node] ?? throw PatternError("missing fragment", 0);
-        int64 v_at = v_job.v_base;
-        int64 v_exit = v_job.v_after;
-        if (v_part.v_op == 9) {
-            int64 v_right = v_at + _rxWidth(w_tree, v_part.v_left);
-            s_jobs.add(EmitJob(v_part.v_left, v_at, v_right));
-            s_jobs.add(EmitJob(v_part.v_right, v_right, v_exit));
-        } else if (v_part.v_op == 5) {
-            int64 v_branch = v_at + 1 + _rxWidth(w_tree, v_part.v_left);
-            w_code?.[v_at] = Inst(5, 0, v_at + 1, v_branch);
-            s_jobs.add(EmitJob(v_part.v_left, v_at + 1, v_exit));
-            s_jobs.add(EmitJob(v_part.v_right, v_branch, v_exit));
-        } else if (v_part.v_op == 8) {
-            int64 v_end = v_at + v_part.v_width - 1;
-            int64 v_slot = 2 * v_part.v_arg;
-            w_code?.[v_at] = Inst(8, v_slot, v_at + 1, -1);
-            s_jobs.add(EmitJob(v_part.v_left, v_at + 1, v_end));
-            w_code?.[v_end] = Inst(8, v_slot + 1, v_exit, -1);
-        } else if (v_part.v_op == 10) {
-            _rxLowerRepeat(w_code, s_jobs, v_job, v_part, _rxWidth(w_tree, v_part.v_left));
+        int64 v_op = w_tree?.[v_node] ?? throw PatternError("missing fragment", 0);
+        int64 v_left = w_tree?.[v_node + 2] ?? -1;
+        int64 v_arg = w_tree?.[v_node + 1] ?? -1;
+        if (v_op == 9) {
+            int64 v_right = v_at + _rxWidth(w_tree, v_left);
+            _queue(w_ref_jobs, v_left, v_at, v_right);
+            _queue(w_ref_jobs, w_tree?.[v_node + 3] ?? -1, v_right, v_exit);
+        } else if (v_op == 5) {
+            int64 v_branch = v_at + 1 + _rxWidth(w_tree, v_left);
+            _instruction(w_code, v_at, 5, 0, v_at + 1, v_branch);
+            _queue(w_ref_jobs, v_left, v_at + 1, v_exit);
+            _queue(w_ref_jobs, w_tree?.[v_node + 3] ?? -1, v_branch, v_exit);
+        } else if (v_op == 8) {
+            int64 v_end = v_at + _rxWidth(w_tree, v_node) - 1;
+            int64 v_slot = 2 * v_arg;
+            _instruction(w_code, v_at, 8, v_slot, v_at + 1, -1);
+            _queue(w_ref_jobs, v_left, v_at + 1, v_end);
+            _instruction(w_code, v_end, 8, v_slot + 1, v_exit, -1);
+        } else if (v_op == 10) {
+            _rxLowerRepeat(w_code, w_ref_jobs, v_at, v_exit, v_left, w_tree, v_node, _rxWidth(w_tree, v_left));
         } else {
-            w_code?.[v_at] = Inst(v_part.v_op, v_part.v_arg, v_exit, -1);
+            _instruction(w_code, v_at, v_op, v_arg, v_exit, -1);
         }
     }
 }
 
-void _rxVerify(List<Inst> w_code, List<CharSet> w_sets, List<Interval> w_ranges,
+void _rxVerify(List<int64> w_code, List<int64> w_sets, List<int64> w_ranges,
                int64 v_start, int64 v_slots) {
-    int64 v_count = w_code?.count() ?? 0;
-    int64 v_classes = w_sets?.count() ?? 0;
+    int64 v_count = (w_code?.count() ?? 0) / v_instructionWidth;
+    int64 v_classes = (w_sets?.count() ?? 0) / v_setWidth;
     int64 v_ranges = w_ranges?.count() ?? 0;
     if (v_start < 0 || v_start >= v_count || v_count > 4096 || v_slots < 2 || v_slots > 66) {
         throw PatternError("invalid program", 0);
     }
     int64 v_i = 0;
-    for (Inst v_ins in w_code) {
-        if ((v_ins.v_op == 0) != (v_i == v_count - 1) || v_ins.v_op < 0 || v_ins.v_op > 8 ||
-            (v_ins.v_op != 0 && (v_ins.v_x < 0 || v_ins.v_x >= v_count)) ||
-            (v_ins.v_op == 5 && (v_ins.v_y < 0 || v_ins.v_y >= v_count)) ||
-            (v_ins.v_op == 3 && (v_ins.v_arg < 0 || v_ins.v_arg >= v_classes)) ||
-            (v_ins.v_op == 8 && (v_ins.v_arg < 2 || v_ins.v_arg >= v_slots))) {
+    while (v_i < v_count) {
+        int64 v_pos = v_i * v_instructionWidth;
+        int64 v_op = w_code?.[v_pos] ?? -1;
+        int64 v_arg = w_code?.[v_pos + 1] ?? -1;
+        int64 v_x = w_code?.[v_pos + 2] ?? -1;
+        int64 v_y = w_code?.[v_pos + 3] ?? -1;
+        if ((v_op == 0) != (v_i == v_count - 1) || v_op < 0 || v_op > 8 ||
+            (v_op != 0 && (v_x < 0 || v_x >= v_count)) ||
+            (v_op == 5 && (v_y < 0 || v_y >= v_count)) ||
+            (v_op == 3 && (v_arg < 0 || v_arg >= v_classes)) ||
+            (v_op == 8 && (v_arg < 2 || v_arg >= v_slots))) {
             throw PatternError("invalid instruction", 0);
         }
         v_i = v_i + 1;
     }
-    for (CharSet v_set in w_sets) {
-        if (v_set.v_start < 0 || v_set.v_start > v_set.v_end || v_set.v_end > v_ranges) {
+    int64 v_set = 0;
+    while (v_set < v_classes) {
+        int64 v_first = w_sets?.[v_set * v_setWidth] ?? -1;
+        int64 v_end = w_sets?.[v_set * v_setWidth + 1] ?? -1;
+        if (v_first < 0 || v_first > v_end || v_end > v_ranges) {
             throw PatternError("invalid class", 0);
         }
         int64 v_previous = -1;
-        v_i = v_set.v_start;
-        while (v_i < v_set.v_end) {
-            Interval v_range = w_ranges?.[v_i] ?? throw PatternError("missing interval", 0);
-            if (v_range.v_lo <= v_previous || v_range.v_hi < v_range.v_lo || v_range.v_hi > 1114111) {
+        v_i = v_first;
+        while (v_i < v_end) {
+            int64 v_range = w_ranges?.[v_i] ?? throw PatternError("missing interval", 0);
+            int64 v_lo = v_range / v_scalarCount;
+            int64 v_hi = v_range % v_scalarCount;
+            if (v_lo <= v_previous || v_hi < v_lo || v_hi > 1114111) {
                 throw PatternError("invalid interval", 0);
             }
-            v_previous = v_range.v_hi;
+            v_previous = v_hi;
             v_i = v_i + 1;
         }
+        v_set = v_set + 1;
     }
 }
 
 // The program owns only the verified lists. Syntax nodes, parser frames,
 // pending jobs and decoded pattern text die before construction returns.
 class Program {
-    List<Inst> e_code;
-    List<CharSet> e_sets;
-    List<Interval> e_ranges;
+    List<int64> e_code;
+    List<int64> e_sets;
+    List<int64> e_ranges;
     List<string> e_names;
     int64 v_start;
 
     constructor(string v_source) {
         if (v_source.byteLength() > 16384) { throw LimitError("pattern bytes", 0); }
-        this.e_code = new List<Inst>();
-        this.e_sets = new List<CharSet>();
-        this.e_ranges = new List<Interval>();
+        this.e_code = new List<int64>();
+        this.e_sets = new List<int64>();
+        this.e_ranges = new List<int64>();
         this.e_names = new List<string>();
         this.e_names?.add("");
         this.v_start = 0;
         Scalars s_source = new Scalars(v_source);
-        List<Expr> s_tree = new List<Expr>();
-        int64 v_root = _rxParse(v_source, s_source.e_data, s_tree, this.e_names, this.e_sets, this.e_ranges);
-        _rxLower(s_tree, v_root, this.e_code);
+        List<int64> s_tree = new List<int64>();
+        List<int64> w_ref_tree = s_tree;
+        int64 v_root = _rxParse(v_source, s_source.e_data, w_ref_tree, this.e_names, this.e_sets, this.e_ranges);
+        _rxLower(w_ref_tree, v_root, this.e_code);
         _rxVerify(this.e_code, this.e_sets, this.e_ranges, 0, 2 * (this.e_names?.count() ?? 0));
     }
 }

@@ -2,11 +2,11 @@ module opt;
 
 enum Mode : int8 { Slow = -1, Fast = 2 }
 flags Rights : uint8 { Read, Write }
-struct Row {
+record Row {
     string v_name;
     List<int32?> e_marks;
 }
-struct Batch {
+record Batch {
     Map<string?, Row?> e_rows;
     Set<string?> e_tags;
     List<Mode?> e_modes;

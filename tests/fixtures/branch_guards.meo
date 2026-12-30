@@ -44,13 +44,15 @@ string relay(string? v_name) {
 }
 void main() {
     Pup s_pup = new Pup();
+    Pup w_pup = s_pup;
     Cat s_cat = new Cat();
-    print(guard(s_pup, `id:${7}`));
-    print(guard(s_cat, null));
-    try { print(guard(s_pup, null)); } catch (Missing v_e) { print(v_e.v_message); }
-    print(join(s_pup, true));
-    print(join(s_pup, false));
-    print(shared(s_cat, false));
+    Cat w_cat = s_cat;
+    print(guard(w_pup, `id:${7}`));
+    print(guard(w_cat, null));
+    try { print(guard(w_pup, null)); } catch (Missing v_e) { print(v_e.v_message); }
+    print(join(w_pup, true));
+    print(join(w_pup, false));
+    print(shared(w_cat, false));
     print(number(null, true));
     print(number(4, false));
     print(number(-4, true));

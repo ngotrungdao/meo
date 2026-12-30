@@ -130,8 +130,8 @@ int main(int argc, char **argv) {
 
 
 BORROW = FRAME.replace("copy List<uint8>), int64> limits(65536, 65536)", "borrow bytes), int64>").replace(
-    "List<uint8> w_bytes", "const NativeView s_bytes").replace(
-    "(w_bytes?.count() ?? 0)", "s_bytes.count()").replace("w_bytes?.[", "s_bytes[")
+    "List<uint8> w_bytes", "const NativeView w_bytesView").replace(
+    "(w_bytes?.count() ?? 0)", "w_bytesView.count()").replace("w_bytes?.[", "w_bytesView[")
 
 
 def measured(compiler, root, app, provider, statement, reference):
@@ -291,7 +291,7 @@ void main() {
 }
 """
     for slot, handler in [
-            ("borrow bytes", "int64 sample(const NativeView s_bytes) { return s_bytes[0]; }"),
+            ("borrow bytes", "int64 sample(const NativeView w_bytes) { return w_bytes[0]; }"),
             ("copy List<uint8>", "int64 sample(List<uint8> w_data) { for (uint8 v_byte in w_data) { "
                                  "if (v_byte == 42) { return 42; } } return -1; }")]:
         put(root / "stop.meo", source.replace("SLOT", slot).replace("HANDLER", handler))

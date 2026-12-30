@@ -20,6 +20,7 @@ public void sort<T : value>(List<T> w_items, Compare<T> v_compare) {
     List<T> s_values = new List<T>();
     List<int64> s_work = new List<int64>();
     List<int64> s_next = new List<int64>();
+    List<int64> w_next = s_next;
     s_values.reserve(v_n);
     s_work.reserve(v_n);
     s_next.reserve(v_n);
@@ -49,7 +50,7 @@ public void sort<T : value>(List<T> w_items, Compare<T> v_compare) {
             }
             v_start = v_end;
         }
-        s_work.swapContents(s_next);
+        s_work.swapContents(w_next);
         s_next.clear();
         v_width = v_width * 2;
     }

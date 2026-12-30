@@ -43,7 +43,7 @@ The [harness](../../tests/harness/phase28b.py) accepts `--only` with
 - **Backpressure.** Fill a two-item, six-byte channel by bytes and by item
   count. Reject oversize messages, prevent bypass, preserve waiter order,
   wake a blocked sender on close and drain the last accepted value once.
-  A failed receive leaves the destination unchanged.
+  Only the Received branch assigns the payload to the destination.
 - **Stability.** After the debug and release CLI checks, a temporary
   instrumented copy takes a locked ledger sample after each of 20 batches
   in one process per worker limit. Each batch runs 128 pressure rounds,

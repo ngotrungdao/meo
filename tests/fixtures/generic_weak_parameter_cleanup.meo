@@ -4,7 +4,9 @@ weak Note project<T : value>(Note w_note, T v_input) { return w_note; }
 bool empty<T : object>(Box<T> w_box) { return w_box?.w_item == null; }
 void main() {
     Box<Note> s_box = new Box<Note>();
+    Box<Note> w_ref_box = s_box;
     Note s_note = new Note();
-    s_box.w_item = project(s_note, 1);
-    print(empty<Note>(s_box));
+    Note w_ref_note = s_note;
+    s_box.w_item = project(w_ref_note, 1);
+    print(empty<Note>(w_ref_box));
 }

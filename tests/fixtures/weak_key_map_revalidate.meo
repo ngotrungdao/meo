@@ -6,7 +6,8 @@ string expire(Holder w_holder) {
 }
 void main() {
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_item = new Item();
     Map<weak Item, string> s_map = new Map<weak Item, string>();
-    s_map[s_holder.e_item] = expire(s_holder);
+    s_map[s_holder.e_item] = expire(w_ref_holder);
 }

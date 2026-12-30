@@ -56,9 +56,7 @@ static const char *lower_environment(EmitCContext *ctx, Expression *expression, 
         const char *field = emit_c_format("%s->%s", environment,
                                    emit_c_name("meo_field_", capture->name));
         const char *source = meo_context->current_struct && meo_context->current_struct->enum_type && equal(capture->name, "this") ?
-                             emit_c_lowering_struct_this_code(ctx) : emit_c_name("meo_v_", capture->name);
-        if (capture->exception_value)
-            source = emit_c_format("(*%s)", source);
+                             "meo_enum_receiver" : emit_c_name("meo_v_", capture->name);
         if (capture->type == WEAK) {
             fprintf(ctx->output, "    %s = meo_weak_copy(%s);\n", field, source);
         } else {
@@ -79,11 +77,6 @@ const char *emit_c_launch_task(EmitCContext *ctx, Expression *expression, Class 
     Type result = type->task_result;
     if (type->isolate != expression->lambda->isolate_body)
         fail("isolate and async initializers cannot be interchanged");
-    if (type->isolate && !isolate_value(result))
-        fail("isolate result must be a plain value or string");
-    StructType *structure = struct_for_type(base_value_type(result));
-    if (!type->isolate && !task_result_supported(structure, 0))
-        fail("task result must be a value without object references");
     Function *body = expression->lambda;
     StructType *signature = analyze_task_closure(body, result);
     const char *owner = emit_c_format("meo_task_owner_%d", ++ctx->temporary_id);

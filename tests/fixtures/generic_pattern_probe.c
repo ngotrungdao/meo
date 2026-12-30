@@ -47,11 +47,11 @@ static int check_patterns(void) {
         "int64 objectList<U : object>(List<embed Node> w_list, "
         "Map<int64, embed Node> w_map, other.Item w_item, U w_object) { return 0; } "
         "} "
-        "struct Holder<X : unmanaged> { "
+        "class Holder<X : unmanaged> { "
         "X v_field; X value<T : value>(X v_input, T v_other) { return v_input; } "
         "} "
-        "struct Inner<X : unmanaged> { X v_value; } "
-        "struct NestedHolder<X : unmanaged> { "
+        "alias Inner<X : unmanaged> = X Function(); "
+        "class NestedHolder<X : value> { "
         "X v_field; X value<T : value>(X v_input, T v_other) { return v_input; } "
         "} "
         "class GenericObject<X : object> { "
@@ -80,8 +80,9 @@ static int check_patterns(void) {
         "T? optional<T : value>(T? v_item) { return v_item; } "
         "T named<T : value>(weak w_item, T v_item) { return v_item; } "
         "void main() { Owner<Node> s_owner = new Owner<Node>(); "
-        "Compare<Node> s_compare = new Compare<Node>(); Holder<int64> v_holder; "
-        "NestedHolder<Inner<int64>> v_nested; "
+        "Compare<Node> s_compare = new Compare<Node>(); "
+        "Holder<int64> s_holder = new Holder<int64>(); "
+        "NestedHolder<Inner<int64>> s_inner = new NestedHolder<Inner<int64>>(); "
         "GenericObject<GenericParent<Node>> s_nested = new GenericObject<GenericParent<Node>>(); }";
     SourceUnit unit = {0};
     Parser parser = {0};
@@ -108,11 +109,16 @@ static int check_patterns(void) {
     Class *owner = NULL, *compare = NULL, *concrete = NULL, *bounds = NULL, *cross_module = NULL;
     Class *parent = NULL, *child = NULL, *readable = NULL;
     Class *generic_object = NULL, *object_ref = NULL, *value_ref = NULL;
+    Class *holder = NULL, *nested_holder = NULL;
     for (Class *candidate = meo_context->classes; candidate; candidate = candidate->next)
         if (candidate->generic_instance && !strncmp(candidate->name.text, "Owner#", 6))
             owner = candidate;
         else if (candidate->generic_instance && !strncmp(candidate->name.text, "Compare#", 8))
             compare = candidate;
+        else if (candidate->generic_instance && !strncmp(candidate->name.text, "Holder#", 7))
+            holder = candidate;
+        else if (candidate->generic_instance && !strncmp(candidate->name.text, "NestedHolder#", 13))
+            nested_holder = candidate;
         else if (!strcmp(candidate->name.text, "Concrete"))
             concrete = candidate;
         else if (!strcmp(candidate->name.text, "Bounds"))
@@ -152,7 +158,7 @@ static int check_patterns(void) {
     TypePattern *pattern = parameter->type_pattern;
     if (!check(pattern && pattern->arguments && pattern->arguments->parameter == 1 &&
                pattern->arguments->next && pattern->arguments->next->parameter == 2,
-               "generic struct parameter"))
+               "generic type parameter"))
         return 1;
     parameter = parameter->next;
     pattern = parameter->type_pattern;
@@ -250,21 +256,15 @@ static int check_patterns(void) {
                                                   find_method(compare, "objectList")),
                "weak versus embedded collection element"))
         return 1;
-    StructType *holder = NULL, *nested_holder = NULL;
-    for (StructType *candidate = meo_context->structs; candidate; candidate = candidate->next)
-        if (!strncmp(candidate->name.text, "Holder#", 7))
-            holder = candidate;
-        else if (!strncmp(candidate->name.text, "NestedHolder#", 13))
-            nested_holder = candidate;
-    if (!check(holder && generic_method_signature_matches(holder->methods,
+    if (!check(holder && generic_method_signature_matches(find_method(holder, "value"),
                                                           find_method(concrete, "value")),
                "enclosing value argument"))
         return 1;
     if (!check(nested_holder &&
-               generic_method_signature_matches(nested_holder->methods, find_method(value_ref, "value")) &&
+               generic_method_signature_matches(find_method(nested_holder, "value"), find_method(value_ref, "value")) &&
                generic_method_signature_matches(find_method(generic_object, "use"),
                                                 find_method(object_ref, "use")),
-               "enclosing specialized struct and class arguments"))
+               "enclosing specialized alias and class arguments"))
         return 1;
     if (!check(generic_method_signature_matches(find_method(bounds, "list"),
                                                 find_method(cross_module, "list")),

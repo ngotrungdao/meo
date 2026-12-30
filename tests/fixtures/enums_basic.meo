@@ -1,4 +1,5 @@
-import std.console { print }; enum Status : uint8 {
+import std.console { print };
+enum Status : uint8 {
     Ready = 5,
     Busy = 7,
     Done
@@ -21,23 +22,24 @@ enum WideUnsigned : uint64 {
     Maximum = 18446744073709551615
 }
 
-struct StatusBox {
+class StatusBox {
     Status v_status;
 }
 
 class StatusHolder {
     Status v_status;
-    StatusBox v_box;
+    StatusBox e_box;
+    constructor() { this.e_box = new StatusBox(); }
 }
 
 void main() {
     Status v_default;
-    StatusBox v_box;
+    StatusBox s_box = new StatusBox();
     StatusHolder s_holder = new StatusHolder();
     Status v_busy = Status.Busy;
-    print(v_box.v_status == Status.Ready);
+    print(s_box.v_status == Status.Ready);
     print(s_holder.v_status == Status.Ready);
-    print(s_holder.v_box.v_status == Status.Ready);
+    print(s_holder.e_box?.v_status == Status.Ready);
     print(v_default == Status.Ready);
     print(v_busy == Status.Busy);
     print(v_busy != Status.Done);

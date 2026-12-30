@@ -1,8 +1,8 @@
-import std.console { print }; struct Message { string v_text; }
+import std.console { print };
 
-Message message() {
+string message() {
     try {
-        return Message("hello" + " world");
+        return "hello" + " world";
     } finally {
         int64 v_zero = 0;
         print(10 / v_zero);
@@ -10,5 +10,5 @@ Message message() {
 }
 
 void main() {
-    print(message().v_text);
+    print(message());
 }

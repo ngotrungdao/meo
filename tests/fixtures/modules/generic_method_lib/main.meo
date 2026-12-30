@@ -6,10 +6,7 @@ public class Helper {
     T _private<T : value>(T v_value) { return v_value; }
 }
 
-public struct Wrapper {
-    string v_label;
-    T value<T : value>(T v_value) { return v_value; }
-}
+public T wrapperValue<T : value>(string v_wrapper, T v_value) { return v_value; }
 
 public class Item { int64 v_number; }
 public class GenericHolder<T : object> {
@@ -18,7 +15,6 @@ public class GenericHolder<T : object> {
     U _private<U : value>(U v_value) { return v_value; }
 }
 
-public struct GenericWrapper<T : unmanaged> {
-    T v_number;
-    U value<U : value>(T v_number, U v_value) { return v_value; }
+public U genericValue<T : unmanaged, U : value>(T v_wrapper, T v_number, U v_value) {
+    return v_value;
 }

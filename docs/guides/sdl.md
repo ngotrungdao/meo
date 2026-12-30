@@ -3,7 +3,7 @@
 > **Status:** current · **Authority:** package guide · **Owner:** platform integration
 
 The [Phase 25C](../roadmap.md#phase-25c--sdl3-external-package) desktop
-preview provides a [Meo Window class and event values](../../packages/sdl/src/sdl/api.meo)
+preview provides [Meo Window and Event classes](../../packages/sdl/src/sdl/api.meo)
 and an [eight-second lake example](../../applications/sdl_window/src/lake/main.meo).
 Resize the window to redraw the scene. Press Space, click the left mouse
 button or tap to switch between sunset and moonlight. Escape, quit and
@@ -110,19 +110,22 @@ release path. An operation after close throws `SdlError` before native access.
 
 ### Display and input
 
-`display()` returns a snapshot. It includes the display ID, desktop bounds,
+`display(s_display)` fills a caller-owned `sdl.Display` snapshot. It includes the display ID, desktop bounds,
 logical window dimensions, pixel dimensions, pixel density, display scale
 and fullscreen and minimized flags. Use `displayCount()` and the zero-based
 `centerOnDisplay(index)` to request a move. The return value is the target
 display ID. The display list is acquired and freed on each call.
 `resize(width, height)`, `fullscreen(on)`, `minimize()`, `restore()` and
 centering synchronize with SDL. A window manager can constrain a request or
-finish it after a timeout. Read `display()` again for the actual result.
+finish it after a timeout. Call `display(s_display)` again for the actual result.
 An unsupported operation or synchronization failure throws `SdlError` and
 leaves ownership unchanged. `renderScale(x, y)` accepts factors from 1/256
 through 256. Read back pixels in physical coordinates before presenting.
 
-Use one event loop for all live windows. `nextEvent(ms, s_text)` consumes at
+Use one event loop for all live windows. Pass a caller-owned `sdl.Event` to
+`nextEvent(ms, s_text, s_event)`. The Boolean indicates whether the
+destination was live. Check `s_event.v_kind` for `EventKind.None` to
+detect an empty queue. Reuse the event once dispatch finishes. Each call consumes at
 most one event from the shared queue. Zero polls and 1–1000 waits for up
 to that many milliseconds. Route by `v_windowId` against live window IDs.
 Discard events for closed windows. A global quit applies to all windows.
@@ -145,7 +148,7 @@ without a partial write. A rejected event has already left the queue.
 
 ### Textures and renderer recovery
 
-The window owns its textures. A `TextureId` is a copyable, non-owning value.
+The window owns its textures. A texture ID is a non-owning `int64` value.
 Pass it back to the same window to draw, update or release the texture.
 Copying an ID does not copy the image or extend its lifetime.
 
@@ -156,7 +159,7 @@ void main() {
     NativeBuffer s_rgba = new NativeBuffer(4);
     s_rgba[0] = 255;
     s_rgba[3] = 255;
-    sdl.TextureId v_dot = s_view.createTexture(sdl.TextureFormat.Rgba8, 1, 1, s_rgba, 4);
+    int64 v_dot = s_view.createTexture(sdl.TextureFormat.Rgba8, 1, 1, s_rgba, 4);
     s_view.clear(0);
     s_view.drawTexture(v_dot, 20, 20);
     s_rgba[0] = 0;
@@ -287,7 +290,8 @@ while its window remains open. Device loss is simulated on the software
 renderer. Physical GPU loss is outside this package's test coverage.
 
 The diagnostic process installs counting allocators before its first SDL call.
-The Meo probe injects one-shot and persistent failures at 93 sites. All 186
+The Meo probe injects one-shot and persistent failures at each measured
+site. Before the move to caller-owned classes it measured 93 sites. All 186
 cases per host ended with zero tracked Meo bytes, SDL blocks and bytes, and
 adapter resources. Sanitizers cover the instrumented test executables. OS,
 display driver and other unwrapped allocations are outside these counters.

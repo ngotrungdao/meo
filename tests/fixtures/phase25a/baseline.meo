@@ -5,7 +5,8 @@ import std.text;
 bool valid(string v_value) {
     int64 v_size = v_value.byteLength();
     NativeBuffer s_bytes = new NativeBuffer(v_size);
-    text.encodeUtf8(v_value, s_bytes, 0);
+    NativeBuffer w_bytes = s_bytes;
+    text.encodeUtf8(v_value, w_bytes, 0);
     int64 v_at = 0;
     while (v_at < v_size && s_bytes[v_at] >= 97 && s_bytes[v_at] <= 122) {
         v_at = v_at + 1;

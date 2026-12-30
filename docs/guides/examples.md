@@ -9,6 +9,7 @@ shared library and calls it from a separate C program.
 
 | Example | Features | Expected output |
 | --- | --- | --- |
+| [17 — Updating a point](../../examples/17_struct_methods/main.meo) | Copy a point explicitly and update the copy | `Gốc: 10, bản sao: 15` |
 | [49_exceptions](../../examples/49_exceptions/main.meo) | Throw, typed catch, and finally | `42`, `Invalid quantity:`, `-1`, `Finished` |
 | [50_enums_and_switch](../../examples/50_enums_and_switch/main.meo) | Enums, exhaustive switch, iteration, and checked conversion | `Working`, `2`, `Pending`, `Running`, `Done`, `Unknown status` |
 | [51_static_members](../../examples/51_static_members/main.meo) | Static methods, values, and strong roots | `42`, `42`, `2` |
@@ -28,9 +29,9 @@ shared library and calls it from a separate C program.
 | [65_filesystem_create](../../examples/65_filesystem_create/create/main.meo) | Exclusively create, write, and truncate a file | `3`, `1`, `86` |
 | [66_filesystem_directory](../../examples/66_filesystem_directory/demo/main.meo) | Inspect a directory and list its immediate names | `true`, `true` |
 | [67_filesystem_cleanup](../../examples/67_filesystem_cleanup/demo/main.meo) | Create, rename, and remove a temporary file and directory | `true`, `false` |
-| [68_nested_patterns](../../examples/68_nested_patterns/main.meo) | Destructure a delivery and its nested address | `order-42`, `Hanoi` |
+| [68_nested_patterns](../../examples/68_nested_patterns/main.meo) | Read a delivery and its embedded address | `order-42`, `Hanoi` |
 | [69_generic_methods](../../examples/69_generic_methods/main.meo) | Format values of different types with one method | `Item: tea`, `Quantity: 3`, `Paid: true` |
-| [70_generic_type_methods](../../examples/70_generic_type_methods/main.meo) | Generic methods on a generic class and struct | `tea: 3`, `Product 42, quantity 3` |
+| [70_generic_type_methods](../../examples/70_generic_type_methods/main.meo) | Generic class methods and a generic function accepting value arguments | `tea: 3`, `Product 42, quantity 3` |
 | [71_generic_interfaces](../../examples/71_generic_interfaces/main.meo) | Type-safe formatting through weak generic interface views | `3 units`, `3 boxes`, `Product: tea` |
 | [72_generic_inheritance](../../examples/72_generic_inheritance/main.meo) | Specialize and extend a generic product container | `Store: tea`, `Shelf: coffee` |
 | [73_abstract_generic_classes](../../examples/73_abstract_generic_classes/main.meo) | Implement a shared abstract generic report | `tea: in stock`, `coffee: reorder` |
@@ -52,7 +53,7 @@ shared library and calls it from a separate C program.
 | [89_process_streams](../../examples/89_process_streams/app/main.meo) | Run a child and stream stdout and stderr as bytes | Bytes and exit status depend on the executable |
 | [90_process_utf8](../../examples/90_process_utf8/app/main.meo) | Send UTF-8 stdin while draining stdout and stderr | Requires a child that uses UTF-8 for both output streams |
 | [91_static_collections](../../examples/91_static_collections/main.meo) | Use static collections with generic weak and embedded elements, generic functions and static methods, and automatic observation cleanup | `tea: 12`, `coffee: true`, `Counts: 1, 1`, `Removed observation: true` |
-| [92_nullable_collections](../../examples/92_nullable_collections/main.meo) | Use nullable values in collections and nullable structs | `Static null key: true`, `Local null key: 12`, `Optional address: Hanoi` |
+| [92_nullable_collections](../../examples/92_nullable_collections/main.meo) | Use nullable values in collections and an optional address | `Static null key: true`, `Local null key: 12`, `Optional address: Hanoi` |
 | [100_class_copy](../../examples/100_class_copy/main.meo) | Create a fresh copy of an eligible plain-data class; owned data is independent while weak observations retain their original targets | `Original`, `100`, `1`, `2`, `100`, `true`, `V8`, `250` |
 
 In example 52, the closure captures the original factor by value. In example 54, the borrowed pointer refers to C static storage and must not be freed; the owned resource is automatically closed when an exception leaves its scope, as shown by the active-resource count.

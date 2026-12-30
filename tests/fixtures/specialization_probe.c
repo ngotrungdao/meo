@@ -26,9 +26,9 @@ static int generate(int overflow) {
     static char source[65536];
     size_t used = 0;
     for (unsigned i = 0; i < 33; ++i)
-        used += snprintf(source + used, sizeof source - used, "struct S%u { int64 v_x; }\n", i);
+        used += snprintf(source + used, sizeof source - used, "enum S%u { Value }\n", i);
     used += snprintf(source + used, sizeof source - used,
-        "struct Pair<A : value, B : value> { A v_x; B v_y; }\n"
+        "alias Pair<A : value, B : value> = B Function(A);\n"
         "class Owner<A : value, B : value> {}\n"
         "void use<A : value, B : value>() { Pair<A,B> v_pair; Owner<A,B> w_owner; }\n"
         "void main() {\n");

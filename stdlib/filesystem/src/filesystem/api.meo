@@ -11,7 +11,7 @@ public exception FileError {
 
 public enum PathKind { Missing, File, Directory, Other }
 
-public struct FileInfo {
+public class FileInfo {
     bool v_exists;
     PathKind v_kind;
     int64 v_size;
@@ -30,8 +30,8 @@ int64 _capacity(int64 v_n) {
     return v_n * 3 + 32;
 }
 
-int64 _path(string v_path, NativeBuffer s_state) {
-    int64 v_n = text.encodeUtf8(v_path, s_state, 0);
+int64 _path(string v_path, NativeBuffer w_state) {
+    int64 v_n = text.encodeUtf8(v_path, w_state, 0);
     if (v_n != v_path.byteLength()) { throw FileError("path", 0, false, 0); }
     return v_n;
 }
@@ -61,70 +61,107 @@ string _operation(int64 v_status) {
     return "result";
 }
 
-void _check(const NativeBuffer s_state, int64 v_status, int64 v_limit) {
+void _check(const NativeBuffer w_state, int64 v_status, int64 v_limit) {
     if (v_status < 0) {
         int64 v_code = 0;
         int64 v_close = 0;
         int64 v_failed = 0;
         unsafe {
-            v_code = meoFsField(s_state, 0);
-            v_close = meoFsField(s_state, 1);
-            v_failed = meoFsField(s_state, 3);
+            v_code = meoFsField(w_state, 0);
+            v_close = meoFsField(w_state, 1);
+            v_failed = meoFsField(w_state, 3);
         }
         throw FileError(_operation(v_status), v_code, v_failed != 0, v_close);
     }
     if (v_status > v_limit) { throw FileError("result", 0, false, 0); }
 }
 
-public int64 readAt(string v_path, NativeBuffer s_buffer, int64 v_offset) {
+public int64 readAt(string v_path, NativeBuffer w_buffer, int64 v_offset) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     int64 v_status = 0;
-    int64 v_capacity = s_buffer.count();
-    unsafe { v_status = meoFsRead(s_state, v_n, s_buffer, v_capacity, v_offset); }
-    _check(s_state, v_status, v_capacity);
+    int64 v_capacity = w_buffer.count();
+    unsafe { v_status = meoFsRead(s_state, v_n, w_buffer, v_capacity, v_offset); }
+    _check(w_ref_state, v_status, v_capacity);
     return v_status;
 }
 
-public int64 writeAt(string v_path, const NativeBuffer s_buffer, int64 v_length, int64 v_offset) {
+public int64 writeAt(string v_path, const NativeBuffer w_buffer, int64 v_length, int64 v_offset) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     int64 v_status = 0;
-    int64 v_capacity = s_buffer.count();
-    unsafe { v_status = meoFsWrite(s_state, v_n, s_buffer, v_capacity, v_length, v_offset); }
-    _check(s_state, v_status, v_length);
+    int64 v_capacity = w_buffer.count();
+    unsafe { v_status = meoFsWrite(s_state, v_n, w_buffer, v_capacity, v_length, v_offset); }
+    _check(w_ref_state, v_status, v_length);
     return v_status;
 }
 
 public void createFile(string v_path) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     int64 v_status = 0;
     unsafe { v_status = meoFsCreate(s_state, v_n); }
-    _check(s_state, v_status, 0);
+    _check(w_ref_state, v_status, 0);
 }
 
 public void truncateFile(string v_path, int64 v_length) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     int64 v_status = 0;
     unsafe { v_status = meoFsTruncate(s_state, v_n, v_length); }
-    _check(s_state, v_status, 0);
+    _check(w_ref_state, v_status, 0);
 }
 
-public FileInfo info(string v_path) {
-    NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+// Share one metadata query across all views. Scalar queries need only
+// the native scratch buffer and never allocate a temporary FileInfo.
+int64 _stat(string v_path, NativeBuffer w_state) {
+    int64 v_n = _path(v_path, w_state);
     int64 v_status = 0;
-    unsafe { v_status = meoFsInfo(s_state, v_n); }
-    _check(s_state, v_status, 9223372036854775807);
+    unsafe { v_status = meoFsInfo(w_state, v_n); }
+    _check(w_state, v_status, 9223372036854775807);
+    return v_status;
+}
+
+PathKind _kind(const NativeBuffer w_state) {
     int64 v_kind = 0;
-    unsafe { v_kind = meoFsField(s_state, 2); }
-    if (v_kind == 0) { return FileInfo(false, PathKind.Missing, -1); }
-    if (v_kind == 1) { return FileInfo(true, PathKind.File, v_status); }
-    if (v_kind == 2) { return FileInfo(true, PathKind.Directory, -1); }
-    if (v_kind == 3) { return FileInfo(true, PathKind.Other, -1); }
-    throw FileError("metadata", 0, false, 0);
+    unsafe { v_kind = meoFsField(w_state, 2); }
+    if (v_kind < 0 || v_kind > 3) { throw FileError("metadata", 0, false, 0); }
+    return PathKind.fromInt64(v_kind);
+}
+
+public void info(string v_path, FileInfo w_result) {
+    if (w_result == null) { throw FileError("destination", 0, false, 0); }
+    NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
+    NativeBuffer w_ref_state = s_state;
+    int64 v_size = _stat(v_path, w_ref_state);
+    PathKind v_kind = _kind(w_ref_state);
+    w_result?.v_exists = v_kind != PathKind.Missing;
+    w_result?.v_kind = v_kind;
+    if (v_kind == PathKind.File) { w_result?.v_size = v_size; }
+    else { w_result?.v_size = -1; }
+}
+
+public bool exists(string v_path) {
+    return kind(v_path) != PathKind.Missing;
+}
+
+public PathKind kind(string v_path) {
+    NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
+    NativeBuffer w_ref_state = s_state;
+    _stat(v_path, w_ref_state);
+    return _kind(w_ref_state);
+}
+
+public int64 size(string v_path) {
+    NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
+    NativeBuffer w_ref_state = s_state;
+    int64 v_size = _stat(v_path, w_ref_state);
+    if (_kind(w_ref_state) == PathKind.File) { return v_size; }
+    return -1;
 }
 
 extern "C" atomic_safe c_owned uint8 meoFsOpenText(nativebuffer v_state, int64 v_n, int64 v_limit);
@@ -141,17 +178,19 @@ public string readText(string v_path) {
 
 public string readText(string v_path, int64 v_maxBytes) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     int64 v_capacity = 4096;
     if (v_maxBytes >= 0 && v_maxBytes < v_capacity) { v_capacity = v_maxBytes; }
     NativeBuffer s_data = new NativeBuffer(v_capacity);
+    NativeBuffer w_ref_data = s_data;
     int64 v_used = 0;
     int64 v_close = 0;
     unsafe {
         NativeResource s_file = new NativeResource(meoFsOpenText(s_state, v_n, v_maxBytes), meoFsCloseText);
         if (!s_file.isOpen()) {
             int64 v_error = meoFsField(s_state, 2);
-            _check(s_state, v_error, 0);
+            _check(w_ref_state, v_error, 0);
             throw FileError("open", 0, false, 0);
         }
         while (true) {
@@ -168,12 +207,12 @@ public string readText(string v_path, int64 v_maxBytes) {
             throw FileError(_operation(v_used), v_code, v_close != 0, v_close);
         }
     }
-    return _decode(s_data, 0, v_used, v_close);
+    return _decode(w_ref_data, 0, v_used, v_close);
 }
 
-string _decode(const NativeBuffer s_data, int64 v_start, int64 v_used, int64 v_close) {
+string _decode(const NativeBuffer w_data, int64 v_start, int64 v_used, int64 v_close) {
     try {
-        string v_result = text.decodeUtf8(s_data, v_start, v_used);
+        string v_result = text.decodeUtf8(w_data, v_start, v_used);
         if (v_close != 0) { throw FileError("close", v_close, true, v_close); }
         return v_result;
     } catch (native.NativeStringError v_encoding) {
@@ -185,21 +224,23 @@ string _decode(const NativeBuffer s_data, int64 v_start, int64 v_used, int64 v_c
 
 void _store(string v_path, string v_text, bool v_save) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     NativeBuffer s_data = new NativeBuffer(v_text.byteLength());
-    int64 v_size = text.encodeUtf8(v_text, s_data, 0);
+    NativeBuffer w_ref_data = s_data;
+    int64 v_size = text.encodeUtf8(v_text, w_ref_data, 0);
     if (v_size != s_data.count()) { throw FileError("encoding", 0, false, 0); }
     int64 v_status = 0;
     if (v_save) {
         int64 v_space = 0;
         unsafe { v_space = meoFsSaveSpace(s_state, v_n); }
-        _check(s_state, v_space, 9223372036854775807);
+        _check(w_ref_state, v_space, 9223372036854775807);
         NativeBuffer s_work = new NativeBuffer(v_space);
         unsafe { v_status = meoFsSaveText(s_state, v_n, s_data, v_size, s_work, v_space); }
     } else {
         unsafe { v_status = meoFsWriteText(s_state, v_n, s_data, v_size); }
     }
-    _check(s_state, v_status, 0);
+    _check(w_ref_state, v_status, 0);
 }
 
 public void writeText(string v_path, string v_text) { _store(v_path, v_text, false); }
@@ -213,10 +254,11 @@ extern "C" atomic_safe int64 meoFsNext(nativeresource v_search, nativebuffer v_s
 
 void _change(string v_path, int64 v_action) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     int64 v_status = 0;
     unsafe { v_status = meoFsPath(s_state, v_n, v_action); }
-    _check(s_state, v_status, 0);
+    _check(w_ref_state, v_status, 0);
 }
 
 public void createDirectory(string v_path) { _change(v_path, 0); }
@@ -225,18 +267,22 @@ public void removeDirectory(string v_path) { _change(v_path, 2); }
 
 public void rename(string v_source, string v_destination) {
     NativeBuffer s_from = new NativeBuffer(_capacity(v_source.byteLength()));
+    NativeBuffer w_from = s_from;
     NativeBuffer s_to = new NativeBuffer(_capacity(v_destination.byteLength()));
-    int64 v_n = _path(v_source, s_from);
-    int64 v_m = _path(v_destination, s_to);
+    NativeBuffer w_to = s_to;
+    int64 v_n = _path(v_source, w_from);
+    int64 v_m = _path(v_destination, w_to);
     int64 v_status = 0;
     unsafe { v_status = meoFsRename(s_from, v_n, s_to, v_m); }
-    _check(s_from, v_status, 0);
+    _check(w_from, v_status, 0);
 }
 
-public void listDirectory(string v_path, List<string> s_names, int64 v_maxEntries, int64 v_maxBytes) {
+public void listDirectory(string v_path, List<string> w_names, int64 v_maxEntries, int64 v_maxBytes) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     NativeBuffer s_entry = new NativeBuffer(4096);
+    NativeBuffer w_entry = s_entry;
     List<string> s_pending = new List<string>();
     int64 v_size = 0;
     int64 v_left = v_maxBytes;
@@ -249,7 +295,7 @@ public void listDirectory(string v_path, List<string> s_names, int64 v_maxEntrie
                 v_size = meoFsNext(s_search, s_state, s_entry, v_first, v_remaining, v_left);
                 if (v_size <= 0) { break; }
                 v_first = 0;
-                s_pending.add(text.decodeUtf8(s_entry, 0, v_size));
+                s_pending.add(text.decodeUtf8(w_entry, 0, v_size));
                 v_left = v_left - v_size;
             }
             int64 v_close = s_search.close() ?? 0;
@@ -261,10 +307,12 @@ public void listDirectory(string v_path, List<string> s_names, int64 v_maxEntrie
             if (v_close != 0) { throw FileError("close", v_close, true, v_close); }
         } else {
             v_size = meoFsField(s_state, 2);
-            _check(s_state, v_size, 0);
+            _check(w_ref_state, v_size, 0);
         }
     }
-    s_names.swapContents(s_pending);
+    if (w_names == null) { throw FileError("output", 0, false, 0); }
+    List<string> w_pending = s_pending;
+    w_names?.swapContents(w_pending);
 }
 
 extern "C" int64 meoFsWorker(c_inout uint8 v_state, int64 v_size, NativePtr v_sink);
@@ -272,15 +320,15 @@ extern "C" int64 meoFsWriteWorker(c_inout uint8 v_state, int64 v_size);
 extern "C" atomic_safe int64 meoFsBusyCode();
 extern "C" atomic_safe int64 meoFsSetLimit(nativebuffer v_state, int64 v_size, int64 v_limit);
 
-void _request(string v_path, NativeBuffer s_state, int64 v_limit) {
-    int64 v_n = _path(v_path, s_state);
-    int64 v_size = s_state.count();
+void _request(string v_path, NativeBuffer w_state, int64 v_limit) {
+    int64 v_n = _path(v_path, w_state);
+    int64 v_size = w_state.count();
     int64 v_status = 0;
-    unsafe { v_status = meoFsSetLimit(s_state, v_size, v_limit); }
-    _check(s_state, v_status, 0);
+    unsafe { v_status = meoFsSetLimit(w_state, v_size, v_limit); }
+    _check(w_state, v_status, 0);
 }
 
-string _response(const NativeBuffer s_state, int64 v_size, int64 v_count, const NativeBuffer s_error) {
+string _response(const NativeBuffer w_state, int64 v_size, int64 v_count, const NativeBuffer w_error) {
     int64 v_close = 0;
     unsafe {
         if (v_count == -1) {
@@ -288,14 +336,14 @@ string _response(const NativeBuffer s_state, int64 v_size, int64 v_count, const 
             throw FileError("busy", v_busy, false, 0);
         }
         if (v_count < 0) {
-            int64 v_code = s_error[0] + 256 * (s_error[1] + 256 * (s_error[2] + 256 * s_error[3]));
+            int64 v_code = w_error[0] + 256 * (w_error[1] + 256 * (w_error[2] + 256 * w_error[3]));
             throw FileError("worker", v_code, false, 0);
         }
-        int64 v_status = meoFsField(s_state, 2);
-        _check(s_state, v_status, 0);
-        v_close = meoFsField(s_state, 1);
+        int64 v_status = meoFsField(w_state, 2);
+        _check(w_state, v_status, 0);
+        v_close = meoFsField(w_state, 1);
     }
-    return _decode(s_state, v_size, v_count, v_close);
+    return _decode(w_state, v_size, v_count, v_close);
 }
 
 // Cancellation withdraws delivery. An already started write may still finish.
@@ -304,15 +352,16 @@ public void writeTextAsync(string v_path, string v_text) {
     int64 v_bytes = v_text.byteLength();
     if (v_start > 9223372036854775799 - v_bytes) { throw FileError("length", 0, false, 0); }
     NativeBuffer s_data = new NativeBuffer(v_start + v_bytes + 8);
-    int64 v_n = _path(v_path, s_data);
-    if (text.encodeUtf8(v_text, s_data, v_start) != v_bytes) { throw FileError("encoding", 0, false, 0); }
+    NativeBuffer w_ref_data = s_data;
+    int64 v_n = _path(v_path, w_ref_data);
+    if (text.encodeUtf8(v_text, w_ref_data, v_start) != v_bytes) { throw FileError("encoding", 0, false, 0); }
     unsafe {
         int64 v_size = s_data.count();
-        _check(s_data, meoFsSetLimit(s_data, v_size, v_n), 0);
+        _check(w_ref_data, meoFsSetLimit(s_data, v_size, v_n), 0);
         int64 v_result = s_data.runAsync(meoFsWriteWorker, -1);
         if (v_result == -1) { throw FileError("busy", meoFsBusyCode(), false, 0); }
         if (v_result != 32) { throw FileError("worker", v_result, false, 0); }
-        _check(s_data, meoFsField(s_data, 2), 0);
+        _check(w_ref_data, meoFsField(s_data, 2), 0);
     }
 }
 
@@ -323,11 +372,13 @@ public string readTextAsync(string v_path) {
 public string readTextAsync(string v_path, int64 v_maxBytes) {
     int64 v_size = _capacity(v_path.byteLength());
     NativeBuffer s_state = new NativeBuffer(v_size);
-    _request(v_path, s_state, v_maxBytes);
+    NativeBuffer w_ref_state = s_state;
+    _request(v_path, w_ref_state, v_maxBytes);
     int64 v_count = 0;
     NativeBuffer s_error = new NativeBuffer(4);
+    NativeBuffer w_ref_error = s_error;
     unsafe { v_count = s_state.runAsync(meoFsWorker, s_error, -1); }
-    return _response(s_state, v_size, v_count, s_error);
+    return _response(w_ref_state, v_size, v_count, w_ref_error);
 }
 
 
@@ -341,11 +392,12 @@ public class FileReader {
 
     constructor(string v_path) {
         NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-        int64 v_n = _path(v_path, s_state);
+        NativeBuffer w_ref_state = s_state;
+        int64 v_n = _path(v_path, w_ref_state);
         unsafe {
             this._e_file = new NativeResource(meoFsOpenText(s_state, v_n, 0), meoFsCloseText);
             if (!this._e_file.isOpen()) {
-                _check(s_state, meoFsField(s_state, 2), 0);
+                _check(w_ref_state, meoFsField(s_state, 2), 0);
                 throw FileError("open", 0, false, 0);
             }
         }
@@ -357,11 +409,11 @@ public class FileReader {
         return v_code;
     }
 
-    int64 read(NativeBuffer s_data) {
+    int64 read(NativeBuffer w_data) {
         if (!this?._e_file.isOpen()) { throw FileError("closed", 0, false, 0); }
-        if (s_data.count() == 0) { throw FileError("length", 0, false, 0); }
+        if (w_data.count() == 0) { throw FileError("length", 0, false, 0); }
         int64 v_n = 0;
-        unsafe { v_n = meoFsReadChunk(this?._e_file, s_data, s_data.count()); }
+        unsafe { v_n = meoFsReadChunk(this?._e_file, w_data, w_data.count()); }
         if (v_n < 0) {
             int64 v_close = this?._finish() ?? 0;
             throw FileError("read", 0 - v_n, v_close != 0, v_close);
@@ -376,17 +428,18 @@ public class FileReader {
 }
 
 // One handle covers all short reads, including the final overflow probe.
-public int64 readBytes(string v_path, NativeBuffer s_data) {
+public int64 readBytes(string v_path, NativeBuffer w_data) {
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     int64 v_used = 0;
     unsafe {
-        NativeResource s_file = new NativeResource(meoFsOpenText(s_state, v_n, s_data.count()), meoFsCloseText);
+        NativeResource s_file = new NativeResource(meoFsOpenText(s_state, v_n, w_data.count()), meoFsCloseText);
         if (!s_file.isOpen()) {
-            _check(s_state, meoFsField(s_state, 2), 0);
+            _check(w_ref_state, meoFsField(s_state, 2), 0);
             throw FileError("open", 0, false, 0);
         }
-        v_used = meoFsFill(s_file, s_state, s_data, 0, s_data.count(), s_data.count());
+        v_used = meoFsFill(s_file, s_state, w_data, 0, w_data.count(), w_data.count());
         int64 v_close = s_file.close() ?? 0;
         if (v_close < 0) { v_close = v_close + 4294967296; }
         if (v_used < 0) { throw FileError(_operation(v_used), meoFsField(s_state, 0), v_close != 0, v_close); }
@@ -395,26 +448,27 @@ public int64 readBytes(string v_path, NativeBuffer s_data) {
     return v_used;
 }
 
-void _publish(string v_path, const NativeBuffer s_data, int64 v_size, bool v_replace) {
-    if (v_size < 0 || v_size > s_data.count()) { throw FileError("length", 0, false, 0); }
+void _publish(string v_path, const NativeBuffer w_data, int64 v_size, bool v_replace) {
+    if (v_size < 0 || v_size > w_data.count()) { throw FileError("length", 0, false, 0); }
     NativeBuffer s_state = new NativeBuffer(_capacity(v_path.byteLength()));
-    int64 v_n = _path(v_path, s_state);
+    NativeBuffer w_ref_state = s_state;
+    int64 v_n = _path(v_path, w_ref_state);
     int64 v_space = 0;
     unsafe { v_space = meoFsSaveSpace(s_state, v_n); }
-    _check(s_state, v_space, 9223372036854775807);
+    _check(w_ref_state, v_space, 9223372036854775807);
     NativeBuffer s_work = new NativeBuffer(v_space);
     int64 v_status = 0;
     unsafe {
-        if (v_replace) { v_status = meoFsSaveText(s_state, v_n, s_data, v_size, s_work, v_space); }
-        else { v_status = meoFsPublishNew(s_state, v_n, s_data, v_size, s_work, v_space); }
+        if (v_replace) { v_status = meoFsSaveText(s_state, v_n, w_data, v_size, s_work, v_space); }
+        else { v_status = meoFsPublishNew(s_state, v_n, w_data, v_size, s_work, v_space); }
     }
-    _check(s_state, v_status, 0);
+    _check(w_ref_state, v_status, 0);
 }
 
-public void saveBytes(string v_path, const NativeBuffer s_data, int64 v_size) {
-    _publish(v_path, s_data, v_size, true);
+public void saveBytes(string v_path, const NativeBuffer w_data, int64 v_size) {
+    _publish(v_path, w_data, v_size, true);
 }
 
-public void publishNew(string v_path, const NativeBuffer s_data, int64 v_size) {
-    _publish(v_path, s_data, v_size, false);
+public void publishNew(string v_path, const NativeBuffer w_data, int64 v_size) {
+    _publish(v_path, w_data, v_size, false);
 }

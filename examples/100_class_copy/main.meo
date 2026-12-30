@@ -14,6 +14,7 @@ class Car {
 
 void main() {
     Car s_original = new Car();
+    Car w_copySource_original = s_original;
     s_original.v_name = "Original";
     s_original.e_engine = new Engine();
     s_original.e_engine?.v_power = 100;
@@ -22,7 +23,7 @@ void main() {
     s_original.e_tags = new List<string>();
     s_original.e_tags?.add("road");
 
-    Car s_copy = new Car.copy(s_original);
+    Car s_copy = new Car.copy(w_copySource_original) ?? new Car();
     s_copy.v_name = "Copy";
     s_copy.e_engine?.v_power = 250;
     s_copy.e_tags?.add("race");

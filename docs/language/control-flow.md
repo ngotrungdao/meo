@@ -31,7 +31,7 @@ cannot be proved. Track referent type separately from value presence.
 | Weak class or interface local or parameter | If live, the target satisfies every proven type test | Still use `?.`. Expiry is always possible. |
 | Generic weak reference | Same rule after substitution | Match the exact specialization and valid inherited or implemented views. Preserve nested invariance. |
 | Stable nullable primitive, enum or flags value | Present payload after a successful null guard | Preserve declared storage, numeric width and assignment rules. |
-| Stable nullable string or struct | Present payload after a successful null guard | Reads, copies, replacements and partial failures use existing managed-value cleanup. |
+| Stable nullable string | Present payload after a successful null guard | Reads, copies, replacements and partial failures use existing managed-value cleanup. |
 | Nullable generic value | Use its concrete payload rules | No new nullable representation or weaker constraint. |
 | Strong root, embedded slot or constructor receiver | Preserve existing declared access | No ownership conversion, receiver escape or inference of construction completion. |
 | Mutable field, property, static slot or collection element | No persistent promotion of repeated reads | Evaluate once into an eligible local if a stable observation is needed. |
@@ -244,7 +244,7 @@ collection elements and weak handles never supply this proof.
 payload type to generic inference. [Lowering](../../compiler/src/lowering/emit_c_expressions.c)
 keeps the optional representation and the original presence bit for null
 comparisons and `??`. Managed reads still use ordinary copy and cleanup.
-A mutable struct receiver uses the proven payload slot. The declaration,
+The declaration,
 capture contract and native pointer rules stay unchanged.
 
 A direct store invalidates the proof. Conditional assignment evaluates its
@@ -324,7 +324,7 @@ a fresh guard. Weak type tests never extend the target lifetime.
 In 7.6.7 [control planning](../../compiler/src/sema/sema_flow.c) computes
 each arm from the same input. A successful type pattern refines a direct
 weak local or parameter. It gives no guarantee that the target stays live.
-A non-null constant or struct match proves a nullable local present.
+A non-null constant match proves a nullable local present.
 After a null arm, the default and unmatched paths also know it is present.
 A Boolean pattern selects the corresponding condition outcome, including
 when a default represents the other outcome.
@@ -333,7 +333,6 @@ The [walker](../../compiler/src/sema/sema_paths.c) merges reachable normal
 exits and switch breaks. A return, throw or enclosing loop continue cannot
 supply a fact to the next statement. An unmatched path participates unless
 coverage rules exclude it. A nullable Boolean needs its null case too.
-A nested struct pattern can fail when a required nested value is absent.
 Nested switches use the same subject type and coverage rules as outer
 switches. The walker enters a lexical scope for each block. It shares
 declaration, pattern, iteration and catch binding rules with discovery,
@@ -341,7 +340,7 @@ without evaluating initializers or acquiring runtime ownership. On every
 exit it drops proofs for bindings leaving scope before joining outer facts.
 
 The [nested coverage tests](../../tests/fixtures/nested_coverage.meo)
-exercise destructured Booleans, local enums, function results and changes
+exercise Booleans, local enums, function results and changes
 to generic arguments on a back edge. A [nullable function result](../../tests/fixtures/reject_coverage_call.meo)
 can still be unmatched after both Boolean cases. A [store](../../tests/fixtures/reject_coverage_reset.meo)
 cancels the earlier presence proof.

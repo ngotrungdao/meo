@@ -1,4 +1,1 @@
-struct Box<T : unmanaged> { T v_data; }
-void main() {
-    Channel<Box<Sender<int64>>> s_jobs = new Channel<Box<Sender<int64>>>(1, 64);
-}
+void main() { Channel<Sender<int64>> s_jobs = new Channel<Sender<int64>>(1, 32); }

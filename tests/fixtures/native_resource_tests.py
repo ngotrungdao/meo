@@ -525,7 +525,7 @@ void main() { unsafe {
                 raise RuntimeError(f"Expected struct resource rejection '{error}': {text}")
         for declaration in (
             'extern "C" c_owned Missing open();',
-            'struct Plain { int64 v_x; } extern "C" c_owned Plain open();',
+            'enum Plain { Zero } extern "C" c_owned Plain open();',
         ):
             source.write_text(declaration + " void main() {}", encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)

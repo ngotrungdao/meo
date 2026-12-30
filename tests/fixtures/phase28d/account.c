@@ -3,8 +3,11 @@
 #include "provider.c"
 
 static void verify_retired(void) {
-    if (field_opened != field_released || meo_io_pending || meo_io_waits ||
-        meo_io_requests || meo_io_buffer_bytes || meo_io_heap.bytes) abort();
+    if (field_opened != field_released) abort();
+#ifdef MEO_ASYNC_OPERATIONS
+    if (meo_io_pending || meo_io_waits || meo_io_requests ||
+        meo_io_buffer_bytes || meo_io_heap.bytes) abort();
+#endif
     for (int i = 0; i < field_opened; ++i) {
         if (field_states[i] != TOKEN_CLOSED) abort();
     }

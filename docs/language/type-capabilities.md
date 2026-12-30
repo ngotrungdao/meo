@@ -49,32 +49,34 @@ child with removal or parent destruction. Weak observations never prolong
 those lifetimes. A value may need allocated storage and cleanup without
 being an object owner. A binding's prefix alone cannot describe its lifetime.
 
-| Category | Local binding | Class instance field | Ordinary struct field | Class static |
-|---|---|---|---|---|
-| Scalars, enums, flags, strings, eligible structs and nullable values | `v_` | Value | Value | Value |
-| Concrete class, including `native.Utf8Decoder` and `process.ChildProcess` | `s_` or `w_` | `e_` or `w_` | Weak only | Fresh `s_` or weak |
-| Interface | Weak | Weak | Weak | Weak |
-| Abstract class | Weak or fresh concrete subtype owner | Weak or embedded concrete subtype | Weak | Weak or fresh concrete subtype |
-| List, map, set | `s_` or `w_` | Embedded or weak | Weak or copyable embedded collection | Fresh strong or weak |
-| Capturing closure environment | Strong | Embedded | No owner | No owner |
-| Callable handle, including bound method | Value or weak handle | Value handle | Value handle | Value handle |
-| NativeResource | Strong | Embedded with exact typed contract | No | No |
-| NativeBuffer, NativeView, NativeCallback | Strong local | No | No | No |
-| TCP listener | Strong local | No | No | No |
-| TCP stream | Strong local | No | No | Only direct acceptance into an [embedded static map entry](syntax.md#static-tcp-stream-maps) in the experimental compiler |
-| NativePtr, NativeConstPtr | Opaque address value | No | No | No |
-| Task, Isolate | Strong or weak | Embedded or weak | Weak only | No owner |
-| Channel | Strong only | No | No | No |
-| Sender, Receiver | Non-owning value token | Token only | Token only | Token only |
-| Exception | Catch binding | No | No | No |
-| void | No | No | No | No |
+| Category | Local binding | Class instance field | Class static |
+|---|---|---|---|
+| Scalars, enums, flags, strings and eligible nullable values | `v_` | Value | Value |
+| Boundary record, including nullable forms | `v_` | No | No |
+| Concrete class, including `native.Utf8Decoder` and `process.ChildProcess` | `s_` or `w_` | `e_` or `w_` | Fresh `s_` or weak |
+| Interface | Weak | Weak | Weak |
+| Abstract class | Weak or fresh concrete subtype owner | Weak or embedded concrete subtype | Weak or fresh concrete subtype |
+| List, map, set | `s_` or `w_` | Embedded or weak | Fresh strong or weak |
+| Capturing closure environment | Strong | Embedded | No owner |
+| Callable handle, including bound method | Value or weak handle | Value handle | Value handle |
+| NativeResource | Strong | Embedded with exact typed contract | No |
+| NativeBuffer, NativeView, NativeCallback | Strong local | No | No |
+| TCP listener | Strong local | No | No |
+| TCP stream | Strong local | No | Only direct acceptance into an [embedded static map entry](syntax.md#static-tcp-stream-maps) in the experimental compiler |
+| NativePtr, NativeConstPtr | Opaque address value | No | No |
+| Task, Isolate | Strong or weak | Embedded or weak | No owner |
+| Channel | Strong only | No | No |
+| Sender, Receiver | Non-owning value token | Token only | Token only |
+| [`ReceiveResult<T>`](concurrency.md#using-channels) | Initialized immutable `v_` | No | No |
+| Exception | Catch binding | No | No |
+| void | No | No | No |
 
 - Strong object roots require fresh construction in their destination.
   Top-level strong globals and strong instance fields are prohibited.
   A static value field is distinct from a static strong root.
-- Struct copies must be independent. An embedded collection in a struct
-  cannot own class instances, including through nested collections.
-  A weak field still observes the original target.
+- A class owns its embedded fields and observes weak fields. An explicit
+  class copy duplicates eligible children and preserves weak targets.
+  See [class migration](../guides/class-migration.md).
 - A strong NativeView local owns the view descriptor only. Its source can
   expire. Header-backed C structs have separate field rules for native
   addresses. An opaque C tag has no ordinary by-value storage.
@@ -85,8 +87,9 @@ being an object owner. A binding's prefix alone cannot describe its lifetime.
 
 | Binding or slot | Copy | Replace or reassign | Explicit transfer | Cleanup or expiry |
 |---|---|---|---|---|
-| Primitive, enum, flags, unmanaged struct | Yes | Mutable slot | No | Inline value |
-| String, managed struct | Value copy | Mutable slot | No | Clean old value and partial copies |
+| Boundary record | Recursive value copy | Mutable unless final | No | Release owned strings and collections on replacement or exit |
+| Primitive, enum, flags, eligible C record | Yes | Mutable slot | No | Inline value |
+| String | Value copy | Mutable slot | No | Clean old value and partial copies |
 | Nullable value | Copy presence and present payload | Mutable slot | No | Clean present payload only |
 | Strong object, collection or closure | No ordinary copy; an eligible plain-data class may use explicit `new Class.copy(source)` | No | No | Scope or isolate cleanup |
 | Weak reference or callable handle | Handle only | Mutable slot | No | Target may expire independently |
@@ -109,8 +112,9 @@ its release obligation. See [explicit transfers](syntax.md#explicit-resource-tra
 [outstanding operations](ownership.md#outstanding-asynchronous-operations).
 
 The explicit exception is a fresh class copy, not a second owner for the
-source. It supports only eligible plain-data classes and recursively
-copyable fields; see [class copies](syntax.md#class-copies).
+source. It requires eligible plain-data classes and recursively
+copyable fields. A `noncopyable class` blocks structural copying through
+inheritance and embedded fields. See [class copies](syntax.md#class-copies).
 
 ## Expression compatibility (7.9.3)
 
@@ -145,21 +149,45 @@ Runtime-backed collection tags still require separate classification in
 | Category | Ordinary Meo parameter | Ordinary Meo result |
 |---|---|---|
 | Values, including supported nullable and managed values | Value | Value |
+| Boundary record | By value in a top-level function | By value from a top-level function |
 | Class or interface | Weak | Explicit weak result |
 | Collection | Weak with matching shape and ownership | No general collection result |
 | Callable | Handle | Handle, never a capturing environment owner |
 | NativeResource | Synchronous weak access under a concrete contract | Explicit transfer inside `unsafe` under a matching contract |
 | NativeBuffer | [Scoped read-only or mutable access](syntax.md#scoped-buffer-parameters) | No owner result |
-| NativeView, NativeCallback, I/O owner | No ordinary owner parameter | No owner result |
+| NativeView | Only a read-only [reply handler view](syntax.md#ordered-synchronous-replies) during dispatch | No owner result |
+| NativeCallback, I/O owner | No ordinary owner parameter | No owner result |
 | NativePtr, NativeConstPtr | Address value | Address value |
 | Task, Isolate | Weak | No owner result |
 | Channel | Pass an endpoint | No owner result |
 | Sender, Receiver | Direction-specific token | Token subject to channel lifetime |
+| `ReceiveResult<T>` | No | Only the built-in receive methods |
 | Exception | Catch binding only | Throw or rethrow |
 | void | No | Yes |
 
-Passing a strong local or an embedded child to a weak parameter preserves
-its owner. A weak result may already have expired on return. A resource
+Meo rejects direct strong arguments, including static owners and closure
+owners. Create a weak reference first. Collection parameters use ordinary
+weak semantics. A `NativeBuffer w_data` reference grants synchronous
+access to caller storage. The caller alone destroys it. A callee can
+forward a compatible reference but cannot capture it or suspend while
+holding it. A throw ends the call and preserves writes already made.
+
+Buffer arguments can
+share a buffer only when all scoped accesses are read-only. A local view
+inherits read-only access from its backing buffer. A `const NativeView`
+reply parameter instead borrows provider bytes for one dispatch and cannot
+be supplied by an ordinary call.
+
+At a [C export](syntax.md#c-library-exports), the adapter owns a temporary
+copy of each input buffer. The C caller gets separate output only on
+success. Meo rejects direct strong arguments and scoped forwarding to a resizable export.
+
+A class cannot store a [boundary record](syntax.md#boundary-records) or a
+collection containing one, even through a weak view. Constructors and
+methods also exclude these types in their signatures and bodies. A
+top-level function may take both an object and a participating record.
+
+Use an explicit weak argument. A weak result may already have expired on return. A resource
 parameter cannot escape, close, replace, transfer or suspend. A mutable
 parameter permits only supported pointee operations. See
 [weak resource parameters](syntax.md#weak-resource-parameters).
@@ -173,7 +201,10 @@ remain prohibited. No row grants a new C representation.
 
 The columns describe the **actual type argument**. `message` implements the snapshot rule
 from the [original design](classes-and-modules.md#8-oop-modules-and-generics).
-It follows channel snapshot eligibility.
+Generic arguments pass the ordinary storage checks first. A
+[boundary record](syntax.md#boundary-records) is eligible as a direct
+channel payload and as data within another record. It cannot be a type
+argument to a user-defined generic, including one constrained by `message`.
 
 | Argument | value | unmanaged | numeric | integer | hashable | object | message |
 |---|---|---|---|---|---|---|---|
@@ -182,14 +213,13 @@ It follows channel snapshot eligibility.
 | bool, char4, enum, flags | Yes | Yes | No | No | Yes | No | Yes |
 | string | Yes | No | No | No | Yes | No | Yes |
 | Nullable eligible value | Yes | Payload | No | No | Payload | No | Payload |
-| Ordinary unmanaged struct | Yes | Yes | No | No | All fields | No | Snapshot check |
-| Ordinary managed struct | Yes | No | No | No | All fields | No | Snapshot check |
 | Callable handle | Yes | No | No | No | No | No | No |
 | Class declaration | No | No | No | No | No | Yes | No |
 | Interface declaration | No | No | No | No | No | No | No |
 | Owner of collection, closure, resource, buffer, view, callback, I/O, task, isolate or channel | No | No | No | No | No | No | No |
 | Sender or Receiver | Yes | Yes | No | No | Yes | No | No |
 | Raw pointer or opaque C tag | No | No | No | No | No | No | No |
+| Boundary record | No | No | No | No | No | No | No |
 | Complete pointer-free C record | Yes | Yes | No | No | All fields | No | No |
 | Record containing a native pointer by value | No | No | No | No | No | No | No |
 | Exception or void | No | No | No | No | No | No | No |
@@ -205,31 +235,19 @@ the formal parameter `T?` can hold an absent integer with `T = int64`.
 The substitution `T = int64?` fails the constraint. A weak reference is
 already expirable and does not use nullable value storage.
 
-**All fields** includes nested fields. **Snapshot check** requires a
-recursive check of reachable message data. The native pointer exclusion
-takes precedence over ordinary struct eligibility, including through
-nullable and nested fields. It includes `NativeConstPtr` and C `cstring`.
+**All fields** includes nested fields. A native pointer disqualifies
+an otherwise eligible record, including through nested fields. This
+includes native constant pointers and C string addresses.
 Endpoints compare and hash by token identity. Copying an endpoint does
 not give the holder an additional permission or extend the channel lifetime.
 
 ### Generic compatibility matrix
 
 The [matrix runner](../../tests/harness/generic_matrix.py) tests the table
-above with 56 concrete examples against all seven built-in bounds. It
-forces explicit substitutions in free functions, static methods, callable
-aliases, classes, interfaces and structs. Struct parameters must imply
-`value`, so one declaration test covers the illegal `object` column there.
+above against all seven built-in bounds. It forces explicit substitutions
+in free functions, static methods, callable aliases, classes and interfaces.
 Additional cases exercise named class and interface bounds, inherited
 implementations, generic interfaces and intersections.
-
-| Check | Accepted | Rejected |
-|---|---:|---:|
-| Functions, methods, aliases, classes and interfaces, each | 128 | 281 |
-| Structs | 121 | 225 |
-| Interface method constraint implications | 24 | 32 |
-| Built-in module import control | 1 | 0 |
-| Repeated nested class arguments | 2 | 1 |
-| Total | 788 | 1,663 |
 
 Each case compiles separately. Success requires C output. Rejection
 requires a type or declaration diagnostic and no output. The import
@@ -314,7 +332,7 @@ permits. Reject narrower or unprovable contracts.
   before emitting C. The [runtime test](../../tests/fixtures/generic_discovery.meo)
   covers nested dispatch and a list element supplying a generic result type.
 - The [shared type test](../../tests/fixtures/generic_shared_types.meo) combines
-  explicit and inferred calls, a class, a struct, an interface, a bound method,
+  explicit and inferred calls, a class, an interface, a bound method,
   a callable alias and a list.
 
 **7.5.5 — Callable and method consistency.** The
@@ -334,19 +352,18 @@ and [module tests](../../tests/fixtures/modules/generic_callable_app/main.meo).
 |---|---|---|
 | Function, method, callable alias | Any implemented constraint family | Share constraint evaluation and inference |
 | Class | Value and object bounds can appear on separate parameters | Check each field, constructor, method and static property after substitution |
-| Struct | Each parameter must imply value | Derive managed storage from the concrete fields. Preserve weak references and copy embedded collections |
 | Interface | Any value or object constraint family | Check each concrete argument against all bounds |
 
-The [mixed class and struct test](../../tests/fixtures/generic_class_struct.meo)
-checks nested nullable storage, deep collection copies, self-replacement,
+The [generic class and copy test](../../tests/fixtures/generic_class_struct.meo)
+checks nested nullable storage, deep collection copies, child replacement,
 weak expiry and embedded child destruction. The
 [managed lifetime test](../../tests/fixtures/generic_managed_lifetime.meo)
 checks closure expiry, partial construction, replacement and static storage
 per specialization. The [native checks](../../tests/fixtures/native_type_capability_tests.py)
-apply the same pointer restrictions to generic classes and structs.
+apply the same pointer restrictions to generic classes and C records.
 
-Declaring `T : object` on a struct and generic resource ownership transfers
-remain separate design decisions. No inferred type may bypass the explicit argument checks.
+Generic resource ownership transfer remains a separate design decision.
+No inferred type may bypass the explicit argument checks.
 
 ## Collection elements
 
@@ -358,6 +375,7 @@ remain separate design decisions. No inferred type may bypass the explicit argum
 | Interface | Weak | Weak identity where supported | No embedded instance |
 | Nested collection | Explicit weak or embed | Supported identity forms only | Validate each level |
 | Sender, Receiver | Token | Token identity | Non-owning |
+| Boundary record | Yes, in boundary data | All fields hashable | Recursive value copy |
 | Complete C record | Supported value forms | All fields hashable | Existing native contract |
 | Native owner, raw pointer, task, isolate, channel, exception, void | No | No | No implicit owner storage |
 
@@ -368,37 +386,62 @@ that owns a resource can itself be embedded where classes are legal.
 **7.5.7 — Collections and messages.** The shared
 [collection shape](../../compiler/src/types/sema_types.c) exposes each
 member's type, nested collection and class referent. Inference, argument
-discovery, struct copy checks and channel snapshot validation read that
-same shape. The rules differ by operation. A struct can copy a weak
-reference within an isolate. Sending it as part of a message is forbidden.
+discovery, class copying and channel validation use this information.
+A weak reference can be copied locally but cannot travel in a channel.
+All collection positions inside a record exclude object references,
+including class instances and weak links to nested collections.
+A class field cannot store a record inside a collection either.
 Value keys and `hashable` use `map_key_supported`. A channel and both
 endpoint directions validate their payload through the same recursive
-check as `message`. See the [snapshot test](../../tests/fixtures/channel_generic_collections.meo).
+check as `message`. See the [snapshot test](../../tests/fixtures/channel_collections.meo).
 
 ## Capture, suspension and communication
 
 | Category | Same-isolate closure capture | Across suspension in declaring scope | Channel payload | Isolate capture / result |
 |---|---|---|---|---|
 | Scalar, enum, string, eligible nullable value | Snapshot | Yes | Copy | Copy / copy |
-| Unmanaged struct | Snapshot | Yes | Recursive check | Plain subset / plain subset |
-| Managed struct | Supported value copy | Yes | Recursive snapshot | No / no |
-| Strong root or embedded owner | No ownership capture | While owned | No | No / no |
+| Strong root or embedded owner | No. For a closure, [create a handle first](functions-and-closures.md#callable-ownership) | While owned | No | No / no |
 | Weak object or callable handle | Handle only | Revalidate target | No | No / no |
 | Weak resource parameter or scoped native access | No | No | No | No / no |
 | Native owner or view | No owner capture | While owned, revalidate views | No | No / no |
 | Raw pointer | No | External lifetime only | No | No / no |
 | Sender, Receiver | Token | Check generation | No | Explicit endpoint / no |
-| C record, including nested | Existing native contract | External addresses require valid lifetimes | No | No / no |
+| `ReceiveResult<T>` | No | Yes | No | No / no |
+| Boundary record | No | Yes | Recursive snapshot | No / no |
+| Pointer-free C record, including nested | Snapshot | Yes | No | No / no |
+| C record containing a native pointer at any depth | No | External addresses require valid lifetimes | No | No / no |
 | Exception | Copy eligible fields instead | Unwinder rules | No | No / no |
 | void | No | No payload | No | No / empty result |
 
 An operation may still be prohibited in an atomic block or during cleanup.
-Channel snapshots can include eligible owned collection data and strings
-inside a struct. Task results reject references, embedded collections,
-endpoints and callables recursively. Isolate results additionally exclude
-managed structs. A standalone string is permitted. A raw address stored
+Task and isolate results exclude boundary records, references, embedded collections,
+endpoints and callable handles. Strings are permitted. An ordinary
+task can capture or return a header-backed C record only if its entire
+by-value layout is pointer-free. The same capture restriction applies
+to closures and includes nullable records and nested collection elements.
+Copy an eligible field into a local first. An isolate cannot capture or
+return any C record. See [communication checks](../../tests/harness/phase30_6.py). A raw address stored
 across a yield has no runtime lifetime guarantee. A scoped native access
 cannot be extended this way.
+
+For example, assume the C header declares the following layouts.
+Reading only the ID inside the task still captures the entire outer record.
+
+```meo
+extern "C" struct Address { NativePtr v_ptr as "ptr"; }
+extern "C" struct Request { Address v_address as "address"; int64 v_id as "id"; }
+
+void inspect(Request v_request) {
+    // Rejected even in unsafe. Request contains Address.v_ptr.
+    // Task<int64> s_bad = async { return v_request.v_id; };
+    int64 v_id = v_request.v_id;
+    Task<int64> s_ok = async { return v_id; };
+    int64 v_result = await s_ok;
+}
+```
+
+The same extraction works before creating a closure. Copying a C pointer
+would copy its address without keeping the pointed-to storage alive.
 
 ## Compiler audit
 
@@ -423,12 +466,12 @@ exercise the generic and isolate boundaries alongside ordinary task results.
 | Table | Code checked | Current evidence |
 |---|---|---|
 | Storage and ownership | [Bindings](../../compiler/src/frontend/parser_statements.c), [declarations](../../compiler/src/frontend/parser_declarations.c), [class checks](../../compiler/src/sema/sema_classes.c) | Strong instance field rejected. Weak interface field accepted, embedded interface rejected. Static native owner rejected, static wrapper with embedded typed resource accepted. See A1. |
-| Copy, assignment and transfer | [Assignment policy](../../compiler/src/sema/sema_capabilities.c), [assignment lowering](../../compiler/src/lowering/emit_c_assignment.c), [managed struct lowering](../../compiler/src/codegen/c/emit_c_struct.c), [return cleanup](../../compiler/src/lowering/emit_c_statement_jumps.c) | `require_reassignable` checks both object and closure ownership. Resource results use staging. The struct validator accepts weak fields and copyable embedded lists and rejects owned class fields. See [ownership tests](../../tests/fixtures/native_owner_returns_tests.py). |
+| Copy, assignment and transfer | [Assignment policy](../../compiler/src/sema/sema_capabilities.c), [assignment lowering](../../compiler/src/lowering/emit_c_assignment.c), [record and class copy lowering](../../compiler/src/codegen/c/emit_c_struct.c), [return cleanup](../../compiler/src/lowering/emit_c_statement_jumps.c) | `require_reassignable` checks both object and closure ownership. Resource results use staging. Class copies preserve weak targets and recursively duplicate eligible children. See [ownership tests](../../tests/fixtures/native_owner_returns_tests.py). |
 | Parameters and results | [Parameter parsing](../../compiler/src/frontend/parser_declarations.c), [specialization](../../compiler/src/frontend/generic_instances.c), [resource argument checks](../../compiler/src/sema/sema.c) | Weak class result and weak task/isolate parameters accepted. Weak list result rejected. Concrete typed resource parameter accepted. Capturing or suspending with it remains forbidden. See A2 and A7. |
-| Argument eligibility | [Type argument parsing](../../compiler/src/frontend/parser_types.c), [concrete validation](../../compiler/src/frontend/parser_generic_validation.c), [layout checks](../../compiler/src/sema/sema_structs.c) | Nullable integer accepted for unmanaged, rejected for numeric. A string-containing record satisfies value and hashable and fails unmanaged. A callable satisfies value only among these three. See A3 and A6. |
+| Argument eligibility | [Type argument parsing](../../compiler/src/frontend/parser_types.c), [concrete validation](../../compiler/src/frontend/parser_generic_validation.c), [layout checks](../../compiler/src/sema/sema_structs.c) | Nullable integer accepted for unmanaged, rejected for numeric. A boundary record is rejected as an ordinary generic argument. A callable satisfies value only among these three. See A3 and A6. |
 | Implication and declarations | [Declaration gates](../../compiler/src/frontend/parser_generics.c), [constraint proofs](../../compiler/src/frontend/parser_constraints.c), [constraint kinds](../../compiler/src/frontend/parser_generic_internal.h) | Built-in implications are used for interface implementation checks. Declaration gates share the built-in proof rules. See A4 and A5. |
 | Collection elements | [Member syntax](../../compiler/src/frontend/parser_types.c), [map and set validation](../../compiler/src/sema/sema.c), [hashability](../../compiler/src/types/sema_types.c), [referents](../../compiler/src/symbols/sema_lookup.c) | Value keys recurse through nullable storage and record fields. Identity keys follow a separate path. List of callables accepted, set of callables rejected. See A3. |
-| Capture and communication | [Closure construction](../../compiler/src/sema/sema_callable.c), [capture, result and message policy](../../compiler/src/sema/sema_capabilities.c), [suspension analysis](../../compiler/src/lowering/emit_c_suspension.c) | A string-containing struct was accepted as channel payload and task result and rejected as isolate result. Endpoint payloads were rejected directly and inside a struct. A weak resource parameter plus yield was rejected. See A6. |
+| Capture and communication | [Closure construction](../../compiler/src/sema/sema_callable.c), [capture, result and message policy](../../compiler/src/sema/sema_capabilities.c), [suspension analysis](../../compiler/src/lowering/emit_c_suspension.c) | Strings can cross channels. Class instances, weak observations and endpoints cannot be message payloads. |
 
 ### Findings and reproductions
 
@@ -493,10 +536,9 @@ Inference and explicit `inspect<Sender<int64>>(v_tx)` both work with
 use the token even after the channel expires. Generic substitution leaves
 the message and isolate-result exclusions intact.
 
-**A4 · Resolved — equivalent constraints.** A struct accepts `numeric`
-and `integer` because each implies `unmanaged`. An interface accepts any
-value constraint without an extra `value` marker. Generic classes accept
-mixed parameter families. Structs accept managed values as well.
+**A4 · Resolved — equivalent constraints.** Numeric and integer bounds
+imply unmanaged storage. An interface accepts value constraints without
+an extra value marker. Generic classes accept mixed parameter families.
 Neither `hashable` nor `message` alone proves unmanaged storage.
 
 **A5 · Resolved — message.** Explicit and inferred arguments use the
@@ -504,7 +546,7 @@ recursive channel snapshot check. Numeric types satisfy `message`.
 Unmanaged and hashable types can include endpoints, so neither constraint
 proves message eligibility. Isolate results keep their own rules.
 
-**A6 · Resolved — native records.** Struct layout propagates native pointer
+**A6 · Resolved — native records.** Native record layout propagates native pointer
 storage through by-value fields. Argument checks use this information both
 for early explicit uses and for later inference. Pointer-free records
 remain eligible locally, including in ordinary tasks. Isolate capture
@@ -526,17 +568,17 @@ cover explicit and inferred calls, release accounting and failure paths.
 **A8 · Resolved — nested arguments and results.**
 
 ```meo
-struct Pair<T : unmanaged> { T v_x; }
-void read<T : unmanaged>(Pair<T> v_pair) {}
+class Box<T : unmanaged> { T v_x; }
+void read<T : unmanaged>(Box<T> w_box) {}
 void main() {
-    Pair<int64> v_pair;
-    read<int64>(v_pair);
-    read(v_pair);
+    Box<int64> s_box = new Box<int64>();
+    read<int64>(s_box);
+    read(s_box);
 }
 ```
 
 Both calls use the same specialization. A matching expected result can
-also infer `T` for `Pair<T> make<T : unmanaged>()`. A class argument can
+also infer `T` for `T make<T : unmanaged>()`. A class argument can
 supply a unique generic base or implemented interface view. Conflicting
 inferences and ambiguous interface views fail. A bare null gives no
 evidence. The [recursive matcher](../../compiler/src/sema/sema_inference.c)
@@ -547,8 +589,7 @@ ownership. See the [nested tests](../../tests/fixtures/generic_nested_inference.
 result pattern before its remaining arguments are known. Match the
 declaration and module at each level. Apply concrete argument evidence
 and the expected result before choosing numeric defaults. A matching
-class destination supplies its declared tuple. Struct construction uses
-the constructor signature or the positional field types. Explicit and
+class destination supplies its declared tuple. Explicit and
 inferred calls use the same specialization cache and constraint checks.
 The [context tests](../../tests/fixtures/generic_contexts.meo) cover named
 arguments, partial tuples, nullable results and weak receivers. The
@@ -620,7 +661,7 @@ type arguments. Each specialized owner has its own method declarations.
 Explicit calls, inference and interface dispatch reuse the same record.
 [Registration](../../compiler/src/frontend/generic_instances.c) assigns the
 record's ID once. The compiler publishes the result before parsing the
-body so a recursive reference can find it. Forward struct references use
+body so a recursive reference can find it. Forward value type references use
 a module-qualified table because the declaration may arrive later.
 Comparing keys must never instantiate a new type.
 
@@ -631,7 +672,7 @@ Lowering consumes the sealed results. A fresh compilation resets caches,
 counters and the request chain, including after an error.
 
 The limit is 1,024 new entries per family per compilation. Functions and
-methods, classes and interfaces, and structs and callable aliases are the
+methods, classes and interfaces, and callable aliases are the
 three families. Expansion stops when the next distinct tuple would exceed
 its budget. This can also reject a large finite program. The diagnostic
 shows the most recent requests first, with an ellipsis for a longer chain.
@@ -645,7 +686,7 @@ as an ordinary declaration and where the language requires different checks.
 
 | Rule | Shared implementation | Reason for a separate check |
 |---|---|---|
-| Declaration identity and argument eligibility | `same_declaration_name` compares module and spelling. `generic_type_parts` exposes concrete class, interface and struct arguments to pattern matching. | Unqualified built-in patterns such as `List` denote the same type across modules. A declaration must prove a bound for all substitutions. An instance checks one concrete argument. |
+| Declaration identity and argument eligibility | `same_declaration_name` compares module and spelling. `generic_type_parts` exposes concrete class, interface and alias arguments to pattern matching. | Unqualified built-in patterns such as `List` denote the same type across modules. A declaration must prove a bound for all substitutions. An instance checks one concrete argument. |
 | Calls and results | `resolve_call_target` in `sema_inference.c` handles expected value and weak result types for functions and methods. Explicit specialization wins, then an ordinary free function of matching arity, then inference. | Method lookup first needs receiver visibility and dispatch. Local callable values have a declared signature. A type hint may defer an incomplete inference, but discovery must resolve it. |
 | Function and method references | `resolve_callable_reference` in `sema_callable.c` checks the target against its callable signature for discovery and C emission. | A bound method needs a fresh receiver binding in the current scope. Only the function can be cached. C wrappers implement the calling convention. |
 | Weak storage and assignment | `reference_assignable` in `sema_lookup.c` checks subclass and interface compatibility for bounds, narrowing, static fields and weak sources. | Writable collection references require identical storage and referents. Allowing subtype substitution could let a caller insert an incompatible element. |
@@ -662,8 +703,9 @@ after ordinary overload selection. Both are covered by
 [successful calls and assignments](../../tests/fixtures/generic_consolidation.meo),
 [wrong indexed referent](../../tests/fixtures/reject_generic_weak_index.meo)
 and [ordinary overload priority](../../tests/fixtures/reject_generic_ordinary_priority.meo).
-Null assignment removes the weak entry. No strong owner is introduced.
-The public C interface, native release contracts and runtime are unchanged.
+Weak replacement requires a live reference and introduces no strong owner.
+Use `removeAt(index)` or `remove(key)` for explicit deletion. Stored weak
+links still disappear automatically when their targets die.
 
 ### Follow-up criteria
 

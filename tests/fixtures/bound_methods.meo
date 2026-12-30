@@ -1,11 +1,12 @@
-import std.console { print }; alias Transform<T : value> = T Function(T);
+import std.console { print };
+alias Transform<T : value> = T Function(T);
 alias Reader = string Function();
 alias Consumer = void Function(string);
 alias PriceReader = int64 Function(weak Product);
 alias Getter<T : value> = T Function();
 alias Action = void Function();
 alias MaybeReader = string? Function(bool);
-struct FormatterHolder { Transform<string> v_formatter; }
+class FormatterHolder { Transform<string> v_formatter; }
 exception Failure { int64 v_code; }
 interface Describer { string describe(); }
 interface Copier { T copy<T : value>(T v_input); }
@@ -76,7 +77,7 @@ void main() {
     Reader v_virtual;
     Reader v_interface;
     Consumer v_update;
-    FormatterHolder v_holder;
+    FormatterHolder s_holder = new FormatterHolder();
     {
         SpecialLabels s_labels = new SpecialLabels(`Order ${42}: `);
         Labels w_labels = s_labels;
@@ -86,7 +87,7 @@ void main() {
         v_virtual = w_labels?.describe;
         v_interface = w_view?.describe;
         v_update = s_labels.update;
-        v_holder = FormatterHolder(s_labels.format);
+        s_holder.v_formatter = s_labels.format;
         Registry.v_saved = v_format;
         print(apply(v_format, "tea") == "Order 42: tea");
         print(apply(s_labels.format, "coffee") == "Order 42: coffee");
@@ -99,8 +100,9 @@ void main() {
         print(apply(v_stamp, "cake") == "Order 42: cake");
         print(apply(s_labels.identity<string>, "plain") == "plain");
         Product s_product = new Product(17);
+        Product w_ref_product = s_product;
         PriceReader v_price = s_labels.price;
-        print((v_price(s_product) ?? -1) == 17);
+        print((v_price(w_ref_product) ?? -1) == 17);
         print(apply(formatter(w_labels), "pie") == "Order 42: pie");
         MaybeReader v_maybe = s_labels.maybe;
         print((v_maybe(true) ?? "missing") == "Order 42: ");
@@ -121,7 +123,7 @@ void main() {
     print((v_virtual() ?? "expired") == "expired");
     print((v_interface() ?? "expired") == "expired");
     print(apply(Registry.v_saved, "tea") == "unavailable");
-    Transform<string> v_held = v_holder.v_formatter;
+    Transform<string> v_held = s_holder.v_formatter;
     print(apply(v_held, "tea") == "unavailable");
     v_update(Registry.argument());
     print(Registry.v_arguments == 1);
@@ -142,10 +144,11 @@ void main() {
     Getter<int64> v_get = s_box.read;
     print((v_get() ?? -1) == 43);
     Tray s_tray = new Tray();
+    Tray w_ref_tray = s_tray;
     s_tray.e_labels = new Labels("old: ");
     Transform<string> v_embedded = s_tray.e_labels?.format;
     print(apply(v_embedded, "tea") == "old: tea");
-    print((v_embedded(replaceLabels(s_tray)) ?? "unavailable") == "unavailable");
+    print((v_embedded(replaceLabels(w_ref_tray)) ?? "unavailable") == "unavailable");
     print(apply(s_tray.e_labels?.format, "tea") == "new: tea");
     Echo s_echo = new Echo();
     Copier w_copy = s_echo;

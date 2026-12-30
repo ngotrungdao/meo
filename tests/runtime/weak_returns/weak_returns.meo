@@ -11,7 +11,7 @@ class Item {
 
 interface Source { weak Item get(); }
 class Box<T : object> {}
-struct Viewer<T : unmanaged> {
+class Viewer<T : unmanaged> {
     T v_tag;
     weak Item read(Item w_item) { return w_item; }
     weak U keep<U : object>(U w_item) { return w_item; }
@@ -42,11 +42,6 @@ weak Item replaceAndReturn(Item w_item, Shelf w_shelf) {
     return w_item;
 }
 
-weak Item expiredLocal() {
-    Item s_local = new Item(`temporary ${1}`);
-    return s_local;
-}
-
 weak Item finish(Item w_item) {
     try { return w_item; }
     finally { Registry.v_finally = Registry.v_finally + 1; }
@@ -73,17 +68,19 @@ void main() {
     Reader v_expiredReader;
     {
         Shelf s_shelf = new Shelf();
+        Shelf w_ref_shelf = s_shelf;
         s_shelf.e_item = new Item(`tea ${42}`);
         Shelf w_shelf = s_shelf;
         Source w_source = s_shelf;
-        Source w_returnedSource = source(s_shelf);
+        Source w_returnedSource = source(w_ref_shelf);
         Item w_item = identity(s_shelf.e_item);
         print(w_item?.v_name == "tea 42");
         print(identity(w_item)?.v_name == "tea 42");
         print(w_item?.self()?.v_name == "tea 42");
-        Viewer<int64> v_viewer = Viewer<int64>(1);
-        print(v_viewer.read(w_item)?.v_name == "tea 42");
-        print(v_viewer.keep(w_item)?.v_name == "tea 42");
+        Viewer<int64> s_viewer = new Viewer<int64>();
+        s_viewer.v_tag = 1;
+        print(s_viewer.read(w_item)?.v_name == "tea 42");
+        print(s_viewer.keep(w_item)?.v_name == "tea 42");
         print(w_shelf?.get()?.v_name == "tea 42");
         print(w_source?.get()?.v_name == "tea 42");
         print(w_returnedSource?.get()?.v_name == "tea 42" && Registry.w_none == null);
@@ -117,13 +114,20 @@ void main() {
             print(v_error.v_code == 7);
         }
         Item s_other = new Item("other");
-        print(recover(w_item, s_other)?.v_name == "other");
+        Item w_other = s_other;
+        print(recover(w_item, w_other)?.v_name == "other");
         w_expired = w_item;
-        Item w_replaced = replaceAndReturn(w_item, s_shelf);
+        Item w_replaced = replaceAndReturn(w_item, w_ref_shelf);
         print(w_item == null && w_expired == null && w_replaced == null);
         print(w_shelf?.get()?.v_name == "coffee");
         print(Registry.w_saved == null);
     }
     print(v_expiredReader() == null);
-    print(expiredLocal() == null);
+    Item w_expiredLocal;
+    {
+        Item s_local = new Item(`temporary ${1}`);
+        Item w_local = s_local;
+        w_expiredLocal = identity(w_local);
+    }
+    print(w_expiredLocal == null);
 }

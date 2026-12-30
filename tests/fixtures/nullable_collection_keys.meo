@@ -1,7 +1,10 @@
-import std.console { print }; enum Status { Ready, Done }
+import std.console { print };
+enum Status { Ready, Done }
 flags Access : uint8 { Read = 1, Write = 2 }
-struct Key { string? v_name; int64? v_number; }
-struct Nested { Key v_key; bool? v_flag; }
+string key(string? v_name, int64? v_number) {
+    if (v_name == null) { return `absent:${v_number}`; }
+    return `name:${v_name}:${v_number}`;
+}
 class Item {
     string v_name;
     constructor(string v_name) { this.v_name = v_name; }
@@ -62,12 +65,12 @@ void main() {
     print(s_many.count() == 65 && s_many[null] == -1 &&
           s_many.containsKey(0) == false && s_many[127] == 128);
 
-    Map<Key, int64> s_structs = new Map<Key, int64>();
-    s_structs[Key(null, null)] = 1;
-    s_structs[Key("key", 0)] = 2;
-    print(s_structs[Key(null, null)] == 1 && s_structs[Key("key", 0)] == 2);
-    Set<Nested> s_nested = new Set<Nested>();
-    Nested v_nested = Nested(Key("nested:" + "key", null), null);
+    Map<string, int64> s_keys = new Map<string, int64>();
+    s_keys[key(null, null)] = 1;
+    s_keys[key("key", 0)] = 2;
+    print(s_keys[key(null, null)] == 1 && s_keys[key("key", 0)] == 2);
+    Set<string> s_nested = new Set<string>();
+    string v_nested = key("nested:" + "key", null);
     print(s_nested.add(v_nested) && s_nested.contains(v_nested) && seen(v_nested));
 
     string? v_null;
@@ -100,22 +103,24 @@ void main() {
 
     Set<string?> s_left = new Set<string?>();
     Set<string?> s_right = new Set<string?>();
+    Set<string?> w_right = s_right;
     Set<string?> s_result = new Set<string?>();
+    Set<string?> w_result = s_result;
     s_left.add(null);
     s_left.add("");
     s_left.add("dynamic:" + "left");
     s_right.add("dynamic:" + "right");
     s_right.add(null);
-    s_left.union(s_right, s_result);
+    s_left.union(w_right, w_result);
     s_left.clear();
     s_right.clear();
     print(s_result.count() == 4 && s_result.contains(null) && s_result.contains("") &&
           s_result.contains("dynamic:left") && s_result.contains("dynamic:right"));
     s_right.add(null);
-    s_result.intersection(s_right, s_result);
+    s_result.intersection(w_right, w_result);
     print(s_result.count() == 1 && s_result.contains(null));
     s_right.add("different");
-    s_right.difference(s_result, s_right);
+    s_right.difference(w_result, w_right);
     print(s_right.count() == 1 && s_right.contains("different"));
     print(s_result.remove(null) && s_result.contains(null) == false && s_result.isEmpty());
 
@@ -137,8 +142,9 @@ void main() {
     Item w_expired;
     {
         Item s_item = new Item("temporary");
-        s_weak.insert(null, s_item);
-        s_weak.insert("weak:" + "key", s_item);
+        Item w_item = s_item;
+        s_weak.insert(null, w_item);
+        s_weak.insert("weak:" + "key", w_item);
         s_owned.insert(null, new Item("owned:" + "null"));
         s_owned.insert("owned:" + "key", new Item("owned:" + "value"));
         w_expired = s_weak[null];

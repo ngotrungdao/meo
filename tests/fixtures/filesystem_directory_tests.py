@@ -101,7 +101,7 @@ def main():
             'fs.listDirectory("contents", 1, 2, 20)',
             'fs.listDirectory("contents", s_numbers, 2, 20)',
             'fs.listDirectory("contents", s_names, -1, "bad")',
-            "fs.info(1)", "fs.createDirectory()",
+            "fs.info(1, null)", 'fs.info("file")', "fs.createDirectory()",
         ):
             source.write_text(
                 "module app; import std.filesystem as fs; void main() { "
@@ -116,11 +116,12 @@ def main():
         package_app.mkdir(parents=True)
         (package / "meo.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package_app / "main.meo").write_text("""\
-module app; import std.console { print }; import std.filesystem { info, listDirectory, PathKind };
+module app; import std.console { print }; import std.filesystem { kind, listDirectory, PathKind };
 void main() {
     List<string> s_names = new List<string>();
-    listDirectory("contents", s_names, 2, 17);
-    print(s_names.count()); print(info("contents").v_kind == PathKind.Directory);
+    List<string> w_names = s_names;
+    listDirectory("contents", w_names, 2, 17);
+    print(s_names.count()); print(kind("contents") == PathKind.Directory);
 }
 """, encoding="utf-8")
         status, text = run_command([compiler, "build"], package, env)

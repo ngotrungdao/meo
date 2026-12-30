@@ -57,18 +57,19 @@ module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { fs.rename("test\\source.txt", "test\\existing.txt"); }
     catch (fs.FileError v_exists) { print(v_exists.v_operation); }
-    print(fs.info("test\\source.txt").v_exists);
+    print(fs.exists("test\\source.txt"));
     NativeBuffer s_bytes = new NativeBuffer(4);
-    fs.readAt("test\\existing.txt", s_bytes, 0);
+    NativeBuffer w_bytes = s_bytes;
+    fs.readAt("test\\existing.txt", w_bytes, 0);
     print(s_bytes[0] == 107);
     try { fs.removeDirectory("test"); }
     catch (fs.FileError v_nonempty) { print(v_nonempty.v_operation); }
     fs.rename("test\\source.txt", "test\\moved.txt");
-    print(fs.info("test\\moved.txt").v_exists);
+    print(fs.exists("test\\moved.txt"));
     fs.removeFile("test\\moved.txt");
     fs.removeFile("test\\existing.txt");
     fs.removeDirectory("test");
-    print(fs.info("test").v_exists);
+    print(fs.exists("test"));
     try { fs.removeFile("test\\missing.txt"); }
     catch (fs.FileError v_missing) { print(v_missing.v_operation); }
 }
@@ -103,11 +104,11 @@ void main() {
                 raise RuntimeError(f"Removal fault {fault} failed: {text}")
 
         probe = build("""\
-module app; import std.console { print }; import std.filesystem { createFile, rename, removeFile, info };
+module app; import std.console { print }; import std.filesystem { createFile, rename, removeFile, exists };
 void main() {
     createFile("caf\u00e9.txt");
     rename("caf\u00e9.txt", "moved.txt");
-    print(info("moved.txt").v_exists);
+    print(exists("moved.txt"));
     removeFile("moved.txt");
 }
 """)

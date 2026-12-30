@@ -6,9 +6,18 @@ The [final evaluator](../../compiler/src/sema/sema_finals.c) resolves
 module values through the existing function index and caches checked
 values on invocation-owned declarations. An internal zero-argument body
 retains ordinary import, reachability and type analysis. Scalar reads can
-lower directly to literals. [Constructor analysis](../../compiler/src/sema/sema_validation.c)
+lower directly to literals. [Class constructor analysis](../../compiler/src/sema/sema_validation.c)
 joins possible initialization states and marks permitted first writes.
 Managed values reuse the normal owner and exception paths.
+
+The [declaration parser](../../compiler/src/frontend/parser_declarations.c)
+rejects ordinary Meo struct declarations. The compiler checks each
+`record` for direct or nested use in a channel, C export or ordered
+reply text row. Header-backed `extern "C" struct` declarations keep their
+own layout and field checks for the [native boundary](../language/io-and-native.md).
+Application types use [classes](../language/classes-and-modules.md).
+The [migration guide](../guides/class-migration.md) covers result ownership,
+copying and the standard package API changes.
 
 **Scope:** compiler structure, runtime fragments, builds, tests, and platform
 work. This guide describes where to investigate, not a guarantee of

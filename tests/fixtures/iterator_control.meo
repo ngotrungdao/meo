@@ -37,10 +37,11 @@ string read(Source w_source, int64 v_mode) {
 }
 void main() {
     Source s_source = new Source();
+    Source w_ref_source = s_source;
     int64 v_mode = 0;
     while (v_mode <= 4) {
         s_source.v_mode = v_mode;
-        print(read(s_source, v_mode));
+        print(read(w_ref_source, v_mode));
         v_mode = v_mode + 1;
     }
 }

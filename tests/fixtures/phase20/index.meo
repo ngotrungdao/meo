@@ -6,51 +6,52 @@ import std.text;
 exception InvalidIndex {}
 
 // One-symbol archive fixture. Object architecture and link eligibility stay in the driver.
-string inspect(const NativeBuffer s_data, int64 v_n) {
-    if (v_n < 68 || text.decodeUtf8(s_data, 0, 8) != "!<arch>\n") { throw InvalidIndex(); }
-    string v_label = text.decodeUtf8(s_data, 8, 16).trim();
+string inspect(const NativeBuffer w_data, int64 v_n) {
+    if (v_n < 68 || text.decodeUtf8(w_data, 0, 8) != "!<arch>\n") { throw InvalidIndex(); }
+    string v_label = text.decodeUtf8(w_data, 8, 16).trim();
     bool v_bsd = v_label.startsWith("__.SYMDEF");
     if (!v_bsd && v_label != "/" && v_label != "/SYM64/") { throw InvalidIndex(); }
     int64 v_width = 4;
     if (v_label.contains("64")) { v_width = 8; }
-    int64 v_size = text.decodeUtf8(s_data, 56, 10).trim().parseInt64();
-    if (v_size <= 0 || v_size > v_n - 68 || s_data[66] != 96 || s_data[67] != 10) { throw InvalidIndex(); }
+    int64 v_size = text.decodeUtf8(w_data, 56, 10).trim().parseInt64();
+    if (v_size <= 0 || v_size > v_n - 68 || w_data[66] != 96 || w_data[67] != 10) { throw InvalidIndex(); }
     int64 v_end = 68 + v_size;
     bytes.Cursor s_index = new bytes.Cursor(v_end);
-    s_index.advance(s_data, 68);
-    int64 v_count = s_index.read(s_data, v_width, v_bsd).toInt64();
+    s_index.advance(w_data, 68);
+    int64 v_count = s_index.read(w_data, v_width, v_bsd).toInt64();
     if (v_bsd) {
-        if (v_count != v_width * 2 || s_index.read(s_data, v_width, true) != 0) { throw InvalidIndex(); }
+        if (v_count != v_width * 2 || s_index.read(w_data, v_width, true) != 0) { throw InvalidIndex(); }
     } else if (v_count != 1) { throw InvalidIndex(); }
-    int64 v_member = s_index.read(s_data, v_width, v_bsd).toInt64();
+    int64 v_member = s_index.read(w_data, v_width, v_bsd).toInt64();
     if (v_bsd) {
-        int64 v_strings = s_index.read(s_data, v_width, true).toInt64();
+        int64 v_strings = s_index.read(w_data, v_width, true).toInt64();
         if (v_strings != v_end - s_index.position()) { throw InvalidIndex(); }
     }
-    if (v_end % 2 != 0 && (v_end >= v_n || s_data[v_end] != 10)) { throw InvalidIndex(); }
+    if (v_end % 2 != 0 && (v_end >= v_n || w_data[v_end] != 10)) { throw InvalidIndex(); }
     if (v_member != v_end + v_end % 2 || v_member > v_n - 60 ||
-        s_data[v_member + 58] != 96 || s_data[v_member + 59] != 10) { throw InvalidIndex(); }
-    int64 v_len = text.decodeUtf8(s_data, v_member + 48, 10).trim().parseInt64();
+        w_data[v_member + 58] != 96 || w_data[v_member + 59] != 10) { throw InvalidIndex(); }
+    int64 v_len = text.decodeUtf8(w_data, v_member + 48, 10).trim().parseInt64();
     if (v_len <= 0 || v_len > v_n - v_member - 60 ||
         v_member + 60 + v_len + v_len % 2 != v_n ||
-        (v_len % 2 == 1 && s_data[v_n - 1] != 10)) { throw InvalidIndex(); }
+        (v_len % 2 == 1 && w_data[v_n - 1] != 10)) { throw InvalidIndex(); }
     int64 v_remaining = v_end - s_index.position();
-    if (v_remaining < 2 || v_remaining > 4097 || s_data[v_end - 1] != 0) { throw InvalidIndex(); }
-    string v_symbol = text.decodeUtf8(s_data, s_index.position(), v_remaining - 1);
+    if (v_remaining < 2 || v_remaining > 4097 || w_data[v_end - 1] != 0) { throw InvalidIndex(); }
+    string v_symbol = text.decodeUtf8(w_data, s_index.position(), v_remaining - 1);
     if (v_symbol.containsRune(0)) { throw InvalidIndex(); }
     return v_symbol;
 }
 
 void main() {
     NativeBuffer s_data = new NativeBuffer(4096);
+    NativeBuffer w_ref_data = s_data;
     int64 v_i = 0;
     while (v_i < 4) {
-        int64 v_n = filesystem.readBytes("input" + v_i.toString() + ".a", s_data);
-        if (inspect(s_data, v_n) != "answer") { throw InvalidIndex(); }
+        int64 v_n = filesystem.readBytes("input" + v_i.toString() + ".a", w_ref_data);
+        if (inspect(w_ref_data, v_n) != "answer") { throw InvalidIndex(); }
         s_data[66] = 0;
-        try { inspect(s_data, v_n); return; } catch (InvalidIndex v_invalid) {}
+        try { inspect(w_ref_data, v_n); return; } catch (InvalidIndex v_invalid) {}
         s_data[66] = 96;
-        try { inspect(s_data, v_n - 1); return; } catch (InvalidIndex v_truncated) {}
+        try { inspect(w_ref_data, v_n - 1); return; } catch (InvalidIndex v_truncated) {}
         v_i = v_i + 1;
     }
     print(42);

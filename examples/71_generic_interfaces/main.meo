@@ -21,10 +21,12 @@ void show_quantity(Formatter<int64> w_formatter, int64 v_quantity) {
 
 void main() {
     UnitFormatter s_units = new UnitFormatter();
+    UnitFormatter w_units = s_units;
     BoxFormatter s_boxes = new BoxFormatter();
+    BoxFormatter w_boxes = s_boxes;
     ProductFormatter s_product = new ProductFormatter();
     Formatter<string> w_product = s_product;
-    show_quantity(s_units, 3);
-    show_quantity(s_boxes, 3);
+    show_quantity(w_units, 3);
+    show_quantity(w_boxes, 3);
     print(w_product?.format("tea"));
 }

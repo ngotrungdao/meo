@@ -1,2 +1,2 @@
-struct Pair<T : value> { T v_a; T v_b; }
-void main() { Pair("a", true); }
+T pair<T : value>(T v_a, T v_b) { return v_a; }
+void main() { pair("a", true); }

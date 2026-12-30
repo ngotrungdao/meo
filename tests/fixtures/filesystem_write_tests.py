@@ -85,8 +85,8 @@ def main():
         (package_app / "main.meo").write_text("""\
 module app; import std.console { print }; import std.filesystem { writeAt, FileError };
 void main() {
-    NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[0] = 88;
-    try { print(writeAt("write.bin", s_buffer, 1, 0)); }
+    NativeBuffer s_buffer = new NativeBuffer(1); NativeBuffer w_buffer = s_buffer; s_buffer[0] = 88;
+    try { print(writeAt("write.bin", w_buffer, 1, 0)); }
     catch (FileError v_error) { print(v_error.v_operation); }
 }
 """, encoding="utf-8")

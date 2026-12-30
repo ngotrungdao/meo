@@ -1,10 +1,12 @@
-import std.console { print }; Pair<int64>? identity(Pair<int64>? v_item) { return v_item; }
-class Holder { Pair<int64>? v_pair; }
-struct Pair<T : unmanaged> { T v_value; }
+import std.console { print };
+weak Pair<int64> identity(Pair<int64> w_item) { return w_item; }
+class Holder { Pair<int64> w_pair; }
+class Pair<T : unmanaged> { T v_value; constructor(T v_value) { this.v_value = v_value; } }
 void main() {
-    Pair<int64>? v_pair = Pair<int64>(7);
+    Pair<int64> s_pair = new Pair<int64>(7);
+    Pair<int64> w_ref_pair = s_pair;
     Holder s_holder = new Holder();
-    s_holder.v_pair = identity(v_pair);
-    print(s_holder.v_pair == v_pair);
+    s_holder.w_pair = identity(w_ref_pair);
+    print(s_holder.w_pair?.v_value == s_pair.v_value);
     print(identity(null) == null);
 }

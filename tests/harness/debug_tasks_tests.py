@@ -48,7 +48,7 @@ void waitHere(Receiver<string> v_rx, int64 v_depth) {
     int64 v_sample = -42;
     bool v_flag = true;
     note(1);
-    v_rx.receive(v_line);
+    ReceiveResult<string> v_delivery1 = v_rx.receive(); if (v_delivery1.status == ChannelStatus.Received) { v_line = v_delivery1.value; }
     note(9);
 }
 void main() {
@@ -93,7 +93,7 @@ void main() {
     Receiver<string> v_rx = s_jobs.receiver();
     Isolate<void> s_peer = isolate {
         string v_received = "";
-        v_rx.receive(v_received);
+        ReceiveResult<string> v_delivery2 = v_rx.receive(); if (v_delivery2.status == ChannelStatus.Received) { v_received = v_delivery2.value; }
         atomic {
             print(v_received);
         }

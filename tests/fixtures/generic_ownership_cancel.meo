@@ -6,11 +6,12 @@ void waitFor<T : object>(T w_item) {
 }
 void main() {
     Item s_item = new Item();
+    Item w_ref_item = s_item;
     Item w_item = s_item;
     {
         Task<void> s_cancel = async { waitFor(w_item); };
         yield();
     }
     yield();
-    print(view(s_item) != null);
+    print(view(w_ref_item) != null);
 }

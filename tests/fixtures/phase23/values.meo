@@ -58,7 +58,8 @@ void staged(List<int64> w_trace) {
 
 void construction() {
     List<int64> s_trace = new List<int64>();
-    try { staged(s_trace); } catch (Stop v_early) {}
+    List<int64> w_ref_trace = s_trace;
+    try { staged(w_ref_trace); } catch (Stop v_early) {}
     testing.equal(3, s_trace.count());
     testing.equal(1, s_trace[0]);
     testing.equal(2, s_trace[1]);
@@ -80,24 +81,27 @@ void main() {
     testing.equal(12, v_count);
     testing.near(125.0, v_float, 0.0);
     List<int64> s_values = new List<int64>();
+    List<int64> w_values = s_values;
     s_values.add(0B1_0);
     s_values.add(0xE);
-    testing.equal(16, reduce(s_values, 0));
+    testing.equal(16, reduce(w_values, 0));
     List<float64> s_floats = new List<float64>();
+    List<float64> w_floats = s_floats;
     s_floats.add(1.25);
-    testing.near(2.5, multiply(reduce(s_floats, 0.0), 2.0), 0.0);
+    testing.near(2.5, multiply(reduce(w_floats, 0.0), 2.0), 0.0);
     List<string> s_rows = new List<string>();
+    List<string> w_rows = s_rows;
     s_rows.add("old");
-    try { text.split("a,b", ",", s_rows, 1, 3); throw Stop(); } catch (text.TextError v_bad) {}
+    try { text.split("a,b", ",", w_rows, 1, 3); throw Stop(); } catch (text.TextError v_bad) {}
     testing.equal(1, s_rows.count());
-    text.split("a,,b", ",", s_rows, 3, 4);
+    text.split("a,,b", ",", w_rows, 3, 4);
     text.Tokens s_parts = new text.Tokens("a,,b", text.SplitMode.Delimiter, ",", 3, 4);
     testing.equalText(s_parts.at(2), s_rows[3]);
-    try { collect(s_rows, s_rows, true); } catch (Stop v_stop) {}
+    try { collect(w_rows, w_rows, true); } catch (Stop v_stop) {}
     testing.equal(4, s_rows.count());
-    try { Results s_partial = new Results(s_rows, true); } catch (Stop v_partial) {}
-    Results s_result = new Results(s_rows, false);
-    collect(s_rows, s_rows, false);
+    try { Results s_partial = new Results(w_rows, true); } catch (Stop v_partial) {}
+    Results s_result = new Results(w_rows, false);
+    collect(w_rows, w_rows, false);
     testing.equal(7, s_rows.count());
     testing.equalText(s_result.e_rows?.[2] ?? "", s_rows[6]);
     Owner w_expired;

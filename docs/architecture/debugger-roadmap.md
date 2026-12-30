@@ -570,7 +570,7 @@ Support, in order:
 3. arguments and in-scope locals with original Meo names and types;
 4. primitive values, booleans, enum/flags and nullable primitives;
 5. strings using an explicit length/encoding-safe view; and
-6. simple class/struct fields only after ownership lifetime rules are clear.
+6. simple class fields only after ownership lifetime rules are clear.
 
 The first implementation may be a DAP response translator or LLDB formatters.
 Whichever is selected, the sidecar remains the source of truth; do not parse
@@ -615,7 +615,7 @@ inner primitive value. String presentation uses an internal DAP `readMemory`
 query bounded by the declared byte length and a 4,096-byte preview limit.
 Valid UTF-8 is shown with explicit byte length and invalid/non-printable bytes
 fall back to escaped byte form. The internal request writes are serialized
-with client request writes. Simple struct fields are emitted in each local
+with client request writes. Simple class fields are emitted in each local
 record as sidecar metadata (`name`, generated `c_name`, type and ownership);
 expanding a simple aggregate translates child fields from those records
 without decoding hex names. Generated helper functions without user
@@ -628,9 +628,8 @@ generated cleanup remain deferred.
 CLI project and checks the paused frame stack and Locals response, including
 parameters, a local, a boolean, enum/flags values, nullable primitives,
 length-annotated UTF-8 strings (including a non-ASCII string), simple
-sidecar-backed struct fields (`Pair.v_x`, `Pair.v_y`) and the raw-C switch. It
-passes on Windows, WSL/Linux and macOS arm64, including Locals for a selected
-non-top frame. Milestone 5 is complete; Milestone 6 defines stepping policy.
+sidecar-backed class fields (`Pair.v_x`, `Pair.v_y`) and the raw-C switch. It
+also checks Locals for a selected non-top frame. Milestone 5 is complete; Milestone 6 defines stepping policy.
 
 ## Milestone 6 — Define and verify stepping semantics (complete)
 
@@ -951,7 +950,7 @@ neither own nor copy the referenced values. The public ABI is unchanged.
 The [adapter](../../driver/debug/task_snapshot.h) reads live slots only
 while paused. It checks source stamps, frame depth,
 local IDs, scope and storage representation. It can display numbers,
-booleans, character codes, enums, nullable values, strings and structs.
+booleans, character codes, enums, nullable values, strings and class fields.
 Expand a long string to continue at the displayed byte offset. Each page
 reads at most 4,096 bytes and advances by the number actually rendered, so
 a UTF-8 scalar spanning two reads appears exactly once. Invalid bytes are

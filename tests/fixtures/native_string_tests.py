@@ -10,7 +10,7 @@ import shutil
 import sys
 import tempfile
 
-from test_support import build_windows_coff_archive, find_archiver, run_command
+from test_support import build_windows_coff_archive, build_windows_executable, find_archiver, run_command
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -63,8 +63,12 @@ def main():
             probe_index += 1
             source.write_text(program, encoding="utf-8")
             require([compiler, "--emit-c", "--c-header", header, source, output])
-            require([cc, "-DMEO_RUNTIME_VALIDATE", "-DMEO_EXAMPLE_NATIVE_PROBE",
-                     "-I", root, "-o", probe, FIXTURES / "allocation_probe.c"])
+            flags = ["-DMEO_RUNTIME_VALIDATE", "-DMEO_EXAMPLE_NATIVE_PROBE"]
+            unit = FIXTURES / "allocation_probe.c"
+            if os.name == "nt":
+                build_windows_executable(compiler, probe, [unit], root, [root], flags)
+            else:
+                require([cc, *flags, "-I", root, "-o", probe, unit])
             return probe
 
         shutil.copyfile(FIXTURES / "native_string_fixture.h", header)

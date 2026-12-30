@@ -1,4 +1,5 @@
-import std.console { print }; alias Reader = int64 Function();
+import std.console { print };
+alias Reader = int64 Function();
 enum State : uint8 {
     Ready = 5, Done
     int64 read() {
@@ -25,19 +26,25 @@ class Counter extends Base {
         return s_outer();
     }
 }
-struct Record {
-    int64 _v_id;
-    int64 read(Record v_other) {
-        int64 v_snapshot = this._v_id;
-        Reader s_read = () { return v_snapshot + v_other._v_id; };
-        return s_read();
+class Record {
+    int64 v_id;
+    constructor(int64 v_id) {
+        this.v_id = v_id;
     }
+}
+int64 readRecord(Record w_data, Record w_other) {
+    int64 v_snapshot = w_data?.v_id ?? 0;
+    Reader s_read = () { return v_snapshot + (w_other?.v_id ?? 0); };
+    return s_read();
 }
 void main() {
     Counter s_counter = new Counter();
     print(s_counter.read());
-    Record v_data = Record(9);
-    print(v_data.read(Record(4)));
+    Record s_data = new Record(9);
+    Record w_ref_data = s_data;
+    Record s_other = new Record(4);
+    Record w_ref_other = s_other;
+    print(readRecord(w_ref_data, w_ref_other));
     State v_state = State.Ready;
     print(v_state.read());
 }

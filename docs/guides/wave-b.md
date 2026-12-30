@@ -23,7 +23,8 @@ void main() {
 [Tokens](../../stdlib/text/src/text/tokens.meo) bounds item count and input
 bytes. Delimiter and Once keep empty fields. Words skips Unicode whitespace.
 Lines handles CR, LF and CRLF without inventing a line after the last terminator.
-Use scanWord on a UTF-8 buffer with byte offsets. The split helper appends
+Pass a caller-owned `text.Token` to `text.scanWord(buffer, at, limit, s_token)`.
+Read its text and next byte offset when the call returns true. The split helper appends
 to a caller's list and rolls back additions on failure. escape and unescape
 handle double quotes, backslashes, CR, LF and tab. Use the document writers
 for serialization.
@@ -37,7 +38,8 @@ Output limits for padded and escaped strings count UTF-8 bytes.
 
 ## Documents
 
-Keep the JSON Document alive for every Node. Missing children return null.
+Keep the JSON document alive for every `json.Node w_node`. A node is a
+weak reference. Missing children return null.
 A JSON null has its own node. requireField and typed reads report a JSON
 Pointer path with escaped keys. For [json.Writer](../../stdlib/json/src/json/writer.meo),
 use null keys at the root and in arrays, and string keys inside objects.
@@ -49,7 +51,8 @@ line, or null for an empty record. Set byte and node limits per record.
 Drop the reader after an error. Each record is buffered in memory.
 This supports JSON Lines, including a final unterminated record.
 
-TOML floatAt and calendarAt use the existing document paths. Check the
+TOML `floatAt(path)` and `calendarAt(path, s_calendar)` use the existing
+document paths. Allocate `toml.Calendar s_calendar = new toml.Calendar();` first. Check the
 calendar kind before interpreting fields, especially offsets. The
 [TOML writer](../../stdlib/toml/src/toml/writer.meo) creates quoted root
 keys and scalar values. Use writeCalendar with a TOML date or time literal.
@@ -79,7 +82,9 @@ owned temporary directory. withTemp runs only the body. Both release the
 tree on return or exception. Keep files and handles scoped to that call.
 
 [Logger](../../stdlib/log/src/log/api.meo) filters by minimum level and writes
-one synchronous JSON line with UTC timestamp per event. The byte limit
+one synchronous JSON line with UTC timestamp per event. Pass a
+`List<embed log.Field>` of fields created with `new log.Field(key, value, sensitive)`.
+The byte limit
 includes LF. Sensitive field values become [redacted] before encoding.
 Keys, ordinary values and messages are public. Avoid secrets in these.
 Console output flushes on write. A file destination requires a single writer,

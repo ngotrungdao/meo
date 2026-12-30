@@ -4,36 +4,37 @@ import std.json;
 import std.paths;
 import std.text;
 
-void aliasTags(json.Document w_doc, json.Node v_nodes, Map<string,string> w_aliases) {
-    json.Node? v_it = w_doc?.first(v_nodes);
-    while (v_it != null) {
-        json.Node v_node = v_it ?? v_nodes;
-        if (property(w_doc,v_node,"kind") == "TypedefDecl") {
-            json.Node v_inner = v_node;
+void aliasTags(json.Document w_doc, json.Node w_nodes, Map<string,string> w_aliases) {
+    json.Node w_it = w_doc?.first(w_nodes);
+    while (w_it != null) {
+        json.Node w_node = w_it;
+        if (property(w_doc,w_node,"kind") == "TypedefDecl") {
+            json.Node w_inner = w_node;
             while (true) {
-                List<json.Node> s_children = new List<json.Node>();
-                clangChildren(w_doc,v_inner,"*Type",s_children);
+                List<weak json.Node> s_children = new List<weak json.Node>();
+                List<weak json.Node> w_children = s_children;
+                clangChildren(w_doc,w_inner,"*Type",w_children);
                 if (s_children.count() == 0) { break; }
-                v_inner = s_children[0];
-                string v_kind = property(w_doc,v_inner,"kind");
+                w_inner = s_children[0];
+                string v_kind = property(w_doc,w_inner,"kind");
                 if (v_kind == "ElaboratedType") { continue; }
                 if (v_kind == "RecordType" || v_kind == "EnumType") {
-                    json.Node v_decl = field(w_doc,v_inner,"decl");
-                    if (property(w_doc,v_decl,"name") == "") {
-                        w_aliases?.insert(property(w_doc,v_decl,"id"),property(w_doc,v_node,"name"));
+                    json.Node w_decl = field(w_doc,w_inner,"decl");
+                    if (property(w_doc,w_decl,"name") == "") {
+                        w_aliases?.insert(property(w_doc,w_decl,"id"),property(w_doc,w_node,"name"));
                     }
                 }
                 break;
             }
         }
-        v_it = w_doc?.next(v_nodes,v_node);
+        w_it = w_doc?.next(w_nodes,w_node);
     }
 }
 
-string cTag(json.Document w_doc, json.Node v_node, Map<string,string> w_aliases) {
-    string v_name = property(w_doc,v_node,"name");
-    if (v_name == "") { return w_aliases?.[property(w_doc,v_node,"id")] ?? ""; }
-    string v_prefix = property(w_doc,v_node,"tagUsed");
+string cTag(json.Document w_doc, json.Node w_node, Map<string,string> w_aliases) {
+    string v_name = property(w_doc,w_node,"name");
+    if (v_name == "") { return w_aliases?.[property(w_doc,w_node,"id")] ?? ""; }
+    string v_prefix = property(w_doc,w_node,"tagUsed");
     if (v_prefix == "") { v_prefix = "enum"; }
     return v_prefix + " " + v_name;
 }
@@ -44,49 +45,53 @@ void integerRanks(List<string> w_out) {
     w_out?.add("long"); w_out?.add("unsigned long"); w_out?.add("long long"); w_out?.add("unsigned long long");
 }
 
-string representation(json.Document w_doc, json.Node v_node) {
-    json.Node v_type = field(w_doc,v_node,"type");
-    if (w_doc?.child(v_type,"desugaredQualType") != null) { return property(w_doc,v_type,"desugaredQualType"); }
-    return property(w_doc,v_type,"qualType");
+string representation(json.Document w_doc, json.Node w_node) {
+    json.Node w_type = field(w_doc,w_node,"type");
+    if (w_doc?.child(w_type,"desugaredQualType") != null) { return property(w_doc,w_type,"desugaredQualType"); }
+    return property(w_doc,w_type,"qualType");
 }
 
-void recordProbes(json.Document w_doc, json.Node v_node, string v_tag, List<Option> w_probes) {
+void recordProbes(json.Document w_doc, json.Node w_node, string v_tag, List<embed Option> w_probes) {
     if (v_tag == "") { return; }
     List<string> s_ranks = new List<string>();
-    integerRanks(s_ranks);
-    List<json.Node> s_items = new List<json.Node>();
-    if (property(w_doc,v_node,"kind") == "EnumDecl") {
-        clangChildren(w_doc,v_node,"EnumConstantDecl",s_items);
+    List<string> w_ranks = s_ranks;
+    integerRanks(w_ranks);
+    List<weak json.Node> s_items = new List<weak json.Node>();
+    List<weak json.Node> w_items = s_items;
+    if (property(w_doc,w_node,"kind") == "EnumDecl") {
+        clangChildren(w_doc,w_node,"EnumConstantDecl",w_items);
         if (s_items.count() == 0) { return; }
         List<string> s_tests = new List<string>();
         for (string v_rank in s_ranks) {
             s_tests.add((s_tests.count()+1).toString() + " * __builtin_types_compatible_p(" + v_tag + ", " + v_rank + ")");
         }
-        w_probes?.add(Option(v_tag+":rank","[1 + (" + s_tests.join(" + ") + ")]"));
-        w_probes?.add(Option(v_tag+":size","[1 + sizeof(" + v_tag + ")]"));
-        w_probes?.add(Option(v_tag+":alignment","[1 + __alignof__(" + v_tag + ")]"));
+        w_probes?.add(new Option(v_tag+":rank","[1 + (" + s_tests.join(" + ") + ")]"));
+        w_probes?.add(new Option(v_tag+":size","[1 + sizeof(" + v_tag + ")]"));
+        w_probes?.add(new Option(v_tag+":alignment","[1 + __alignof__(" + v_tag + ")]"));
         return;
     }
-    clangChildren(w_doc,v_node,"FieldDecl",s_items);
-    for (json.Node v_field in s_items) {
-        string v_name = property(w_doc,v_field,"name");
+    clangChildren(w_doc,w_node,"FieldDecl",w_items);
+    for (json.Node w_field in s_items) {
+        string v_name = property(w_doc,w_field,"name");
         if (v_name == "" || !identifier("x" + v_name)) { continue; }
-        if (part(w_doc,v_field,"isBitfield") == "true") {
-            string v_c = representation(w_doc,v_field);
-            if (s_ranks.contains(v_c)) { w_probes?.add(Option(v_tag+"."+v_name,"[1 + sizeof(" + v_c + ") * __CHAR_BIT__]")); }
-        } else { w_probes?.add(Option(v_tag+"."+v_name,"__typeof__(((" + v_tag + " *)0)->" + v_name + ")")); }
+        if (part(w_doc,w_field,"isBitfield") == "true") {
+            string v_c = representation(w_doc,w_field);
+            if (s_ranks.contains(v_c)) { w_probes?.add(new Option(v_tag+"."+v_name,"[1 + sizeof(" + v_c + ") * __CHAR_BIT__]")); }
+        } else { w_probes?.add(new Option(v_tag+"."+v_name,"__typeof__(((" + v_tag + " *)0)->" + v_name + ")")); }
     }
 }
 
-void recordLayouts(NativeBuffer s_stdout, NativeBuffer s_stderr,
+void recordLayouts(NativeBuffer w_stdout, NativeBuffer w_stderr,
     Toolchain w_tool, List<string> w_base, Map<string,string> w_layouts) {
     List<string> s_flags = new List<string>();
+    List<string> w_flags = s_flags;
     for (string v_option in w_base) { s_flags.add(v_option); }
     s_flags.add("-fsyntax-only"); s_flags.add("-Xclang"); s_flags.add("-fdump-record-layouts-complete");
     s_flags.add("-Xclang"); s_flags.add("-fdump-record-layouts-simple"); s_flags.add("-");
     string v_root = w_tool?.v_root ?? throw ReviewError("expired toolchain");
     List<string> s_rows = new List<string>();
-    splitRows(cToolUsing(s_stdout, s_stderr, w_tool?.v_compiler ?? "",v_root,s_flags,""),s_rows);
+    List<string> w_rows = s_rows;
+    splitRows(cToolUsing(w_stdout, w_stderr, w_tool?.v_compiler ?? "",v_root,w_flags,""),w_rows);
     string v_name = "";
     string v_size = "";
     string v_align = "";
@@ -120,69 +125,76 @@ void recordLayouts(NativeBuffer s_stdout, NativeBuffer s_stderr,
     }
 }
 
-string fieldMetadata(string v_path,json.Document w_doc, json.Node v_node, string v_file, List<int64> w_lines, string v_tag,
+string fieldMetadata(string v_path,json.Document w_doc, json.Node w_node, string v_file, List<int64> w_lines, string v_tag,
                      string v_layout, Map<string,string> w_facts) {
     json.Document s_layout = new json.Document(v_layout,v_documentLimit,v_documentLimit,100);
-    json.Node v_offsets = field(s_layout,s_layout.root(),"offsets_bits");
-    List<json.Node> s_fields = new List<json.Node>();
-    clangChildren(w_doc,v_node,"FieldDecl",s_fields);
+    json.Document w_layout = s_layout;
+    json.Node w_offsets = field(w_layout,s_layout.root(),"offsets_bits");
+    List<weak json.Node> s_fields = new List<weak json.Node>();
+    List<weak json.Node> w_fields = s_fields;
+    clangChildren(w_doc,w_node,"FieldDecl",w_fields);
     List<string> s_result = new List<string>();
-    json.Node? v_offset = s_layout.first(v_offsets);
-    for (json.Node v_field in s_fields) {
-        json.Node v_bit = v_offset ?? throw ReviewError("inconsistent record field count");
-        string v_label = property(w_doc,v_field,"name");
-        string v_info = "{\"name\":" + part(w_doc,v_field,"name") + ",\"spelling\":" + quoted(typeSpelling(w_doc,v_field)) +
-            ",\"site\":" + sourceSite(w_doc,v_field,v_file,w_lines,v_path) + ",\"offset_bits\":" + fragment(s_layout,v_bit) + fieldAttrs(w_doc,v_field);
+    json.Node w_offset = s_layout.first(w_offsets);
+    for (json.Node w_field in s_fields) {
+        json.Node w_bit = requiredNode(w_offset, "inconsistent record field count");
+        string v_label = property(w_doc,w_field,"name");
+        string v_info = "{\"name\":" + part(w_doc,w_field,"name") + ",\"spelling\":" + quoted(typeSpelling(w_doc,w_field)) +
+            ",\"site\":" + sourceSite(w_doc,w_field,v_file,w_lines,v_path) + ",\"offset_bits\":" + fragment(w_layout,w_bit) + fieldAttrs(w_doc,w_field);
         string? v_fact = w_facts?.[v_tag+"."+v_label];
-        if (part(w_doc,v_field,"isBitfield") == "true") {
-            List<json.Node> s_width = new List<json.Node>();
-            clangChildren(w_doc,v_field,"ConstantExpr",s_width);
+        if (part(w_doc,w_field,"isBitfield") == "true") {
+            List<weak json.Node> s_width = new List<weak json.Node>();
+            List<weak json.Node> w_width = s_width;
+            clangChildren(w_doc,w_field,"ConstantExpr",w_width);
             if (s_width.count() != 1) { throw ReviewError("unmeasured bitfield width"); }
             v_info = v_info + ",\"width_bits\":" + archiveDecimal(property(w_doc,s_width[0],"value")).toString();
-            if (v_fact != null) { v_info = v_info + ",\"storage_bits\":" + (v_fact ?? "") + ",\"representation\":" + quoted(representation(w_doc,v_field)); }
+            if (v_fact != null) { v_info = v_info + ",\"storage_bits\":" + (v_fact ?? "") + ",\"representation\":" + quoted(representation(w_doc,w_field)); }
         } else if (v_fact != null) { v_info = v_info + ",\"type\":" + enumTypeFact(v_fact ?? "",w_facts); }
         s_result.add(v_info + "}");
-        v_offset = s_layout.next(v_offsets,v_bit);
+        w_offset = s_layout.next(w_offsets,w_bit);
     }
-    if (v_offset != null) { throw ReviewError("inconsistent record field count"); }
+    if (w_offset != null) { throw ReviewError("inconsistent record field count"); }
     return "[" + s_result.join(",") + "]";
 }
 
 string enumTypeFact(string v_text,Map<string,string> w_facts) {
     if (!v_text.contains("\"EnumType\"")) { return v_text; }
     json.Document s_doc = new json.Document(v_text,v_documentLimit,v_documentLimit,100);
-    json.Node v_type = s_doc.root();
-    if (property(s_doc,v_type,"tag_kind") != "EnumType") { return v_text; }
-    string v_name = property(s_doc,v_type,"tag");
+    json.Document w_ref_doc = s_doc;
+    json.Node w_type = s_doc.root();
+    if (property(w_ref_doc,w_type,"tag_kind") != "EnumType") { return v_text; }
+    string v_name = property(w_ref_doc,w_type,"tag");
     if (w_facts?.containsKey(v_name+":rank") != true) { return v_text; }
     return extendedObject(v_text,"\"enum_abi\":{" + enumRepresentation(v_name,w_facts) + "}");
 }
 
-string enumMetadata(json.Document w_doc,json.Node v_node,string v_name,string v_tag,string v_file,List<int64> w_lines,
-                    Map<string,string> w_facts,List<Option> w_api) {
-    List<json.Node> s_items = new List<json.Node>();
-    clangChildren(w_doc,v_node,"EnumConstantDecl",s_items);
+string enumMetadata(json.Document w_doc,json.Node w_node,string v_name,string v_tag,string v_file,List<int64> w_lines,
+                    Map<string,string> w_facts,List<embed Option> w_api) {
+    List<weak json.Node> s_items = new List<weak json.Node>();
+    List<weak json.Node> w_items = s_items;
+    clangChildren(w_doc,w_node,"EnumConstantDecl",w_items);
     List<string> s_members = new List<string>();
     int64 v_value = -1;
-    for (json.Node v_item in s_items) {
-        json.Node v_expr = v_item;
+    for (json.Node w_item in s_items) {
+        json.Node w_expr = w_item;
         bool v_measured = false;
-        while (w_doc?.child(v_expr,"inner") != null) {
-            json.Node? v_child = w_doc?.first(field(w_doc,v_expr,"inner"));
-            if (v_child == null) { break; }
-            v_expr = v_child ?? v_item;
-            if (property(w_doc,v_expr,"kind") == "ConstantExpr") {
-                v_value = property(w_doc,v_expr,"value").tryParseInt64() ?? throw ReviewError("enum value outside measured range");
+        while (w_doc?.child(w_expr,"inner") != null) {
+            json.Node w_child = w_doc?.first(field(w_doc,w_expr,"inner"));
+            if (w_child == null) { break; }
+            w_expr = w_child;
+            if (property(w_doc,w_expr,"kind") == "ConstantExpr") {
+                v_value = property(w_doc,w_expr,"value").tryParseInt64() ?? throw ReviewError("enum value outside measured range");
                 v_measured = true;
                 break;
             }
         }
         if (!v_measured) { v_value = v_value + 1; }
-        string v_key = property(w_doc,v_item,"name");
-        SourcePoint v_at = sourcePoint(w_doc,field(w_doc,v_item,"loc"),v_file,w_lines,false);
-        string v_properties = "\"name\":" + quoted(v_key) + ",\"value\":" + v_value.toString() + ",\"location\":" + v_at.v_json;
+        string v_key = property(w_doc,w_item,"name");
+        SourcePoint s_at = new SourcePoint();
+        SourcePoint w_at = s_at;
+        sourcePoint(w_doc,field(w_doc,w_item,"loc"),v_file,w_lines,false, w_at);
+        string v_properties = "\"name\":" + quoted(v_key) + ",\"value\":" + v_value.toString() + ",\"location\":" + s_at.v_json;
         s_members.add("{" + v_properties + "}");
-        w_api?.add(Option(v_key,"{\"kind\":\"EnumConstantDecl\",\"classification\":\"enumerator\",\"enum\":" + quoted(v_name) + "," + v_properties + "}"));
+        w_api?.add(new Option(v_key,"{\"kind\":\"EnumConstantDecl\",\"classification\":\"enumerator\",\"enum\":" + quoted(v_name) + "," + v_properties + "}"));
     }
     string v_details = ",\"members\":[" + s_members.join(",") + "]";
     if (v_tag == "") { return v_details + ",\"tag\":null"; }
@@ -191,7 +203,8 @@ string enumMetadata(json.Document w_doc,json.Node v_node,string v_name,string v_
 
 string enumRepresentation(string v_tag,Map<string,string> w_facts) {
     List<string> s_ranks = new List<string>();
-    integerRanks(s_ranks);
+    List<string> w_ranks = s_ranks;
+    integerRanks(w_ranks);
     int64 v_rank = (w_facts?.[v_tag+":rank"] ?? "0").parseInt64();
     if (v_rank < 1 || v_rank > s_ranks.count()) { throw ReviewError("ambiguous enum representation"); }
     return "\"representation\":" + quoted(s_ranks[v_rank-1]) +
@@ -199,44 +212,47 @@ string enumRepresentation(string v_tag,Map<string,string> w_facts) {
         ",\"alignment\":" + (w_facts?.[v_tag+":alignment"] ?? throw ReviewError("missing enum alignment"));
 }
 
-DirectFunction declarationMetadata(json.Document w_doc,json.Node v_node,string v_file,List<int64> w_lines,
-                                   Map<string,string> w_aliases, Map<string,string> w_facts, Map<string,string> w_layouts,List<Option> w_api,DeclarationGroup v_group) {
-    string v_kind = property(w_doc,v_node,"kind");
-    string v_name = property(w_doc,v_node,"name");
-    SourcePoint v_at = sourcePoint(w_doc,field(w_doc,v_node,"loc"),v_file,w_lines,false);
+void declarationMetadata(json.Document w_doc,json.Node w_node,string v_file,List<int64> w_lines,
+                                   Map<string,string> w_aliases, Map<string,string> w_facts, Map<string,string> w_layouts,List<embed Option> w_api,DeclarationGroup w_group, DirectFunction w_output) {
+    string v_kind = property(w_doc,w_node,"kind");
+    string v_name = property(w_doc,w_node,"name");
+    SourcePoint s_at = new SourcePoint();
+    SourcePoint w_at = s_at;
+    sourcePoint(w_doc,field(w_doc,w_node,"loc"),v_file,w_lines,false, w_at);
     string v_details = "";
     string v_class = "type";
     string v_reason = "";
     if (v_kind == "TypedefDecl") {
-        List<json.Node> s_types = new List<json.Node>();
-        clangChildren(w_doc,v_node,"*Type",s_types);
+        List<weak json.Node> s_types = new List<weak json.Node>();
+        List<weak json.Node> w_types = s_types;
+        clangChildren(w_doc,w_node,"*Type",w_types);
         if (s_types.count() == 0) { throw ReviewError("missing typedef facts"); }
-        v_details = ",\"spelling\":" + quoted(typeSpelling(w_doc,v_node)) + ",\"type\":" + enumTypeFact(clangType(w_doc,s_types[0],0),w_facts);
+        v_details = ",\"spelling\":" + quoted(typeSpelling(w_doc,w_node)) + ",\"type\":" + enumTypeFact(clangType(w_doc,s_types[0],0),w_facts);
     } else if (v_kind == "RecordDecl" || v_kind == "EnumDecl") {
-        string v_tag = cTag(w_doc,v_node,w_aliases);
-        string v_prefix = property(w_doc,v_node,"tagUsed");
+        string v_tag = cTag(w_doc,w_node,w_aliases);
+        string v_prefix = property(w_doc,w_node,"tagUsed");
         if (v_prefix == "") { v_prefix = "enum"; }
         string v_layoutKey = v_tag;
-        if (v_name == "") { v_name = v_at.v_where; v_layoutKey = v_name; }
+        if (v_name == "") { v_name = s_at.v_where; v_layoutKey = v_name; }
         v_name = v_prefix + " " + v_name;
-        if (v_kind == "RecordDecl" && part(w_doc,v_node,"completeDefinition") == "true") {
+        if (v_kind == "RecordDecl" && part(w_doc,w_node,"completeDefinition") == "true") {
             string v_layout = w_layouts?.[v_layoutKey] ?? "";
             if (v_layout == "") { throw ReviewError("missing or ambiguous record layout"); }
             string v_tagValue = "null";
             if (v_tag != "") { v_tagValue = quoted(v_tag); }
             v_details = ",\"tag\":" + v_tagValue + ",\"layout\":" + v_layout + ",\"fields\":" +
-                fieldMetadata(v_group.v_chosen.v_path,w_doc,v_node,v_file,w_lines,v_tag,v_layout,w_facts);
-        } else if (v_kind == "EnumDecl" && w_doc?.child(v_node,"inner") != null) {
-            v_details = enumMetadata(w_doc,v_node,v_name,v_tag,v_file,w_lines,w_facts,w_api);
+                fieldMetadata((w_group?.w_chosen?.v_path ?? throw ReviewError("expired DeclarationGroup")),w_doc,w_node,v_file,w_lines,v_tag,v_layout,w_facts);
+        } else if (v_kind == "EnumDecl" && w_doc?.child(w_node,"inner") != null) {
+            v_details = enumMetadata(w_doc,w_node,v_name,v_tag,v_file,w_lines,w_facts,w_api);
             if (v_tag == "") { v_reason = "anonymous enum without a type name, review enumerators individually"; }
         } else { v_class = "opaque"; v_reason = "forward declaration only"; }
     } else if (v_kind == "VarDecl") {
         v_class = "unsupported";
         v_reason = "VarDecl has no direct function binding";
-        v_details = ",\"spelling\":" + quoted(typeSpelling(w_doc,v_node));
+        v_details = ",\"spelling\":" + quoted(typeSpelling(w_doc,w_node));
     } else { throw ReviewError("unsupported public declaration " + v_kind); }
     if (v_reason != "") { v_details = v_details + ",\"reason\":" + quoted(v_reason); }
-    string v_api = "{\"kind\":" + quoted(v_kind) + ",\"sites\":[" + v_group.v_sites +
-        "],\"classification\":" + quoted(v_class) + v_group.v_attributes + v_details + "}";
-    return DirectFunction(v_name,v_api,v_group.v_origin.v_json,"",v_reason,v_class);
+    string v_api = "{\"kind\":" + quoted(v_kind) + ",\"sites\":[" + (w_group?.v_sites ?? throw ReviewError("expired DeclarationGroup")) +
+        "],\"classification\":" + quoted(v_class) + (w_group?.v_attributes ?? throw ReviewError("expired DeclarationGroup")) + v_details + "}";
+    w_output?.assign(v_name,v_api,(w_group?.w_origin?.v_json ?? throw ReviewError("expired DeclarationGroup")),"",v_reason,v_class);
 }

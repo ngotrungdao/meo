@@ -4,10 +4,12 @@ import std.console { print };
 exception Failed {}
 void main() {
     NativeBuffer s_input = new NativeBuffer(1);
+    NativeBuffer w_input = s_input;
     NativeBuffer s_output = new NativeBuffer(20);
+    NativeBuffer w_output = s_output;
     int64 v_i = 0;
     while (v_i < 20) { s_output[v_i] = 97; v_i = v_i + 1; }
-    try { hash.sha1Legacy(s_input, 0, 1, s_output); throw Failed(); }
+    try { hash.sha1Legacy(w_input, 0, 1, w_output); throw Failed(); }
     catch (hash.HashError v_error10) { if (v_error10.v_operation != "provider") { throw Failed(); } }
     v_i = 0;
     while (v_i < 20) {

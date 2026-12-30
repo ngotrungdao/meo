@@ -34,15 +34,6 @@ int64 readLiveWeakCapture() {
     return s_read();
 }
 
-Unary makeExpired() {
-    int64 v_factor = 99;
-    Unary s_local = (int64 v_value) {
-        return v_factor + v_value;
-    };
-    Unary v_handle = s_local;
-    return v_handle;
-}
-
 class Cell {
     int64 v_value;
 
@@ -74,15 +65,21 @@ void main() {
     Unary s_times = (int64 v_value) {
         return v_value * v_factor;
     };
+    Unary w_times = s_times;
     Unary v_increment = getIncrement();
     print(apply(increment, 41));
     print(s_times(14));
     v_factor = 100;
     print(s_times(10));
-    print(apply(s_times, 10));
+    print(apply(w_times, 10));
     print(readExpiredWeakCapture());
     print(readLiveWeakCapture());
-    Unary v_expired = makeExpired();
+    Unary v_expired;
+    {
+        int64 v_offset = 99;
+        Unary s_local = (int64 v_value) { return v_offset + v_value; };
+        v_expired = s_local;
+    }
     print(v_expired?.(1) ?? -1);
     Button s_button = new Button();
     s_button.install(5);

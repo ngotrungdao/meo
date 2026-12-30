@@ -409,7 +409,7 @@ def render(module, header, report, contracts):
     layouts = {name: members for entry in contracts.values()
                for name, members in entry.get("reply", {}).get("text_records", {}).items()}
     for name, members in layouts.items():
-        meo.append(f"struct {name} {{")
+        meo.append(f'record {name} {{')
         meo.extend(f"    string {field};" for field in members)
         meo.append("}")
     for tag, definition in records.items():

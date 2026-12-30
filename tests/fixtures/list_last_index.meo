@@ -19,20 +19,22 @@ void main() {
 
     List<weak Item> s_weak = new List<weak Item>();
     Item s_live = new Item();
+    Item w_live = s_live;
     Item w_expired;
     {
         Item s_expiring = new Item();
+        Item w_expiring = s_expiring;
         w_expired = s_expiring;
-        s_weak.add(s_expiring);
-        s_weak.add(s_live);
-        s_weak.add(s_expiring);
-        s_weak.add(s_live);
+        s_weak.add(w_expiring);
+        s_weak.add(w_live);
+        s_weak.add(w_expiring);
+        s_weak.add(w_live);
         s_weak.reserve(30);
-        print(s_weak.lastIndexOf(w_expired) == 2 && s_weak.lastIndexOf(s_live) == 3);
+        print(s_weak.lastIndexOf(w_expired) == 2 && s_weak.lastIndexOf(w_live) == 3);
     }
     print(w_expired == null && s_weak.lastIndexOf(w_expired) == -1);
     print(s_weak.indexOf(null) == -1 && s_weak.lastIndexOf(null) == -1);
-    print(s_weak.removeExpired() == 0 && s_weak.lastIndexOf(null) == -1 && s_weak.lastIndexOf(s_live) == 1);
+    print(s_weak.removeExpired() == 0 && s_weak.lastIndexOf(null) == -1 && s_weak.lastIndexOf(w_live) == 1);
 
     List<embed Item> s_owned = new List<embed Item>();
     s_owned.add(new Item());
@@ -44,9 +46,10 @@ void main() {
     print(w_second == null && s_owned.lastIndexOf(w_second) == -1);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_items = new List<weak Item>();
-    s_box.e_items?.add(s_live);
+    s_box.e_items?.add(w_live);
     List<weak Item> w_old = s_box.e_items;
-    print((w_old?.lastIndexOf(s_live) ?? -2) == 0);
-    print(w_old?.lastIndexOf(s_owned[expire(s_box)]) == null && w_old == null);
+    print((w_old?.lastIndexOf(w_live) ?? -2) == 0);
+    print(w_old?.lastIndexOf(s_owned[expire(w_ref_box)]) == null && w_old == null);
 }

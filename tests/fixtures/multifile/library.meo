@@ -1,4 +1,5 @@
-import std.console { print }; int64 total(int64 v_n) { return v_n; }
+import std.console { print };
+int64 total(int64 v_n) { return v_n; }
 int64 total(int64 v_a, int64 v_b) { return v_a + v_b; }
 
 int64 tick(int64 v_n) {
@@ -22,12 +23,12 @@ class Counter {
     }
 }
 
-struct Total {
+class Total {
     int64 v_value;
+}
 
-    void count(int64 v_n) {
-        if (v_n == 0) { return; }
-        this.v_value = this.v_value + v_n;
-        this.count(v_n - 1);
-    }
+void count(Total w_total, int64 v_n) {
+    if (v_n == 0) { return; }
+    w_total?.v_value = (w_total?.v_value ?? 0) + v_n;
+    count(w_total, v_n - 1);
 }

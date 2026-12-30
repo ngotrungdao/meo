@@ -14,8 +14,10 @@ void main() {
     List<weak Set<int32>> s_sets = new List<weak Set<int32>>();
     {
         Map<string, embed Set<int32>> s_map = new Map<string, embed Set<int32>>();
-        Registry.s_views.add(s_map);
-        print(views(Registry.s_views));
+        Map<string, embed Set<int32>> w_ref_map = s_map;
+        Registry.s_views.add(w_ref_map);
+    List<weak Map<string, embed Set<int32>>> w_static_views = Registry.s_views;
+        print(views(w_static_views));
         Registry.s_views[0]?.insert("a", new Set<int32>());
         s_sets.add(s_map["a"]);
         s_sets[0]?.add(42);
@@ -26,15 +28,17 @@ void main() {
         print(s_sets.isEmpty());
 
         List<string> s_row = new List<string>();
+        List<string> w_row = s_row;
         List<string> s_other = new List<string>();
-        s_registry.e_rows?.add(s_row);
-        s_registry.e_rows?.insertAt(0, s_other);
+        List<string> w_other = s_other;
+        s_registry.e_rows?.add(w_row);
+        s_registry.e_rows?.insertAt(0, w_other);
         s_registry.e_rows?.[0] = s_row;
-        s_registry.e_rows?.replaceAt(1, s_other);
+        s_registry.e_rows?.replaceAt(1, w_other);
         s_registry.e_rows?.[0]?.add("live");
         print(s_row[0]);
-        print(s_registry.e_rows?.remove(s_other) ?? false);
-        print(s_registry.e_rows?.contains(s_row) ?? false);
+        print(s_registry.e_rows?.remove(w_other) ?? false);
+        print(s_registry.e_rows?.contains(w_row) ?? false);
     }
     print(Registry.s_views.isEmpty() && (s_registry.e_rows?.isEmpty() ?? false));
 }

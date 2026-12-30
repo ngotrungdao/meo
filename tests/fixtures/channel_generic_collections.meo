@@ -1,4 +1,5 @@
-import std.console { print }; struct Batch<T : hashable> { Map<string, embed List<embed Set<T>>> e_groups; }
+import std.console { print };
+class Batch<T : hashable> { Map<string, embed List<embed Set<T>>> e_groups; }
 int64 count<T : hashable>(Map<string, embed List<embed Set<T>>> w_groups) {
     return w_groups?.count() ?? -1;
 }
@@ -10,26 +11,27 @@ void main() {
     Channel<int8> s_numbers = new Channel<int8>(1, 64);
     Sender<int8> v_number = forward(s_numbers.sender());
     print(v_number.trySend(empty()) == ChannelStatus.Sent);
-    Channel<Batch<string>> s_jobs = new Channel<Batch<string>>(1, 65536);
-    Sender<Batch<string>> v_tx = s_jobs.sender();
-    Receiver<Batch<string>> v_rx = s_jobs.receiver();
-    List<Sender<Batch<string>>> s_tokens = new List<Sender<Batch<string>>>();
+    Channel<string> s_jobs = new Channel<string>(1, 65536);
+    Sender<string> v_tx = s_jobs.sender();
+    Receiver<string> v_rx = s_jobs.receiver();
+    List<Sender<string>> s_tokens = new List<Sender<string>>();
+    List<Sender<string>> w_tokens = s_tokens;
     s_tokens.add(forward(v_tx));
-    print(tokens(s_tokens));
-    Batch<string> v_batch;
-    v_batch.e_groups = new Map<string, embed List<embed Set<string>>>();
-    v_batch.e_groups?.insert("team", new List<embed Set<string>>());
-    v_batch.e_groups?.["team"]?.add(new Set<string>());
-    Set<string> w_tags = v_batch.e_groups?.["team"]?.[0];
+    print(tokens(w_tokens));
+    Batch<string> s_batch = new Batch<string>();
+    s_batch.e_groups = new Map<string, embed List<embed Set<string>>>();
+    s_batch.e_groups?.insert("team", new List<embed Set<string>>());
+    s_batch.e_groups?.["team"]?.add(new Set<string>());
+    Set<string> w_tags = s_batch.e_groups?.["team"]?.[0];
     w_tags?.add("saved");
-    print(count(v_batch.e_groups));
-    Sender<Batch<string>> v_copy = forward(v_tx);
-    v_copy.send(v_batch);
+    print(count(s_batch.e_groups));
+    Sender<string> v_copy = forward(v_tx);
+    for (string v_tag in w_tags) { v_copy.send(v_tag); }
     w_tags?.clear();
-    Receiver<Batch<string>> v_reader = reader(v_rx);
-    Batch<string> v_result;
-    v_reader.receive(v_result);
-    Set<string> w_received = v_result.e_groups?.["team"]?.[0];
-    print(w_received?.contains("saved") ?? false);
+    Receiver<string> v_reader = reader(v_rx);
+    string v_result;
+    ReceiveResult<string> v_delivery1 = v_reader.receive();
+    if (v_delivery1.status == ChannelStatus.Received) { v_result = v_delivery1.value; }
+    print(v_result == "saved");
     print(w_tags?.count() ?? -1);
 }

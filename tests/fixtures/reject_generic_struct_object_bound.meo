@@ -1,2 +1,2 @@
-struct Owner<T : object> { T w_item; }
-void main() {  }
+class Owner<T : object> { T w_item; }
+void main() { Owner<int64> s_owner = new Owner<int64>(); }

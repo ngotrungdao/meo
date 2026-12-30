@@ -92,7 +92,8 @@ Meo reference or second event loop is needed. The [desktop loop](../../applicati
 owns the strong session and view separately. Application state stays in the
 view and survives renderer recreation.
 
-1. Poll the single SDL queue with `nextEvent` on the creating thread.
+1. Create `sdl.Event s_event = new sdl.Event();` once, then poll the single
+   SDL queue with `s_app.nextEvent(v_wait, s_text, s_event)` on the creating thread.
    Text is copied into a caller-owned buffer and decoded to an independent
    string before returning. Route each event to its window in order. Pass
    quit to every session. An empty event is an explicit request to redraw.
@@ -103,9 +104,10 @@ view and survives renderer recreation.
    fingers and synthetic mouse/touch duplicates are ignored. Focus loss,
    cancellation and suspension clear held input. Focus loss and suspension
    also stop text input. A focused restore restarts it if requested.
-3. The session opens the top-level panel, lends its context to
-   `View.layout` and ends the panel. Use only layout, widget and nested
-   scope methods inside that call. Keep the weak parameter local. End every
+3. The session opens the top-level panel, lends its context and input to
+   `View.layout(ui.Context w_ui, gui.Input w_input)` and ends the panel.
+   Use only layout, widget and nested scope methods inside that call.
+   Keep both weak parameters local. The input expires after layout. End every
    opened inner scope normally. Early return from a complete layout is safe.
    An unbalanced scope rejects conversion. Exceptions unwind through
    `clear`. Reentering a frame, polling, closing or changing the registry
@@ -198,7 +200,7 @@ All used Meo standard library revision 65. Unix hosts used CMake 3.31.10.
 Windows used the pinned SDL DLL. The 25E visible runs exercised launch,
 software presentation and bounded close. The 25F desktop rerun used
 dummy video for interaction, image comparison and allocation checks.
-The replay constructs SDL event values for mouse, touch, focus, synthetic
+The replay populates SDL event objects for mouse, touch, focus, synthetic
 duplicates, selection, UTF-8, composition, clipboard, suspension, lost
 releases and reset. The traversal form checks keyboard activation, held
 keys, disabled and disappearing controls, focus loss and late pointer
@@ -219,12 +221,13 @@ before their renderer and that typing, window and subsystem counts reach
 zero. The 25F ledger also denies a replacement atlas upload, verifies
 the previous texture survives, retries and checks recreation. The region
 test verifies two subimages keep a single uploaded texture live, drops
-one region and checks that reset invalidates the second. On each
-host single and persistent allocation failures at 332 Meo sites yielded
+one region and checks that reset invalidates the second. The harness
+injects single and persistent failures at every measured Meo allocation.
+Before the move to caller-owned classes, 332 sites per host yielded
 664 cases plus a clean retry. Meo, Nuklear and SDL counters
 ended with zero tracked blocks and bytes.
 
-For the 320 × 240 one-button scene the measured repeat frame made 36
+For the 320 × 240 one-button scene the original measured repeat frame made 36
 managed allocation attempts. The lifecycle peaked at 19,859 managed bytes
 with 1,792 live between frames. Exact-length vertex and index copies are
 released per frame. Fixed Nuklear storage retained 2,016,295 requested

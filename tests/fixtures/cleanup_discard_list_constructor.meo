@@ -17,6 +17,7 @@ class Node {
 
 void main() {
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_nodes = new List<embed Node>();
     List<embed Node> w_nodes = s_box.e_nodes;
     int64 v_index;
@@ -27,6 +28,6 @@ void main() {
     Node w_first = w_nodes?.[0];
     print(w_first?.e_child?.v_label);
     // The newly constructed subtree must be discarded if the list is gone.
-    w_nodes?.add(new Node(5, s_box));
+    w_nodes?.add(new Node(5, w_ref_box));
     print(w_nodes == null && w_first == null);
 }

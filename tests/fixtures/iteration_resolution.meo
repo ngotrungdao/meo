@@ -20,22 +20,28 @@ void entries<K : hashable, T : object>(Map<K, embed T> w_map) {
 }
 void main() {
     List<string> s_words = new List<string>();
+    List<string> w_words = s_words;
     s_words.add("word");
-    values(s_words);
-    values<string>(s_words);
+    values(w_words);
+    values<string>(w_words);
     List<int64> s_numbers = new List<int64>();
+    List<int64> w_numbers = s_numbers;
     s_numbers.add(42);
-    values(s_numbers);
+    values(w_numbers);
     Map<string, int64> s_counts = new Map<string, int64>();
+    Map<string, int64> w_counts = s_counts;
     s_counts.insert("count", 3);
-    pairs(s_counts);
-    pairs<string, int64>(s_counts);
+    pairs(w_counts);
+    pairs<string, int64>(w_counts);
     Item s_item = new Item();
+    Item w_ref_item = s_item;
     List<weak Item> s_items = new List<weak Item>();
-    s_items.add(s_item);
-    objects(s_items);
+    List<weak Item> w_ref_items = s_items;
+    s_items.add(w_ref_item);
+    objects(w_ref_items);
     Map<string, embed Item> s_entries = new Map<string, embed Item>();
+    Map<string, embed Item> w_entries = s_entries;
     s_entries.insert("entry", new Item());
-    entries(s_entries);
-    entries<string, Item>(s_entries);
+    entries(w_entries);
+    entries<string, Item>(w_entries);
 }

@@ -5,7 +5,9 @@ import std.console { print }; void main() {
     int64 v_item = 0;
     atomic {
         print(v_tx.trySend(42) == ChannelStatus.Sent);
-        print(v_rx.tryReceive(v_item) == ChannelStatus.Received);
+        ReceiveResult<int64> v_delivery1 = v_rx.tryReceive();
+        if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
+        print(v_delivery1.status == ChannelStatus.Received);
         print(v_item);
     }
     yield();

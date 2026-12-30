@@ -3,7 +3,8 @@ import std.console { print }; class Item {}
 void main() {
     Map<string, weak Item> s_items = new Map<string, weak Item>();
     Item s_item = new Item();
-    s_items.insert("owned:" + "key", s_item);
+    Item w_item = s_item;
+    s_items.insert("owned:" + "key", w_item);
     for (string v_key in s_items) {
         print(s_items.removeExpired() == 0);
     }

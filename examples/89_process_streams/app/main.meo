@@ -11,13 +11,15 @@ void main() {
         }
 
         List<string> s_arguments = new List<string>();
+        List<string> w_arguments = s_arguments;
         int64 v_index = 1;
         while (v_index < process.argumentCount()) {
             s_arguments.add(process.argumentAt(v_index) ?? "");
             v_index = v_index + 1;
         }
-        process.ChildProcess s_child = new process.ChildProcess(v_executable ?? "", s_arguments);
+        process.ChildProcess s_child = new process.ChildProcess(v_executable ?? "", w_arguments);
         NativeBuffer s_buffer = new NativeBuffer(4096);
+        NativeBuffer w_buffer = s_buffer;
         s_child.closeStdin();
 
         bool v_stdoutOpen = true;
@@ -28,7 +30,7 @@ void main() {
             if (v_stderrOpen) { v_interests = v_interests | process.StreamReady.Stderr; }
             process.StreamReady v_ready = s_child.wait(v_interests, -1);
             if (v_ready.has(process.StreamReady.Stdout)) {
-                int64 v_count = s_child.readStdout(s_buffer, 0, s_buffer.count());
+                int64 v_count = s_child.readStdout(w_buffer, 0, s_buffer.count());
                 if (v_count < 0) { v_stdoutOpen = false; }
                 int64 v_byte = 0;
                 while (v_byte < v_count) {
@@ -37,7 +39,7 @@ void main() {
                 }
             }
             if (v_ready.has(process.StreamReady.Stderr)) {
-                int64 v_errorCount = s_child.readStderr(s_buffer, 0, s_buffer.count());
+                int64 v_errorCount = s_child.readStderr(w_buffer, 0, s_buffer.count());
                 if (v_errorCount < 0) { v_stderrOpen = false; }
                 int64 v_errorByte = 0;
                 while (v_errorByte < v_errorCount) {

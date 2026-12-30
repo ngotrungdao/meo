@@ -3,49 +3,57 @@ import std.json;
 
 // Only called on a fully replayed contract. Keep declaration order separate
 // from the sorted names used to fingerprint the review.
-BindingImage bindingPlan(json.Document w_doc,json.Node v_top,string v_module,string v_header) {
-    json.Node v_contracts = field(w_doc,v_top,"contracts");
-    json.Node v_surface = field(w_doc,field(w_doc,v_top,"report"),"discovery");
-    json.Node v_api = field(w_doc,v_surface,"api");
+void bindingPlan(json.Document w_doc,json.Node w_top,string v_module,string v_header, BindingImage w_output) {
+    json.Node w_contracts = field(w_doc,w_top,"contracts");
+    json.Node w_surface = field(w_doc,field(w_doc,w_top,"report"),"discovery");
+    json.Node w_api = field(w_doc,w_surface,"api");
     List<string> s_symbols = new List<string>();
-    keyList(w_doc,v_contracts,s_symbols);
-    List<Option> s_plans = new List<Option>();
-    List<Option> s_records = new List<Option>();
-    List<Option> s_layouts = new List<Option>();
+    List<string> w_symbols = s_symbols;
+    keyList(w_doc,w_contracts,w_symbols);
+    List<embed Option> s_plans = new List<embed Option>();
+    List<embed Option> w_plans = s_plans;
+    List<embed Option> s_records = new List<embed Option>();
+    List<embed Option> w_records = s_records;
+    List<embed Option> s_layouts = new List<embed Option>();
+    List<embed Option> w_layouts = s_layouts;
     Set<string> s_known = new Set<string>();
+    Set<string> w_known = s_known;
     List<string> s_tags = new List<string>();
+    List<string> w_tags = s_tags;
     for (string v_symbol in s_symbols) {
-        json.Node v_entry = field(w_doc,v_contracts,v_symbol);
-        json.Node v_binding = field(w_doc,v_entry,"binding");
-        if (w_doc?.child(v_binding,"external") == null) {
-            if (w_doc?.child(v_entry,"exclude") == null && w_doc?.child(v_entry,"manual") == null &&
-                w_doc?.child(v_entry,"event_for") == null && w_doc?.child(v_entry,"worker_for") == null) {
-                throw ReviewError(textField(w_doc,v_entry,"source")+": functions."+v_symbol+": "+
-                    property(w_doc,v_binding,"reason")+", explicitly exclude or use a manual adapter");
+        json.Node w_entry = field(w_doc,w_contracts,v_symbol);
+        json.Node w_binding = field(w_doc,w_entry,"binding");
+        if (w_doc?.child(w_binding,"external") == null) {
+            if (w_doc?.child(w_entry,"exclude") == null && w_doc?.child(w_entry,"manual") == null &&
+                w_doc?.child(w_entry,"event_for") == null && w_doc?.child(w_entry,"worker_for") == null) {
+                throw ReviewError(textField(w_doc,w_entry,"source")+": functions."+v_symbol+": "+
+                    property(w_doc,w_binding,"reason")+", explicitly exclude or use a manual adapter");
             }
-            s_plans.add(Option(v_symbol,fragment(w_doc,v_binding)));
+            s_plans.add(new Option(v_symbol,fragment(w_doc,w_binding)));
             continue;
         }
         string v_row = "";
-        json.Node v_fn = w_doc?.child(v_api,v_symbol) ?? v_surface;
-        if (w_doc?.child(v_entry,"macro") == null) {
-            obligation(w_doc?.child(field(w_doc,v_surface,"macros"),v_symbol) == null,"macro shadows the declaration");
+        json.Node w_fn = nodeOr(w_doc?.child(w_api,v_symbol), w_surface);
+        if (w_doc?.child(w_entry,"macro") == null) {
+            obligation(w_doc?.child(field(w_doc,w_surface,"macros"),v_symbol) == null,"macro shadows the declaration");
         }
-        if (w_doc?.child(v_entry,"reply") != null) {
-            v_row = lowerReply(w_doc,v_api,field(w_doc,v_entry,"reply"),v_symbol,s_records,s_layouts,s_known);
-        } else if (w_doc?.child(v_entry,"worker") != null) { v_row = lowerWorker(w_doc,v_entry,v_fn,v_symbol,s_tags); }
-        else if (w_doc?.child(v_entry,"events") != null) { v_row = lowerEvent(w_doc,v_entry,v_fn,v_symbol); }
-        else if (w_doc?.child(v_entry,"byte_adapter") != null) { v_row = lowerBytes(w_doc,v_entry,v_symbol); }
-        else { v_row = loweredFunction(w_doc,v_api,v_fn,v_entry,v_symbol,s_tags,s_records); }
-        if (w_doc?.child(v_entry,"owner") != null) {
-            v_row = extendedObject(v_row,"\"owner_code\":"+lowerOwner(w_doc,v_contracts,field(w_doc,v_entry,"owner")));
+        if (w_doc?.child(w_entry,"reply") != null) {
+            v_row = lowerReply(w_doc,w_api,field(w_doc,w_entry,"reply"),v_symbol,w_records,w_layouts,w_known);
+        } else if (w_doc?.child(w_entry,"worker") != null) { v_row = lowerWorker(w_doc,w_entry,w_fn,v_symbol,w_tags); }
+        else if (w_doc?.child(w_entry,"events") != null) { v_row = lowerEvent(w_doc,w_entry,w_fn,v_symbol); }
+        else if (w_doc?.child(w_entry,"byte_adapter") != null) { v_row = lowerBytes(w_doc,w_entry,v_symbol); }
+        else { v_row = loweredFunction(w_doc,w_api,w_fn,w_entry,v_symbol,w_tags,w_records); }
+        if (w_doc?.child(w_entry,"owner") != null) {
+            v_row = extendedObject(v_row,"\"owner_code\":"+lowerOwner(w_doc,w_contracts,field(w_doc,w_entry,"owner")));
         }
-        s_plans.add(Option(v_symbol,v_row));
+        s_plans.add(new Option(v_symbol,v_row));
     }
-    List<Option> s_defs = new List<Option>();
-    for (Option v_record in s_records) { s_defs.add(Option(v_record.v_key,quoted(v_record.v_value))); }
-    string v_data = "{\"contracts\":"+fragment(w_doc,v_contracts)+",\"planned\":"+pairsObject(s_plans)+
-        ",\"tags\":"+lineArray(s_tags)+",\"records\":"+pairsObject(s_defs)+",\"layouts\":"+pairsObject(s_layouts)+"}";
+    List<embed Option> s_defs = new List<embed Option>();
+    List<embed Option> w_defs = s_defs;
+    for (Option w_record in s_records) { s_defs.add(new Option((w_record?.v_key ?? throw ReviewError("expired Option")),quoted((w_record?.v_value ?? throw ReviewError("expired Option"))))); }
+    string v_data = "{\"contracts\":"+fragment(w_doc,w_contracts)+",\"planned\":"+pairsObject(w_plans)+
+        ",\"tags\":"+lineArray(w_tags)+",\"records\":"+pairsObject(w_defs)+",\"layouts\":"+pairsObject(w_layouts)+"}";
     json.Document s_plan = new json.Document(v_data,v_documentLimit,v_documentLimit,100);
-    return renderBindings(v_module,v_header,s_plan,s_plan.root());
+    json.Document w_plan = s_plan;
+    renderBindings(v_module,v_header,w_plan,s_plan.root(),w_output);
 }

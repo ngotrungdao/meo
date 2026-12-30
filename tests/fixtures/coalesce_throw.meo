@@ -1,5 +1,5 @@
-import std.console { print }; exception Missing { string v_reason; }
-struct Label { string v_text; }
+import std.console { print };
+exception Missing { string v_reason; }
 class User {
     string v_name;
     string name() { return this?.v_name ?? "unknown"; }
@@ -34,12 +34,12 @@ void main() {
     print((v_blank ?? throw Missing("blank")) == "");
     int64? v_none;
     print(v_none ?? v_zero ?? throw Missing("both"));
-    Label v_label;
-    v_label.v_text = "kept" + " value";
-    Label? v_saved = v_label;
-    Label v_copy = requireValue(v_saved);
+    string v_label;
+    v_label = "kept" + " value";
+    string? v_saved = v_label;
+    string v_copy = requireValue(v_saved);
     v_saved = null;
-    print(v_copy.v_text);
+    print(v_copy);
     Holder s_holder = new Holder();
     s_holder.e_user = new User();
     s_holder.e_user?.v_name = "Ada";
@@ -56,7 +56,7 @@ void main() {
         print(v_result);
     }
     try {
-        Label v_bad = requireValue(v_saved);
-        print(v_bad.v_text);
+        string v_bad = requireValue(v_saved);
+        print(v_bad);
     } catch (Missing v_empty) { print(v_empty.v_reason); }
 }

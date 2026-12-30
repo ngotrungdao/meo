@@ -24,9 +24,9 @@ string deliveryLocal(string v_root, string v_relative, bool v_dir) {
         if (v_at < 0) { break; }
         v_rest = v_rest.slice(v_at+1, v_rest.codePointCount());
     }
-    filesystem.FileInfo v_info = filesystem.info(v_path);
-    if ((v_dir && v_info.v_kind != filesystem.PathKind.Directory) ||
-        (!v_dir && (v_info.v_kind != filesystem.PathKind.File || paths.linkCount(v_path) != 1))) {
+    filesystem.PathKind v_kind = filesystem.kind(v_path);
+    if ((v_dir && v_kind != filesystem.PathKind.Directory) ||
+        (!v_dir && (v_kind != filesystem.PathKind.File || paths.linkCount(v_path) != 1))) {
         throw ReviewError(v_relative + ": invalid release input");
     }
     return v_path;
@@ -41,15 +41,18 @@ void deliveryPackage(Toolchain w_tool, string v_dir, string v_app, toml.Document
     if (v_dir == v_app && w_doc?.stringAt("/package/kind") != "application") { throw ReviewError("expected a CLI delivery project"); }
     if (hasConfig(w_doc, "/native/select")) { throw ReviewError(v_name + ": conditional delivery needs an explicit active set"); }
     List<string> s_dirs = new List<string>();
-    configList(w_doc, "/native/include_dirs", s_dirs);
+    List<string> w_dirs = s_dirs;
+    configList(w_doc, "/native/include_dirs", w_dirs);
     for (string v_include in s_dirs) { final string v_folder = deliveryLocal(v_dir, v_include, true); }
     string v_src = deliveryLocal(v_dir, "src", true);
     List<string> s_items = new List<string>();
-    paths.walk(v_src, s_items, 64, v_documentLimit, v_documentLimit);
+    List<string> w_items = s_items;
+    paths.walk(v_src, w_items, 64, v_documentLimit, v_documentLimit);
     for (string v_item in s_items) {
-        if (v_item.endsWith(".meo")) { w_tool?.record(deliveryLocal(v_src, v_item, false)); }
+        if (v_item.endsWith(".meo")) { w_tool?.trackFile(deliveryLocal(v_src, v_item, false)); }
     }
     List<string> s_deps = new List<string>();
+    List<string> w_deps = s_deps;
     if (hasConfig(w_doc, "/dependencies")) {
         int64 v_i = 0;
         while (v_i < (w_doc?.count("/dependencies") ?? 0)) {
@@ -66,9 +69,10 @@ void deliveryPackage(Toolchain w_tool, string v_dir, string v_app, toml.Document
     if (hasConfig(w_doc,"/native")) {
         string v_json = manifestJson(filesystem.readText(v_dir + "/meo.toml", 1048576), 8388608);
         json.Document s_cfg = new json.Document(v_json,8388608,1048576,100);
-        v_native = part(s_cfg,s_cfg.root(),"native");
+        json.Document w_cfg = s_cfg;
+        v_native = part(w_cfg,s_cfg.root(),"native");
     }
-    w_tool?.e_packages?.add(Option(v_name,"{\"dependencies\":" + textArray(s_deps) + ",\"native\":" + v_native + "}"));
+    w_tool?.e_packages?.add(new Option(v_name,"{\"dependencies\":" + textArray(w_deps) + ",\"native\":" + v_native + "}"));
 }
 
 string shipment(Toolchain w_tool, string v_config, string v_dir, string v_version) {
@@ -76,26 +80,30 @@ string shipment(Toolchain w_tool, string v_config, string v_dir, string v_versio
     string v_recipe = deliveryLocal(v_root,v_config,false);
     string v_raw = filesystem.readText(v_recipe,v_documentLimit);
     json.Document s_doc = new json.Document(v_raw,v_documentLimit,v_documentLimit,100);
-    json.Node v_top = s_doc.root();
-    string v_project = property(s_doc,v_top,"project");
+    json.Document w_ref_doc = s_doc;
+    json.Node w_top = s_doc.root();
+    string v_project = property(w_ref_doc,w_top,"project");
     List<string> s_keys = new List<string>();
-    keyList(s_doc,v_top,s_keys);
-    if (s_keys.count() != 3 || v_project.contains("/") || part(s_doc,v_top,"project") != quoted(v_project)) {
+    List<string> w_keys = s_keys;
+    keyList(w_ref_doc,w_top,w_keys);
+    if (s_keys.count() != 3 || v_project.contains("/") || part(w_ref_doc,w_top,"project") != quoted(v_project)) {
         throw ReviewError("expected an application directory, assets and notices");
     }
     string v_app = deliveryLocal(v_root,v_project,true);
     w_tool?.v_package = v_dir;
     List<string> s_libs = new List<string>();
-    final string v_pin = inventory(w_tool,v_app,s_libs);
+    List<string> w_libs = s_libs;
+    final string v_pin = inventory(w_tool,v_app,w_libs);
     Set<string> s_pkgs = new Set<string>();
-    for (Option v_package in w_tool?.e_packages) { s_pkgs.add(v_package.v_key); }
+    for (Option w_package in w_tool?.e_packages) { s_pkgs.add((w_package?.v_key ?? throw ReviewError("expired Option"))); }
     if (!s_pkgs.contains(paths.relative(v_root,v_dir))) { throw ReviewError("binding package not in the application graph"); }
-    w_tool?.record(deliveryLocal(v_app,"meo.lock",false));
-    w_tool?.record(deliveryLocal(v_root,v_version,false));
+    w_tool?.trackFile(deliveryLocal(v_app,"meo.lock",false));
+    w_tool?.trackFile(deliveryLocal(v_root,v_version,false));
     List<string> s_files = new List<string>();
+    List<string> w_files = s_files;
     Set<string> s_seen = new Set<string>();
-    for (Option v_input in w_tool?.e_inputs) {
-        string v_name = v_input.v_key;
+    for (Option w_input in w_tool?.e_inputs) {
+        string v_name = (w_input?.v_key ?? throw ReviewError("expired Option"));
         if (v_name.startsWith("@install/") || v_name.startsWith("/")) { continue; }
         if (!v_name.contains("/") || !s_pkgs.contains(v_name.slice(0,v_name.indexOf("/")))) {
             throw ReviewError(v_name + ": outside delivered packages");
@@ -109,12 +117,12 @@ string shipment(Toolchain w_tool, string v_config, string v_dir, string v_versio
     for (string v_group in s_keys) {
         if (v_group == "project") { continue; }
         if (v_group != "assets" && v_group != "notices") { throw ReviewError("expected an application directory, assets and notices"); }
-        json.Node v_array = field(s_doc,v_top,v_group);
-        if (s_doc.kind(v_array) != json.Kind.Array) { throw ReviewError("expected " + v_group + " array"); }
-        json.Node? v_it = s_doc.first(v_array);
-        while (v_it != null) {
-            json.Node v_entry = v_it ?? v_array;
-            string v_item = s_doc.value(v_entry);
+        json.Node w_array = field(w_ref_doc,w_top,v_group);
+        if (s_doc.kind(w_array) != json.Kind.Array) { throw ReviewError("expected " + v_group + " array"); }
+        json.Node w_it = s_doc.first(w_array);
+        while (w_it != null) {
+            json.Node w_entry = w_it;
+            string v_item = s_doc.value(w_entry);
             string v_fold = portableName(v_item);
             int64 v_slash = v_item.indexOf("/");
             if (v_slash <= 0 || !s_pkgs.contains(v_item.slice(0,v_slash)) || s_seen.contains(v_fold)) {
@@ -125,20 +133,21 @@ string shipment(Toolchain w_tool, string v_config, string v_dir, string v_versio
                 throw ReviewError(v_item + ": release path collision or unrelated file");
             }
             s_seen.add(v_fold);
-            w_tool?.record(deliveryLocal(v_root,v_item,false));
+            w_tool?.trackFile(deliveryLocal(v_root,v_item,false));
             s_files.add(v_item);
-            v_it = s_doc.next(v_array,v_entry);
+            w_it = s_doc.next(w_array,w_entry);
         }
     }
-    order.sortStrings(s_files);
-    List<Option> s_readers = new List<Option>();
-    string v_providers = providerSet(w_tool,s_libs,s_readers);
+    order.sortStrings(w_files);
+    List<embed Option> s_readers = new List<embed Option>();
+    List<embed Option> w_readers = s_readers;
+    string v_providers = providerSet(w_tool,w_libs,w_readers);
     string v_digest = hash.sha256(v_raw);
     if (hash.fileDigest(v_recipe,v_documentLimit) != v_digest) { throw ReviewError("delivery recipe changed"); }
     return "{\"config\":" + quoted(v_config) + ",\"configuration\":" + quoted(v_digest) +
         ",\"project\":" + quoted(v_project) + ",\"packages\":" + pairsObject(w_tool?.e_packages) +
-        ",\"assets\":" + part(s_doc,v_top,"assets") + ",\"notices\":" + part(s_doc,v_top,"notices") +
+        ",\"assets\":" + part(w_ref_doc,w_top,"assets") + ",\"notices\":" + part(w_ref_doc,w_top,"notices") +
         ",\"platform\":" + quoted(w_tool?.v_platform ?? "") + ",\"providers\":" + v_providers +
-        ",\"readers\":" + pairsObject(s_readers) + ",\"members\":" + pairsObject(w_tool?.e_thin) +
-        ",\"files\":" + textArray(s_files) + "}";
+        ",\"readers\":" + pairsObject(w_readers) + ",\"members\":" + pairsObject(w_tool?.e_thin) +
+        ",\"files\":" + textArray(w_files) + "}";
 }

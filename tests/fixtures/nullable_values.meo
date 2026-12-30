@@ -50,6 +50,7 @@ void main() {
     print((v_name ?? v_copy) == null);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_entry = new Entry();
     Entry w_entry = s_box.e_entry;
     Labeled w_view = w_entry;
@@ -60,6 +61,6 @@ void main() {
     print(w_entry?.v_score ?? 9);
     w_entry?.v_name = null;
     print(w_view?.label() == null);
-    w_entry?.v_name = remove_entry(s_box);
+    w_entry?.v_name = remove_entry(w_ref_box);
     print(w_view?.label() ?? "expired");
 }

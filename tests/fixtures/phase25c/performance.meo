@@ -25,56 +25,68 @@ int64 cpu() {
     }
 }
 
-void checkDisplay(sdl.Display v_info) {
-    if (v_info.v_pixelWidth != 800 || v_info.v_pixelHeight != 448 || v_info.v_minimized) {
+void checkDisplay(sdl.Display w_info) {
+    if (w_info?.v_pixelWidth != 800 || w_info?.v_pixelHeight != 448 || w_info?.v_minimized != false) {
         throw SampleError("expected 800 x 448 pixels");
     }
 }
 
-void checkEvent(sdl.Event v_event) {
-    if (v_event.v_kind == sdl.EventKind.Close || v_event.v_kind == sdl.EventKind.Quit ||
-        v_event.v_kind == sdl.EventKind.RenderLost || v_event.v_kind == sdl.EventKind.RenderReset ||
-        v_event.v_kind == sdl.EventKind.Minimize) { throw SampleError("scene interrupted"); }
+void checkEvent(sdl.Event w_event) {
+    sdl.EventKind v_kind = w_event?.v_kind ?? throw SampleError("missing event");
+    if (v_kind == sdl.EventKind.Close || v_kind == sdl.EventKind.Quit ||
+        v_kind == sdl.EventKind.RenderLost || v_kind == sdl.EventKind.RenderReset ||
+        v_kind == sdl.EventKind.Minimize) { throw SampleError("scene interrupted"); }
 }
 
 void measure() {
     if (sdl.version() != 3004022) { throw SampleError("SDL version"); }
     sdl.Window s_view = new sdl.Window("Meo lake measurement", 800, 448, false);
+    sdl.Window w_view = s_view;
     NativeBuffer s_star = new NativeBuffer(196);
-    starPixels(s_star, false);
-    sdl.TextureId v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, s_star, 28);
-    scene(s_view, false, v_sprite);
+    NativeBuffer w_star = s_star;
+    starPixels(w_star, false);
+    int64 v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, w_star, 28);
+    scene(w_view, false, v_sprite);
     s_view.present();
     print("present");
 
     NativeBuffer s_text = new NativeBuffer(4096);
+    NativeBuffer w_text = s_text;
+    sdl.Event s_event = new sdl.Event();
+    sdl.Event w_ref_event = s_event;
+    sdl.Display s_info = new sdl.Display();
+    sdl.Display w_ref_info = s_info;
     int64 v_n = 0;
     while (v_n < 5) {
-        checkEvent(s_view.nextEvent(0, s_text));
-        scene(s_view, false, v_sprite);
+        s_view.nextEvent(0, w_text, w_ref_event);
+        checkEvent(w_ref_event);
+        scene(w_view, false, v_sprite);
         if (v_n == 4 && (s_view.pixel(0, 0) != rgb(26, 36, 83) ||
             s_view.pixel(510, 155) != rgb(255, 219, 149) ||
             s_view.pixel(1, 287) != rgb(14, 23, 50))) { throw SampleError("reference pixels"); }
         s_view.present();
         v_n = v_n + 1;
     }
-    checkDisplay(s_view.display());
+    s_view.display(w_ref_info);
+    checkDisplay(w_ref_info);
     List<int64> s_frames = new List<int64>();
     while (s_frames.count() < 60) {
-        checkEvent(s_view.nextEvent(0, s_text));
+        s_view.nextEvent(0, w_text, w_ref_event);
+        checkEvent(w_ref_event);
         int64 v_begin = wall();
-        scene(s_view, false, v_sprite);
+        scene(w_view, false, v_sprite);
         s_view.present();
         int64 v_end = wall();
         s_frames.add(v_end - v_begin);
     }
-    checkDisplay(s_view.display());
+    s_view.display(w_ref_info);
+    checkDisplay(w_ref_info);
     // Drain startup events outside the idle sample. Bound both loops.
     int64 v_drain = 0;
     while (v_drain < 128) {
-        sdl.Event v_event = s_view.nextEvent(0, s_text);
-        checkEvent(v_event);
-        if (v_event.v_kind == sdl.EventKind.None) { break; }
+        s_view.nextEvent(0, w_text, w_ref_event);
+        checkEvent(w_ref_event);
+        if (s_event.v_kind == sdl.EventKind.None) { break; }
         v_drain = v_drain + 1;
     }
     if (v_drain == 128) { throw SampleError("busy queue"); }
@@ -86,9 +98,9 @@ void measure() {
     unsafe { v_first = lake_cycles(); }
     while (wall() - v_start < 2000000000) {
         if (v_waits == 256) { throw SampleError("idle interrupted"); }
-        sdl.Event v_idle = s_view.nextEvent(50, s_text);
-        checkEvent(v_idle);
-        if (v_idle.v_kind != sdl.EventKind.None) { v_events = v_events + 1; }
+        s_view.nextEvent(50, w_text, w_ref_event);
+        checkEvent(w_ref_event);
+        if (s_event.v_kind != sdl.EventKind.None) { v_events = v_events + 1; }
         v_waits = v_waits + 1;
     }
     int64 v_last = 0;
@@ -96,7 +108,8 @@ void measure() {
     int64 v_cpuNs = cpu() - v_cpuStart;
     int64 v_wallNs = wall() - v_start;
     if (v_first < 0 || v_last < v_first) { throw SampleError("cycle counter"); }
-    checkDisplay(s_view.display());
+    s_view.display(w_ref_info);
+    checkDisplay(w_ref_info);
     s_view.destroyTexture(v_sprite);
     s_view.close();
     print(v_wallNs);

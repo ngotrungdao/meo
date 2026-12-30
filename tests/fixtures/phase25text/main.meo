@@ -9,99 +9,160 @@ void check(bool v_result, int64 v_step) {
 }
 void main() {
     NativeBuffer s_source = new NativeBuffer(1048576);
-    int64 v_bytes = filesystem.readBytes("Amiri-Regular.ttf", s_source);
-    ty.Font s_face = new ty.Font(s_source, v_bytes);
+    NativeBuffer w_source = s_source;
+    int64 v_bytes = filesystem.readBytes("Amiri-Regular.ttf", w_source);
+    ty.Font s_face = new ty.Font(w_source, v_bytes);
     // Reuse the entire source buffer. The first face owns its own copy.
-    int64 v_otf = filesystem.readBytes("SourceSansPro-Regular.otf", s_source);
-    ty.Font s_latin = new ty.Font(s_source, v_otf);
-    ty.Line v_word = s_latin.render("office", 36, ty.Direction.Auto);
-    check(v_word.v_glyphs == 5 && s_latin.clusterAt(v_word, 2) == 3, 1);
-    ty.Line v_arabic = s_face.render("لا", 36, ty.Direction.Auto);
-    check(v_arabic.v_rtl && s_face.clusterAt(v_arabic, 0) == 2, 2);
-    int64 v_left = s_face.render("ل", 36, ty.Direction.Auto).v_width;
-    int64 v_right = s_face.render("ا", 36, ty.Direction.Auto).v_width;
-    check(v_arabic.v_width < v_left + v_right, 3);
-    ty.Line v_mix = s_face.render("abc سلام 123", 36, ty.Direction.Auto);
-    check(!v_mix.v_rtl && v_mix.v_runs == 3 && v_mix.v_glyphs == 12, 4);
-    check(s_face.clusterAt(v_mix, 4) == 13 && s_face.clusterAt(v_mix, 6) == 15, 5);
-    check(s_face.clusterAt(v_mix, 8) == 10 && s_face.clusterAt(v_mix, 11) == 4, 6);
-    try { s_face.clusterAt(v_arabic, 0); throw Broken(7); }
+    int64 v_otf = filesystem.readBytes("SourceSansPro-Regular.otf", w_source);
+    ty.Font s_latin = new ty.Font(w_source, v_otf);
+    ty.Line s_word = new ty.Line();
+    ty.Line w_word = s_word;
+    s_latin.render("office", 36, ty.Direction.Auto, w_word);
+    check(s_word.v_glyphs == 5 && s_latin.clusterAt(w_word, 2) == 3, 1);
+    ty.Line s_arabic = new ty.Line();
+    ty.Line w_arabic = s_arabic;
+    s_face.render("لا", 36, ty.Direction.Auto, w_arabic);
+    check(s_arabic.v_rtl && s_face.clusterAt(w_arabic, 0) == 2, 2);
+    ty.Line s_temp1 = new ty.Line();
+    ty.Line w_temp1 = s_temp1;
+    s_face.render("ل", 36, ty.Direction.Auto, w_temp1);
+    int64 v_left = s_temp1.v_width;
+    ty.Line s_temp2 = new ty.Line();
+    ty.Line w_temp2 = s_temp2;
+    s_face.render("ا", 36, ty.Direction.Auto, w_temp2);
+    int64 v_right = s_temp2.v_width;
+    check(s_arabic.v_width < v_left + v_right, 3);
+    ty.Line s_mix = new ty.Line();
+    ty.Line w_mix = s_mix;
+    s_face.render("abc سلام 123", 36, ty.Direction.Auto, w_mix);
+    check(!s_mix.v_rtl && s_mix.v_runs == 3 && s_mix.v_glyphs == 12, 4);
+    check(s_face.clusterAt(w_mix, 4) == 13 && s_face.clusterAt(w_mix, 6) == 15, 5);
+    check(s_face.clusterAt(w_mix, 8) == 10 && s_face.clusterAt(w_mix, 11) == 4, 6);
+    try { s_face.clusterAt(w_arabic, 0); throw Broken(7); }
     catch (ty.TextError v_old) { check(v_old.v_code == -4, 8); }
-    try { s_face.clusterAt(v_word, 0); throw Broken(9); }
+    try { s_face.clusterAt(w_word, 0); throw Broken(9); }
     catch (ty.TextError v_foreign) { check(v_foreign.v_code == -4, 10); }
-    try { s_face.render("a\nb", 36, ty.Direction.Auto); throw Broken(11); }
+    try { ty.Line s_temp3 = new ty.Line();
+    ty.Line w_temp3 = s_temp3;
+ s_face.render("a\nb", 36, ty.Direction.Auto, w_temp3); throw Broken(11); }
     catch (ty.TextError v_newline) { check(v_newline.v_code == -1, 12); }
-    try { s_face.render("ಕ", 36, ty.Direction.Auto); throw Broken(13); }
+    try { ty.Line s_temp4 = new ty.Line();
+    ty.Line w_temp4 = s_temp4;
+ s_face.render("ಕ", 36, ty.Direction.Auto, w_temp4); throw Broken(13); }
     catch (ty.TextError v_missing) { check(v_missing.v_code == -5, 14); }
-    try { s_face.render("a", 129, ty.Direction.Auto); throw Broken(25); }
+    try { ty.Line s_temp5 = new ty.Line();
+    ty.Line w_temp5 = s_temp5;
+ s_face.render("a", 129, ty.Direction.Auto, w_temp5); throw Broken(25); }
     catch (ty.TextError v_size) { check(v_size.v_code == -1, 26); }
-    try { s_face.clusterAt(v_mix, v_mix.v_glyphs); throw Broken(27); }
+    try { s_face.clusterAt(w_mix, s_mix.v_glyphs); throw Broken(27); }
     catch (ty.TextError v_index) { check(v_index.v_code == -1, 28); }
     try {
-        s_face.render("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", 128, ty.Direction.Auto);
+        ty.Line s_temp6 = new ty.Line();
+        ty.Line w_temp6 = s_temp6;
+        s_face.render("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", 128, ty.Direction.Auto, w_temp6);
         throw Broken(29);
     } catch (ty.TextError v_wide) { check(v_wide.v_code == -2, 30); }
-    NativeBuffer s_pixels = new NativeBuffer(v_mix.v_width * v_mix.v_height * 4);
-    check(s_face.copyPixels(v_mix, s_pixels) == s_pixels.count(), 15);
+    NativeBuffer s_pixels = new NativeBuffer(s_mix.v_width * s_mix.v_height * 4);
+    NativeBuffer w_pixels = s_pixels;
+    check(s_face.copyPixels(w_mix, w_pixels) == s_pixels.count(), 15);
     int64 v_ink = 0;
     int64 v_i = 3;
     while (v_i < s_pixels.count()) {
         if (s_pixels[v_i] > 0) { v_ink = v_ink + 1; }
         v_i = v_i + 4;
     }
-    check(v_ink > 600 && v_ink < 3000 && v_mix.v_baseline > 0, 16);
+    check(v_ink > 600 && v_ink < 3000 && s_mix.v_baseline > 0, 16);
     NativeBuffer s_tiny = new NativeBuffer(8);
+    NativeBuffer w_tiny = s_tiny;
     s_tiny[0] = 42;
-    try { s_face.copyPixels(v_mix, s_tiny); throw Broken(17); }
+    try { s_face.copyPixels(w_mix, w_tiny); throw Broken(17); }
     catch (ty.TextError v_full) { check(v_full.v_code == -2 && s_tiny[0] == 42, 18); }
-    check(s_face.render("abc", 18, ty.Direction.RightToLeft).v_rtl, 19);
-    ty.Line v_rtl = s_face.render("سلام abc", 18, ty.Direction.Auto);
-    check(v_rtl.v_rtl && s_face.clusterAt(v_rtl, 0) == 9, 31);
+    ty.Line s_temp7 = new ty.Line();
+    ty.Line w_temp7 = s_temp7;
+    s_face.render("abc", 18, ty.Direction.RightToLeft, w_temp7);
+    check(s_temp7.v_rtl, 19);
+    ty.Line s_rtl = new ty.Line();
+    ty.Line w_rtl = s_rtl;
+    s_face.render("سلام abc", 18, ty.Direction.Auto, w_rtl);
+    check(s_rtl.v_rtl && s_face.clusterAt(w_rtl, 0) == 9, 31);
     s_face.close();
     s_face.close();
-    try { s_face.clusterAt(v_mix, 0); throw Broken(20); }
+    try { s_face.clusterAt(w_mix, 0); throw Broken(20); }
     catch (ty.TextError v_closed) { check(v_closed.v_operation == "closed", 21); }
-    try { ty.Font s_bad = new ty.Font(s_tiny, 8); throw Broken(22); }
+    try { ty.Font s_bad = new ty.Font(w_tiny, 8); throw Broken(22); }
     catch (ty.TextError v_bad) { check(v_bad.v_operation == "open", 23); }
-    try { ty.Font s_cut = new ty.Font(s_source, 24); throw Broken(32); }
+    try { ty.Font s_cut = new ty.Font(w_source, 24); throw Broken(32); }
     catch (ty.TextError v_cut) { check(v_cut.v_operation == "open", 33); }
-    int64 v_kn = filesystem.readBytes("NotoSansKannada-Regular.ttf", s_source);
-    ty.Font s_kannada = new ty.Font(s_source, v_kn);
-    ty.Line v_indic = s_kannada.render("ಕನ್ನಡ", 36, ty.Direction.Auto);
-    check(v_indic.v_glyphs == 4 && s_kannada.clusterAt(v_indic, 1) == 3 &&
-          s_kannada.clusterAt(v_indic, 2) == 3, 24);
-    s_latin.fallback(s_source, v_kn);
-    check(s_latin.render("abc ಕನ್ನಡ", 24, ty.Direction.Auto).v_runs >= 2, 34);
+    int64 v_kn = filesystem.readBytes("NotoSansKannada-Regular.ttf", w_source);
+    ty.Font s_kannada = new ty.Font(w_source, v_kn);
+    ty.Line s_indic = new ty.Line();
+    ty.Line w_indic = s_indic;
+    s_kannada.render("ಕನ್ನಡ", 36, ty.Direction.Auto, w_indic);
+    check(s_indic.v_glyphs == 4 && s_kannada.clusterAt(w_indic, 1) == 3 &&
+          s_kannada.clusterAt(w_indic, 2) == 3, 24);
+    s_latin.fallback(w_source, v_kn);
+    ty.Line s_temp8 = new ty.Line();
+    ty.Line w_temp8 = s_temp8;
+    s_latin.render("abc ಕನ್ನಡ", 24, ty.Direction.Auto, w_temp8);
+    check(s_temp8.v_runs >= 2, 34);
     NativeBuffer s_page = new NativeBuffer(256 * 256 * 4);
-    ty.Page v_p = s_latin.edit(ty.Edit.Insert, "éx", false, 0, 0, 24, 256, 256, s_page);
-    check(v_p.v_caret == 4, 35);
-    s_latin.edit(ty.Edit.Left, "", false, 0, 0, 24, 256, 256, s_page);
-    s_latin.edit(ty.Edit.Left, "", true, 0, 0, 24, 256, 256, s_page);
+    NativeBuffer w_page = s_page;
+    ty.Page s_p = new ty.Page();
+    ty.Page w_p = s_p;
+    s_latin.edit(ty.Edit.Insert, "éx", false, 0, 0, 24, 256, 256, w_page, w_p);
+    check(s_p.v_caret == 4, 35);
+    ty.Page s_temp9 = new ty.Page();
+    ty.Page w_temp9 = s_temp9;
+    s_latin.edit(ty.Edit.Left, "", false, 0, 0, 24, 256, 256, w_page, w_temp9);
+    ty.Page s_temp10 = new ty.Page();
+    ty.Page w_temp10 = s_temp10;
+    s_latin.edit(ty.Edit.Left, "", true, 0, 0, 24, 256, 256, w_page, w_temp10);
     check(s_latin.value(true) == "é", 36);
-    s_latin.edit(ty.Edit.Preedit, "trial", false, 0, 0, 24, 256, 256, s_page);
+    ty.Page s_temp11 = new ty.Page();
+    ty.Page w_temp11 = s_temp11;
+    s_latin.edit(ty.Edit.Preedit, "trial", false, 0, 0, 24, 256, 256, w_page, w_temp11);
     check(s_latin.value(false) == "éx", 37);
-    v_p = s_latin.edit(ty.Edit.Preedit, "", false, 0, 0, 24, 256, 256, s_page);
-    check(v_p.v_caret != v_p.v_anchor && s_latin.value(true) == "é", 46);
-    s_latin.edit(ty.Edit.Backspace, "", false, 0, 0, 24, 256, 256, s_page);
+    s_latin.edit(ty.Edit.Preedit, "", false, 0, 0, 24, 256, 256, w_page, w_p);
+    check(s_p.v_caret != s_p.v_anchor && s_latin.value(true) == "é", 46);
+    ty.Page s_temp12 = new ty.Page();
+    ty.Page w_temp12 = s_temp12;
+    s_latin.edit(ty.Edit.Backspace, "", false, 0, 0, 24, 256, 256, w_page, w_temp12);
     check(s_latin.value(false) == "x", 38);
-    s_latin.edit(ty.Edit.Undo, "", false, 0, 0, 24, 256, 256, s_page);
+    ty.Page s_temp13 = new ty.Page();
+    ty.Page w_temp13 = s_temp13;
+    s_latin.edit(ty.Edit.Undo, "", false, 0, 0, 24, 256, 256, w_page, w_temp13);
     check(s_latin.value(false) == "éx", 39);
-    s_latin.edit(ty.Edit.Redo, "", false, 0, 0, 24, 256, 256, s_page);
+    ty.Page s_temp14 = new ty.Page();
+    ty.Page w_temp14 = s_temp14;
+    s_latin.edit(ty.Edit.Redo, "", false, 0, 0, 24, 256, 256, w_page, w_temp14);
     check(s_latin.value(false) == "x", 40);
-    v_p = s_latin.edit(ty.Edit.Insert, "office office office", false, 0, 0, 24, 100, 256, s_page);
-    check(v_p.v_lines > 1, 41);
+    s_latin.edit(ty.Edit.Insert, "office office office", false, 0, 0, 24, 100, 256, w_page, w_p);
+    check(s_p.v_lines > 1, 41);
     string v_before = s_latin.value(false);
     try {
-        s_latin.edit(ty.Edit.Insert, "x", false, 0, 0, 24, 16, 24, s_page);
+        ty.Page s_temp15 = new ty.Page();
+        ty.Page w_temp15 = s_temp15;
+        s_latin.edit(ty.Edit.Insert, "x", false, 0, 0, 24, 16, 24, w_page, w_temp15);
         throw Broken(42);
     } catch (ty.TextError v_limit) { check(v_limit.v_code == -2 && s_latin.value(false) == v_before, 43); }
-    int64 v_ttf = filesystem.readBytes("Amiri-Regular.ttf", s_source);
-    s_latin.fallback(s_source, v_ttf);
-    s_latin.edit(ty.Edit.SelectAll, "", false, 0, 0, 24, 256, 256, s_page);
-    ty.Page v_start = s_latin.edit(ty.Edit.Insert, "سلام", false, 0, 0, 24, 256, 256, s_page);
-    ty.Page v_next = s_latin.edit(ty.Edit.Right, "", true, 0, 0, 24, 256, 256, s_page);
-    check(v_next.v_caret < v_start.v_caret && v_next.v_x > v_start.v_x, 44);
-    s_latin.edit(ty.Edit.SelectAll, "", false, 0, 0, 24, 256, 256, s_page);
-    check(s_latin.edit(ty.Edit.Insert, "abc سلام 123", false, 0, 0, 24, 256, 256, s_page).v_lines == 1, 45);
+    int64 v_ttf = filesystem.readBytes("Amiri-Regular.ttf", w_source);
+    s_latin.fallback(w_source, v_ttf);
+    ty.Page s_temp16 = new ty.Page();
+    ty.Page w_temp16 = s_temp16;
+    s_latin.edit(ty.Edit.SelectAll, "", false, 0, 0, 24, 256, 256, w_page, w_temp16);
+    ty.Page s_start = new ty.Page();
+    ty.Page w_start = s_start;
+    s_latin.edit(ty.Edit.Insert, "سلام", false, 0, 0, 24, 256, 256, w_page, w_start);
+    ty.Page s_next = new ty.Page();
+    ty.Page w_next = s_next;
+    s_latin.edit(ty.Edit.Right, "", true, 0, 0, 24, 256, 256, w_page, w_next);
+    check(s_next.v_caret < s_start.v_caret && s_next.v_x > s_start.v_x, 44);
+    ty.Page s_temp17 = new ty.Page();
+    ty.Page w_temp17 = s_temp17;
+    s_latin.edit(ty.Edit.SelectAll, "", false, 0, 0, 24, 256, 256, w_page, w_temp17);
+    ty.Page s_temp18 = new ty.Page();
+    ty.Page w_temp18 = s_temp18;
+    s_latin.edit(ty.Edit.Insert, "abc سلام 123", false, 0, 0, 24, 256, 256, w_page, w_temp18);
+    check(s_temp18.v_lines == 1, 45);
     print("typography OK");
 }

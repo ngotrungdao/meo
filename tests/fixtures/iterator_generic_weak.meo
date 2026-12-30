@@ -17,15 +17,19 @@ void visit<T : object, S : iterable<T>>(S w_source) {
 }
 void main() {
     Items<Item> s_items = new Items<Item>();
+    Items<Item> w_items = s_items;
     s_items.e_item = new Item();
-    visit(s_items);
+    visit(w_items);
     Derived<Item> s_empty = new Derived<Item>();
-    visit(s_empty);
+    Derived<Item> w_empty = s_empty;
+    visit(w_empty);
     List<weak Item> s_weak = new List<weak Item>();
+    List<weak Item> w_weak = s_weak;
     s_weak.add(s_items.e_item);
-    visit(s_weak);
-    visit<Item, List<weak Item>>(s_weak);
+    visit(w_weak);
+    visit<Item, List<weak Item>>(w_weak);
     List<embed Item> s_owned = new List<embed Item>();
+    List<embed Item> w_owned = s_owned;
     s_owned.add(new Item());
-    visit(s_owned);
+    visit(w_owned);
 }

@@ -10,42 +10,50 @@ import std.text;
 
 string captureText(string v_tool, List<string> w_args, string v_root, string v_stdin) {
     NativeBuffer s_stdout = new NativeBuffer(16384);
+    NativeBuffer w_ref_stdout = s_stdout;
     NativeBuffer s_stderr = new NativeBuffer(4096);
-    return captureUsing(s_stdout, s_stderr, v_tool, w_args, v_root, v_stdin);
+    NativeBuffer w_ref_stderr = s_stderr;
+    return captureUsing(w_ref_stdout, w_ref_stderr, v_tool, w_args, v_root, v_stdin);
 }
 
-string captureUsing(NativeBuffer s_stdout, NativeBuffer s_stderr, string v_tool,
+string captureUsing(NativeBuffer w_stdout, NativeBuffer w_stderr, string v_tool,
                     List<string> w_args, string v_root, string v_stdin) {
     NativeBuffer s_input = new NativeBuffer(v_stdin.byteLength());
-    final int64 v_written = text.encodeUtf8(v_stdin, s_input, 0);
+    NativeBuffer w_input = s_input;
+    final int64 v_written = text.encodeUtf8(v_stdin, w_input, 0);
     process.checkpoint();
     List<string> s_env = new List<string>();
-    childEnvironment(s_env, false);
-    process.TextCapture v_done = process.captureText(v_tool, w_args, v_root, s_env, s_input,
-        s_stdout, s_stderr, 9223372036854775807, v_outputLimit, v_outputLimit);
-    if (v_done.v_counts.v_status != 0) {
-        if (v_done.v_counts.v_stderrBytes != 0) { throw ReviewError(v_done.v_text); }
-        throw ReviewError(v_tool + " failed: " + v_done.v_text);
+    List<string> w_env = s_env;
+    childEnvironment(w_env, false);
+    process.TextCapture s_done = new process.TextCapture();
+    process.TextCapture w_done = s_done;
+    process.captureText(v_tool, w_args, v_root, w_env, w_input,
+        w_stdout, w_stderr, 9223372036854775807, v_outputLimit, v_outputLimit, w_done);
+    if (s_done.v_status != 0) {
+        if (s_done.v_stderrBytes != 0) { throw ReviewError(s_done.v_text); }
+        throw ReviewError(v_tool + " failed: " + s_done.v_text);
     }
-    return v_done.v_text.replaceAll("\r\n", "\n");
+    return s_done.v_text.replaceAll("\r\n", "\n");
 }
 
 void putText(string v_path, string v_value, bool v_exclusive) {
     NativeBuffer s_bytes = new NativeBuffer(v_value.byteLength());
-    int64 v_size = text.encodeUtf8(v_value, s_bytes, 0);
+    NativeBuffer w_bytes = s_bytes;
+    int64 v_size = text.encodeUtf8(v_value, w_bytes, 0);
     process.checkpoint();
-    if (v_exclusive) { filesystem.publishNew(v_path, s_bytes, v_size); }
-    else { filesystem.saveBytes(v_path, s_bytes, v_size); }
+    if (v_exclusive) { filesystem.publishNew(v_path, w_bytes, v_size); }
+    else { filesystem.saveBytes(v_path, w_bytes, v_size); }
 }
 
-string pairsObject(List<Option> w_pairs) {
+string pairsObject(List<embed Option> w_pairs) {
     builder.Builder s_result = new builder.Builder(v_documentLimit);
+    builder.Builder w_result = s_result;
     s_result.append("{");
-    for (Option v_entry in w_pairs) {
+    for (Option w_entry in w_pairs) {
         if (s_result.byteLength() > 1) { s_result.append(","); }
-        quotedPart(s_result, v_entry.v_key, v_documentLimit);
+        quotedPart(w_result, (w_entry?.v_key ?? throw ReviewError("expired Option")), v_documentLimit);
         s_result.append(":");
-        s_result.append(v_entry.v_value);
+        s_result.append((w_entry?.v_value ?? throw ReviewError("expired Option")));
     }
     s_result.append("}");
     return s_result.snapshot();
@@ -69,20 +77,23 @@ string inRoot(string v_root, string v_dir, string v_path) {
 
 string cTool(string v_compiler, string v_root, List<string> w_options, string v_source) {
     NativeBuffer s_stdout = new NativeBuffer(16384);
+    NativeBuffer w_ref_stdout = s_stdout;
     NativeBuffer s_stderr = new NativeBuffer(4096);
-    return cToolUsing(s_stdout, s_stderr, v_compiler, v_root, w_options, v_source);
+    NativeBuffer w_ref_stderr = s_stderr;
+    return cToolUsing(w_ref_stdout, w_ref_stderr, v_compiler, v_root, w_options, v_source);
 }
 
-string cToolUsing(NativeBuffer s_stdout, NativeBuffer s_stderr, string v_compiler,
+string cToolUsing(NativeBuffer w_stdout, NativeBuffer w_stderr, string v_compiler,
                   string v_root, List<string> w_options, string v_source) {
     List<string> s_flags = new List<string>();
+    List<string> w_ref_flags = s_flags;
     if (paths.extension(v_compiler) == ".exe") {
         s_flags.add("--no-default-config");
         s_flags.add("--target=x86_64-w64-windows-gnu");
         s_flags.add("--sysroot=" + paths.parent(v_compiler) + "/mingw");
     }
     for (string v_arg in w_options) { s_flags.add(v_arg); }
-    return captureUsing(s_stdout, s_stderr, installedClang(v_compiler), s_flags, v_root, v_source);
+    return captureUsing(w_stdout, w_stderr, installedClang(v_compiler), w_ref_flags, v_root, v_source);
 }
 
 string clangIdentity(string v_compiler) {
@@ -91,15 +102,16 @@ string clangIdentity(string v_compiler) {
     s_names.add("clang.real");
     s_names.add("ld.lld");
     s_names.add("ld.lld.exe");
-    List<Option> s_files = new List<Option>();
+    List<embed Option> s_files = new List<embed Option>();
+    List<embed Option> w_files = s_files;
     string v_bin = paths.parent(v_compiler) + "/llvm/bin/";
     for (string v_name in s_names) {
         string v_file = v_bin + v_name;
-        if (filesystem.info(v_file).v_kind == filesystem.PathKind.File) {
-            s_files.add(Option(v_name, json.quote(hash.fileDigest(v_file, 805306368), 66)));
+        if (filesystem.kind(v_file) == filesystem.PathKind.File) {
+            s_files.add(new Option(v_name, json.quote(hash.fileDigest(v_file, 805306368), 66)));
         }
     }
-    return pairsObject(s_files);
+    return pairsObject(w_files);
 }
 
 class Toolchain {
@@ -110,25 +122,28 @@ class Toolchain {
     final string v_clang;
     final string v_platform;
     final string v_os;
-    List<Option> e_inputs;
-    List<Option> e_thin;
-    List<Option> e_packages;
+    List<embed Option> e_inputs;
+    List<embed Option> e_thin;
+    List<embed Option> e_packages;
     string v_package;
 
     constructor(string v_root, string v_driver) {
-        this.e_inputs = new List<Option>();
-        this.e_thin = new List<Option>();
-        this.e_packages = new List<Option>();
+        this.e_inputs = new List<embed Option>();
+        this.e_thin = new List<embed Option>();
+        this.e_packages = new List<embed Option>();
         this.v_package = "";
         this.v_root = paths.canonical(v_root);
         string v_binary = paths.canonical(v_driver);
         this.v_compiler = v_binary;
         this.v_clang = clangIdentity(v_binary);
         NativeBuffer s_stdout = new NativeBuffer(16384);
+        NativeBuffer w_ref_stdout = s_stdout;
         NativeBuffer s_stderr = new NativeBuffer(4096);
+        NativeBuffer w_ref_stderr = s_stderr;
         List<string> s_query = new List<string>();
+        List<string> w_query = s_query;
         s_query.add("--version");
-        string v_text = cToolUsing(s_stdout, s_stderr, v_binary, v_root, s_query, "");
+        string v_text = cToolUsing(w_ref_stdout, w_ref_stderr, v_binary, v_root, w_query, "");
         this.v_version = v_text.slice(0, v_text.indexOf("\n"));
         // Only accept verified bundled target lines.
         string v_machine = "";
@@ -141,7 +156,7 @@ class Toolchain {
             !v_machine.startsWith("arm64-apple-darwin"))) {
             s_query.clear();
             s_query.add("-dumpmachine");
-            v_machine = cToolUsing(s_stdout, s_stderr, v_binary, v_root, s_query, "").trim();
+            v_machine = cToolUsing(w_ref_stdout, w_ref_stderr, v_binary, v_root, w_query, "").trim();
         }
         this.v_target = v_machine;
         string v_arch = v_machine.slice(0, v_machine.indexOf("-"));
@@ -153,7 +168,7 @@ class Toolchain {
         this.v_platform = v_system + "-" + v_arch;
     }
 
-    void record(string v_path) {
+    void trackFile(string v_path) {
         string v_real = paths.canonical(v_path);
         this?.recordResolved(v_path, v_real);
     }
@@ -173,13 +188,13 @@ class Toolchain {
         if (paths.identity(v_real) != v_before || paths.canonical(v_path) != v_real) {
             throw ReviewError(v_key + ": changed during validation");
         }
-        for (Option v_prior in this?.e_inputs) {
-            if (v_prior.v_key == v_key) {
-                if (v_prior.v_value != v_digest) { throw ReviewError(v_key + ": changed during validation"); }
+        for (Option w_prior in this?.e_inputs) {
+            if (w_prior?.v_key == v_key) {
+                if (w_prior?.v_value != v_digest) { throw ReviewError(v_key + ": changed during validation"); }
                 return;
             }
         }
-        this?.e_inputs?.add(Option(v_key, v_digest));
+        this?.e_inputs?.add(new Option(v_key, v_digest));
     }
 }
 
@@ -187,18 +202,21 @@ class Toolchain {
 void scanIncludes(Toolchain w_tool, string v_folder, string v_file, List<string> w_flags,
                   List<string> w_headers, bool v_header) {
     NativeBuffer s_stdout = new NativeBuffer(16384);
+    NativeBuffer w_ref_stdout = s_stdout;
     NativeBuffer s_stderr = new NativeBuffer(4096);
-    scanUsing(s_stdout, s_stderr, w_tool, v_folder, v_file, w_flags, w_headers, v_header);
+    NativeBuffer w_ref_stderr = s_stderr;
+    scanUsing(w_ref_stdout, w_ref_stderr, w_tool, v_folder, v_file, w_flags, w_headers, v_header);
 }
 
-void scanUsing(NativeBuffer s_stdout, NativeBuffer s_stderr, Toolchain w_tool, string v_folder,
+void scanUsing(NativeBuffer w_stdout, NativeBuffer w_stderr, Toolchain w_tool, string v_folder,
                string v_file, List<string> w_flags, List<string> w_headers, bool v_header) {
-    checkDependencies(w_tool, v_folder, dependencyList(s_stdout, s_stderr, w_tool, v_file, w_flags, w_headers, v_header));
+    checkDependencies(w_tool, v_folder, dependencyList(w_stdout, w_stderr, w_tool, v_file, w_flags, w_headers, v_header));
 }
 
-string dependencyList(NativeBuffer s_stdout, NativeBuffer s_stderr, Toolchain w_tool,
+string dependencyList(NativeBuffer w_stdout, NativeBuffer w_stderr, Toolchain w_tool,
                       string v_file, List<string> w_flags, List<string> w_headers, bool v_header) {
     List<string> s_args = new List<string>();
+    List<string> w_ref_args = s_args;
     s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c"); s_args.add("-M"); s_args.add("-MT"); s_args.add("review");
     for (string v_flag in w_flags) { s_args.add(v_flag); }
     for (string v_include in w_headers) { s_args.add("-include"); s_args.add(v_include); }
@@ -209,7 +227,7 @@ string dependencyList(NativeBuffer s_stdout, NativeBuffer s_stderr, Toolchain w_
     if (v_header) { s_args.add("-"); }
     string v_driver = w_tool?.v_compiler ?? throw ReviewError("expired toolchain");
     string v_root = w_tool?.v_root ?? "";
-    return cToolUsing(s_stdout, s_stderr, v_driver, v_root, s_args, "");
+    return cToolUsing(w_stdout, w_stderr, v_driver, v_root, w_ref_args, "");
 }
 
 void dependencyOutput(List<string> w_args, string v_file) {
@@ -225,7 +243,8 @@ void checkDependencies(Toolchain w_tool, string v_folder, string v_data) {
     string v_deps = v_data.replaceAll("\\\n", " ").replaceAll("$$", "$");
     if (!v_deps.startsWith("review:")) { throw ReviewError("missing Clang dependency list"); }
     NativeBuffer s_data = new NativeBuffer(v_deps.byteLength());
-    int64 v_end = text.encodeUtf8(v_deps, s_data, 0);
+    NativeBuffer w_data = s_data;
+    int64 v_end = text.encodeUtf8(v_deps, w_data, 0);
     int64 v_i = 7;
     while (v_i < v_end) {
         if (s_data[v_i] <= 32) { v_i = v_i + 1; }
@@ -241,7 +260,7 @@ void checkDependencies(Toolchain w_tool, string v_folder, string v_data) {
                 v_size = v_size + 1;
                 v_i = v_i + 1;
             }
-            string v_dep = text.decodeUtf8(s_data, v_start, v_size);
+            string v_dep = text.decodeUtf8(w_data, v_start, v_size);
             if (!v_dep.startsWith("/") && !v_dep.contains(":")) { v_dep = v_root + "/" + v_dep; }
             string v_source = v_dep;
             v_dep = paths.canonical(v_source);

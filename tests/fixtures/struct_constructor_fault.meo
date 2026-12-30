@@ -1,6 +1,5 @@
-struct Point {
+class Point {
     int64 v_x;
-
     constructor(string v_text, int64 v_divisor) {
         string v_local = `${v_text}:${7}`;
         this.v_x = 1 / v_divisor;
@@ -9,5 +8,5 @@ struct Point {
 
 void main() {
     int64 v_zero;
-    Point v_point = Point(`point:${1}`, v_zero);
+    Point s_point = new Point(`point:${1}`, v_zero);
 }

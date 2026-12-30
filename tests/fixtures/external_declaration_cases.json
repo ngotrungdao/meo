@@ -202,7 +202,7 @@
     {
         "Error":  "expected an identifier",
         "Name":  "c_unsigned_long_field",
-        "Source":  "struct NotC { c_unsigned_long v_value; } void main() {}"
+        "Source":  "class NotC { c_unsigned_long v_value; } void main() {}"
     },
     {
         "Error":  "expected an identifier",
@@ -262,7 +262,7 @@
     {
         "Error":  "expected an identifier",
         "Name":  "c_unsigned_char_struct_field",
-        "Source":  "struct NotC { c_unsigned_char v_value; } void main() {}"
+        "Source":  "class NotC { c_unsigned_char v_value; } void main() {}"
     },
     {
         "Error":  "external functions require at least one --c-header",
@@ -282,12 +282,12 @@
     {
         "Error":  "expected an identifier",
         "Name":  "c_uintmax_t_field",
-        "Source":  "struct NotC { c_uintmax_t v_value; } void main() {}"
+        "Source":  "class NotC { c_uintmax_t v_value; } void main() {}"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_intmax_t_field",
-        "Source":  "struct NotC { c_intmax_t v_value; } void main() {}"
+        "Source":  "class NotC { c_intmax_t v_value; } void main() {}"
     },
     {
         "Error":  "expected an identifier",

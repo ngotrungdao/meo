@@ -1,10 +1,6 @@
-import std.console { print }; enum Color : int8 { Red = 1, Blue = 2 }
+import std.console { print };
+enum Color : int8 { Red = 1, Blue = 2 }
 flags Access : uint8 { Read, Write }
-struct Label {
-    string v_text;
-    void rename(string v_new) { this.v_text = v_new; }
-}
-struct Pair<T : value> { T v_first; T v_second; }
 class Box { string? v_name; Box w_peer; }
 class Owner { Box e_box; }
 string fill(Box w_box) {
@@ -45,19 +41,19 @@ void main() {
         print(v_plain == Color.Red);
         print((v_bits | Access.Write) == (Access.Read | Access.Write));
     }
-    Label? v_name = Label("old");
+    string? v_name = "old";
     if (v_name != null) {
-        Label v_saved = v_name;
-        v_name.rename("new");
-        print(v_name.v_text);
-        v_name.v_text = "changed";
-        print(v_saved.v_text);
+        string v_saved = v_name;
+        v_name = "new";
+        print(v_name);
+        v_name = "changed";
+        print(v_saved);
     }
-    Pair<string>? v_pair = Pair<string>(`one ${1}`, `two ${2}`);
+    string? v_pair = `two ${2}`;
     if (v_pair != null) {
-        Pair<string> v_snapshot = identity(v_pair);
+        string v_snapshot = identity(v_pair);
         v_pair = null;
-        print(v_snapshot.v_second);
+        print(v_snapshot);
     }
     print(choose<string>("chosen", "default"));
     string? v_text;
@@ -66,12 +62,13 @@ void main() {
     string v_done = identity(v_text);
     print(v_done);
     Owner s_owner = new Owner();
+    Owner w_ref_owner = s_owner;
     s_owner.e_box = new Box();
     Box w_box = s_owner.e_box;
     w_box?.v_name ??= fill(w_box);
     print(w_box?.v_name ?? "bad");
     w_box?.v_name = null;
-    w_box?.v_name ??= expire(s_owner);
+    w_box?.v_name ??= expire(w_ref_owner);
     print(w_box == null);
     Box s_other = new Box();
     w_box ??= s_other;

@@ -18,8 +18,9 @@ import helpers;
 import std.console as io;
 import std.console { print };
 T deferred<T : value>(T v_arg) {
-    lib.Point v_temp = lib.Point(1);
-    string v_desc = `lib literal ${lib.amount(v_temp)}`;
+    lib.Point s_temp = new lib.Point(1);
+    lib.Point w_temp = s_temp;
+    string v_desc = `lib literal ${lib.amount(w_temp)}`;
     return v_arg;
 }
 void main() {
@@ -35,23 +36,24 @@ void main() {
     int64 v_đếm = lib.add(v_delta = 2);
     int64 v_second = other();
     print(v_đếm + v_second);
-    lib.Point v_point = lib.Point(3);
-    int64 v_result = second.amount(v_point);
-    string v_desc = `lib literal ${lib.amount(v_point)}`;
+    lib.Point s_point = new lib.Point(3);
+    lib.Point w_point = s_point;
+    int64 v_result = second.amount(w_point);
+    string v_desc = `lib literal ${lib.amount(w_point)}`;
     // lib.add and v_đếm stay in this comment
     io.print("lib.add v_đếm");
 }
 """
 HELPER = """module helpers;
-public struct Point { int64 v_x; }
-public int64 amount(Point v_p) { return v_p.v_x; }
+public class Point { int64 v_x; constructor(int64 v_n) { this.v_x = v_n; } }
+public int64 amount(Point w_p) { return w_p?.v_x ?? 0; }
 public int64 add({int64 v_delta}) { return v_delta + 1; }
 int64 taken(int64 v_x) { return v_x; }
 """
 OTHER = """module rename_demo;
 import helpers { add };
 import helpers as lib;
-int64 same(lib.Point v_p) { return lib.amount(v_p); }
+int64 same(lib.Point w_p) { return lib.amount(w_p); }
 int64 other() { return add(v_delta = 4); }
 """
 UNRELATED = """module unrelated;

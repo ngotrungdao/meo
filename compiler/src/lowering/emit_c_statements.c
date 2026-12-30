@@ -131,7 +131,10 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
                 fail("expected an assignment or function call");
             {
                 Value value = emit_c_lowering_lower(ctx, s->value, INVALID);
-                fprintf(ctx->output, "    %s;\n", value.code);
+                /* The statement discards the result. Cleanup below still owns
+                   any managed temporary produced by the call. */
+                if (value.code && *value.code)
+                    fprintf(ctx->output, value.type == VOID ? "    %s;\n" : "    (void)(%s);\n", value.code);
             }
             emit_c_lowering_cleanup_to(ctx, boundary);
             break;

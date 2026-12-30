@@ -15,7 +15,8 @@ string installedClang(string v_compiler) {
 
 void childEnvironment(List<string> w_result, bool v_archive) {
     List<string> s_parent = new List<string>();
-    process.environment(s_parent, 2147483647);
+    List<string> w_parent = s_parent;
+    process.environment(w_parent, 2147483647);
     bool v_windows = paths.extension(paths.executable()) == ".exe";
     for (string v_pair in s_parent) {
         int64 v_equal = v_pair.indexOf("=");
@@ -35,21 +36,22 @@ void childEnvironment(List<string> w_result, bool v_archive) {
 
 // Caller owns all three buffers. Capacities may be smaller for a known
 // response. Keep the byte counts separate until a command requests text.
-process.Capture runHost(string v_tool, List<string> w_args, string v_cwd,
-                        const NativeBuffer s_input, NativeBuffer s_out, NativeBuffer s_err,
-                        int64 v_timeout, bool v_archive) {
+void runHost(string v_tool, List<string> w_args, string v_cwd,
+                        const NativeBuffer w_input, NativeBuffer w_out, NativeBuffer w_err,
+                        int64 v_timeout, bool v_archive, process.Capture w_result) {
     process.checkpoint();
-    if (s_out.count() > v_outputLimit || s_err.count() > v_outputLimit) {
+    if (w_out.count() > v_outputLimit || w_err.count() > v_outputLimit) {
         throw ReviewError("child output limit exceeded");
     }
     List<string> s_env = new List<string>();
-    childEnvironment(s_env, v_archive);
-    return process.capture(v_tool, w_args, v_cwd, s_env, s_input, s_out, s_err, v_timeout);
+    List<string> w_env = s_env;
+    childEnvironment(w_env, v_archive);
+    process.capture(v_tool, w_args, v_cwd, w_env, w_input, w_out, w_err, v_timeout, w_result);
 }
 
 string checkedFile(string v_root, string v_name) {
     string v_file = paths.join(v_root, v_name);
-    if (paths.linkCount(v_file) != 1 || filesystem.info(v_file).v_kind != filesystem.PathKind.File ||
+    if (paths.linkCount(v_file) != 1 || filesystem.kind(v_file) != filesystem.PathKind.File ||
         paths.relative(v_root, v_file) != v_name) { throw ReviewError("expected a package-local regular file"); }
     return v_file;
 }
@@ -72,7 +74,7 @@ class VerifiedFile {
         string v_file = checkedFile(v_dir, v_name);
         this.v_source = v_name;
         this.v_id = paths.identity(v_file);
-        int64 v_n = filesystem.info(v_file).v_size;
+        int64 v_n = filesystem.size(v_file);
         if (v_n < 0 || v_n > v_limit) { throw ReviewError("input exceeds size limit"); }
         this.v_size = v_n;
         if (hash.fileDigest(v_file, v_n) != v_expected) { throw ReviewError("digest mismatch"); }
@@ -87,9 +89,10 @@ class VerifiedFile {
         int64 v_n = this?.v_size ?? throw ReviewError("expired snapshot");
         process.checkpoint();
         NativeBuffer s_data = new NativeBuffer(v_n);
-        if (filesystem.readBytes(v_file, s_data) != v_n) { throw ReviewError("source changed"); }
+        NativeBuffer w_data = s_data;
+        if (filesystem.readBytes(v_file, w_data) != v_n) { throw ReviewError("source changed"); }
         hash.Sha256 s_hash = new hash.Sha256();
-        s_hash.update(s_data, 0, v_n);
+        s_hash.update(w_data, 0, v_n);
         if (s_hash.finish() != this?.v_digest) { throw ReviewError("source changed"); }
         if (paths.identity(v_dir) != this?.v_directoryId || paths.identity(v_file) != this?.v_id ||
             hash.fileDigest(v_file, v_n) != this?.v_digest || paths.identity(v_file) != this?.v_id) {
@@ -97,14 +100,14 @@ class VerifiedFile {
         }
         try {
             if (paths.linkCount(v_target) != 1 || paths.identity(v_target) == this?.v_id ||
-                filesystem.info(v_target).v_kind != filesystem.PathKind.File) {
+                filesystem.kind(v_target) != filesystem.PathKind.File) {
                 throw ReviewError("invalid output");
             }
         } catch (paths.PathError v_error) {
             if (v_error.v_code != 2) { throw v_error; }
         }
         process.checkpoint();
-        if (v_replace) { filesystem.saveBytes(v_target, s_data, v_n); }
-        else { filesystem.publishNew(v_target, s_data, v_n); }
+        if (v_replace) { filesystem.saveBytes(v_target, w_data, v_n); }
+        else { filesystem.publishNew(v_target, w_data, v_n); }
     }
 }

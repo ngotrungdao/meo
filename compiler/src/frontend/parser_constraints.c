@@ -249,8 +249,8 @@ static TypePattern *substitute_pattern(TypePattern *pattern, TypePattern *argume
 /* Express a callable alias in the enclosing generic declaration's slots.
    Reuse the same substitution rules as nested named constraints. */
 GenericSignature *callable_pattern(TypePattern *pattern) {
-    GenericStruct *alias = parser_find_generic_struct(pattern->name);
-    if (!alias || !alias->callable)
+    GenericAlias *alias = parser_find_generic_alias(pattern->name);
+    if (!alias)
         return NULL;
     Parser parser = alias->body;
     parser.type_parameters = alias->parameters;
@@ -289,9 +289,9 @@ static void collect_constraint_evidence(ConstraintEvidenceContext *context,
     *visited = (VisitedConstraintPattern){pattern, context->visited};
     context->visited = visited;
     GenericClass *generic_class = parser_find_generic_class(pattern->name);
-    GenericStruct *generic_struct = parser_find_generic_struct(pattern->name);
+    GenericAlias *generic_alias = parser_find_generic_alias(pattern->name);
     TypeParameter *parameters = generic_class ? generic_class->parameters :
-                                generic_struct ? generic_struct->parameters : NULL;
+                                generic_alias ? generic_alias->parameters : NULL;
     unsigned count = 0;
     for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next)
         count++;
@@ -364,7 +364,7 @@ static void collect_constraint_evidence(ConstraintEvidenceContext *context,
 static void check_bound_arguments(TypePattern *pattern, TypeParameter *scope, int root) {
     Token name = pattern->name;
     GenericClass *object = parser_find_generic_class(name);
-    GenericStruct *value = root ? NULL : parser_find_generic_struct(name);
+    GenericAlias *value = root ? NULL : parser_find_generic_alias(name);
     if (!object && !value) {
         locate(name);
         fail("unknown generic class or interface '%s'", name.text);

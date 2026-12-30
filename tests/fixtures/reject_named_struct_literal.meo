@@ -1,2 +1,2 @@
-struct Point { int64 v_x; }
-void main() { Point v_point = Point(v_x = 2); }
+class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } }
+void main() { Point s_point = new Point(v_x = 2); }

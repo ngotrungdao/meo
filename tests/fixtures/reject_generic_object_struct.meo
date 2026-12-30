@@ -1,3 +1,3 @@
-struct Point { int64 v_x; }
+enum Point { Origin }
 bool expired<T : object>(T w_item) { return w_item == null; }
 void main() { expired<Point>(null); }

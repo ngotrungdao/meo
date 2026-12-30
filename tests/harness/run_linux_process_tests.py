@@ -66,9 +66,10 @@ import std.process as p;
 import std.console { print };
 void main() {
     List<string> s_args = new List<string>();
-    try { p.ChildProcess s_invalid = new p.ChildProcess("no-shebang", s_args); }
+    List<string> w_args = s_args;
+    try { p.ChildProcess s_invalid = new p.ChildProcess("no-shebang", w_args); }
     catch (p.ProcessError v_error) { print(v_error.v_operation); print(v_error.v_code); }
-    p.ChildProcess s_child = new p.ChildProcess("true", s_args);
+    p.ChildProcess s_child = new p.ChildProcess("true", w_args);
     s_child.wait(p.StreamReady.Exit, -1);
     print(s_child.exitCode() ?? -1);
 }
@@ -121,12 +122,14 @@ void main() {
 module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("-c"); s_args.add("exec 0<&-; printf x; sleep 30");
-    p.ChildProcess s_child = new p.ChildProcess("/bin/sh", s_args);
+    p.ChildProcess s_child = new p.ChildProcess("/bin/sh", w_args);
     NativeBuffer s_buffer = new NativeBuffer(1);
+    NativeBuffer w_buffer = s_buffer;
     s_child.wait(p.StreamReady.Stdout, -1);
-    print(s_child.readStdout(s_buffer, 0, 1));
-    try { s_child.writeStdin(s_buffer, 0, 1); }
+    print(s_child.readStdout(w_buffer, 0, 1));
+    try { s_child.writeStdin(w_buffer, 0, 1); }
     catch (p.ProcessError v_argumentsError) { print(v_argumentsError.v_operation); print(v_argumentsError.v_code); }
 }
 """)
@@ -137,13 +140,15 @@ void main() {
 module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("-c"); s_args.add("echo $$ > child.pid; printf x; exec sleep 30");
     {
-        p.ChildProcess s_child = new p.ChildProcess("/bin/sh", s_args);
+        p.ChildProcess s_child = new p.ChildProcess("/bin/sh", w_args);
         NativeBuffer s_buffer = new NativeBuffer(1);
+        NativeBuffer w_buffer = s_buffer;
         print(s_child.wait(p.StreamReady.Exit, 0) == p.StreamReady.none);
         s_child.wait(p.StreamReady.Stdout, -1);
-        print(s_child.readStdout(s_buffer, 0, 1));
+        print(s_child.readStdout(w_buffer, 0, 1));
     }
     print("cleaned");
 }
@@ -162,11 +167,12 @@ void main() {
 module app; import std.console { print }; import std.process as p; import std.filesystem as fs;
 void main() {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add(fs.readText("nul-arg"));
-    try { p.ChildProcess s_bad = new p.ChildProcess("/usr/bin/true", s_args); }
+    try { p.ChildProcess s_bad = new p.ChildProcess("/usr/bin/true", w_args); }
     catch (p.ProcessError v_flagsError) { print(v_flagsError.v_operation); print(v_flagsError.v_code); }
     s_args.clear();
-    p.ChildProcess s_child = new p.ChildProcess("/usr/bin/true", s_args);
+    p.ChildProcess s_child = new p.ChildProcess("/usr/bin/true", w_args);
     try { s_child.wait(p.StreamReady.none, 0); }
     catch (p.ProcessError v_timeoutError) { print(v_timeoutError.v_operation); print(v_timeoutError.v_code); }
     try { s_child.wait(p.StreamReady.Exit, -2); }
@@ -179,8 +185,9 @@ void main() {
 module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     try {
-        p.ChildProcess s_child = new p.ChildProcess("true", s_args);
+        p.ChildProcess s_child = new p.ChildProcess("true", w_args);
         s_child.wait(p.StreamReady.Exit, -1);
         print(s_child.exitCode() ?? -1);
     } catch (p.ProcessError v_error) { print(v_error.v_operation); print(v_error.v_code); }
@@ -214,9 +221,11 @@ void main() {
 module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
-    p.ChildProcess s_child = new p.ChildProcess("/bin/cat", s_args);
+    List<string> w_args = s_args;
+    p.ChildProcess s_child = new p.ChildProcess("/bin/cat", w_args);
     NativeBuffer s_buffer = new NativeBuffer(1);
-    try { print(s_child.writeStdin(s_buffer, 0, 1)); }
+    NativeBuffer w_buffer = s_buffer;
+    try { print(s_child.writeStdin(w_buffer, 0, 1)); }
     catch (p.ProcessError v_error) { print(v_error.v_operation); print(v_error.v_code); }
 }
 """)
@@ -230,11 +239,13 @@ void main() {
 module app; import std.console { print }; import std.process as p;
 void main() {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("-c"); s_args.add("echo $$ > child.pid; printf x; exec sleep 30");
-    p.ChildProcess s_child = new p.ChildProcess("/bin/sh", s_args);
+    p.ChildProcess s_child = new p.ChildProcess("/bin/sh", w_args);
     NativeBuffer s_buffer = new NativeBuffer(1);
+    NativeBuffer w_buffer = s_buffer;
     s_child.wait(p.StreamReady.Stdout, -1);
-    s_child.readStdout(s_buffer, 0, 1);
+    s_child.readStdout(w_buffer, 0, 1);
     string v_message = `value:${s_buffer[0]}`;
     print(v_message);
 }

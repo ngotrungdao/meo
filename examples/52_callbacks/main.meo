@@ -36,14 +36,16 @@ void main() {
     Transform<int64> s_multiply = (int64 v_value) {
         return v_value * v_factor;
     };
+    Transform<int64> w_multiply = s_multiply;
     v_factor = 10;
-    print(apply(s_multiply, 7));
+    print(apply(w_multiply, 7));
 
     string v_prefix = "Order: ";
     Transform<string> s_label = (string v_value) {
         return `${v_prefix}${v_value}`;
     };
-    print(Labels.apply(s_label, "tea"));
+    Transform<string> w_label = s_label;
+    print(Labels.apply(w_label, "tea"));
 
     Transform<string> s_order = (string v_name) {
         Transform<string> s_decorate = (string v_status) {
@@ -57,8 +59,9 @@ void main() {
     Menu w_observed;
     {
         Menu s_menu = new Menu("Menu: ");
+        Menu w_menu = s_menu;
         v_formatter = s_menu.format;
-        w_observed = observe(s_menu);
+        w_observed = observe(w_menu);
         print(Labels.apply(v_formatter, "coffee"));
         print(w_observed?.format("tea") ?? "unavailable");
     }

@@ -28,9 +28,8 @@ class Holder<T : Reader> {
     int64 read() { return this?.w_item?.read() ?? -1; }
     int64 number<U : Base>(U w_item) { return w_item?.number() ?? -1; }
 }
-struct Helper<T : unmanaged> {
-    T v_value;
-    int64 read<U : Reader>(U w_item) { return w_item?.read() ?? -1; }
+int64 readWith<T : unmanaged, U : Reader>(T v_helper, U w_item) {
+    return w_item?.read() ?? -1;
 }
 interface Box<T : Reader> { int64 read(T w_item); }
 class BoxImpl implements Box<Child> {
@@ -41,23 +40,27 @@ void main() {
     Child w_expired;
     {
         Grandchild s_child = new Grandchild();
+        Grandchild w_child = s_child;
         w_expired = s_child;
-        print(read(s_child));
-        print(read<Grandchild>(s_child));
-        print(number(s_child));
-        print(typed<int64, Grandchild>(s_child));
+        print(read(w_child));
+        print(read<Grandchild>(w_child));
+        print(number(w_child));
+        print(typed<int64, Grandchild>(w_child));
         ChildHandler s_handler = new ChildHandler();
+        ChildHandler w_ref_handler = s_handler;
         Child s_handled = new Child();
-        print(handle<ChildHandler, Child>(s_handler, s_handled));
-        Holder<Grandchild> s_holder = new Holder<Grandchild>(s_child);
+        Child w_handled = s_handled;
+        print(handle<ChildHandler, Child>(w_ref_handler, w_handled));
+        Holder<Grandchild> s_holder = new Holder<Grandchild>(w_child);
         print(s_holder.read());
-        print(s_holder.number(s_child));
-        Helper<int64> v_helper = Helper<int64>(1);
-        print(v_helper.read(s_child));
+        print(s_holder.number(w_child));
+        int64 v_helper = (1);
+        print(readWith(v_helper, w_child));
         BoxImpl s_box = new BoxImpl();
         Box<Child> w_box = s_box;
         Child s_other = new Child();
-        print(w_box?.read(s_other));
+        Child w_other = s_other;
+        print(w_box?.read(w_other));
     }
     print(read(w_expired));
     Derived s_derived = new Derived();

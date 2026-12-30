@@ -7,31 +7,38 @@ import nuklear as ui;
 import nuklear_sdl as gui;
 
 class Caption implements gui.View {
-    ui.Image v_image;
+    int64 v_image;
     int64 v_width;
     int64 v_height;
-    void layout(ui.Context w_ui, gui.Input v_input) {
+    void layout(ui.Context w_ui, gui.Input w_input) {
         w_ui?.row(this?.v_height ?? 1, this?.v_width ?? 1, 1);
-        w_ui?.image(this?.v_image ?? ui.Image(0));
+        w_ui?.image(this?.v_image ?? (0));
     }
 }
 
 void main() {
     NativeBuffer s_data = new NativeBuffer(1048576);
-    int64 v_bytes = filesystem.readBytes("Amiri-Regular.ttf", s_data);
-    ty.Font s_face = new ty.Font(s_data, v_bytes);
-    ty.Line v_line = s_face.render("abc سلام 123", 36, ty.Direction.Auto);
-    NativeBuffer s_pixels = new NativeBuffer(v_line.v_width * v_line.v_height * 4);
-    s_face.copyPixels(v_line, s_pixels);
+    NativeBuffer w_data = s_data;
+    int64 v_bytes = filesystem.readBytes("Amiri-Regular.ttf", w_data);
+    ty.Font s_face = new ty.Font(w_data, v_bytes);
+    ty.Line s_line = new ty.Line();
+    ty.Line w_line = s_line;
+    s_face.render("abc سلام 123", 36, ty.Direction.Auto, w_line);
+    NativeBuffer s_pixels = new NativeBuffer(s_line.v_width * s_line.v_height * 4);
+    NativeBuffer w_pixels = s_pixels;
+    s_face.copyPixels(w_line, w_pixels);
     s_face.close();
     gui.Session s_app = new gui.Session("Caption", 400, 200, true);
     Caption s_view = new Caption();
+    Caption w_view = s_view;
     try {
-        s_view.v_width = v_line.v_width;
-        s_view.v_height = v_line.v_height;
-        s_view.v_image = s_app.upload(v_line.v_width, v_line.v_height, s_pixels);
-        sdl.Event v_first = s_app.nextEvent(0, s_data);
-        if (!s_app.frame(s_view, v_first)) { throw gui.GuiError("early quit"); }
+        s_view.v_width = s_line.v_width;
+        s_view.v_height = s_line.v_height;
+        s_view.v_image = s_app.upload(s_line.v_width, s_line.v_height, w_pixels);
+        sdl.Event s_first = new sdl.Event();
+        sdl.Event w_first = s_first;
+        s_app.nextEvent(0, w_data, w_first);
+        if (!s_app.frame(w_view, w_first)) { throw gui.GuiError("early quit"); }
         s_app.remove(s_view.v_image);
         print("caption OK");
     } finally { s_app.close(); }

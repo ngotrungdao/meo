@@ -7,42 +7,49 @@ import std.console { print };
 void main() {
     try {
         sdl.Window s_view = new sdl.Window("Méo  /  Evening lake    •    Space or click for moonlight    •    Esc to close", 800, 448, false);
+        sdl.Window w_view = s_view;
         int64 v_id = s_view.id();
         NativeBuffer s_text = new NativeBuffer(4096);
+        NativeBuffer w_text = s_text;
         bool v_night = false;
         NativeBuffer s_star = new NativeBuffer(7 * 7 * 4);
-        starPixels(s_star, v_night);
-        sdl.TextureId v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, s_star, 28);
+        NativeBuffer w_star = s_star;
+        starPixels(w_star, v_night);
+        int64 v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, w_star, 28);
+        sdl.Display s_size = new sdl.Display();
+        sdl.Display w_size = s_size;
+        sdl.Event s_event = new sdl.Event();
+        sdl.Event w_event = s_event;
         bool v_redraw = true;
-        time.Instant v_start = time.monotonic();
-        while (time.elapsed(v_start).v_millis < 8000) {
+        int64 v_start = time.monotonic();
+        while (time.elapsed(v_start) < 8000) {
             if (v_redraw) {
-                sdl.Display v_size = s_view.display();
-                if (!v_size.v_minimized && v_size.v_pixelWidth > 0 && v_size.v_pixelHeight > 0) {
-                    s_view.renderScale(math.maxInt(4, v_size.v_pixelWidth).toFloat64() / 800.0,
-                                       math.maxInt(2, v_size.v_pixelHeight).toFloat64() / 448.0);
-                    scene(s_view, v_night, v_sprite);
+                s_view.display(w_size);
+                if (!s_size.v_minimized && s_size.v_pixelWidth > 0 && s_size.v_pixelHeight > 0) {
+                    s_view.renderScale(math.maxInt(4, s_size.v_pixelWidth).toFloat64() / 800.0,
+                                       math.maxInt(2, s_size.v_pixelHeight).toFloat64() / 448.0);
+                    scene(w_view, v_night, v_sprite);
                     s_view.present();
                 }
                 v_redraw = false;
             }
-            sdl.Event v_event = s_view.nextEvent(50, s_text);
-            sdl.EventKind v_kind = v_event.v_kind;
+            s_view.nextEvent(50, w_text, w_event);
+            sdl.EventKind v_kind = s_event.v_kind;
             if (v_kind == sdl.EventKind.Quit) { break; }
-            if (v_event.v_windowId != v_id) { continue; }
-            bool v_key = v_kind == sdl.EventKind.KeyDown && !v_event.v_repeat;
-            if (v_kind == sdl.EventKind.Close || (v_key && v_event.v_key == 27)) { break; }
+            if (s_event.v_windowId != v_id) { continue; }
+            bool v_key = v_kind == sdl.EventKind.KeyDown && !s_event.v_repeat;
+            if (v_kind == sdl.EventKind.Close || (v_key && s_event.v_key == 27)) { break; }
             if (v_kind == sdl.EventKind.RenderLost || v_kind == sdl.EventKind.RenderReset) {
                 s_view.recreateRenderer();
-                v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, s_star, 28);
+                v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, w_star, 28);
                 v_redraw = true;
             }
-            if ((v_key && v_event.v_key == 32) ||
-                (!v_event.v_synthetic && (v_kind == sdl.EventKind.TouchDown ||
-                 (v_kind == sdl.EventKind.ButtonDown && v_event.v_button == 1)))) {
+            if ((v_key && s_event.v_key == 32) ||
+                (!s_event.v_synthetic && (v_kind == sdl.EventKind.TouchDown ||
+                 (v_kind == sdl.EventKind.ButtonDown && s_event.v_button == 1)))) {
                 v_night = !v_night;
-                starPixels(s_star, v_night);
-                s_view.updateTexture(v_sprite, s_star, 28);
+                starPixels(w_star, v_night);
+                s_view.updateTexture(v_sprite, w_star, 28);
                 v_redraw = true;
             }
             if (v_kind == sdl.EventKind.Resize || v_kind == sdl.EventKind.PixelSize ||

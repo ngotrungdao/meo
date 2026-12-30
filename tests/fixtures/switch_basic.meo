@@ -1,4 +1,5 @@
-import std.console { print }; enum Color : uint8 {
+import std.console { print };
+enum Color : uint8 {
     Red = 1,
     Green = 3,
     Blue
@@ -9,9 +10,13 @@ Color selected_color() {
     return Color.Green;
 }
 
-struct Pair {
+class Pair {
     string v_label;
     int64 v_number;
+    constructor(string v_label, int64 v_number) {
+        this.v_label = v_label;
+        this.v_number = v_number;
+    }
 }
 
 class Animal {}
@@ -65,12 +70,13 @@ void main() {
     };
     print(v_optional_result == 0);
 
-    Pair v_pair = Pair("old", 7);
-    string v_copy = switch (v_pair) {
-        case Pair(v_label, v_number) => v_label,
+    Pair s_pair = new Pair("old", 7);
+    Pair w_pair = s_pair;
+    string v_copy = switch (w_pair) {
+        case is Pair w_live => w_live?.v_label ?? "missing",
         default => "missing"
     };
-    v_pair.v_label = "new";
+    s_pair.v_label = "new";
     print(v_copy == "old");
 
     Dog s_dog = new Dog();

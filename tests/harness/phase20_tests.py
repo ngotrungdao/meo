@@ -404,7 +404,7 @@ def main():
     p.add_argument("--compiler", type=Path, required=True)
     p.add_argument("--sanitize", action="store_true")
     p.add_argument("--projects-only", action="store_true")
-    p.add_argument("names", nargs="*", default=["values", "documents", "archive", "lifetime", "host", "inspect", "index", "release", "recipes", "profile", "boundaries", "tree", "deadline", "stream"])
+    p.add_argument("names", nargs="*", default=["values", "destinations", "documents", "archive", "lifetime", "host", "inspect", "index", "release", "recipes", "profile", "boundaries", "tree", "deadline", "stream"])
     args = p.parse_args()
     compiler = args.compiler.resolve(strict=True)
     for name in args.names:

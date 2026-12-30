@@ -439,8 +439,8 @@ def offline(compiler, root, sanitize, baseline):
         audit(compiler, app, extra, sanitize, b"vectors-ok")
         audit(compiler, app, FIX / "unavailable.meo", sanitize, b"unavailable",
               flags=["-DMEO_TEST_LEGACY_DIGEST_FAILURE"])
-    timed = matched.replace("int64 v_pass = 0;", "time.Instant v_start = time.monotonic(); int64 v_pass = 0;")
-    timed = timed.replace("check(s_message[0] == 0", "print(time.elapsed(v_start).v_millis); check(s_message[0] == 0")
+    timed = matched.replace("int64 v_pass = 0;", "int64 v_start = time.monotonic(); int64 v_pass = 0;")
+    timed = timed.replace("check(s_message[0] == 0", "print(time.elapsed(v_start)); check(s_message[0] == 0")
     main.write_text("module vectors;\n" + timed)
     command(app, compiler, "build")
     exe = app / "build" / ("vectors" + compiler.suffix)

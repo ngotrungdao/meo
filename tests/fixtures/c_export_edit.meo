@@ -4,7 +4,7 @@ exception EditError { int32 v_code; }
 class State { static int32 v_calls = 0; }
 enum Mode : int8 { Low = -1, High = 5 }
 flags Bits : uint8 { A, B }
-struct Point { Mode v_mode; Bits v_bits; char4 v_label; }
+record Point { Mode v_mode; Bits v_bits; char4 v_label; }
 
 export "C" int32 calls() { return State.v_calls; }
 

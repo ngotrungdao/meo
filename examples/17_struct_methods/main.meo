@@ -1,23 +1,19 @@
 import std.console { print };
-struct Điểm {
-    int64 _v_x;
 
+class Điểm {
+    int64 v_x;
     constructor(int64 v_x) {
-        this._v_x = v_x;
+        this.v_x = v_x;
     }
-
-    int64 tọa_độ_x() {
-        return this._v_x;
-    }
-
     void dời(int64 v_khoảng_cách) {
-        this._v_x = this._v_x + v_khoảng_cách;
+        this?.v_x = (this?.v_x ?? 0) + v_khoảng_cách;
     }
 }
 
 void main() {
-    Điểm v_gốc = Điểm(10);
-    Điểm v_bản_sao = v_gốc;
-    v_bản_sao.dời(5);
-    print(`Gốc: ${v_gốc.tọa_độ_x()}, bản sao: ${v_bản_sao.tọa_độ_x()}`);
+    Điểm s_gốc = new Điểm(10);
+    Điểm w_copySource_gốc = s_gốc;
+    Điểm s_bản_sao = new Điểm.copy(w_copySource_gốc) ?? new Điểm(10);
+    s_bản_sao.dời(5);
+    print(`Gốc: ${s_gốc.v_x}, bản sao: ${s_bản_sao.v_x}`);
 }

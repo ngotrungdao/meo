@@ -12,6 +12,7 @@ int64 clear_box(Box w_box) {
 
 void main() {
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_node = new Node();
     Node w_destination = s_box.e_node;
     List<embed Node> s_sources = new List<embed Node>();
@@ -19,7 +20,7 @@ void main() {
     s_sources[0]?.v_value = 17;
 
     // The RHS produces a weak handle after the destination dies.
-    w_destination?.w_peer = s_sources[clear_box(s_box)];
+    w_destination?.w_peer = s_sources[clear_box(w_ref_box)];
     print(w_destination == null);
     print(s_sources[0]?.v_value);
 }

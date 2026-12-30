@@ -6,24 +6,28 @@ import std.console { print };
 import std.time;
 
 // Each worker reconstructs and owns its native model. No handle crosses isolates.
-float64 batch(dense.Network v_network, int64 v_start, int64 v_end) {
+float64 batch(float64 v_biasX, float64 v_xx, float64 v_xy, float64 v_biasY,
+              float64 v_yx, float64 v_yy, float64 v_offset, float64 v_outX, float64 v_outY,
+              int64 v_start, int64 v_end) {
     List<float64> s_weights = new List<float64>();
-    s_weights.add(v_network.v_bias.v_x);
-    s_weights.add(v_network.v_hidden.v_first.v_x);
-    s_weights.add(v_network.v_hidden.v_first.v_y);
-    s_weights.add(v_network.v_bias.v_y);
-    s_weights.add(v_network.v_hidden.v_second.v_x);
-    s_weights.add(v_network.v_hidden.v_second.v_y);
-    s_weights.add(v_network.v_offset);
-    s_weights.add(v_network.v_output.v_x);
-    s_weights.add(v_network.v_output.v_y);
-    genann.Model s_worker = new genann.Model(s_weights);
+    List<float64> w_weights = s_weights;
+    s_weights.add(v_biasX);
+    s_weights.add(v_xx);
+    s_weights.add(v_xy);
+    s_weights.add(v_biasY);
+    s_weights.add(v_yx);
+    s_weights.add(v_yy);
+    s_weights.add(v_offset);
+    s_weights.add(v_outX);
+    s_weights.add(v_outY);
+    dense.Network s_network = new dense.Network(w_weights);
+    genann.Model s_worker = new genann.Model(w_weights);
     float64 v_sum = 0.0;
     while (v_start < v_end) {
         float64 v_x = (v_start % 2).toFloat64();
         float64 v_y = ((v_start / 2) % 2).toFloat64();
         float64 v_value = s_worker.predict(v_x, v_y);
-        if (v_value != dense.predict(v_network, dense.Vector(v_x, v_y))) { throw genann.ModelError("batch"); }
+        if (v_value != s_network.predict(v_x, v_y)) { throw genann.ModelError("batch"); }
         v_sum = v_sum + v_value;
         v_start = v_start + 1;
     }
@@ -32,18 +36,19 @@ float64 batch(dense.Network v_network, int64 v_start, int64 v_end) {
 
 void main() {
     List<float64> s_values = new List<float64>();
-    dense.load(process.argumentAt(0) ?? "weights.csv", s_values);
-    dense.Network v_ref = dense.network(s_values);
-    genann.Model s_model = new genann.Model(s_values);
+    List<float64> w_values = s_values;
+    dense.load(process.argumentAt(0) ?? "weights.csv", w_values);
+    dense.Network s_ref = new dense.Network(w_values);
+    genann.Model s_model = new genann.Model(w_values);
     int64 v_i = 0;
     float64 v_pure = 0.0;
     float64 v_native = 0.0;
-    time.Instant v_start = time.monotonic();
+    int64 v_start = time.monotonic();
     while (v_i < 10000) {
-        v_pure = v_pure + dense.predict(v_ref, dense.Vector((v_i % 2).toFloat64(), ((v_i / 2) % 2).toFloat64()));
+        v_pure = v_pure + s_ref.predict((v_i % 2).toFloat64(), ((v_i / 2) % 2).toFloat64());
         v_i = v_i + 1;
     }
-    int64 v_ms = time.elapsed(v_start).v_millis;
+    int64 v_ms = time.elapsed(v_start);
     v_start = time.monotonic();
     v_i = 0;
     while (v_i < 10000) {
@@ -51,15 +56,24 @@ void main() {
         v_native = v_native + v_output;
         v_i = v_i + 1;
     }
-    int64 v_elapsed = time.elapsed(v_start).v_millis;
+    int64 v_elapsed = time.elapsed(v_start);
     v_i = 0;
     while (v_i < 4) {
         print(s_model.predict((v_i % 2).toFloat64(), ((v_i / 2) % 2).toFloat64()));
         v_i = v_i + 1;
     }
     if (v_pure != v_native) { throw genann.ModelError("mismatch"); }
-    Isolate<float64> s_left = isolate { return batch(v_ref, 0, 5000); };
-    Isolate<float64> s_right = isolate { return batch(v_ref, 5000, 10000); };
+    float64 v_biasX = s_ref.v_biasX;
+    float64 v_xx = s_ref.v_xx;
+    float64 v_xy = s_ref.v_xy;
+    float64 v_biasY = s_ref.v_biasY;
+    float64 v_yx = s_ref.v_yx;
+    float64 v_yy = s_ref.v_yy;
+    float64 v_offset = s_ref.v_offset;
+    float64 v_outX = s_ref.v_outX;
+    float64 v_outY = s_ref.v_outY;
+    Isolate<float64> s_left = isolate { return batch(v_biasX, v_xx, v_xy, v_biasY, v_yx, v_yy, v_offset, v_outX, v_outY, 0, 5000); };
+    Isolate<float64> s_right = isolate { return batch(v_biasX, v_xx, v_xy, v_biasY, v_yx, v_yy, v_offset, v_outX, v_outY, 5000, 10000); };
     float64 v_parallel = await s_left + await s_right;
     // Grouping the partial sums can change rounding. Each prediction above is checked exactly.
     if (v_parallel != v_parallel) { throw genann.ModelError("batch total"); }

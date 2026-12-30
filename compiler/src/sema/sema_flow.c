@@ -8,13 +8,24 @@ typedef struct FlowEntry {
     BindingId id;
     Binding *read;
     const struct FlowEntry *previous;
+    int local_target;
 } FlowEntry;
 
 
-static Binding *effective_read(FlowState state, BindingId id) {
+static const FlowEntry *fact(FlowState state, BindingId id) {
     for (const FlowEntry *e = state.head; e; e = e->previous)
-        if (e->id == id) return e->read;
+        if (e->id == id) return e;
     return NULL;
+}
+
+static Binding *effective_read(FlowState state, BindingId id) {
+    const FlowEntry *e = fact(state, id);
+    return e ? e->read : NULL;
+}
+
+static int local_target(FlowState state, BindingId id) {
+    const FlowEntry *e = fact(state, id);
+    return e && e->local_target;
 }
 
 Binding *flow_read(Binding *declared) {
@@ -30,10 +41,14 @@ int binding_assignable(Binding *source, Class *expected) {
     return 0;
 }
 
-static void record(BindingId id, Binding *read) {
+static void record_fact(BindingId id, Binding *read, int local) {
     FlowEntry *entry = allocate(sizeof(*entry));
-    *entry = (FlowEntry){id, read, meo_context->current_flow.head};
+    *entry = (FlowEntry){id, read, meo_context->current_flow.head, local};
     meo_context->current_flow.head = entry;
+}
+
+static void record(BindingId id, Binding *read) {
+    record_fact(id, read, local_target(meo_context->current_flow, id));
 }
 
 static void refine(Binding *declared, Class *tested) {
@@ -63,12 +78,28 @@ int flow_present(Binding *binding) {
            effective_read(meo_context->current_flow, binding->id) != NULL;
 }
 
+static Binding *received_test(Expression *status, Expression *member) {
+    if (!status || status->kind != FIELD || !equal(status->token.text, "status") ||
+        status->left->kind != VARIABLE || !member || member->kind != FIELD ||
+        !equal(member->token.text, "Received") || member->left->kind != VARIABLE ||
+        !equal(member->left->token.text, "ChannelStatus") || find_local("ChannelStatus")) return NULL;
+    Binding *b = find_local(status->left->token.text);
+    StructType *s = b ? struct_for_type(b->type) : NULL;
+    return s && s->receive_payload ? b : NULL;
+}
+
+void require_received(Binding *binding) {
+    if (!binding->id || !effective_read(meo_context->current_flow, binding->id))
+        fail("check '%s.status == ChannelStatus.Received' before reading value", binding->name);
+}
+
 static void prove_present(Binding *binding) {
     if (!flow_present(binding)) record(binding->id, binding);
 }
 
 static void forget(BindingId id) {
-    if (effective_read(meo_context->current_flow, id)) record(id, NULL);
+    const FlowEntry *e = fact(meo_context->current_flow, id);
+    if (e && (e->read || e->local_target)) record_fact(id, NULL, 0);
 }
 
 /* Invalidate only the transient receiver proof. Local presence facts
@@ -88,6 +119,34 @@ int flow_receiver_boundary(Expression *e) {
     return e->kind == CALL || e->kind == METHOD || e->kind == AWAIT;
 }
 
+/* Follow only ownership edges. A weak field or an ordinary callable
+   field can refer to an unrelated owner outside the returning frame. */
+int flow_local_target(Expression *value) {
+    if (!value) return 0;
+    if (value->kind == VARIABLE && !value->token.qualified) {
+        Binding *b = find_local(value->token.text);
+        return b && (b->owned_here || local_target(meo_context->current_flow, b->id));
+    }
+    if (value->kind == CAST) return flow_local_target(value->left);
+    if (value->kind == INDEX && flow_local_target(value->left))
+        return resolve_index(value, 0).item.type == EMBEDDED;
+    if (value->kind != FIELD || !flow_local_target(value->left)) return 0;
+    if (value->callable_target) return 1;
+    Binding *parent = lookup_binding(value->left);
+    Binding *field = parent ? find_field(parent->class_type, value->token.text) : NULL;
+    return field && field->type == EMBEDDED;
+}
+
+static int stores_local_target(Binding *dest, Expression *value) {
+    if (!dest || !value || dest->owned_here) return 0;
+    StructType *type = struct_for_type(dest->type);
+    return (dest->type == WEAK || (type && type->callable_type)) && flow_local_target(value);
+}
+
+void flow_local_initializer(Binding *dest, Expression *value) {
+    if (stores_local_target(dest, value)) record_fact(dest->id, NULL, 1);
+}
+
 void flow_stored(Statement *statement, int nullable_rhs) {
     Expression *dest = statement->destination;
     if (dest->kind != VARIABLE) return;
@@ -96,7 +155,13 @@ void flow_stored(Statement *statement, int nullable_rhs) {
         if (!nullable_rhs) prove_present(binding);
         return;
     }
-    if (binding) forget(binding->id);
+    if (binding) {
+        /* Read the source proof before killing the destination, even for x = x. */
+        int local = (!statement->assign_if_absent || local_target(meo_context->current_flow, binding->id)) &&
+                    stores_local_target(binding, statement->value);
+        forget(binding->id);
+        if (local) record_fact(binding->id, NULL, 1);
+    }
 }
 
 int short_circuit(Expression *e) {
@@ -149,7 +214,7 @@ static int conflicts(Binding *known, Class *tested) {
 /* Intersect the final views of a changed binding. Earlier entries may
    describe a different object, even if the name and declaration match. */
 static void intersect_views(Binding *declared, Binding *left, Binding *right) {
-    if (has_nullable_storage(declared->type)) {
+    if (has_nullable_storage(declared->type) || (struct_for_type(declared->type) && struct_for_type(declared->type)->receive_payload)) {
         prove_present(declared);
         return;
     }
@@ -176,16 +241,15 @@ static Outcome common(Outcome entry, Outcome a, Outcome b) {
     FlowState arms[] = {a.state, b.state};
     for (int i = 0; i < 2; ++i) {
         for (const FlowEntry *e = arms[i].head; e != entry.state.head; e = e->previous) {
-            if (effective_read(arms[i], e->id) != e->read) continue;
+            if (fact(arms[i], e->id) != e) continue;
+            int local = local_target(a.state, e->id) && local_target(b.state, e->id);
             Binding *left = effective_read(a.state, e->id);
             Binding *right = effective_read(b.state, e->id);
-            if (!left || !right) {
-                forget(e->id);
-                continue;
-            }
+            forget(e->id);
+            if (local) record_fact(e->id, NULL, 1);
+            if (!left || !right) continue;
             Binding *declared = find_local_declaration(e->id);
             if (!declared || find_local(declared->name) != declared) continue;
-            forget(e->id);
             intersect_views(declared, left, right);
         }
     }
@@ -227,6 +291,14 @@ static Outcomes split(Expression *e, Outcome input) {
     if (literal > 0) t.no.impossible = 1;
     if (literal < 0) t.yes.impossible = 1;
     if (e->kind == BINARY && (equal(e->token.text, "==") || equal(e->token.text, "!="))) {
+        Binding *received = received_test(e->left, e->right);
+        if (!received) received = received_test(e->right, e->left);
+        if (received && received->id) {
+            meo_context->current_flow = input.state;
+            prove_present(received);
+            Outcome *success = equal(e->token.text, "==") ? &t.yes : &t.no;
+            success->state = meo_context->current_flow;
+        }
         Expression *x = is_null_literal(e->left) ? e->right :
                         is_null_literal(e->right) ? e->left : NULL;
         Binding *b = x && x->kind == VARIABLE ? find_local(x->token.text) : NULL;
@@ -262,6 +334,7 @@ typedef struct { FlowState entry, state; int receiver_live; } ProofPath;
 static int covers(FlowState have, FlowState need) {
     if (have.head == need.head) return 1;
     for (Binding *b = meo_context->locals; b; b = b->next) {
+        if (local_target(need, b->id) && !local_target(have, b->id)) return 0;
         Binding *required = effective_read(need, b->id);
         if (!required) continue;
         Binding *read = effective_read(have, b->id);
@@ -386,7 +459,7 @@ static int builtin_method(Expression *e, Type *error, int *static_enum) {
         StructType *type = find_struct(receiver->token);
         if (!type || !type->enum_type || resolve_enum_static_method(e, type)) return 0;
         *static_enum = 1;
-        if (equal(name, "fromInt64")) *error = builtin_failure("EnumConversionError");
+        if (equal(name, "fromInt64") || equal(name, "fromUInt64")) *error = builtin_failure("EnumConversionError");
         return 1;
     }
     if (!simple_read(receiver)) return 0;
@@ -402,6 +475,13 @@ static int builtin_method(Expression *e, Type *error, int *static_enum) {
             if (!exception || !exception->exception_type) return 0;
             *error = exception->type;
         }
+        return 1;
+    }
+    StructType *layout = struct_for_type(type);
+    if (layout && layout->enum_type) {
+        Type conversion = enum_integer_result(e);
+        if (!conversion) return 0;
+        if (!has_nullable_storage(conversion)) *error = builtin_failure("ConversionError");
         return 1;
     }
     Type result = primitive_method_result(e, type);
@@ -560,6 +640,8 @@ static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, F
         Class *owner;
         Type type = declaration_type(s, &owner);
         bind_declaration(s, type, owner);
+        flow_local_initializer(meo_context->locals, s->value);
+        p->state = meo_context->current_flow;
     } else if (s->kind == ASSIGN) {
         meo_context->current_flow = p->state;
         Type rhs = dest && has_nullable_storage(dest->type) && s->assign_if_absent && s->value &&
@@ -690,22 +772,7 @@ static void protected_proofs(FlowAnalysis *a, FlowPath path, Statement *s,
     }
 }
 
-int struct_pattern_irrefutable(SwitchPattern *pattern, StructType *structure) {
-    if (!structure) return 0;
-    Binding *field = structure->fields;
-    SwitchBinding *binding = pattern->bindings;
-    for (; field && binding; field = field->next, binding = binding->next) {
-        if (binding->nested &&
-            (has_nullable_storage(field->type) ||
-             !struct_pattern_irrefutable(binding->nested,
-                                         struct_for_type(base_value_type(field->type)))))
-            return 0;
-    }
-    return !field && !binding;
-}
-
-/* Patterns test a snapshot. Only a direct local still denotes that
-   snapshot. Destructured fields and weak targets retain their own lifetimes. */
+/* Only a direct local still denotes the tested snapshot. */
 static Outcome arm_outcome(Expression *subject, SwitchArm *arms, SwitchPattern *pattern,
                            FlowState entry, Type type) {
     meo_context->current_flow = entry;
@@ -723,14 +790,11 @@ static Outcome arm_outcome(Expression *subject, SwitchArm *arms, SwitchPattern *
         if (!type && b) type = b->type;
         StructType *record = type ? struct_for_type(base_value_type(type)) : NULL;
         if (!pattern && record && record->enum_type) return (Outcome){entry, 1};
-        if (record && !record->enum_type && (absent || !has_nullable_storage(type) || flow_present(b))) {
-            for (SwitchArm *arm = arms; arm; arm = arm->next)
-                if (arm->pattern->kind == SWITCH_STRUCT && struct_pattern_irrefutable(arm->pattern, record))
-                    return (Outcome){entry, 1};
-        }
         if (yes && no && (absent || type == BOOL || flow_present(b)))
             return (Outcome){entry, 1};
     }
+    Binding *received = received_test(subject, pattern ? pattern->constant : NULL);
+    if (received && received->id) prove_present(received);
     if (b && has_nullable_storage(b->type)) {
         if (fallback ? absent : pattern->kind != SWITCH_NULL) prove_present(b);
         else if (!fallback && flow_present(b)) return (Outcome){entry, 1};

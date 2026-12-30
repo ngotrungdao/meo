@@ -17,6 +17,7 @@ string dropWords(Holder w_owner) {
 
 void main() {
     Holder s_owner = new Holder();
+    Holder w_ref_owner = s_owner;
     print(s_owner.e_words?.isEmpty() == null && s_owner.e_map?.isEmpty() == null &&
           s_owner.e_set?.isEmpty() == null);
     s_owner.e_words = new List<string>();
@@ -35,7 +36,7 @@ void main() {
         print((w_words?.contains(v_word) ?? false) && w_words?.indexOf(v_word) == 0 &&
               w_words?.lastIndexOf(v_word) == 1);
     }
-    print(w_words?.contains(dropWords(s_owner)) == null && s_owner.v_calls == 1);
-    print(w_words?.indexOf(dropWords(s_owner)) == null &&
-          w_words?.lastIndexOf(dropWords(s_owner)) == null && s_owner.v_calls == 1);
+    print(w_words?.contains(dropWords(w_ref_owner)) == null && s_owner.v_calls == 1);
+    print(w_words?.indexOf(dropWords(w_ref_owner)) == null &&
+          w_words?.lastIndexOf(dropWords(w_ref_owner)) == null && s_owner.v_calls == 1);
 }

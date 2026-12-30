@@ -13,21 +13,24 @@ void main() {
         return;
     }
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("echo");
-    process.ChildProcess s_child = new process.ChildProcess(v_exe, s_args);
+    process.ChildProcess s_child = new process.ChildProcess(v_exe, w_args);
+    process.ChildProcess w_child = s_child;
     io.Buffer s_queue = new io.Buffer(32);
     NativeBuffer s_bytes = new NativeBuffer(6);
-    text.encodeUtf8("hello\n", s_bytes, 0);
-    s_queue.writeAll(s_bytes, 0, 6);
+    NativeBuffer w_bytes = s_bytes;
+    text.encodeUtf8("hello\n", w_bytes, 0);
+    s_queue.writeAll(w_bytes, 0, 6);
     while (s_queue.count() > 0) {
         if (s_child.wait(process.StreamReady.Stdin, 3000) == process.StreamReady.none) { throw io.StreamError("stdin timeout"); }
-        if (s_queue.writePipe(s_child) <= 0) { throw io.StreamError("stdin stalled"); }
+        if (s_queue.writePipe(w_child) <= 0) { throw io.StreamError("stdin stalled"); }
     }
     if (s_child.wait(process.StreamReady.Exit, 3000) == process.StreamReady.none) { throw io.StreamError("exit timeout"); }
     testing.equal(0, s_child.exitCode() ?? -1);
-    testing.equal(5, s_queue.readPipe(s_child, false, 32));
+    testing.equal(5, s_queue.readPipe(w_child, false, 32));
     testing.equalText("hello", s_queue.readLine(true) ?? "");
-    testing.equal(2, s_queue.readPipe(s_child, true, 32));
+    testing.equal(2, s_queue.readPipe(w_child, true, 32));
     testing.equalText("ok", s_queue.readLine(true) ?? "");
     console.writeExact("pipe-ok");
 }

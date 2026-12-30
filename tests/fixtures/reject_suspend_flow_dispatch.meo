@@ -7,5 +7,6 @@ void invoke(Parent w_item) {
 }
 void main() {
     Child s_item = new Child();
-    invoke(s_item);
+    Child w_ref_item = s_item;
+    invoke(w_ref_item);
 }

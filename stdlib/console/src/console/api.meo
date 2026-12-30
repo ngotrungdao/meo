@@ -24,6 +24,7 @@ extern "C" atomic_safe void meoConsoleCommit(nativeresource v_job);
 
 public string? readLine() {
     NativeBuffer s_bytes = new NativeBuffer(256);
+    NativeBuffer w_bytes = s_bytes;
     NativeBuffer s_state = new NativeBuffer(3);
     int64 v_count = 0;
     unsafe {
@@ -53,7 +54,7 @@ public string? readLine() {
     if (s_state[0] == 1 && v_count == 0) { return null; }
     if (s_state[0] == 2) { throw ConsoleError("encoding", 0, v_count); }
     try {
-        return text.decodeUtf8(s_bytes, 0, v_count);
+        return text.decodeUtf8(w_bytes, 0, v_count);
     } catch (native.NativeStringError v_error) {
         throw ConsoleError("encoding", 0, v_error.v_offset);
     }
@@ -70,6 +71,7 @@ public string? readLineAsync() {
         NativeResource s_job = new NativeResource(meoConsoleCreate(), meoConsoleDrop);
         _checkWait(s_job.waitReady(meoConsoleArm, -1), "read", -1);
         NativeBuffer s_line = new NativeBuffer(1);
+        NativeBuffer w_line = s_line;
         int64 v_count = meoConsoleTake(s_job, s_line, 1);
         if (v_count > 0) {
             s_line.resize(v_count + 1);
@@ -79,7 +81,7 @@ public string? readLineAsync() {
         if (s_line[0] == 1 && v_count == 0) { return null; }
         if (s_line[0] == 2) { throw ConsoleError("encoding", 0, v_count); }
         try {
-            return text.decodeUtf8(s_line, 1, v_count);
+            return text.decodeUtf8(w_line, 1, v_count);
         } catch (native.NativeStringError v_error) {
             throw ConsoleError("encoding", 0, v_error.v_offset);
         }
@@ -90,7 +92,8 @@ void _send(string v_text, int64 v_stream, string v_operation) {
     int64 v_capacity = v_text.byteLength();
     if (v_capacity < 8) { v_capacity = 8; }
     NativeBuffer s_bytes = new NativeBuffer(v_capacity);
-    int64 v_count = text.encodeUtf8(v_text, s_bytes, 0);
+    NativeBuffer w_bytes = s_bytes;
+    int64 v_count = text.encodeUtf8(v_text, w_bytes, 0);
     unsafe {
         int64 v_status = meoConsoleWrite(s_bytes, v_count, v_capacity, v_stream);
         if (v_status != 0) {
@@ -117,7 +120,8 @@ public void print<T : value>(T? v_value) {
 
 void _sendAsync(string v_text, int64 v_stream, string v_operation) {
     NativeBuffer s_bytes = new NativeBuffer(v_text.byteLength());
-    int64 v_count = text.encodeUtf8(v_text, s_bytes, 0);
+    NativeBuffer w_bytes = s_bytes;
+    int64 v_count = text.encodeUtf8(v_text, w_bytes, 0);
     unsafe {
         NativeResource s_job = new NativeResource(meoConsoleCreate(), meoConsoleDrop);
         meoConsoleStage(s_job, s_bytes, v_count, v_stream);

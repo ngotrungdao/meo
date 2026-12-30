@@ -3,11 +3,17 @@ import std.time;
 
 void masking() {
     NativeBuffer s_table = new NativeBuffer(65536);
-    check(filesystem.readBytes("oracle.bin", s_table) == 65536, 201);
+    NativeBuffer w_table = s_table;
+    check(filesystem.readBytes("oracle.bin", w_table) == 65536, 201);
     NativeBuffer s_wire = new NativeBuffer(65543);
+    NativeBuffer w_wire = s_wire;
     NativeBuffer s_message = new NativeBuffer(65535);
+    NativeBuffer w_message = s_message;
     NativeBuffer s_control = new NativeBuffer(125);
+    NativeBuffer w_control = s_control;
     http.Frames s_receiver = new http.Frames(true);
+    http.Event s_event = new http.Event();
+    http.Event w_event = s_event;
     s_wire[0] = 130;
     s_wire[1] = 254;
     s_wire[2] = 1;
@@ -24,7 +30,8 @@ void masking() {
             s_wire[4 + v_i] = (v_key + v_i) % 256;
             v_i = v_i + 1;
         }
-        check(s_receiver.receive(s_wire, 264, s_message, s_control).v_size == 256, 202);
+        s_receiver.receive(w_wire, 264, w_message, w_control, w_event);
+        check(s_event.v_size == 256, 202);
         v_i = 0;
         while (v_i < 256) {
             check(s_message[v_i] == s_table[s_wire[4 + v_i % 4] * 256 + v_i], 203);
@@ -33,25 +40,30 @@ void masking() {
         v_key = v_key + 1;
     }
     NativeBuffer s_payload = new NativeBuffer(65535);
+    NativeBuffer w_payload = s_payload;
     v_i = 0;
     while (v_i < 65535) { s_payload[v_i] = v_i % 256; v_i = v_i + 1; }
     NativeBuffer s_short = new NativeBuffer(6);
+    NativeBuffer w_short = s_short;
     s_short[0] = 77;
-    try { http.frame(2, true, true, s_payload, 1, s_short); throw Failed(204); }
+    try { http.frame(2, true, true, w_payload, 1, w_short); throw Failed(204); }
     catch (http.HttpError v_error) { check(v_error.v_stage == "capacity" && s_short[0] == 77, 205); }
-    check(http.frame(2, true, true, s_payload, 0, s_short) == 6, 206);
-    check(s_receiver.receive(s_short, 6, s_message, s_control).v_used == 6, 207);
-    check(http.frame(2, true, true, s_payload, 65535, s_wire) == 65543, 208);
+    check(http.frame(2, true, true, w_payload, 0, w_short) == 6, 206);
+    s_receiver.receive(w_short, 6, w_message, w_control, w_event);
+    check(s_event.v_used == 6, 207);
+    check(http.frame(2, true, true, w_payload, 65535, w_wire) == 65543, 208);
     v_i = 0;
     while (v_i < 65535) {
         check(s_wire[8 + v_i] == s_table[s_wire[4 + v_i % 4] * 256 + v_i % 256], 209);
         v_i = v_i + 1;
     }
     s_message[0] = 77;
-    check(s_receiver.receive(s_wire, 65542, s_message, s_control).v_used == 0 && s_message[0] == 77, 210);
+    s_receiver.receive(w_wire, 65542, w_message, w_control, w_event);
+    check(s_event.v_used == 0 && s_message[0] == 77, 210);
     int64 v_pass = 0;
     while (v_pass < 16) {
-        check(s_receiver.receive(s_wire, 65543, s_message, s_control).v_size == 65535, 211);
+        s_receiver.receive(w_wire, 65543, w_message, w_control, w_event);
+        check(s_event.v_size == 65535, 211);
         v_pass = v_pass + 1;
     }
     check(s_message[0] == 0 && s_message[65534] == 254, 212);

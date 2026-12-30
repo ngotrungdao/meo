@@ -13,19 +13,16 @@ class ProductRef<T : object> {
     }
 }
 
-struct InventoryLine<T : unmanaged> {
-    T v_id;
-
-    string describe<U : value>(U v_quantity) {
-        return `Product ${this.v_id}, quantity ${v_quantity}`;
-    }
+string describe<T : unmanaged, U : value>(T v_id, U v_quantity) {
+    return `Product ${v_id}, quantity ${v_quantity}`;
 }
 
 void main() {
     Product s_product = new Product();
+    Product w_ref_product = s_product;
     s_product.v_name = "tea";
-    ProductRef<Product> s_reference = new ProductRef<Product>(s_product);
-    InventoryLine<int64> v_line = InventoryLine<int64>(42);
+    ProductRef<Product> s_reference = new ProductRef<Product>(w_ref_product);
+    int64 v_line = 42;
     print(s_reference.line(3));
-    print(v_line.describe<int64>(3));
+    print(describe<int64, int64>(v_line, 3));
 }

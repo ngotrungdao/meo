@@ -8,6 +8,7 @@ class Item {
 
 void main() {
     Map<string, embed Item> s_items = new Map<string, embed Item>();
+    Map<string, embed Item> w_items = s_items;
     s_items.insert("original", new Item(null));
-    s_items.replace("original", new Item(s_items));
+    s_items.replace("original", new Item(w_items));
 }

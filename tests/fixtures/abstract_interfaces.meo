@@ -37,6 +37,7 @@ string talk(Speaker w_speaker) { return w_speaker?.speak("argument") ?? "expired
 
 void main() {
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_pup = new Pup(`P:${2}`);
     Animal w_animal = s_holder.e_pup;
     Named w_named = w_animal;
@@ -47,8 +48,9 @@ void main() {
     print(w_tag?.name());
     print(w_animal?.speak("base"));
     print(talk(s_holder.w_speaker));
-    print(w_sound?.speak(suffix_after_destroy(s_holder)) ?? "skipped");
+    print(w_sound?.speak(suffix_after_destroy(w_ref_holder)) ?? "skipped");
     print(w_animal == null && w_named == null && w_tag == null && w_sound == null);
     Plain s_plain = new Plain();
-    print(talk(s_plain));
+    Plain w_plain = s_plain;
+    print(talk(w_plain));
 }

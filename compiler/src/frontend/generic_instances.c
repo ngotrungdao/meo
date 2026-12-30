@@ -109,7 +109,7 @@ static int same_type_arguments(TypeArgument *left, TypeArgument *right) {
 /* The parent is the first request that created this instance. Walk
    backwards without allocating even when the compiler budget is exhausted. */
 static void specialization_limit(InstanceKind kind, Token use, Specialization *parent) {
-    static const char *const labels[] = {"generic struct", "generic class", "generic"};
+    static const char *const labels[] = {"generic alias", "generic class", "generic"};
     char chain[512] = "";
     size_t used = 0;
     for (unsigned i = 0; parent && i < 8; ++i, parent = parent->parent) {
@@ -158,20 +158,20 @@ static Token specialization_name(Token name, unsigned id) {
 
 /* Reserve the value type while parsing, before its template or imported
    module is necessarily available. All spellings of the same tuple reuse it. */
-StructType *intern_generic_struct(GenericTypeUse *use) {
+StructType *intern_generic_alias(GenericTypeUse *use) {
     if (use->structure)
         return use->structure;
     Token name = use->name;
-    GenericStruct *generic = parser_find_generic_struct(name);
+    GenericAlias *generic = parser_find_generic_alias(name);
     TypeParameter *parameter = generic ? generic->parameters : NULL;
     for (TypeArgument *argument = use->arguments; argument; argument = argument->next) {
         if (argument->unresolved_name.text && !argument->type &&
-            generic && (!generic->callable || (parameter && !(parameter->capabilities & OBJECT_CONSTRAINT))))
+            parameter && !(parameter->capabilities & OBJECT_CONSTRAINT))
             argument->type = intern_struct(argument->unresolved_name)->type;
         if (parameter)
             parameter = parameter->next;
     }
-    Specialization *entry = specialization(&meo_context->struct_specializations, VALUE_INSTANCE,
+    Specialization *entry = specialization(&meo_context->alias_specializations, VALUE_INSTANCE,
                                             name, name, use->arguments, use->parent);
     if (entry->result.structure)
         return use->structure = entry->result.structure;
@@ -184,14 +184,14 @@ StructType *intern_generic_struct(GenericTypeUse *use) {
     return use->structure = structure;
 }
 
-StructType *resolve_generic_struct(GenericTypeUse *use) {
+StructType *resolve_generic_alias(GenericTypeUse *use) {
     Token name = use->name;
-    GenericStruct *generic = parser_find_generic_struct(name);
+    GenericAlias *generic = parser_find_generic_alias(name);
     locate(name);
     if (!generic)
-        fail("unknown generic struct '%s'", name.text);
+        fail("unknown generic value type '%s'", name.text);
     require_visible(name, generic->exported);
-    StructType *structure = intern_generic_struct(use);
+    StructType *structure = intern_generic_alias(use);
     parser_validate_type_arguments(name, generic->parameters, use->arguments);
     if (structure->defined)
         return structure;
@@ -206,10 +206,7 @@ StructType *resolve_generic_struct(GenericTypeUse *use) {
     body.type_parameters = generic->parameters;
     body.type_arguments = use->arguments;
     locate(body.token);
-    if (generic->callable)
-        parser_callable_signature(&body, structure);
-    else
-        parser_struct_body(&body, structure);
+    parser_callable_signature(&body, structure);
     meo_context->active = previous;
     return structure;
 }
@@ -234,6 +231,7 @@ Class *resolve_generic_class(GenericTypeUse *use) {
     class_type->generic_instance = entry;
     class_type->interface_type = generic->interface_type;
     class_type->abstract_class = generic->abstract_class;
+    class_type->noncopyable = generic->noncopyable;
     class_type->exported = generic->exported;
     Class **tail = &meo_context->classes;
     while (*tail)
@@ -274,10 +272,8 @@ static Function *specialize_generic(Expression *call, TypeArgument *arguments, G
     function->name = generic->name;
     function->exported = generic->exported;
     function->owner = generic->signature.function.owner;
-    function->struct_owner = generic->signature.function.struct_owner;
     function->static_method = generic->signature.function.static_method;
     function->protected_member = generic->signature.function.protected_member;
-    function->mutates_receiver = generic->signature.function.mutates_receiver;
     function->generic_origin = &generic->signature.function;
     function->generic_instance = entry;
     function->abstract_method = generic->signature.function.abstract_method;
@@ -346,8 +342,8 @@ void specialize_functions(void) {
         if (*meo_context->next_type_use) {
             GenericTypeUse *use = *meo_context->next_type_use;
             meo_context->next_type_use = &use->next;
-            if (use->structure || parser_find_generic_struct(use->name))
-                resolve_generic_struct(use);
+            if (use->structure || parser_find_generic_alias(use->name))
+                resolve_generic_alias(use);
             else
                 resolve_generic_class(use);
         } else {
@@ -355,7 +351,7 @@ void specialize_functions(void) {
             meo_context->next_generic_call = &pending->next;
             Expression *call = pending->call;
             Specialization *previous = set_specialization_context(pending->parent);
-            if (parser_find_generic_struct(call->token))
+            if (parser_find_generic_alias(call->token))
                 call->token = register_generic_type(call->token, call->type_arguments);
             else
                 specialize_call(call, call->type_arguments);

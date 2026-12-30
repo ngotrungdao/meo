@@ -1,4 +1,4 @@
-struct Point { int64 v_x; }
+enum Point { Origin }
 
 void main() {
     Point w_point;

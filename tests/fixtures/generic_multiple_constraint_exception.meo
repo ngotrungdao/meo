@@ -8,8 +8,9 @@ void fail<T : Base & Reader>(T w_item, string v_label) {
 }
 void main() {
     Item s_item = new Item();
+    Item w_ref_item = s_item;
     try {
-        fail(s_item, `failed:${8}`);
+        fail(w_ref_item, `failed:${8}`);
     } catch (Failure v_error) {
         print(v_error.v_message);
     }

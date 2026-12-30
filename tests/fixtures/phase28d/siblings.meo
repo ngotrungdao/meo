@@ -17,6 +17,7 @@ int64 detach(Group w_group) {
 
 void main() {
     Group s_group = new Group();
+    Group w_ref_group = s_group;
     s_group.e_pair = new Pair();
     Pair w_pair = s_group.e_pair;
     NativeBuffer s_data = new NativeBuffer(1);
@@ -29,7 +30,7 @@ void main() {
         verify(v_result == 1 && s_data[0] == 41, 17);
         w_pair?.e_second.close();
         // A later argument destroys both fields before native staging.
-        w_pair?.e_second = new NativeResource(field_copy(w_pair?.e_first, detach(s_group)), field_drop);
+        w_pair?.e_second = new NativeResource(field_copy(w_pair?.e_first, detach(w_ref_group)), field_drop);
         verify(w_pair == null && field_opens() == 2 && field_drops() == 2, 18);
     }
 }

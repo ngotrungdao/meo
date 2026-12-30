@@ -4,20 +4,20 @@ exception PointerFailure {
     int32 v_code;
 }
 
-struct Mixed {
+record Mixed {
     float32 v_fraction;
     int32 v_count;
     float64 v_total;
     bool v_enabled;
 }
 
-struct Nested {
+record Nested {
     Mixed v_value;
     char4 v_marker;
 }
 
-struct SmallA { int32 v_value; }
-struct SmallB { int32 v_value; }
+record SmallA { int32 v_value; }
+record SmallB { int32 v_value; }
 
 export "C" Mixed transform(Mixed v_value) {
     return Mixed(v_value.v_fraction + 1.5, v_value.v_count - 3,

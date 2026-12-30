@@ -20,9 +20,9 @@ import std.filesystem as fs;
 
 void main() {
     string v_arg = process.argumentAt(0) ?? "missing";
-    NativeBuffer s_bytes = new NativeBuffer(4);
+    NativeBuffer s_bytes = new NativeBuffer(4); NativeBuffer w_bytes = s_bytes;
     try {
-        int64 v_count = fs.readAt("launch_marker.txt", s_bytes, 0);
+        int64 v_count = fs.readAt("launch_marker.txt", w_bytes, 0);
         if (process.argumentCount() == 2 && v_arg == "alpha beta" && v_count == 4) {
             process.setExitCode(7);
         } else {

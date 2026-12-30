@@ -2,5 +2,6 @@ class Item {}
 void main() {
     Map<weak Item, weak Item> s_map = new Map<weak Item, weak Item>();
     Item s_item = new Item();
-    s_map.insert(null, s_item);
+    Item w_item = s_item;
+    s_map.insert(null, w_item);
 }

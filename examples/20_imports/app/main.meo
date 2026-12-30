@@ -4,9 +4,9 @@ import geometry as geo;
 import geometry { Point, Rectangle, rectangle_area };
 
 void main() {
-    Point v_point = Point(9);
-    geo.Point v_other = geo.Point(10);
-    print(v_point.v_x + v_other.v_x);
+    Point s_point = new Point(9);
+    geo.Point s_other = new geo.Point(10);
+    print(s_point.v_x + s_other.v_x);
     print(geo.rectangle_area(2, 3));
     print(rectangle_area(6, 7));
     geo.Rectangle s_qualified = new geo.Rectangle(3, 4);

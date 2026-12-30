@@ -42,6 +42,26 @@ Type primitive_method_result(Expression *call, Type source) {
     return !strncmp(name, "tryTo", 5) ? nullable_type(target) : target;
 }
 
+Type enum_integer_input(Expression *call) {
+    const char *name = call->token.text;
+    Type type = equal(name, "fromInt64") || equal(name, "tryFromInt64") ? INTEGER :
+                equal(name, "fromUInt64") || equal(name, "tryFromUInt64") ? TYPE_UINT64 : INVALID;
+    if (type && (call->weak_access || call->type_arguments || !call->arguments ||
+                 call->arguments->next || call->arguments->argument_label)) {
+        locate(call->token);
+        fail("enum conversion '%s' expects one positional %s argument", name, type_name(type));
+    }
+    return type;
+}
+
+Type enum_integer_result(Expression *call) {
+    Type target = integer_conversion_target(call->token.text);
+    if (target != INTEGER && target != TYPE_UINT64) return INVALID;
+    locate(call->token);
+    require_conversion_syntax(call);
+    return !strncmp(call->token.text, "tryTo", 5) ? nullable_type(target) : target;
+}
+
 int callable_may_skip(Expression *call, Binding *binding) {
     return !binding || !binding->closure_owner || call->weak_access;
 }
@@ -274,7 +294,7 @@ static Type expression_type(Expression *e, int exact) {
         if (e->left->kind == VARIABLE && (local = find_local(e->left->token.text))) {
             StructType *endpoint = struct_for_type(local->type);
             if (endpoint && endpoint->endpoint_message)
-                return find_struct((Token){NAME, "ChannelStatus"})->type;
+                return endpoint->receive_result ? endpoint->receive_result : find_struct((Token){NAME, "ChannelStatus"})->type;
             if (local->class_type && local->class_type->channel_message) {
                 if (equal(e->token.text, "close"))
                     return find_struct((Token){NAME, "ChannelStatus"})->type;
@@ -300,11 +320,9 @@ static Type expression_type(Expression *e, int exact) {
                     return storage_type(method->type, exact);
                 if (equal(e->token.text, "count"))
                     return INTEGER;
-                if (exact && equal(e->token.text, "tryFromInt64"))
-                    return nullable_type(enumeration->type);
-                if (equal(e->token.text, "fromInt64") ||
-                    equal(e->token.text, "tryFromInt64"))
-                    return enumeration->type;
+                if (enum_integer_input(e))
+                    return exact && !strncmp(e->token.text, "tryFrom", 7) ?
+                           nullable_type(enumeration->type) : enumeration->type;
                 fail("enum '%s' has no static method '%s'", enumeration->name.text, e->token.text);
             }
         }
@@ -322,8 +340,9 @@ static Type expression_type(Expression *e, int exact) {
         if (structure && structure->enum_type) {
             if (structure->flags_type && equal(e->token.text, "has"))
                 return BOOL;
-            if (equal(e->token.text, "name") || equal(e->token.text, "toInt64"))
-                return equal(e->token.text, "name") ? TEXT : INTEGER;
+            if (equal(e->token.text, "name")) return TEXT;
+            Type conversion = enum_integer_result(e);
+            if (conversion) return storage_type(conversion, exact);
         }
         if (structure)
             return method_hint(e, resolve_struct_method(e, structure), exact);
@@ -372,8 +391,6 @@ static Type expression_type(Expression *e, int exact) {
         }
         Token constructor = e->left && e->left->kind == VARIABLE ? e->left->token : e->token;
         StructType *structure = e->specialization ? NULL : find_struct(constructor);
-        if (!structure && !local && !e->specialization)
-            structure = infer_struct_constructor(e, INVALID, 0);
         if (structure) {
             require_constructible(structure);
             require_visible(e->token, structure->exported);

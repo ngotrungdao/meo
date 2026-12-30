@@ -79,11 +79,12 @@ public class Database {
         this?._require();
         if (v_limit < 1 || v_limit > 1048576) { throw SqlError("limit", 18); }
         NativeBuffer s_bytes = new NativeBuffer(v_limit);
+        NativeBuffer w_bytes = s_bytes;
         int64 v_n = 0;
         unsafe { v_n = db_string(this?._e_db, v_column, s_bytes, v_limit); }
         if (v_n == -1) { return null; }
         if (v_n < 0) { throw SqlError("stringAt", -v_n); }
-        return text.decodeUtf8(s_bytes, 0, v_n);
+        return text.decodeUtf8(w_bytes, 0, v_n);
     }
     void execute(string v_sql) {
         this?.prepare(v_sql);

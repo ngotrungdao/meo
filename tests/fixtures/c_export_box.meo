@@ -1,7 +1,7 @@
 module box;
 
-struct Label { string v_text; char4 v_mark; }
-struct Box {
+record Label { string v_text; char4 v_mark; }
+record Box {
     int64 v_id;
     Label v_label;
     List<string> e_names;

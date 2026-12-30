@@ -1,0 +1,79 @@
+import std.console { print };
+alias Unary = int64 Function(int64);
+alias Fetch = weak Counter Function(int64);
+alias Label = string Function(string);
+alias Action = void Function(int64);
+class Counter {
+    static int64 v_calls;
+    int64 v_total;
+    int64 add(int64 v_n) { return (this?.v_total ?? 0) + v_n; }
+    weak Counter fetch(int64 v_arg) { return this; }
+    string echo(string v_s) { return v_s; }
+    void touch(int64 v_n) { this?.v_total = v_n; }
+}
+class Box { Counter e_child; }
+int64 tick() {
+    Counter.v_calls = Counter.v_calls + 1;
+    return Counter.v_calls;
+}
+string drop(Box w_box) {
+    w_box?.e_child = null;
+    return "staged " + tick().toString();
+}
+int64 pick(int64 v_x) { return v_x + 10; }
+T pick<T : value>(T v_x) { return v_x; }
+int64 order({int64 v_a, int64 v_b}) { return v_a * 10 + v_b; }
+weak Counter identity(Counter w_input) { return w_input; }
+weak Counter select(Counter w_input, bool v_outer) {
+    Counter s_other = new Counter();
+    Counter w_result = s_other;
+    if (v_outer) { w_result = w_input; }
+    return w_result;
+}
+Unary bind(Counter w_counter) { return w_counter?.add; }
+Unary choose(Counter w_counter, bool v_external) {
+    Counter s_local = new Counter();
+    Unary v_choice = s_local.add;
+    if (v_external) { v_choice = w_counter?.add; }
+    return v_choice;
+}
+
+void main() {
+    Unary w_absent;
+    print(w_absent?.(tick()) ?? -1);
+    Box s_box = new Box();
+    Box w_ref_box = s_box;
+    s_box.e_child = new Counter();
+    Counter w_child = s_box.e_child;
+    Counter w_reply = select(w_child, true);
+    Unary v_add = bind(identity(w_reply));
+    Unary v_choice = choose(w_child, true);
+    Fetch v_fetch = w_child?.fetch;
+    Counter w_ok = v_fetch?.(0);
+    if (w_ok == null) { print("missing receiver"); }
+    Action v_touch = w_child?.touch;
+    Label v_echo = w_child?.echo;
+    v_touch?.(tick());
+    print(v_choice?.(2) ?? -1);
+    print(v_add?.(tick()) ?? -1);
+    print(v_echo?.("live" + "!") ?? "missing");
+    print(v_echo?.(drop(w_ref_box)) ?? "gone");
+    v_touch?.(tick());
+    Counter w_gone = v_fetch?.(tick());
+    if (w_gone != null) { print("unexpected result"); }
+    print(v_add?.(tick()) ?? -2);
+    print(Counter.v_calls);
+    v_touch(tick());
+    print(Counter.v_calls);
+    print(order(v_b = tick(), v_a = tick()));
+    print(pick(7));
+    print(pick<int64>(7));
+    int64 v_seed = 9;
+    Unary s_fn = (int64 v_n) {
+        int64 v_local = v_seed;
+        v_local = v_local + v_n;
+        return v_local;
+    };
+    print(s_fn(1));
+    print(s_fn(1));
+}

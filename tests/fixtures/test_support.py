@@ -58,9 +58,11 @@ def sweep_file_allocations(probe, root, env, reset=None, verify=None):
             if reset:
                 reset()
             status, text = run_command([probe, failure, mode], root, env)
-            if status != 1 or not re.search(
-                r"MEO (object allocation|native buffer allocation|string allocation|embedded list allocation|exception storage) failed", text
-            ):
+            # Borrowing a caller-owned FileInfo can fail before the metadata query.
+            diagnostic = re.search(
+                r"MEO (object allocation|native buffer allocation|string allocation|"
+                r"embedded list allocation|exception storage|weak handle acquisition) failed", text)
+            if status != 1 or not diagnostic or re.search(r"live allocation|handle leaked|Sanitizer|runtime error:", text):
                 raise RuntimeError(f"Filesystem {mode} allocation failure {failure} was not cleaned up: {text}")
             if verify:
                 verify()

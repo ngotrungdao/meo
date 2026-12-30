@@ -28,8 +28,8 @@ anywhere inside a validated subtree. Array elements have no member names.
   Use moveRange within one buffer and copyRange across distinct buffers.
 - [std.builder](../../stdlib/builder/src/builder/api.meo) owns fragments up to
   a byte limit. Join once with snapshot, then reset for reuse. Prior snapshots
-  survive. For scanLine keep the unconsumed bytes when a nonfinal chunk ends
-  mid-line. Decode complete lines, including the final unterminated line.
+  survive. Pass a caller-owned `builder.Line` as the last argument to `scanLine`.
+  On false, keep the unconsumed bytes when a nonfinal chunk ends mid-line. Decode complete lines, including the final unterminated line.
 - [std.order](../../stdlib/order/src/order/api.meo) provides stable string
   sorting and lowerBound on sorted data. Use exact spelling for ordering.
   Do not mutate input during traversal. compareInteger accepts canonical
@@ -50,8 +50,9 @@ void main() {
 
 [std.json](../../stdlib/json/src/json/api.meo) owns a flat tree. Supply input
 bytes, node count and depth limits (maximum depth 100). Keep the document
-alive when using node values. A missing child yields a nullable node. JSON
-null has its own node. Foreign and expired identities fail validation.
+alive when using `json.Node w_node`. A missing child yields a null weak
+reference. JSON null has its own node. The document checks node identity.
+Foreign, expired and independently constructed handles fail validation.
 Duplicate keys fail within each object. The parser follows parent indices
 when a container closes. The encoder keeps pending nodes in an explicit
 list. Both support depth 100 without recursive descent. Use the sibling
@@ -65,7 +66,8 @@ tree may be live together.
 inside a native resource. Use paths like /input/header and /items/0.
 Escape a tilde as ~0 and slash as ~1. Read copied strings, signed integers
 and Booleans. Check types before access. [Revision 57](wave-b.md) adds floatAt,
-calendarAt and a validated scalar writer. The [vendored parser](../../third_party/tomlc17) supplies
+`calendarAt(path, s_calendar)` with a caller-owned `toml.Calendar` and a
+validated scalar writer. The [vendored parser](../../third_party/tomlc17) supplies
 syntax diagnostics. When parsing fails after a key was recognized,
 `TomlError.v_path` holds the key as written, including quotes and dots.
 For an inline table the failing inner key takes precedence. `v_reason`
@@ -123,15 +125,17 @@ stays with the driver.
   publication preserves the original file and can carry a secondary close error.
 - [std.process](../../stdlib/process/src/process/api.meo) capture takes an
   executable, individual arguments, child directory, environment, three
-  buffers and a timeout. A null environment inherits the parent environment.
+  buffers, a timeout and a caller-owned `process.Capture`. A null environment inherits the parent environment.
   An explicit list supplies name=value entries. Output lengths delimit raw
   bytes. Check child status before interpreting them. Keep the buffers
   distinct. Timeout and overflow terminate the owned job or process group.
-  For text commands use `captureText` with the same arguments followed by
-  separate stdout and stderr byte limits. Each limit must cover the
+  For text commands use `captureText` with the same arguments through the
+  timeout, then stdout and stderr byte limits and a caller-owned
+  `process.TextCapture`. Each limit must cover the
   corresponding scratch buffer. Private storage grows only for excess
   bytes within the limit. Reuse the caller's buffers after return. Read
-  `v_counts` for status and lengths and `v_text` for UTF-8 stdout or,
+  `v_status`, `v_stdoutBytes` and `v_stderrBytes` directly on the result.
+  Read `v_text` for UTF-8 stdout or,
   on nonzero exit with stderr, the diagnostic stream. Use fixed binary
   capture when both streams are needed.
   The positive timeout in milliseconds includes argument preparation.
@@ -157,7 +161,8 @@ stays with the driver.
   For publication use copyVerified to hash and publish the same bounded
   snapshot. CRC-32 checks ZIP data and provides no authenticity.
 - [std.zip](../../stdlib/zip/src/zip/api.meo) writes stored UTF-8 entries in
-  caller order. Supply a payload, offset and length per entry and separate
+  caller order. Use `List<embed zip.Entry>` with
+  `new zip.Entry(name, offset, length)`. Supply a payload buffer and separate
   destination storage. Only publish the returned prefix. Compression,
   extraction and ZIP64 are outside this writer.
 

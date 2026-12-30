@@ -16,7 +16,7 @@
     X("class") X("constructor") X("copy") X("embed") X("enum") \
     X("exception") X("export") X("extends") X("extern") X("flags") \
     X("implements") X("import") X("interface") X("isolate") X("module") \
-    X("new") X("override") X("static") X("struct") X("transfer") \
+    X("new") X("override") X("record") X("static") X("struct") X("transfer") \
     X("unsafe") X("virtual") X("weak")
 
 #define MEO_VOCABULARY_MODIFIER(X) \
@@ -33,7 +33,7 @@
     X("bool") X("Channel") X("char4") X("cstring") X("float32") \
     X("float64") X("int8") X("int16") X("int32") X("int64") \
     X("Isolate") X("List") X("Map") X("nativebuffer") X("nativeresource") \
-    X("Receiver") X("Sender") X("Set") X("string") X("Task") \
+    X("Receiver") X("ReceiveResult") X("Sender") X("Set") X("string") X("Task") \
     X("uint8") X("uint16") X("uint32") X("uint64") X("void")
 
 #define MEO_VOCABULARY_OPERATORS(X) \

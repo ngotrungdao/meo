@@ -8,10 +8,13 @@ extern "C" int64 wb_restart(int64 v_session);
 
 bool runWorkbench(bool v_restart) {
     Workbench s_view = new Workbench(false);
+    Workbench w_view = s_view;
     s_view.v_mobile = true;
     s_view.v_restart = v_restart;
     gui.Session s_app = new gui.Session("Meo  /  Workbench", 480, 760, false);
+    gui.Session w_app = s_app;
     NativeBuffer s_text = new NativeBuffer(4096);
+    NativeBuffer w_text = s_text;
     bool v_typing = false;
     bool v_light = false;
     bool v_redraw = true;
@@ -20,25 +23,27 @@ bool runWorkbench(bool v_restart) {
         while (!s_view.v_exit) {
             int64 v_wait = 80;
             if (v_redraw) { v_wait = 0; }
-            sdl.Event v_event = s_app.nextEvent(v_wait, s_text);
-            if (!v_redraw && v_event.v_kind == sdl.EventKind.None) { continue; }
-            v_redraw = v_event.v_kind != sdl.EventKind.None;
-            if (!s_app.frame(s_view, v_event)) { break; }
-            s_view.clipboard(s_app);
+            sdl.Event s_event = new sdl.Event();
+            sdl.Event w_event = s_event;
+            s_app.nextEvent(v_wait, w_text, w_event);
+            if (!v_redraw && s_event.v_kind == sdl.EventKind.None) { continue; }
+            v_redraw = s_event.v_kind != sdl.EventKind.None;
+            if (!s_app.frame(w_view, w_event)) { break; }
+            s_view.clipboard(w_app);
             if (v_light != s_view.v_light) {
                 v_light = s_view.v_light;
                 s_app.theme(v_light);
                 v_redraw = true;
             }
             if (v_typing != (s_view.v_page == 2) ||
-                (v_typing && v_event.v_kind == sdl.EventKind.TouchUp)) {
+                (v_typing && s_event.v_kind == sdl.EventKind.TouchUp)) {
                 v_typing = s_view.v_page == 2;
                 s_app.textInput(v_typing);
                 v_redraw = true;
             }
             unsafe {
-                wb_observe(v_event.v_kind.toInt64(), s_view.v_page, s_view.v_note.byteLength(),
-                    s_view.v_count, v_event.v_text.byteLength());
+                wb_observe(s_event.v_kind.toInt64(), s_view.v_page, s_view.v_note.byteLength(),
+                    s_view.v_count, s_event.v_text.byteLength());
             }
         }
     } finally { s_app.close(); }

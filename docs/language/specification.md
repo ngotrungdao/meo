@@ -34,6 +34,30 @@ and [verification record](../guides/verification.md).
    [decision history](../history/decisions.md) supplies provenance.
    An unapproved proposal has no effect on current programs.
 
+## Application data and ownership
+
+Use classes for application aggregates. Ordinary `struct` declarations,
+including public and generic forms, are removed. An owner constructs each
+object with `new`. An embedded child belongs to its parent, and a weak
+view observes the same live object until replacement or destruction.
+Use an explicit eligible class copy for an independent object.
+
+[Boundary records](syntax.md#boundary-records) describe channel snapshots,
+C exports and ordered reply text rows. They contain public value fields
+and eligible embedded collections. The compiler rejects object references
+throughout the data, including keys and elements of nested collections.
+Conversely, a class cannot store a record or a collection of records.
+Keep record parameters, results and local values out of constructors and
+methods. A top-level function can convert between the two representations.
+Imported C records keep the `extern "C" struct` contract.
+
+Value bindings, enum methods, exception payloads and callable aliases
+retain their own rules. The [class migration guide](../guides/class-migration.md)
+covers replacement APIs, lifetimes and collection keys.
+
+See the [migration guide](syntax.md#migrating-struct-behavior) and
+[project and cleanup regressions](../../tests/harness/struct_data_tests.py).
+
 ## Specification inventory
 
 [Single assignment](syntax.md#final-values) governs `final` value
@@ -107,7 +131,7 @@ the responsible review. An example is evidence only for the path it exercises.
 | Captures cannot acquire an owner | `src/sema/sema_capabilities.c` rejects strong and embedded captures, weak resource parameters and native pointers. `emit_c_statement_bindings.c` marks owned environments. | `closure_owner_scope`, `reject_closure_rebind_inner`, `reject_generic_capture_owner` | 7.9.2, 7.9.5 |
 | Substitution preserves ownership | `src/sema/sema_specialization.c` visits concrete bodies. `parser_binding` checks specialized object parameters and fields. | `generic_ownership_effects`, `generic_ownership_cancel`, `reject_generic_weak_owner` | 7.9.3 |
 | Flow and iteration grant no new owner | `src/sema/sema_flow.c` separates alternative paths. `src/sema/sema_iteration.c` requires a weak source parameter and value or weak cursor result. | `flow_consolidation`, `iterator_lifetime` | 7.9.3, 7.9.4 |
-| Private fields stay inside their declaring type | `check_member_access` in `src/sema/sema_lookup.c` compares the declaring class. Struct lookup checks the current struct. | `reject_inherited_private`, `reject_static_private_write` | 7.9.5 |
+| Private fields stay inside their declaring class | `check_member_access` in `src/symbols/sema_lookup.c` compares the declaring class. | `reject_inherited_private`, `reject_static_private_write` | 7.9.5 |
 | Cleanup follows ownership on failure | `meo_cleanup_to`, `meo_release_owner` and `meo_co_unwind` in `runtime/object_runtime.h` manage scope exit and unwinding. | `fatal_unwind`, `oom_recovery`, `static_initializer_failure` | 7.9.6 |
 | Atomic and cleanup paths cannot suspend | `src/lowering/emit_c_suspension.c` checks direct operations and reaching call targets. `atomic_safe` is a native promise. | `atomic_blocks`, `suspension_cleanup`, `modules/reject_async_library_finally/main` | 7.9.7 |
 | No shared mutable managed heap | `sema_capabilities.c` restricts isolate capture. `src/frontend/parser_types.c` excludes native pointers from message types. `runtime/task_runtime.h` unlinks waits on cancellation. | `reject_message_weak`, `channel_generic_collections`, `generic_ownership_cancel` | 7.9.7 |
@@ -146,7 +170,7 @@ validation gap for disconnected cycles in internal ownership links.
 The regression constructs the links directly. The
 [type review](type-capabilities.md#expression-compatibility-793) unified
 conversion classification and callable result handling. The generic
-compatibility matrix covers functions, classes, structs, methods, aliases,
+compatibility matrix covers functions, classes, methods, aliases,
 interfaces, implications and nested substitutions.
 
 On Linux WSL and macOS the generic matrix accepted 788 cases and

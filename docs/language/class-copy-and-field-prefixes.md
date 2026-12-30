@@ -3,7 +3,7 @@
 > **Status:** current · **Authority:** normative language design · **Owner:** class copying
 
 **Status — implemented.** Eligible classes support an explicit
-fresh copy with `new Class.copy(source)`. The earlier idea of merging the
+fresh copy with `new Class.copy(w_source) ?? new Class(...)`. The earlier idea of merging the
 field-prefix spellings was not adopted: `v_`, `w_` and `e_` keep their
 existing ownership meanings.
 
@@ -15,31 +15,21 @@ a second owner for the source and does not make ordinary class assignment
 copy. This preserves the single-owner rule while avoiding repeated manual
 field-by-field reconstruction for simple data classes.
 
-The spelling is:
-
 ```meo
-Car s_b = new Car.copy(s_a);
-```
-
-When the source is a weak observation, the copy must provide an explicit
-fresh fallback:
-
-```meo
+Car w_observed = s_a;
 Car s_b = new Car.copy(w_observed) ?? new Car();
 ```
 
 ## Implemented copy contract
 
-The destination must be a fresh strong local. The source must be a local or
-parameter of exactly the same class: either a strong local or a weak local
-paired with `?? new Class()`. The source argument is one positional name;
-there are no named labels, null literals, expressions, or temporary results.
+The destination must be a fresh strong local. The source must be a weak
+local or parameter of exactly the same class. Pass one positional name.
+There are no named labels, null literals, expressions, or temporary results.
 The form is accepted only in the initializer of a fresh `s_` owner. It is not
 available for an embedded field, static property, assignment, return, or weak
 destination.
 
-For a strong source, `?? new Class()` is rejected because the left operand is
-not nullable. For a weak source, `?? new Class(...)` is required. The fallback
+An explicit `?? new Class(...)` fallback is required. The fallback
 must construct the same class with a matching argument list. It is evaluated only when
 the weak target is null or expired; then its fresh object becomes the
 destination. If the weak target is live, the fallback is not needed and the
@@ -55,6 +45,34 @@ The copy operation does not suspend or run user code, so the target cannot be
 destroyed by another task between that lookup and the field copy. No weak
 reference is promoted: a live weak source produces a new object with its own
 owner; it never makes the target object strongly owned.
+
+### Identity and copying
+
+A private `final` field can still be duplicated by a structural copy.
+For example, if a registry assigns each ticket a unique ID, prevent a
+second ticket from acquiring the same ID through `copy`.
+
+```meo
+noncopyable class Ticket {
+    final int64 _v_id;
+    constructor(int64 v_id) { this._v_id = v_id; }
+}
+class Order { Ticket e_ticket; }
+class View { Ticket w_ticket; }
+```
+
+The compiler rejects `new Ticket.copy(...)` and `new Order.copy(...)`
+even when the embedded field is empty or a weak source has expired.
+The weak field in a copied `View` observes the same ticket and expires with it.
+The modifier leaves construction and weak observation unchanged.
+The registry remains responsible for issuing unique IDs to constructors.
+
+If a copyable base field holds an instance of a noncopyable subclass,
+the existing exact-type check throws `InvalidCastException` during a
+copy. The same check applies at the root. A weak fallback runs only on
+expiry or null.
+
+### Eligible layouts
 
 The copied class must have a copyable data layout. In particular:
 
@@ -90,8 +108,8 @@ state is not copied.
 
 | Source field or child | Result in the new object |
 | --- | --- |
-| Scalar, enum, flags, unmanaged struct, nullable value, including inherited fields | Normal value copy |
-| `string`, nullable `string`, managed struct | Normal value copy and cleanup; owned string data is independent, while immutable literals may share storage |
+| Scalar, enum, flags, nullable value, including inherited fields | Normal value copy |
+| `string`, nullable `string` | Normal value copy and cleanup; owned string data is independent, while immutable literals may share storage |
 | Owned collection, map, or set (`e_`) | Fresh owned storage with recursive value copying; absent stays absent and present-empty stays an independently present empty collection |
 | Embedded class child (`e_`) | Fresh child identity owned by the copy; copied recursively |
 | Weak field or weak collection entry (`w_`) | A weak observation of the same original target, not a redirect to the copied child |
@@ -99,8 +117,7 @@ state is not copied.
 
 The copy does not invoke any class constructor, base-class constructor, or
 constructor prologue. It is an explicit structural copy of an already live
-object. Weak fields follow the same rule as struct fields: the source's
-ownership edges are copied, but observations keep pointing at the original
+object. Weak fields in the copy keep observing the source's original
 targets. Existing observers outside the copy never redirect to its fresh
 children. A weak-source fallback is ordinary fresh construction. It evaluates
 its arguments and runs the selected constructor only for a missing target.
@@ -124,7 +141,7 @@ default fallback owner.
 The new strong root is registered before field work. Embedded children and
 collections are attached to it as they are copied. A failed allocation or
 copy therefore unwinds the partially initialized destination with the normal
-cleanup mechanism, including weak handles, strings, structs, collections and
+cleanup mechanism, including weak handles, strings, collections and
 already-created children. All tracked allocations return to zero after both
 success and failure; the source remains untouched.
 
@@ -152,5 +169,9 @@ positive case also injects every allocation failure once and persistently
 and requires zero final tracked bytes. The harness is part of the normal
 Windows, Linux WSL and macOS CLI test entry points.
 
-Custom copy policies, remapping weak references, duplicating native resources
+The [copy policy project](../../tests/harness/phase30_8.py) covers
+`noncopyable` across package imports, generic specializations, inherited
+and embedded state, weak fallback and runtime exact-type checks.
+
+Custom copy implementations, remapping weak references, duplicating native resources
 and copying into existing storage remain separate design work.

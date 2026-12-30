@@ -30,7 +30,7 @@ static int run_generation(const char *path, int expected, unsigned failure) {
     }
     fail_at = failure;
     int result;
-    if (strstr(path, "flow_resource_cleanup.meo")) {
+    if (strstr(path, "flow_resource_cleanup.meo") || strstr(path, ".native.meo")) {
         MeoSource unit = {path, source};
         FILE *decls = tmpfile(), *symbols = tmpfile();
         result = decls && symbols && meo_generate_native_project(&unit, 1, output, 1,

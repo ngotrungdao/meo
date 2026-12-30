@@ -17,9 +17,11 @@ int64 calculate(int64 v_lo, int64 v_end) {
 }
 
 int64 worker(Receiver<int64> v_in, Sender<int64> v_out) {
-    int64 v_job = 0;
     int64 v_done = 0;
-    while (v_in.receive(v_job) == ChannelStatus.Received) {
+    while (true) {
+        ReceiveResult<int64> v_incoming = v_in.receive();
+        if (v_incoming.status != ChannelStatus.Received) { break; }
+        final int64 v_job = v_incoming.value;
         if (v_out.send(v_job * v_job) != ChannelStatus.Sent) { throw Failed("output"); }
         v_done = v_done + 1;
     }
@@ -46,9 +48,11 @@ void pipeline() {
     int64 v_received = 0;
     int64 v_sum = 0;
     int64 v_item = 0;
-    time.Instant v_start = time.monotonic();
+    int64 v_start = time.monotonic();
     while (v_received < 64) {
-        if (v_progress.tryReceive(v_item) == ChannelStatus.Received) {
+        ReceiveResult<int64> v_update = v_progress.tryReceive();
+        if (v_update.status == ChannelStatus.Received) {
+            v_item = v_update.value;
             v_sum = v_sum + v_item;
             v_received = v_received + 1;
         } else {
@@ -65,23 +69,26 @@ void pipeline() {
 
 void streams(string v_executable) {
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("child");
-    process.ChildProcess s_child = new process.ChildProcess(v_executable, s_args);
+    process.ChildProcess s_child = new process.ChildProcess(v_executable, w_args);
+    process.ChildProcess w_child = s_child;
     io.Buffer s_pipe = new io.Buffer(32);
     NativeBuffer s_bytes = new NativeBuffer(2);
+    NativeBuffer w_bytes = s_bytes;
     s_bytes[0] = 65;
     s_bytes[1] = 10;
-    s_pipe.writeAll(s_bytes, 0, 2);
-    if (s_pipe.readPipeAsync(s_child, false, 8, 1) != null) { throw Failed("early data"); }
-    time.Instant v_start = time.monotonic();
+    s_pipe.writeAll(w_bytes, 0, 2);
+    if (s_pipe.readPipeAsync(w_child, false, 8, 1) != null) { throw Failed("early data"); }
+    int64 v_start = time.monotonic();
     while (s_pipe.count() != 0) {
         int64 v_left = time.remainingMillis(v_start, 5000);
-        if (v_left == 0 || (s_pipe.writePipeAsync(s_child, v_left) ?? 0) <= 0) { throw Failed("pipe write"); }
+        if (v_left == 0 || (s_pipe.writePipeAsync(w_child, v_left) ?? 0) <= 0) { throw Failed("pipe write"); }
     }
     s_child.closeStdin();
     while (s_pipe.count() < 2) {
         int64 v_remaining = time.remainingMillis(v_start, 5000);
-        if (v_remaining == 0 || (s_pipe.readPipeAsync(s_child, false, 8, v_remaining) ?? 0) <= 0) { throw Failed("pipe read"); }
+        if (v_remaining == 0 || (s_pipe.readPipeAsync(w_child, false, 8, v_remaining) ?? 0) <= 0) { throw Failed("pipe read"); }
     }
     if (s_pipe.readLine(false) != "A") { throw Failed("echo"); }
     if (!s_child.waitAsync(process.StreamReady.Exit, 5000).has(process.StreamReady.Exit) ||
@@ -105,13 +112,13 @@ void files() {
 
 void measure() {
     int64 v_i = 0;
-    time.Instant v_start = time.monotonic();
+    int64 v_start = time.monotonic();
     while (v_i < 256) {
         Task<int64> s_task = async { return v_i; };
         if (await s_task != v_i) { throw Failed("launch"); }
         v_i = v_i + 1;
     }
-    int64 v_launch = time.elapsed(v_start).v_millis;
+    int64 v_launch = time.elapsed(v_start);
     v_start = time.monotonic();
     Task<void> s_peer = async {
         int64 v_j = 0;
@@ -120,7 +127,7 @@ void measure() {
     v_i = 0;
     while (v_i < 4096) { yield(); v_i = v_i + 1; }
     await s_peer;
-    int64 v_switch = time.elapsed(v_start).v_millis;
+    int64 v_switch = time.elapsed(v_start);
     Channel<int64> s_pipe = new Channel<int64>(0, 8);
     Receiver<int64> v_rx = s_pipe.receiver();
     Sender<int64> v_tx = s_pipe.sender();
@@ -132,19 +139,21 @@ void measure() {
     v_i = 0;
     int64 v_item = 0;
     while (v_i < 4096) {
-        if (v_rx.receive(v_item) != ChannelStatus.Received || v_item != v_i) { throw Failed("order"); }
+        ReceiveResult<int64> v_step = v_rx.receive();
+        if (v_step.status == ChannelStatus.Received) { v_item = v_step.value; }
+        if (v_step.status != ChannelStatus.Received || v_item != v_i) { throw Failed("order"); }
         v_i = v_i + 1;
     }
     await s_sender;
-    int64 v_channel = time.elapsed(v_start).v_millis;
+    int64 v_channel = time.elapsed(v_start);
     v_start = time.monotonic();
     int64 v_serial = calculate(0, 1000000);
-    int64 v_seq = time.elapsed(v_start).v_millis;
+    int64 v_seq = time.elapsed(v_start);
     v_start = time.monotonic();
     Isolate<int64> s_left = isolate { return calculate(0, 500000); };
     Isolate<int64> s_right = isolate { return calculate(500000, 1000000); };
     if (await s_left + await s_right != v_serial) { throw Failed("sum"); }
-    int64 v_parallel = time.elapsed(v_start).v_millis;
+    int64 v_parallel = time.elapsed(v_start);
     Channel<int64> s_done = new Channel<int64>(1, 8);
     Sender<int64> v_cleanup = s_done.sender();
     Receiver<int64> v_done = s_done.receiver();
@@ -156,12 +165,14 @@ void measure() {
                 try { v_tx.send(1); yield(30000); throw Failed("resumed"); }
                 finally { v_cleanup.trySend(2); }
             };
-            v_rx.receive(v_item);
+            ReceiveResult<int64> v_started = v_rx.receive();
+            if (v_started.status == ChannelStatus.Received) { v_item = v_started.value; }
             v_start = time.monotonic();
         }
-        v_done.receive(v_item);
+        ReceiveResult<int64> v_finished = v_done.receive();
+        if (v_finished.status == ChannelStatus.Received) { v_item = v_finished.value; }
         if (v_item != 2) { throw Failed("cleanup"); }
-        v_cancel = v_cancel + time.elapsed(v_start).v_millis;
+        v_cancel = v_cancel + time.elapsed(v_start);
         v_i = v_i + 1;
     }
     console.print(v_launch.toString() + " " + v_switch.toString() + " " + v_channel.toString() +

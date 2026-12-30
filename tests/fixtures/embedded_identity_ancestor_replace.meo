@@ -4,8 +4,9 @@ class Holder { Map<embed Item, embed Item> e_items; }
 
 void main() {
     Item s_external = new Item();
+    Item w_external = s_external;
     Map<embed Key, weak Item> s_outer = new Map<embed Key, weak Item>();
-    s_outer.insert(new Key(), s_external);
+    s_outer.insert(new Key(), w_external);
     Key w_outer_key = null;
     for (Key w_item in s_outer) { w_outer_key = w_item; }
     w_outer_key?.e_holder = new Holder();

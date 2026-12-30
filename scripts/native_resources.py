@@ -108,12 +108,12 @@ def byte_adapter(symbol, api, entry):
                    f'nativebuffer v_dst, int64 v_space, int64 v_at, int64 v_cap, '
                    f'c_inout c_int v_count{mparams}) as "{external}";')
     helper = f"""struct {result} {{ int64 v_status; int64 v_written; }}
-{result} {name}(const NativeBuffer s_src, int64 v_off, int64 v_n,
-        NativeBuffer s_dst, int64 v_at, int64 v_cap{params}) {{
+{result} {name}(const NativeBuffer w_src, int64 v_off, int64 v_n,
+        NativeBuffer w_dst, int64 v_at, int64 v_cap{params}) {{
     int64 v_count = 0;
     unsafe {{
-        int64 v_rc = {raw}(s_src, s_src.count(), v_off, v_n,
-            s_dst, s_dst.count(), v_at, v_cap, v_count{args});
+        int64 v_rc = {raw}(w_src, w_src.count(), v_off, v_n,
+            w_dst, w_dst.count(), v_at, v_cap, v_count{args});
         return {result}(v_rc, v_count);
     }}
 }}"""

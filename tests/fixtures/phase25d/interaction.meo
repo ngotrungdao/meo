@@ -10,7 +10,12 @@ void check(bool v_ok, int64 v_step) {
 void exercise(ui.StorageMode v_mode) {
     ui.Context s_ui = new ui.Context(v_mode);
     try {
-        try { s_ui.keyState(ui.Key.Tab); throw Broken(1); }
+        ui.KeyState s_inactive = new ui.KeyState();
+        ui.KeyState w_inactive = s_inactive;
+        try {
+            s_ui.keyState(ui.Key.Tab, w_inactive);
+            throw Broken(1);
+        }
         catch (ui.UiError v_err) { check(v_err.v_code == -1, 2); }
         s_ui.beginInput();
         s_ui.key(ui.Key.F12, true);
@@ -19,39 +24,72 @@ void exercise(ui.StorageMode v_mode) {
         s_ui.mouse(35.0, 62.0, 3, false);
         s_ui.wheel(1.5, -2.25);
         s_ui.endInput();
-        ui.KeyState v_key = s_ui.keyState(ui.Key.F12);
-        check(v_key.v_pressed && v_key.v_released && !v_key.v_down, 3);
-        ui.PointerState v_p = s_ui.pointerState(ui.MouseButton.Right);
-        check(v_p.v_button.v_pressed && v_p.v_button.v_released && !v_p.v_button.v_down &&
-              v_p.v_press.v_x == 30.0 && v_p.v_release.v_y == 62.0 && v_p.v_moved &&
-              v_p.v_wheel.v_x == 1.5 && v_p.v_wheel.v_y == -2.25, 4);
-        check(s_ui.beginPanel("Tools", ui.Bounds(0.0, 0.0, 440.0, 480.0)), 5);
+        ui.KeyState s_key = new ui.KeyState();
+        ui.KeyState w_key = s_key;
+        s_ui.keyState(ui.Key.F12, w_key);
+        check(s_key.v_pressed && s_key.v_released && !s_key.v_down, 3);
+        ui.PointerState s_p = new ui.PointerState();
+        ui.PointerState w_p = s_p;
+        s_ui.pointerState(ui.MouseButton.Right, w_p);
+        check(s_p.v_pressed && s_p.v_released && !s_p.v_down &&
+              s_p.v_pressX == 30.0 && s_p.v_releaseY == 62.0 && s_p.v_moved &&
+              s_p.v_wheelX == 1.5 && s_p.v_wheelY == -2.25, 4);
+        ui.Bounds s_panel = new ui.Bounds();
+        ui.Bounds w_panel = s_panel;
+        s_panel.assign(0.0, 0.0, 440.0, 480.0);
+        check(s_ui.beginPanel("Tools", w_panel), 5);
         check(s_ui.hasFocus() && s_ui.windowHovered() && s_ui.anyWindowHovered() && s_ui.anyItemActive(), 6);
-        ui.Bounds v_content = s_ui.contentBounds();
-        check(v_content.v_width > 300.0 && v_content.v_y > 0.0, 7);
+        ui.Bounds s_content = new ui.Bounds();
+        ui.Bounds w_content = s_content;
+        s_ui.contentBounds(w_content);
+        check(s_content.v_width > 300.0 && s_content.v_y > 0.0, 7);
         s_ui.row(50, 0, 1);
-        ui.Hit v_hit = s_ui.widgetHit(ui.MouseButton.Right);
-        check(v_hit.v_hovered && !v_hit.v_previous && v_hit.v_pressed && v_hit.v_released, 8);
-        ui.Hit v_box = s_ui.hitTest(s_ui.bounds(), ui.MouseButton.Left);
-        check(v_box.v_anyRelease && !v_box.v_pressed, 9);
-        ui.Hover v_t = s_ui.hoverDelay(v_hit, ui.Hover(0, false, false), 5, 10, true, true);
-        check(v_t.v_blocked && !v_t.v_ready, 10);
+        ui.Hit s_hit = new ui.Hit();
+        ui.Hit w_hit = s_hit;
+        s_ui.widgetHit(ui.MouseButton.Right, w_hit);
+        check(s_hit.v_hovered && !s_hit.v_previous && s_hit.v_pressed && s_hit.v_released, 8);
+        ui.Bounds s_widget = new ui.Bounds();
+        ui.Bounds w_widget = s_widget;
+        s_ui.bounds(w_widget);
+        ui.Hit s_box = new ui.Hit();
+        ui.Hit w_box = s_box;
+        s_ui.hitTest(w_widget, ui.MouseButton.Left, w_box);
+        check(s_box.v_anyRelease && !s_box.v_pressed, 9);
+        ui.Hover s_previous = new ui.Hover();
+        ui.Hover w_previous = s_previous;
+        s_previous.assign(0, false, false);
+        ui.Hover s_t = new ui.Hover();
+        ui.Hover w_t = s_t;
+        s_ui.hoverDelay(w_hit, w_previous, 5, 10, true, true, w_t);
+        check(s_t.v_blocked && !s_t.v_ready, 10);
         s_ui.label("Target");
         s_ui.scrollGroupTo("log", 5, 17);
-        ui.Scroll v_scroll = s_ui.groupScroll("log");
-        check(v_scroll.v_x == 5 && v_scroll.v_y == 17, 11);
+        ui.Scroll s_scroll = new ui.Scroll();
+        ui.Scroll w_scroll = s_scroll;
+        s_ui.groupScroll("log", w_scroll);
+        check(s_scroll.v_x == 5 && s_scroll.v_y == 17, 11);
         s_ui.row(144, 0, 1);
         check(s_ui.beginGroup("log", "Messages"), 12);
         s_ui.beginFree(96, 1);
-        ui.Bounds v_space = s_ui.freeBounds();
-        ui.Bounds v_local = ui.Bounds(10.0, 20.0, 100.0, 30.0);
-        ui.Bounds v_screen = s_ui.toScreen(v_local);
-        ui.Bounds v_back = s_ui.toLocal(v_screen);
-        check(v_back.v_x == 10.0 && v_back.v_y == 20.0 && v_back.v_width == 100.0 &&
-              v_space.v_width > 250.0 && v_screen.v_y > 100.0, 13);
-        s_ui.place(v_local);
-        ui.Bounds v_cell = s_ui.bounds();
-        check(v_cell.v_x == v_screen.v_x && v_cell.v_y == v_screen.v_y, 14);
+        ui.Bounds s_space = new ui.Bounds();
+        ui.Bounds w_space = s_space;
+        s_ui.freeBounds(w_space);
+        ui.Bounds s_local = new ui.Bounds();
+        ui.Bounds w_local = s_local;
+        s_local.assign(10.0, 20.0, 100.0, 30.0);
+        ui.Bounds s_screen = new ui.Bounds();
+        ui.Bounds w_screen = s_screen;
+        s_ui.toScreen(w_local, w_screen);
+        ui.Bounds s_back = new ui.Bounds();
+        ui.Bounds w_back = s_back;
+        s_ui.toLocal(w_screen, w_back);
+        check(s_back.v_x == 10.0 && s_back.v_y == 20.0 && s_back.v_width == 100.0 &&
+              s_space.v_width > 250.0 && s_screen.v_y > 100.0, 13);
+        s_ui.place(w_local);
+        ui.Bounds s_cell = new ui.Bounds();
+        ui.Bounds w_cell = s_cell;
+        s_ui.bounds(w_cell);
+        check(s_cell.v_x == s_screen.v_x && s_cell.v_y == s_screen.v_y, 14);
         s_ui.label("First");
         s_ui.end(ui.Scope.FreeLayout);
         s_ui.row(140, 600, 1);
@@ -59,32 +97,50 @@ void exercise(ui.StorageMode v_mode) {
         s_ui.end(ui.Scope.Group);
         try { s_ui.scrollGroupTo("log", -1, 0); throw Broken(15); }
         catch (ui.UiError v_scrollErr) { check(v_scrollErr.v_code == -2, 16); }
-        try { s_ui.toLocal(v_screen); throw Broken(17); }
+        ui.Bounds s_invalid = new ui.Bounds();
+        ui.Bounds w_invalid = s_invalid;
+        try {
+            s_ui.toLocal(w_screen, w_invalid);
+            throw Broken(17);
+        }
         catch (ui.UiError v_localErr) { check(v_localErr.v_code == -1, 18); }
         s_ui.scrollTo(2, 3);
-        ui.Scroll v_window = s_ui.windowScroll();
-        check(v_window.v_x == 2 && v_window.v_y == 3, 19);
+        ui.Scroll s_window = new ui.Scroll();
+        ui.Scroll w_window = s_window;
+        s_ui.windowScroll(w_window);
+        check(s_window.v_x == 2 && s_window.v_y == 3, 19);
         s_ui.end(ui.Scope.Window);
-        s_ui.convert(1703936);
+        ui.Frame s_frame = new ui.Frame();
+        ui.Frame w_frame = s_frame;
+        s_ui.convert(1703936, w_frame);
         s_ui.clear();
         s_ui.showWindow("Tools", false);
         check(s_ui.isHidden("Tools") && !s_ui.isClosed("Tools"), 20);
         s_ui.beginInput();
         s_ui.endInput();
-        check(!s_ui.beginPanel("Tools", ui.Bounds(20.0, 20.0, 320.0, 160.0)), 21);
+        s_panel.assign(20.0, 20.0, 320.0, 160.0);
+        check(!s_ui.beginPanel("Tools", w_panel), 21);
         check(!s_ui.anyWindowHovered(), 22);
         s_ui.clear();
         check(s_ui.isHidden("Tools"), 23);
         s_ui.showWindow("Tools", true);
         s_ui.beginInput();
         s_ui.endInput();
-        check(s_ui.beginPanel("Tools", ui.Bounds(20.0, 20.0, 320.0, 160.0)), 24);
-        ui.Bounds v_same = s_ui.windowBounds();
-        check(!s_ui.isHidden("Tools") && v_same.v_width == 440.0 && s_ui.hasFocus(), 25);
+        s_panel.assign(20.0, 20.0, 320.0, 160.0);
+        check(s_ui.beginPanel("Tools", w_panel), 24);
+        ui.Bounds s_same = new ui.Bounds();
+        ui.Bounds w_same = s_same;
+        s_ui.windowBounds(w_same);
+        check(!s_ui.isHidden("Tools") && s_same.v_width == 440.0 && s_ui.hasFocus(), 25);
         s_ui.row(50, 0, 1);
-        ui.Hit v_still = s_ui.widgetHit(ui.MouseButton.Left);
-        ui.Hover v_wait = s_ui.hoverDelay(v_still, ui.Hover(0, false, false), 5, 10, true, false);
-        check(v_still.v_hovered && v_still.v_previous && v_wait.v_ms == 5 && !v_wait.v_ready, 26);
+        ui.Hit s_still = new ui.Hit();
+        ui.Hit w_still = s_still;
+        s_ui.widgetHit(ui.MouseButton.Left, w_still);
+        s_previous.assign(0, false, false);
+        ui.Hover s_wait = new ui.Hover();
+        ui.Hover w_wait = s_wait;
+        s_ui.hoverDelay(w_still, w_previous, 5, 10, true, false, w_wait);
+        check(s_still.v_hovered && s_still.v_previous && s_wait.v_ms == 5 && !s_wait.v_ready, 26);
         s_ui.beginDisabled();
         s_ui.beginDisabled();
         try { s_ui.end(ui.Scope.Window); throw Broken(27); }
@@ -95,25 +151,37 @@ void exercise(ui.StorageMode v_mode) {
         s_ui.key(ui.Key.Enter, true);
         s_ui.cancelInput();
         s_ui.endInput();
-        ui.PointerState v_lost = s_ui.pointerState(ui.MouseButton.Left);
-        ui.KeyState v_lostKey = s_ui.keyState(ui.Key.Enter);
-        check(v_lost.v_cancelled && !v_lost.v_button.v_down && !v_lost.v_button.v_released &&
-              !v_lostKey.v_down && !v_lostKey.v_pressed && !v_lostKey.v_released, 29);
+        ui.PointerState s_lost = new ui.PointerState();
+        ui.PointerState w_lost = s_lost;
+        s_ui.pointerState(ui.MouseButton.Left, w_lost);
+        ui.KeyState s_lostKey = new ui.KeyState();
+        ui.KeyState w_lostKey = s_lostKey;
+        s_ui.keyState(ui.Key.Enter, w_lostKey);
+        check(s_lost.v_cancelled && !s_lost.v_down && !s_lost.v_released &&
+              !s_lostKey.v_down && !s_lostKey.v_pressed && !s_lostKey.v_released, 29);
         check(s_ui.beginWindow("Again", 300, 240), 30);
         s_ui.row(36, 0, 1);
         check(!s_ui.focusButton(1, "Try", true), 31);
         try { s_ui.focusStop(1, true); throw Broken(32); }
         catch (ui.UiError v_idErr) { check(v_idErr.v_code == -1, 33); }
         s_ui.end(ui.Scope.Window);
-        s_ui.convert(1703936);
+        s_ui.convert(1703936, w_frame);
     } finally { s_ui.close(); }
 }
 
 void history(ui.StorageMode v_mode) {
     ui.Context s_ui = new ui.Context(v_mode);
     NativeBuffer s_bytes = new NativeBuffer(8);
+    NativeBuffer w_bytes = s_bytes;
     int64 v_n = 0;
     int64 v_i = 0;
+    ui.EditResult s_edit = new ui.EditResult();
+    ui.EditResult w_edit = s_edit;
+    ui.Bounds s_menu = new ui.Bounds();
+    ui.Bounds w_menu = s_menu;
+    s_menu.assign(1.0, 1.0, 60.0, 60.0);
+    ui.Frame s_frame = new ui.Frame();
+    ui.Frame w_frame = s_frame;
     while (v_i < 5) {
         s_ui.beginInput();
         if (v_i == 0) { s_ui.focusField(1); s_ui.insertText("1"); }
@@ -126,19 +194,25 @@ void history(ui.StorageMode v_mode) {
         s_ui.minimumRow(32, 1);
         check(s_ui.pixelRatio(50) > 0.0 && s_ui.pixelRatio(50) < 1.0, 42);
         if (v_i == 4) {
-            try { s_ui.field(1, s_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Octal); throw Broken(43); }
+            try {
+                s_ui.field(1, w_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Octal, w_edit);
+                throw Broken(43);
+            }
             catch (ui.UiError v_oct) { check(v_oct.v_code == -2, 44); }
-            try { s_ui.field(1, s_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Binary); throw Broken(45); }
+            try {
+                s_ui.field(1, w_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Binary, w_edit);
+                throw Broken(45);
+            }
             catch (ui.UiError v_bin) { check(v_bin.v_code == -2, 46); }
         }
-        ui.EditResult v_edit = s_ui.field(1, s_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Ascii);
-        v_n = v_edit.v_length;
+        s_ui.field(1, w_bytes, v_n, ui.FieldMode.SingleLine, ui.InputFilter.Ascii, w_edit);
+        v_n = s_edit.v_length;
         if (v_i == 0 || v_i == 2) { check(v_n == 1 && s_bytes[0] == 49, 47); }
         if (v_i == 1 || v_i == 3) { check(v_n == 2 && s_bytes[1] == 48, 48); }
         if (v_i == 4) { check(v_n == 3 && s_bytes[2] == 56, 49); }
-        check(!s_ui.beginContextMenu(ui.Bounds(1.0, 1.0, 60.0, 60.0), 100.0, 80.0), 50);
+        check(!s_ui.beginContextMenu(w_menu, 100.0, 80.0), 50);
         s_ui.end(ui.Scope.Window);
-        s_ui.convert(1703936);
+        s_ui.convert(1703936, w_frame);
         v_i = v_i + 1;
     }
     s_ui.close();

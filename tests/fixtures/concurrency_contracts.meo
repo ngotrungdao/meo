@@ -21,14 +21,16 @@ void main() {
         v_text = "changed";
         int64 v_worker = await s_worker;
         string v_received = "empty";
-        print(v_old.tryReceive(v_received) == ChannelStatus.Received);
+        ReceiveResult<string> v_delivery1 = v_old.tryReceive();
+        if (v_delivery1.status == ChannelStatus.Received) { v_received = v_delivery1.value; }
+        print(v_delivery1.status == ChannelStatus.Received);
         print(v_received);
         print(v_worker);
         print(State.v_number);
         {
             Task<void> s_waiting = async {
                 string v_next = "local" + " copy";
-                try { v_old.receive(v_next); print("unexpected"); }
+                try { ReceiveResult<string> v_delivery2 = v_old.receive(); if (v_delivery2.status == ChannelStatus.Received) { v_next = v_delivery2.value; } print("unexpected"); }
                 finally { print(v_next); }
             };
             yield();
@@ -36,6 +38,7 @@ void main() {
         yield();
     }
     string v_after = "unchanged";
-    print(v_old.tryReceive(v_after) == ChannelStatus.Expired);
+    ReceiveResult<string> v_delivery3 = v_old.tryReceive();
+    print(v_delivery3.status == ChannelStatus.Expired);
     print(v_after);
 }

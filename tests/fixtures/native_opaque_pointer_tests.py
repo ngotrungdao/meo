@@ -205,7 +205,6 @@ def main():
             ("", "List<Handle?> s_values = new List<Handle?>();"),
             ("", "List<weak Handle> s_values = new List<weak Handle>();"),
             ("", "Handle w_value;"),
-            ("struct Container { Handle v_value; }", ""),
             ("class Container { Handle v_value; }", ""),
             ("class Container { static Handle v_value; }", ""),
             ("Handle bad() { return Handle(); }", ""),
@@ -228,7 +227,7 @@ def main():
         for prefix in ("void bad() { Handle v_value; }",
                        "void bad() { Handle? v_value; }",
                        "void bad(List<Handle> w_values) {}",
-                       "struct Container { Handle v_value; }",
+                       "class Container { Handle v_value; }",
                        "void ignore<T>() {} void bad() { ignore<Handle>(); }"):
             source.write_text(prefix + DECL + "void main() {}")
             status, text = run_command(command, root)

@@ -21,7 +21,8 @@ void main() {
         Task<void> s_cancel = async {
             string? v_local = "old";
             try {
-                v_read.receive(v_local);
+                ReceiveResult<string?> v_delivery1 = v_read.receive();
+                if (v_delivery1.status == ChannelStatus.Received) { v_local = v_delivery1.value; }
             } finally {
                 print(v_local ?? "missing");
             }
@@ -32,12 +33,14 @@ void main() {
     print(v_send.trySend(null) == ChannelStatus.Full);
     Task<void> s_first = async {
         string? v_data = "before";
-        v_read.receive(v_data);
+        ReceiveResult<string?> v_delivery2 = v_read.receive();
+        if (v_delivery2.status == ChannelStatus.Received) { v_data = v_delivery2.value; }
         print(v_data ?? "null");
     };
     Task<void> s_second = async {
         string? v_data;
-        v_read.receive(v_data);
+        ReceiveResult<string?> v_delivery3 = v_read.receive();
+        if (v_delivery3.status == ChannelStatus.Received) { v_data = v_delivery3.value; }
         print(v_data ?? "missing");
     };
     yield();

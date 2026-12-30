@@ -30,14 +30,11 @@ void fail(string v_message) {
     console.writeError(v_message + "\n");
 }
 
-Reply download(Request v_request, string v_output) {
+string download(string v_url, string v_ca, string v_token, int64 v_timeout, string v_output) {
     http.Client s_client = new http.Client();
-    try { return exchange(s_client, v_request, "", v_output); }
+    http.Client w_client = s_client;
+    try { return exchange(w_client, v_url, v_ca, v_token, v_timeout, "", v_output); }
     finally { s_client.stop(); }
-}
-
-void report(Reply v_reply) {
-    console.write("HTTP " + v_reply.v_status.toString() + " " + v_reply.v_size.toString() + " bytes\n");
 }
 
 void main() {
@@ -71,22 +68,23 @@ void main() {
             v_file = s_args.argument(1);
             v_body = messageBody(filesystem.readText(v_file, 8192));
         }
-        Request v_request = Request(s_args.argument(0), v_ca, v_token, v_timeout);
+        string v_url = s_args.argument(0);
         v_file = s_args.argument(s_args.size() - 1);
         if (v_pair) {
-            Request v_other = Request(s_args.argument(1), v_ca, v_token, v_timeout);
-            Task<Reply> s_first = async { return download(v_request, v_file + ".1"); };
-            Task<Reply> s_second = async { return download(v_other, v_file + ".2"); };
-            Reply v_one = await s_first;
-            Reply v_two = await s_second;
-            report(v_one);
-            report(v_two);
+            string v_other = s_args.argument(1);
+            Task<string> s_first = async { return download(v_url, v_ca, v_token, v_timeout, v_file + ".1"); };
+            Task<string> s_second = async { return download(v_other, v_ca, v_token, v_timeout, v_file + ".2"); };
+            string v_one = await s_first;
+            string v_two = await s_second;
+            console.write(v_one);
+            console.write(v_two);
             return;
         }
         http.Client s_client = new http.Client();
-        Reply v_reply = exchange(s_client, v_request, v_body, v_file);
+        http.Client w_client = s_client;
+        string v_reply = exchange(w_client, v_url, v_ca, v_token, v_timeout, v_body, v_file);
         s_client.stop();
-        report(v_reply);
+        console.write(v_reply);
     } catch (cli.CliError v_cli) {
         process.setExitCode(2);
         console.writeError(usage());

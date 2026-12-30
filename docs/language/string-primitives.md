@@ -78,8 +78,9 @@ tests. WSL enabled leak detection. macOS reported zero leaked bytes for
 the primitive probe, string values, Unicode case conversion and text UTF-8.
 Windows used allocation accounting.
 
-Additional Windows and WSL checks covered concurrency contracts,
-channel collection copies, generic channels and generic struct copies.
+Before ordinary structs were removed, Windows and WSL checks covered
+concurrency contracts, channel collection copies, generic channels and
+generic struct copies.
 The generic channel case exceeded the old 64-attempt limit and now runs
 all 99 measured positions under both single and persistent failure.
 These additional cases were not run on macOS.

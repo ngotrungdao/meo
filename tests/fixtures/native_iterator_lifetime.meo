@@ -22,14 +22,15 @@ void first(Sequence w_source) {
 }
 void main() { unsafe {
     Sequence s_source = new Sequence();
+    Sequence w_ref_source = s_source;
     s_source.v_fail = true;
     try {
-        first(s_source);
+        first(w_ref_source);
     } catch (Stop v_stop) {
         print(order());
         s_source.v_fail = false;
     }
-    first(s_source);
+    first(w_ref_source);
     print(order());
     for (int64 v_outer in s_source) {
         for (int64 v_inner in s_source) { break; }

@@ -34,6 +34,7 @@ int64 update(Item w_item, int64 v_n) {
 }
 int64 verify() {
     Parent s_parent = new Parent();
+    Parent w_ref_parent = s_parent;
     s_parent.e_child = new Item();
     Item w_original = s_parent.e_child;
     List<weak Item> s_list = new List<weak Item>();
@@ -41,12 +42,12 @@ int64 verify() {
     s_list.add(w_original);
     unsafe {
         if (checkPixels(sample) != 42 || project(s_list, 0, observe) != 42) { return -1; }
-        if (change(w_original, removeChild(s_parent), update) != 42) { return -2; }
+        if (change(w_original, removeChild(w_ref_parent), update) != 42) { return -2; }
         if (w_original != null || s_list.count() != 0) { return -3; }
         Item w_new = s_parent.e_child;
         w_new?.v_number = 41;
         s_list.add(w_new);
-        if (project(s_list, removeChild(s_parent), observe) != 42 || w_new != null) { return -4; }
+        if (project(s_list, removeChild(w_ref_parent), observe) != 42 || w_new != null) { return -4; }
         Item w_live = s_parent.e_child;
         w_live?.v_number = 41;
         if (change(w_live, 0, update) != 42 || (w_live?.v_number ?? -1) != 42) { return -5; }

@@ -197,7 +197,7 @@ function makeRenameProvider(vscode, request) {
 
 // Wire order matches meo_lsp_token_options. Only the compiler classifies names.
 const tokenTypes = ["namespace", "class", "interface", "struct", "enum", "enumMember",
-  "function", "method", "property", "parameter", "variable", "label"];
+  "function", "method", "property", "parameter", "variable", "label", "type"];
 
 function wireRange(range) {
   const position = p => ({ line: p.line, character: p.character });

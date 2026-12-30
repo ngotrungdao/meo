@@ -40,14 +40,15 @@ void main() {
     s_node.set("node", 5);
     print(s_node.describe());
     Parent s_parent = new Parent();
+    Parent w_ref_parent = s_parent;
     s_parent.e_child = new Node();
     Node w_node = s_parent.e_child;
     w_node?.set("child", 7);
     print(w_node?.describe());
-    print(w_node?.destroy_self(s_parent));
+    print(w_node?.destroy_self(w_ref_parent));
     print(w_node?.skip_when_expired(forbidden_argument()) ?? "skipped");
 
     s_parent.e_child = new Node();
     w_node = s_parent.e_child;
-    print(w_node?.skip_when_expired(delete_child(s_parent)) ?? "revalidated");
+    print(w_node?.skip_when_expired(delete_child(w_ref_parent)) ?? "revalidated");
 }

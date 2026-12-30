@@ -1,9 +1,11 @@
-import std.console { print }; struct Options { bool v_enabled; string v_label; }
+import std.console { print };
+class Options { bool v_enabled; }
 enum Mode : uint8 { On, Off }
 bool test(bool v_value) { return v_value; }
-int64 fromPattern(Options v_options) {
-    switch (v_options) {
-        case Options(v_flag, v_text):
+int64 fromPattern(Options w_options) {
+    switch (w_options) {
+        case is Options w_live:
+            bool v_flag = w_live?.v_enabled ?? false;
             switch (v_flag) {
                 case true: return 1;
                 case false: return 2;
@@ -70,8 +72,12 @@ void changedInput() {
 }
 void main() {
     changedInput();
-    print(fromPattern(Options(true, "yes")));
-    print(fromPattern(Options(false, "no")));
+    Options s_options = new Options();
+    Options w_ref_options = s_options;
+    s_options.v_enabled = true;
+    print(fromPattern(w_ref_options));
+    s_options.v_enabled = false;
+    print(fromPattern(w_ref_options));
     print(fromLocal());
     print(fromCall(true));
     print(fromCall(false));

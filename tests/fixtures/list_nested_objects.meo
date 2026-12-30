@@ -17,7 +17,8 @@ void main() {
     s_watch.add(new List<weak Item>());
     s_watch[0]?.add(w_item);
     print(s_watch[0]?.[0]?.v_number ?? 0);
-    print(rows(Store.s_owned));
+    List<embed List<embed Item>> w_static_owned = Store.s_owned;
+    print(rows(w_static_owned));
     print(Store.s_owned.remove(w_items));
     print(w_item == null && w_items == null);
     print(s_watch[0]?.count() ?? -1);

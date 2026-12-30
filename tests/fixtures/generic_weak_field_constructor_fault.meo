@@ -13,5 +13,6 @@ class Observer<T : object> {
 
 void main() {
     Note s_note = new Note();
-    Observer<Note> s_observer = new Observer<Note>(s_note);
+    Note w_note = s_note;
+    Observer<Note> s_observer = new Observer<Note>(w_note);
 }

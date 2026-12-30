@@ -390,7 +390,6 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
         bind_parameter(parameter);
         if (parameter->resource_mode) {
-            emit_c_resource_contract(ctx, parameter->native_resource_release);
             const char *slot = emit_c_name("meo_v_", parameter->name);
             const char *arg = emit_c_name("meo_arg_", parameter->name);
             const char *epoch = emit_c_name("meo_epoch_", parameter->name);
@@ -518,10 +517,6 @@ void emit_c_lower_program_functions(EmitCContext *ctx) {
     while (*next_struct || *next_class || *next_function) {
         if (*next_struct) {
             StructType *structure = *next_struct;
-            if (structure->constructor) {
-                locate(structure->constructor->name);
-                lower_function(ctx, structure->constructor);
-            }
             for (Function *method = structure->methods; method; method = method->next) {
                 if (method->generic_template)
                     continue;

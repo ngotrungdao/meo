@@ -26,7 +26,8 @@ TypeArgument *parser_current_type_argument(Parser *p) {
     if (!index)
         return NULL;
     TypeArgument *argument = p->type_arguments;
-    while (--index)
+    /* An unspecialized template has names but no concrete arguments. */
+    while (argument && --index)
         argument = argument->next;
     return argument;
 }
@@ -141,6 +142,25 @@ Type parser_nullable_named_struct(Token name) {
     return type;
 }
 
+static StructType *receive_result(Type message, Token use) {
+    char *symbol = allocate(48);
+    snprintf(symbol, 48, "<ReceiveResult:%u>", (unsigned)message);
+    use.text = symbol;
+    StructType *result = intern_struct(use);
+    if (!result->defined) {
+        result->defined = result->exported = 1;
+        result->receive_payload = message;
+        Binding *status = allocate(sizeof(*status)), *value = allocate(sizeof(*value));
+        status->type = find_struct((Token){NAME, "ChannelStatus"})->type;
+        status->name = "status";
+        value->type = message;
+        value->name = "value";
+        status->next = value;
+        result->fields = status;
+    }
+    return result;
+}
+
 static StructType *endpoint_type(Type message, int sender, Token use) {
     char *symbol = allocate(48);
     snprintf(symbol, 48, "<%s:%u>", sender ? "Sender" : "Receiver", (unsigned)message);
@@ -154,6 +174,7 @@ static StructType *endpoint_type(Type message, int sender, Token use) {
         endpoint->endpoint_message->type = message;
     }
     endpoint->sender = sender;
+    if (!sender) endpoint->receive_result = receive_result(message, use)->type;
     return endpoint;
 }
 
@@ -167,6 +188,12 @@ static Type parse_message_type(Parser *p) {
     if (message == VOID || is_native_pointer(message))
         fail("invalid channel message type");
     return message;
+}
+
+Type parser_receive_result(Parser *p) {
+    Token use = p->token;
+    require(p, "ReceiveResult");
+    return receive_result(parse_message_type(p), use)->type;
 }
 
 static StructType *parse_endpoint(Parser *p) {
@@ -251,6 +278,8 @@ static Token parse_object_type(Parser *p, int *list_type, RuntimeType *runtime, 
     *runtime = RT_NONE;
     *list_type = LIST_NONE;
     Token declaration = p->token;
+    if (equal(p->token.text, "ReceiveResult"))
+        fail("ReceiveResult requires an initialized local");
     if (equal(p->token.text, "Sender") || equal(p->token.text, "Receiver"))
         return at_type_use(parse_endpoint(p)->name, declaration);
     if (take(p, "Channel")) {
@@ -386,43 +415,77 @@ void parser_check_disabled_collection(Parser *p) {
     locate(p->token);
 }
 
-/* Probe a type's token shape without looking it up. */
-static int skip_type(Parser *p, int observe);
+/* Probe a type's token shape without looking it up. Only collections store
+   their arguments directly. An endpoint, for example, holds no message. */
+static int skip_type(Parser *p, int observe, DeferredFieldType **fields);
 
-static int skip_type_list(Parser *p, int observe) {
+static int skip_type_list(Parser *p, int observe, DeferredFieldType **fields) {
     if (++p->type_depth > 128)
         fail("generic type nesting limit exceeded");
     int valid;
     do {
         if (!take(p, "weak")) take(p, "embed");
-        valid = skip_type(p, observe);
+        valid = skip_type(p, observe, fields);
     } while (valid && take(p, ","));
     valid = valid && take(p, ">");
     p->type_depth--;
     return valid;
 }
 
-static int skip_type(Parser *p, int observe) {
+static int skip_type(Parser *p, int observe, DeferredFieldType **fields) {
     if (p->token.kind != NAME)
         return 0;
     parser_check_disabled_collection(p);
-    Token qualifier = p->token;
+    Token name = p->token;
+    int collection = fields && parser_starts_collection(p);
+    if (fields && type_parameter_index(p)) fields = NULL;
     advance(p);
     if (take(p, ".")) {
-        if (observe) resolve_import_qualifier(p->unit, qualifier);
+        if (observe) resolve_import_qualifier(p->unit, name);
         if (p->token.kind != NAME)
             return 0;
+        if (fields) {
+            Module *module = imported_module(p->unit, name.text);
+            if (!module) fields = NULL;
+            name = p->token;
+            name.qualified = module;
+        }
         advance(p);
+    } else if (fields) {
+        name.qualified = selective_module(p->unit, name.text);
     }
-    if (take(p, "<") && !skip_type_list(p, observe))
-        return 0;
+    if (take(p, "<")) {
+        if (!skip_type_list(p, observe, collection ? fields : NULL))
+            return 0;
+    } else if (fields && !type_of(name.text)) {
+        DeferredFieldType *field = allocate(sizeof(*field));
+        *field = (DeferredFieldType){name, *fields};
+        *fields = field;
+    }
     take(p, "?");
     return 1;
 }
 
-int parser_skip_type(Parser *p) { return skip_type(p, 0); }
-int parser_skip_type_list(Parser *p) { return skip_type_list(p, 0); }
-int parser_deferred_type(Parser *p) { return skip_type(p, 1); }
+int parser_skip_type(Parser *p) { return skip_type(p, 0, NULL); }
+int parser_skip_type_list(Parser *p) { return skip_type_list(p, 0, NULL); }
+int parser_deferred_type(Parser *p) { return skip_type(p, 1, NULL); }
+
+/* Retain only concrete storage names in a field declaration. Method results,
+   parameters and initializers stay deferred until specialization. */
+void parser_deferred_field(Parser *p, GenericClass *owner) {
+    Parser type = *p;
+    if (!take(&type, "public")) take(&type, "protected");
+    take(&type, "static");
+    parser_final(&type);
+    type.type_parameters = owner->parameters;
+    DeferredFieldType *fields = owner->field_types;
+    if (skip_type(&type, 0, &fields) && type.token.kind == NAME) {
+        advance(&type);
+        if (equal(type.token.text, ";") || equal(type.token.text, "="))
+            owner->field_types = fields;
+    }
+    locate(p->token);
+}
 
 int parser_starts_type_arguments(Parser *p) {
     Parser probe = *p;

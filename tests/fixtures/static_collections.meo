@@ -39,6 +39,8 @@ class Destroyer {
     static Item s_target = new Item(101);
 }
 
+weak Item target() { return Destroyer.s_target; }
+
 void addThroughWeak(List<string> w_names) {
     w_names?.add("weak");
 }
@@ -60,7 +62,8 @@ void main() {
           Registry.s_names[0] == "first" && Registry.s_names.join(",") == "first,second");
     print(Registry.s_names.contains("second") && Registry.s_names.indexOf("first") == 0 &&
           Registry.s_names.lastIndexOf("second") == 1);
-    addThroughWeak(Registry.s_names);
+    List<string> w_static_names = Registry.s_names;
+    addThroughWeak(w_static_names);
     List<string> w_names = Registry.s_names;
     print((w_names?.count() ?? 0) == 3 && (Registry.w_nameView?.count() ?? 0) == 3 &&
           Registry.s_names.remove("weak"));
@@ -79,14 +82,16 @@ void main() {
 
     Registry.s_first.add("one"); Registry.s_first.add("shared");
     Registry.s_second.add("two"); Registry.s_second.add("shared");
-    Registry.s_first.union(Registry.s_second, Registry.s_result);
+    Set<string> w_static_second = Registry.s_second;
+    Set<string> w_static_result = Registry.s_result;
+    Registry.s_first.union(w_static_second, w_static_result);
     print(Registry.s_result.count() == 3 && Registry.s_result.contains("two"));
-    Registry.s_first.intersection(Registry.s_second, Registry.s_result);
+    Registry.s_first.intersection(w_static_second, w_static_result);
     print(Registry.s_result.count() == 1 && Registry.s_result.contains("shared"));
-    Registry.s_first.difference(Registry.s_second, Registry.s_result);
+    Registry.s_first.difference(w_static_second, w_static_result);
     print(Registry.s_result.count() == 1 && Registry.s_result.contains("one"));
     string v_set = "";
-    for (string v_entry in Registry.s_result) { v_set = v_set + v_entry; }
+    for (string v_entry in w_static_result) { v_set = v_set + v_entry; }
     print(v_set == "one" && Registry.s_result.remove("one") && Registry.s_result.isEmpty());
 
     Registry.s_items.add(new Item(10));
@@ -104,26 +109,30 @@ void main() {
 
     {
         Item s_temporary = new Item(60);
-        Registry.s_observers.add(s_temporary);
-        Registry.s_weakEntries.insert("temp", s_temporary);
+        Item w_temporary = s_temporary;
+        Registry.s_observers.add(w_temporary);
+        Registry.s_weakEntries.insert("temp", w_temporary);
         print(Registry.s_observers.count() == 1 && Registry.s_weakEntries.count() == 1);
     }
     print(Registry.s_observers.isEmpty() && Registry.s_weakEntries.isEmpty());
     Holder s_holder = new Holder();
     s_holder.e_items = new List<weak Item>();
     Destroyer.w_holder = s_holder;
-    print(s_holder.e_items?.contains(Destroyer.s_target) == null && s_holder.e_items == null);
-    Registry.s_observers.add(Registry.s_anchor);
+    print(s_holder.e_items?.contains(target()) == null && s_holder.e_items == null);
+    Item w_static_anchor = Registry.s_anchor;
+    Registry.s_observers.add(w_static_anchor);
     Registry.s_weakKeys[Registry.s_anchor] = "anchor";
-    print(Registry.s_observers.contains(Registry.s_anchor) &&
+    print(Registry.s_observers.contains(w_static_anchor) &&
           Registry.s_weakKeys[Registry.s_anchor] == "anchor");
     Registry.s_ownedSet.add(new Item(80));
-    Registry.s_ownedSet.union(Registry.s_ownedSet, Registry.s_weakResult);
+    Set<embed Item> w_static_ownedSet = Registry.s_ownedSet;
+    Set<weak Item> w_static_weakResult = Registry.s_weakResult;
+    Registry.s_ownedSet.union(w_static_ownedSet, w_static_weakResult);
     Item w_owned = null;
-    for (Item w_setItem in Registry.s_ownedSet) { w_owned = w_setItem; }
+    for (Item w_setItem in w_static_ownedSet) { w_owned = w_setItem; }
     print(Registry.s_weakResult.count() == 1 && Registry.s_weakResult.contains(w_owned));
-    Registry.s_weakSet.add(Registry.s_anchor);
-    print(Registry.s_weakSet.contains(Registry.s_anchor));
+    Registry.s_weakSet.add(w_static_anchor);
+    print(Registry.s_weakSet.contains(w_static_anchor));
     Registry.s_ownedKeys.insert(new Item(90), 9);
     Item w_key = null;
     for (Item w_ownedKey in Registry.s_ownedKeys) { w_key = w_ownedKey; }

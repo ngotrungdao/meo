@@ -81,12 +81,13 @@ module app; import std.console { print }; import std.native as native;
 void main() {
     native.Utf8Decoder s_decoder = new native.Utf8Decoder();
     NativeBuffer s_buffer = new NativeBuffer(3);
+    NativeBuffer w_buffer = s_buffer;
     s_buffer[0] = 226; s_buffer[1] = 65; s_buffer[2] = 172;
-    s_decoder.decode(s_buffer, 0, 1);
-    try { s_decoder.decode(s_buffer, 1, 1); }
+    s_decoder.decode(w_buffer, 0, 1);
+    try { s_decoder.decode(w_buffer, 1, 1); }
     catch (native.NativeStringError v_error) { print(v_error.v_reason); }
     s_buffer[1] = 130;
-    print(s_decoder.decode(s_buffer, 1, 2).byteLength());
+    print(s_decoder.decode(w_buffer, 1, 2).byteLength());
     s_decoder.finish();
 }
 """, ["-DMEO_COUNT_ATTEMPTS"])
@@ -99,11 +100,12 @@ module app; import std.console { print }; import std.native as native;
 void main() {
     native.Utf8Decoder s_decoder = new native.Utf8Decoder();
     NativeBuffer s_buffer = new NativeBuffer(3);
+    NativeBuffer w_buffer = s_buffer;
     s_buffer[0] = 226; s_buffer[1] = 130; s_buffer[2] = 172;
     int64 v_index = 0;
     while (v_index < 10000) {
-        s_decoder.decode(s_buffer, 0, 1);
-        s_decoder.decode(s_buffer, 1, 2);
+        s_decoder.decode(w_buffer, 0, 1);
+        s_decoder.decode(w_buffer, 1, 2);
         v_index = v_index + 1;
     }
     s_decoder.finish();
@@ -132,8 +134,8 @@ void main() { print(Helper<Item>.encode(1) == 2); }
 
         # No explicit provider or console import to mask implicit discovery.
         expect("""module app;
-string read<T : value>(const NativeBuffer s_b, T v_tag) { return s_b.readUtf8(0, 0); }
-void main() { NativeBuffer s_b = new NativeBuffer(0); read(s_b, 1); }
+string read<T : value>(const NativeBuffer w_b, T v_tag) { return w_b.readUtf8(0, 0); }
+void main() { NativeBuffer s_b = new NativeBuffer(0); NativeBuffer w_ref_b = s_b; read(w_ref_b, 1); }
 """, "", "Implicit generic counted conversion failed")
         for arguments in ("", "0", "0, 0, 0", "v_offset = 0, v_length = 0"):
             source.write_text("module app; void main() { NativeBuffer s_b = new NativeBuffer(1); "
@@ -158,14 +160,15 @@ bool expired<T : object>(T w_item) { return w_item == null; }
 void main() {
     legacy.Utf8Decoder w_decoder;
     NativeBuffer s_input = new NativeBuffer(2);
+    NativeBuffer w_input = s_input;
     s_input[0] = 194;
     s_input[1] = 162;
     {
         Reader s_reader = new Reader();
         w_decoder = s_reader.e_decoder;
-        w_decoder?.decode(s_input, 0, 1);
+        w_decoder?.decode(w_input, 0, 1);
         s_input[0] = 0;
-        print((w_decoder?.decode(s_input, 1, 1) ?? "").byteLength());
+        print((w_decoder?.decode(w_input, 1, 1) ?? "").byteLength());
         w_decoder?.finish();
     }
     print(expired<n.Utf8Decoder>(w_decoder));
@@ -175,7 +178,7 @@ void main() {
         for body, diagnostic in (
             ("void bad(n.Utf8Decoder s_bad) {} void main() {}", "object parameter 's_bad' requires w_"),
             ("class Bad { n.Utf8Decoder s_bad; } void main() {}", "object field 's_bad' requires w_ or e_"),
-            ("void main() { n.Utf8Decoder s_d = new n.Utf8Decoder(); s_d._v_tail = s_d._v_tail; }", "field '_v_tail' is private"),
+            ("void main() { n.Utf8Decoder s_d = new n.Utf8Decoder(); s_d._v_count = s_d._v_count; }", "field '_v_count' is private"),
         ):
             source.write_text("module app; import std.native as n; " + body, encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", source, generated], root)

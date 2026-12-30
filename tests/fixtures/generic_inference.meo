@@ -1,9 +1,6 @@
-import std.console { print }; struct Counter {
-    int64 v_count;
-    int64 next() {
-        this.v_count = this.v_count + 1;
-        return this.v_count;
-    }
+import std.console { print }; int64 next(int64 v_counter) {
+    v_counter = v_counter + 1;
+    return v_counter;
 }
 
 T identity<T : value>(T v_input) {
@@ -42,11 +39,13 @@ void main() {
     float32 v_single = identity(1.5);
     print(v_single == 1.5);
 
-    Counter v_counter;
-    print(identity(v_counter.next()) == 1);
-    print(v_counter.v_count == 1);
-    Counter v_copy = identity(v_counter);
-    print(v_copy.next() == 2 && v_counter.v_count == 1);
+    int64 v_counter;
+    v_counter = identity(next(v_counter));
+    print(v_counter == 1);
+    print(identity(v_counter) == 1);
+    int64 v_copy = identity(v_counter);
+    v_copy = next(v_copy);
+    print(v_copy == 2 && v_counter == 1);
 
     string v_text = `dynamic:${17}`;
     string v_copy_text = recurse(v_text, 3);

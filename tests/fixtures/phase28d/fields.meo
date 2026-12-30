@@ -69,10 +69,11 @@ void exercise() {
 
     // Argument evaluation destroys the destination. The factory must not run.
     Parent s_parent = new Parent();
+    Parent w_ref_parent = s_parent;
     s_parent.e_box = new Box(0);
     Box w_box = s_parent.e_box;
     unsafe {
-        w_box?.e_item = new NativeResource(field_open(discard(s_parent)), field_drop);
+        w_box?.e_item = new NativeResource(field_open(discard(w_ref_parent)), field_drop);
         verify(w_box == null && field_opens() == 3 && field_drops() == 3, 5);
     }
 }

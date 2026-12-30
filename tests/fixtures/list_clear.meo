@@ -15,14 +15,15 @@ void main() {
     print(s_labels.count() == 1 && s_labels[0] == "fresh:label");
 
     Note s_target = new Note();
+    Note w_target = s_target;
     List<weak Note> s_weak = new List<weak Note>();
-    s_weak.add(s_target);
-    s_weak.add(s_target);
+    s_weak.add(w_target);
+    s_weak.add(w_target);
     print(s_weak.count() == 2 && s_weak.isEmpty() == false);
     List<weak Note> w_alias = s_weak;
     w_alias?.clear();
     print((w_alias?.isEmpty() ?? false) && (w_alias?.count() ?? -1) == 0);
-    s_weak.add(s_target);
+    s_weak.add(w_target);
     print(s_weak[0] != null && s_weak.count() == 1);
     s_weak.clear();
 

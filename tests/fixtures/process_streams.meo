@@ -5,8 +5,9 @@ exception Problem { int64 v_code; }
 
 void exceptionCleanup(string v_executable) {
     List<string> s_arguments = new List<string>();
+    List<string> w_ref_arguments = s_arguments;
     s_arguments.add("stream-hold");
-    process.ChildProcess s_child = new process.ChildProcess(v_executable, s_arguments);
+    process.ChildProcess s_child = new process.ChildProcess(v_executable, w_ref_arguments);
     print(s_child.exitCode() == null);
     print(s_child.wait(process.StreamReady.Stdout, 40) == process.StreamReady.none);
     throw Problem(7);
@@ -18,9 +19,10 @@ void main() {
     catch (Problem v_problem) { print(v_problem.v_code == 7); }
 
     List<string> s_empty = new List<string>();
+    List<string> w_empty = s_empty;
     bool v_startFailed = false;
     try {
-        process.ChildProcess s_missing = new process.ChildProcess(`${v_executable}.missing`, s_empty);
+        process.ChildProcess s_missing = new process.ChildProcess(`${v_executable}.missing`, w_empty);
     } catch (process.ProcessError v_startError) {
         v_startFailed = v_startError.v_operation == "start" && v_startError.v_code > 0;
     }
@@ -35,8 +37,9 @@ void main() {
 
     {
         List<string> s_exitArguments = new List<string>();
+        List<string> w_exitArguments = s_exitArguments;
         s_exitArguments.add("stream-exit-259");
-        process.ChildProcess s_exitChild = new process.ChildProcess(v_executable, s_exitArguments);
+        process.ChildProcess s_exitChild = new process.ChildProcess(v_executable, w_exitArguments);
         s_exitChild.wait(process.StreamReady.Exit, 5000);
         print(s_exitChild.exitCode() == 259);
     }
@@ -46,7 +49,9 @@ void main() {
     List<string> w_arguments = s_arguments;
     process.ChildProcess s_child = new process.ChildProcess(v_executable, w_arguments);
     NativeBuffer s_input = new NativeBuffer(4096);
+    NativeBuffer w_input = s_input;
     NativeBuffer s_output = new NativeBuffer(1031);
+    NativeBuffer w_output = s_output;
     int64 v_index = 0;
     while (v_index < s_input.count()) {
         s_input[v_index] = 65;
@@ -54,7 +59,7 @@ void main() {
     }
 
     bool v_badRange = false;
-    try { s_child.readStdout(s_output, -1, 1); }
+    try { s_child.readStdout(w_output, -1, 1); }
     catch (process.ProcessError v_error) { v_badRange = v_error.v_operation == "range"; }
     print(v_badRange);
 
@@ -69,14 +74,14 @@ void main() {
     while ((v_stdoutOpen || v_stderrOpen) && v_round < 5000) {
         if (v_sent < 65536) {
             s_input[0] = 65;
-            int64 v_written = s_child.writeStdin(s_input, 0, s_input.count());
+            int64 v_written = s_child.writeStdin(w_input, 0, s_input.count());
             v_sent = v_sent + v_written;
             s_input[0] = 0;
         } else if (v_closed == false) {
             v_closed = s_child.closeStdin();
         }
         if (v_stdoutOpen) {
-            int64 v_count = s_child.readStdout(s_output, 0, s_output.count());
+            int64 v_count = s_child.readStdout(w_output, 0, s_output.count());
             if (v_count < 0) { v_stdoutOpen = false; }
             int64 v_outByte = 0;
             while (v_outByte < v_count) {
@@ -86,7 +91,7 @@ void main() {
             if (v_count > 0) { v_stdout = v_stdout + v_count; }
         }
         if (v_stderrOpen) {
-            int64 v_errorCount = s_child.readStderr(s_output, 0, s_output.count());
+            int64 v_errorCount = s_child.readStderr(w_output, 0, s_output.count());
             if (v_errorCount < 0) { v_stderrOpen = false; }
             int64 v_errorByte = 0;
             while (v_errorByte < v_errorCount) {

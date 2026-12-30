@@ -20,11 +20,12 @@ void main() {
     s_db.prepare("SELECT 'ok'");
     if (!s_db.step() || s_db.stringAt(0, 8) != "ok") { throw Failed(); }
     List<float64> s_weights = new List<float64>();
+    List<float64> w_weights = s_weights;
     while (s_weights.count() < 9) { s_weights.add(1.0); }
     unsafe { data_deny(); }
-    try { Model s_none = new Model(s_weights); throw Failed(); }
+    try { Model s_none = new Model(w_weights); throw Failed(); }
     catch (ModelError v_denied) { if (v_denied.v_reason != "allocation") { rethrow; } }
-    Model s_model = new Model(s_weights);
+    Model s_model = new Model(w_weights);
     if (s_model.predict(1.0, 1.0) != 7.0) { throw Failed(); }
     s_model.cancel();
     try { s_model.predict(0.0, 0.0); throw Failed(); }

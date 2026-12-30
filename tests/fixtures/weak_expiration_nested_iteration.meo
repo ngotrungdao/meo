@@ -39,8 +39,8 @@ void main() {
     }
     print(v_total == 5 && s_items.count() == 1 && s_map.count() == 1);
     print(s_items[0]?.v_number == 3 && s_map.containsKey("third"));
-    s_items[0] = null;
-    s_map["third"] = null;
-    s_map["missing:" + "key"] = null;
+    s_items.removeAt(0);
+    s_map.remove("third");
+    s_map.remove("missing:" + "key");
     print(s_items.isEmpty() && s_map.isEmpty());
 }

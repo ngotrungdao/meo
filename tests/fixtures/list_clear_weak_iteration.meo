@@ -2,8 +2,9 @@ class Note {}
 
 void main() {
     Note s_target = new Note();
+    Note w_target = s_target;
     List<weak Note> s_list = new List<weak Note>();
-    s_list.add(s_target);
+    s_list.add(w_target);
     for (Note w_note in s_list) {
         s_list.clear();
     }

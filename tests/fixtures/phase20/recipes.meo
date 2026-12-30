@@ -11,19 +11,19 @@ exception BadRecipe {}
 void main() {
     final string v_input = filesystem.readText("sample.json", 65536);
     json.Document s_doc = new json.Document(v_input, 65536, 4096, 32);
-    json.Node v_root = s_doc.root();
-    json.Node v_rules = s_doc.child(v_root, "rules") ?? v_root;
-    json.Node v_arg = s_doc.at(v_rules, 0) ?? v_root;
-    json.Node v_power = s_doc.child(v_arg, "power") ?? v_root;
-    if (order.scaleInteger("1", s_doc.value(v_power).parseInt64(), 20) != "18446744073709551616") { throw BadRecipe(); }
+    json.Node w_root = s_doc.root();
+    json.Node w_rules = s_doc.child(w_root, "rules");
+    json.Node w_arg = s_doc.at(w_rules, 0);
+    json.Node w_power = s_doc.child(w_arg, "power");
+    if (order.scaleInteger("1", s_doc.value(w_power).parseInt64(), 20) != "18446744073709551616") { throw BadRecipe(); }
     try { order.scaleInteger("1", 64, 19); throw BadRecipe(); }
     catch (order.OrderError v_range) {}
-    json.Node v_unicode = s_doc.child(v_root, "unicode") ?? v_root;
+    json.Node w_unicode = s_doc.child(w_root, "unicode");
     int64 v_i = 0;
     while (v_i < 5) {
-        json.Node v_item = s_doc.at(v_unicode, v_i) ?? v_root;
-        string v_source = s_doc.value(s_doc.at(v_item, 0) ?? v_root);
-        string v_key = s_doc.value(s_doc.at(v_item, 1) ?? v_root);
+        json.Node w_item = s_doc.at(w_unicode, v_i);
+        string v_source = s_doc.value(s_doc.at(w_item, 0));
+        string v_key = s_doc.value(s_doc.at(w_item, 1));
         if (!paths.equivalentName(v_source, v_key)) { throw BadRecipe(); }
         v_i = v_i + 1;
     }
@@ -31,12 +31,19 @@ void main() {
     if (v_compact != v_input) { throw BadRecipe(); }
     filesystem.saveText("pretty.json", s_doc.encode(true, 131072));
     NativeBuffer s_line = new NativeBuffer(128);
-    int64 v_end = text.encodeUtf8("#ifdef FEATURE\r\n(anonymous at file.h:1:2)\nType: DYN", s_line, 0);
-    builder.Line v_one = builder.scanLine(s_line, 0, v_end, true) ?? builder.Line("", 0);
-    builder.Line v_two = builder.scanLine(s_line, v_one.v_next, v_end, true) ?? builder.Line("", 0);
-    builder.Line v_three = builder.scanLine(s_line, v_two.v_next, v_end, true) ?? builder.Line("", 0);
-    if (v_one.v_text.trimPrefix("#ifdef ") != "FEATURE" ||
-        v_two.v_text.trimPrefix("(anonymous at ").trimSuffix(")") != "file.h:1:2" ||
-        v_three.v_text.trimPrefix("Type: ").trim() != "DYN") { throw BadRecipe(); }
+    NativeBuffer w_line = s_line;
+    int64 v_end = text.encodeUtf8("#ifdef FEATURE\r\n(anonymous at file.h:1:2)\nType: DYN", w_line, 0);
+    builder.Line s_one = new builder.Line();
+    builder.Line w_one = s_one;
+    if (!builder.scanLine(w_line, 0, v_end, true, w_one)) { throw BadRecipe(); }
+    builder.Line s_two = new builder.Line();
+    builder.Line w_two = s_two;
+    if (!builder.scanLine(w_line, s_one.v_next, v_end, true, w_two)) { throw BadRecipe(); }
+    builder.Line s_three = new builder.Line();
+    builder.Line w_three = s_three;
+    if (!builder.scanLine(w_line, s_two.v_next, v_end, true, w_three)) { throw BadRecipe(); }
+    if (s_one.v_text.trimPrefix("#ifdef ") != "FEATURE" ||
+        s_two.v_text.trimPrefix("(anonymous at ").trimSuffix(")") != "file.h:1:2" ||
+        s_three.v_text.trimPrefix("Type: ").trim() != "DYN") { throw BadRecipe(); }
     print(42);
 }

@@ -1,16 +1,12 @@
 module generic_library;
 
-public struct Number {
-    int64 v_number;
-    constructor(int64 v_number) { this.v_number = v_number; }
-}
 
 public T copy_value<T : value>(T v_input) { return _copy<T>(v_input); }
 T _copy<T : value>(T v_input) { return v_input; }
 
-public struct Pair<T : unmanaged> { T v_item; }
+public class Pair<T : unmanaged> { T v_item; constructor(T v_item) { this.v_item = v_item; } }
 
-public T unpack<T : unmanaged>(Pair<T> v_pair) { return v_pair.v_item; }
+public T unpack<T : unmanaged>(Pair<T> w_pair, T v_default) { return w_pair?.v_item ?? v_default; }
 public class Note {}
 public bool expired<T : object>(T w_item) { return w_item == null; }
 public T project<T : value>(Note w_note, T v_input) { return v_input; }

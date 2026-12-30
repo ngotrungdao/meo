@@ -37,6 +37,7 @@ void main() {
     print(s_bytes.count());
 
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_calc = new Double();
     Base w_base = s_holder.e_calc;
     Calculator w_calc = s_holder.e_calc;
@@ -44,7 +45,7 @@ void main() {
     print(w_base?.apply(v_n / 2) ?? -1);
     print(w_calc?.apply(v_n / 2) ?? -1);
     print(v_bound(v_n / 2) ?? -1);
-    print(w_calc?.apply(remove(s_holder)) ?? -1);
+    print(w_calc?.apply(remove(w_ref_holder)) ?? -1);
     print(w_calc?.apply(argument()) ?? -2);
     print(v_bound(argument()) ?? -3);
 }

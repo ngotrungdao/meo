@@ -14,6 +14,7 @@ void main() {
     print(s_child.value() + s_local.value() + s_listener.value() + s_stream.value());
     codec.Utf8Decoder s_decoder = new codec.Utf8Decoder();
     NativeBuffer s_bytes = new NativeBuffer(1);
+    NativeBuffer w_bytes = s_bytes;
     s_bytes[0] = 65;
-    print(s_decoder.decode(s_bytes, 0, 1));
+    print(s_decoder.decode(w_bytes, 0, 1));
 }

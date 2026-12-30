@@ -5,9 +5,11 @@ import std.regex;
 void main() {
     string v_text = process.argumentAt(1) ?? "";
     regex.Pattern s_p = new regex.Pattern("(?:[a-b]|aa)*z");
-    regex.Stats v_stats = s_p.measure(v_text);
+    regex.Stats s_stats = new regex.Stats();
+    regex.Stats w_stats = s_stats;
+    s_p.measure(v_text, w_stats);
     print(v_text.byteLength());
-    print(v_stats.v_visits);
-    print(v_stats.v_classes);
-    print(v_stats.v_work);
+    print(s_stats.v_visits);
+    print(s_stats.v_classes);
+    print(s_stats.v_work);
 }

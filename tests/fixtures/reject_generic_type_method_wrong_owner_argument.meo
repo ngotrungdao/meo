@@ -6,5 +6,6 @@ class Box<T : object> {
 void main() {
     Box<Note> s_box = new Box<Note>();
     Other s_other = new Other();
-    print(s_box.method(s_other, 1));
+    Other w_other = s_other;
+    print(s_box.method(w_other, 1));
 }

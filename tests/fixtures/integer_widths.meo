@@ -1,6 +1,11 @@
-import std.console { print }; struct Values {
+import std.console { print };
+class Values {
     int8 v_small;
     uint32? v_large;
+    constructor(int8 v_small, uint32? v_large) {
+        this.v_small = v_small;
+        this.v_large = v_large;
+    }
 }
 
 T twice<T : integer>(T v_value) { return v_value + v_value; }
@@ -19,7 +24,8 @@ void main() {
     print(v_u8 == 255);
     print(v_u16 == 65535);
     print(v_u32 == 4294967295);
-    print(Values(v_i8, echo(v_u32)).v_large == v_u32);
+    Values s_values = new Values(v_i8, echo(v_u32));
+    print(s_values.v_large == v_u32);
     print((echo(null) ?? 12) == 12);
     print(twice<int16>(100) == 200);
     print((v_u32 - 1) == 4294967294);

@@ -1,46 +1,40 @@
-import std.console { print }; class School { string v_name; }
-struct Student {
+import std.console { print };
+class School { string v_name; }
+class Student {
     string v_name;
     List<string> e_scores;
     List<string> w_original;
     School w_school;
-
-    constructor(School w_school) {
-        this.v_name = "student";
-        this.e_scores = new List<string>();
-        this.w_original = this.e_scores;
-        this.w_school = w_school;
-    }
-
-    void record(string v_grade) {
-        this.e_scores?.add(v_grade);
-    }
+    void update() { this?.e_scores?.add("B"); }
 }
-
-Student update(Student v_student) {
-    v_student.record("B");
-    return v_student;
-}
+class District { School e_school; }
 
 void main() {
-    Student v_copy;
-    {
-        School s_school = new School();
-        s_school.v_name = "West";
-        Student v_student = Student(s_school);
-        v_student.record("A");
-        v_copy = update(v_student);
-        print(v_student.e_scores?.count() ?? -1);
-        print(v_copy.e_scores?.join(",") ?? "");
-        print(v_copy.w_school?.v_name ?? "");
-        v_student.e_scores?.add("C");
-        print(v_copy.w_original?.join(",") ?? "");
-        v_student.e_scores = null;
-        print(v_copy.w_original == null);
-    }
-    print(v_copy.w_school == null);
-    List<string> w_old = v_copy.e_scores;
-    v_copy = v_copy;
+    District s_district = new District();
+    s_district.e_school = new School();
+    s_district.e_school?.v_name = "West";
+    Student s_student = new Student();
+    Student w_copySource_student = s_student;
+    s_student.v_name = "student";
+    s_student.w_school = s_district.e_school;
+    s_student.e_scores = new List<string>();
+    s_student.w_original = s_student.e_scores;
+    s_student.e_scores?.add("A");
+    Student s_copy = new Student.copy(w_copySource_student) ?? new Student();
+    Student w_copySource_copy = s_copy;
+    s_copy.update();
+    print(s_student.e_scores?.count() ?? -1);
+    print(s_copy.e_scores?.join(",") ?? "");
+    print(s_copy.w_school?.v_name ?? "");
+    s_student.e_scores?.add("C");
+    print(s_copy.w_original?.join(",") ?? "");
+    s_student.e_scores = null;
+    print(s_copy.w_original == null);
+    s_district.e_school = null;
+    print(s_copy.w_school == null);
+    List<string> w_old = s_copy.e_scores;
+    Student s_saved = new Student.copy(w_copySource_copy) ?? new Student();
+    s_copy.e_scores = null;
     print(w_old == null);
-    print(v_copy.e_scores?.join(",") ?? "");
+    print(s_saved.e_scores?.join(",") ?? "");
 }

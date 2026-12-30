@@ -44,7 +44,7 @@ an unused value accessor. Reject two bindings on a single-item source.
 | Declared component | Loop slot | Lifetime |
 |---|---|---|
 | Scalar, enum, flags or eligible value | Exact `v_` type | Independent value per step |
-| String or managed struct | Exact `v_` type | Existing managed copy and cleanup rules |
+| String | Exact `v_` type | Existing managed copy and cleanup rules |
 | Nullable value | Matching nullable `v_` type | Null is a valid item |
 | Weak or embedded object | Matching `w_` type | May expire during the body |
 | Supported nested collection | Matching `w_` shape | No change to the ownership tree |
@@ -68,8 +68,7 @@ declaring source type. It supplies two public, non-generic instance
 methods with no arguments, `bool moveNext()` and `T current()`.
 An optional public, non-generic, parameterless instance method
 `V currentValue()` enables a second binding. Each binding must match
-its accessor's result. Values, nullable values,
-managed structs and strings use ordinary value slots. A result such as
+its accessor's result. Values, including nullable values and strings, use ordinary value slots. A result such as
 `weak Item current()` binds to `Item w_item`. Owners, resources, native
 pointers and C records cannot be yielded.
 
@@ -248,10 +247,10 @@ allocation. Validation checks the links, live source count and weak slots.
   receiver context. Recursion can revisit a body, but the compiler
   accepts the group only after checking every dependency. This proves
   independence from source value writes, not termination.
-- Scalar and string values can pass through locals, parameters and nested
-  reference-free structs. The [helper example](../../tests/fixtures/iterator_snapshot_helpers.meo)
+- Scalar and string values can pass through locals and parameters.
+  The [helper example](../../tests/fixtures/iterator_snapshot_helpers.meo)
   changes the original text and count while the cursor keeps both copies.
-  A copied struct containing a live weak link still requires the guard.
+  A live weak link still requires the guard.
 - A cursor can test its weak field against null. A call through such a
   field must have at least one known implementation, and every concrete
   implementation must work without inspecting or changing the receiver.

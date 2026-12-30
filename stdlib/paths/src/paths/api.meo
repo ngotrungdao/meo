@@ -11,13 +11,15 @@ string _query(string v_path, int64 v_mode) {
     int64 v_n = v_path.byteLength();
     if (v_n > 131070 || v_path.containsRune(0)) { throw PathError(v_path, "path", 0); }
     NativeBuffer s_in = new NativeBuffer(v_n + 1);
-    int64 v_size = text.encodeUtf8(v_path, s_in, 0);
+    NativeBuffer w_in = s_in;
+    int64 v_size = text.encodeUtf8(v_path, w_in, 0);
     s_in[v_size] = 0;
     NativeBuffer s_out = new NativeBuffer(131072);
+    NativeBuffer w_ref_out = s_out;
     int64 v_len = 0;
     unsafe { v_len = meoPathQuery(v_mode, s_in, v_n, s_out, s_out.count()); }
     if (v_len < 0) { throw PathError(v_path, "query", 0 - v_len); }
-    return text.decodeUtf8(s_out, 0, v_len);
+    return text.decodeUtf8(w_ref_out, 0, v_len);
 }
 
 public string workingDirectory() { return _query("", 0); }
@@ -73,11 +75,12 @@ public bool equivalentName(string v_a, string v_b) {
 int64 _walk(string v_root, string v_prefix, List<string> w_out, int64 v_depth, int64 v_entries, int64 v_bytes) {
     if (v_depth < 0) { throw PathError(v_root, "depth", 0); }
     List<string> s_names = new List<string>();
+    List<string> w_names = s_names;
     string v_dir = v_root;
     if (v_prefix != "") { v_dir = v_root + "/" + v_prefix; }
     string v_id = identity(v_dir);
-    filesystem.listDirectory(v_dir, s_names, v_entries, v_bytes);
-    order.sortStrings(s_names);
+    filesystem.listDirectory(v_dir, w_names, v_entries, v_bytes);
+    order.sortStrings(w_names);
     for (string v_name in s_names) {
         string v_part = join(v_prefix, v_name);
         string v_file = v_root + "/" + v_part;
@@ -85,12 +88,12 @@ int64 _walk(string v_root, string v_prefix, List<string> w_out, int64 v_depth, i
             throw PathError(v_file, "limit", 0);
         }
         string v_before = identity(v_file);
-        filesystem.FileInfo v_info = filesystem.info(v_file);
-        if (v_info.v_kind == filesystem.PathKind.Directory) {
+        filesystem.PathKind v_kind = filesystem.kind(v_file);
+        if (v_kind == filesystem.PathKind.Directory) {
             w_out?.add(v_part + "/");
             if (v_part.byteLength() >= v_bytes) { throw PathError(v_file, "bytes", 0); }
             v_bytes = _walk(v_root, v_part, w_out, v_depth - 1, v_entries, v_bytes - v_part.byteLength() - 1);
-        } else if (v_info.v_kind == filesystem.PathKind.File && linkCount(v_file) == 1) {
+        } else if (v_kind == filesystem.PathKind.File && linkCount(v_file) == 1) {
             w_out?.add(v_part);
             v_bytes = v_bytes - v_part.byteLength();
         } else { throw PathError(v_file, "type or link", 0); }
@@ -105,7 +108,8 @@ public void walk(string v_root, List<string> w_out, int64 v_depth, int64 v_entri
         throw PathError(v_root, "limit", 0);
     }
     List<string> s_pending = new List<string>();
-    int64 v_left = _walk(v_root, "", s_pending, v_depth, v_entries, v_bytes);
+    List<string> w_pending = s_pending;
+    int64 v_left = _walk(v_root, "", w_pending, v_depth, v_entries, v_bytes);
     for (string v_ready in s_pending) { w_out?.add(v_ready); }
 }
 
@@ -126,7 +130,8 @@ public class TemporaryTree {
         final string v_dir = join(canonical(v_parent), ".stage-" + randomName());
         this.v_path = v_dir;
         NativeBuffer s_name = new NativeBuffer(v_dir.byteLength() + 1);
-        int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
+        NativeBuffer w_name = s_name;
+        int64 v_n = text.encodeUtf8(v_dir, w_name, 0);
         s_name[v_n] = 0;
         unsafe {
             this._e_dir = new NativeResource(meoScratchTreeCreate(s_name, v_n), meoScratchClose);
@@ -149,7 +154,8 @@ public class TemporaryDirectory {
         final string v_dir = join(canonical(v_parent), ".stage-" + randomName());
         this.v_path = v_dir;
         NativeBuffer s_name = new NativeBuffer(v_dir.byteLength() + 1);
-        int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
+        NativeBuffer w_name = s_name;
+        int64 v_n = text.encodeUtf8(v_dir, w_name, 0);
         s_name[v_n] = 0;
         unsafe {
             this._e_dir = new NativeResource(meoScratchCreate(s_name, v_n), meoScratchClose);
@@ -176,7 +182,8 @@ public class Workspace {
         final string v_dir = join(canonical(v_parent), ".stage-" + randomName());
         this.v_path = v_dir;
         NativeBuffer s_name = new NativeBuffer(v_dir.byteLength() + 1);
-        int64 v_n = text.encodeUtf8(v_dir, s_name, 0);
+        NativeBuffer w_name = s_name;
+        int64 v_n = text.encodeUtf8(v_dir, w_name, 0);
         s_name[v_n] = 0;
         unsafe {
             this._e_root = new NativeResource(meoScratchCreate(s_name, v_n), meoScratchClose);
@@ -187,7 +194,8 @@ public class Workspace {
     int64 create(int64 v_parent, string v_name, bool v_directory) {
         final string v_checked = join("", v_name);
         NativeBuffer s_name = new NativeBuffer(v_checked.byteLength() + 1);
-        int64 v_n = text.encodeUtf8(v_checked, s_name, 0);
+        NativeBuffer w_name = s_name;
+        int64 v_n = text.encodeUtf8(v_checked, w_name, 0);
         s_name[v_n] = 0;
         int64 v_kind = 0;
         if (v_directory) { v_kind = 1; }
@@ -208,7 +216,8 @@ public class Workspace {
     void moveToSibling(string v_name) {
         final string v_checked = join("", v_name);
         NativeBuffer s_name = new NativeBuffer(v_checked.byteLength() + 1);
-        int64 v_n = text.encodeUtf8(v_checked, s_name, 0);
+        NativeBuffer w_name = s_name;
+        int64 v_n = text.encodeUtf8(v_checked, w_name, 0);
         s_name[v_n] = 0;
         int64 v_error = 0;
         unsafe { v_error = meoScratchMove(this?._e_root, s_name, v_n); }

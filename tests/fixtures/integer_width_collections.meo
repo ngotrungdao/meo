@@ -1,4 +1,7 @@
-import std.console { print }; struct Key { uint64 v_key; int8? v_tag; }
+import std.console { print };
+string key(uint64 v_key, int8? v_tag) {
+    return `${v_key}:${v_tag}`;
+}
 bool seen<T : integer & hashable>(T v_key) {
     Set<T> s_values = new Set<T>();
     s_values.add(v_key);
@@ -16,8 +19,8 @@ void main() {
     s_map[null] = 127;
     print((s_map[v_max] ?? 0) == -128);
     print((s_map[null] ?? 0) == 127);
-    Map<Key, uint64> s_structs = new Map<Key, uint64>();
-    s_structs[Key(v_max, null)] = v_max;
-    print((s_structs[Key(v_max, null)] ?? 0) == v_max);
+    Map<string, uint64> s_numbers = new Map<string, uint64>();
+    s_numbers[key(v_max, null)] = v_max;
+    print((s_numbers[key(v_max, null)] ?? 0) == v_max);
     print(seen<uint64>(v_max));
 }

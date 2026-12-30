@@ -2,7 +2,9 @@ class Item {}
 void main() {
     Set<weak Item> s_items = new Set<weak Item>();
     Item s_first = new Item();
+    Item w_first = s_first;
     Item s_second = new Item();
-    s_items.add(s_first);
-    for (Item w_item in s_items) { s_items.add(s_second); }
+    Item w_second = s_second;
+    s_items.add(w_first);
+    for (Item w_item in s_items) { s_items.add(w_second); }
 }

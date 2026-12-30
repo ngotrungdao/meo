@@ -12,6 +12,7 @@ int64 grow(List<string> w_words) {
 void main() {
     char4 v_nul = (0).toChar4();
     List<string> s_words = new List<string>();
+    List<string> w_ref_words = s_words;
     s_words.add("one");
     List<string> s_empty = new List<string>();
     List<embed List<string>> s_rows = new List<embed List<string>>();
@@ -24,6 +25,6 @@ void main() {
     s_tree[0]?.[0]?.add(`${(233).toChar4()}`);
     unsafe {
         print(inspect_strings(s_words, s_words, s_rows, s_tree, s_empty, s_empty,
-                              null, null, s_words, s_words, grow(s_words)));
+                              null, null, s_words, s_words, grow(w_ref_words)));
     }
 }

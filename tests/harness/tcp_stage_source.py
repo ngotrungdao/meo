@@ -48,7 +48,9 @@ BODY
             }
         };
         int64 v_item = 0;
-        if (v_wait.receive(v_item) != ChannelStatus.Received || v_item != 1) { throw Unexpected(); }
+        ReceiveResult<int64> v_delivery1 = v_wait.receive();
+        if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
+        if (v_delivery1.status != ChannelStatus.Received || v_item != 1) { throw Unexpected(); }
     }
     yield();
 """

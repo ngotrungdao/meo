@@ -11,20 +11,23 @@ void main() {
     List<weak Note> s_observers = new List<weak Note>();
     Note w_expired;
     Note s_other = new Note();
+    Note w_other = s_other;
     s_other.v_number = 7;
     Special s_child = new Special();
+    Special w_child = s_child;
     s_child.v_number = 7;
-    print(s_observers.indexOf(null) == -1 && s_observers.contains(s_child) == false);
+    print(s_observers.indexOf(null) == -1 && s_observers.contains(w_child) == false);
     {
         Note s_target = new Note();
+        Note w_target = s_target;
         s_target.v_number = 7;
         w_expired = s_target;
-        s_observers.add(s_child);
-        s_observers.add(s_target);
-        s_observers.add(s_target);
+        s_observers.add(w_child);
+        s_observers.add(w_target);
+        s_observers.add(w_target);
         s_observers.reserve(32);
-        print(s_observers.indexOf(s_target) == 1 && s_observers.contains(s_target));
-        print(s_observers.indexOf(s_other) == -1 && s_observers.indexOf(s_child) == 0);
+        print(s_observers.indexOf(w_target) == 1 && s_observers.contains(w_target));
+        print(s_observers.indexOf(w_other) == -1 && s_observers.indexOf(w_child) == 0);
         print(s_observers.indexOf(null) == -1);
     }
     print(w_expired == null && s_observers.indexOf(w_expired) == -1);
@@ -49,9 +52,10 @@ void main() {
     print(w_second == null && s_owned.indexOf(w_second) == -1);
 
     Box s_box = new Box();
-    print(s_box.e_notes?.contains(s_child) == null);
+    Box w_ref_box = s_box;
+    print(s_box.e_notes?.contains(w_child) == null);
     s_box.e_notes = new List<weak Note>();
     List<weak Note> w_list = s_box.e_notes;
-    print((w_list?.indexOf(s_child) ?? -2) == -1);
-    print(w_list?.indexOf(s_owned[expire(s_box)]) == null && w_list == null);
+    print((w_list?.indexOf(w_child) ?? -2) == -1);
+    print(w_list?.indexOf(s_owned[expire(w_ref_box)]) == null && w_list == null);
 }

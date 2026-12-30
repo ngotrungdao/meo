@@ -1,4 +1,5 @@
-import std.console { print }; exception Stop {}
+import std.console { print };
+exception Stop {}
 class Trace {
     static int64 v_log = 0;
     static int64 mark(int64 v_digit) {
@@ -17,7 +18,7 @@ class Slot {
         return v_a + v_b;
     }
 }
-struct Pair {
+class Pair {
     int64 v_code;
     constructor(int64 v_first, int64 v_second) {
         Trace.mark(3);
@@ -41,8 +42,8 @@ string stop() { Trace.mark(2); throw Stop(); }
 void consume(string v_a, string v_b, string v_c) { Trace.mark(4); }
 
 void main() {
-    Pair v_pair = Pair(Trace.mark(1), Trace.mark(2));
-    print(v_pair.v_code);
+    Pair s_pair = new Pair(Trace.mark(1), Trace.mark(2));
+    print(s_pair.v_code);
     Trace.flush();
     print(combine(Trace.mark(1), v_third = Trace.mark(2), v_second = Trace.mark(3)));
     Trace.flush();
@@ -61,11 +62,12 @@ void main() {
     print(maybe(5, false) ?? maybe(6, true) ?? Trace.mark(7));
     Trace.flush();
     Slot s_slot = new Slot();
-    print(target(s_slot)?.add(Trace.mark(2), Trace.mark(3)) ?? 0);
+    Slot w_ref_slot = s_slot;
+    print(target(w_ref_slot)?.add(Trace.mark(2), Trace.mark(3)) ?? 0);
     print(target(null)?.add(Trace.mark(5), Trace.mark(6)) ?? Trace.mark(7));
     Trace.flush();
-    target(s_slot)?.v_value ??= Trace.mark(2);
-    target(s_slot)?.v_value ??= Trace.mark(3);
+    target(w_ref_slot)?.v_value ??= Trace.mark(2);
+    target(w_ref_slot)?.v_value ??= Trace.mark(3);
     target(null)?.v_value = Trace.mark(4);
     print(s_slot.v_value ?? 0);
     Trace.flush();

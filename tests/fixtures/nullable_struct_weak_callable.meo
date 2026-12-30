@@ -1,64 +1,63 @@
-import std.console { print }; alias Reader = int64 Function();
-struct Holder { Reader v_read; }
-struct Snapshot { string v_text; Holder? v_holder; }
+import std.console { print };
+alias Reader = int64 Function();
+class Snapshot {
+    string v_text;
+    Reader v_read;
+    constructor(string v_text, Reader v_read) { this.v_text = v_text; this.v_read = v_read; }
+}
 int64 answer() { return 42; }
 
 class Runner {
-    static Snapshot? v_saved;
+    static Snapshot s_saved = new Snapshot("", answer);
     Reader e_read;
-
-    static void install(Runner w_runner, Snapshot? v_snapshot) {
-        Runner.v_saved = v_snapshot;
+    static void install(Runner w_runner, Snapshot w_snapshot) {
+        Runner.s_saved.v_text = w_snapshot?.v_text ?? "";
+        Reader v_callback = w_snapshot?.v_read ?? answer;
+        Runner.s_saved.v_read = v_callback;
         w_runner?.e_read.create(() {
-            Snapshot v_copy = v_snapshot ?? Snapshot("missing", null);
-            Holder v_holder = v_copy.v_holder ?? Holder(answer);
-            Reader v_callback = v_holder.v_read;
             return v_callback() ?? -1;
         });
     }
-
     int64 read() { return this?.e_read?.() ?? -1; }
 }
 
 void main() {
-    Holder? v_holder = Holder(answer);
-    Holder v_copy = v_holder ?? Holder(answer);
-    Reader v_read = v_copy.v_read;
+    Reader v_read;
+    {
+        Snapshot s_snapshot = new Snapshot("answer", answer);
+        v_read = s_snapshot.v_read;
+        print((v_read() ?? -1) == 42);
+    }
     print((v_read() ?? -1) == 42);
-    v_holder = null;
-    print((v_read() ?? -1) == 42);
-    Holder? v_expired;
+    Reader v_expiredRead;
     {
         int64 v_number = 11;
         Reader s_local = () { return v_number; };
-        v_expired = Holder(s_local);
+        Reader w_local = s_local;
+        Snapshot s_holder = new Snapshot("temporary", w_local);
+        v_expiredRead = s_holder.v_read;
     }
-    Holder v_observed = v_expired ?? Holder(answer);
-    Reader v_expiredRead = v_observed.v_read;
     print((v_expiredRead() ?? -1) == -1);
 
     Runner s_runner = new Runner();
+    Runner w_ref_runner = s_runner;
     {
         int64 v_nextNumber = 23;
         Reader s_nextLocal = () { return v_nextNumber; };
-        Snapshot? v_snapshot = Snapshot(`captured snapshot ${123}`, Holder(s_nextLocal));
-        Runner.install(s_runner, v_snapshot);
-        v_snapshot = null;
-        print(s_runner.read() == 23);
-        switch (Runner.v_saved) {
-            case Snapshot(v_liveText, Holder(v_liveCallback)):
-                print(v_liveText == "captured snapshot 123" && (v_liveCallback() ?? -1) == 23);
-            default: print(false);
+        Reader w_nextLocal = s_nextLocal;
+        {
+            Snapshot s_pending = new Snapshot(`captured snapshot ${123}`, w_nextLocal);
+            Snapshot w_pending = s_pending;
+            Runner.install(w_ref_runner, w_pending);
         }
+        print(s_runner.read() == 23);
+        Reader v_liveCallback = Runner.s_saved.v_read;
+        print(Runner.s_saved.v_text == "captured snapshot 123" && (v_liveCallback() ?? -1) == 23);
     }
     print(s_runner.read() == -1);
-    Snapshot v_saved = Runner.v_saved ?? Snapshot("missing", null);
-    print(v_saved.v_text == "captured snapshot 123");
-    switch (Runner.v_saved) {
-        case Snapshot(v_text, Holder(v_callback)):
-            print(v_text == "captured snapshot 123" && (v_callback() ?? -1) == -1);
-        default: print(false);
-    }
-    Runner.v_saved = null;
+    print(Runner.s_saved.v_text == "captured snapshot 123");
+    Reader v_callback = Runner.s_saved.v_read;
+    print(Runner.s_saved.v_text == "captured snapshot 123" && (v_callback() ?? -1) == -1);
+    Runner.s_saved.v_read = answer;
     print(s_runner.read() == -1);
 }

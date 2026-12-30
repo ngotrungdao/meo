@@ -1,7 +1,7 @@
 module outputs;
 
 exception OutputError { int32 v_code; }
-struct Point { int64 v_x; char4 v_label; }
+record Point { int64 v_x; char4 v_label; }
 
 export "C" int64 make(c_array_out Map<string, embed List<embed Set<string>>> w_groups,
                       c_array_out Set<int64> w_ids,

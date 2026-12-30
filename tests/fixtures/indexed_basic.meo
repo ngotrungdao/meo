@@ -8,10 +8,11 @@ int64 key() { print("key"); return 1; }
 string value() { print("value"); return "val" + "ue"; }
 void main() {
     Slot s_slot = new Slot();
+    Slot w_ref_slot = s_slot;
     s_slot[1] = "initial";
     print(s_slot[1]);
-    receiver(s_slot)?.[key()] = value();
-    print(receiver(s_slot)?.[key()] ?? "none");
+    receiver(w_ref_slot)?.[key()] = value();
+    print(receiver(w_ref_slot)?.[key()] ?? "none");
     Slot w_empty;
     w_empty?.[key()] = value();
     print(w_empty?.[key()] ?? "none");

@@ -1,23 +1,24 @@
-import std.console { print }; struct Point {
+import std.console { print };
+class Point {
     int64 v_x;
-
-    int64 read(int64 v_unused) { return this.v_x; }
-
-    void shift(int64 v_change) {
-        this.v_x = this.v_x + v_change;
+    constructor(int64 v_x) {
+        this.v_x = v_x;
     }
 }
-class Holder { Point v_point; }
+int64 read(int64 v_x, int64 v_unused) { return v_x; }
+
+class Holder { Point e_point; }
 
 int64 replace_point(Holder w_holder) {
-    w_holder?.v_point = Point(50);
+    w_holder?.e_point = new Point(50);
     return 0;
 }
 
 void main() {
     Holder s_holder = new Holder();
-    s_holder.v_point = Point(6);
-    print(s_holder.v_point.read(replace_point(s_holder)));
-    s_holder.v_point.shift(2);
-    print(s_holder.v_point.v_x);
+    Holder w_ref_holder = s_holder;
+    s_holder.e_point = new Point(6);
+    print(read(s_holder.e_point?.v_x ?? 0, replace_point(w_ref_holder)));
+    s_holder.e_point?.v_x = (s_holder.e_point?.v_x ?? 0) + 2;
+    print(s_holder.e_point?.v_x);
 }

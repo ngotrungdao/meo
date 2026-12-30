@@ -1,4 +1,12 @@
-import std.console { print }; struct Point { int64 v_x; bool v_mark; }
+import std.console { print };
+class Point {
+    int64 v_x;
+    bool v_mark;
+    constructor(int64 v_x, bool v_mark) {
+        this.v_x = v_x;
+        this.v_mark = v_mark;
+    }
+}
 class Box { Map<string, string?> e_names; }
 
 string clear_map(Box w_box) {
@@ -13,6 +21,7 @@ string replace_removed(Map<string, string?> w_names) {
 
 void main() {
     Map<string, string?> s_names = new Map<string, string?>();
+    Map<string, string?> w_ref_names = s_names;
     print(s_names["missing"] == null && s_names.isEmpty());
     string v_key = "dynamic:" + "key";
     s_names.insert(v_key, "first:" + "value");
@@ -34,29 +43,30 @@ void main() {
     print(v_order == "|dynamic:key|another|null");
     print(s_names.remove("missing") == false && s_names.remove("another"));
     s_names["reinsert"] = "initial";
-    s_names["reinsert"] = replace_removed(s_names);
+    s_names["reinsert"] = replace_removed(w_ref_names);
     print(s_names["reinsert"] == "new:value" && s_names.count() == 3);
     s_names.clear();
     print(s_names.isEmpty() && v_saved == "first:value");
 
-    Map<Point, int64> s_points = new Map<Point, int64>();
-    Point v_key_point = Point(7, true);
-    s_points[v_key_point] = 14;
-    v_key_point.v_x = 9;
-    s_points[v_key_point] = 18;
-    print((s_points[Point(7, true)] ?? 0) == 14 && (s_points[Point(9, true)] ?? 0) == 18);
-    print(s_points[v_key_point] == 18 && s_points[Point(7, false)] == null);
+    Map<string, int64> s_points = new Map<string, int64>();
+    Point s_point = new Point(7, true);
+    s_points[`${s_point.v_x}:${s_point.v_mark}`] = 14;
+    s_point.v_x = 9;
+    s_points[`${s_point.v_x}:${s_point.v_mark}`] = 18;
+    print((s_points["7:true"] ?? 0) == 14 && (s_points["9:true"] ?? 0) == 18);
+    print(s_points[`${s_point.v_x}:${s_point.v_mark}`] == 18 && s_points["7:false"] == null);
 
-    Map<bool, Point> s_positions = new Map<bool, Point>();
-    s_positions[true] = Point(5, true);
-    Point v_position = s_positions[true] ?? Point(0, false);
-    print(v_position == Point(5, true) && s_positions[false] == null);
+    Map<bool, embed Point> s_positions = new Map<bool, embed Point>();
+    s_positions.insert(true, new Point(5, true));
+    Point w_position = s_positions[true];
+    print(w_position?.v_x == 5 && (w_position?.v_mark ?? false) && s_positions[false] == null);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     print(s_box.e_names?.containsKey("key") == null);
     s_box.e_names = new Map<string, string?>();
     Map<string, string?> w_names = s_box.e_names;
     w_names?.["key"] = "old:" + "value";
-    w_names?.["key"] = clear_map(s_box);
+    w_names?.["key"] = clear_map(w_ref_box);
     print(w_names == null && w_names?.["key"] == null);
 }

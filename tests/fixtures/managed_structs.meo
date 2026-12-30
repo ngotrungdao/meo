@@ -1,63 +1,71 @@
-import std.console { print }; struct Label {
+import std.console { print };
+class Label {
     string v_left;
     string v_right;
-
     constructor(string v_left, string v_right) {
         this.v_left = v_left;
         this.v_right = v_right;
     }
-
-    void rename(string v_left) { this.v_left = v_left; }
-    string read() { return this.v_left; }
 }
 
-struct Wrapped {
-    Label v_label;
+class Wrapped {
+    Label e_label;
     string? v_note;
+    constructor(string v_left, string v_right, string? v_note) {
+        this.e_label = new Label(v_left, v_right);
+        this.v_note = v_note;
+    }
+    void change() {
+        this?.e_label?.v_left = `changed:${9}`;
+        this?.v_note = null;
+    }
 }
 
-struct Tagged<T : unmanaged> {
+class Tagged<T : unmanaged> {
     T v_id;
     string v_tag;
+    constructor(T v_id, string v_tag) {
+        this.v_id = v_id;
+        this.v_tag = v_tag;
+    }
 }
 
-class Box { Wrapped v_value; }
-
-Wrapped changed(Wrapped v_input) {
-    v_input.v_label.rename(`changed:${9}`);
-    v_input.v_note = null;
-    return v_input;
-}
+class Box { Wrapped e_value; }
 
 T identity<T : value>(T v_value) { return v_value; }
 
 void main() {
-    Wrapped v_source = Wrapped(Label(`left:${1}`, `right:${2}`), `note:${3}`);
-    Wrapped v_destination = Wrapped(Label(`old:${4}`, `old:${5}`), null);
-    v_destination = v_source;
-    print(v_destination == v_source);
-    v_destination = v_destination;
-    print(v_destination.v_label.v_right == "right:2");
+    Wrapped s_source = new Wrapped(`left:${1}`, `right:${2}`, `note:${3}`);
+    Wrapped w_copySource_source = s_source;
+    Wrapped s_destination = new Wrapped.copy(w_copySource_source) ?? new Wrapped("", "", null);
+    Wrapped w_copySource_destination = s_destination;
+    print(s_destination.e_label?.v_left == s_source.e_label?.v_left);
+    s_destination.v_note = s_destination.v_note;
+    print(s_destination.e_label?.v_right == "right:2");
 
-    Wrapped v_changed = changed(v_destination);
-    print(v_changed.v_label.read() == "changed:9");
-    print(v_source.v_label.read() == "left:1");
-    print(v_destination.v_label.read() == "left:1");
-    print(v_changed.v_note == null && (v_source.v_note ?? "") == "note:3");
-    print(identity(v_source) == v_source);
+    Wrapped s_changed = new Wrapped.copy(w_copySource_destination) ?? new Wrapped("", "", null);
+    s_changed.change();
+    print(s_changed.e_label?.v_left == "changed:9");
+    print(s_source.e_label?.v_left == "left:1");
+    print(s_destination.e_label?.v_left == "left:1");
+    print(s_changed.v_note == null && (s_source.v_note ?? "") == "note:3");
+    print(identity(s_source.v_note) == s_source.v_note);
 
     Box s_box = new Box();
-    s_box.v_value = v_changed;
+    s_box.e_value = new Wrapped("old", "value", null);
+    s_box.e_value = new Wrapped(s_changed.e_label?.v_left ?? "", s_changed.e_label?.v_right ?? "", s_changed.v_note);
     Box w_box = s_box;
-    Wrapped v_read = w_box?.v_value ?? v_source;
-    print(v_read == v_changed);
+    Wrapped w_read = w_box?.e_value;
+    Wrapped s_read = new Wrapped.copy(w_read) ?? new Wrapped("", "", null);
+    print(s_read.e_label?.v_left == s_changed.e_label?.v_left);
     w_box = null;
-    Wrapped v_default = w_box?.v_value ?? v_source;
-    print(v_default == v_source);
-    print(s_box.v_value == v_changed);
+    string v_default = w_box?.e_value?.e_label?.v_left ?? (s_source.e_label?.v_left ?? "");
+    print(v_default == "left:1");
+    print(s_box.e_value?.e_label?.v_left == "changed:9");
 
-    Tagged<int64> v_tagged = Tagged<int64>(7, `tag:${7}`);
-    Tagged<int64> v_copy = v_tagged;
-    v_copy.v_tag = "other";
-    print(v_tagged.v_tag == "tag:7" && v_copy.v_tag == "other");
+    Tagged<int64> s_tagged = new Tagged<int64>(7, `tag:${7}`);
+    Tagged<int64> w_copySource_tagged = s_tagged;
+    Tagged<int64> s_copy = new Tagged<int64>.copy(w_copySource_tagged) ?? new Tagged<int64>(7, `tag:${7}`);
+    s_copy.v_tag = "other";
+    print(s_tagged.v_tag == "tag:7" && s_copy.v_tag == "other");
 }

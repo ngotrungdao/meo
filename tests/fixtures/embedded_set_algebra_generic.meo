@@ -3,9 +3,11 @@ class Box<T : object> {}
 
 bool check<T : object>(T w_unused) {
     Set<embed Box<T>> s_items = new Set<embed Box<T>>();
+    Set<embed Box<T>> w_items = s_items;
     Set<weak Box<T>> s_result = new Set<weak Box<T>>();
+    Set<weak Box<T>> w_result = s_result;
     s_items.add(new Box<T>());
-    s_items.union(s_items, s_result);
+    s_items.union(w_items, w_result);
     if (s_result.count() != 1) { return false; }
     s_items.clear();
     return s_result.isEmpty();
@@ -13,5 +15,6 @@ bool check<T : object>(T w_unused) {
 
 void main() {
     Item s_item = new Item();
-    print(check<Item>(s_item));
+    Item w_item = s_item;
+    print(check<Item>(w_item));
 }

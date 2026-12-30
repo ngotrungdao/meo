@@ -275,15 +275,16 @@ def check_decoder(root, compiler, cc, provider, local):
         int64 decoded() {
             codec.Utf8Decoder s_d = new codec.Utf8Decoder();
             NativeBuffer s_bytes = new NativeBuffer(2);
+            NativeBuffer w_bytes = s_bytes;
             s_bytes[0] = 194;
-            if (s_d.decode(s_bytes, 0, 1) != "") { return -1; }
+            if (s_d.decode(w_bytes, 0, 1) != "") { return -1; }
             try { s_d.finish(); return -2; }
             catch (codec.NativeStringError v_error) {
                 if (v_error.v_reason != "utf8" || v_error.v_offset != 0) { return -3; }
             }
             s_bytes[0] = 0;
             s_bytes[1] = 162;
-            string v_text = s_d.decode(s_bytes, 1, 1);
+            string v_text = s_d.decode(w_bytes, 1, 1);
             s_d.finish();
             if (v_text == "¢") { return 84; }
             if (v_text == "£") { return 85; }
@@ -379,12 +380,13 @@ def check_text(root, compiler, cc, provider):
         import std.native as codec;
         int64 roundTrip() {
             NativeBuffer s_data = new NativeBuffer(1);
-            try { int64 v_n = local.encodeUtf8("AB", s_data, 0); return -1; }
+            NativeBuffer w_data = s_data;
+            try { int64 v_n = local.encodeUtf8("AB", w_data, 0); return -1; }
             catch (codec.NativeStringError v_error) {
                 if (v_error.v_reason != "range" || s_data[0] != 0) { return -2; }
             }
-            if (local.encodeUtf8("T", s_data, 0) != 1) { return -3; }
-            string v_result = local.decodeUtf8(s_data, 0, 1);
+            if (local.encodeUtf8("T", w_data, 0) != 1) { return -3; }
+            string v_result = local.decodeUtf8(w_data, 0, 1);
             if (v_result == "T") { return 84; }
             if (v_result == "U") { return 85; }
             return -4;
@@ -393,9 +395,10 @@ def check_text(root, compiler, cc, provider):
     app = package(root, "app", "import std.console { print }; import std.text as text; " + body + """
         void main() {
             NativeBuffer s_data = new NativeBuffer(1);
+            NativeBuffer w_data = s_data;
             print(roundTrip());
-            print(text.encodeUtf8("T", s_data, 0));
-            print(text.decodeUtf8(s_data, 0, 1));
+            print(text.encodeUtf8("T", w_data, 0));
+            print(text.decodeUtf8(w_data, 0, 1));
         }
     """, ["mytext"], "application")
     bridge = package(root, "bridge", body + 'export "C" int64 total() { return roundTrip(); }', ["mytext"])
@@ -552,10 +555,11 @@ void main() {
             Client s_sender = dial("127.0.0.1", s_server.port(), 5000);
             Client s_peer = s_server.nextClient(5000);
             NativeBuffer s_data = new NativeBuffer(1);
+            NativeBuffer w_data = s_data;
             s_data[0] = 73;
-            s_sender.writeAsync(s_data, 0, 1, 5000);
+            s_sender.writeAsync(w_data, 0, 1, 5000);
             s_data[0] = 0;
-            s_peer.readAsync(s_data, 0, 1, 5000);
+            s_peer.readAsync(w_data, 0, 1, 5000);
             print(s_data[0]);
             n.TcpListener s_other = n.listen("127.0.0.1", 0);
             print(s_other.localPort() > 0);
@@ -712,14 +716,15 @@ def check_filesystem(root, compiler, provider):
         void main() {
             string v_path = "café-水.dat";
             NativeBuffer s_bytes = new NativeBuffer(1);
-            if (!fs.info(v_path).v_exists) { fs.createFile(v_path); }
+            NativeBuffer w_bytes = s_bytes;
+            if (!fs.exists(v_path)) { fs.createFile(v_path); }
             s_bytes[0] = 201;
-            print(fs.writeAt(v_path, s_bytes, 1, 0));
+            print(fs.writeAt(v_path, w_bytes, 1, 0));
             s_bytes[0] = 0;
-            print(fs.readAt(v_path, s_bytes, 0));
+            print(fs.readAt(v_path, w_bytes, 0));
             print(s_bytes[0]);
             fs.truncateFile(v_path, 4);
-            print(fs.info(v_path).v_size);
+            print(fs.size(v_path));
             fs.writeText("direct", "café");
             print(fs.readText("direct", 5) == "café");
             fs.saveText("direct", "saved");
@@ -729,10 +734,11 @@ def check_filesystem(root, compiler, provider):
             fs.createDirectory("folder");
             fs.writeText("folder/entry", "ok");
             List<string> s_names = new List<string>();
+            List<string> w_names = s_names;
             s_names.add("old");
-            try { fs.listDirectory("folder", s_names, 0, 0); }
+            try { fs.listDirectory("folder", w_names, 0, 0); }
             catch (fs.FileError v_full) { print(s_names.contains("old")); }
-            fs.listDirectory("folder", s_names, 1, 5);
+            fs.listDirectory("folder", w_names, 1, 5);
             print(s_names.count() == 1 && s_names.contains("entry"));
             fs.rename("folder/entry", "folder/new");
             print(fs.readTextAsync("folder/new", 2));

@@ -52,7 +52,9 @@ void main() {
     print(nested(null));
     print(nested(9));
     Dog s_pet = new Dog();
+    Dog w_ref_pet = s_pet;
     Animal s_other = new Animal();
-    print(pet(s_pet));
-    print(pet(s_other));
+    Animal w_other = s_other;
+    print(pet(w_ref_pet));
+    print(pet(w_other));
 }

@@ -44,6 +44,8 @@ def token_pattern(tokens):
 
 def render():
     words = vocabulary()
+    # Only header-backed C declarations retain the struct keyword.
+    words["DECLARATION"].remove("struct")
     escape = {
         "name": "constant.character.escape.meo",
         "match": r"\\.",
@@ -128,10 +130,16 @@ def render():
                 "patterns": [
                     {"name": "keyword.control.meo",
                      "match": word_pattern(words["CONTROL"])},
+                    {"match": r'\b(extern)\s+("C")\s+(struct)\b',
+                     "captures": {"1": {"name": "keyword.declaration.meo"},
+                                  "2": {"name": "string.quoted.double.meo"},
+                                  "3": {"name": "keyword.declaration.meo"}}},
                     {"name": "keyword.declaration.meo",
                      "match": word_pattern(words["DECLARATION"])},
                     {"name": "storage.modifier.meo",
                      "match": r"\bfinal\b(?=\s+[\w.]+\??\s+v_\w+)"},
+                    {"name": "storage.modifier.meo",
+                     "match": r"\bnoncopyable\b(?=\s+(?:abstract\s+)?class\b)"},
                     {"name": "storage.modifier.meo",
                      "match": word_pattern(words["MODIFIER"])},
                     {"name": "constant.language.meo",

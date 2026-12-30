@@ -48,7 +48,8 @@ void main() {
     Key w_expiring_key = null;
     {
         Value s_external = new Value("weak");
-        s_weak_values.insert(new Key(4), s_external);
+        Value w_external = s_external;
+        s_weak_values.insert(new Key(4), w_external);
         for (Key w_weak_value_item in s_weak_values) {
             w_expiring_key = w_weak_value_item;
         }

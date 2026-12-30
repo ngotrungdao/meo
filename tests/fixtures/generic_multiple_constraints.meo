@@ -27,10 +27,11 @@ class Holder<T : Named & Base & Reader> {
     string describe() { return this?.w_item?.name() ?? "expired"; }
     int64 read<U : Reader & Base>(U w_value) { return w_value?.read() ?? -1; }
 }
-struct Number<T : unmanaged & numeric> {
-    T v_value;
-    U twice<U : integer & numeric>(U v_value) { return v_value + v_value; }
-    int64 read<U : Reader & Base>(U w_value) { return w_value?.read() ?? -1; }
+U twiceWith<T : unmanaged & numeric, U : integer & numeric>(T v_number, U v_value) {
+    return v_value + v_value;
+}
+int64 readWith<T : unmanaged & numeric, U : Reader & Base>(T v_number, U w_value) {
+    return w_value?.read() ?? -1;
 }
 interface Viewer<T : object & Named & Reader> { int64 read(T w_value); }
 class View implements Viewer<Item> {
@@ -41,24 +42,27 @@ void main() {
     Derived w_expired;
     {
         Derived s_item = new Derived();
+        Derived w_ref_item = s_item;
         w_expired = s_item;
-        print(read(s_item));
-        print(read<Derived>(s_item));
-        Holder<Derived> s_holder = new Holder<Derived>(s_item);
+        print(read(w_ref_item));
+        print(read<Derived>(w_ref_item));
+        Holder<Derived> s_holder = new Holder<Derived>(w_ref_item);
         print(s_holder.describe());
-        print(s_holder.read(s_item));
-        Number<int64> v_inner_number = Number<int64>(1);
-        print(v_inner_number.read(s_item));
+        print(s_holder.read(w_ref_item));
+        int64 v_inner_number = (1);
+        print(readWith(v_inner_number, w_ref_item));
         View s_view = new View();
         Viewer<Item> w_view = s_view;
         Item s_other = new Item();
-        print(w_view?.read(s_other));
+        Item w_other = s_other;
+        print(w_view?.read(w_other));
         ItemHandler s_handler = new ItemHandler();
-        print(handle<ItemHandler, Item>(s_handler, s_other));
+        ItemHandler w_ref_handler = s_handler;
+        print(handle<ItemHandler, Item>(w_ref_handler, w_other));
     }
     print(read(w_expired));
     print(twice(6));
     print(copy<bool>(true));
-    Number<float32> v_number = Number<float32>(1.5);
-    print(v_number.twice(7));
+    float32 v_number = (1.5);
+    print(twiceWith(v_number, 7));
 }

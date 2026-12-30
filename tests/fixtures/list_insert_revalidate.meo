@@ -5,6 +5,7 @@ string shrink(List<string> w_items) {
 
 void main() {
     List<string> s_items = new List<string>();
+    List<string> w_ref_items = s_items;
     s_items.add("old");
-    s_items.insertAt(1, shrink(s_items));
+    s_items.insertAt(1, shrink(w_ref_items));
 }

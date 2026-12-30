@@ -149,7 +149,7 @@ def main():
             (DECLARATIONS + "void main() { NativeConstPtr? v_p; }", "NativeConstPtr is already nullable"),
             (DECLARATIONS + "void main() { NativeConstPtr v_p; print(v_p < v_p); }", "cannot compare NativeConstPtr"),
             (DECLARATIONS + "class Holder { NativeConstPtr v_p; } void main() {}", "native pointers cannot be stored in class fields"),
-            (DECLARATIONS + "struct Holder { NativeConstPtr v_p; } void main() {}", "struct field 'v_p' requires"),
+            (DECLARATIONS + "class Holder { static NativeConstPtr v_p; } void main() {}", "native pointer"),
             (DECLARATIONS + "void main() { List<NativeConstPtr> s_p = new List<NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
             (DECLARATIONS + "void main() { Set<NativeConstPtr> s_p = new Set<NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
             (DECLARATIONS + "void main() { Map<string, NativeConstPtr> s_p = new Map<string, NativeConstPtr>(); }", "native pointers cannot be stored in collections"),

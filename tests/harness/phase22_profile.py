@@ -19,9 +19,10 @@ def profile(compiler, root, sanitize=False):
     stages["queue"] = """import std.io;
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(4096);
+    NativeBuffer w_bytes = s_bytes;
     io.Buffer s_queue = new io.Buffer(4096);
-    s_queue.writeAll(s_bytes, 0, 4096);
-    s_queue.readExact(s_bytes, 0, 4096);
+    s_queue.writeAll(w_bytes, 0, 4096);
+    s_queue.readExact(w_bytes, 0, 4096);
 }
 """
     results = {}

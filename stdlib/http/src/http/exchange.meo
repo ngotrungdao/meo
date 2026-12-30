@@ -12,7 +12,7 @@ class Exchange {
     io.Buffer _e_out;
     string _v_idle;
     string _v_trust;
-    time.Instant _v_last;
+    int64 _v_last;
     string _v_method;
     string _v_url;
     string _v_ca;
@@ -28,7 +28,7 @@ class Exchange {
     int64 _v_ms;
     bool _v_chunk;
     bool _v_close;
-    time.Instant _v_start;
+    int64 _v_start;
 
     constructor() {
         this._e_link = new tls.Session();
@@ -67,7 +67,7 @@ class Exchange {
         this?._v_state = 1;
     }
     int64 _budget() {
-        int64 v_left = (this?._v_ms ?? 0) - time.elapsed(this?._v_start ?? throw HttpError("expired", -1)).v_millis;
+        int64 v_left = (this?._v_ms ?? 0) - time.elapsed(this?._v_start ?? throw HttpError("expired", -1));
         if (v_left <= 0 || this?._v_state == 0) { throw HttpError("timeout", -128); }
         return v_left;
     }
@@ -79,16 +79,16 @@ class Exchange {
         if (v_new.byteLength() > 16384) { throw HttpError("header", -1); }
         this?._v_fields = v_new;
     }
-    void push(const NativeBuffer s_data, int64 v_size) {
+    void push(const NativeBuffer w_data, int64 v_size) {
         if (this?._v_state != 2 || this?._e_out?.count() != 0 || v_size > 16384 ||
             v_size > (this?._v_left ?? 0)) { throw HttpError("upload", -1); }
-        this?._e_out?.writeAll(s_data, 0, v_size);
+        this?._e_out?.writeAll(w_data, 0, v_size);
     }
-    int64 take(NativeBuffer s_data) {
+    int64 take(NativeBuffer w_data) {
         int64 v_n = this?._v_available ?? 0;
-        if (v_n > s_data.count()) { v_n = s_data.count(); }
+        if (v_n > w_data.count()) { v_n = w_data.count(); }
         if (v_n < 1) { throw HttpError("download", -1); }
-        this?._e_wire?.readExact(s_data, 0, v_n);
+        this?._e_wire?.readExact(w_data, 0, v_n);
         this?._v_available = (this?._v_available ?? 0) - v_n;
         return v_n;
     }
@@ -119,39 +119,44 @@ class Exchange {
         }
     }
     void _open() {
-        Url v_u = parseUrl(this?._v_url ?? "");
-        string v_origin = v_u.v_scheme + "://" + v_u.v_authority;
+        Url s_u = new Url();
+        Url w_u = s_u;
+        parseUrl(this?._v_url ?? "", w_u);
+        string v_origin = s_u.v_scheme + "://" + s_u.v_authority;
         string v_ca = this?._v_ca ?? "";
         if (this?._v_idle != v_origin || this?._v_trust != v_ca || v_ca != "" ||
-            time.elapsed(this?._v_last ?? throw HttpError("expired", -1)).v_millis >= 15000) {
+            time.elapsed(this?._v_last ?? throw HttpError("expired", -1)) >= 15000) {
             this?._e_link?.close();
-            this?._e_link?.connectAsync(v_u.v_hostname, v_u.v_port, v_u.v_scheme == "https", v_ca, this?._budget() ?? 0);
+            this?._e_link?.connectAsync(s_u.v_hostname, s_u.v_port, s_u.v_scheme == "https", v_ca, this?._budget() ?? 0);
         }
         this?._v_idle = "";
         string v_method = this?._v_method ?? "";
-        string v_head = v_method + " " + v_u.v_target + " HTTP/1.1\r\nHost: " + v_u.v_authority + "\r\n";
+        string v_head = v_method + " " + s_u.v_target + " HTTP/1.1\r\nHost: " + s_u.v_authority + "\r\n";
         if (v_method != "GET" && v_method != "HEAD") {
             v_head = v_head + "Content-Length: " + (this?._v_left ?? 0).toString() + "\r\n";
         }
         v_head = v_head + (this?._v_fields ?? "") + "\r\n";
         NativeBuffer s_head = new NativeBuffer(v_head.byteLength());
-        text.encodeUtf8(v_head, s_head, 0);
-        this?._e_out?.writeAll(s_head, 0, s_head.count());
+        NativeBuffer w_head = s_head;
+        text.encodeUtf8(v_head, w_head, 0);
+        this?._e_out?.writeAll(w_head, 0, s_head.count());
         this?._send();
         this?._v_state = 2;
     }
     void _response() {
         int64 v_space = 32768 - (this?._v_head ?? "").byteLength() - 4;
         string v_head = this?._until("\r\n\r\n", v_space) ?? throw HttpError("head", -1);
-        Response v_r = parseResponse(v_head, this?._v_method == "HEAD");
+        Response s_r = new Response();
+        Response w_r = s_r;
+        parseResponse(v_head, this?._v_method == "HEAD", w_r);
         this?._v_head = (this?._v_head ?? "") + v_head + "\r\n\r\n";
-        int64 v_code = v_r.v_status;
+        int64 v_code = s_r.v_status;
         if (v_code == 101) { throw HttpError("upgrade", -1); }
         if (v_code < 200) { return; }
-        if ((this?._v_redirects ?? 0) != 0 && v_r.v_location != "" &&
+        if ((this?._v_redirects ?? 0) != 0 && s_r.v_location != "" &&
             (v_code == 301 || v_code == 302 || v_code == 303 || v_code == 307 || v_code == 308)) {
             if (this?._v_redirects == -1) { throw HttpError("transfer", -147); }
-            string v_next = resolveUrl(this?._v_url ?? "", v_r.v_location);
+            string v_next = resolveUrl(this?._v_url ?? "", s_r.v_location);
             if ((this?._v_url ?? "").startsWith("https://") && !v_next.startsWith("https://")) {
                 throw HttpError("redirect", -1);
             }
@@ -163,11 +168,11 @@ class Exchange {
             this?._v_state = 1;
             return;
         }
-        if (v_r.v_length > (this?._v_limit ?? 0)) { throw HttpError("transfer", -2); }
+        if (s_r.v_length > (this?._v_limit ?? 0)) { throw HttpError("transfer", -2); }
         this?._v_status = v_code;
-        this?._v_close = v_r.v_close;
-        this?._v_chunk = v_r.v_length == -1;
-        this?._v_remaining = v_r.v_length;
+        this?._v_close = s_r.v_close;
+        this?._v_chunk = s_r.v_length == -1;
+        this?._v_remaining = s_r.v_length;
         this?._v_state = 4;
     }
     void _nextChunk() {
@@ -192,9 +197,11 @@ class Exchange {
         if (this?._v_close == true || this?._e_wire?.count() != 0 || this?._v_ca != "") {
             this?._e_link?.close();
         } else {
-            Url v_u = parseUrl(this?._v_url ?? "");
+            Url s_u = new Url();
+            Url w_u = s_u;
+            parseUrl(this?._v_url ?? "", w_u);
             this?._v_last = time.monotonic();
-            this?._v_idle = v_u.v_scheme + "://" + v_u.v_authority;
+            this?._v_idle = s_u.v_scheme + "://" + s_u.v_authority;
             this?._v_trust = this?._v_ca ?? "";
         }
         this?._v_state = 0;

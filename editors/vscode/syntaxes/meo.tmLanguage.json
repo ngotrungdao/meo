@@ -148,12 +148,30 @@
           "match": "\\b(?:continue|default|finally|rethrow|return|switch|break|catch|throw|while|case|else|for|try|do|if)\\b"
         },
         {
+          "match": "\\b(extern)\\s+(\"C\")\\s+(struct)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.meo"
+            },
+            "2": {
+              "name": "string.quoted.double.meo"
+            },
+            "3": {
+              "name": "keyword.declaration.meo"
+            }
+          }
+        },
+        {
           "name": "keyword.declaration.meo",
-          "match": "\\b(?:constructor|implements|exception|interface|abstract|override|transfer|builtin|extends|isolate|virtual|export|extern|import|module|static|struct|unsafe|alias|async|await|class|embed|flags|copy|enum|weak|new)\\b"
+          "match": "\\b(?:constructor|implements|exception|interface|abstract|override|transfer|builtin|extends|isolate|virtual|export|extern|import|module|record|static|unsafe|alias|async|await|class|embed|flags|copy|enum|weak|new)\\b"
         },
         {
           "name": "storage.modifier.meo",
           "match": "\\bfinal\\b(?=\\s+[\\w.]+\\??\\s+v_\\w+)"
+        },
+        {
+          "name": "storage.modifier.meo",
+          "match": "\\bnoncopyable\\b(?=\\s+(?:abstract\\s+)?class\\b)"
         },
         {
           "name": "storage.modifier.meo",
@@ -169,7 +187,7 @@
         },
         {
           "name": "support.type.builtin.meo",
-          "match": "\\b(?:nativeresource|nativebuffer|Receiver|Channel|Isolate|cstring|float32|float64|Sender|string|uint16|uint32|uint64|char4|int16|int32|int64|uint8|List|Task|bool|int8|void|Map|Set)\\b"
+          "match": "\\b(?:nativeresource|ReceiveResult|nativebuffer|Receiver|Channel|Isolate|cstring|float32|float64|Sender|string|uint16|uint32|uint64|char4|int16|int32|int64|uint8|List|Task|bool|int8|void|Map|Set)\\b"
         }
       ]
     },

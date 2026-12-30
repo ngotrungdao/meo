@@ -1,25 +1,29 @@
-import std.console { print }; class Holder {
-    Point v_point;
-
-    Point point() {
-        return this?.v_point;
-    }
+import std.console { print };
+class Holder {
+    Point e_point;
+    weak Point point() { return this?.e_point; }
 }
 
-struct Point { int64 v_x; }
+class Point {
+    int64 v_x;
+    constructor(int64 v_x) {
+        this.v_x = v_x;
+    }
+}
 
 void main() {
     Holder w_holder;
     {
         Holder s_holder = new Holder();
         w_holder = s_holder;
-        s_holder.v_point.v_x = 6;
-        Point v_copy = w_holder?.point() ?? Point(0);
-        v_copy.v_x = 7;
-        print(s_holder.v_point.v_x);
-        w_holder?.v_point = v_copy;
-        Point v_updated = w_holder?.v_point ?? Point(0);
-        print(v_updated.v_x);
+        s_holder.e_point = new Point(6);
+        Point w_point = w_holder?.point();
+        Point s_copy = new Point.copy(w_point) ?? new Point(0);
+        s_copy.v_x = 7;
+        print(s_holder.e_point?.v_x);
+        w_holder?.e_point = new Point(s_copy.v_x);
+        if (w_point != null) { print("stale"); }
+        print(w_holder?.e_point?.v_x);
     }
-    print(w_holder?.v_point == null);
+    print(w_holder?.e_point == null);
 }

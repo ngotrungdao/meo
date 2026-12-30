@@ -1,5 +1,6 @@
 void main() {
     List<weak Map<string, embed Set<int32>>> s_views = new List<weak Map<string, embed Set<int32>>>();
     Map<string, weak Set<int32>> s_wrong = new Map<string, weak Set<int32>>();
-    s_views.add(s_wrong);
+    Map<string, weak Set<int32>> w_wrong = s_wrong;
+    s_views.add(w_wrong);
 }

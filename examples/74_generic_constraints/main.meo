@@ -11,11 +11,9 @@ T copy<T : unmanaged>(T v_value) {
     return v_value;
 }
 
-struct Quantity { int64 v_count; }
-
 void main() {
     print(total(3, 5));
     print(twice(7));
-    Quantity v_quantity = copy(Quantity(4));
-    print(v_quantity.v_count);
+    int64 v_quantity = copy(4);
+    print(v_quantity);
 }

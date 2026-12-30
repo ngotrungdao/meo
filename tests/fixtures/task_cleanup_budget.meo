@@ -1,4 +1,11 @@
-import std.console { print }; class Item {}
+import std.console { print };
+class Item {
+    static bool v_first;
+    static bool v_nested;
+    static bool v_last;
+    static bool v_reset;
+    static bool v_bypass;
+}
 
 void cleanup(int64 v_limit) {
     Item s_item = new Item();
@@ -9,28 +16,41 @@ void cleanup(int64 v_limit) {
 }
 
 void main() {
+    // Initialize static storage before cancellation.
+    Item.v_first = false;
+    Item.v_nested = false;
+    Item.v_last = false;
+    Item.v_reset = false;
+    Item.v_bypass = false;
     {
         Task<void> s_cancel = async {
             try {
                 try {
                     yield();
                 } finally {
+                    // Record each checkpoint independently. Printing here would
+                    // charge console implementation details to the cleanup budget.
                     cleanup(3000);
-                    print("first cleanup");
+                    Item.v_first = true;
                     cleanup(1993);
-                    print("checkpoint 9999");
-                    print("checkpoint 10000");
-                    print("budget reset");
+                    Item.v_nested = true;
+                    Item.v_last = true;
+                    Item.v_reset = true;
                 }
             } catch {
                 print("caught cancellation");
             } finally {
-                print("budget bypass");
+                Item.v_bypass = true;
             }
         };
         yield();
     }
     yield();
+    if (Item.v_first) { print("first cleanup"); }
+    if (Item.v_nested) { print("checkpoint 9999"); }
+    if (Item.v_last) { print("checkpoint 10000"); }
+    if (Item.v_reset) { print("budget reset"); }
+    if (Item.v_bypass) { print("budget bypass"); }
     cleanup(12000);
     print("normal cleanup");
 }

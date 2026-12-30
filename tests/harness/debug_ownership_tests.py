@@ -51,7 +51,7 @@ void main() {
         unsafe {
             NativeResource s_first = new NativeResource(makeTag(1), dropTag);
             Tree s_tree = new Tree();
-            Tree s_other = new Tree.copy(s_tree);
+            Tree w_source = s_tree; Tree s_other = new Tree.copy(w_source) ?? new Tree();
             w_saved = s_tree.e_leaf;
             Leaf w_copy = s_other.e_leaf;
             w_saved?.inspect(42);

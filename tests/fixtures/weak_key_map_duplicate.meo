@@ -2,6 +2,7 @@ class Item {}
 void main() {
     Map<weak Item, string> s_map = new Map<weak Item, string>();
     Item s_item = new Item();
-    s_map.insert(s_item, "first:" + "value");
-    s_map.insert(s_item, "second:" + "value");
+    Item w_item = s_item;
+    s_map.insert(w_item, "first:" + "value");
+    s_map.insert(w_item, "second:" + "value");
 }

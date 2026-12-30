@@ -1,3 +1,2 @@
-struct Label { string v_text; }
-struct Pair<T : unmanaged> { T v_item; }
-void main() { Pair<Label> v_pair; }
+class Pair<T : unmanaged> { T v_item; }
+void main() { Pair<string> s_pair = new Pair<string>(); }

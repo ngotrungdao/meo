@@ -226,9 +226,9 @@ def main():
                                 '{ (void)k; return v; }\n', encoding="utf-8")
         run(cc, *flags, "-std=c99", "-c", bad_provider, "-o", root / "bad.o", status=1)
         for invalid in (
-            'struct Ordinary { int64 v_x; } extern "C" Ordinary bad(); void main() {}',
-            'struct Ordinary { int64 v_x; } extern "C" void bad(Ordinary v_x); void main() {}',
-            'struct Ordinary { string v_x; } extern "C" Ordinary bad(); void main() {}',
+            'enum Ordinary { Zero } extern "C" Ordinary bad(); void main() {}',
+            'enum Ordinary { Zero } extern "C" void bad(Ordinary v_x); void main() {}',
+            'class Ordinary { string v_x; } extern "C" Ordinary bad(); void main() {}',
             'extern "C" struct C { int64 v_x as "x"; } export "C" C bad() { return C(1); } void main() {}',
             'extern "C" struct C { int64 v_x as "x"; } extern "C" C? bad(); void main() {}',
             'extern "C" struct C { int64 v_x as "x"; } extern "C" void bad(C? v_x); void main() {}',

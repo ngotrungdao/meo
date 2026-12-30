@@ -11,12 +11,13 @@ string scalarAbi(string v_type) {
     return "";
 }
 
-void slotStrings(json.Document w_doc,json.Node v_array,List<string> w_output) {
-    List<json.Node> s_nodes = new List<json.Node>();
-    itemsOf(w_doc,v_array,s_nodes);
-    for (json.Node v_entry in s_nodes) {
-        obligation(w_doc?.kind(v_entry) == json.Kind.Text,"expected slot name");
-        w_output?.add(w_doc?.value(v_entry) ?? throw ReviewError("missing slot"));
+void slotStrings(json.Document w_doc,json.Node w_array,List<string> w_output) {
+    List<weak json.Node> s_nodes = new List<weak json.Node>();
+    List<weak json.Node> w_nodes = s_nodes;
+    itemsOf(w_doc,w_array,w_nodes);
+    for (json.Node w_entry in s_nodes) {
+        obligation(w_doc?.kind(w_entry) == json.Kind.Text,"expected slot name");
+        w_output?.add(w_doc?.value(w_entry) ?? throw ReviewError("missing slot"));
     }
 }
 
@@ -51,14 +52,14 @@ void snapshotTypes(string v_slot,Set<string> w_text,List<string> w_output) {
     }
 }
 
-int64 replyRecord(json.Document w_doc,json.Node v_api,string v_slot,List<Option> w_decls) {
-    declareRecord(w_doc,v_api,v_slot,w_decls);
-    json.Node v_layout = field(w_doc,field(w_doc,v_api,v_slot),"layout");
-    return positiveSetting(w_doc,v_layout,"size_bits",65536);
+int64 replyRecord(json.Document w_doc,json.Node w_api,string v_slot,List<embed Option> w_decls) {
+    declareRecord(w_doc,w_api,v_slot,w_decls);
+    json.Node w_layout = field(w_doc,field(w_doc,w_api,v_slot),"layout");
+    return positiveSetting(w_doc,w_layout,"size_bits",65536);
 }
 
-int64 orderedSlot(json.Document w_doc,json.Node v_api,string v_slot,bool v_answer,Set<string> w_text,
-                  List<Option> w_decls,List<string> w_abi) {
+int64 orderedSlot(json.Document w_doc,json.Node w_api,string v_slot,bool v_answer,Set<string> w_text,
+                  List<embed Option> w_decls,List<string> w_abi) {
     string v_suffix = "";
     if (v_answer) { v_suffix = " *"; }
     if (v_slot == "copy string" || v_slot == "borrow bytes") {
@@ -67,14 +68,15 @@ int64 orderedSlot(json.Document w_doc,json.Node v_api,string v_slot,bool v_answe
         if (v_answer) { w_abi?.add("uint64_t *"); }
     } else if (v_slot.startsWith("copy ")) {
         List<string> s_types = new List<string>();
-        snapshotTypes(v_slot,w_text,s_types);
+        List<string> w_types = s_types;
+        snapshotTypes(v_slot,w_text,w_types);
         obligation(s_types.count() != 0,"invalid collection slot");
         for (string v_type in s_types) {
             string v_native = scalarAbi(v_type);
             if (v_type == "string" || w_text?.contains(v_type) == true) { v_native = "struct meo_utf8_view"; }
             else if (v_type.startsWith("weak ")) { v_native = "uint64_t"; }
             else if (v_type.startsWith("struct ")) {
-                final int64 v_bits = replyRecord(w_doc,v_api,v_type,w_decls);
+                final int64 v_bits = replyRecord(w_doc,w_api,v_type,w_decls);
                 v_native = v_type;
             }
             obligation(v_native != "","missing array element type");
@@ -88,7 +90,7 @@ int64 orderedSlot(json.Document w_doc,json.Node v_api,string v_slot,bool v_answe
         w_abi?.add("uint64_t");
     } else if (v_slot.startsWith("struct ")) {
         w_abi?.add(v_slot+v_suffix);
-        return replyRecord(w_doc,v_api,v_slot,w_decls);
+        return replyRecord(w_doc,w_api,v_slot,w_decls);
     } else {
         string v_c = scalarAbi(v_slot);
         obligation(v_c != "","unknown reply type");
@@ -97,36 +99,38 @@ int64 orderedSlot(json.Document w_doc,json.Node v_api,string v_slot,bool v_answe
     return 0;
 }
 
-bool exactReplySlot(json.Document w_doc,json.Node v_type,string v_spelling) {
+bool exactReplySlot(json.Document w_doc,json.Node w_type,string v_spelling) {
     string v_q = "[]";
     if (v_spelling.startsWith("const ")) { v_q = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
     string v_depth = "0";
     if (v_spelling.endsWith("*")) { v_depth = "1"; }
-    return property(w_doc,v_type,"spelling") == v_spelling && part(w_doc,v_type,"qualifiers") == v_q &&
-        part(w_doc,v_type,"pointer_depth") == v_depth && part(w_doc,v_type,"array_bounds") == "[]" &&
-        w_doc?.child(v_type,"unresolved") == null && w_doc?.child(v_type,"function") == null && w_doc?.child(v_type,"declared") == null;
+    return property(w_doc,w_type,"spelling") == v_spelling && part(w_doc,w_type,"qualifiers") == v_q &&
+        part(w_doc,w_type,"pointer_depth") == v_depth && part(w_doc,w_type,"array_bounds") == "[]" &&
+        w_doc?.child(w_type,"unresolved") == null && w_doc?.child(w_type,"function") == null && w_doc?.child(w_type,"declared") == null;
 }
 
-void replyAbi(json.Document w_doc,json.Node v_fn,List<string> w_seeds,List<string> w_args,string v_return) {
-    List<json.Node> s_params = new List<json.Node>();
-    itemsOf(w_doc,field(w_doc,v_fn,"parameters"),s_params);
+void replyAbi(json.Document w_doc,json.Node w_fn,List<string> w_seeds,List<string> w_args,string v_return) {
+    List<weak json.Node> s_params = new List<weak json.Node>();
+    List<weak json.Node> w_params = s_params;
+    itemsOf(w_doc,field(w_doc,w_fn,"parameters"),w_params);
     int64 v_n = w_seeds?.count() ?? 0;
-    obligation(v_n <= 30 && fixedPrototype(w_doc,v_fn) && part(w_doc,v_fn,"requires_wrapper") != "true" &&
-        exactReplySlot(w_doc,field(w_doc,v_fn,"result"),v_return) && s_params.count() == v_n+2 &&
+    obligation(v_n <= 30 && fixedPrototype(w_doc,w_fn) && part(w_doc,w_fn,"requires_wrapper") != "true" &&
+        exactReplySlot(w_doc,field(w_doc,w_fn,"result"),v_return) && s_params.count() == v_n+2 &&
         exactReplySlot(w_doc,s_params[v_n+1],"uint64_t"),"reply requires a matching provider prototype");
     int64 v_i = 0;
     for (string v_seed in w_seeds) {
         obligation(exactReplySlot(w_doc,s_params[v_i],v_seed),"reply requires a matching provider prototype");
         v_i = v_i+1;
     }
-    json.Node v_cb = s_params[v_n];
-    json.Node v_signature = field(w_doc,v_cb,"function");
-    List<json.Node> s_slots = new List<json.Node>();
-    itemsOf(w_doc,field(w_doc,v_signature,"parameters"),s_slots);
-    obligation(part(w_doc,v_cb,"pointer_depth") == "1" && part(w_doc,v_cb,"qualifiers") == "[]" &&
-        part(w_doc,v_cb,"array_bounds") == "[]" && w_doc?.child(v_cb,"declared") == null &&
-        w_doc?.child(v_cb,"unresolved") == null && fixedPrototype(w_doc,v_signature) &&
-        exactReplySlot(w_doc,field(w_doc,v_signature,"result"),"int") && s_slots.count() == w_args?.count() &&
+    json.Node w_cb = s_params[v_n];
+    json.Node w_signature = field(w_doc,w_cb,"function");
+    List<weak json.Node> s_slots = new List<weak json.Node>();
+    List<weak json.Node> w_slots = s_slots;
+    itemsOf(w_doc,field(w_doc,w_signature,"parameters"),w_slots);
+    obligation(part(w_doc,w_cb,"pointer_depth") == "1" && part(w_doc,w_cb,"qualifiers") == "[]" &&
+        part(w_doc,w_cb,"array_bounds") == "[]" && w_doc?.child(w_cb,"declared") == null &&
+        w_doc?.child(w_cb,"unresolved") == null && fixedPrototype(w_doc,w_signature) &&
+        exactReplySlot(w_doc,field(w_doc,w_signature,"result"),"int") && s_slots.count() == w_args?.count() &&
         s_slots.count() <= 32,"reply requires a matching callback prototype");
     v_i = 0;
     for (string v_expected in w_args) {
@@ -135,26 +139,28 @@ void replyAbi(json.Document w_doc,json.Node v_fn,List<string> w_seeds,List<strin
     }
 }
 
-void replyGuard(json.Document w_doc,json.Node v_spec,string v_key,bool v_needed,string v_expected) {
-    if (!v_needed) { obligation(w_doc?.child(v_spec,v_key) == null,"unexpected "+v_key+" contract"); return; }
+void replyGuard(json.Document w_doc,json.Node w_spec,string v_key,bool v_needed,string v_expected) {
+    if (!v_needed) { obligation(w_doc?.child(w_spec,v_key) == null,"unexpected "+v_key+" contract"); return; }
     string v_error = "invalid "+v_key+" contract";
     if (v_key == "text") { v_error = "reply requires an explicit UTF-8 copy contract"; }
     if (v_key == "snapshots") { v_error = "reply requires an explicit bounded snapshot contract"; }
     if (v_key == "handles") { v_error = "reply requires an explicit call-only weak ID contract"; }
-    obligation(part(w_doc,v_spec,v_key) == compactObject(v_expected),v_error);
+    obligation(part(w_doc,w_spec,v_key) == compactObject(v_expected),v_error);
 }
 
-void replyRows(json.Document w_doc,json.Node v_spec,List<string> w_inputs,Set<string> w_text,Map<string,string> w_layouts) {
-    if (w_doc?.child(v_spec,"text_records") == null) { return; }
-    json.Node v_rows = field(w_doc,v_spec,"text_records");
+void replyRows(json.Document w_doc,json.Node w_spec,List<string> w_inputs,Set<string> w_text,Map<string,string> w_layouts) {
+    if (w_doc?.child(w_spec,"text_records") == null) { return; }
+    json.Node w_rows = field(w_doc,w_spec,"text_records");
     List<string> s_keys = new List<string>();
-    keyList(w_doc,v_rows,s_keys);
+    List<string> w_keys = s_keys;
+    keyList(w_doc,w_rows,w_keys);
     obligation(s_keys.count() > 0,"empty text record set");
     for (string v_key in s_keys) {
         obligation(cIdentifier(v_key) && scalarAbi(v_key) == "" && v_key != "string" &&
             w_inputs?.contains("copy List<"+v_key+">") == true,"invalid text record name or slot");
         List<string> s_names = new List<string>();
-        slotStrings(w_doc,field(w_doc,v_rows,v_key),s_names);
+        List<string> w_names = s_names;
+        slotStrings(w_doc,field(w_doc,w_rows,v_key),w_names);
         Set<string> s_seen = new Set<string>();
         obligation(s_names.count() != 0,"empty text record");
         for (string v_name in s_names) {
@@ -162,7 +168,7 @@ void replyRows(json.Document w_doc,json.Node v_spec,List<string> w_inputs,Set<st
                 !s_seen.contains(v_name),"invalid text record fields");
             s_seen.add(v_name);
         }
-        string v_layout = part(w_doc,v_rows,v_key);
+        string v_layout = part(w_doc,w_rows,v_key);
         if (w_layouts?.containsKey(v_key) == true) {
             obligation(w_layouts?.[v_key] == v_layout,"inconsistent text record order");
         } else { w_layouts?.insert(v_key,v_layout); }
@@ -170,32 +176,38 @@ void replyRows(json.Document w_doc,json.Node v_spec,List<string> w_inputs,Set<st
     }
 }
 
-void orderedReply(json.Document w_doc,json.Node v_spec,json.Document w_report,json.Node v_api,json.Node v_fn,
+void orderedReply(json.Document w_doc,json.Node w_spec,json.Document w_report,json.Node w_api,json.Node w_fn,
                   Map<string,string> w_layouts) {
-    policyFields(w_doc,v_spec,"lifetime thread reentrant stop cleanup provider result inputs output",
+    policyFields(w_doc,w_spec,"lifetime thread reentrant stop cleanup provider result inputs output",
         "text snapshots handles limits text_records borrow");
     List<string> s_provider = new List<string>();
+    List<string> w_provider = s_provider;
     List<string> s_inputs = new List<string>();
-    slotStrings(w_doc,field(w_doc,v_spec,"provider"),s_provider);
-    slotStrings(w_doc,field(w_doc,v_spec,"inputs"),s_inputs);
+    List<string> w_ref_inputs = s_inputs;
+    slotStrings(w_doc,field(w_doc,w_spec,"provider"),w_provider);
+    slotStrings(w_doc,field(w_doc,w_spec,"inputs"),w_ref_inputs);
     obligation(s_provider.count() <= 30 && s_inputs.count() > 0 && s_inputs.count() <= 30,"invalid reply arity");
-    string v_result = scalarAbi(textField(w_doc,v_spec,"result"));
-    string v_out = textField(w_doc,v_spec,"output");
+    string v_result = scalarAbi(textField(w_doc,w_spec,"result"));
+    string v_out = textField(w_doc,w_spec,"output");
     obligation(v_result != "","expected a scalar reply provider result");
     int64 v_size = 1048576;
     int64 v_count = 1024;
-    if (w_doc?.child(v_spec,"limits") != null) {
-        json.Node v_limits = field(w_doc,v_spec,"limits");
-        policyFields(w_doc,v_limits,"bytes entries","");
-        v_size = positiveSetting(w_doc,v_limits,"bytes",16777216);
-        v_count = positiveSetting(w_doc,v_limits,"entries",65536);
+    if (w_doc?.child(w_spec,"limits") != null) {
+        json.Node w_limits = field(w_doc,w_spec,"limits");
+        policyFields(w_doc,w_limits,"bytes entries","");
+        v_size = positiveSetting(w_doc,w_limits,"bytes",16777216);
+        v_count = positiveSetting(w_doc,w_limits,"entries",65536);
     }
-    List<Option> s_records = new List<Option>();
+    List<embed Option> s_records = new List<embed Option>();
+    List<embed Option> w_records = s_records;
     List<string> s_seeds = new List<string>();
+    List<string> w_ref_seeds = s_seeds;
     List<string> s_args = new List<string>();
+    List<string> w_ref_args = s_args;
     Set<string> s_handles = new Set<string>();
     Set<string> s_text = new Set<string>();
-    replyRows(w_doc,v_spec,s_inputs,s_text,w_layouts);
+    Set<string> w_ref_text = s_text;
+    replyRows(w_doc,w_spec,w_ref_inputs,w_ref_text,w_layouts);
     for (string v_seed in s_provider) {
         if (v_seed.startsWith("weak ")) {
             string v_key = v_seed.trimPrefix("weak ");
@@ -205,7 +217,7 @@ void orderedReply(json.Document w_doc,json.Node v_spec,json.Document w_report,js
             } else { obligation(cIdentifier(v_key),"invalid weak ID"); }
             s_handles.add(v_seed);
         } else { obligation(scalarAbi(v_seed) != "","unsupported provider type"); }
-        final int64 v_scalar = orderedSlot(w_report,v_api,v_seed,false,s_text,s_records,s_seeds);
+        final int64 v_scalar = orderedSlot(w_report,w_api,v_seed,false,w_ref_text,w_records,w_ref_seeds);
     }
     s_args.add("uint64_t");
     bool v_copyIn = false;
@@ -221,7 +233,7 @@ void orderedReply(json.Document w_doc,json.Node v_spec,json.Document w_report,js
             obligation(scalarAbi(v_slot) != "" || v_slot == "copy string" || v_slot == "borrow bytes" ||
                 v_slot.startsWith("struct ") || (s_handles.contains(v_slot) && !v_slot.startsWith("weak List<")),"invalid reply input");
         }
-        v_bits = v_bits + orderedSlot(w_report,v_api,v_slot,false,s_text,s_records,s_args);
+        v_bits = v_bits + orderedSlot(w_report,w_api,v_slot,false,w_ref_text,w_records,w_ref_args);
     }
     bool v_copyOut = v_out.startsWith("copy ") && v_out != "copy string";
     if (v_copyOut) {
@@ -233,54 +245,56 @@ void orderedReply(json.Document w_doc,json.Node v_spec,json.Document w_report,js
         obligation(scalarAbi(v_out) != "" || ((v_out.startsWith("struct ") || v_out == "copy string") &&
             s_handles.count() == 0 && !v_copyIn),"invalid reply answer");
     }
-    v_bits = v_bits + orderedSlot(w_report,v_api,v_out,true,null,s_records,s_args);
+    v_bits = v_bits + orderedSlot(w_report,w_api,v_out,true,null,w_records,w_ref_args);
     obligation(v_bits <= 163840,"reply record payload exceeds 20480 bytes");
     bool v_borrow = s_inputs.contains("borrow bytes");
     obligation(!v_borrow || (s_inputs.count() == 1 && scalarAbi(v_out) != ""),"invalid borrowed bytes");
-    replyGuard(w_doc,v_spec,"borrow",v_borrow,"{\"access\":\"read\",\"unit\":\"bytes\",\"stable\":true,\"retain\":false,\"release\":\"after-dispatch\"}");
-    replyGuard(w_doc,v_spec,"handles",s_handles.count() > 0,
+    replyGuard(w_doc,w_spec,"borrow",v_borrow,"{\"access\":\"read\",\"unit\":\"bytes\",\"stable\":true,\"retain\":false,\"release\":\"after-dispatch\"}");
+    replyGuard(w_doc,w_spec,"handles",s_handles.count() > 0,
         "{\"owner\":\"caller\",\"lifetime\":\"call\",\"access\":\"weak-read\",\"expired\":\"null\",\"unknown\":\"stop\",\"retain\":false,\"forward\":false}");
-    replyGuard(w_doc,v_spec,"text",s_text.count() > 0 || s_inputs.contains("copy string") || s_inputs.contains("copy List<string>") || v_out == "copy string",
+    replyGuard(w_doc,w_spec,"text",s_text.count() > 0 || s_inputs.contains("copy string") || s_inputs.contains("copy List<string>") || v_out == "copy string",
         "{\"encoding\":\"UTF-8\",\"unit\":\"bytes\",\"limit\":"+v_size.toString()+",\"input\":\"copy\",\"output\":\"caller-buffer\",\"capacity\":\"argument\",\"retain\":false,\"release\":\"after-dispatch\"}");
     string v_direction = "input";
     if (v_copyOut) { v_direction = "output"; if (v_copyIn) { v_direction = "inout"; } }
-    replyGuard(w_doc,v_spec,"snapshots",v_copyIn || v_copyOut,
+    replyGuard(w_doc,w_spec,"snapshots",v_copyIn || v_copyOut,
         "{\"direction\":"+quoted(v_direction)+",\"count\":\"per-array\",\"order\":\"insertion\",\"limit\":"+v_count.toString()+
         ",\"duplicate\":\"reject\",\"ownership\":\"copy\",\"release\":\"after-dispatch\"}");
-    replyAbi(w_report,v_fn,s_seeds,s_args,v_result);
+    replyAbi(w_report,w_fn,w_ref_seeds,w_ref_args,v_result);
 }
 
-string replyPreview(json.Document w_doc,json.Node v_choice,string v_name,json.Document w_report,json.Node v_api,
+string replyPreview(json.Document w_doc,json.Node w_choice,string v_name,json.Document w_report,json.Node w_api,
                     string v_origin,Map<string,string> w_layouts) {
-    policyFields(w_doc,v_choice,"reply","");
-    json.Node v_spec = field(w_doc,v_choice,"reply");
-    json.Node v_fn = field(w_report,v_api,v_name);
-    if (w_doc?.child(v_spec,"inputs") == null) {
-        if (w_doc?.child(v_spec,"input") != null || w_doc?.child(v_spec,"output") != null) {
-            policyFields(w_doc,v_spec,"lifetime thread reentrant stop cleanup input output","");
-        } else { policyFields(w_doc,v_spec,"lifetime thread reentrant stop cleanup",""); }
+    policyFields(w_doc,w_choice,"reply","");
+    json.Node w_spec = field(w_doc,w_choice,"reply");
+    json.Node w_fn = field(w_report,w_api,v_name);
+    if (w_doc?.child(w_spec,"inputs") == null) {
+        if (w_doc?.child(w_spec,"input") != null || w_doc?.child(w_spec,"output") != null) {
+            policyFields(w_doc,w_spec,"lifetime thread reentrant stop cleanup input output","");
+        } else { policyFields(w_doc,w_spec,"lifetime thread reentrant stop cleanup",""); }
     }
-    obligation(identifier(v_name) && property(w_report,v_fn,"kind") == "FunctionDecl" && property(w_doc,v_spec,"lifetime") == "call" &&
-        property(w_doc,v_spec,"thread") == "caller" && part(w_doc,v_spec,"reentrant") == "false" &&
-        property(w_doc,v_spec,"cleanup") == "before-return","reply requires caller-thread, non-reentrant execution and cleanup before return");
-    obligation(part(w_doc,v_spec,"stop") == "1","reply requires integer stop status 1");
-    if (w_doc?.child(v_spec,"inputs") != null) {
-        orderedReply(w_doc,v_spec,w_report,v_api,v_fn,w_layouts);
+    obligation(identifier(v_name) && property(w_report,w_fn,"kind") == "FunctionDecl" && property(w_doc,w_spec,"lifetime") == "call" &&
+        property(w_doc,w_spec,"thread") == "caller" && part(w_doc,w_spec,"reentrant") == "false" &&
+        property(w_doc,w_spec,"cleanup") == "before-return","reply requires caller-thread, non-reentrant execution and cleanup before return");
+    obligation(part(w_doc,w_spec,"stop") == "1","reply requires integer stop status 1");
+    if (w_doc?.child(w_spec,"inputs") != null) {
+        orderedReply(w_doc,w_spec,w_report,w_api,w_fn,w_layouts);
     } else {
         string v_in = "int64_t";
         string v_out = "int64_t";
-        if (w_doc?.child(v_spec,"input") != null) {
-            v_in = scalarAbi(textField(w_doc,v_spec,"input"));
-            v_out = scalarAbi(textField(w_doc,v_spec,"output"));
+        if (w_doc?.child(w_spec,"input") != null) {
+            v_in = scalarAbi(textField(w_doc,w_spec,"input"));
+            v_out = scalarAbi(textField(w_doc,w_spec,"output"));
             obligation(v_in != "" && v_out != "","expected a non-null scalar reply type");
         }
         List<string> s_seeds = new List<string>();
+        List<string> w_ref_seeds = s_seeds;
         s_seeds.add(v_in);
         List<string> s_args = new List<string>();
+        List<string> w_ref_args = s_args;
         s_args.add("uint64_t"); s_args.add(v_in); s_args.add(v_out+" *");
-        replyAbi(w_report,v_fn,s_seeds,s_args,v_out);
+        replyAbi(w_report,w_fn,w_ref_seeds,w_ref_args,v_out);
     }
-    return "{\"source\":"+quoted(v_origin)+",\"signature\":"+part(w_report,v_fn,"spelling")+
-        ",\"reply\":"+fragment(w_doc,v_spec)+",\"binding\":{\"local\":"+quoted(v_name)+",\"external\":"+
+    return "{\"source\":"+quoted(v_origin)+",\"signature\":"+part(w_report,w_fn,"spelling")+
+        ",\"reply\":"+fragment(w_doc,w_spec)+",\"binding\":{\"local\":"+quoted(v_name)+",\"external\":"+
         quoted(v_name)+",\"outcome\":\"direct binding\"}}";
 }

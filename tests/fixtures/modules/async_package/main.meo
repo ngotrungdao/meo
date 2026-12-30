@@ -9,7 +9,9 @@ void main() {
     Receiver<string> v_rx = s_jobs.receiver();
     Isolate<string> s_worker = isolate {
         string v_item = "";
-        if (v_rx.receive(v_item) != ChannelStatus.Received) { return "missing"; }
+        ReceiveResult<string> v_delivery1 = v_rx.receive();
+        if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
+        if (v_delivery1.status != ChannelStatus.Received) { return "missing"; }
         return v_item + " worker";
     };
     try {
@@ -33,16 +35,20 @@ void main() {
             try {
                 v_events.send("started");
                 string v_unused = "";
-                v_gate.receive(v_unused);
+                ReceiveResult<string> v_delivery2 = v_gate.receive();
+                if (v_delivery2.status == ChannelStatus.Received) { v_unused = v_delivery2.value; }
                 print("unexpected resume");
             } finally {
                 v_events.trySend("cleanup");
             }
         };
-        v_next.receive(v_event);
+        ReceiveResult<string> v_delivery3 = v_next.receive();
+        if (v_delivery3.status == ChannelStatus.Received) { v_event = v_delivery3.value; }
         print(v_event);
     }
-    v_next.receive(v_event);
+    ReceiveResult<string> v_delivery4 = v_next.receive();
+    if (v_delivery4.status == ChannelStatus.Received) { v_event = v_delivery4.value; }
     print(v_event);
-    print(v_next.tryReceive(v_event) == ChannelStatus.Empty);
+    ReceiveResult<string> v_delivery5 = v_next.tryReceive();
+    print(v_delivery5.status == ChannelStatus.Empty);
 }

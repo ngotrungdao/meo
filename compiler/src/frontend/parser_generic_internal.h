@@ -50,24 +50,31 @@ typedef struct GenericFunction {
     struct GenericFunction *next;
 } GenericFunction;
 
+typedef struct DeferredFieldType {
+    Token name;
+    struct DeferredFieldType *next;
+} DeferredFieldType;
+
 typedef struct GenericClass {
     Token name;
     Parser body;
     TypeParameter *parameters;
+    DeferredFieldType *field_types;
     Specialization *specializations;
-    int exported, interface_type, abstract_class;
+    int exported, interface_type, abstract_class, noncopyable;
     struct GenericClass *next;
 } GenericClass;
 
-typedef struct GenericStruct {
+void parser_deferred_field(Parser *p, GenericClass *owner);
+
+/* Callable aliases use the shared value type specialization table. */
+typedef struct GenericAlias {
     Token name;
     Parser body;
     TypeParameter *parameters;
-    int exported, callable;
-    GenericSignature *constructor_signature;
-    Parser *constructor_parameters;
-    struct GenericStruct *next;
-} GenericStruct;
+    int exported;
+    struct GenericAlias *next;
+} GenericAlias;
 
 struct GenericTypeUse {
     Token name;

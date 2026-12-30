@@ -341,11 +341,13 @@ def main():
         probe = build("dual-weak-probe", ["-DMEO_RUNTIME_VALIDATE", "-DDUAL_WEAK_PROBE"])
         checked([probe], "Dual weak map runtime probe failed", "")
         print("PASS dual weak map bounded churn and allocation rollback", flush=True)
-        emit("managed_structs.meo")
+        checked([compiler, "--emit-c", "--c-header", FIXTURES / "managed_class_copy.h",
+                 FIXTURES / "managed_class_copy.meo", "program.c"], "Class copy probe generation failed")
+        copy("managed_class_copy.h")
         copy("managed_struct_probe.h")
         probe = build("managed-struct-probe", ["-DMANAGED_STRUCT_PROBE"])
-        checked([probe], "Managed struct copy probe failed", "")
-        print("PASS managed struct copy rollback preserves source and destination at both allocation failures", flush=True)
+        checked([probe], "Managed class copy probe failed", "")
+        print("PASS managed class copy rollback preserves source across root and both string allocation failures", flush=True)
 
         copy("compiler_cleanup_probe.h")
         includes = []

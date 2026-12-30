@@ -1,6 +1,1 @@
-struct Packet {
-    Receiver<int64> v_back;
-}
-void main() {
-    Sender<Packet> v_tx;
-}
+void main() { Sender<Receiver<int64>> v_tx; }

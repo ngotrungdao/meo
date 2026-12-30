@@ -4,24 +4,26 @@ void main() {
     List<weak Record> s_recent = new List<weak Record>();
     List<weak Record> s_starred = new List<weak Record>();
     Record s_saved = new Record();
+    Record w_saved = s_saved;
     s_saved.v_id = 11;
     Record w_expired;
 
     {
         Record s_temporary = new Record();
+        Record w_temporary = s_temporary;
         w_expired = s_temporary;
-        s_recent.add(s_saved);
-        s_recent.add(s_temporary);
-        s_recent.add(s_saved);
-        s_recent.insertAt(0, s_temporary);
-        s_starred.add(s_temporary);
-        s_starred.add(s_saved);
-        s_starred.add(s_temporary);
+        s_recent.add(w_saved);
+        s_recent.add(w_temporary);
+        s_recent.add(w_saved);
+        s_recent.insertAt(0, w_temporary);
+        s_starred.add(w_temporary);
+        s_starred.add(w_saved);
+        s_starred.add(w_temporary);
         s_recent.reserve(48);
         s_starred.reserve(80);
-        s_recent.replaceAt(3, null);
-        print(s_recent.indexOf(s_temporary) == 0 && s_recent.lastIndexOf(s_temporary) == 2);
-        print(s_starred.remove(s_temporary) && s_starred.lastIndexOf(s_temporary) == 1);
+        s_recent.removeAt(3);
+        print(s_recent.indexOf(w_temporary) == 0 && s_recent.lastIndexOf(w_temporary) == 2);
+        print(s_starred.remove(w_temporary) && s_starred.lastIndexOf(w_temporary) == 1);
     }
 
     print(w_expired == null && s_recent.lastIndexOf(null) == -1 && s_starred.lastIndexOf(null) == -1);
@@ -29,7 +31,7 @@ void main() {
     print(s_recent.count() == 1 && s_starred.count() == 1);
     print((s_recent[0]?.v_id ?? 0) == 11 && (s_starred[0]?.v_id ?? 0) == 11);
     s_recent.clear();
-    print(s_starred.contains(s_saved) && s_starred.capacity() == 80);
+    print(s_starred.contains(w_saved) && s_starred.capacity() == 80);
     s_starred.clear();
     print(s_saved.v_id == 11 && s_recent.capacity() == 0 && s_starred.capacity() == 0);
 }

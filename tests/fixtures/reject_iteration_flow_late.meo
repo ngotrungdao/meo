@@ -35,6 +35,7 @@ int64 later<T : value>(T v_input) {
 }
 void main() {
     Holder s_holder = new Holder();
-    read(s_holder, 1);
+    Holder w_ref_holder = s_holder;
+    read(w_ref_holder, 1);
     later(1);
 }

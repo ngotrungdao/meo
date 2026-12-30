@@ -1,29 +1,31 @@
-import std.console { print }; class Session {}
+import std.console { print };
+class Session {}
 
-struct Summary {
+class Summary {
     List<embed Set<string>> e_groups;
+    constructor() { this.e_groups = new List<embed Set<string>>(); }
 }
 
 void main() {
     Map<weak Session, embed List<int32>> s_rows =
         new Map<weak Session, embed List<int32>>();
-    Map<weak List<int32>, Summary> s_summaries =
-        new Map<weak List<int32>, Summary>();
+    Map<weak List<int32>, embed Summary> s_summaries =
+        new Map<weak List<int32>, embed Summary>();
     List<int32> w_rows;
     {
         Session s_session = new Session();
-        s_rows.insert(s_session, new List<int32>());
+        Session w_session = s_session;
+        s_rows.insert(w_session, new List<int32>());
         w_rows = s_rows[s_session];
         w_rows?.add(1);
 
-        Summary v_summary = Summary(new List<embed Set<string>>());
-        v_summary.e_groups?.add(new Set<string>());
-        v_summary.e_groups?.[0]?.add("ready");
-        s_summaries.insert(w_rows, v_summary);
-        v_summary.e_groups?.clear();
-
-        Summary v_saved = s_summaries[w_rows] ?? Summary(null);
-        print(v_saved.e_groups?.[0]?.contains("ready") ?? false);
+        s_summaries.insert(w_rows, new Summary());
+        Summary w_summary = s_summaries[w_rows];
+        w_summary?.e_groups?.add(new Set<string>());
+        w_summary?.e_groups?.[0]?.add("ready");
+        Summary s_saved = new Summary.copy(w_summary) ?? new Summary();
+        w_summary?.e_groups?.clear();
+        print(s_saved.e_groups?.[0]?.contains("ready") ?? false);
     }
     print(w_rows == null && s_rows.isEmpty() && s_summaries.isEmpty());
 }

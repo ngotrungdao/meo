@@ -87,7 +87,8 @@ void main() {
     check_for_in();
     {
         Observer s_observer = new Observer();
-        print(exit_early(s_observer) == 42 && s_observer.w_note == null);
+        Observer w_ref_observer = s_observer;
+        print(exit_early(w_ref_observer) == 42 && s_observer.w_note == null);
     }
 
     // The allocation probe checks that all earlier allocations are gone here.

@@ -12,16 +12,18 @@ void main() {
     s_holder.e_third?.v_number = 3;
     Set<weak Item> s_left = new Set<weak Item>();
     Set<weak Item> s_right = new Set<weak Item>();
+    Set<weak Item> w_right = s_right;
     Set<weak Item> s_result = new Set<weak Item>();
+    Set<weak Item> w_result = s_result;
     print(s_left.add(s_holder.e_first) && s_left.add(s_holder.e_first) == false);
     print(s_left.add(s_holder.e_second) && s_right.add(s_holder.e_second));
     print(s_right.add(s_holder.e_third) && s_left.contains(null) == false && s_left.remove(null) == false);
     s_result.add(s_holder.e_third);
-    s_left.union(s_right, s_result);
+    s_left.union(w_right, w_result);
     print(s_result.count() == 3 && s_result.contains(s_holder.e_first) && s_result.contains(s_holder.e_third));
-    s_left.intersection(s_right, s_right);
+    s_left.intersection(w_right, w_right);
     print(s_right.count() == 1 && s_right.contains(s_holder.e_second));
-    s_result.difference(s_right, s_result);
+    s_result.difference(w_right, w_result);
     print(s_result.count() == 2 && s_result.contains(s_holder.e_first) && s_result.contains(s_holder.e_third));
     int64 v_outer = 0;
     int64 v_inner = 0;
@@ -41,8 +43,9 @@ void main() {
     Item w_expired;
     {
         Item s_temp = new Item();
+        Item w_temp = s_temp;
         w_expired = s_temp;
-        s_result.add(s_temp);
+        s_result.add(w_temp);
     }
     print(w_expired == null && s_result.contains(w_expired) == false && s_result.remove(w_expired) == false && s_result.count() == 1);
     s_holder.e_second = null;

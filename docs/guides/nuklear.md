@@ -139,7 +139,16 @@ manages atlas replacement, conversion, validation and copies.
 Keep a strong `Context` on the creating thread. Serialize all calls and release
 on that thread. It owns storage and a dependent native context. Explicit
 `close()` or destruction releases the context first. No callback is registered
-with a host event loop. Input and buffer arguments expire on return.
+with a host event loop. The adapter borrows caller-owned inputs and
+buffers only for the duration of the call.
+
+For results with several fields, allocate a local such as
+`ui.Frame s_frame = new ui.Frame();` and pass it last. Write into it again
+when the previous result is no longer needed. These calls return `false`
+for a missing or expired destination. On success read status fields such
+as `v_open` on the object. For input objects, call `assign(...)` on a fresh or reused
+instance, for example `s_box.assign(x, y, width, height);` on a
+`ui.Bounds`. Image handles are `int64` identifiers scoped to the context.
 
 1. While idle, configure the theme, fonts and image identities. Call
    `beginInput()` once, send pointer position and left button state, vertical
@@ -161,13 +170,13 @@ with a host event loop. Input and buffer arguments expire on return.
    open popup call `dismiss()` before its end. Pop innermost scopes first.
 3. Set `row(height, width, columns)` before widgets in each panel. Zero width
    divides available space evenly. A positive width specifies fixed pixels.
-   `bounds()` describes the next cell. Use `spacing(count)` to skip cells.
+   `bounds(s_box)` describes the next cell. Use `spacing(count)` to skip cells.
    Keep updated checkbox, radio selection, slider and progress values in
    the application. Use one selected value across each radio group. Slider
    steps must divide the range and align with the value. The original
    `slider` accepts 0 through 1,000,000. Use [numeric controls](#numeric-controls-and-color)
    for signed or fractional values. Charts take 2–64 unsigned bytes.
-4. Close all scopes and call `convert(1703936)` or set a smaller total byte
+4. Close all scopes and call `convert(1703936, s_frame)` or set a smaller total byte
    budget. A failed conversion discards incomplete data. Consume the result
    before `clear()`, the next `beginInput()` or teardown. Those operations
    invalidate the frame token. On an exception call `clear()` before reuse.
@@ -185,8 +194,8 @@ identity and −5 invalid generated data or bitmap.
 
 ## Interaction and keyboard focus
 
-After `endInput()` and before `convert`, use `keyState(Key.Space)` or
-`pointerState(MouseButton.Left).v_button` to inspect `v_down`, `v_pressed`
+After `endInput()` and before `convert`, use `keyState(Key.Space, s_key)` or
+`pointerState(MouseButton.Left, s_pointer)` to inspect `v_down`, `v_pressed`
 and `v_released`. A press and release in one bracket set both edges.
 Repeating a held key leaves the press edge clear. The pointer snapshot
 also includes current and previous positions, last press and release
@@ -195,16 +204,16 @@ integer logical pixels. Wheel deltas retain their fractions.
 The key enum includes application shortcuts. Querying Undo or Redo
 does not supply an edit history.
 
-Use `hitTest(box, button)` for a screen rectangle and `widgetHit(button)`
+Use `hitTest(s_box, button, s_hit)` for a screen rectangle and `widgetHit(button, s_hit)`
 before submitting a widget for the next visible cell. The latter
-respects clipping, window focus and disabled scopes. Both return a
+respects clipping, window focus and disabled scopes. Both fill a caller-owned
 `Hit` with current and previous hover, press and release inside, any
 button release inside, and `v_held` for a drag that began inside.
 Use `v_released && v_hovered` to require both a release and the current
 pointer position inside. To delay a hover, start each target with
-`Hover(0, false, false)`. Once per frame replace it with the result of
-`hoverDelay(hit, previous, elapsedMs, delayMs, still, untilClick)`.
-Check `v_ready`. The last two switches reset the timer on motion and
+`ui.Hover s_timer = new ui.Hover();`. Call
+`hoverDelay(s_hit, s_timer, elapsedMs, delayMs, still, untilClick, s_timer)`
+once per frame. Check `v_ready`. The last two switches reset the timer on motion and
 suppress it after a click until the pointer leaves. The caller supplies
 elapsed time and owns the timer.
 
@@ -230,7 +239,7 @@ without inventing key or pointer releases.
 ## Desktop panels and navigation
 
 `beginWindow(title, width, height)` follows the supplied dimensions at
-the origin. `beginPanel(title, Bounds(x, y, width, height))` creates a
+the origin. `beginPanel(title, s_box)` creates a
 movable, resizable and closable window. The bounds initialize a new panel.
 End it with `end(Scope.Window)` only when it returns true. Windows are
 siblings in the same frame and share a renderer, input and frame limits.
@@ -243,11 +252,11 @@ frame loop when submitting several top-level panels. For an example see the
   `closeWindow` by name. Read `isFocused`, `isCollapsed` and `isClosed`.
   A missing window counts as closed. Stop submitting a closed panel until
   the application wants to open it again. If there is no visible content
-  left to convert, clear the frame. Read `windowBounds()` inside an
+  left to convert, clear the frame. Read `windowBounds(s_box)` inside an
   open window. `scrollTo(x, y)` sets pixel offsets from 0 through 16,384
   on that window. Layout can clamp them to its actual content.
-  Read both axes with `windowScroll()` and the clipped content rectangle
-  with `contentBounds()`. Use `showWindow(title, false)` while idle to
+  Read both axes with `windowScroll(s_scroll)` and the clipped content rectangle
+  with `contentBounds(s_box)`. Use `showWindow(title, false)` while idle to
   hide a panel. Keep submitting its begin each frame to retain its state.
   It returns false while hidden. Check `isHidden(title)` and pass true to
   show it again. Use `hasFocus()` and `windowHovered()` in an open window.
@@ -255,7 +264,7 @@ frame loop when submitting several top-level panels. For an example see the
   Nuklear's combined window hover or last-widget modification.
 - For a scrolling group, call `scrollGroupTo(id, x, y)` before
   `beginGroup(id, title)`. Use an empty title for no header and end
-  successful begins with `end(Scope.Group)`. Read `groupScroll(id)` after
+  successful begins with `end(Scope.Group)`. Read `groupScroll(id, s_scroll)` after
   the end to save the clamped offsets. A group ID is a nonempty UTF-8
   string of at most 48 bytes. Group setters accept 0–16,384 per axis.
   The context allows 192 group offset reads and writes per frame.
@@ -267,11 +276,11 @@ frame loop when submitting several top-level panels. For an example see the
   `minimumColumns(height, widths)` keeps every minimum and splits positive
   surplus equally. Both take 1–16 positive integers with the same width
   and sum limits as `columns`. The panel never borrows a Meo array.
-- Use `beginFree(height, count)`, then `place(Bounds(...))` before each
+- Use `beginFree(height, count)`, then `place(s_box)` before each
   widget. Positions are local pixels. Supply up to 96 placements, end
   with `Scope.FreeLayout` and start a new row. Keep the free layout flat.
-  Inside it, `freeBounds()` returns the pinned layout space bounds.
-  `toScreen(box)` and `toLocal(box)` account for the current row origin
+  Inside it, `freeBounds(s_box)` writes the pinned layout space bounds.
+  `toScreen(s_box, s_out)` and `toLocal(s_box, s_out)` account for the current row origin
   and scrolling. Use zero width and height to transform a point.
 - `beginMenuBar()` must immediately follow the window begin. Set a row,
   call `begin(Scope.Menu, title)` for each menu, then end the bar with
@@ -312,14 +321,15 @@ index, use the following pattern.
 
 ```meo
 s_panel.row(144, 0, 1);
-ui.VisibleRows v_rows = s_panel.beginList("Records", 24, 10000);
-if (v_rows.v_open) {
+ui.VisibleRows s_rows = new ui.VisibleRows();
+s_panel.beginList("Records", 24, 10000, s_rows);
+if (s_rows.v_open) {
     List<int64> s_widths = new List<int64>();
     s_widths.add(0);
     s_widths.add(72);
     s_panel.columns(24, s_widths);
-    int64 v_row = v_rows.v_first;
-    while (v_row < v_rows.v_end) {
+    int64 v_row = s_rows.v_first;
+    while (v_row < s_rows.v_end) {
         bool v_on = s_panel.selectable("Record", ui.Alignment.Left, v_selected == v_row);
         if (v_on) { v_selected = v_row; }
         else if (v_selected == v_row) { v_selected = -1; }
@@ -375,11 +385,12 @@ s_panel.insertText("Café");
 s_panel.endInput();
 if (s_panel.beginWindow("Form", 480, 320)) {
     s_panel.row(32, 0, 1);
-    ui.EditResult v_first = s_panel.field(1, s_name, v_name, ui.FieldMode.SingleLine, ui.InputFilter.Text);
-    v_name = v_first.v_length;
+    ui.EditResult s_edit = new ui.EditResult();
+    s_panel.field(1, s_name, v_name, ui.FieldMode.SingleLine, ui.InputFilter.Text, s_edit);
+    v_name = s_edit.v_length;
     s_panel.row(96, 0, 1);
-    ui.EditResult v_second = s_panel.field(2, s_notes, v_notes, ui.FieldMode.Multiline, ui.InputFilter.Text);
-    v_notes = v_second.v_length;
+    s_panel.field(2, s_notes, v_notes, ui.FieldMode.Multiline, ui.InputFilter.Text, s_edit);
+    v_notes = s_edit.v_length;
     s_panel.end(ui.Scope.Window);
 }
 ```
@@ -478,7 +489,7 @@ Open a row before submitting controls. Only end a conditional scope if it opened
 
 ### Links, selection and popups
 
-- `link(label, alignment, LinkStyle(underline, normal, hover, active))`
+- `link(label, alignment, s_style)` with a caller-owned `LinkStyle`
   returns true on activation. Choose `Underline.None`, `Hover` or `Always`
   and supply three RGBA colors. The application decides what to open.
 - `repeatButton(label, enabled)` fires each held frame. The next button
@@ -489,14 +500,14 @@ Open a row before submitting controls. Only end a conditional scope if it opened
   and previous selection. Store the returned selection. `beginImageTree`
   uses a positive tree ID. For caller-owned expansion, pass the previous
   open state to `beginStateTree` or `beginImageStateTree` and retain the
-  result. `beginSelectableTree` and `beginSelectableImageTree` return
-  `TreeResult`. Save `v_selected` even when closed. Render children and
+  result. `beginSelectableTree` and `beginSelectableImageTree` take a caller-owned
+  `TreeResult` as their last argument. Save `v_selected` even when closed. Render children and
   end `Scope.Tree` only when `v_open` is true.
 - `beginSymbolPopup` and `beginImagePopup` take `Scope.Menu` or
   `Scope.Combo`, label, icon, icon-only flag, width and height. Keep a
   nonempty menu label for identity. `beginColorCombo` takes RGBA and size.
   Use 48–8,192 pixels wide and 32–8,192 high. Inside the popup use
-  `popupScroll()` and `scrollPopupTo(x, y)` for offsets through 16,384.
+  `popupScroll(s_scroll)` and `scrollPopupTo(x, y)` for offsets through 16,384.
   `symbolMenuItem` and `imageMenuItem` take the same arguments as the
   selectable rows. Pass true for the keyboard highlight. Activation
   dismisses the popup. Always end the open scope.
@@ -516,14 +527,14 @@ and an enabled flag. Use a square row cell for the dial.
 For per-point events, call `beginChart(count, bars, color, highlight)`.
 On true, the first series is zero. `addChartSeries` accepts the same
 arguments and returns the next index. Each of up to four series accepts
-2–64 points with values 0–255. `chartPoint(index, value)` returns
+2–64 points with values 0–255. `chartPoint(index, value, s_hit)` fills a
 `ChartHit` with `v_hovered` and `v_clicked`. End with `Scope.Chart`
 before changing layout.
 
 Colors are packed `RRGGBBAA`. `packColor` checks each byte.
 `parseColor` accepts six or eight hex digits with an optional leading
 `#`. Six digits imply opaque alpha. `colorHex(color, includeAlpha)`
-returns uppercase digits. `toRgba`, `fromRgba`, `toHsva` and `fromHsva`
+returns uppercase digits. `toRgba(color, s_rgba)`, `fromRgba`, `toHsva(color, s_hsva)` and `fromHsva`
 use channels from 0 to 1 including hue and alpha. `scaleColor` multiplies
 RGB by 0–255, saturates and rounds, preserving alpha. While idle,
 `palette` copies 32 consecutive RGBA colors from a 128-byte buffer.
@@ -548,7 +559,7 @@ Nuklear overlay. The host manages the operating system pointer separately.
 End with `Scope.ButtonLayout`. `pushImageSkin`, `pushHiddenSkin` and
 `pushNineSliceSkin` replace the normal, hovered and active button backgrounds
 until `end(Scope.ButtonSkin)`. For nine-slice images, supply positive
-`Insets(left, top, right, bottom)` that leave a nonempty center.
+`Insets` fields set with `s_edges.assign(left, top, right, bottom)` that leave a nonempty center.
 Allow space for those borders in the destination.
 
 ## Scoped controls and canvas
@@ -665,9 +676,10 @@ Pass `--vendor applications/workbench/vendor` to the test with matching
 NativeBuffer s_file = new NativeBuffer(1048576);
 int64 v_n = filesystem.readBytes("Amiri-Regular.ttf", s_file);
 ty.Font s_face = new ty.Font(s_file, v_n);
-ty.Line v_line = s_face.render("abc سلام 123", 36, ty.Direction.Auto);
-NativeBuffer s_rgba = new NativeBuffer(v_line.v_width * v_line.v_height * 4);
-s_face.copyPixels(v_line, s_rgba);
+ty.Line s_line = new ty.Line();
+s_face.render("abc سلام 123", 36, ty.Direction.Auto, s_line);
+NativeBuffer s_rgba = new NativeBuffer(s_line.v_width * s_line.v_height * 4);
+s_face.copyPixels(s_line, s_rgba);
 s_face.close();
 ```
 
@@ -744,7 +756,7 @@ values after expiry. Live access always validates the token.
 | --- | --- |
 | `copyVertices` | 20 bytes per vertex. Native float32 x, y at offsets 0, 4 in top-left pixel coordinates. Normalized u, v at 8, 12. RGBA8 at 16. |
 | `copyIndices` | Four bytes per absolute unsigned vertex index in native order. Draw triangles in groups of three. |
-| `batch(frame, index)` | Zero-based draw order, image ID, first index and count in elements, and clip x, y, width, height. Intersect with framebuffer bounds before drawing. |
+| `batch(s_frame, index, s_batch)` | Zero-based draw order, image ID, first index and count in elements, and clip x, y, width, height. Intersect with framebuffer bounds before drawing. |
 
 Allocate from the returned counts. Copies return bytes written and leave
 undersized destinations unchanged. The adapter checks triangle counts,
@@ -807,9 +819,11 @@ checks keyboard and clipboard routing separately with dummy video.
 | WSL Linux x64 | Pass | Pass | Pass | Both ledgers zero, ASan and UBSan clean |
 | macOS arm64 (experimental) | Pass | Pass | Pass | Both ledgers zero, ASan and UBSan clean |
 
-On each host the [tracked Meo scenario](../../tests/fixtures/phase25d/lifetime.meo)
-peaked at 26,462 managed bytes. It exercised 191 allocation sites under
-single and persistent failure (382 runs). The native denial tests ran
+The [tracked Meo scenario](../../tests/fixtures/phase25d/lifetime.meo)
+counts managed allocation attempts and tests each site under single and
+persistent failure. Before the move to caller-owned classes it peaked
+at 26,462 managed bytes and exercised 191 sites (382 runs).
+The native denial tests ran
 16 cases directly and 20 through the Meo owner,
 including partial construction, conversion, font baking and clean retry. All tracked
 blocks and bytes returned to zero. Native counters cover adapter allocations

@@ -1,4 +1,5 @@
-import std.console { print }; flags Access : uint8 {
+import std.console { print };
+flags Access : uint8 {
     Read,
     Write,
     Execute = 8,
@@ -9,7 +10,7 @@ import std.console { print }; flags Access : uint8 {
 
 flags Wide : uint64 { High = 9223372036854775808 }
 
-struct Settings { Access v_access; }
+class Settings { Access v_access; }
 class Holder { Access v_access; }
 
 T copy<T : value>(T v_value) { return v_value; }
@@ -19,10 +20,10 @@ Access writeSecond() { print(12); return Access.Write; }
 
 void main() {
     Access v_default;
-    Settings v_settings;
+    Settings s_settings = new Settings();
     Holder s_holder = new Holder();
     print(v_default == Access.none);
-    print(v_settings.v_access == Access.none);
+    print(s_settings.v_access == Access.none);
     print(s_holder.v_access == Access.none);
     print(Access.all.toInt64() == 27);
     Access v_access = readFirst() | writeSecond();

@@ -99,7 +99,8 @@ import catalog;
 import mathlib { doubleValue };
 void main() {
     Map<int64, string> s_titles = new Map<int64, string>();
-    catalog.add(s_titles, catalog.Entry<int64, string>(7, "Dune"));
+    Map<int64, string> w_titles = s_titles;
+    catalog.add(w_titles, catalog.Entry<int64, string>(7, "Dune"));
     print(s_titles[7] ?? "missing");
     print(doubleValue(21));
 }

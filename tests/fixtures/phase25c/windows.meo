@@ -14,7 +14,8 @@ void interrupted() {
     s_temp.textInput(true);
     s_temp.clear(0);
     NativeBuffer s_pixel = new NativeBuffer(4);
-    sdl.TextureId v_live = s_temp.createTexture(sdl.TextureFormat.Rgba8, 1, 1, s_pixel, 4);
+    NativeBuffer w_pixel = s_pixel;
+    int64 v_live = s_temp.createTexture(sdl.TextureFormat.Rgba8, 1, 1, w_pixel, 4);
     s_temp.drawTexture(v_live, 0, 0);
     throw Interrupt();
 }
@@ -24,27 +25,28 @@ void textures() {
     sdl.Window s_b = new sdl.Window("other", 32, 32, true);
     // One RGBA pixel and four padding bytes per row.
     NativeBuffer s_bytes = new NativeBuffer(16);
+    NativeBuffer w_bytes = s_bytes;
     s_bytes[0] = 255;
     s_bytes[3] = 255;
     s_bytes[9] = 255;
     s_bytes[11] = 255;
-    try { s_a.createTexture(sdl.TextureFormat.Rgba8, 0, 2, s_bytes, 8); throw Broken(32); }
+    try { s_a.createTexture(sdl.TextureFormat.Rgba8, 0, 2, w_bytes, 8); throw Broken(32); }
     catch (sdl.SdlError v_size) { check(v_size.v_operation == "createTexture", 33); }
-    try { s_a.createTexture(sdl.TextureFormat.Rgba8, 1, 2, s_bytes, 9223372036854775807); throw Broken(34); }
+    try { s_a.createTexture(sdl.TextureFormat.Rgba8, 1, 2, w_bytes, 9223372036854775807); throw Broken(34); }
     catch (sdl.SdlError v_pitch) { check(v_pitch.v_detail == "invalid texture pitch", 35); }
-    try { s_a.createTexture(sdl.TextureFormat.Rgba8, 1, 3, s_bytes, 8); throw Broken(36); }
+    try { s_a.createTexture(sdl.TextureFormat.Rgba8, 1, 3, w_bytes, 8); throw Broken(36); }
     catch (sdl.SdlError v_short) { check(v_short.v_detail == "texture buffer too short", 37); }
-    sdl.TextureId v_red = s_a.createTexture(sdl.TextureFormat.Rgba8, 1, 2, s_bytes, 8);
-    sdl.TextureId v_blue = s_b.createTexture(sdl.TextureFormat.Bgra8, 1, 2, s_bytes, 8);
-    sdl.TextureId v_alias = v_red;
+    int64 v_red = s_a.createTexture(sdl.TextureFormat.Rgba8, 1, 2, w_bytes, 8);
+    int64 v_blue = s_b.createTexture(sdl.TextureFormat.Bgra8, 1, 2, w_bytes, 8);
+    int64 v_alias = v_red;
     s_bytes[0] = 0;
     s_bytes[2] = 255;
     s_a.clear(42);
     s_a.drawTexture(v_alias, 2, 3);
     check(s_a.pixel(2, 3) == 16711680 && s_a.pixel(2, 4) == 65280 && s_a.pixel(3, 3) == 42, 38);
-    try { s_a.updateTexture(v_red, s_bytes, 3); throw Broken(39); }
+    try { s_a.updateTexture(v_red, w_bytes, 3); throw Broken(39); }
     catch (sdl.SdlError v_invalid) { check(v_invalid.v_operation == "updateTexture", 40); }
-    s_a.updateTexture(v_red, s_bytes, 8);
+    s_a.updateTexture(v_red, w_bytes, 8);
     s_bytes[2] = 0;
     s_a.drawTexture(v_red, 3, 3);
     check(s_a.pixel(3, 3) == 255 && s_a.pixel(3, 4) == 65280, 41);
@@ -53,7 +55,7 @@ void textures() {
     try { s_b.destroyTexture(v_red); throw Broken(44); }
     catch (sdl.SdlError v_owner) { check(v_owner.v_operation == "texture", 45); }
     s_a.destroyTexture(v_red);
-    try { s_a.updateTexture(v_alias, s_bytes, 8); throw Broken(46); }
+    try { s_a.updateTexture(v_alias, w_bytes, 8); throw Broken(46); }
     catch (sdl.SdlError v_dead) { check(v_dead.v_operation == "texture", 47); }
     try { s_a.destroyTexture(v_alias); throw Broken(48); }
     catch (sdl.SdlError v_twice) { check(v_twice.v_operation == "texture", 49); }
@@ -61,7 +63,7 @@ void textures() {
     s_b.drawTexture(v_blue, 0, 0);
     check(s_b.pixel(0, 0) == 255, 50);
     s_b.recreateRenderer();
-    sdl.TextureId v_new = s_b.createTexture(sdl.TextureFormat.Rgba8, 1, 2, s_bytes, 8);
+    int64 v_new = s_b.createTexture(sdl.TextureFormat.Rgba8, 1, 2, w_bytes, 8);
     try { s_b.drawTexture(v_blue, 0, 0); throw Broken(51); }
     catch (sdl.SdlError v_stale) { check(v_stale.v_operation == "texture", 52); }
     s_b.clear(42);
@@ -83,19 +85,23 @@ void exercise() {
     sdl.Window s_first = new sdl.Window("Méo", 64, 64, true);
     sdl.Window s_second = new sdl.Window("second", 64, 64, true);
     check(s_first.isOpen() && s_first.id() != s_second.id(), 4);
-    sdl.Display v_before = s_second.display();
+    sdl.Display s_before = new sdl.Display();
+    sdl.Display w_before = s_before;
+    check(s_second.display(w_before), 56);
     check(s_second.displayCount() >= 1, 29);
     try { s_second.centerOnDisplay(-1); throw Broken(30); }
     catch (sdl.SdlError v_invalid) { check(v_invalid.v_operation == "centerOnDisplay", 31); }
-    check(v_before.v_id > 0 && v_before.v_width > 0 && v_before.v_height > 0 &&
-          v_before.v_density > 0.0 && v_before.v_scale > 0.0, 13);
+    check(s_before.v_id > 0 && s_before.v_width > 0 && s_before.v_height > 0 &&
+          s_before.v_density > 0.0 && s_before.v_scale > 0.0, 13);
     s_second.resize(96, 72);
-    sdl.Display v_after = s_second.display();
-    check(v_before.v_windowWidth == 64 && v_after.v_windowWidth == 96 &&
-          v_after.v_windowHeight == 72 && v_after.v_pixelWidth == 96 && v_after.v_pixelHeight == 72, 14);
+    sdl.Display s_after = new sdl.Display();
+    sdl.Display w_after = s_after;
+    check(s_second.display(w_after), 57);
+    check(s_before.v_windowWidth == 64 && s_after.v_windowWidth == 96 &&
+          s_after.v_windowHeight == 72 && s_after.v_pixelWidth == 96 && s_after.v_pixelHeight == 72, 14);
     try { s_second.resize(16385, 0); throw Broken(15); }
     catch (sdl.SdlError v_badSize) { check(v_badSize.v_operation == "resize", 16); }
-    check(s_second.display().v_windowWidth == 96, 17);
+    check(s_second.display(w_after) && s_after.v_windowWidth == 96, 17);
     try { s_second.renderScale(0.0, 1.0); throw Broken(18); }
     catch (sdl.SdlError v_badScale) { check(v_badScale.v_operation == "renderScale", 19); }
     s_second.clear(42);
@@ -106,28 +112,36 @@ void exercise() {
           s_second.pixel(0, 2) == 42 && s_second.pixel(0, 3) == 65280, 20);
     s_second.present();
     NativeBuffer s_bytes = new NativeBuffer(64);
+    NativeBuffer w_bytes = s_bytes;
     s_second.textInput(true);
     s_second.textInput(true);
     s_second.textInput(false);
     s_second.textInput(false);
     // Only the harness's isolated dummy video driver may write test clipboard data.
     s_second.setClipboardText("Méo");
-    check(s_second.clipboardText(s_bytes) == "Méo", 21);
+    check(s_second.clipboardText(w_bytes) == "Méo", 21);
     NativeBuffer s_short = new NativeBuffer(1);
+    NativeBuffer w_short = s_short;
     s_short[0] = 42;
-    try { s_second.clipboardText(s_short); throw Broken(22); }
+    try { s_second.clipboardText(w_short); throw Broken(22); }
     catch (sdl.SdlError v_short) { check(s_short[0] == 42, 23); }
-    try { s_second.nextEvent(1001, s_bytes); throw Broken(24); }
+    sdl.Event s_event = new sdl.Event();
+    sdl.Event w_event = s_event;
+    check(!s_second.display(null) && !s_second.nextEvent(0, w_bytes, null), 58);
+    try { s_second.nextEvent(1001, w_bytes, w_event); throw Broken(24); }
     catch (sdl.SdlError v_time) { check(v_time.v_operation == "nextEvent", 25); }
     int64 v_n = 0;
-    while (v_n < 64 && s_second.nextEvent(0, s_bytes).v_kind != sdl.EventKind.None) {
+    while (v_n < 64) {
+        check(s_second.nextEvent(0, w_bytes, w_event), 59);
+        if (s_event.v_kind == sdl.EventKind.None) { break; }
         v_n = v_n + 1;
     }
-    check(v_n < 64 && s_second.nextEvent(2, s_bytes).v_kind == sdl.EventKind.None, 26);
+    check(v_n < 64 && s_second.nextEvent(2, w_bytes, w_event) &&
+          s_event.v_kind == sdl.EventKind.None, 26);
     s_first.close();
     s_first.close();
     check(!s_first.isOpen(), 5);
-    try { s_first.nextEvent(0, s_bytes); throw Broken(27); }
+    try { s_first.nextEvent(0, w_bytes, w_event); throw Broken(27); }
     catch (sdl.SdlError v_stale) { check(v_stale.v_operation == "closed", 28); }
     try {
         s_first.present();

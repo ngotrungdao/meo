@@ -24,6 +24,18 @@ and the [verification tiers](../guides/verification.md).
   context pointer when destroying it; a busy result alone cannot make a
   destruction race or a stale pointer safe.
 
+### Ownership validation
+
+With `MEO_RUNTIME_VALIDATE` enabled, the validator checks owner links,
+weak controls and collection entries against the live registries. A
+validation pass builds a temporary index from those registries before
+following cross-links. Bucket collisions require exact pointer matches.
+The registry walks remain bounded and the index uses no heap allocation.
+The pass drops its index before returning. This keeps validation usable
+when one document owns many separate objects. The
+[class and record tests](../../tests/harness/struct_data_tests.py)
+exercise collisions and expiry with 257 objects and weak map keys.
+
 ### Experimental coroutine-state groundwork
 
 The generated runtime contains opt-in internal coroutine-state bookkeeping
@@ -468,7 +480,7 @@ and [fault-injection results](../records/phase-16/synchronous-replies.md).
 ### Reentrant cleanup during weak invalidation
 
 When a weak map entry expires, dropping its value can request destruction
-of another subtree, for example when a stored struct owns a collection.
+of another subtree, for example when a weak key has an embedded class value.
 The [object runtime](../../runtime/memory/object_runtime.h) uses a
 per-runtime guard while weak invalidation walks the ownership links. A nested
 destruction request uses the existing pending-expiration queue without

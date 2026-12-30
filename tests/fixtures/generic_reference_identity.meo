@@ -7,11 +7,14 @@ void observe(Task<void> w_job) { print(w_job != null); }
 void inspect<T : object>(T w_item) { print(w_item != null); }
 void main() {
     Task<void> s_job = async {};
-    observe(s_job);
+    Task<void> w_ref_job = s_job;
+    observe(w_ref_job);
     Item s_item = new Item();
-    inspect(s_item);
+    Item w_ref_item = s_item;
+    inspect(w_ref_item);
     List<string> s_items = new List<string>();
+    List<string> w_items = s_items;
     s_items.add("ok");
-    forward(s_items);
-    forward<string, List<string>>(s_items);
+    forward(w_items);
+    forward<string, List<string>>(w_items);
 }

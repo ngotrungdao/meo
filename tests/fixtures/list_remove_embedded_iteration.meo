@@ -6,8 +6,9 @@ void remove_item(List<embed Item> w_list, Item w_item) {
 
 void main() {
     List<embed Item> s_items = new List<embed Item>();
+    List<embed Item> w_items = s_items;
     s_items.add(new Item());
     for (Item w_item in s_items) {
-        remove_item(s_items, w_item);
+        remove_item(w_items, w_item);
     }
 }

@@ -10,6 +10,7 @@ int64 first(Group w_group) {
 
 void main() {
     Group s_group = new Group();
+    Group w_ref_group = s_group;
     Item w_saved;
     for (Item w_absent in s_group.e_items) {
         print("unexpected absent iteration");
@@ -23,7 +24,7 @@ void main() {
     s_group.e_items?.add(new Item());
     s_group.e_items?.[0]?.v_value = 5;
     s_group.e_items?.[1]?.v_value = 7;
-    print(first(s_group));
+    print(first(w_ref_group));
     s_group.e_items?.add(new Item());
     s_group.e_items?.[2]?.v_value = 9;
 

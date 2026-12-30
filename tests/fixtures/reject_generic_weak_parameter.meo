@@ -3,5 +3,6 @@ class Other {}
 T project<T : value>(Note w_note, T v_input) { return v_input; }
 void main() {
     Other s_other = new Other();
-    project<int64>(s_other, 1);
+    Other w_other = s_other;
+    project<int64>(w_other, 1);
 }

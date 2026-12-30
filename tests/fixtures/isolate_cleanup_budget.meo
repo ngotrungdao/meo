@@ -30,6 +30,7 @@ void main() {
             }
         };
         int64 v_ack = 0;
-        v_rx.receive(v_ack);
+        ReceiveResult<int64> v_delivery1 = v_rx.receive();
+        if (v_delivery1.status == ChannelStatus.Received) { v_ack = v_delivery1.value; }
     }
 }

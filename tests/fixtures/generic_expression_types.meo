@@ -9,7 +9,6 @@ class Counter {
         return this?.v_count ?? -1;
     }
 }
-struct Entry { string v_text; }
 alias Get = int64 Function();
 void main() {
     Counter s_counter = new Counter();
@@ -39,11 +38,11 @@ void main() {
         case true => "unused",
         case false => `chosen:${s_counter.current()}`
     }));
-    Entry v_source = Entry("bound");
+    string v_source = ("bound");
     print(keep(switch (v_source) {
-        case Entry(v_label) => v_label,
+        case "bound" => v_source,
         default => "missing"
     }));
-    Entry? v_entry = null;
+    string? v_entry = null;
     print(keep(v_entry) == null);
 }

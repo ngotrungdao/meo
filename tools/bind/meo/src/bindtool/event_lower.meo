@@ -4,10 +4,11 @@ import std.json;
 import std.builder;
 
 // One pass prevents later tokens in a user identifier from being expanded.
-string eventSource(string v_template,List<Option> w_tokens) {
+string eventSource(string v_template,List<embed Option> w_tokens) {
     builder.Builder s_out = new builder.Builder(v_documentLimit);
     NativeBuffer s_bytes = new NativeBuffer(v_template.byteLength());
-    int64 v_n = text.encodeUtf8(v_template,s_bytes,0);
+    NativeBuffer w_bytes = s_bytes;
+    int64 v_n = text.encodeUtf8(v_template,w_bytes,0);
     int64 v_i = 0;
     int64 v_begin = 0;
     while (v_i < v_n) {
@@ -22,11 +23,11 @@ string eventSource(string v_template,List<Option> w_tokens) {
             v_i = v_i+1;
         }
         if (v_word && v_i > v_first) {
-            string v_name = text.decodeUtf8(s_bytes,v_first,v_i-v_first);
-            for (Option v_token in w_tokens) {
-                if (v_token.v_key == v_name) {
-                    s_out.append(text.decodeUtf8(s_bytes,v_begin,v_first-v_begin));
-                    s_out.append(v_token.v_value);
+            string v_name = text.decodeUtf8(w_bytes,v_first,v_i-v_first);
+            for (Option w_token in w_tokens) {
+                if (w_token?.v_key == v_name) {
+                    s_out.append(text.decodeUtf8(w_bytes,v_begin,v_first-v_begin));
+                    s_out.append((w_token?.v_value ?? throw ReviewError("expired Option")));
                     v_begin = v_i;
                     break;
                 }
@@ -34,7 +35,7 @@ string eventSource(string v_template,List<Option> w_tokens) {
         }
         v_i = v_i+1;
     }
-    s_out.append(text.decodeUtf8(s_bytes,v_begin,v_n-v_begin));
+    s_out.append(text.decodeUtf8(w_bytes,v_begin,v_n-v_begin));
     return s_out.snapshot();
 }
 
@@ -45,20 +46,21 @@ void eventExport(List<string> w_meo,List<string> w_c,string v_name,string v_pref
     w_c?.add(v_c+" "+v_ext+"("+v_params+");");
 }
 
-string lowerEvent(json.Document w_doc,json.Node v_entry,json.Node v_fn,string v_symbol) {
-    json.Node v_spec = field(w_doc,v_entry,"events");
-    string v_name = textField(w_doc,v_spec,"name");
+string lowerEvent(json.Document w_doc,json.Node w_entry,json.Node w_fn,string v_symbol) {
+    json.Node w_spec = field(w_doc,w_entry,"events");
+    string v_name = textField(w_doc,w_spec,"name");
     string v_prefix = "meo_events_"+v_symbol+"_";
-    bool v_multi = part(w_doc,v_spec,"version") == "3";
-    bool v_fifo = !v_multi && part(w_doc,v_spec,"version") != "2";
+    bool v_multi = part(w_doc,w_spec,"version") == "3";
+    bool v_fifo = !v_multi && part(w_doc,w_spec,"version") != "2";
     string v_scalar = "int64_t";
     string v_local = "int64";
     string v_source = "ch->active";
     if (v_fifo) { v_scalar = "int"; v_local = "c_int"; v_source = "copy"; }
-    List<json.Node> s_fields = new List<json.Node>();
-    itemsOf(w_doc,field(w_doc,v_spec,"identity"),s_fields);
+    List<weak json.Node> s_fields = new List<weak json.Node>();
+    List<weak json.Node> w_fields = s_fields;
+    itemsOf(w_doc,field(w_doc,w_spec,"identity"),w_fields);
     int64 v_keys = s_fields.count();
-    itemsOf(w_doc,field(w_doc,v_spec,"fields"),s_fields);
+    itemsOf(w_doc,field(w_doc,w_spec,"fields"),w_fields);
     List<string> s_outputs = new List<string>();
     List<string> s_local = new List<string>();
     List<string> s_copy = new List<string>();
@@ -66,14 +68,15 @@ string lowerEvent(json.Document w_doc,json.Node v_entry,json.Node v_fn,string v_
     List<string> s_write = new List<string>();
     List<string> s_values = new List<string>();
     List<string> s_helper = new List<string>();
+    List<string> w_helper = s_helper;
     s_helper.add("void "+v_name+"Dispatch(int64 v_ticket) {");
     bool v_bytes = false;
-    for (json.Node v_field in s_fields) {
+    for (json.Node w_field in s_fields) {
         string v_ix = s_copy.count().toString();
-        string v_key = w_doc?.value(v_field) ?? "";
-        if (w_doc?.kind(v_field) != json.Kind.Text) {
-            v_key = textField(w_doc,v_field,"name");
-            if (w_doc?.child(v_field,"length") != null) { v_bytes = true; v_key = textField(w_doc,v_field,"length"); }
+        string v_key = w_doc?.value(w_field) ?? "";
+        if (w_doc?.kind(w_field) != json.Kind.Text) {
+            v_key = textField(w_doc,w_field,"name");
+            if (w_doc?.child(w_field,"length") != null) { v_bytes = true; v_key = textField(w_doc,w_field,"length"); }
         }
         if (s_copy.count() < v_keys) { s_identity.add(v_source+".values["+v_ix+"]"); }
         s_copy.add("notice->"+v_key);
@@ -83,21 +86,22 @@ string lowerEvent(json.Document w_doc,json.Node v_entry,json.Node v_fn,string v_
         s_values.add("v_field"+v_ix);
         s_helper.add("    int64 v_field"+v_ix+" = 0;");
     }
-    List<Option> s_tokens = new List<Option>();
-    json.Node v_cb = policyItem(w_doc,field(w_doc,v_fn,"parameters"),0);
-    string v_event = recordPointer(w_doc,policyItem(w_doc,eventCallback(w_doc,v_cb,2),1),true);
-    s_tokens.add(Option("PROVIDER_TYPE",recordPointer(w_doc,field(w_doc,v_fn,"result"),false)));
-    s_tokens.add(Option("EVENT_TYPE",v_event));
-    s_tokens.add(Option("SUBSCRIBE",v_symbol));
-    s_tokens.add(Option("UNSUBSCRIBE",textField(w_doc,v_spec,"stop")));
-    s_tokens.add(Option("VALIDATE",textField(w_doc,v_spec,"validate")));
-    s_tokens.add(Option("FIELD_COUNT",s_copy.count().toString()));
-    s_tokens.add(Option("FIELD_OUTPUTS",s_outputs.join(", ")));
-    s_tokens.add(Option("COPY_FIELDS",s_copy.join(", ")));
-    s_tokens.add(Option("IDENTITY_FIELDS",s_identity.join(", ")));
-    s_tokens.add(Option("WRITE_OUTPUTS",s_write.join("\n    ")));
-    string v_template = queueTemplate(w_doc,v_spec,v_prefix,s_tokens);
-    string v_unit = eventSource(v_template.replaceAll("ev_",v_prefix),s_tokens);
+    List<embed Option> s_tokens = new List<embed Option>();
+    List<embed Option> w_ref_tokens = s_tokens;
+    json.Node w_cb = policyItem(w_doc,field(w_doc,w_fn,"parameters"),0);
+    string v_event = recordPointer(w_doc,policyItem(w_doc,eventCallback(w_doc,w_cb,2),1),true);
+    s_tokens.add(new Option("PROVIDER_TYPE",recordPointer(w_doc,field(w_doc,w_fn,"result"),false)));
+    s_tokens.add(new Option("EVENT_TYPE",v_event));
+    s_tokens.add(new Option("SUBSCRIBE",v_symbol));
+    s_tokens.add(new Option("UNSUBSCRIBE",textField(w_doc,w_spec,"stop")));
+    s_tokens.add(new Option("VALIDATE",textField(w_doc,w_spec,"validate")));
+    s_tokens.add(new Option("FIELD_COUNT",s_copy.count().toString()));
+    s_tokens.add(new Option("FIELD_OUTPUTS",s_outputs.join(", ")));
+    s_tokens.add(new Option("COPY_FIELDS",s_copy.join(", ")));
+    s_tokens.add(new Option("IDENTITY_FIELDS",s_identity.join(", ")));
+    s_tokens.add(new Option("WRITE_OUTPUTS",s_write.join("\n    ")));
+    string v_template = queueTemplate(w_doc,w_spec,v_prefix,w_ref_tokens);
+    string v_unit = eventSource(v_template.replaceAll("ev_",v_prefix),w_ref_tokens);
     string v_session = "";
     string v_keyType = "void";
     string v_arg = "";
@@ -116,22 +120,24 @@ string lowerEvent(json.Document w_doc,json.Node v_entry,json.Node v_fn,string v_
         s_helper.add("    int64 v_session = 0;");
     }
     List<string> s_m = new List<string>();
+    List<string> w_m = s_m;
     List<string> s_c = new List<string>();
-    eventExport(s_m,s_c,v_name,v_prefix,"Start","void *","int (*)(void *, int64_t), void *, void (*)(void *)","NativePtr","c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done");
-    eventExport(s_m,s_c,v_name,v_prefix,"Stop","void","void *","void","NativePtr v_handle");
-    eventExport(s_m,s_c,v_name,v_prefix,"Pending","int",v_keyType,"c_int",v_arg);
-    eventExport(s_m,s_c,v_name,v_prefix,"Overflow","int",v_keyType,"c_int",v_arg);
-    eventExport(s_m,s_c,v_name,v_prefix,"Take","int64_t","int64_t, "+v_outputs,"int64","int64 v_ticket, "+v_out);
-    eventExport(s_m,s_c,v_name,v_prefix,"Cancel","int",v_cPre+"int64_t","c_int",v_mPre+"int64 v_turn");
-    eventExport(s_m,s_c,v_name,v_prefix,"Finish","void",v_cPre+"int64_t","void",v_mPre+"int64 v_turn");
-    if (v_multi) { eventExport(s_m,s_c,v_name,v_prefix,"Claim","int64_t","void","int64",""); }
-    if (v_bytes) { eventExport(s_m,s_c,v_name,v_prefix,"Byte","int",v_cPre+"int64_t, int64_t","c_int",v_mPre+"int64 v_turn, int64 v_index"); }
+    List<string> w_ref_c = s_c;
+    eventExport(w_m,w_ref_c,v_name,v_prefix,"Start","void *","int (*)(void *, int64_t), void *, void (*)(void *)","NativePtr","c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done");
+    eventExport(w_m,w_ref_c,v_name,v_prefix,"Stop","void","void *","void","NativePtr v_handle");
+    eventExport(w_m,w_ref_c,v_name,v_prefix,"Pending","int",v_keyType,"c_int",v_arg);
+    eventExport(w_m,w_ref_c,v_name,v_prefix,"Overflow","int",v_keyType,"c_int",v_arg);
+    eventExport(w_m,w_ref_c,v_name,v_prefix,"Take","int64_t","int64_t, "+v_outputs,"int64","int64 v_ticket, "+v_out);
+    eventExport(w_m,w_ref_c,v_name,v_prefix,"Cancel","int",v_cPre+"int64_t","c_int",v_mPre+"int64 v_turn");
+    eventExport(w_m,w_ref_c,v_name,v_prefix,"Finish","void",v_cPre+"int64_t","void",v_mPre+"int64 v_turn");
+    if (v_multi) { eventExport(w_m,w_ref_c,v_name,v_prefix,"Claim","int64_t","void","int64",""); }
+    if (v_bytes) { eventExport(w_m,w_ref_c,v_name,v_prefix,"Byte","int",v_cPre+"int64_t, int64_t","c_int",v_mPre+"int64 v_turn, int64 v_index"); }
     string v_values = s_values.join(", ");
     s_helper.add("    int64 v_turn = 0;");
     s_helper.add("    unsafe { v_turn = "+v_name+"Take(v_ticket, "+v_session+v_values+"); }");
     s_helper.add("    if (v_turn == 0) { return; }");
-    s_helper.add("    try { "+textField(w_doc,v_spec,"handler")+"("+v_session+"v_turn, "+v_values+"); }");
+    s_helper.add("    try { "+textField(w_doc,w_spec,"handler")+"("+v_session+"v_turn, "+v_values+"); }");
     s_helper.add("    finally { unsafe { "+v_name+"Finish("+v_session+"v_turn); } }");
     s_helper.add("}");
-    return extendedObject(renderGroup(s_m,s_c,v_unit,part(w_doc,field(w_doc,v_entry,"binding"),"exports")),"\"helper\":"+lineArray(s_helper));
+    return extendedObject(renderGroup(w_m,w_ref_c,v_unit,part(w_doc,field(w_doc,w_entry,"binding"),"exports")),"\"helper\":"+lineArray(w_helper));
 }

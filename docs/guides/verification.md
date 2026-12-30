@@ -24,6 +24,10 @@ The matrix builds a separate allocation-tracked executable. Pass
 `--reference <previous>/meo-bind` for the corresponding C++ matrix.
 On Linux and macOS run `tests/harness/phase21_rules.py` with `--compiler`,
 `--reference`, `--candidate` and `--sanitize`. macOS does not run LeakSanitizer.
+The default instrumented author checks runtime invariants. Report a
+supplementary `--release-probe` run separately. It retains allocation
+tracking and output comparisons while omitting per-operation invariant
+checks.
 The distribution rehearsal uses private copies. It verifies the author
 pin, runs the extracted commands and restores use of the original reviews,
 project pin and consumer with their original compiler and author.
@@ -90,6 +94,11 @@ The quick tier currently contains:
 - non-network async runtime smoke (tasks, channels, atomics, async operations and backends);
 - intentional-leak and failed-build output-preservation negative controls.
 
+The [struct migration harness](../../tests/harness/struct_data_tests.py)
+checks the source-language boundary through a CLI project. Run it with
+`python -B tests/harness/struct_data_tests.py --compiler <install>/meo`.
+Use the platform executable suffix on Windows.
+
 The [async smoke](../../tests/harness/async_smoke_tests.py) creates and
 runs a CLI project with a local dependency and checks suspension diagnostics
 and rollback. It also compiles and executes each selected allocation probe,
@@ -101,7 +110,7 @@ separate project, scheduler and socket ownership checks. The full counted alloca
 longer regression checks outside the quick tier.
 
 For the [unsafe transfer rule](../language/syntax.md#explicit-resource-transfers),
-use a compiler with revision 68 of the standard library. The CLI test checks
+use a compiler with revision 70 of the standard library. The CLI test checks
 the same invalid programs through `meo check`, `meo build` and `--emit-c`.
 It runs the previous executable after rejection and rebuilds the repaired
 source. The [owner tests](../../tests/fixtures/native_owner_returns_tests.py)
@@ -118,6 +127,20 @@ executable. To include the tracked runtime and allocation failure probes, run
 ```sh
 python -B tests/harness/phase28d.py --compiler dist/meo.exe
 ```
+
+The [session cancellation project](../../tests/harness/phase30_7.py)
+runs the TLS session source with a gated test provider. It holds a worker
+across reconnect and checks release order with normal and zero cleanup
+budgets. The default command uses no network.
+
+```sh
+python -B tests/harness/phase30_7.py --compiler dist/meo.exe
+```
+
+On WSL Linux, use the installed Linux compiler path. Only with explicit
+live TCP approval, append `--wsl-loopback` for a separate check with the
+installed TLS provider, a temporary localhost certificate and a server
+bound to IPv4 loopback. It requires OpenSSL and Clang sanitizer runtimes.
 
 ## Negative controls and retained evidence
 

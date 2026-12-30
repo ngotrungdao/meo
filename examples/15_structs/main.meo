@@ -1,19 +1,17 @@
 import std.console { print };
-struct Điểm {
+class Điểm {
     int64 v_x;
     int64? v_y;
 }
 
-Điểm dời_sang_phải(Điểm v_điểm, int64 v_khoảng_cách) {
-    v_điểm.v_x = v_điểm.v_x + v_khoảng_cách;
-    return v_điểm;
-}
-
 void main() {
-    Điểm v_gốc;
-    Điểm v_điểm = Điểm(10, null);
-    Điểm v_bản_sao = dời_sang_phải(v_điểm, 5);
-    print(`Gốc: ${v_gốc.v_x}, ${v_gốc.v_y}`);
-    print(`Ban đầu: ${v_điểm.v_x}, sau khi dời: ${v_bản_sao.v_x}`);
-    print(v_điểm == v_bản_sao);
+    Điểm s_gốc = new Điểm();
+    Điểm s_điểm = new Điểm();
+    Điểm w_copySource_điểm = s_điểm;
+    s_điểm.v_x = 10;
+    Điểm s_bản_sao = new Điểm.copy(w_copySource_điểm) ?? new Điểm();
+    s_bản_sao.v_x = s_bản_sao.v_x + 5;
+    print(`Gốc: ${s_gốc.v_x}, ${s_gốc.v_y}`);
+    print(`Ban đầu: ${s_điểm.v_x}, sau khi dời: ${s_bản_sao.v_x}`);
+    print(s_điểm.v_x == s_bản_sao.v_x);
 }

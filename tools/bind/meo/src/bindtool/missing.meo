@@ -6,12 +6,12 @@ import std.paths;
 import std.filesystem;
 import std.json;
 
-string dependencyLabel(string v_root,string v_file,List<Option> w_files,bool v_macro) {
-    for (Option v_path in w_files) {
-        if (v_path.v_key.startsWith("@install/") || v_path.v_key.startsWith("/")) { continue; }
-        if (paths.canonical(v_root + "/" + v_path.v_key) == v_file) {
-            if (v_macro) { return "private macro in " + v_path.v_key; }
-            return "private dependency " + v_path.v_key;
+string dependencyLabel(string v_root,string v_file,List<embed Option> w_files,bool v_macro) {
+    for (Option w_path in w_files) {
+        if ((w_path?.v_key ?? throw ReviewError("expired Option")).startsWith("@install/") || (w_path?.v_key ?? throw ReviewError("expired Option")).startsWith("/")) { continue; }
+        if (paths.canonical(v_root + "/" + (w_path?.v_key ?? throw ReviewError("expired Option"))) == v_file) {
+            if (v_macro) { return "private macro in " + (w_path?.v_key ?? throw ReviewError("expired Option")); }
+            return "private dependency " + (w_path?.v_key ?? throw ReviewError("expired Option"));
         }
     }
     if (v_macro) { return "predefined or command-line macro"; }
@@ -41,7 +41,7 @@ bool directive(string v_line,List<string> w_stack) {
     return true;
 }
 
-string missingSymbol(string v_root,string v_name,List<string> w_headers,List<Option> w_macros) {
+string missingSymbol(string v_root,string v_name,List<string> w_headers,List<embed Option> w_macros) {
     List<string> s_reasons = new List<string>();
     int64 v_total = 0;
     for (string v_file in w_headers) {
@@ -49,16 +49,20 @@ string missingSymbol(string v_root,string v_name,List<string> w_headers,List<Opt
         string v_input = filesystem.readText(v_file,v_documentLimit);
         if (!v_input.contains(v_name)) { continue; }
         NativeBuffer s_text = new NativeBuffer(v_input.byteLength());
-        int64 v_end = text.encodeUtf8(v_input,s_text,0);
+        NativeBuffer w_text = s_text;
+        int64 v_end = text.encodeUtf8(v_input,w_text,0);
         List<string> s_stack = new List<string>();
+        List<string> w_ref_stack = s_stack;
         int64 v_at = 0;
         int64 v_line = 0;
         while (v_at < v_end) {
-            builder.Line v_row = builder.scanLine(s_text,v_at,v_end,true) ?? throw ReviewError("invalid header line");
-            v_at = v_row.v_next;
+            builder.Line s_row = new builder.Line();
+            builder.Line w_row = s_row;
+            if (!builder.scanLine(w_text,v_at,v_end,true, w_row)) { throw ReviewError("invalid header line"); }
+            v_at = s_row.v_next;
             v_line = v_line+1;
-            string v_text = v_row.v_text;
-            if (directive(v_text,s_stack)) { continue; }
+            string v_text = s_row.v_text;
+            if (directive(v_text,w_ref_stack)) { continue; }
             int64 v_index = v_text.indexOf(v_name);
             if (v_index < 0 || (v_index > 0 && wordChar(v_text.slice(v_index-1,v_index)))) { continue; }
             int64 v_after = v_index + v_name.codePointCount();
@@ -68,14 +72,15 @@ string missingSymbol(string v_root,string v_name,List<string> w_headers,List<Opt
                 v_reason = v_reason + " under " + s_stack.join(" / ");
                 if (s_stack[0].startsWith("#ifndef ")) {
                     string v_guard = s_stack[0].trimPrefix("#ifndef ").trim();
-                    for (Option v_macro in w_macros) {
-                        if (v_macro.v_key != v_guard) { continue; }
-                        json.Document s_item = new json.Document(v_macro.v_value,v_documentLimit,v_documentLimit,100);
-                        json.Node v_loc = field(s_item,s_item.root(),"location");
-                        string v_other = property(s_item,v_loc,"file");
+                    for (Option w_macro in w_macros) {
+                        if (w_macro?.v_key != v_guard) { continue; }
+                        json.Document s_item = new json.Document((w_macro?.v_value ?? throw ReviewError("expired Option")),v_documentLimit,v_documentLimit,100);
+                        json.Document w_item = s_item;
+                        json.Node w_loc = field(w_item,s_item.root(),"location");
+                        string v_other = property(w_item,w_loc,"file");
                         if (v_other != v_key) {
                             v_reason = v_reason + ", guard " + v_guard + " defined at " + v_other + ":" +
-                                property(s_item,v_loc,"line") + ":" + property(s_item,v_loc,"column");
+                                property(w_item,w_loc,"line") + ":" + property(w_item,w_loc,"column");
                         }
                     }
                 }

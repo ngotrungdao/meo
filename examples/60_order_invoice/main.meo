@@ -1,30 +1,35 @@
 import std.console { print };
-struct OrderLine {
+class OrderLine {
     string v_product;
     int64 v_unitCents;
     int64 v_quantity;
+    constructor(string v_product, int64 v_unitCents, int64 v_quantity) {
+        this.v_product = v_product;
+        this.v_unitCents = v_unitCents;
+        this.v_quantity = v_quantity;
+    }
 }
 
 exception InvalidOrder {
     string v_product;
 }
 
-int64 lineTotal(OrderLine v_line) {
-    if (v_line.v_unitCents < 0 || v_line.v_quantity <= 0) {
-        throw InvalidOrder(v_line.v_product);
+int64 lineTotal(OrderLine w_line) {
+    if ((w_line?.v_unitCents ?? 0) < 0 || (w_line?.v_quantity ?? 0) <= 0) {
+        throw InvalidOrder((w_line?.v_product ?? ""));
     }
-    return v_line.v_unitCents * v_line.v_quantity;
+    return (w_line?.v_unitCents ?? 0) * (w_line?.v_quantity ?? 0);
 }
 
 void main() {
-    List<OrderLine> s_lines = new List<OrderLine>();
-    s_lines.add(OrderLine("tea", 250, 2));
-    s_lines.add(OrderLine("coffee", 375, 1));
+    List<embed OrderLine> s_lines = new List<embed OrderLine>();
+    s_lines.add(new OrderLine("tea", 250, 2));
+    s_lines.add(new OrderLine("coffee", 375, 1));
 
     int64 v_subtotal = 0;
-    for (OrderLine v_line in s_lines) {
-        int64 v_total = lineTotal(v_line);
-        print(v_line.v_product);
+    for (OrderLine w_line in s_lines) {
+        int64 v_total = lineTotal(w_line);
+        print((w_line?.v_product ?? ""));
         print(v_total);
         v_subtotal = v_subtotal + v_total;
     }
@@ -35,7 +40,9 @@ void main() {
     print(v_subtotal + v_shipping);
 
     try {
-        lineTotal(OrderLine("invalid", 100, 0));
+        OrderLine s_invalid = new OrderLine("invalid", 100, 0);
+        OrderLine w_invalid = s_invalid;
+        lineTotal(w_invalid);
     } catch (InvalidOrder v_error) {
         print("Invalid order line:");
         print(v_error.v_product);

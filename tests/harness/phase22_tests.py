@@ -37,8 +37,8 @@ def vectors():
         dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
         ms = (dt - epoch) // timedelta(milliseconds=1)
         offset = dt.utcoffset() // timedelta(minutes=1)
-        code.append(f'time.Timestamp v_t{i} = time.parseIso("{iso}");')
-        code.append(f'if (v_t{i}.v_unixMillis != {ms} || time.formatIso(v_t{i}, time.UtcOffset({offset})) '
+        code.append(f'int64 v_t{i} = time.parseIso("{iso}");')
+        code.append(f'if (v_t{i} != {ms} || time.formatIso(v_t{i}, {offset}) '
                     f'!= "{iso}") {{ throw Failed("date {i}"); }}')
     return "\n".join(code + ["}"])
 

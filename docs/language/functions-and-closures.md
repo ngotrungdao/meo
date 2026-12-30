@@ -39,19 +39,81 @@ members and inherited protected members inside a closure. Calling the closure
 from elsewhere grants no additional access to the caller.
 
 The usual ownership rules still apply. Class references captured through
-`w_` remain weak. A struct method must copy the needed fields into local
-values before capturing them because struct `this` cannot escape. A closure
-can read private fields on another captured value of the declaring struct.
-Enum receivers are copied by value. See the
+`w_` remain weak. Enum receivers are copied by value. See the
 [closure visibility example](../../tests/fixtures/closure_visibility.meo).
 
 ### Callable ownership
+
+An optional invocation evaluates its target once. When that target is
+absent or expired, `w_fn?.(next())` skips `next()`. If the target expires
+while evaluating arguments, the argument effects remain and dispatch is
+skipped. A skipped call produces null or, for a void call, no action.
+An ordinary stored call `v_fn(next())` still evaluates `next()` before checking availability.
+
+```meo
+alias Read = int64 Function();
+class Item {
+    int64 v_id;
+    int64 read() { return this?.v_id; }
+}
+weak Item identity(Item w_item) { return w_item; }
+Read reader(Item w_item) { return w_item?.read; }
+// Rejected because the owner dies at function exit.
+// weak Item bad() { Item s_item = new Item(); return s_item; }
+// Read badReader() { Item s_item = new Item(); return s_item.read; }
+```
+
+Local alias tracking follows ownership through embedded fields and owned
+collection elements. A weak field can point outside its container.
+When paths disagree about the target, the compiler allows the return and
+normal weak expiry applies. Returning a handle never prolongs ownership.
+
+Captured bindings are read-only, including native copyback destinations.
+Use a fresh local inside the invocation to perform a calculation.
+
+```meo
+int64 v_seed = 9;
+Read s_read = () {
+    int64 v_local = v_seed;
+    v_local = v_local + 1;
+    return v_local;
+};
+```
+
+See the [call and lifetime tests](../../tests/harness/phase30_9.py).
 
 A strong callable local such as `Reader s_read = () { return v_text; };`
 keeps its original environment until scope exit. Reassignment is rejected
 for every callable signature, including generic specializations. To change
 targets, assign a callable copy to a `v_` or `w_` local. Copies of a closure
 observe its environment weakly and expire when its owner leaves scope.
+
+An inner closure or task cannot capture the strong name `s_read`. Create
+a handle **before** the inner body. Assigning a handle inside that body
+would still capture the owner. A direct call in the owner's own scope
+remains valid.
+
+```meo
+alias Reader = string Function();
+exception Failure { string v_message; }
+
+void example() {
+    try { throw Failure("missing"); }
+    catch (Failure v_error) {
+        string v_text = v_error.v_message;
+        Reader s_read = () { return v_text; };
+        Reader w_read = s_read;
+        Reader s_inner = () { return w_read() ?? "expired"; };
+    }
+}
+```
+
+The catch binding belongs to the handler. Even a closure invoked immediately
+cannot capture `v_error` or read `v_error.v_message` through a capture.
+Copy eligible fields into locals in the handler first. Captured copies keep
+their ordinary value semantics through return, rethrow and unwinding.
+A handle to a closure still expires when its owner leaves scope, including
+on a throw. See the [capture and expiry tests](../../tests/harness/phase30_5.py).
 
 - Functions and methods accept value parameters by value (`v_`) and managed object parameters as weak references (`w_`). The existing owner retains ownership, including when an embedded child is passed. Copy elision is allowed. Strong, embedded, ref, out, and inout parameters are prohibited. Parameters are mutable locals by default and may be readonly. Declare [named parameters](syntax.md#function-overloads-and-named-parameters) in braces and supply each with `name = expression` after the positional arguments. All named parameters are required. Arguments are evaluated left to right, with cleanup on every exit path.
 - Resolve top-level functions, class methods and class constructors by argument count. Parameter types, ownership, return types and argument labels cannot distinguish same-arity declarations. Select the signature before virtual dispatch. More general type-based ranking remains deferred.
@@ -60,10 +122,10 @@ observe its environment weakly and expire when its owner leaves scope.
 - A generic function or method reference acquires one concrete signature from its destination. An explicit tuple selects the generic declaration. Otherwise an ordinary top-level overload of the required arity takes precedence and must match exactly. A class method referenced through its class must be static. Instance method references retain a weak receiver.
 - Ordinary noncapturing function references and weak bound instance method references are copyable callable values and may be passed or returned. Bound methods retain only a weak receiver, use normal virtual/interface dispatch, and become unavailable when the receiver expires. Callable aliases support concrete specializations of generic signatures and require an exact signature with no variance in V1; a non-suspending function is assignable to an unrestricted signature. Polymorphic callable values, effect-constrained callable signatures, and capturing-closure owner returns are not implemented.
 - Lexical blocks; strong local lifetime declaring scope; cleanup reverse successful initialization on all exits; suspension retains locals; each loop iteration scope; no explicit early strong destruction V1.
-- if/else, for/while/do while/for-in, break/continue and labeled enclosing loops, early return, short-circuit &&/|| and ternary, bool conditions, no goto. Switch statements/expressions, exhaustive expression and enum, no fallthrough, constant/type/null patterns, nested struct destructuring copies, object binding weak; collection and extractor patterns deferred.
-- Implemented switch spelling is `switch (value) { case pattern: statements; default: statements; }`; expression arms use `case pattern => expression, default => expression`. Patterns are simple constants or enum members, `null`, `is Dog w_dog` runtime class matches, and nested positional struct patterns such as `Box(Point(v_x, v_y))`. A nested pattern on a nullable struct field matches only when the field is present. A type binding is weak; destructured fields are independent value copies in declaration order. Switch subjects evaluate once and arms do not fall through. Enum switches without `default` must cover every member (and `null` for nullable enums); switch expressions must be exhaustive, using all enum members, `true`/`false` for bool, or a `default`. Collection/rest and custom-extractor patterns are not implemented.
+- if/else, for/while/do while/for-in, break/continue and labeled enclosing loops, early return, short-circuit &&/|| and ternary, bool conditions, no goto. Switch statements/expressions, exhaustive expression and enum, no fallthrough, constant/type/null patterns, object binding weak; collection and extractor patterns deferred.
+- Implemented switch spelling is `switch (value) { case pattern: statements; default: statements; }`; expression arms use `case pattern => expression, default => expression`. Patterns are simple constants or enum members, `null`, `is Dog w_dog` runtime class matches, and interface matches. A type binding is weak. Switch subjects evaluate once and arms do not fall through. Enum switches without `default` must cover every member (and `null` for nullable enums); switch expressions must be exhaustive, using all enum members, `true`/`false` for bool, or a `default`. Collection/rest and custom-extractor patterns are not implemented.
 - Explicit types or `var` static inference; ownership explicit `strong var`/`weak var`; readonly and const. Typed values default initialized; inferred requires initializer; strong direct construction. No local shadowing within same function, field/parameter name overlap via this; no dynamic/uninitialized variables.
-- Const compile-time values/functions also callable runtime, deterministic local mutation/loops/recursion bounded, struct/string/generic computation, no classes/weak/embed/mutable global/I/O/native/task/isolate/suspend. Compiler limits and checked arithmetic; immutable constants may share. Macros deferred.
+- Const compile-time values/functions also callable runtime, deterministic local mutation/loops/recursion bounded, string and generic computation, no classes/weak/embed/mutable global/I/O/native/task/isolate/suspend. Compiler limits and checked arithmetic; immutable constants may share. Macros deferred.
 
 ## 9. Exceptions and cleanup
 

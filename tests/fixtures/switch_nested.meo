@@ -1,25 +1,36 @@
-import std.console { print }; struct Label {
+import std.console { print };
+class Label {
     string v_text;
     int64 v_number;
+    constructor(string v_text, int64 v_number) {
+        this.v_text = v_text;
+        this.v_number = v_number;
+    }
 }
 
-struct Parcel {
-    Label v_label;
+class Parcel {
+    Label e_label;
     string v_destination;
 }
 
 void main() {
-    Parcel v_parcel = Parcel(Label(`order:${42}`, 42), "home");
-    string v_result = switch (v_parcel) {
-        case Parcel(Label(v_text, v_number), _) => v_text,
+    Parcel s_parcel = new Parcel();
+    s_parcel.e_label = new Label(`order:${42}`, 42);
+    s_parcel.v_destination = "home";
+    string v_result = switch (s_parcel.e_label) {
+        case is Label w_label => w_label?.v_text ?? "missing",
         default => "missing"
     };
-    v_parcel.v_label.v_text = "changed";
+    s_parcel.e_label?.v_text = "changed";
     print(v_result);
-    switch (v_parcel) {
-        case Parcel(Label(v_current, _), v_destination):
-            print(v_current);
-            print(v_destination);
+    Parcel w_parcel = s_parcel;
+    switch (w_parcel) {
+        case is Parcel w_live:
+            switch (w_live?.e_label) {
+                case is Label w_current: print(w_current?.v_text);
+                default: print("missing");
+            }
+            print(w_live?.v_destination);
         default: print("missing");
     }
 }

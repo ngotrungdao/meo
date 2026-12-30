@@ -6,7 +6,8 @@ import std.console { print }; void main() {
     print(v_tx.trySend("too many bytes") == ChannelStatus.TooLarge);
     Isolate<string> s_consumer = isolate {
         string v_text = "old" + " text";
-        v_rx.receive(v_text);
+        ReceiveResult<string> v_delivery1 = v_rx.receive();
+        if (v_delivery1.status == ChannelStatus.Received) { v_text = v_delivery1.value; }
         return v_text;
     };
     Isolate<void> s_producer = isolate {

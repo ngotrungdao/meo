@@ -21,11 +21,12 @@ void removeDog(Kennel w_kennel) {
 
 void main() {
     Dog s_dog = new Dog();
+    Dog w_ref_dog = s_dog;
     Animal w_animal = s_dog;
     if (w_animal is Dog) {
         print(`Smart local: ${w_animal?.name() ?? "expired"}`);
     }
-    print(`Smart parameter: ${describe(s_dog)}`);
+    print(`Smart parameter: ${describe(w_ref_dog)}`);
 
     Dog w_dog = w_animal as? Dog;
     print(`Explicit cast: ${w_dog?.name() ?? "not a dog"}`);
@@ -42,19 +43,21 @@ void main() {
     }
 
     Kennel s_kennel = new Kennel();
+    Kennel w_ref_kennel = s_kennel;
     s_kennel.e_dog = new Dog();
     Animal w_pet = s_kennel.e_dog;
     if (w_pet is Dog) {
-        removeDog(s_kennel);
+        removeDog(w_ref_kennel);
         print(`After removal: ${w_pet?.name() ?? "expired"}`);
     }
 
     Cat s_cat = new Cat();
+    Cat w_ref_cat = s_cat;
     if (w_animal is Dog) {
         w_animal = s_cat;
         if (w_animal is Cat) {
             print("Retested: cat");
         }
     }
-    print(`Cat: ${describe(s_cat)}`);
+    print(`Cat: ${describe(w_ref_cat)}`);
 }

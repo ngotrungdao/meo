@@ -1,2 +1,2 @@
-struct Pair<T : unmanaged> { T v_item; }
-void main() { Pair<string> v_test; }
+class Pair<T : unmanaged> { T v_item; }
+void main() { Pair<string> s_pair = new Pair<string>(); }

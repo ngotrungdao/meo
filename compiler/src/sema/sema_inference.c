@@ -3,7 +3,7 @@
 void require_positional_arguments(Expression *call) {
     for (Expression *arg = call->arguments; arg; arg = arg->next) {
         if (arg->argument_label) {
-            locate(arg->token);
+            locate(arg->argument_label_token ? *arg->argument_label_token : arg->token);
             fail("'%s' does not accept named arguments", call->token.text);
         }
     }
@@ -27,7 +27,7 @@ CallArgument *bind_call_arguments(Expression *argument, Function *function, unsi
                 }
             }
             if (!parameter) {
-                locate(argument->token);
+                locate(argument->argument_label_token ? *argument->argument_label_token : argument->token);
                 fail("unknown named argument '%s' to '%s'", argument->argument_label, function->name.text);
             }
         } else {
@@ -44,7 +44,7 @@ CallArgument *bind_call_arguments(Expression *argument, Function *function, unsi
             positional = positional->next;
         }
         if (seen[index]) {
-            locate(argument->token);
+            locate(argument->argument_label_token ? *argument->argument_label_token : argument->token);
             fail("duplicate argument '%s' to '%s'", parameter->name, function->name.text);
         }
         if (argument->argument_label_token)
@@ -420,6 +420,12 @@ static void infer_input(Binding *parameter, Expression *input, Inference *state,
     TypePattern *pattern = parameter->type_pattern;
     if (!pattern || is_null_literal(input) || (!pattern->parameter && !pattern->arguments))
         return;
+    if (parameter->type == EMBEDDED) {
+        require_struct_collection(parameter, input);
+        infer_collection_shape(pattern, input->list_type, reference_class(input->token, input->list_type),
+                               arguments, call);
+        return;
+    }
     if (parameter->type == WEAK) {
         int collection = equal(pattern->name.text, "List") || equal(pattern->name.text, "Map") ||
                          equal(pattern->name.text, "Set");
@@ -461,7 +467,7 @@ static void infer_input(Binding *parameter, Expression *input, Inference *state,
     if (!pattern->parameter) {
         int endpoint = !pattern->name.qualified &&
                        (equal(pattern->name.text, "Sender") || equal(pattern->name.text, "Receiver"));
-        if (!endpoint && (generic_struct_export(pattern->name) < 0 ||
+        if (!endpoint && (generic_alias_export(pattern->name) < 0 ||
                           infer_callable_input(pattern, input, state, call)))
             return;
     }
@@ -557,33 +563,6 @@ static void report_invalid_generic_arguments(Expression *call) {
     }
 }
 
-static StructType *finish_constructor(Expression *call, TypeArgument *arguments) {
-    Token name = inferred_type_use(call->token, arguments);
-    StructType *result = resolve_generic_struct(name.generic_type);
-    validate_specializations();
-    call->token = name;
-    if (call->left && call->left->kind == VARIABLE)
-        call->left->token = name;
-    return result;
-}
-
-static GenericSignature *constructor_signature(Expression *call) {
-    if (call->token.generic_type || call->type_arguments ||
-        (call->left && (call->left->kind != VARIABLE || call->left->token.generic_type ||
-                        call->left->type_arguments || find_local(call->left->token.text))))
-        return NULL;
-    return generic_struct_signature(call->token);
-}
-
-StructType *infer_struct_constructor(Expression *call, Type expected, int required) {
-    GenericSignature *signature = constructor_signature(call);
-    if (!signature)
-        return NULL;
-    require_visible(call->token, signature->function.exported);
-    TypeArgument *arguments = infer_arguments(call, signature, expected, NULL, required, NULL);
-    return arguments ? finish_constructor(call, arguments) : NULL;
-}
-
 /* Try nested calls without choosing literal widths. When a tuple remains
    open, the enclosing signature can supply the missing types on discovery. */
 static void suggest_literal(Type *slot, Type type) {
@@ -621,14 +600,11 @@ static int deferred_input(Expression *input, TypePattern *target, Inference *out
         return 0;
     GenericSignature *signature = NULL;
     Function *method = NULL;
-    int constructor = 0;
     if (input->kind == CALL) {
         if (input->left && (input->left->kind != VARIABLE || input->left->specialization ||
                             input->left->type_arguments || find_local(input->left->token.text)))
             return 0;
-        signature = constructor_signature(input);
-        constructor = signature != NULL;
-        if (!signature && !find_function_call(input))
+        if (!find_function_call(input))
             signature = generic_signature(input->token);
     } else if (input->kind == METHOD && generic_method_named(input->token.text)) {
         method = lookup_result_method(input);
@@ -646,10 +622,7 @@ static int deferred_input(Expression *input, TypePattern *target, Inference *out
             project_result(target, outer, signature->result_pattern, &inner, call);
         return 1;
     }
-    if (constructor)
-        finish_constructor(input, arguments);
-    else
-        finish_specialization(input, method, arguments);
+    finish_specialization(input, method, arguments);
     return 0;
 }
 

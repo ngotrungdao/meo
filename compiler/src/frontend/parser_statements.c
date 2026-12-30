@@ -28,7 +28,7 @@ int parser_has_prefix(const char *name, char prefix) {
     return name[0] == prefix && name[1] == '_' && name[2];
 }
 
-void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_scoped_list) {
+void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
     TypeArgument *argument = parser_current_type_argument(p);
     if (argument && argument->type == OBJECT) {
         Token type_name = p->token;
@@ -103,10 +103,7 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded, int allow_s
             fail("only value types can be marked nullable");
         else if (allow_embedded && parser_has_prefix(binding->name, 'e'))
             binding->type = EMBEDDED;
-        else if (allow_scoped_list && value_list(binding->list_type) && parser_has_prefix(binding->name, 's')) {
-            binding->type = OBJECT;
-            binding->buffer_mode = BUFFER_MUT;
-        } else if (!parser_has_prefix(binding->name, 'w'))
+        else if (!parser_has_prefix(binding->name, 'w'))
             fail("object %s '%s' requires %s", allow_embedded ? "field" : "parameter",
                  binding->name, allow_embedded ? "w_ or e_" : "w_");
     }
@@ -117,7 +114,7 @@ Token *parser_final(Parser *p) {
     if (!equal(p->token.text, "final")) return NULL;
     Parser next = *p;
     advance(&next);
-    if (!parser_current_type(&next) && !starts_owner(&next) &&
+    if (!parser_current_type(&next) && !starts_owner(&next) && !equal(next.token.text, "ReceiveResult") &&
         !parser_current_type_argument(&next)) {
         locate(p->token);
         return NULL;
@@ -145,7 +142,8 @@ static void parse_object_local(Parser *p, Statement *node) {
         fail("channel endpoints require a v_ local");
     if (task && !parser_has_prefix(name, 's') && !parser_has_prefix(name, 'w'))
         fail("%s<T> requires an s_ or w_ local", isolate ? "Isolate" : "Task");
-    if (!parser_has_prefix(name, 's'))
+    if (!parser_has_prefix(name, 's') &&
+        !(node->runtime_type == RT_NATIVE_BUFFER && parser_has_prefix(name, 'w')))
         check_runtime_storage(node->runtime_type, 0);
     if (!node->list_type && parser_has_prefix(name, 'v')) {
         node->kind = DECLARE;
@@ -366,6 +364,14 @@ Statement *parser_statement(Parser *p, int depth) {
         node->kind = BREAK;
     } else if (take(p, "continue")) {
         node->kind = CONTINUE;
+    } else if (equal(p->token.text, "ReceiveResult")) {
+        /* An immutable local keeps status proofs bound to a single delivery. */
+        node->kind = DECLARE;
+        node->type = parser_receive_result(p);
+        node->token = parser_name(p, 1);
+        if (!node->final_site) node->final_site = &node->token;
+        if (!take(p, "=")) fail("ReceiveResult requires an initialized local");
+        node->value = parse_expression(p, 1, 0);
     } else if (parser_current_type(p)) {
         Parser lookahead = *p;
         StructType *declared_enum = struct_for_type(parser_current_type(p));
@@ -563,6 +569,7 @@ static void parse_try(Parser *p, Statement *node, int depth) {
             Token name = parser_named_type(p);
             clause->type_name = name;
             StructType *exception = intern_struct(name);
+            exception->catch_use = name;
             if (exception->defined && !exception->exception_type) {
                 locate(name);
                 fail("catch type '%s' is not an exception", name.text);

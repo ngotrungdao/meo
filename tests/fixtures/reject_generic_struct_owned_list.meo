@@ -1,3 +1,7 @@
 class Note {}
-struct Holder<T : value> { List<embed Note> e_items; }
-void main() { Holder<string> v_data; }
+class Holder<T : value> { List<embed Note> e_items; }
+void main() {
+    Holder<int64> s_holder = new Holder<int64>();
+    Holder<int64> w_holder = s_holder;
+    Holder<int64> s_copy = new Holder<int64>.copy(w_holder) ?? new Holder<int64>();
+}

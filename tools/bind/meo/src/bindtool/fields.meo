@@ -1,16 +1,19 @@
 module bindtool;
 import std.json;
 
-string emitAccessors(json.Document w_doc,json.Node v_api,json.Node v_fn,json.Node v_entry,List<string> w_unit) {
+string emitAccessors(json.Document w_doc,json.Node w_api,json.Node w_fn,json.Node w_entry,List<string> w_unit) {
     List<string> s_more = new List<string>();
+    List<string> w_more = s_more;
     List<string> s_headers = new List<string>();
-    List<json.Node> s_specs = new List<json.Node>();
-    itemsOf(w_doc,field(w_doc,v_entry,"accessors"),s_specs);
-    for (json.Node v_spec in s_specs) {
-        string v_name = textField(w_doc,v_spec,"name");
-        bool v_get = textField(w_doc,v_spec,"mode") == "get";
-        int64 v_index = part(w_doc,v_spec,"parameter").parseInt64();
-        string v_root = textField(w_doc,policyItem(w_doc,field(w_doc,v_fn,"parameters"),v_index),"tag");
+    List<string> w_headers = s_headers;
+    List<weak json.Node> s_specs = new List<weak json.Node>();
+    List<weak json.Node> w_specs = s_specs;
+    itemsOf(w_doc,field(w_doc,w_entry,"accessors"),w_specs);
+    for (json.Node w_spec in s_specs) {
+        string v_name = textField(w_doc,w_spec,"name");
+        bool v_get = textField(w_doc,w_spec,"mode") == "get";
+        int64 v_index = part(w_doc,w_spec,"parameter").parseInt64();
+        string v_root = textField(w_doc,policyItem(w_doc,field(w_doc,w_fn,"parameters"),v_index),"tag");
         List<string> s_checks = new List<string>();
         List<string> s_guards = new List<string>();
         s_guards.add("!p");
@@ -22,19 +25,20 @@ string emitAccessors(json.Document w_doc,json.Node v_api,json.Node v_fn,json.Nod
         string v_c = "int";
         string v_m = "c_int";
         List<string> s_path = new List<string>();
-        appendLines(w_doc,v_spec,"path",s_path);
+        List<string> w_path = s_path;
+        appendLines(w_doc,w_spec,"path",w_path);
         for (string v_field in s_path) {
-            json.Node v_rec = field(w_doc,v_api,v_tag);
-            json.Node v_layout = field(w_doc,v_rec,"layout");
-            s_checks.add("sizeof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,v_layout,"size_bits"));
-            s_checks.add("_Alignof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,v_layout,"alignment_bits"));
-            json.Node v_item = measuredMember(w_doc,v_rec,v_field);
+            json.Node w_rec = field(w_doc,w_api,v_tag);
+            json.Node w_layout = field(w_doc,w_rec,"layout");
+            s_checks.add("sizeof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,w_layout,"size_bits"));
+            s_checks.add("_Alignof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,w_layout,"alignment_bits"));
+            json.Node w_item = measuredMember(w_doc,w_rec,v_field);
             v_expr = v_expr+"."+v_field;
-            if (w_doc?.child(v_item,"width_bits") != null) {
+            if (w_doc?.child(w_item,"width_bits") != null) {
                 v_c = "unsigned int";
                 v_m = "c_unsigned_int";
                 s_checks.add("sizeof(unsigned int) * __CHAR_BIT__ == 32");
-                int64 v_width = part(w_doc,v_item,"width_bits").parseInt64();
+                int64 v_width = part(w_doc,w_item,"width_bits").parseInt64();
                 if (!v_get && v_width < 32) {
                     int64 v_limit = 1;
                     while (v_width > 0) { v_limit = v_limit*2; v_width = v_width-1; }
@@ -42,27 +46,27 @@ string emitAccessors(json.Document w_doc,json.Node v_api,json.Node v_fn,json.Nod
                 }
                 break;
             }
-            s_checks.add("__builtin_offsetof("+v_tag+", "+v_field+") * __CHAR_BIT__ == "+part(w_doc,v_item,"offset_bits"));
-            json.Node v_type = field(w_doc,v_item,"type");
-            if (part(w_doc,v_type,"array_bounds") != "[]") {
-                string v_count = singleBound(w_doc,v_type,"invalid fixed field").toString();
+            s_checks.add("__builtin_offsetof("+v_tag+", "+v_field+") * __CHAR_BIT__ == "+part(w_doc,w_item,"offset_bits"));
+            json.Node w_type = field(w_doc,w_item,"type");
+            if (part(w_doc,w_type,"array_bounds") != "[]") {
+                string v_count = singleBound(w_doc,w_type,"invalid fixed field").toString();
                 s_checks.add("sizeof("+v_expr+") / sizeof("+v_expr+"[0]) == "+v_count);
                 s_guards.add("index >= "+v_count);
                 v_expr = v_expr+"[index]";
                 v_params = v_params+", size_t index";
                 v_args = v_args+", c_size_t v_index";
             }
-            if (property(w_doc,v_type,"base") == "int") {
+            if (property(w_doc,w_type,"base") == "int") {
                 s_checks.add("__builtin_types_compatible_p(__typeof__(&"+v_expr+"), int *)");
                 break;
             }
-            v_tag = textField(w_doc,v_type,"tag");
+            v_tag = textField(w_doc,w_type,"tag");
             if (v_tag.startsWith("union ")) {
-                string v_key = textField(w_doc,v_spec,"tag");
-                json.Node v_disc = measuredMember(w_doc,v_rec,v_key);
-                s_checks.add("__builtin_offsetof("+v_root+", "+v_key+") * __CHAR_BIT__ == "+part(w_doc,v_disc,"offset_bits"));
+                string v_key = textField(w_doc,w_spec,"tag");
+                json.Node w_disc = measuredMember(w_doc,w_rec,v_key);
+                s_checks.add("__builtin_offsetof("+v_root+", "+v_key+") * __CHAR_BIT__ == "+part(w_doc,w_disc,"offset_bits"));
                 s_checks.add("__builtin_types_compatible_p(__typeof__(&p->"+v_key+"), int *)");
-                s_guards.add("p->"+v_key+" != ("+part(w_doc,v_spec,"equals")+")");
+                s_guards.add("p->"+v_key+" != ("+part(w_doc,w_spec,"equals")+")");
             }
         }
         string v_write = v_expr+" = value;";
@@ -85,5 +89,5 @@ string emitAccessors(json.Document w_doc,json.Node v_api,json.Node v_fn,json.Nod
         w_unit?.add("    return 1;");
         w_unit?.add("}");
     }
-    return ",\"additional\":"+lineArray(s_more)+",\"headers\":"+lineArray(s_headers)+",\"exports\":"+part(w_doc,field(w_doc,v_entry,"binding"),"exports");
+    return ",\"additional\":"+lineArray(w_more)+",\"headers\":"+lineArray(w_headers)+",\"exports\":"+part(w_doc,field(w_doc,w_entry,"binding"),"exports");
 }

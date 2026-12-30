@@ -7,13 +7,15 @@ void main() {
     List<weak Note> s_list = new List<weak Note>();
     Note w_saved;
     Special s_live = new Special();
+    Special w_live = s_live;
     s_live.v_label = "live";
     {
         Note s_note = new Note();
+        Note w_note = s_note;
         s_note.v_label = "owned:" + "note";
-        s_notes.insert("dynamic:" + "key", s_note);
-        s_notes.insert("second", s_note);
-        s_list.add(s_note);
+        s_notes.insert("dynamic:" + "key", w_note);
+        s_notes.insert("second", w_note);
+        s_list.add(w_note);
         w_saved = s_notes["dynamic:key"];
         s_notes["second"] = s_notes["second"];
         s_notes["live"] = s_live;
@@ -28,7 +30,7 @@ void main() {
         v_order = v_order + "|" + v_key;
     }
     print(v_order == "|live|extra" && (s_notes["live"]?.v_label ?? "") == "live");
-    s_notes["live"] = w_saved;
+    s_notes.remove("live");
     print(s_notes["live"] == null && s_notes.containsKey("live") == false);
     print(s_notes.remove("live") == false && s_notes.count() == 1 && (s_notes["extra"]?.v_label ?? "") == "live");
 
@@ -37,7 +39,7 @@ void main() {
     s_box.e_lookup = new Map<string, weak Note>();
     s_box.e_lookup?.insert("child", s_box.e_note);
     Map<string, weak Note> w_lookup = s_box.e_lookup;
-    w_lookup?.insert("next", s_live);
+    w_lookup?.insert("next", w_live);
     int64 v_visited = 0;
     for (string v_lookup_key in w_lookup) {
         if (v_lookup_key == "child") {

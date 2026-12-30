@@ -4,14 +4,15 @@ import std.bytes;
 public exception RandomError { string v_reason; }
 extern "C" int64 meoSecureFill(nativebuffer v_data, int64 v_n);
 
-public void secureBytes(NativeBuffer s_out, int64 v_n) {
-    if (v_n < 0 || v_n > s_out.count() || v_n > 16777216) { throw RandomError("length"); }
+public void secureBytes(NativeBuffer w_out, int64 v_n) {
+    if (v_n < 0 || v_n > w_out.count() || v_n > 16777216) { throw RandomError("length"); }
     if (v_n == 0) { return; }
     NativeBuffer s_tmp = new NativeBuffer(v_n);
+    NativeBuffer w_tmp = s_tmp;
     unsafe {
         if (meoSecureFill(s_tmp, v_n) != 0) { throw RandomError("system"); }
     }
-    bytes.copyRange(s_tmp, 0, s_out, 0, v_n);
+    bytes.copyRange(w_tmp, 0, w_out, 0, v_n);
 }
 
 // Combined multiplicative generator for reproducible simulations only.
@@ -73,11 +74,11 @@ public class Generator {
         return (v_top * 134217728 + v_bottom).toFloat64() / 9007199254740992.0;
     }
 
-    void fill(NativeBuffer s_out, int64 v_n) {
-        if (v_n < 0 || v_n > s_out.count()) { throw RandomError("length"); }
+    void fill(NativeBuffer w_out, int64 v_n) {
+        if (v_n < 0 || v_n > w_out.count()) { throw RandomError("length"); }
         int64 v_i = 0;
         while (v_i < v_n) {
-            s_out[v_i] = this?._bits(256) ?? 0;
+            w_out[v_i] = this?._bits(256) ?? 0;
             v_i = v_i + 1;
         }
     }

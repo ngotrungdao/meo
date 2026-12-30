@@ -3,8 +3,30 @@ import std.process;
 import std.text;
 
 public exception CliError { string v_message; }
-struct Spec { string v_name; string v_short; bool v_flag; bool v_required; bool v_repeat; string? v_default; }
-struct Occurrence { string v_name; string v_value; }
+class Spec {
+    final string v_name;
+    final string v_short;
+    final bool v_flag;
+    final bool v_required;
+    final bool v_repeat;
+    final string? v_default;
+    constructor(string v_name, string v_short, bool v_flag, bool v_required, bool v_repeat, string? v_default) {
+        this.v_name = v_name;
+        this.v_short = v_short;
+        this.v_flag = v_flag;
+        this.v_required = v_required;
+        this.v_repeat = v_repeat;
+        this.v_default = v_default;
+    }
+}
+class Occurrence {
+    final string v_name;
+    final string v_value;
+    constructor(string v_name, string v_value) {
+        this.v_name = v_name;
+        this.v_value = v_value;
+    }
+}
 
 bool _name(string v_name) {
     if (v_name == "" || v_name.startsWith("-") || v_name.contains("=") || v_name.trimSpace() != v_name) { return false; }
@@ -13,9 +35,9 @@ bool _name(string v_name) {
 
 public class Parser {
     final string _v_program;
-    List<Spec> _e_specs;
+    List<embed Spec> _e_specs;
     List<string> _e_commands;
-    List<Occurrence> _e_seen;
+    List<embed Occurrence> _e_seen;
     List<string> _e_args;
     string _v_selected;
     bool _v_started;
@@ -24,9 +46,9 @@ public class Parser {
 
     constructor(string v_program) {
         this._v_program = v_program;
-        this._e_specs = new List<Spec>();
+        this._e_specs = new List<embed Spec>();
         this._e_commands = new List<string>();
-        this._e_seen = new List<Occurrence>();
+        this._e_seen = new List<embed Occurrence>();
         this._e_args = new List<string>();
         this._v_selected = "";
     }
@@ -38,29 +60,30 @@ public class Parser {
         this?._e_commands?.add(v_name);
     }
 
-    void _add(Spec v_spec) {
-        if (this?._v_started == true || !_name(v_spec.v_name) || v_spec.v_name == "help" ||
-            v_spec.v_short == "h" || (v_spec.v_short != "" && (!_name(v_spec.v_short) ||
-            v_spec.v_short.codePointCount() != 1))) { throw CliError("invalid option " + v_spec.v_name); }
-        for (Spec v_old in this?._e_specs) {
-            if (v_old.v_name == v_spec.v_name || (v_spec.v_short != "" && v_spec.v_short == v_old.v_short)) {
-                throw CliError("duplicate option " + v_spec.v_name);
+    void _add(string v_name, string v_short, bool v_flag, bool v_required, bool v_repeat, string? v_default) {
+        if (this?._v_started == true || !_name(v_name) || v_name == "help" ||
+            v_short == "h" || (v_short != "" && (!_name(v_short) ||
+            v_short.codePointCount() != 1))) { throw CliError("invalid option " + v_name); }
+        for (Spec w_old in this?._e_specs) {
+            if (w_old?.v_name == v_name || (v_short != "" && v_short == w_old?.v_short)) {
+                throw CliError("duplicate option " + v_name);
             }
         }
-        this?._e_specs?.add(v_spec);
+        this?._e_specs?.add(new Spec(v_name, v_short, v_flag, v_required, v_repeat, v_default));
     }
 
     void option(string v_name, string v_short, bool v_required, bool v_repeat, string? v_default) {
         if (v_required && v_default != null) { throw CliError("required option with default"); }
-        this?._add(Spec(v_name, v_short, false, v_required, v_repeat, v_default));
+        this?._add(v_name, v_short, false, v_required, v_repeat, v_default);
     }
 
-    void flag(string v_name, string v_short) { this?._add(Spec(v_name, v_short, true, false, false, "false")); }
+    void flag(string v_name, string v_short) { this?._add(v_name, v_short, true, false, false, "false"); }
 
-    Spec _find(string v_token) {
-        for (Spec v_item in this?._e_specs) {
-            if (v_token == "--" + v_item.v_name || (v_item.v_short != "" && v_token == "-" + v_item.v_short)) {
-                return v_item;
+    weak Spec _find(string v_token) {
+        for (Spec w_item in this?._e_specs) {
+            string v_short = w_item?.v_short ?? "";
+            if (v_token == "--" + (w_item?.v_name ?? "") || (v_short != "" && v_token == "-" + v_short)) {
+                return w_item;
             }
         }
         throw CliError("unknown option " + v_token);
@@ -68,21 +91,22 @@ public class Parser {
 
     int64 _count(string v_name) {
         int64 v_n = 0;
-        for (Occurrence v_item in this?._e_seen) {
-            if (v_item.v_name == v_name) { v_n = v_n + 1; }
+        for (Occurrence w_item in this?._e_seen) {
+            if (w_item?.v_name == v_name) { v_n = v_n + 1; }
         }
         return v_n;
     }
 
     void parse() {
         List<string> s_args = new List<string>();
+        List<string> w_ref_args = s_args;
         int64 v_i = 0;
         int64 v_n = process.argumentCount();
         while (v_i < v_n) {
             s_args.add(process.argumentAt(v_i) ?? throw CliError("missing argument"));
             v_i = v_i + 1;
         }
-        this?.parseArgs(s_args);
+        this?.parseArgs(w_ref_args);
     }
 
     void parseArgs(List<string> w_args) {
@@ -103,10 +127,11 @@ public class Parser {
                 int64 v_eq = v_token.indexOf("=");
                 string v_key = v_token;
                 if (v_eq >= 0) { v_key = v_token.slice(0, v_eq); }
-                Spec v_spec = this?._find(v_key) ?? throw CliError("expired parser");
-                if (!v_spec.v_repeat && this?._count(v_spec.v_name) != 0) { throw CliError("repeated " + v_key); }
+                Spec w_spec = this?._find(v_key);
+                string v_name = w_spec?.v_name ?? throw CliError("expired parser");
+                if (w_spec?.v_repeat != true && this?._count(v_name) != 0) { throw CliError("repeated " + v_key); }
                 string v_value = "true";
-                if (v_spec.v_flag) {
+                if (w_spec?.v_flag == true) {
                     if (v_eq >= 0) { throw CliError("unexpected value for " + v_key); }
                 } else if (v_eq >= 0) {
                     v_value = v_token.trimPrefix(v_key + "=");
@@ -116,15 +141,16 @@ public class Parser {
                     if (v_value.startsWith("-") && v_value != "-") { throw CliError("missing argument for " + v_key); }
                     v_i = v_i + 1;
                 }
-                this?._e_seen?.add(Occurrence(v_spec.v_name, v_value));
+                this?._e_seen?.add(new Occurrence(v_name, v_value));
             } else if (this?._e_commands?.count() != 0 && this?._v_selected == "") {
                 if (this?._e_commands?.contains(v_token) != true) { throw CliError("unknown command " + v_token); }
                 this?._v_selected = v_token;
             } else { this?._e_args?.add(v_token); }
         }
         if (this?._e_commands?.count() != 0 && this?._v_selected == "") { throw CliError("missing command"); }
-        for (Spec v_rule in this?._e_specs) {
-            if (v_rule.v_required && this?._count(v_rule.v_name) == 0) { throw CliError("missing --" + v_rule.v_name); }
+        for (Spec w_rule in this?._e_specs) {
+            string v_requiredName = w_rule?.v_name ?? throw CliError("expired parser");
+            if (w_rule?.v_required == true && this?._count(v_requiredName) == 0) { throw CliError("missing --" + v_requiredName); }
         }
         this?._v_ok = true;
     }
@@ -145,16 +171,16 @@ public class Parser {
     }
     string? value(string v_name, int64 v_index) {
         this?._ready();
-        Spec v_spec = this?._find("--" + v_name) ?? throw CliError("expired parser");
+        Spec w_spec = this?._find("--" + v_name);
         if (v_index < 0) { throw CliError("negative index"); }
         int64 v_n = 0;
-        for (Occurrence v_item in this?._e_seen) {
-            if (v_item.v_name == v_name) {
-                if (v_index == v_n) { return v_item.v_value; }
+        for (Occurrence w_item in this?._e_seen) {
+            if (w_item?.v_name == v_name) {
+                if (v_index == v_n) { return w_item?.v_value; }
                 v_n = v_n + 1;
             }
         }
-        if (v_n == 0 && v_index == 0) { return v_spec.v_default; }
+        if (v_n == 0 && v_index == 0) { return w_spec?.v_default; }
         return null;
     }
 
@@ -162,13 +188,14 @@ public class Parser {
         string v_text = "Usage: " + (this?._v_program ?? "") + " [options] [--] [args]\n";
         for (string v_name in this?._e_commands) { v_text = v_text + "  " + v_name + "\n"; }
         v_text = v_text + "  -h, --help\n";
-        for (Spec v_spec in this?._e_specs) {
+        for (Spec w_spec in this?._e_specs) {
+            string v_short = w_spec?.v_short ?? "";
             v_text = v_text + "  ";
-            if (v_spec.v_short != "") { v_text = v_text + "-" + v_spec.v_short + ", "; }
-            v_text = v_text + "--" + v_spec.v_name;
-            if (!v_spec.v_flag) { v_text = v_text + " VALUE"; }
-            if (v_spec.v_required) { v_text = v_text + " (required)"; }
-            if (v_spec.v_repeat) { v_text = v_text + " (repeatable)"; }
+            if (v_short != "") { v_text = v_text + "-" + v_short + ", "; }
+            v_text = v_text + "--" + (w_spec?.v_name ?? "");
+            if (w_spec?.v_flag != true) { v_text = v_text + " VALUE"; }
+            if (w_spec?.v_required == true) { v_text = v_text + " (required)"; }
+            if (w_spec?.v_repeat == true) { v_text = v_text + " (repeatable)"; }
             v_text = v_text + "\n";
         }
         return v_text;

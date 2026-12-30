@@ -42,10 +42,11 @@ import std.console as io;
 void main() {
     string v_mode = p.argumentAt(2) ?? "";
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add(p.argumentAt(1) ?? "");
     s_args.add(v_mode);
     {
-        p.ChildProcess s_child = new p.ChildProcess(p.argumentAt(0) ?? "", s_args);
+        p.ChildProcess s_child = new p.ChildProcess(p.argumentAt(0) ?? "", w_args);
         s_child.wait(p.StreamReady.Stdout, 8000);
         if (v_mode == "exit") {
             s_child.waitAsync(p.StreamReady.Exit, 8000);

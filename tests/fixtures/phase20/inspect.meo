@@ -18,14 +18,16 @@ void main() {
     if (v_symbol != "ANSWER" || v_header != "add.h") { throw InvalidReview(); }
     string v_expected = s_config.stringAt("/input/sha256");
     List<string> s_files = new List<string>();
-    paths.walk("adder", s_files, 4, 16, 4096);
-    order.sortStrings(s_files);
-    int64 v_index = order.lowerBound(s_files, v_header);
+    List<string> w_files = s_files;
+    paths.walk("adder", w_files, 4, 16, 4096);
+    order.sortStrings(w_files);
+    int64 v_index = order.lowerBound(w_files, v_header);
     if (v_index >= s_files.count() || s_files[v_index] != v_header) { throw InvalidReview(); }
     if (!s_files.contains(v_header) || hash.fileDigest("adder/add.h", 4096) != v_expected) {
         throw InvalidReview();
     }
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("-x");
     s_args.add("c");
     s_args.add("-fsyntax-only");
@@ -35,45 +37,53 @@ void main() {
     s_args.add("-ast-dump-filter=ANSWER");
     s_args.add(v_header);
     NativeBuffer s_in = new NativeBuffer(0);
+    NativeBuffer w_in = s_in;
     NativeBuffer s_out = new NativeBuffer(16384);
+    NativeBuffer w_out = s_out;
     NativeBuffer s_err = new NativeBuffer(4096);
+    NativeBuffer w_err = s_err;
     final string v_driver = paths.canonical(filesystem.readText("driver.path"));
     string v_bin = paths.join(paths.join(paths.parent(v_driver), "llvm"), "bin");
     string v_clang = "clang";
     if (v_driver.endsWith(".exe")) { v_clang = "clang.exe"; }
-    List<string> s_check = new List<string>();
-    s_check.add("-E");
-    s_check.add("-P");
-    s_check.add("-x");
-    s_check.add("c");
-    s_check.add("");
-    s_check.add("-DLABEL=\"two words\"");
-    s_check.add("test café.h");
-    process.Capture v_check = process.capture(paths.join(v_bin, v_clang), s_check,
-        paths.canonical("adder"), null, s_in, s_out, s_err, 10000);
-    if (v_check.v_status != 0 || text.decodeUtf8(s_out, 0, v_check.v_stdoutBytes).trim() != "\"two words\"" ||
-        !text.decodeUtf8(s_err, 0, v_check.v_stderrBytes).contains("sample_marker")) {
-        print(text.decodeUtf8(s_err, 0, v_check.v_stderrBytes));
+    List<string> s_checkArgs = new List<string>();
+    List<string> w_checkArgs = s_checkArgs;
+    s_checkArgs.add("-E");
+    s_checkArgs.add("-P");
+    s_checkArgs.add("-x");
+    s_checkArgs.add("c");
+    s_checkArgs.add("");
+    s_checkArgs.add("-DLABEL=\"two words\"");
+    s_checkArgs.add("test café.h");
+    process.Capture s_check = new process.Capture();
+    process.Capture w_check = s_check;
+    process.capture(paths.join(v_bin, v_clang), w_checkArgs,
+        paths.canonical("adder"), null, w_in, w_out, w_err, 10000, w_check);
+    if (s_check.v_status != 0 || text.decodeUtf8(w_out, 0, s_check.v_stdoutBytes).trim() != "\"two words\"" ||
+        !text.decodeUtf8(w_err, 0, s_check.v_stderrBytes).contains("sample_marker")) {
+        print(text.decodeUtf8(w_err, 0, s_check.v_stderrBytes));
         throw InvalidReview();
     }
-    process.Capture v_result = process.capture(paths.join(v_bin, v_clang), s_args,
-        paths.canonical("adder"), null, s_in, s_out, s_err, 10000);
-    if (v_result.v_status != 0) {
-        print(text.decodeUtf8(s_err, 0, v_result.v_stderrBytes));
+    process.Capture s_result = new process.Capture();
+    process.Capture w_result = s_result;
+    process.capture(paths.join(v_bin, v_clang), w_args,
+        paths.canonical("adder"), null, w_in, w_out, w_err, 10000, w_result);
+    if (s_result.v_status != 0) {
+        print(text.decodeUtf8(w_err, 0, s_result.v_stderrBytes));
         throw InvalidReview();
     }
-    json.Document s_tree = new json.Document(text.decodeUtf8(s_out, 0, v_result.v_stdoutBytes), 16384, 1024, 24);
-    json.Node v_root = s_tree.root();
-    json.Node v_kind = s_tree.child(v_root, "kind") ?? v_root;
-    json.Node v_name = s_tree.child(v_root, "name") ?? v_root;
-    json.Node v_type = s_tree.child(v_root, "type") ?? v_root;
-    json.Node v_typeName = s_tree.child(v_type, "qualType") ?? v_root;
-    if (s_tree.value(v_kind) != "EnumConstantDecl" || s_tree.value(v_name) != v_symbol ||
-        s_tree.value(v_typeName) != "int") { throw InvalidReview(); }
-    json.Node v_inner = s_tree.child(v_root, "inner") ?? v_root;
-    json.Node v_first = s_tree.at(v_inner, 0) ?? v_root;
-    json.Node v_literal = s_tree.child(v_first, "value") ?? v_root;
-    string v_number = s_tree.value(v_literal);
+    json.Document s_tree = new json.Document(text.decodeUtf8(w_out, 0, s_result.v_stdoutBytes), 16384, 1024, 24);
+    json.Node w_root = s_tree.root();
+    json.Node w_kind = s_tree.child(w_root, "kind");
+    json.Node w_name = s_tree.child(w_root, "name");
+    json.Node w_type = s_tree.child(w_root, "type");
+    json.Node w_typeName = s_tree.child(w_type, "qualType");
+    if (s_tree.value(w_kind) != "EnumConstantDecl" || s_tree.value(w_name) != v_symbol ||
+        s_tree.value(w_typeName) != "int") { throw InvalidReview(); }
+    json.Node w_inner = s_tree.child(w_root, "inner");
+    json.Node w_first = s_tree.at(w_inner, 0);
+    json.Node w_literal = s_tree.child(w_first, "value");
+    string v_number = s_tree.value(w_literal);
     if (order.compareInteger(v_number, s_config.stringAt("/input/value"), 32) != 0 ||
         v_number.parseInt32() != 42 || hash.fileDigest("adder/add.h", 4096) != v_expected) {
         throw InvalidReview();

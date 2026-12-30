@@ -10,16 +10,17 @@ class Box {
 void safe() { print("safe"); }
 void other() { print("other"); }
 void inspect(Box w_box) { Action v_copy = w_box?.v_job ?? other; }
-void execute(Box w_box) {
-    Action v_run = w_box?.v_job ?? other;
+void execute(Action v_run) {
     atomic { v_run(); }
 }
 void main() {
     Box s_box = new Box(true, safe);
-    inspect(s_box);
     Action v_local = s_box.v_job;
     try {} finally { v_local(); }
-    execute(s_box);
+    execute(v_local);
     Box s_other = new Box(false, safe);
-    execute(s_other);
+    execute(s_other.v_job);
+    Box s_observed = new Box(true, safe);
+    Box w_observed = s_observed;
+    inspect(w_observed);
 }

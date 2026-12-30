@@ -1,27 +1,7 @@
 #include "parser_internal.h"
 #include <string.h>
 
-static int starts_struct_pattern(Parser *p) {
-    if (p->token.kind != NAME)
-        return 0;
-    Parser lookahead = *p;
-    Token name = lookahead.token;
-    advance(&lookahead);
-    if (take(&lookahead, ".")) {
-        Module *module = imported_module(p->unit, name.text);
-        if (!module || lookahead.token.kind != NAME)
-            return 0;
-        name = lookahead.token;
-        name.qualified = module;
-        advance(&lookahead);
-    }
-    StructType *structure = find_struct(name);
-    return structure && !structure->enum_type && equal(lookahead.token.text, "(");
-}
-
-static SwitchPattern *parse_switch_pattern_depth(Parser *p, unsigned depth) {
-    if (depth > 256)
-        fail("switch pattern nesting limit exceeded");
+static SwitchPattern *parse_switch_pattern(Parser *p) {
     SwitchPattern *pattern = allocate(sizeof(*pattern));
     if (take(p, "null")) {
         pattern->kind = SWITCH_NULL;
@@ -37,40 +17,11 @@ static SwitchPattern *parse_switch_pattern_depth(Parser *p, unsigned depth) {
                      pattern->binding.text);
             }
         }
-    } else if (starts_struct_pattern(p)) {
-        pattern->kind = SWITCH_STRUCT;
-        pattern->type_name = parser_named_type(p);
-        require(p, "(");
-        SwitchBinding **tail = &pattern->bindings;
-        if (!take(p, ")")) {
-            do {
-                SwitchBinding *binding = allocate(sizeof(*binding));
-                if (starts_struct_pattern(p)) {
-                    binding->nested = parse_switch_pattern_depth(p, depth + 1);
-                } else {
-                    binding->name = parser_name(p, 0);
-                    if (strcmp(binding->name.text, "_") &&
-                        ((strncmp(binding->name.text, "v_", 2) && strncmp(binding->name.text, "w_", 2)) ||
-                         !binding->name.text[2])) {
-                        locate(binding->name);
-                        fail("struct pattern binding '%s' requires a v_ name or '_'",
-                             binding->name.text);
-                    }
-                }
-                *tail = binding;
-                tail = &binding->next;
-            } while (take(p, ","));
-            require(p, ")");
-        }
     } else {
         pattern->kind = SWITCH_CONSTANT;
         pattern->constant = parse_expression(p, PREFIX_PRECEDENCE, 0);
     }
     return pattern;
-}
-
-static SwitchPattern *parse_switch_pattern(Parser *p) {
-    return parse_switch_pattern_depth(p, 0);
 }
 
 SwitchArm *parser_switch_arms(Parser *p, int expression, int depth) {

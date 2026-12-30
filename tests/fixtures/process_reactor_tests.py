@@ -23,8 +23,9 @@ void main() {
         return;
     }
     List<string> s_args = new List<string>();
+    List<string> w_args = s_args;
     s_args.add("hold");
-    p.ChildProcess s_child = new p.ChildProcess(v_path, s_args);
+    p.ChildProcess s_child = new p.ChildProcess(v_path, w_args);
     p.ChildProcess w_child = s_child;
 """
     for i in range(80):

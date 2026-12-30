@@ -45,7 +45,9 @@ void main() {
     print(number(null));
     print(replace("saved" + "7"));
     Dog s_dog = new Dog();
-    print(pet(s_dog));
+    Dog w_dog = s_dog;
+    print(pet(w_dog));
     Animal s_other = new Animal();
-    print(pet(s_other));
+    Animal w_other = s_other;
+    print(pet(w_other));
 }

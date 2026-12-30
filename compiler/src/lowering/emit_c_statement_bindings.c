@@ -120,7 +120,7 @@ Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
             fail("NativeResource field move requires a strong local class receiver");
         *parent = emit_c_name("meo_v_", receiver->name);
     }
-    emit_c_resource_contract(ctx, field->native_resource_release);
+    /* Looking up a field borrows its slot. Only construction and destruction use the release. */
     const char *checked = expression->weak_access ? emit_c_format("meo_resource_parent(%s)", *parent) : *parent;
     *slot = emit_c_lowering_field_code(expression, checked);
     return field;
@@ -284,7 +284,7 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
         const char *parent, *slot;
         Binding *field = emit_c_resource_field(ctx, input, &parent, &slot);
         emit_c_require_transferable_field(field);
-        closer = field->native_resource_release;
+        closer = emit_c_resource_contract(ctx, field->native_resource_release);
         fprintf(ctx->output, "    (void)meo_native_resource_borrow((MeoNativeResource *)%s);\n", slot);
         emit_c_resource_owner(ctx, closer, owner, resource);
         fprintf(ctx->output, "    meo_native_resource_take_field((MeoObject *)%s, &%s, &%s);\n",
@@ -348,7 +348,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
             !(backing && backing->type == OBJECT && backing->runtime_type == RT_NATIVE_BUFFER))
             fail("NativeView requires a strong NativeBuffer or NativeResource local");
         int resource = backing->runtime_type == RT_NATIVE_RESOURCE;
-        int readonly = resource ? backing->native_resource_const : backing->buffer_mode == BUFFER_READ;
+        int readonly = native_view_readonly(backing);
         if (resource && !s->value->unsafe_context)
             fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
         Value start = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, offset, INTEGER));
@@ -394,10 +394,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     if (actual != class_type)
         instance = emit_c_format("((%s *)%s)", emit_c_symbol("meo_class_", actual->name), instance);
     Binding *copy_source = NULL;
-    int weak_copy = 0;
     if (s->copy_constructor) {
         copy_source = class_copy_source(s, class_type);
-        weak_copy = copy_source->type == WEAK;
         arguments = "";
     } else if (class_type && class_type->channel_message) {
         Expression *capacity = s->value->arguments;
@@ -418,7 +416,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         arguments = emit_c_lowering_constructor_arguments(ctx, actual, s->list_type, s->value->arguments);
     }
     fprintf(ctx->output, "    %sMeoOwner %s;\n", emit_c_internal_local(ctx), owner_name);
-    if (weak_copy) {
+    if (copy_source) {
         const char *value_name = emit_c_name("meo_v_", name);
         const char *target = emit_c_format("meo_copy_target_%u", ++ctx->temporary_id);
         fprintf(ctx->output, "    %s *%s = NULL;\n", type_name, value_name);
@@ -461,11 +459,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
                     s->list_type ? "MeoEmbeddedList" : type_name, emit_c_name("meo_v_", name),
                     s->list_type ? "meo_list_new_owner" : "meo_new_owner", owner_name,
                     actual == class_type ? type_name : emit_c_symbol("meo_class_", actual->name));
-        if (copy_source)
-            fprintf(ctx->output, "    %s(%s, %s, %s, %d, 1);\n", emit_c_symbol("meo_copy_fields_", class_type->name),
-                    emit_c_name("meo_v_", name), emit_c_name("meo_v_", copy_source->name),
-                    emit_c_quoted_source_path(s->token.path), s->token.line);
-        else if (!s->list_type && class_type)
+        if (!s->list_type && class_type)
             emit_c_lowering_class_field_defaults(ctx, actual, instance);
     }
     bind_declaration(s, OBJECT, class_type);
@@ -490,6 +484,12 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
 }
 
 void emit_c_statement_observe(EmitCContext *ctx, Statement *s) {
+    if (s->runtime_type == RT_NATIVE_BUFFER) {
+        bind_declaration(s, OBJECT, NULL);
+        fprintf(ctx->output, "    MeoNativeBuffer *%s = %s;\n",
+                emit_c_name("meo_v_", s->token.text), emit_c_name("meo_v_", s->value->token.text));
+        return;
+    }
     const char *name = s->token.text;
     Class *class_type = reference_class(s->class_name, s->list_type);
     const char *slot = emit_c_name("meo_v_", name);

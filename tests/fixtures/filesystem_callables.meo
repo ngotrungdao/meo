@@ -1,7 +1,7 @@
 module app;
 import std.console { print };
 import builtin.filesystem { FileError };
-import std.filesystem { FileInfo, PathKind, createFile, createDirectory, truncateFile,
+import std.filesystem { FileInfo, createFile, createDirectory, truncateFile,
     info, readText, writeText, saveText, rename, removeFile, removeDirectory };
 
 alias PathAction = void Function(string);
@@ -9,7 +9,7 @@ alias TextAction = void Function(string, string);
 alias Resize = void Function(string, int64);
 alias Read = string Function(string);
 alias ReadLimit = string Function(string, int64);
-alias Stat = FileInfo Function(string);
+alias Stat = void Function(string, weak FileInfo);
 
 void main() {
     PathAction v_mkdir = createDirectory;
@@ -29,8 +29,10 @@ void main() {
     print(v_read("callable-dir/file") ?? "missing");
     print(v_limited("callable-dir/file", 10) ?? "missing");
     v_truncate("callable-dir/file", 2);
-    FileInfo v_file = v_info("callable-dir/file") ?? FileInfo(false, PathKind.Missing, 0);
-    print(v_file.v_size);
+    FileInfo s_file = new FileInfo();
+    FileInfo w_file = s_file;
+    v_info("callable-dir/file", w_file);
+    print(s_file.v_size);
     v_save("callable-dir/file", "saved");
     v_rename("callable-dir/file", "callable-dir/moved");
     print(v_read("callable-dir/moved") ?? "missing");

@@ -84,9 +84,10 @@ class Order {
 }
 void main() {
     NativeBuffer s_data = new NativeBuffer(3);
+    NativeBuffer w_data = s_data;
     s_data[0] = 97; s_data[1] = 0; s_data[2] = 97;
-    string v_text = t.decodeUtf8(s_data, 0, 3);
-    if (v_text.count(t.decodeUtf8(s_data, 1, 1)) != 1 ||
+    string v_text = t.decodeUtf8(w_data, 0, 3);
+    if (v_text.count(t.decodeUtf8(w_data, 1, 1)) != 1 ||
         t.count(v_text, "a") != 2) { throw Wrong(); }
     Order s_order = new Order();
     if (s_order.next().count(s_order.next()) != 2 || s_order.v_calls != 2) { throw Wrong(); }

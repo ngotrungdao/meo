@@ -17,7 +17,8 @@ class Report<T : Describer> {
 
 void main() {
     Product s_product = new Product();
-    print(label(s_product));
-    Report<Product> s_report = new Report<Product>(s_product);
+    Product w_product = s_product;
+    print(label(w_product));
+    Report<Product> s_report = new Report<Product>(w_product);
     print(s_report.title());
 }

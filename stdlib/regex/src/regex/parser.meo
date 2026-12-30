@@ -3,26 +3,25 @@ module regex;
 // Flat syntax tree in postorder. Leaves share the instruction numbers
 // with the matcher. 5 = choice, 8 = capture, 9 = concatenation, 10 = repeat.
 // The width includes every copy of the body and every control instruction.
-struct Expr {
-    int64 v_op;
-    int64 v_arg;
-    int64 v_left;
-    int64 v_right;
-    int64 v_min;
-    int64 v_max;
-    bool v_lazy;
-    int64 v_width;
-}
+// A child reference is the offset of its first cell, or -1 for no child.
+// Cells hold op, argument, left, right, minimum, maximum, lazy flag and width.
+final int64 v_nodeWidth = 8;
 
-struct ParseFrame {
-    int64 v_open;
-    int64 v_group;
+class ParseFrame {
+    final int64 v_open;
+    final int64 v_group;
     int64 v_choice;
     int64 v_chain;
+
+    constructor(int64 v_open, int64 v_group) {
+        this.v_open = v_open;
+        this.v_group = v_group;
+        this.v_choice = -1;
+        this.v_chain = -1;
+    }
 }
 
-struct CountToken { int64 v_value; int64 v_next; }
-struct Quantifier { int64 v_min; int64 v_max; bool v_lazy; int64 v_next; }
+class Quantifier { int64 v_min; int64 v_max; bool v_lazy; int64 v_next; }
 
 int64 _rxPeek(List<int64> w_data, int64 v_index) {
     if (v_index >= (w_data?.count() ?? 0)) { return -1; }
@@ -31,7 +30,7 @@ int64 _rxPeek(List<int64> w_data, int64 v_index) {
 
 bool _rxDigit(int64 v_c) { return v_c >= 48 && v_c <= 57; }
 
-CountToken _rxCount(List<int64> w_data, int64 v_at) {
+int64 _rxCount(List<int64> w_data, int64 v_at, Quantifier w_result) {
     int64 v_c = _rxPeek(w_data, v_at);
     if (!_rxDigit(v_c)) { throw PatternError("expected repeat count", v_at); }
     int64 v_count = 0;
@@ -42,14 +41,15 @@ CountToken _rxCount(List<int64> w_data, int64 v_at) {
         v_at = v_at + 1;
         v_c = _rxPeek(w_data, v_at);
     }
-    return CountToken(v_count, v_at);
+    w_result?.v_next = v_at;
+    return v_count;
 }
 
 bool _rxRepeat(int64 v_c) {
     return v_c == 42 || v_c == 43 || v_c == 63 || v_c == 123;
 }
 
-Quantifier _rxQuantifier(List<int64> w_data, int64 v_at) {
+void _rxQuantifier(List<int64> w_data, int64 v_at, Quantifier w_result) {
     int64 v_c = _rxPeek(w_data, v_at);
     int64 v_i = v_at + 1;
     int64 v_min = 0;
@@ -57,18 +57,16 @@ Quantifier _rxQuantifier(List<int64> w_data, int64 v_at) {
     if (v_c == 43) { v_min = 1; }
     if (v_c == 63) { v_max = 1; }
     if (v_c == 123) {
-        CountToken v_lower = _rxCount(w_data, v_i);
-        v_min = v_lower.v_value;
+        v_min = _rxCount(w_data, v_i, w_result);
         v_max = v_min;
-        v_i = v_lower.v_next;
+        v_i = w_result?.v_next ?? v_i;
         if (_rxPeek(w_data, v_i) == 44) {
             v_i = v_i + 1;
             v_max = -1;
             if (_rxPeek(w_data, v_i) != 125) {
-                CountToken v_upper = _rxCount(w_data, v_i);
-                v_max = v_upper.v_value;
+                v_max = _rxCount(w_data, v_i, w_result);
                 if (v_max < v_min) { throw PatternError("reversed repeat", v_i); }
-                v_i = v_upper.v_next;
+                v_i = w_result?.v_next ?? v_i;
             }
         }
         if (_rxPeek(w_data, v_i) != 125) { throw PatternError("expected }", v_i); }
@@ -77,7 +75,10 @@ Quantifier _rxQuantifier(List<int64> w_data, int64 v_at) {
     bool v_lazy = _rxPeek(w_data, v_i) == 63;
     if (v_lazy) { v_i = v_i + 1; }
     if (_rxRepeat(_rxPeek(w_data, v_i))) { throw PatternError("multiple quantifiers", v_i); }
-    return Quantifier(v_min, v_max, v_lazy, v_i);
+    w_result?.v_min = v_min;
+    w_result?.v_max = v_max;
+    w_result?.v_lazy = v_lazy;
+    w_result?.v_next = v_i;
 }
 
 // The input has already passed the byte cap. Only named groups need
@@ -97,58 +98,74 @@ int64 _rxNameEnd(List<int64> w_data, int64 v_start) {
     return v_i;
 }
 
-int64 _rxWidth(List<Expr> w_tree, int64 v_node) {
-    Expr v_part = w_tree?.[v_node] ?? throw PatternError("missing expression", 0);
-    return v_part.v_width;
+int64 _rxWidth(List<int64> w_tree, int64 v_node) {
+    return w_tree?.[v_node + v_nodeWidth - 1] ?? throw PatternError("missing expression", 0);
 }
 
-int64 _rxPush(List<Expr> w_tree, Expr v_part, int64 v_at) {
+int64 _rxPush(List<int64> w_tree, int64 v_op, int64 v_arg, int64 v_left, int64 v_right,
+              int64 v_min, int64 v_max, bool v_lazy, int64 v_width, int64 v_at) {
     // The final accept instruction needs its own slot.
-    if (v_part.v_width > 4095) { throw LimitError("instructions", v_at); }
+    if (v_width > 4095) { throw LimitError("instructions", v_at); }
     int64 v_index = w_tree?.count() ?? throw PatternError("missing tree", v_at);
-    w_tree?.add(v_part);
+    w_tree?.add(v_op);
+    w_tree?.add(v_arg);
+    w_tree?.add(v_left);
+    w_tree?.add(v_right);
+    w_tree?.add(v_min);
+    w_tree?.add(v_max);
+    int64 v_flag = 0;
+    if (v_lazy) { v_flag = 1; }
+    w_tree?.add(v_flag);
+    w_tree?.add(v_width);
     return v_index;
 }
 
-int64 _rxJoin(List<Expr> w_tree, int64 v_op, int64 v_left, int64 v_right, int64 v_at) {
+int64 _rxJoin(List<int64> w_tree, int64 v_op, int64 v_left, int64 v_right, int64 v_at) {
     if (v_left < 0) { return v_right; }
     int64 v_width = _rxWidth(w_tree, v_left) + _rxWidth(w_tree, v_right);
     if (v_op == 5) { v_width = v_width + 1; }
-    return _rxPush(w_tree, Expr(v_op, 0, v_left, v_right, 0, 0, false, v_width), v_at);
+    return _rxPush(w_tree, v_op, 0, v_left, v_right, 0, 0, false, v_width, v_at);
 }
 
-int64 _rxFinish(List<Expr> w_tree, ParseFrame v_frame, int64 v_at) {
-    int64 v_chain = v_frame.v_chain;
+int64 _rxFinish(List<int64> w_tree, ParseFrame w_frame, int64 v_at) {
+    int64 v_chain = w_frame?.v_chain ?? -1;
     if (v_chain < 0) {
-        v_chain = _rxPush(w_tree, Expr(4, 0, -1, -1, 0, 0, false, 1), v_at);
+        v_chain = _rxPush(w_tree, 4, 0, -1, -1, 0, 0, false, 1, v_at);
     }
-    return _rxJoin(w_tree, 5, v_frame.v_choice, v_chain, v_at);
+    return _rxJoin(w_tree, 5, w_frame?.v_choice ?? -1, v_chain, v_at);
 }
 
-int64 _rxExpand(List<Expr> w_tree, int64 v_body, Quantifier v_q, int64 v_at) {
-    if (v_q.v_max == 0) {
-        return _rxPush(w_tree, Expr(4, 0, -1, -1, 0, 0, false, 1), v_at);
+int64 _rxExpand(List<int64> w_tree, int64 v_body, Quantifier w_q, int64 v_at) {
+    int64 v_min = w_q?.v_min ?? 0;
+    int64 v_max = w_q?.v_max ?? 0;
+    if (v_max == 0) {
+        return _rxPush(w_tree, 4, 0, -1, -1, 0, 0, false, 1, v_at);
     }
-    int64 v_copies = v_q.v_max;
-    int64 v_splits = v_q.v_max - v_q.v_min;
-    if (v_q.v_max < 0) {
-        v_copies = v_q.v_min;
+    int64 v_copies = v_max;
+    int64 v_splits = v_max - v_min;
+    if (v_max < 0) {
+        v_copies = v_min;
         v_splits = 1;
         if (v_copies == 0) { v_copies = 1; v_splits = 2; }
     }
     int64 v_width = _rxWidth(w_tree, v_body);
     if (v_width > (4095 - v_splits) / v_copies) { throw LimitError("instructions", v_at); }
-    return _rxPush(w_tree, Expr(10, 0, v_body, -1, v_q.v_min, v_q.v_max,
-        v_q.v_lazy, v_width * v_copies + v_splits), v_at);
+    return _rxPush(w_tree, 10, 0, v_body, -1, v_min, v_max,
+        w_q?.v_lazy == true, v_width * v_copies + v_splits, v_at);
 }
 
 // Each frame holds the completed alternatives and current concatenation.
 // Only a closed group can be appended to its parent, so no recursive calls
 // or weak edges between syntax nodes are needed.
-int64 _rxParse(string v_source, List<int64> w_data, List<Expr> w_tree,
-               List<string> w_names, List<CharSet> w_sets, List<Interval> w_ranges) {
-    List<ParseFrame> s_stack = new List<ParseFrame>();
-    ParseFrame v_frame = ParseFrame(-1, 0, -1, -1);
+int64 _rxParse(string v_source, List<int64> w_data, List<int64> w_tree,
+               List<string> w_names, List<int64> w_sets, List<int64> w_ranges) {
+    List<embed ParseFrame> s_stack = new List<embed ParseFrame>();
+    s_stack.add(new ParseFrame(-1, 0));
+    ParseFrame w_frame = s_stack[0];
+    Atom s_atom = new Atom();
+    Atom w_atom = s_atom;
+    Quantifier s_repeat = new Quantifier();
+    Quantifier w_repeat = s_repeat;
     int64 v_i = 0;
     int64 v_n = w_data?.count() ?? 0;
     while (v_i < v_n) {
@@ -156,7 +173,7 @@ int64 _rxParse(string v_source, List<int64> w_data, List<Expr> w_tree,
         int64 v_c = _rxPeek(w_data, v_i);
         v_i = v_i + 1;
         if (v_c == 40) {
-            if (s_stack.count() >= 64) { throw LimitError("nesting", v_start); }
+            if (s_stack.count() > 64) { throw LimitError("nesting", v_start); }
             bool v_capture = true;
             string v_name = "";
             if (_rxPeek(w_data, v_i) == 63) {
@@ -184,49 +201,54 @@ int64 _rxParse(string v_source, List<int64> w_data, List<Expr> w_tree,
                 if (v_group > 32) { throw LimitError("captures", v_start); }
                 w_names?.add(v_name);
             }
-            s_stack.add(v_frame);
-            v_frame = ParseFrame(v_start, v_group, -1, -1);
+            s_stack.add(new ParseFrame(v_start, v_group));
+            w_frame = s_stack[s_stack.count() - 1];
             continue;
         }
         if (v_c == 124) {
-            v_frame.v_choice = _rxFinish(w_tree, v_frame, v_start);
-            v_frame.v_chain = -1;
+            w_frame?.v_choice = _rxFinish(w_tree, w_frame, v_start);
+            w_frame?.v_chain = -1;
             continue;
         }
         int64 v_body = -1;
         if (v_c == 41) {
-            if (s_stack.isEmpty()) { throw PatternError("unmatched )", v_start); }
-            v_body = _rxFinish(w_tree, v_frame, v_start);
-            if (v_frame.v_group > 0) {
-                v_body = _rxPush(w_tree, Expr(8, v_frame.v_group, v_body, -1, 0, 0,
-                    false, _rxWidth(w_tree, v_body) + 2), v_start);
+            if (s_stack.count() == 1) { throw PatternError("unmatched )", v_start); }
+            v_body = _rxFinish(w_tree, w_frame, v_start);
+            int64 v_captureIndex = w_frame?.v_group ?? 0;
+            if (v_captureIndex > 0) {
+                v_body = _rxPush(w_tree, 8, v_captureIndex, v_body, -1, 0, 0,
+                    false, _rxWidth(w_tree, v_body) + 2, v_start);
             }
-            v_frame = s_stack[s_stack.count() - 1];
             s_stack.removeAt(s_stack.count() - 1);
+            w_frame = s_stack[s_stack.count() - 1];
         } else {
             if (_rxRepeat(v_c)) { throw PatternError("missing repeat operand", v_start); }
             if (v_c == 93 || v_c == 125) { throw PatternError("unmatched delimiter", v_start); }
-            Atom v_atom = Atom(1, v_c, v_i);
+            s_atom.v_op = 1;
+            s_atom.v_arg = v_c;
+            s_atom.v_next = v_i;
             if (v_c == 91 || v_c == 92) {
-                v_atom = _atom(w_data, v_start, w_sets, w_ranges);
+                _atom(w_data, v_start, w_sets, w_ranges, w_atom);
             } else if (v_c == 46) {
-                v_atom = Atom(2, 0, v_i);
+                s_atom.v_op = 2;
+                s_atom.v_arg = 0;
             } else if (v_c == 94 || v_c == 36) {
                 int64 v_assertion = 6;
                 if (v_c == 36) { v_assertion = 7; }
-                v_atom = Atom(v_assertion, 0, v_i);
+                s_atom.v_op = v_assertion;
+                s_atom.v_arg = 0;
             }
-            v_i = v_atom.v_next;
-            v_body = _rxPush(w_tree, Expr(v_atom.v_op, v_atom.v_arg, -1, -1, 0, 0, false, 1), v_start);
+            v_i = s_atom.v_next;
+            v_body = _rxPush(w_tree, s_atom.v_op, s_atom.v_arg, -1, -1, 0, 0, false, 1, v_start);
         }
         if (_rxRepeat(_rxPeek(w_data, v_i))) {
             if (v_c == 94 || v_c == 36) { throw PatternError("repeated assertion", v_i); }
-            Quantifier v_repeat = _rxQuantifier(w_data, v_i);
-            v_body = _rxExpand(w_tree, v_body, v_repeat, v_i);
-            v_i = v_repeat.v_next;
+            _rxQuantifier(w_data, v_i, w_repeat);
+            v_body = _rxExpand(w_tree, v_body, w_repeat, v_i);
+            v_i = s_repeat.v_next;
         }
-        v_frame.v_chain = _rxJoin(w_tree, 9, v_frame.v_chain, v_body, v_start);
+        w_frame?.v_chain = _rxJoin(w_tree, 9, w_frame?.v_chain ?? -1, v_body, v_start);
     }
-    if (!s_stack.isEmpty()) { throw PatternError("unclosed group", v_frame.v_open); }
-    return _rxFinish(w_tree, v_frame, v_n);
+    if (s_stack.count() != 1) { throw PatternError("unclosed group", w_frame?.v_open ?? -1); }
+    return _rxFinish(w_tree, w_frame, v_n);
 }

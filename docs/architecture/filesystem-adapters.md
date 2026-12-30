@@ -22,8 +22,8 @@ installer, layout validator, dedicated call lowering or file runtime.
 to those declarations. For compiler-only hosts, `scripts/embed_basic.py`
 generates the legacy fallback from the same source.
 
-The package constructs `FileError` and `FileInfo` directly and uses named
-`PathKind` members. Their layouts are ordinary Meo declarations.
+The package throws `FileError` and fills a caller-owned `FileInfo`.
+It uses named `PathKind` members.
 
 ## 8.4.4 binary operations
 
@@ -32,7 +32,7 @@ The [Meo provider](../../stdlib/filesystem/src/filesystem/api.meo) calls
 The caller's capacity and requested length stay separate. A negative
 offset, invalid length or overflowing write range fails before opening.
 
-The caller supplies a strong local `NativeBuffer`. The parameter refers to
+The caller supplies an explicit `NativeBuffer w_data` reference. The parameter refers to
 that same buffer during the call. It creates no new owner, moves no bytes
 on entry and registers no second destructor. Ordinary scoped buffer
 rules apply. The adapters return the actual count, including
@@ -42,9 +42,10 @@ An error does not undo a partial transfer.
 ## 8.4.5 creation, truncation and metadata
 
 The [Meo package](../../stdlib/filesystem/src/filesystem/api.meo) defines
-`createFile`, `truncateFile` and `info`. Both direct calls and function
-references execute those bodies. The package maps native metadata to
-`FileInfo` and uses size −1 for missing paths and non-files.
+`createFile`, `truncateFile` and `info(path, s_info)`. Both direct calls and
+function references execute those bodies. Metadata queries also include
+`exists(path)`, `kind(path)` and `size(path)`. Size is −1 for missing paths
+and non-files.
 
 Creation remains exclusive. Truncation requires an existing file and a
 nonnegative length. A close failure can follow a successful change and
@@ -118,9 +119,8 @@ durability guarantee.
 
 ## 8.4.7 directory creation and listing
 
-`createDirectory` creates one level. `listDirectory` requires a strong
-local `List<string>`. Its parameter borrows the list for the call and
-cannot suspend. The function accumulates decoded names in a fresh local
+`createDirectory` creates one level. `listDirectory` takes a `List<string> w_names`.
+The output must be live at commit. The function accumulates decoded names in a fresh local
 list. Each entry is copied before advancing the search. The 4096-byte
 entry scratch covers the directory component limits on the three tested
 hosts. The aggregate entry count and UTF-8 byte limits apply after
@@ -128,7 +128,9 @@ excluding `.` and `..`. Enumeration order is platform-defined.
 
 A single `NativeResource` closes the search on every exit. Only successful
 enumeration and close allow `swapContents`. The destination retains its
-identity and the staging list releases the old storage on scope exit.
+identity and the staging list releases the old values on scope exit.
+The lists exchange values element by element. Each keeps its own allocation
+unless it needs to grow before the exchange.
 The swap checks active iterators and version exhaustion before modifying
 either list. A failed enumeration, conversion or close leaves old names intact.
 

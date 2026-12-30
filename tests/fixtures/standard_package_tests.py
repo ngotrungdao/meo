@@ -143,7 +143,7 @@ def provider_contracts(root, compiler, library):
                           'fs.writeText("data", "a"); print(old.readAt("data", s_b, 0)); '
                           'print(fs.writeAt("data", s_b, 1, 0)); '
                           'fs.createFile("created"); old.truncateFile("created", 4); '
-                          'print(fs.info("created").v_size); }')
+                          'print(fs.size("created")); }')
         subprocess.run([compiler, source], cwd=root, check=True, timeout=90)
         assert subprocess.check_output([app / "main.exe"], cwd=root, text=True).splitlines() == ["11", "21", "5"]
     finally:

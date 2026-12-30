@@ -8,7 +8,8 @@ class Holder<T : lib.Base> {
 }
 void main() {
     lib.Item s_item = new lib.Item();
-    print(read(s_item));
-    Holder<lib.Item> s_holder = new Holder<lib.Item>(s_item);
+    lib.Item w_ref_item = s_item;
+    print(read(w_ref_item));
+    Holder<lib.Item> s_holder = new Holder<lib.Item>(w_ref_item);
     print(s_holder.number());
 }

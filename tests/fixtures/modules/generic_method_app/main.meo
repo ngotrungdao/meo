@@ -5,12 +5,13 @@ void main() {
     lib.Helper s_helper = new lib.Helper();
     print(s_helper.identity("module"));
     print(lib.Helper.echo<int64>(7));
-    lib.Wrapper v_wrapper = lib.Wrapper("wrapper");
-    print(v_wrapper.value(`item:${8}`));
+    string v_wrapper = "wrapper";
+    print(lib.wrapperValue(v_wrapper, `item:${8}`));
     lib.Item s_item = new lib.Item();
+    lib.Item w_item = s_item;
     lib.GenericHolder<lib.Item> s_holder = new lib.GenericHolder<lib.Item>();
-    print(s_holder.value(s_item, "generic"));
+    print(s_holder.value(w_item, "generic"));
     print(lib.GenericHolder<lib.Item>.echo<int64>(9));
-    lib.GenericWrapper<int64> v_generic = lib.GenericWrapper<int64>(10);
-    print(v_generic.value(10, "struct"));
+    int64 v_generic = 10;
+    print(lib.genericValue(v_generic, 10, "struct"));
 }

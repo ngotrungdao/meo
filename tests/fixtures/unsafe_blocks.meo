@@ -20,7 +20,8 @@ void main() {
     }
     print(w_note == null);
     Observer s_observer = new Observer();
-    print(early(s_observer));
+    Observer w_ref_observer = s_observer;
+    print(early(w_ref_observer));
     print(s_observer.w_note == null);
     int64 v_count = 0;
     while (true) {

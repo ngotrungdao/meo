@@ -6,9 +6,9 @@ import nuklear_sdl as gui;
 
 class Counter implements gui.View {
     int64 v_count;
-    void layout(ui.Context w_ui, gui.Input v_input) {
+    void layout(ui.Context w_ui, gui.Input w_input) {
         w_ui?.row(34, 0, 2);
-        if (w_ui?.button("Add", true) == true || v_input.v_key == 32) {
+        if (w_ui?.button("Add", true) == true || (w_input?.v_key ?? throw gui.GuiError("expired input")) == 32) {
             this?.v_count = (this?.v_count ?? 0) + 1;
         }
         int64 v_value = this?.v_count ?? 0;
@@ -19,10 +19,15 @@ class Counter implements gui.View {
 void main() {
     gui.Session s_app = new gui.Session("Counter", 360, 160, true);
     Counter s_counter = new Counter();
+    Counter w_counter = s_counter;
     NativeBuffer s_text = new NativeBuffer(4096);
+    NativeBuffer w_text = s_text;
     try {
-        sdl.Event v_event = s_app.nextEvent(0, s_text);
-        if (!s_app.frame(s_counter, v_event)) { throw gui.GuiError("early quit"); }
+        sdl.Event s_event = new sdl.Event();
+        sdl.Event w_event = s_event;
+        if (s_app.nextEvent(0, w_text, null)) { throw gui.GuiError("missing destination"); }
+        if (!s_app.nextEvent(0, w_text, w_event)) { throw gui.GuiError("missing event"); }
+        if (!s_app.frame(w_counter, w_event)) { throw gui.GuiError("early quit"); }
         print("counter OK");
     } finally { s_app.close(); }
 }

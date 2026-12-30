@@ -12,8 +12,9 @@ from lsp_feature_tests import position, test_uri
 PREFIX = """module cursor_demo;
 import std.console { print };
 import helpers as lib;
-struct Point { int64 v_x; int64 read() { return 2; } }
-struct Line { Point v_point; }
+record Ticket { int64 v_id; }
+class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } }
+class Line { Point w_point; constructor(Point w_point) { this.w_point = w_point; } }
 class Holder<T : value> {
     T v_item;
     constructor(T v_x) { this.v_item = v_x; }
@@ -33,11 +34,14 @@ void main() {
     Box s_box = new Box();
     Box w_box = s_box;
     string? v_optional = null;
-    Point v_point = Point(2);
-    Line v_line = Line(v_point);
+    Channel<Ticket> s_queue = new Channel<Ticket>(1, 64);
+    Ticket v_ticket = Ticket(2);
+    Point s_point = new Point(2);
+    Point w_argument = s_point;
+    Line s_line = new Line(w_argument);
     string v_tổng = "😀";
     """
-VALID = PREFIX + 'print(add(identity<int64>(1), v_more = 3, v_right = v_point.read()));\n}\n'
+VALID = PREFIX + 'print(add(identity<int64>(1), v_more = 3, v_right = s_point.v_x));\n}\n'
 
 
 def exercise(client, root, source, exe):
@@ -77,7 +81,12 @@ def exercise(client, root, source, exe):
     def help_at(fragment):
         return query(fragment, True)
 
-    assert set(complete("v_line.v_point.|")) == {"read", "v_x"}
+    invalid = PREFIX.replace("class Point", "struct Point")
+    _, errors = query("s_point.v_|x", prefix=invalid)
+    assert errors and "ordinary structs have been removed" in errors[0]["message"], errors
+    assert errors[0]["range"]["start"] == position(invalid, "struct Point"), errors
+    assert set(complete("v_ticket.|")) == {"v_id"}
+    assert set(complete("s_line.w_point?.|")) == {"v_x"}
     assert set(complete("w_box?.|")) == {"read", "v_y"}
     assert set(complete("s_box.|")) == {"read", "v_y"}
     assert not complete("w_box.|") and not complete("s_box?.|")
@@ -88,14 +97,16 @@ def exercise(client, root, source, exe):
     assert "count" in complete('"hello".cou|')
     assert "print" in complete("pr|")
     assert "Point" in complete("Poi|")
+    assert "Ticket" in complete("Tic|")
+    assert "struct" not in complete("str|", prefix="module cursor_demo;\n", suffix="")
     assert set(complete("lib.|")) == {"answer"}
     assert "helpers" in complete("import hel|", prefix="module cursor_demo;\n")
     assert "std.console" in complete("import std.co|", prefix="module cursor_demo;\n")
     assert "print" in complete("import std.console { pr|", prefix="module cursor_demo;\n", suffix="")
     assert not complete("// v_|") and not complete('"v_|"')
     assert "v_later" not in complete("v_|", suffix="; int64 v_later = 2; }")
-    assert "v_point" not in complete("v_p|", prefix=PREFIX.replace("v_point", "v_renamed"))
-    assert "v_point" in complete("v_p|", suffix="; bad syntax ...")
+    assert "s_point" not in complete("s_p|", prefix=PREFIX.replace("s_point", "s_renamed"))
+    assert "s_point" in complete("s_p|", suffix="; bad syntax ...")
     text = 'print("😀"); v_t|ổng'
     item = complete(text)["v_tổng"]
     expected = PREFIX + text.replace("|", "") + ";"
@@ -111,14 +122,16 @@ def exercise(client, root, source, exe):
     assert not help_at("add(1, v_more = 1, v_more = |")
     assert not help_at("identity<int64, bool>(|")
     assert help_at("new Holder<int64>(|")["signatures"][0]["parameters"][0]["label"] == "int64 v_x"
-    assert help_at("Point(|")["signatures"][0]["parameters"][0]["label"] == "int64 v_x"
+    assert help_at("Ticket(|")["signatures"][0]["parameters"][0]["label"] == "int64 v_id"
+    assert help_at("new Point(|")["signatures"][0]["parameters"][0]["label"] == "int64 v_x"
     assert help_at("v_tổng.count(|")["signatures"][0]["label"] == "int64 count(string)"
-    assert help_at("v_point.read(|")["signatures"][0]["label"] == "int64 read()"
+    assert not help_at("s_point.read(|")
+    assert help_at("s_box.read(|")["signatures"][0]["label"] == "int64 read()"
     assert help_at("lib.answer(|")["signatures"][0]["label"] == "int64 answer()"
 
     # An editor probe may suggest a repair, but never accept the original typo.
-    items, diagnostics = query("int64 v_result = v_point.rea|()")
-    bad = PREFIX + "int64 v_result = v_point.rea(); }"
+    items, diagnostics = query("int64 v_result = s_box.rea|()")
+    bad = PREFIX + "int64 v_result = s_box.rea(); }"
     assert "read" in items and diagnostics, (items, diagnostics)
     assert diagnostics[0]["range"]["start"] == position(bad, "rea();"), diagnostics
     binary = root / "build" / ("cursor_demo.exe" if exe.suffix == ".exe" else "cursor_demo")

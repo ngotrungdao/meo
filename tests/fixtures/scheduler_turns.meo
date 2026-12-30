@@ -6,7 +6,10 @@ int64 consume(Receiver<int64> v_in, Sender<int64> v_ready) {
     v_ready.send(1);
     int64 v_count = 0;
     int64 v_item = 0;
-    while (v_in.receive(v_item) == ChannelStatus.Received) {
+    while (true) {
+        ReceiveResult<int64> v_delivery1 = v_in.receive();
+        if (v_delivery1.status != ChannelStatus.Received) { break; }
+        v_item = v_delivery1.value;
         v_count = v_count + v_item;
         yield();
     }
@@ -26,8 +29,10 @@ void main() {
     Isolate<int64> s_a = isolate { return consume(v_in, v_go); };
     Isolate<int64> s_b = isolate { return consume(v_in, v_go); };
     int64 v_n = 0;
-    v_ack.receive(v_n);
-    v_ack.receive(v_n);
+    ReceiveResult<int64> v_delivery2 = v_ack.receive();
+    if (v_delivery2.status == ChannelStatus.Received) { v_n = v_delivery2.value; }
+    ReceiveResult<int64> v_delivery3 = v_ack.receive();
+    if (v_delivery3.status == ChannelStatus.Received) { v_n = v_delivery3.value; }
     while (v_n < 64) { v_out.send(1); v_n = v_n + 1; }
     s_work.close();
     print(await s_a + await s_b);

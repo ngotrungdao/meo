@@ -4,14 +4,20 @@
 #include "core/compiler_internal.h"
 #include "compiler.h"
 
-void require_capture(Function *lambda, Binding *local);
-void require_copyable_collection(int tag);
+StructType *stored_record(Type type, int tag);
+void check_class_record(Type type, int tag, Token site);
+void check_method_records(Function *method);
+void require_capture(Function *lambda, Binding *local, const Token *use);
+void require_record_field(Binding *field);
+void require_struct_collection(Binding *field, Expression *arg);
 void validate_library_abi_type(Type type, const char *role, int direct);
 int validate_export_collection(int tag, int mutable);
 
 Function *find_struct_method(StructType *structure, const char *name);
 Function *find_own_method(Class *owner, const char *name);
 Binding *find_field(Class *owner, const char *name);
+int flow_local_target(Expression *value);
+void flow_local_initializer(Binding *dest, Expression *value);
 Binding *find_static_field(Class *owner, const char *name);
 Class *weak_result_class(Function *function);
 void validate_parameters(Function *function);
@@ -20,7 +26,6 @@ Function *specialize_reference(Expression *expression, Function *method, StructT
 Type flow_expression_type(Expression *subject);
 Type numeric_default(Expression *input);
 Type inference_hint(Expression *input);
-StructType *infer_struct_constructor(Expression *call, Type expected, int required);
 void bind_parameters(Function *function);
 void validate_iterator(Class *source);
 int cursor_allocation_only(Class *cursor);
@@ -64,11 +69,13 @@ void sema_effects_leave_atomic(void);
 void sema_effects_suspension(const char *operation);
 void sema_effects_atomic_restriction(const char *operation);
 void sema_effects_native(Function *function);
+void sema_effects_destroy(Class *owner, int collection, int exact);
 void sema_effects_call(Expression *expression, Function *function, CallArgument *arguments);
 void sema_effects_constructor_call(Expression *expression, Function *function, CallArgument *arguments);
 void sema_effects_callable(Expression *expression, StructType *signature);
 void sema_effects_task(Function *body);
 void sema_effects_builtin_method(Expression *expression);
+void expose_callback_receiver(Binding *receiver);
 int sema_effects_exact_receiver(Expression *expression, Binding *receiver);
 void sema_check_static_cycles(void);
 int sema_program_dump(FILE *output, const char *entry_path);
@@ -88,6 +95,5 @@ typedef struct {
 IndexAccess resolve_index(Expression *e, int write);
 void validate_structs(void);
 void verify_final_fields(Binding *fields, Function *ctor);
-void infer_struct_mutation(void);
 
 #endif

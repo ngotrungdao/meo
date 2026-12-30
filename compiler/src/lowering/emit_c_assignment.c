@@ -127,7 +127,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         const char *staged = emit_c_lowering_cleanup_mark(ctx);
         Expression *source = s->value;
         Expression *input = source && source->kind == TRANSFER ? source->left : NULL;
-        Function *closer = field->native_resource_release;
+        Function *closer = emit_c_resource_contract(ctx, field->native_resource_release);
         const char *provider = emit_c_resource_provider(field, parent);
         if (source && source->kind == NEW_OBJECT) {
             Function *opener = resolve_resource_field_factory(source, field);

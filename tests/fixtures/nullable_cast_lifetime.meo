@@ -42,10 +42,11 @@ void check(Base w_view, Holder w_owner, bool? v_flag) {
 
 void main() {
     Holder s_owner = new Holder();
+    Holder w_ref_owner = s_owner;
     s_owner.e_item = new Item();
     s_owner.e_item?.v_name = "kept" + " value";
     print(requiredName(s_owner.e_item?.v_name));
-    check(s_owner.e_item, s_owner, null);
-    check(s_owner.e_item, s_owner, false);
-    check(s_owner.e_item, s_owner, true);
+    check(s_owner.e_item, w_ref_owner, null);
+    check(s_owner.e_item, w_ref_owner, false);
+    check(s_owner.e_item, w_ref_owner, true);
 }

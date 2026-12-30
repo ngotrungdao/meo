@@ -20,11 +20,6 @@ final int64 v_four = 4;
 final string v_expected = "Meo";
 final bool v_enabled = (v_four == 4) && true;
 final float64 v_half = 1.0 / 2.0;
-struct Point {
-    int64 v_x;
-    constructor(int64 v_x) { this.v_x = v_x; }
-    void bump() { this.v_x = this.v_x + 1; }
-}
 class Player {
     public static final int64 v_base = v_baseValue;
     final string v_name = "Meo";
@@ -38,11 +33,11 @@ int64 final(int64 v_arg) { return v_arg; }
 int64 read(final int64 v_arg) { return v_arg; }
 void main() {
     final int64 v_n = read(2);
-    final Point v_point = Point(v_n);
-    Point v_copy = v_point;
-    v_copy.bump();
-    Player s_player = new Player(v_point.v_x);
-    if (v_enabled && v_half == 0.5 && s_player.v_name == v_expected && v_copy.v_x == 3) {
+    final int64 v_point = v_n;
+    int64 v_copy = v_point;
+    v_copy = v_copy + 1;
+    Player s_player = new Player(v_point);
+    if (v_enabled && v_half == 0.5 && s_player.v_name == v_expected && v_copy == 3) {
         print(final(Player.v_base + s_player.v_id));
     }
 }
@@ -50,7 +45,7 @@ void main() {
 
 
 # Equivalent mutable program, compiled by the same toolchain on each host.
-CONTROL = (PROGRAM[:PROGRAM.index("public final")] + PROGRAM[PROGRAM.index("struct Point"):])
+CONTROL = (PROGRAM[:PROGRAM.index("public final")] + PROGRAM[PROGRAM.index("class Player"):])
 CONTROL = (CONTROL.replace("public static", "static").replace("v_base = v_baseValue", "v_base = 40")
            .replace('string v_name = "Meo";', 'string v_name;')
            .replace('if (v_id > 0)', 'this.v_name = "Meo"; if (v_id > 0)')
@@ -63,11 +58,10 @@ EXTRA = """module finals;
 import std.console { print };
 enum Mode : uint8 { Red = 1, Blue = 2 }
 flags Access { Read = 1, Write = 2 }
-struct Entry { string v_text; int64 v_code; }
-struct Box { Entry v_entry; }
 final Mode v_mode = Mode.Red;
 final Access v_both = Access.Read | Access.Write;
-final Box v_box = Box(Entry("ready", 42));
+final string v_text = "ready";
+final int64 v_code = 42;
 final bool v_short = true || (1 / 0 == 0);
 final int8 v_min = -128;
 final float32 v_ratio = 3.0 / 2.0;
@@ -85,15 +79,16 @@ T identity<T : value>(final T v_item) { return v_item; }
 int64 final() { return 42; }
 void main() {
     final int64? v_null = null;
-    final Box v_data = v_box;
-    Box v_changed = v_data;
-    v_changed.v_entry.v_text = "changed";
-    Child s_source = new Child(v_data.v_entry.v_text);
-    Child s_copy = new Child.copy(s_source);
+    final string v_data = v_text;
+    string v_changed = v_data;
+    v_changed = "changed";
+    Child s_source = new Child(v_data);
+    Child w_source = s_source;
+    Child s_copy = new Child.copy(w_source) ?? new Child("");
     if (v_mode == Mode.Red && v_both.has(Access.Read) && v_short &&
         v_converted == 1 && v_null == null && v_min == -128 && v_ratio == 1.5 &&
         s_copy.v_text == "ready" && identity(s_copy.v_number) == final()) {
-        print(v_data.v_entry.v_code);
+        print(v_code);
     }
 }
 """
@@ -149,7 +144,8 @@ void main() {
     Key w_key = null;
     {
         State s_target = new State();
-        s_map.insert(new Key(), s_target);
+        State w_target = s_target;
+        s_map.insert(new Key(), w_target);
         for (Key w_item in s_map) { w_key = w_item; }
         if (w_key == null) { return; }
     }
@@ -230,7 +226,7 @@ def editor(compiler, app, src):
             result = client.request("textDocument/rename", dict(request, newName="v_renamed"))
             require(str(result).count("v_renamed") >= 2, result)
         completion = client.request("textDocument/completion", dict(
-            textDocument={"uri": uri}, position=position(PROGRAM, "Point v_copy = v_point", len("Point v_copy = v_p"))))
+            textDocument={"uri": uri}, position=position(PROGRAM, "int64 v_copy = v_point", len("int64 v_copy = v_p"))))
         require(any(i["label"] == "v_point" for i in completion["result"]["items"]), completion)
         client.request("shutdown")
         client.send_notification("exit")
@@ -345,10 +341,10 @@ def verify(compiler, root):
         ("v_four = 4;", "v_four = 9223372036854775807 + 1;", "overflow"),
         ("read(2);", "read(2); v_n = 3;", "final"),
         ("return v_arg;", "v_arg = 2; return v_arg;", "final"),
-        ("v_copy.bump();", "v_point.bump();", "final"),
-        ("v_copy.bump();", "v_point.v_x = 3;", "final"),
+        ("if (v_enabled", "s_player.v_id = 3; if (v_enabled", "final"),
+        ("v_copy = v_copy + 1;", "v_point = 3;", "final"),
         ("v_base = v_baseValue;", "v_base = Player.v_base + 1;", "circular static"),
-        ("v_copy.bump();", "Player.v_base = 3;", "final"),
+        ("v_copy = v_copy + 1;", "Player.v_base = 3;", "final"),
         ("else { this.v_id = 2; }", "", "must initialize"),
         ("this.v_id = 2;", "this.v_id = 2; this.v_id = 3;", "reinitialize"),
         ("this.v_id = 2;", "this.v_id = this.v_id;", "before initialization"),
@@ -369,10 +365,10 @@ def verify(compiler, root):
     editor(compiler, app, src)
     put(src, EXTRA)
     require(run(compiler, "run", cwd=app) == "42", "composite finals")
-    rejected(compiler, app, src, EXTRA.replace("v_changed.v_entry", "v_data.v_entry"), "final")
-    rejected(compiler, app, src, EXTRA.replace("v_changed.v_entry", "v_box.v_entry"), "final")
+    rejected(compiler, app, src, EXTRA.replace('v_changed = "changed"', 'v_data = "changed"'), "final")
+    rejected(compiler, app, src, EXTRA.replace('v_changed = "changed"', 'v_text = "changed"'), "final")
     rejected(compiler, app, src, EXTRA.replace("v_null = null;", "v_null = null; v_null ??= 5;"), "final")
-    print("PASS structs, strings, inheritance, class copy, generics and nullability")
+    print("PASS strings, inheritance, class copy, generics and nullability")
     rejected(compiler, app, src, EXTRA.replace("v_ratio.toInt64()", "v_unsigned.toInt64()"), "out of range")
     put(src, LIFETIME)
     require(run(compiler, "run", cwd=app) == "42", "closure, constructor unwinding and cancellation")

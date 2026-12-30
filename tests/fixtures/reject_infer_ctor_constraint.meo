@@ -1,2 +1,2 @@
-struct Cell<T : integer> { T v_item; }
-void main() { Cell("bad"); }
+T cell<T : integer>(T v_item) { return v_item; }
+void main() { cell("bad"); }

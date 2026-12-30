@@ -17,8 +17,9 @@ class Item {
 
 void main() {
     List<embed Item> s_items = new List<embed Item>();
+    List<embed Item> w_items = s_items;
     s_items.add(new Item("original", null));
 
     // Position 1 is valid until the constructor clears the list.
-    s_items.insertAt(1, new Item("staged" + ":value", s_items));
+    s_items.insertAt(1, new Item("staged" + ":value", w_items));
 }

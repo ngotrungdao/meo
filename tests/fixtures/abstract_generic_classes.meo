@@ -58,11 +58,12 @@ void main() {
     Note w_item;
     {
         NoteRenderer s_renderer = new NoteRenderer("tea", 3);
+        NoteRenderer w_renderer = s_renderer;
         w_view = s_renderer;
         w_reader = s_renderer;
         w_item = s_renderer.e_item;
         Named w_named = s_renderer;
-        Observer<Renderer<Note>> s_observer = new Observer<Renderer<Note>>(s_renderer);
+        Observer<Renderer<Note>> s_observer = new Observer<Renderer<Note>>(w_renderer);
         print(w_named?.name());
         print(s_observer.alive());
         print(w_view?.describe());

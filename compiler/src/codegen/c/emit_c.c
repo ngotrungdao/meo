@@ -762,10 +762,6 @@ void emit_program(MeoSourceBuild *build) {
                     emit_c_function_name(function), parameter->native_pointer == 1 ? "const " : "", type);
     }
     for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
-        if (structure->constructor && structure->constructor->reachable) {
-            emit_c_signature(ctx->output, structure->constructor);
-            fputs(";\n", ctx->output);
-        }
         for (Function *method = structure->methods; method; method = method->next) {
             if (!method->reachable || method->generic_template)
                 continue;

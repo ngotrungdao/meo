@@ -28,17 +28,18 @@ void main() {
     print(s_nodes[0]?.v_value);
 
     Group s_group = new Group();
+    Group w_ref_group = s_group;
     s_group.e_nodes = new List<embed Node>();
     List<embed Node> w_list = s_group.e_nodes;
     w_list?.add(new Node());
     Node w_observer = w_list?.[0];
-    w_list?.removeAt(clear_list(s_group));
+    w_list?.removeAt(clear_list(w_ref_group));
     print(w_observer == null && w_list == null);
     print(w_list?.[must_skip()] == null);
     w_list?.removeAt(must_skip());
 
     s_group.e_nodes = new List<embed Node>();
     s_group.e_nodes?.add(new Node());
-    Node w_revalidated = s_group.e_nodes?.[clear_list(s_group)];
+    Node w_revalidated = s_group.e_nodes?.[clear_list(w_ref_group)];
     print(w_revalidated == null);
 }

@@ -21,17 +21,23 @@ class Form implements gui.View {
     bool v_held;
     bool v_skip;
 
-    void layout(ui.Context w_ui, gui.Input v_input) {
-        ui.PointerState v_p = w_ui?.pointerState(ui.MouseButton.Left) ?? throw Broken(1);
-        this?.v_down = v_p.v_button.v_down;
-        this?.v_lost = v_p.v_cancelled;
-        ui.KeyState v_key = w_ui?.keyState(ui.Key.Space) ?? throw Broken(2);
-        this?.v_pressed = v_key.v_pressed;
-        this?.v_released = v_key.v_released;
-        this?.v_held = v_key.v_down;
+    void layout(ui.Context w_ui, gui.Input w_input) {
+        ui.PointerState s_p = new ui.PointerState();
+        ui.PointerState w_p = s_p;
+        if (w_ui?.pointerState(ui.MouseButton.Left, w_p) != true) { throw Broken(1); }
+        this?.v_down = s_p.v_down;
+        this?.v_lost = s_p.v_cancelled;
+        ui.KeyState s_key = new ui.KeyState();
+        ui.KeyState w_key = s_key;
+        if (w_ui?.keyState(ui.Key.Space, w_key) != true) { throw Broken(2); }
+        this?.v_pressed = s_key.v_pressed;
+        this?.v_released = s_key.v_released;
+        this?.v_held = s_key.v_down;
         w_ui?.row(36, 0, 1);
-        ui.Hit v_hit = w_ui?.widgetHit(ui.MouseButton.Left) ?? throw Broken(3);
-        this?.v_hover = v_hit.v_hovered;
+        ui.Hit s_hit = new ui.Hit();
+        ui.Hit w_hit = s_hit;
+        if (w_ui?.widgetHit(ui.MouseButton.Left, w_hit) != true) { throw Broken(3); }
+        this?.v_hover = s_hit.v_hovered;
         if (w_ui?.focusButton(11, "Add", true) == true) {
             this?.v_count = (this?.v_count ?? 0) + 1;
         }
@@ -42,8 +48,11 @@ class Form implements gui.View {
         check(w_ui?.focusButton(22, "Disabled", true) == false, 5);
         w_ui?.end(ui.Scope.Disabled);
         NativeBuffer s_bytes = new NativeBuffer(16);
-        ui.EditResult v_edit = w_ui?.field(33, s_bytes, 0, ui.FieldMode.SingleLine,
-                                            ui.InputFilter.Text) ?? throw Broken(6);
+        NativeBuffer w_bytes = s_bytes;
+        ui.EditResult s_edit = new ui.EditResult();
+        ui.EditResult w_edit = s_edit;
+        if (w_ui?.field(33, w_bytes, 0, ui.FieldMode.SingleLine,
+                                            ui.InputFilter.Text, w_edit) != true) { throw Broken(6); }
         if (this?.v_hide != true) {
             bool v_hot = w_ui?.focusStop(44, true) ?? false;
             this?.v_skip = v_hot;
@@ -55,9 +64,11 @@ class Form implements gui.View {
 
 void send(gui.Session w_app, Form w_form, sdl.EventKind v_kind, int64 v_key, int64 v_mod,
           float64 v_y, bool v_repeat) {
-    sdl.Event v_event = sdl.Event(v_kind, 0, w_app?.id() ?? 0, 0, v_key, 0, v_mod, v_repeat,
+    sdl.Event s_event = new sdl.Event();
+    sdl.Event w_event = s_event;
+    s_event.assign(v_kind, 0, w_app?.id() ?? 0, 0, v_key, 0, v_mod, v_repeat,
         "", 0, 0, 50.0, v_y, 0.0, 0.0, 1, 1, 0, 0, false);
-    check(w_app?.frame(w_form, v_event) == true, 7);
+    check(w_app?.frame(w_form, w_event) == true, 7);
 }
 void press(gui.Session w_app, Form w_form, int64 v_key, int64 v_mod) {
     send(w_app, w_form, sdl.EventKind.KeyDown, v_key, v_mod, 0.0, false);
@@ -65,45 +76,47 @@ void press(gui.Session w_app, Form w_form, int64 v_key, int64 v_mod) {
 }
 void main() {
     gui.Session s_app = new gui.Session("Traversal", 360, 340, true);
+    gui.Session w_ref_app = s_app;
     Form s_form = new Form();
+    Form w_ref_form = s_form;
     try {
-        send(s_app, s_form, sdl.EventKind.Focus, 0, 0, 0.0, false);
-        press(s_app, s_form, 9, 0);
+        send(w_ref_app, w_ref_form, sdl.EventKind.Focus, 0, 0, 0.0, false);
+        press(w_ref_app, w_ref_form, 9, 0);
         check(s_form.v_focus == 11, 8);
-        send(s_app, s_form, sdl.EventKind.KeyDown, 32, 0, 0.0, false);
+        send(w_ref_app, w_ref_form, sdl.EventKind.KeyDown, 32, 0, 0.0, false);
         check(s_form.v_pressed && s_form.v_held && s_form.v_count == 1, 9);
-        send(s_app, s_form, sdl.EventKind.KeyDown, 32, 0, 0.0, true);
+        send(w_ref_app, w_ref_form, sdl.EventKind.KeyDown, 32, 0, 0.0, true);
         check(!s_form.v_pressed && s_form.v_held && s_form.v_count == 1, 10);
-        send(s_app, s_form, sdl.EventKind.KeyUp, 32, 0, 0.0, false);
+        send(w_ref_app, w_ref_form, sdl.EventKind.KeyUp, 32, 0, 0.0, false);
         check(s_form.v_released && !s_form.v_held, 11);
-        press(s_app, s_form, 9, 0);
+        press(w_ref_app, w_ref_form, 9, 0);
         check(s_form.v_focus == 33, 12);
-        press(s_app, s_form, 9, 0);
+        press(w_ref_app, w_ref_form, 9, 0);
         check(s_form.v_focus == 44 && s_form.v_skip, 13);
-        press(s_app, s_form, 9, 0);
+        press(w_ref_app, w_ref_form, 9, 0);
         check(s_form.v_focus == 11, 14);
-        press(s_app, s_form, 13, 0);
+        press(w_ref_app, w_ref_form, 13, 0);
         check(s_form.v_count == 2, 15);
-        press(s_app, s_form, 9, 1);
+        press(w_ref_app, w_ref_form, 9, 1);
         check(s_form.v_focus == 44, 16);
         s_form.v_hide = true;
-        press(s_app, s_form, 13, 0);
+        press(w_ref_app, w_ref_form, 13, 0);
         check(s_form.v_focus == 0 && s_form.v_count == 2, 17);
-        send(s_app, s_form, sdl.EventKind.ButtonDown, 0, 0, 134.0, false);
+        send(w_ref_app, w_ref_form, sdl.EventKind.ButtonDown, 0, 0, 134.0, false);
         check(s_form.v_focus == 0, 18);
-        send(s_app, s_form, sdl.EventKind.ButtonUp, 0, 0, 134.0, false);
-        send(s_app, s_form, sdl.EventKind.Motion, 0, 0, 54.0, false);
+        send(w_ref_app, w_ref_form, sdl.EventKind.ButtonUp, 0, 0, 134.0, false);
+        send(w_ref_app, w_ref_form, sdl.EventKind.Motion, 0, 0, 54.0, false);
         check(s_form.v_hover, 19);
-        send(s_app, s_form, sdl.EventKind.ButtonDown, 0, 0, 54.0, false);
+        send(w_ref_app, w_ref_form, sdl.EventKind.ButtonDown, 0, 0, 54.0, false);
         check(s_form.v_focus == 11 && s_form.v_count == 3 && s_form.v_down, 20);
-        send(s_app, s_form, sdl.EventKind.Blur, 0, 0, 0.0, false);
+        send(w_ref_app, w_ref_form, sdl.EventKind.Blur, 0, 0, 0.0, false);
         check(s_form.v_lost && !s_form.v_down && !s_form.v_hover && s_form.v_focus == 0, 21);
-        send(s_app, s_form, sdl.EventKind.Focus, 0, 0, 0.0, false);
-        send(s_app, s_form, sdl.EventKind.ButtonUp, 0, 0, 54.0, false);
-        press(s_app, s_form, 13, 0);
+        send(w_ref_app, w_ref_form, sdl.EventKind.Focus, 0, 0, 0.0, false);
+        send(w_ref_app, w_ref_form, sdl.EventKind.ButtonUp, 0, 0, 54.0, false);
+        press(w_ref_app, w_ref_form, 13, 0);
         check(s_form.v_count == 3, 22);
-        press(s_app, s_form, 9, 0);
-        press(s_app, s_form, 27, 0);
+        press(w_ref_app, w_ref_form, 9, 0);
+        press(w_ref_app, w_ref_form, 27, 0);
         check(s_form.v_focus == 0, 23);
     } finally { s_app.close(); }
     print("traversal OK");

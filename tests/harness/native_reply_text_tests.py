@@ -33,6 +33,22 @@ def verify(compiler, root, sanitize):
     run(compiler, "build", "--debug", cwd=app)
     require(run(app / "build/debug" / ("captions" + compiler.suffix), cwd=app) == "42", "debug")
     print("PASS separate C provider, release and debug", flush=True)
+    for declaration, diagnostic in (
+        ('record Unused { string v_text; }',
+         "record 'Unused' must be used by a channel, C export or c_reply text row"),
+        ('record Generic<T : value> { T v_item; }', "records cannot be generic"),
+        ("class Holder { Label v_saved; }", "record 'Label' cannot be stored in a class field"),
+        ("class Holder { static Label? v_saved; }", "record 'Label' cannot be stored in a class field"),
+        ("class Holder { Map<int64, embed List<Label>> e_saved; }",
+         "record 'Label' cannot be stored in a class field"),
+        ("T identity<T : value>(T v_arg) { return v_arg; } "
+         "Label apply(Label v_arg) { return identity<Label>(v_arg); }",
+         "record 'Label' cannot be used as a generic type argument"),
+        ("class Owner {} record Broken { Owner w_owner; } "
+         "void test() { Channel<Broken> s_rows = new Channel<Broken>(1, 64); }",
+         "no weak references"),
+    ):
+        rejected(compiler, app, path, source + "\n" + declaration + "\n", diagnostic)
     for bad in ("string? v_detail", "int64 v_detail"):
         rejected(compiler, app, path, source.replace("string v_detail", bad), "non-null string field")
     rejected(compiler, app, path, source.replace("copy List<Label>", "Label"), "pointer-free extern C")
@@ -67,6 +83,8 @@ def verify(compiler, root, sanitize):
     image, rows = author.generate()
     files, expected = render("captions", "provider.h", report, json.loads(author.approved.read_bytes())["contracts"])
     require(rows == expected and all((image / name).read_bytes() == data for name, data in files.items()), rows)
+    bindings = (image / "src/captions/bindings.meo").read_text(encoding="utf-8")
+    require(bindings.count('record Label {') == 1, "missing or repeated C reply layout")
     client, lines = author.consumer(image)
     require(lines == ["42"], lines)
     before = tree(author.out), author.approved.read_bytes(), published(client)

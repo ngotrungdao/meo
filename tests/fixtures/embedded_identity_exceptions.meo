@@ -48,15 +48,17 @@ void main() {
     catch (Failure v_set_error) { print(v_set_error.v_code == 1 && s_set.isEmpty()); }
     print(s_set.add(new Key(false)) && s_set.count() == 1);
     EndingHolder s_holder = new EndingHolder();
+    EndingHolder w_ref_holder = s_holder;
     s_holder.e_set = new Set<embed EndingKey>();
     Set<embed EndingKey> w_set = s_holder.e_set;
-    w_set?.add(new EndingKey(s_holder));
+    w_set?.add(new EndingKey(w_ref_holder));
     print(w_set == null);
 
     EndingMapHolder s_map_holder = new EndingMapHolder();
+    EndingMapHolder w_map_holder = s_map_holder;
     s_map_holder.e_map = new Map<embed EndingMapKey, embed EndingValue>();
     Map<embed EndingMapKey, embed EndingValue> w_ending_map = s_map_holder.e_map;
-    w_ending_map?.insert(new EndingMapKey(), new EndingValue(s_map_holder));
+    w_ending_map?.insert(new EndingMapKey(), new EndingValue(w_map_holder));
     print(w_ending_map == null);
 
     Map<embed Key, string> s_strings = new Map<embed Key, string>();

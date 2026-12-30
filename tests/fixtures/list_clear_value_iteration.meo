@@ -4,9 +4,10 @@ void clear_list(List<string> w_list) {
 
 void main() {
     List<string> s_list = new List<string>();
+    List<string> w_ref_list = s_list;
     s_list.add("allocated:" + "value");
     for (string v_entry in s_list) {
-        clear_list(s_list);
+        clear_list(w_ref_list);
         break;
     }
 }

@@ -4,15 +4,16 @@ import std.filesystem as fs;
 
 void main() {
     NativeBuffer s_bytes = new NativeBuffer(4);
+    NativeBuffer w_bytes = s_bytes;
     try {
-        int64 v_firstCount = fs.readAt("message.txt", s_bytes, 0);
+        int64 v_firstCount = fs.readAt("message.txt", w_bytes, 0);
         print(v_firstCount);
         if (v_firstCount == s_bytes.count()) {
             print(s_bytes[0]);
             print(s_bytes[3]);
-            int64 v_lastCount = fs.readAt("message.txt", s_bytes, v_firstCount);
+            int64 v_lastCount = fs.readAt("message.txt", w_bytes, v_firstCount);
             print(v_lastCount > 0 && v_lastCount < s_bytes.count());
-            print(fs.readAt("message.txt", s_bytes, 1024));
+            print(fs.readAt("message.txt", w_bytes, 1024));
         } else {
             print("Short first read");
         }

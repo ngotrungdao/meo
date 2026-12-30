@@ -1,4 +1,2 @@
-struct Box<T : unmanaged> { T v_item; }
 void check<T : message>() {}
-void takeValue<T : message>(T v_x) {}
-void main() { check<Box<Sender<int64>>>(); }
+void main() { check<Sender<int64>>(); }

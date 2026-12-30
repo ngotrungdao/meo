@@ -1,14 +1,2 @@
-struct Names {
-    List<string> e_names;
-}
-
-struct Result {
-    Names v_names;
-}
-
-void main() {
-    Task<Result> s_work = async {
-        Result v_result;
-        return v_result;
-    };
-}
+class Result { List<string> e_names; }
+void main() { Task<Result> s_work = async { return null; }; }

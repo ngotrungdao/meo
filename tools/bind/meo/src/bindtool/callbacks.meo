@@ -8,18 +8,20 @@ string markerName(string v_slot) {
     return v_slot;
 }
 
-string lowerReply(json.Document w_doc,json.Node v_api,json.Node v_spec,string v_symbol,List<Option> w_records,List<Option> w_layouts,Set<string> w_known) {
+string lowerReply(json.Document w_doc,json.Node w_api,json.Node w_spec,string v_symbol,List<embed Option> w_records,List<embed Option> w_layouts,Set<string> w_known) {
     List<string> s_meo = new List<string>();
     List<string> s_abi = new List<string>();
+    List<string> w_abi = s_abi;
     List<string> s_callback = new List<string>();
+    List<string> w_callback = s_callback;
     s_callback.add("uint64_t");
     string v_result = "int64";
-    if (w_doc?.child(v_spec,"inputs") == null) {
+    if (w_doc?.child(w_spec,"inputs") == null) {
         string v_source = "int64";
         string v_marker = "c_reply_int64";
-        if (w_doc?.child(v_spec,"input") != null) {
-            v_source = textField(w_doc,v_spec,"input");
-            v_result = textField(w_doc,v_spec,"output");
+        if (w_doc?.child(w_spec,"input") != null) {
+            v_source = textField(w_doc,w_spec,"input");
+            v_result = textField(w_doc,w_spec,"output");
             v_marker = "c_reply<"+v_source+", "+v_result+">";
         }
         s_meo.add(v_source+" v_seed");
@@ -29,42 +31,46 @@ string lowerReply(json.Document w_doc,json.Node v_api,json.Node v_spec,string v_
         s_callback.add(scalarAbi(v_result)+" *");
     } else {
         Set<string> s_text = new Set<string>();
-        if (w_doc?.child(v_spec,"text_records") != null) {
-            json.Node v_rows = field(w_doc,v_spec,"text_records");
+        Set<string> w_text = s_text;
+        if (w_doc?.child(w_spec,"text_records") != null) {
+            json.Node w_rows = field(w_doc,w_spec,"text_records");
             List<string> s_keys = new List<string>();
-            keyList(w_doc,v_rows,s_keys);
+            List<string> w_keys = s_keys;
+            keyList(w_doc,w_rows,w_keys);
             for (string v_key in s_keys) {
                 s_text.add(v_key);
                 if (w_known?.contains(v_key) == false) {
                     w_known?.add(v_key);
-                    w_layouts?.add(Option(v_key,part(w_doc,v_rows,v_key)));
+                    w_layouts?.add(new Option(v_key,part(w_doc,w_rows,v_key)));
                 }
             }
         }
         List<string> s_seeds = new List<string>();
+        List<string> w_seeds = s_seeds;
         List<string> s_slots = new List<string>();
         List<string> s_inputs = new List<string>();
-        appendLines(w_doc,v_spec,"provider",s_seeds);
-        appendLines(w_doc,v_spec,"inputs",s_inputs);
+        List<string> w_inputs = s_inputs;
+        appendLines(w_doc,w_spec,"provider",w_seeds);
+        appendLines(w_doc,w_spec,"inputs",w_inputs);
         for (string v_seed in s_seeds) {
             string v_prefix = " v_arg";
             if (v_seed.startsWith("weak ")) { v_prefix = " w_arg"; }
             s_meo.add(markerName(v_seed)+v_prefix+s_meo.count().toString());
-            final int64 v_count = orderedSlot(w_doc,v_api,v_seed,false,s_text,w_records,s_abi);
+            final int64 v_count = orderedSlot(w_doc,w_api,v_seed,false,w_text,w_records,w_abi);
         }
         for (string v_slot in s_inputs) {
             s_slots.add(markerName(v_slot));
-            final int64 v_inputSize = orderedSlot(w_doc,v_api,v_slot,false,s_text,w_records,s_callback);
+            final int64 v_inputSize = orderedSlot(w_doc,w_api,v_slot,false,w_text,w_records,w_callback);
         }
-        string v_out = textField(w_doc,v_spec,"output");
-        final int64 v_outputSize = orderedSlot(w_doc,v_api,v_out,true,s_text,w_records,s_callback);
+        string v_out = textField(w_doc,w_spec,"output");
+        final int64 v_outputSize = orderedSlot(w_doc,w_api,v_out,true,w_text,w_records,w_callback);
         string v_limits = "";
-        if (w_doc?.child(v_spec,"limits") != null) {
-            json.Node v_budget = field(w_doc,v_spec,"limits");
-            v_limits = " limits("+part(w_doc,v_budget,"bytes")+", "+part(w_doc,v_budget,"entries")+")";
+        if (w_doc?.child(w_spec,"limits") != null) {
+            json.Node w_budget = field(w_doc,w_spec,"limits");
+            v_limits = " limits("+part(w_doc,w_budget,"bytes")+", "+part(w_doc,w_budget,"entries")+")";
         }
         s_meo.add("c_reply<("+s_slots.join(", ")+"), "+markerName(v_out)+">"+v_limits+" v_policy");
-        v_result = textField(w_doc,v_spec,"result");
+        v_result = textField(w_doc,w_spec,"result");
     }
     s_abi.add("int (*)("+s_callback.join(", ")+")");
     s_abi.add("uint64_t");
@@ -75,13 +81,14 @@ string lowerReply(json.Document w_doc,json.Node v_api,json.Node v_spec,string v_
 
 string splitSource(string v_text) {
     List<string> s_lines = new List<string>();
+    List<string> w_lines = s_lines;
     while (v_text != "") {
         int64 v_cut = v_text.indexOf("\n");
         if (v_cut < 0) { s_lines.add(v_text); break; }
         s_lines.add(v_text.slice(0,v_cut));
         v_text = v_text.slice(v_cut+1,v_text.codePointCount());
     }
-    return lineArray(s_lines);
+    return lineArray(w_lines);
 }
 
 string renderGroup(List<string> w_meo,List<string> w_c,string v_unit,string v_exports) {
@@ -93,22 +100,25 @@ string renderGroup(List<string> w_meo,List<string> w_c,string v_unit,string v_ex
         ",\"prototype\":"+quoted(v_header)+",\"unit\":"+splitSource(v_unit)+",\"exports\":"+v_exports+"}";
 }
 
-string lowerWorker(json.Document w_doc,json.Node v_entry,json.Node v_fn,string v_symbol,List<string> w_tags) {
-    json.Node v_spec = field(w_doc,v_entry,"worker");
-    json.Node v_workers = field(w_doc,v_spec,"workers");
-    string v_tag = textField(w_doc,policyItem(w_doc,field(w_doc,v_fn,"parameters"),0),"tag");
+string lowerWorker(json.Document w_doc,json.Node w_entry,json.Node w_fn,string v_symbol,List<string> w_tags) {
+    json.Node w_spec = field(w_doc,w_entry,"worker");
+    json.Node w_workers = field(w_doc,w_spec,"workers");
+    string v_tag = textField(w_doc,policyItem(w_doc,field(w_doc,w_fn,"parameters"),0),"tag");
     w_tags?.add(v_tag);
     List<string> s_names = new List<string>();
-    keyList(w_doc,v_workers,s_names);
+    List<string> w_names = s_names;
+    keyList(w_doc,w_workers,w_names);
     List<string> s_meo = new List<string>();
+    List<string> w_ref_meo = s_meo;
     List<string> s_c = new List<string>();
+    List<string> w_ref_c = s_c;
     string v_unit = "#include <string.h>\n";
-    string v_source = workerTemplate().replaceAll("@RESERVE@",v_symbol).replaceAll("@SUBMIT@",textField(w_doc,v_spec,"submit")).
-        replaceAll("@STEP@",textField(w_doc,v_spec,"step")).replaceAll("@CANCEL@",textField(w_doc,v_spec,"cancel")).
-        replaceAll("@DRAIN@",textField(w_doc,v_spec,"drain")).replaceAll("@RETIRE@",textField(w_doc,v_spec,"retire")).
-        replaceAll("@LIMIT@",part(w_doc,v_spec,"limit")).replaceAll("@ALIGN@",part(w_doc,v_spec,"alignment")).replaceAll("@STEPS@",part(w_doc,v_spec,"steps"));
+    string v_source = workerTemplate().replaceAll("@RESERVE@",v_symbol).replaceAll("@SUBMIT@",textField(w_doc,w_spec,"submit")).
+        replaceAll("@STEP@",textField(w_doc,w_spec,"step")).replaceAll("@CANCEL@",textField(w_doc,w_spec,"cancel")).
+        replaceAll("@DRAIN@",textField(w_doc,w_spec,"drain")).replaceAll("@RETIRE@",textField(w_doc,w_spec,"retire")).
+        replaceAll("@LIMIT@",part(w_doc,w_spec,"limit")).replaceAll("@ALIGN@",part(w_doc,w_spec,"alignment")).replaceAll("@STEPS@",part(w_doc,w_spec,"steps"));
     for (string v_name in s_names) {
-        string v_mode = textField(w_doc,v_workers,v_name);
+        string v_mode = textField(w_doc,w_workers,v_name);
         string v_external = "meo_worker_"+v_name;
         string v_proto = "int64_t "+v_external+"(uint8_t *data, int64_t length, const "+v_tag+" *owner, void *context)";
         s_c.add(v_proto+";");
@@ -127,5 +137,5 @@ string lowerWorker(json.Document w_doc,json.Node v_entry,json.Node v_fn,string v
         v_unit = v_unit+v_code;
         if (!v_code.endsWith("\n")) { v_unit = v_unit+"\n"; }
     }
-    return renderGroup(s_meo,s_c,v_unit,part(w_doc,field(w_doc,v_entry,"binding"),"exports"));
+    return renderGroup(w_ref_meo,w_ref_c,v_unit,part(w_doc,field(w_doc,w_entry,"binding"),"exports"));
 }

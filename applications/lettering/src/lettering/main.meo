@@ -8,17 +8,21 @@ import std.filesystem;
 import std.process;
 
 class Composer implements gui.View {
-    ui.Image v_image;
-    ui.Bounds v_box;
+    int64 v_image;
+    ui.Bounds e_box;
+    constructor() {
+        this.e_box = new ui.Bounds();
+    }
+
     ty.Edit v_pending;
     string v_status;
 
-    void layout(ui.Context w_ui, gui.Input v_input) {
+    void layout(ui.Context w_ui, gui.Input w_input) {
         w_ui?.row(32, 0, 1);
         w_ui?.label("Write a note");
         w_ui?.row(200, 480, 1);
-        this?.v_box = w_ui?.bounds() ?? throw gui.GuiError("field");
-        w_ui?.image(this?.v_image ?? ui.Image(0));
+        if (w_ui?.bounds(this?.e_box) != true) { throw gui.GuiError("field"); }
+        w_ui?.image(this?.v_image ?? 0);
         w_ui?.row(36, 0, 3);
         if (w_ui?.button("Undo", true) == true) { this?.v_pending = ty.Edit.Undo; }
         if (w_ui?.button("Redo", true) == true) { this?.v_pending = ty.Edit.Redo; }
@@ -28,7 +32,8 @@ class Composer implements gui.View {
     }
 }
 
-sdl.Event scripted(int64 v_i, int64 v_id) {
+bool scripted(int64 v_i, int64 v_id, sdl.Event w_result) {
+    if (w_result == null) { return false; }
     sdl.EventKind v_kind = sdl.EventKind.KeyDown;
     string v_text = "";
     int64 v_key = 0;
@@ -41,39 +46,48 @@ sdl.Event scripted(int64 v_i, int64 v_id) {
     if (v_i == 6) { v_key = 122; }
     if (v_i == 7) { v_key = 121; }
     if (v_i >= 8) { v_kind = sdl.EventKind.Quit; }
-    return sdl.Event(v_kind, 0, v_id, 0, v_key, 0, 64, false, v_text, 0, 0,
-                     0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, false);
+    w_result?.assign(v_kind, 0, v_id, 0, v_key, 0, 64, false, v_text, 0, 0,
+                     0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, false); return true;
 }
 
 void main() {
     bool v_demo = process.argumentAt(2) == "--demo";
     NativeBuffer s_bytes = new NativeBuffer(16777216);
-    int64 v_n = filesystem.readBytes(process.argumentAt(0) ?? "SourceSansPro-Regular.otf", s_bytes);
-    ty.Font s_face = new ty.Font(s_bytes, v_n);
-    v_n = filesystem.readBytes(process.argumentAt(1) ?? "Amiri-Regular.ttf", s_bytes);
-    s_face.fallback(s_bytes, v_n);
+    NativeBuffer w_bytes = s_bytes;
+    int64 v_n = filesystem.readBytes(process.argumentAt(0) ?? "SourceSansPro-Regular.otf", w_bytes);
+    ty.Font s_face = new ty.Font(w_bytes, v_n);
+    v_n = filesystem.readBytes(process.argumentAt(1) ?? "Amiri-Regular.ttf", w_bytes);
+    s_face.fallback(w_bytes, v_n);
     NativeBuffer s_grid = new NativeBuffer(16 * 6 * 24 * 24 * 4);
-    s_face.grid(s_grid, 32, 95, 24);
+    NativeBuffer w_grid = s_grid;
+    s_face.grid(w_grid, 32, 95, 24);
     NativeBuffer s_pixels = new NativeBuffer(480 * 200 * 4);
-    NativeBuffer s_event = new NativeBuffer(4096);
+    NativeBuffer w_pixels = s_pixels;
+    NativeBuffer s_eventText = new NativeBuffer(4096);
+    NativeBuffer w_eventText = s_eventText;
     Composer s_view = new Composer();
+    Composer w_view = s_view;
     gui.Session s_app = new gui.Session("Meo / Composer", 520, 420, v_demo);
     try {
-        s_app.useGrid(s_grid, 32, 95, 63, 24);
+        s_app.useGrid(w_grid, 32, 95, 63, 24);
         s_app.textInput(true);
         int64 v_i = 0;
         bool v_focused = false;
         bool v_dirty = true;
+        sdl.Event s_event = new sdl.Event();
+        sdl.Event w_event = s_event;
+        ty.Page s_page = new ty.Page();
+        ty.Page w_page = s_page;
         while (true) {
-            sdl.Event v_event = s_app.nextEvent(40, s_event);
-            if (v_demo) { v_event = scripted(v_i, s_app.id()); }
-            sdl.EventKind v_kind = v_event.v_kind;
+            s_app.nextEvent(40, w_eventText, w_event);
+            if (v_demo) { scripted(v_i, s_app.id(), w_event); }
+            sdl.EventKind v_kind = s_event.v_kind;
             if (v_kind == sdl.EventKind.Close || v_kind == sdl.EventKind.Quit) { break; }
             if (v_kind == sdl.EventKind.Focus) { v_focused = true; }
             if (v_kind == sdl.EventKind.Blur || v_kind == sdl.EventKind.Minimize) { v_focused = false; }
             if (v_kind == sdl.EventKind.RenderLost || v_kind == sdl.EventKind.RenderReset) {
                 s_app.recreate();
-                s_view.v_image = ui.Image(0);
+                s_view.v_image = 0;
                 v_dirty = true;
                 continue;
             }
@@ -81,25 +95,25 @@ void main() {
             ty.Edit v_action = s_view.v_pending;
             s_view.v_pending = ty.Edit.Refresh;
             string v_insert = "";
-            bool v_shift = v_event.v_modifiers % 4 != 0;
+            bool v_shift = s_event.v_modifiers % 4 != 0;
             int64 v_x = 0;
             int64 v_y = 0;
             if (v_focused && (v_kind == sdl.EventKind.Text || v_kind == sdl.EventKind.Edit)) {
                 v_action = ty.Edit.Insert;
                 if (v_kind == sdl.EventKind.Edit) { v_action = ty.Edit.Preedit; }
-                v_insert = v_event.v_text;
+                v_insert = s_event.v_text;
             } else if (v_focused && v_kind == sdl.EventKind.ButtonDown) {
-                ui.Bounds v_box = s_view.v_box;
-                float64 v_dx = v_event.v_x - v_box.v_x;
-                float64 v_dy = v_event.v_y - v_box.v_y;
+                ui.Bounds w_box = s_view.e_box;
+                float64 v_dx = s_event.v_x - (w_box?.v_x ?? throw gui.GuiError("expired input"));
+                float64 v_dy = s_event.v_y - (w_box?.v_y ?? throw gui.GuiError("expired input"));
                 if (v_dx >= 0.0 && v_dx < 480.0 && v_dy >= 0.0 && v_dy < 200.0) {
                     v_action = ty.Edit.Pointer;
                     v_x = v_dx.toInt64();
                     v_y = v_dy.toInt64();
                 }
             } else if (v_focused && v_kind == sdl.EventKind.KeyDown) {
-                int64 v_key = v_event.v_key;
-                bool v_command = (v_event.v_modifiers / 64) % 4 != 0 || (v_event.v_modifiers / 1024) % 4 != 0;
+                int64 v_key = s_event.v_key;
+                bool v_command = (s_event.v_modifiers / 64) % 4 != 0 || (s_event.v_modifiers / 1024) % 4 != 0;
                 if (v_command && v_key == 97) { v_action = ty.Edit.SelectAll; }
                 else if (v_command && v_key == 122) {
                     v_action = ty.Edit.Undo;
@@ -112,33 +126,33 @@ void main() {
                         if (v_key == 120) { v_action = ty.Edit.Delete; }
                     }
                 } else if (v_command && v_key == 118) {
-                    v_insert = s_app.clipboardText(s_event);
+                    v_insert = s_app.clipboardText(w_eventText);
                     if (v_insert != "") { v_action = ty.Edit.Insert; }
                 } else if (v_key == 8) { v_action = ty.Edit.Backspace; }
                 else if (v_key == 127) { v_action = ty.Edit.Delete; }
-                else if (v_event.v_scan == 79) { v_action = ty.Edit.Right; }
-                else if (v_event.v_scan == 80) { v_action = ty.Edit.Left; }
-                else if (v_event.v_scan == 81) { v_action = ty.Edit.Down; }
-                else if (v_event.v_scan == 82) { v_action = ty.Edit.Up; }
-                else if (v_event.v_scan == 74) { v_action = ty.Edit.Home; }
-                else if (v_event.v_scan == 77) { v_action = ty.Edit.End; }
+                else if (s_event.v_scan == 79) { v_action = ty.Edit.Right; }
+                else if (s_event.v_scan == 80) { v_action = ty.Edit.Left; }
+                else if (s_event.v_scan == 81) { v_action = ty.Edit.Down; }
+                else if (s_event.v_scan == 82) { v_action = ty.Edit.Up; }
+                else if (s_event.v_scan == 74) { v_action = ty.Edit.Home; }
+                else if (s_event.v_scan == 77) { v_action = ty.Edit.End; }
             }
             if (v_action != ty.Edit.Refresh || v_kind == sdl.EventKind.Blur) { v_dirty = true; }
             if (v_dirty) {
                 try {
-                    ty.Page v_page = s_face.edit(v_action, v_insert, v_shift, v_x, v_y, 24, 480, 200, s_pixels);
-                    s_view.v_status = "Lines " + v_page.v_lines.toString() + "    Caret byte " + v_page.v_caret.toString();
+                    s_face.edit(v_action, v_insert, v_shift, v_x, v_y, 24, 480, 200, w_pixels, w_page);
+                    s_view.v_status = "Lines " + s_page.v_lines.toString() + "    Caret byte " + s_page.v_caret.toString();
                     if (v_action == ty.Edit.Preedit) { s_view.v_status = "Composing"; }
-                    ui.Image v_new = s_app.upload(480, 200, s_pixels);
-                    if (s_view.v_image.v_id > 0) { s_app.remove(s_view.v_image); }
+                    int64 v_new = s_app.upload(480, 200, w_pixels);
+                    if (s_view.v_image > 0) { s_app.remove(s_view.v_image); }
                     s_view.v_image = v_new;
                 } catch (ty.TextError v_reject) {
-                    if (v_demo || s_view.v_image.v_id == 0) { rethrow; }
+                    if (v_demo || s_view.v_image == 0) { rethrow; }
                     s_view.v_status = "Edit rejected " + v_reject.v_code.toString();
                 }
                 v_dirty = false;
             }
-            if (!s_app.frame(s_view, v_event)) { break; }
+            if (!s_app.frame(w_view, w_event)) { break; }
             if (v_demo) {
                 string v_expected = "café سلام";
                 if (v_i < 2 || v_i == 4 || v_i == 6) { v_expected = ""; }

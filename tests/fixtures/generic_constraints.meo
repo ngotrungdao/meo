@@ -1,7 +1,4 @@
 import std.console { print }; enum Status { Ready, Done }
-struct Point { int64 v_x; bool v_valid; }
-struct Location { Point v_point; }
-
 T copy<T : unmanaged>(T v_value) { return v_value; }
 T sum<T : numeric>(T v_first, T v_second) { return v_first + v_second; }
 T double_value<T : integer>(T v_value) { return v_value + v_value; }
@@ -15,11 +12,9 @@ class Calculator<T : object> {
     U sum<U : numeric>(U v_first, U v_second) { return v_first + v_second; }
     U copy<U : unmanaged>(U v_value) { return v_value; }
 }
-struct Counter<T : unmanaged> {
-    T v_value;
-    U double_value<U : integer>(U v_value) { return v_value + v_value; }
-    U update<U : integer>(U v_new) { this.v_value = v_new; return v_new; }
-    U forward<U : integer>(U v_new) { return this.update<U>(v_new); }
+T update<T : integer>(T v_counter, T v_new) {
+    v_counter = v_new;
+    return v_counter;
 }
 
 void main() {
@@ -36,10 +31,10 @@ void main() {
     int64? v_optional = 7;
     print(optional(v_optional) ?? -1);
     print(optional<int64>(null) ?? -1);
-    Point v_point = copy(Point(8, true));
-    print(v_point.v_x);
-    Location v_location = copy(Location(v_point));
-    print(v_location.v_point.v_x);
+    int64 v_point = copy(8);
+    print(v_point);
+    int64 v_location = copy(v_point);
+    print(v_location);
     print(copy<bool>(true));
     print(copy(false) == false);
     int64? v_nullable = copy<int64?>(null);
@@ -52,9 +47,10 @@ void main() {
     print(label(v_point, `item:${9}`));
     Calculator<Note> s_calculator = new Calculator<Note>();
     print(s_calculator.sum(4, 5));
-    print(s_calculator.copy(v_point).v_x);
-    Counter<int64> v_counter = Counter<int64>(1);
-    print(v_counter.double_value<int64>(10));
-    print(v_counter.forward(11));
-    print(v_counter.v_value);
+    print(s_calculator.copy(v_point));
+    int64 v_counter = (1);
+    print(double_value<int64>(10));
+    v_counter = update(v_counter, 11);
+    print(v_counter);
+    print(copy(v_counter));
 }

@@ -1,22 +1,23 @@
-import std.console { print }; struct Record {
-    int64 _v_hidden;
-    int64 v_visible;
-    constructor(int64 v_initial) {
-        this._v_hidden = v_initial;
-        this.v_visible = v_initial + 1;
-    }
-    int64 read(Record v_other) {
-        return switch (v_other) {
-            case Record(v_hidden, _) => v_hidden,
-            default => 0
-        };
-    }
-}
-void main() {
-    Record v_record = Record(41);
-    print(v_record.read(v_record));
-    switch (v_record) {
-        case Record(_, v_visible): print(v_visible);
-    }
+import std.console { print };
+class Record {
+    int64 _v_first;
+    int64 v_second;
+    constructor(int64 v_first, int64 v_second) { this._v_first = v_first; this.v_second = v_second; }
+    int64 first() { return this?._v_first; }
 }
 
+int64 readFirst(Record w_other) {
+    return switch (w_other) {
+        case is Record w_record => w_record?.first() ?? 0,
+        default => 0
+    };
+}
+
+void main() {
+    Record s_record = new Record(41, 42);
+    Record w_record = s_record;
+    print(readFirst(w_record));
+    switch (w_record) {
+        case is Record w_visible: print(w_visible?.v_second);
+    }
+}

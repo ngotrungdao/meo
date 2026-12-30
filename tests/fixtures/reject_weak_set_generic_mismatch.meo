@@ -4,5 +4,6 @@ class Box<T : object> {}
 void main() {
     Set<weak Box<Number>> s_numbers = new Set<weak Box<Number>>();
     Box<Text> s_text = new Box<Text>();
-    s_numbers.add(s_text);
+    Box<Text> w_text = s_text;
+    s_numbers.add(w_text);
 }

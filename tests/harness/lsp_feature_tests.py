@@ -15,9 +15,13 @@ from lsp_client import LspClient
 
 HELPER = """module lsp_features;
 
-struct Point {
+class Point {
     int64 v_x;
     int64 v_y;
+    constructor(int64 v_left, int64 v_right) {
+        this.v_x = v_left;
+        this.v_y = v_right;
+    }
 }
 
 int64 add(int64 v_a, int64 v_b) {
@@ -31,14 +35,14 @@ MAIN = (
     "\r\n"
     "import std.console { print };\r\n"
     "\r\n"
-    "int64 local_demo(Point v_point) {\r\n"
-    "    int64 v_tổng = v_point.v_x + v_point.v_y;\r\n"
+    "int64 local_demo(Point w_point) {\r\n"
+    "    int64 v_tổng = (w_point?.v_x ?? 0) + (w_point?.v_y ?? 0);\r\n"
     "    return v_tổng;\r\n"
     "}\r\n"
     "\r\n"
     "void main() {\r\n"
-    "    Point v_point = Point(4, 5);\r\n"
-    "    int64 v_tổng = local_demo(v_point);\r\n"
+    "    Point s_point = new Point(4, 5); Point w_point = s_point;\r\n"
+    "    int64 v_tổng = local_demo(w_point);\r\n"
     "    int64 v_added = add(1, 2);\r\n"
     "    int64 v_giá_trị = v_tổng + v_added;\r\n"
     "    print(v_giá_trị);\r\n"
@@ -119,7 +123,7 @@ def main():
                     "/lsp_features/src/lsp_features/main.meo"):
             raise RuntimeError(f"local definition did not return main.meo: {definition!r}")
         target_line = position(
-            MAIN, "int64 v_tổng = v_point.v_x", len("int64 "))
+            MAIN, "int64 v_tổng = (w_point?.v_x", len("int64 "))
         if location.get("range", {}).get("start") != target_line:
             raise RuntimeError(
                 f"local definition targeted {location.get('range')!r}, expected {target_line!r}")
@@ -131,7 +135,7 @@ def main():
         if not all(part in value for part in ("int64", "v_tổng", "local", "local_demo")):
             raise RuntimeError(f"local hover lacks type/kind/owner: {hover!r}")
 
-        member_pos = position(MAIN, "v_point.v_x", len("v_point."))
+        member_pos = position(MAIN, "w_point?.v_x", len("w_point?."))
         member = client.request("textDocument/definition", {
             "textDocument": {"uri": main_uri}, "position": member_pos,
         })
@@ -170,7 +174,7 @@ def main():
             "textDocument": {"uri": main_uri},
         }).get("result", [])
         names = {item.get("name") for item in symbols}
-        if not {"main", "local_demo", "v_point", "v_tổng"} <= names:
+        if not {"main", "local_demo", "s_point", "v_tổng"} <= names:
             raise RuntimeError(f"main.meo document symbols are incomplete: {names!r}")
         if any(item.get("location", {}).get("uri") != main_uri for item in symbols):
             raise RuntimeError("document symbols leaked another file's locations")
@@ -216,7 +220,12 @@ def main():
         local = highlights(main_uri, MAIN, "v_tổng")
         assert len(local) == 2 and local[0]["range"] == {
             "start": position(MAIN, "v_tổng"), "end": position(MAIN, "v_tổng", 6)}, local
-        assert len(references(helper_uri, HELPER, "v_x")) == 2
+        field_refs = references(helper_uri, HELPER, "v_x")
+        assert [(item["uri"], item["range"]["start"]) for item in field_refs] == [
+            (helper_uri, position(HELPER, "v_x;")),
+            (helper_uri, position(HELPER, "v_x =")),
+            (main_uri, member_pos),
+        ], field_refs
 
         # A cancellation notification must not disturb the session.
         client.send_notification("$/cancelRequest", {"id": 9999})
@@ -362,18 +371,32 @@ def main():
         update(unused_uri, 1, standalone)
         batch()
         example = standalone + """
-struct Left {
-    int64 v_x;
-    int64 read(int64 v_x) { return this.v_x + v_x; }
-}
-struct Right { int64 v_x; int64 read(int64 v_x) { return v_x; } }
+alias Compute = int64 Function(int64);
+exception LookupError { int64 v_code; }
+record Ticket { int64 v_id; }
+void queued() { Channel<Ticket> s_queue = new Channel<Ticket>(1, 64); }
+class Left { int64 v_x; }
+class Right { int64 v_x; }
+class A { int64 read(int64 v_x) { return v_x; } }
+class B { int64 read(int64 v_x) { return v_x; } }
 T identity<T : value>(T v_item) { return v_item; }
-int64 use(Left v_a, Right v_b) { return identity(v_a.v_x) + identity(v_b.v_x) + v_a.read(1) + v_b.read(2); }
+int64 use(Left w_a, Right w_b) {
+    A s_a = new A();
+    B s_b = new B();
+    return identity(w_a?.v_x ?? 0) + identity(w_b?.v_x ?? 0) + s_a.read(1) + s_b.read(2);
+}
 """
         update(unused_uri, 2, example)
         assert not diagnostics(unused_uri, 2)
+        for name, kind in (("Compute", "alias"), ("LookupError", "exception"),
+                           ("Ticket", "record"), ("Left", "class")):
+            hover = client.request("textDocument/hover", {
+                "textDocument": {"uri": unused_uri}, "position": position(example, name, 1),
+            })
+            detail = hover.get("result", {}).get("contents", {}).get("value", "")
+            assert f"kind: {kind}" in detail and "kind: struct" not in detail, hover
         fields = references(unused_uri, example, "v_x")
-        assert len(fields) == 3 and fields[2]["range"]["start"] == position(example, "v_a.v_x", 4), fields
+        assert len(fields) == 2 and fields[1]["range"]["start"] == position(example, "w_a?.v_x", 5), fields
         assert len(references(unused_uri, example, "v_x)")) == 2
         methods = references(unused_uri, example, "read(")
         assert len(methods) == 2 and methods[1]["range"]["start"] == position(example, "read(1"), methods

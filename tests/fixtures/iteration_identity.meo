@@ -13,18 +13,20 @@ int64 live<T : object, S : iterable<T>>(S w_source) {
 void main() {
     Owner s_owner = new Owner();
     Map<weak Key, weak Entry> s_map = new Map<weak Key, weak Entry>();
+    Map<weak Key, weak Entry> w_map = s_map;
     Set<embed Key> s_set = new Set<embed Key>();
+    Set<embed Key> w_set = s_set;
     s_set.add(new Key());
-    print(live(s_set));
-    print(live<Key, Set<embed Key>>(s_set));
+    print(live(w_set));
+    print(live<Key, Set<embed Key>>(w_set));
     int64 v_seen = 0;
     int64 v_round = 0;
     while (v_round < 4) {
         s_owner.e_key = new Key();
         s_owner.e_entry = new Entry();
         s_map[s_owner.e_key] = s_owner.e_entry;
-        v_seen = v_seen + live(s_map);
-        v_seen = v_seen + live<Key, Map<weak Key, weak Entry>>(s_map);
+        v_seen = v_seen + live(w_map);
+        v_seen = v_seen + live<Key, Map<weak Key, weak Entry>>(w_map);
         for (Key w_key, Entry w_entry in s_map) {
             for (Key w_nested in s_map) {
                 if (v_round < 2) { s_owner.e_key = null; }
@@ -32,7 +34,7 @@ void main() {
                 if (w_key == null || w_entry == null) { v_seen = v_seen + 1; }
             }
         }
-        v_seen = v_seen + live(s_map);
+        v_seen = v_seen + live(w_map);
         v_round = v_round + 1;
     }
     print(v_seen);

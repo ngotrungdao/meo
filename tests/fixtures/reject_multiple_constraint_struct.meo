@@ -1,2 +1,2 @@
-struct Box<T : unmanaged & numeric> { T v_value; }
-void main() { Box<bool> v_box = Box<bool>(true); }
+class Box<T : unmanaged & numeric> { T v_value; }
+void main() { Box<bool> s_box = new Box<bool>(); }

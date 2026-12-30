@@ -16,5 +16,6 @@ void main() {
     if (v_early == 1) { return; }
     // No access to s_source after this point.
     NativeBuffer s_byte = new NativeBuffer(1);
-    if (s_client.readAsync(s_byte, 0, 1, 3000) != 0) { throw net.NetworkError("EOF", 1); }
+    NativeBuffer w_byte = s_byte;
+    if (s_client.readAsync(w_byte, 0, 1, 3000) != 0) { throw net.NetworkError("EOF", 1); }
 }

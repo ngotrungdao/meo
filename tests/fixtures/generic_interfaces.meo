@@ -2,8 +2,6 @@ import std.console { print }; interface Reader<T : value> { T read(); }
 interface Formatter<T : object> { string format(T w_item); }
 interface Mapper<T : value, U : value> { U map(T v_value); }
 interface LateFormatter<T : object> { string format(T w_item); }
-struct Label { string v_text; }
-
 class NumberReader implements Reader<int64> {
     int64 read() { return 42; }
 }
@@ -21,8 +19,8 @@ class GenericFormatter<T : object> implements Formatter<T> {
 class NumberMapper implements Mapper<int64, string> {
     string map(int64 v_value) { return `mapped:${v_value}`; }
 }
-class LabelReader implements Reader<Label> {
-    Label read() { return Label(`label:${5}`); }
+class LabelReader implements Reader<string> {
+    string read() { return (`label:${5}`); }
 }
 class LateHolder<T : object> implements LateFormatter<T> {
     string format(T w_item) { return w_item?.v_name ?? "expired"; }
@@ -35,15 +33,17 @@ class Holder<T : object> implements Reader<string> {
 
 string late<U : value>(U v_unused) {
     Note s_note = new Note();
+    Note w_note = s_note;
     s_note.v_name = `late:${9}`;
     LateHolder<Note> s_holder = new LateHolder<Note>();
     LateFormatter<Note> w_formatter = s_holder;
-    return w_formatter?.format(s_note) ?? "expired";
+    return w_formatter?.format(w_note) ?? "expired";
 }
 
 void main() {
     NumberReader s_number = new NumberReader();
     TextReader s_text = new TextReader();
+    TextReader w_ref_text = s_text;
     Reader<int64> w_number = s_number;
     Reader<string> w_text = s_text;
     InheritedReader s_inherited = new InheritedReader();
@@ -52,27 +52,28 @@ void main() {
     print(w_text?.read());
     print(w_inherited?.read());
     Note s_note = new Note();
+    Note w_note = s_note;
     s_note.v_name = `note:${8}`;
     NoteFormatter s_formatter = new NoteFormatter();
     Formatter<Note> w_formatter = s_formatter;
-    print(w_formatter?.format(s_note));
-    Holder<Note> s_holder = new Holder<Note>(s_note);
+    print(w_formatter?.format(w_note));
+    Holder<Note> s_holder = new Holder<Note>(w_note);
     Reader<string> w_holder = s_holder;
     print(w_holder?.read());
     GenericFormatter<Note> s_generic = new GenericFormatter<Note>();
     Formatter<Note> w_generic = s_generic;
-    print(w_generic?.format(s_note));
+    print(w_generic?.format(w_note));
     NumberMapper s_mapper = new NumberMapper();
     Mapper<int64, string> w_mapper = s_mapper;
     print(w_mapper?.map(12));
     LabelReader s_label = new LabelReader();
-    Reader<Label> w_label = s_label;
-    Label v_label = w_label?.read() ?? Label("missing");
-    print(v_label.v_text);
+    Reader<string> w_label = s_label;
+    string v_label = w_label?.read() ?? ("missing");
+    print(v_label);
     List<weak Reader<string>> s_readers = new List<weak Reader<string>>();
     Map<string, weak Reader<string>> s_lookup = new Map<string, weak Reader<string>>();
-    s_readers.add(s_text);
-    s_lookup.insert("reader", s_text);
+    s_readers.add(w_ref_text);
+    s_lookup.insert("reader", w_ref_text);
     print(s_readers[0]?.read());
     print(s_lookup["reader"]?.read());
     Reader<string> w_expired;

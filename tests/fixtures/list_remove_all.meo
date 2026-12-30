@@ -32,23 +32,25 @@ void main() {
 
     List<weak Item> s_weak = new List<weak Item>();
     Item s_survivor = new Item();
+    Item w_survivor = s_survivor;
     s_survivor.v_number = 9;
     Item w_expired;
     {
         Item s_target = new Item();
+        Item w_target = s_target;
         w_expired = s_target;
-        s_weak.add(s_survivor);
-        s_weak.add(s_target);
-        s_weak.add(s_survivor);
-        s_weak.add(s_target);
-        s_weak.add(s_target);
-        print(s_weak.removeAll(s_target) == 3 && s_weak.count() == 2 && w_expired != null);
-        s_weak.insertAt(0, s_target);
-        s_weak.add(s_target);
+        s_weak.add(w_survivor);
+        s_weak.add(w_target);
+        s_weak.add(w_survivor);
+        s_weak.add(w_target);
+        s_weak.add(w_target);
+        print(s_weak.removeAll(w_target) == 3 && s_weak.count() == 2 && w_expired != null);
+        s_weak.insertAt(0, w_target);
+        s_weak.add(w_target);
     }
     print(w_expired == null && s_weak.removeAll(w_expired) == 0);
     print(s_weak.count() == 2 && (s_weak[0]?.v_number ?? 0) == 9 && (s_weak[1]?.v_number ?? 0) == 9);
-    print(s_weak.removeAll(s_survivor) == 2 && s_weak.isEmpty() && s_survivor.v_number == 9);
+    print(s_weak.removeAll(w_survivor) == 2 && s_weak.isEmpty() && s_survivor.v_number == 9);
 
     List<embed Item> s_owned = new List<embed Item>();
     s_owned.add(new Item());
@@ -63,7 +65,8 @@ void main() {
     print(s_owned.removeAll(w_first) == 0 && s_owned.count() == 1);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_items = new List<weak Item>();
     List<weak Item> w_list = s_box.e_items;
-    print(w_list?.removeAll(s_owned[expire_list(s_box)]) == null && w_list == null);
+    print(w_list?.removeAll(s_owned[expire_list(w_ref_box)]) == null && w_list == null);
 }

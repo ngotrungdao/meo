@@ -22,7 +22,7 @@ void validate_selective_imports(SourceUnit *units) {
                 Token name = selection->name;
                 StructType *local_struct = find_struct(name);
                 if (find_function(name) || generic_function_export(name) >= 0 ||
-                    generic_class_export(name) >= 0 || generic_struct_export(name) >= 0 ||
+                    generic_class_export(name) >= 0 || generic_alias_export(name) >= 0 ||
                     find_class(name) || (local_struct && local_struct->defined)) {
                     locate(name);
                     fail("imported name '%s' conflicts with a declaration in module '%s'", name.text, unit->module->name);
@@ -45,9 +45,9 @@ void validate_selective_imports(SourceUnit *units) {
                                              INVALID, function, NULL);
                     }
                 }
-                int generic_struct = generic_struct_export(name);
-                found |= generic_struct >= 0;
-                exported |= generic_struct == 1;
+                int generic_alias = generic_alias_export(name);
+                found |= generic_alias >= 0;
+                exported |= generic_alias == 1;
                 int generic_class = generic_class_export(name);
                 found |= generic_class >= 0;
                 exported |= generic_class == 1;
@@ -228,7 +228,7 @@ static Expression *native_owner_input(CallArgument arg) {
 /* c_in and c_inout borrow the actual local. Alias integers use their
    Meo storage type, while record identity must match exactly. */
 int validate_native_local(Binding *parameter, Binding *local, Token site) {
-    if (parameter->native_pointer == 2 && local && local->final_site) {
+    if (parameter->native_pointer == 2 && local && (local->final_site || local->captured_snapshot)) {
         locate(site);
         require_local_write(local);
     }
@@ -257,7 +257,7 @@ CallArgument *bind_native_arguments(Expression *argument, Function *function, un
         if (p->native_pointer == 2 && bound[i].input && bound[i].input->kind == VARIABLE) {
             locate(bound[i].input->token);
             Binding *input = find_local(bound[i].input->token.text);
-            if (input && input->final_site) require_local_write(input);
+            if (input && (input->final_site || input->captured_snapshot)) require_local_write(input);
         }
         if (function->external && (p->native_pointer || p->type == NATIVE_RESOURCE_ARG))
             bound[i].input->resource_parameter = p;
@@ -346,7 +346,7 @@ void bind_resource_contract(Binding *binding, Function *release) {
 /* A specialized signature needs concrete referents before its first call.
    Ordinary declarations use the same rules after all names are available. */
 void resolve_parameter(Function *function, Binding *parameter) {
-    if (parameter->buffer_mode) function->scoped_borrow = parameter->list_type ? "list" : "buffer";
+    if (parameter->buffer_mode) function->scoped_borrow = "buffer";
     if (parameter->type == VOID)
         fail("parameter '%s' cannot have type void", parameter->name);
     if (parameter->resource_mode) {
@@ -367,6 +367,24 @@ void resolve_parameter(Function *function, Binding *parameter) {
         fail("generic parameter '%s' requires a value or weak reference", parameter->name);
 }
 
+Binding *list_swap_argument(Expression *call, Binding *receiver) {
+    Expression *arg = call->arguments;
+    Binding *other = arg && arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
+    if (!value_list(receiver->list_type) || call->left->kind != VARIABLE ||
+        (receiver->type != OBJECT && receiver->type != WEAK) ||
+        !other || arg->next || arg->argument_label || other->type != WEAK ||
+        other->list_type != receiver->list_type) {
+        if (arg) locate(arg->token);
+        fail("swapContents requires two matching value lists and an explicit w_ argument");
+    }
+    return other;
+}
+
+int native_view_readonly(const Binding *backing) {
+    return backing->runtime_type == RT_NATIVE_RESOURCE ? backing->native_resource_const :
+           backing->buffer_mode == BUFFER_READ;
+}
+
 static int buffer_access(const Binding *parameter) {
     if (parameter->runtime_type == RT_NATIVE_BUFFER)
         return parameter->buffer_mode ? parameter->buffer_mode : BUFFER_MUT;
@@ -375,6 +393,10 @@ static int buffer_access(const Binding *parameter) {
     case NATIVE_BUFFER_ARG: case NATIVE_BYTE_ARRAY_ARG: return BUFFER_MUT;
     default: return BUFFER_LOCAL;
     }
+}
+
+static Binding *buffer_root(Binding *b) {
+    return b && b->borrow_root ? b->borrow_root : b;
 }
 
 Binding *buffer_argument_binding(CallArgument *bound, unsigned order) {
@@ -391,13 +413,13 @@ Binding *buffer_argument_binding(CallArgument *bound, unsigned order) {
     /* Existing unsafe C calls on owned locals permit explicit pointer aliases.
        Scoped forwarding must still enforce the Meo parameter contract. */
     if (!local->buffer_mode && !param->buffer_mode) return local;
-    /* A scoped alias can only come from a direct binding. Every forwarding
-       call enforces exclusivity, so distinct parameters cannot hide a writer. */
+    /* Collapse local alias chains to the original binding. Forwarding
+       enforces exclusivity again at every call boundary. */
     for (unsigned i = 0; i < order; ++i) {
         int prior = buffer_access(bound[i].parameter);
         Expression *arg = bound[i].input;
         if (prior && (access == BUFFER_MUT || prior == BUFFER_MUT) &&
-            arg->kind == VARIABLE && find_local(arg->token.text) == local)
+            arg->kind == VARIABLE && buffer_root(find_local(arg->token.text)) == buffer_root(local))
             fail("conflicting buffer arguments for '%s'", local->name);
     }
     return local;
@@ -429,6 +451,8 @@ Binding *resource_argument_binding(CallArgument *bound, unsigned order) {
 }
 
 void validate_parameters(Function *function) {
+    if (function->owner)
+        check_method_records(function);
     if (function->generic_template)
         return;
     int unsupported_borrow = function->c_export ||
@@ -470,7 +494,7 @@ void validate_specialization_types(void) {
     for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
         if (!structure->defined) {
             locate(structure->name);
-            fail("unknown struct '%s'", structure->name.text);
+            fail("unknown value type '%s'", structure->name.text);
         }
         if (structure->external_use.text)
             require_visible(structure->external_use, structure->exported);
@@ -527,9 +551,9 @@ static void check_reply_record(StructType *record, const char *path) {
    record: its Meo representation cannot be used as a C value. */
 static void check_reply_text_row(StructType *row) {
     if (row->reply_text_fields) return;
-    if (!row->fields || row->constructor || row->exception_type || row->enum_type ||
+    if (!row->boundary_record || !row->fields || row->exception_type || row->enum_type ||
         row->callable_type || row->contains_native_pointer)
-        fail("c_reply requires a plain struct of non-null string fields");
+        fail("c_reply requires a record of non-null string fields");
     unsigned count = 0;
     for (Binding *field = row->fields; field; field = field->next) {
         locate(field->declaration);
@@ -710,10 +734,9 @@ static void validate_native_result_policy(Function *function, int policy, int ow
 void validate_functions(int require_main) {
     validate_structs();
     validate_specialization_types();
-    infer_struct_mutation();
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         validate_class_members(class_type);
-    validate_late_generic_structs();
+    validate_pending_layouts();
     order_classes();
     validate_generic_constraints();
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
@@ -898,6 +921,14 @@ void validate_functions(int require_main) {
                      function->name.text);
         }
         validate_parameters(function);
+    }
+    /* Check participation after resolving all channel and ABI signatures,
+       including indirect uses through fields and collection elements. */
+    for (StructType *s = meo_context->structs; s; s = s->next) {
+        if (s->boundary_record && !s->channel_payload && !s->library_depth && !s->reply_text_fields) {
+            locate(s->name);
+            fail("record '%s' must be used by a channel, C export or c_reply text row", s->name.text);
+        }
     }
     unsigned next_reply = 0;
     for (Function *fn = meo_context->functions; fn; fn = fn->next) {

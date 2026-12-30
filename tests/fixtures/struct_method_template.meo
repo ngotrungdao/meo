@@ -1,16 +1,15 @@
 import std.console { print };
 
-struct Counter {
+class Counter {
     int64 v_count;
-    int64 next() {
-        this.v_count = this.v_count + 1;
-        return this.v_count;
+    void report() {
+        this?.v_count = this?.v_count + 1;
+        print(`${this?.v_count ?? 0}`);
     }
-    void report() { print(`${this.next()}`); }
 }
 
 void main() {
-    Counter v_counter;
-    v_counter.report();
-    print(v_counter.v_count);
+    Counter s_counter = new Counter();
+    s_counter.report();
+    print(s_counter.v_count);
 }

@@ -8,6 +8,7 @@ void execute(Box w_box) {
 }
 void main() {
     Box s_box = new Box();
+    Box w_argument = s_box;
     s_box.v_job = safe;
-    execute(s_box);
+    execute(w_argument);
 }

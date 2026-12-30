@@ -73,7 +73,10 @@ void parser_function_parameters(Parser *p, Function *function) {
                 b->buffer_mode = BUFFER_READ;
                 b->native_resource_const = 1;
                 b->name = parser_binding_name(p, b, 0);
-                if (!parser_has_prefix(b->name, 's')) fail("const NativeView requires an s_ name");
+                if (!parser_has_prefix(b->name, 'w')) {
+                    locate(b->declaration);
+                    fail("const NativeView reply parameter requires a w_ name");
+                }
             } else if (buffer) {
                 Binding *b = *parameter;
                 if (function->c_export && readonly)
@@ -84,9 +87,11 @@ void parser_function_parameters(Parser *p, Function *function) {
                 if (!function->c_export)
                     b->buffer_mode = readonly ? BUFFER_READ : BUFFER_MUT;
                 b->name = parser_binding_name(p, b, 0);
-                if (!parser_has_prefix(b->name, 's'))
+                if (!parser_has_prefix(b->name, function->c_export ? 's' : 'w')) {
+                    locate(b->declaration);
                     fail(function->c_export ? "NativeBuffer export parameter requires an s_ name" :
-                         "NativeBuffer parameter requires an s_ name");
+                         "NativeBuffer parameter requires a w_ name for scoped access");
+                }
             } else if (collection_pattern) {
                 TypePattern *type = (*parameter)->type_pattern;
                 if (type->arguments->ownership == WEAK &&
@@ -101,8 +106,7 @@ void parser_function_parameters(Parser *p, Function *function) {
                 if (!parser_has_prefix((*parameter)->name, 'w'))
                     fail("object parameter '%s' requires w_", (*parameter)->name);
             } else {
-                parser_binding(p, *parameter, 0, !function->c_export && !function->external &&
-                               !function->owner && !function->struct_owner && !function->closure_invoke);
+                parser_binding(p, *parameter, 0);
             }
             if ((*parameter)->final_site && (function->c_export || function->external ||
                 !parser_has_prefix((*parameter)->name, 'v') || (*parameter)->buffer_mode))
@@ -213,7 +217,7 @@ static void parse_collection_clauses(Parser *p, Class *source) {
 
 /* Field initializers follow the ordinary constructor assignment path.
    In particular, the owner already exists when a managed value throws. */
-static void prepend_field_initializers(Binding *fields, Function **ctor, Class *owner, StructType *record) {
+static void prepend_field_initializers(Binding *fields, Function **ctor, Class *owner) {
     Statement **tail = NULL;
     for (Binding *f = fields; f; f = f->next) {
         if (!f->initializer) continue;
@@ -223,7 +227,6 @@ static void prepend_field_initializers(Binding *fields, Function **ctor, Class *
             (*ctor)->name.text = "constructor";
             (*ctor)->type = VOID;
             (*ctor)->owner = owner;
-            (*ctor)->struct_owner = record;
         }
         if (!tail) {
             tail = &(*ctor)->body;
@@ -310,7 +313,7 @@ void parser_class_body(Parser *p, Class *class_type) {
             if (static_member && (abstract_method || virtual_method || override_method))
                 fail("static methods cannot be abstract, virtual, or overrides");
             *method = generic_method
-                ? parser_generic(p, class_type->exported, class_type, NULL, static_member, abstract_method)
+                ? parser_generic(p, class_type->exported, class_type, static_member, abstract_method)
                 : parser_function(p, class_type, 0, abstract_method);
             (*method)->protected_member = protected_member;
             (*method)->declares_virtual = virtual_method;
@@ -376,7 +379,7 @@ void parser_class_body(Parser *p, Class *class_type) {
                 }
             }
         } else {
-            parser_binding(p, field, 1, 0);
+            parser_binding(p, field, 1);
             if (take(p, "=")) {
                 if (!parser_has_prefix(field->name, 'v'))
                     fail("only value fields support declaration initializers");
@@ -418,14 +421,14 @@ void parser_class_body(Parser *p, Class *class_type) {
             tail = &field->next;
         }
     }
-    prepend_field_initializers(class_type->fields, &class_type->constructor, class_type, NULL);
+    prepend_field_initializers(class_type->fields, &class_type->constructor, class_type);
     if (initializers)
         for (Function *ctor = class_type->constructor->next_constructor; ctor; ctor = ctor->next_constructor) {
             for (Initializer *i = initializers; i; i = i->next) {
                 Parser start = i->start;
                 i->field->initializer = parse_expression(&start, 1, 0);
             }
-            prepend_field_initializers(class_type->fields, &ctor, class_type, NULL);
+            prepend_field_initializers(class_type->fields, &ctor, class_type);
         }
 }
 
@@ -436,60 +439,92 @@ void parser_interface_body(Parser *p, Class *interface_type) {
     require(p, "{");
     while (!take(p, "}")) {
         if (parser_starts_generic(p))
-            *method = parser_generic(p, interface_type->exported, interface_type, NULL, 0, 1);
+            *method = parser_generic(p, interface_type->exported, interface_type, 0, 1);
         else
             *method = parser_function(p, interface_type, 0, 1);
         method = &(*method)->next;
     }
 }
 
-void parser_struct_body(Parser *p, StructType *structure) {
+/* Record fields retain declaration order for positional construction. */
+static Token *parser_record_field_start(Parser *p) {
+    if (equal(p->token.text, "constructor"))
+        fail("records cannot declare custom constructors");
+    Token *final_site = parser_final(p);
+    Parser probe = *p;
+    int is_static = take(&probe, "static");
+    if (parser_starts_method(&probe) || parser_starts_generic(&probe)) {
+        locate(p->token);
+        fail("records cannot declare methods");
+    }
+    locate(p->token);
+    if (is_static)
+        fail("records cannot declare static fields");
+    return final_site;
+}
+
+static void parser_record_field_end(Parser *p, Token name, Token *final_site) {
+    if (name.text[0] == '_') {
+        locate(name);
+        fail("record fields must be public. Remove the leading '_' from '%s'", name.text);
+    }
+    if (parser_has_prefix(name.text, 'w')) {
+        locate(name);
+        fail("record fields allow no weak references. Use v_ values or e_ collections");
+    }
+    if (final_site && !parser_has_prefix(name.text, 'v')) {
+        locate(*final_site);
+        fail("final requires a v_ field");
+    }
+    if (equal(p->token.text, "=")) {
+        locate(p->token);
+        fail("record fields cannot have declaration initializers. Use positional construction");
+    }
+    require(p, ";");
+}
+
+static void parser_record_body(Parser *p, StructType *structure) {
     Binding **tail = &structure->fields;
-    Function **method = &structure->methods;
     structure->defined = 1;
     require(p, "{");
     while (!take(p, "}")) {
-        if (equal(p->token.text, "constructor")) {
-            if (structure->constructor)
-                fail("duplicate constructor");
-            structure->constructor = parser_function(p, NULL, 1, 0);
-            structure->constructor->struct_owner = structure;
-            continue;
-        }
-        if (parser_starts_generic(p)) {
-            *method = parser_generic(p, structure->exported, NULL, structure, 0, 0);
-            method = &(*method)->next;
-            continue;
-        }
-        if (parser_starts_method(p)) {
-            *method = parser_function(p, NULL, 0, 0);
-            (*method)->struct_owner = structure;
-            method = &(*method)->next;
-            continue;
-        }
         Binding *field = allocate(sizeof(*field));
-        field->final_site = parser_final(p);
-        parser_binding(p, field, 1, 0);
+        field->final_site = parser_record_field_start(p);
+        parser_binding(p, field, 1);
         field->declaration.final_decl = field->final_site != NULL;
-        if (field->final_site && !parser_has_prefix(field->name, 'v')) fail("final requires a v_ field");
-        if (field->final_site && take(p, "=")) field->initializer = parse_expression(p, 1, 0);
         if (field->native_resource_contract.text)
             fail("NativeResource fields require a class");
         for (Binding *previous = structure->fields; previous; previous = previous->next)
             if (equal(previous->name, field->name))
                 fail("duplicate field '%s'", field->name);
-        require(p, ";");
+        parser_record_field_end(p, field->declaration, field->final_site);
         *tail = field;
         tail = &field->next;
     }
-    prepend_field_initializers(structure->fields, &structure->constructor, NULL, structure);
+}
+
+void parser_record(Parser *p, int exported) {
+    Token name = parser_name(p, 0);
+    require_visible(name, exported);
+    StructType *structure = find_struct(name);
+    if (parser_find_generic_alias(name) || (structure && structure->defined))
+        fail("duplicate record '%s'", name.text);
+    if (equal(p->token.text, "<")) {
+        locate(name);
+        fail("records cannot be generic");
+    }
+    structure = intern_struct(name);
+    structure->exported = exported;
+    structure->name = name;
+    structure->boundary_record = 1;
+    parser_record_body(p, structure);
 }
 
 void parser_exception(Parser *p, int exported) {
     Token name = parser_name(p, 0);
     StructType *exception = find_struct(name);
     require_visible(name, exported);
-    if (parser_find_generic_struct(name) || (exception && exception->defined))
+    if (parser_find_generic_alias(name) || (exception && exception->defined))
         fail("duplicate exception '%s'", name.text);
     exception = intern_struct(name);
     exception->name = name;
@@ -499,7 +534,7 @@ void parser_exception(Parser *p, int exported) {
     require(p, "{");
     while (!take(p, "}")) {
         Binding *field = allocate(sizeof(*field));
-        parser_binding(p, field, 0, 0);
+        parser_binding(p, field, 0);
         Type field_type = base_value_type(field->type);
         if (!field_value_candidate(field_type)) {
             locate(name);
@@ -524,7 +559,7 @@ void parser_enum(Parser *p, int exported, int flags) {
     Token name = parser_name(p, 0);
     StructType *enumeration = find_struct(name);
     require_visible(name, exported);
-    if (parser_find_generic_struct(name) || (enumeration && enumeration->defined))
+    if (parser_find_generic_alias(name) || (enumeration && enumeration->defined))
         fail("duplicate enum '%s'", name.text);
     enumeration = intern_struct(name);
     enumeration->name = name;
@@ -557,9 +592,14 @@ void parser_enum(Parser *p, int exported, int flags) {
             Function *method = parser_function(p, NULL, 0, 0);
             if ((is_static && (equal(method->name.text, "count") ||
                  equal(method->name.text, "fromInt64") ||
-                 equal(method->name.text, "tryFromInt64"))) ||
+                 equal(method->name.text, "tryFromInt64") ||
+                 equal(method->name.text, "fromUInt64") ||
+                 equal(method->name.text, "tryFromUInt64"))) ||
                 (!is_static && (equal(method->name.text, "name") ||
                  equal(method->name.text, "toInt64") ||
+                 equal(method->name.text, "tryToInt64") ||
+                 equal(method->name.text, "toUInt64") ||
+                 equal(method->name.text, "tryToUInt64") ||
                  (flags && equal(method->name.text, "has")))))
                 fail("enum method '%s' conflicts with a built-in method", method->name.text);
             method->struct_owner = enumeration;
@@ -575,6 +615,8 @@ void parser_enum(Parser *p, int exported, int flags) {
         if (equal(member->name.text, "count") ||
             equal(member->name.text, "fromInt64") ||
             equal(member->name.text, "tryFromInt64") ||
+            equal(member->name.text, "fromUInt64") ||
+            equal(member->name.text, "tryFromUInt64") ||
             (flags && (equal(member->name.text, "none") || equal(member->name.text, "all")))) {
             locate(member->name);
             fail("enum member '%s' conflicts with a built-in member", member->name.text);

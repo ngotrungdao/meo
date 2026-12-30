@@ -298,8 +298,9 @@ static int generate_source(void *data) {
                 fail("cannot read native.source for module '%s'", m->name);
             }
         }
-    validate_generic_struct_names();
+    validate_generic_alias_names();
     validate_selective_imports(units);
+    validate_deferred_class_fields();
     validate_module_finals();
     specialize_functions();
     validate_functions(!build.emit_only);

@@ -111,6 +111,8 @@ void verify_final_fields(Binding *fields, Function *ctor) {
 }
 
 static void reject_final(Binding *binding) {
+    if (binding && binding->captured_snapshot && !binding->final_site)
+        fail("cannot modify captured binding '%s'; copy it into a local first", binding->name);
     if (binding && binding->final_site)
         fail("cannot modify final '%s' declared at %s:%d", binding->name,
              binding->final_site->path, binding->final_site->line);
@@ -176,6 +178,14 @@ void require_constructible(StructType *structure) {
         fail("opaque C struct '%s' cannot be constructed", structure->name.text);
 }
 
+/* During inference the field has a pattern but no concrete collection tag yet. */
+void require_struct_collection(Binding *field, Expression *arg) {
+    locate(arg->token);
+    if (arg->kind != NEW_OBJECT || !arg->list_type || arg->arguments ||
+        (field->list_type && !matches_embedded_constructor(arg, field->class_type, field->list_type)))
+        fail("embedded struct field '%s' requires a matching new collection or null", field->name);
+}
+
 void require_field_argument(StructType *structure, Binding *field, Expression *arg) {
     if (structure->native_array_fields) {
         if (arg) fail("C structs with inline arrays require zero-argument construction");
@@ -185,6 +195,8 @@ void require_field_argument(StructType *structure, Binding *field, Expression *a
         fail("too few fields for '%s(...)'", structure->name.text);
     if (!field && arg)
         fail("too many fields for '%s(...)'", structure->name.text);
+    if (field && field->type == EMBEDDED && !is_null_literal(arg))
+        require_struct_collection(field, arg);
 }
 
 void require_callable_local(Binding *local) {
@@ -203,8 +215,31 @@ Function *require_function_target(Expression *e, Function *target) {
 void require_callable_slot(StructType *callable, CallableParameter *parameter, Expression *argument) {
     if ((parameter == NULL) != (argument == NULL))
         fail("callable argument count does not match '%s'", callable->name.text);
-    if (argument && argument->argument_label)
+    if (argument && argument->argument_label) {
+        locate(argument->argument_label_token ? *argument->argument_label_token : argument->token);
         fail("callable arguments do not have names");
+    }
+}
+
+void require_channel_operation(Expression *call, Binding *local, StructType *endpoint) {
+    const char *method = call->token.text;
+    Expression *arg = call->arguments;
+    if (call->type_arguments || call->weak_access)
+        fail("channel operations require an ordinary method call");
+    if (!endpoint) {
+        if (local->type != OBJECT || arg)
+            fail("channel owner operations require a strong local and no arguments");
+        if (!equal(method, "sender") && !equal(method, "receiver") && !equal(method, "close"))
+            fail("Channel<T> supports sender(), receiver() and close()");
+        return;
+    }
+    int send = endpoint->sender;
+    if (!equal(method, send ? "send" : "receive") && !equal(method, send ? "trySend" : "tryReceive"))
+        fail("invalid operation '%s' for %s endpoint", method, send ? "sender" : "receiver");
+    if (!send && arg)
+        fail("receive() and tryReceive() take no arguments; initialize a ReceiveResult<T> local");
+    if (send && (!arg || arg->next || arg->argument_label))
+        fail("%s requires one positional argument", method);
 }
 
 void require_collection_arguments(Expression *e, int tag, BuiltinOperation op) {

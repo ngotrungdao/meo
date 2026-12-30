@@ -31,19 +31,21 @@ void main() {
 
     List<weak Item> s_weak = new List<weak Item>();
     Item s_item = new Item();
+    Item w_item = s_item;
     s_item.v_number = 9;
-    s_weak.add(s_item);
-    s_weak.add(s_item);
-    print(s_weak.remove(s_item) && s_weak.indexOf(s_item) == 0 && s_item.v_number == 9);
-    print(s_weak.remove(null) == false && s_weak.indexOf(s_item) == 0);
+    s_weak.add(w_item);
+    s_weak.add(w_item);
+    print(s_weak.remove(w_item) && s_weak.indexOf(w_item) == 0 && s_item.v_number == 9);
+    print(s_weak.remove(null) == false && s_weak.indexOf(w_item) == 0);
     Item w_expired;
     {
         Item s_target = new Item();
+        Item w_target = s_target;
         w_expired = s_target;
-        s_weak.add(s_target);
+        s_weak.add(w_target);
     }
     print(s_weak.remove(w_expired) == false && s_weak.indexOf(null) == -1 && s_weak.count() == 1);
-    print(s_weak.remove(s_item) && s_item.v_number == 9 && s_weak.isEmpty());
+    print(s_weak.remove(w_item) && s_item.v_number == 9 && s_weak.isEmpty());
 
     List<embed Item> s_owned = new List<embed Item>();
     s_owned.add(new Item());
@@ -56,11 +58,12 @@ void main() {
     print(s_owned.remove(s_owned[0]));
     print(w_first == null && w_child == null && s_owned.indexOf(w_second) == 0);
     print(s_owned.remove(w_first) == false && s_owned.count() == 1);
-    print(s_owned.remove(s_item) == false);
+    print(s_owned.remove(w_item) == false);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_items = new List<weak Item>();
     List<weak Item> w_old = s_box.e_items;
-    print(w_old?.remove(s_owned[replace_list(s_box)]) == null);
+    print(w_old?.remove(s_owned[replace_list(w_ref_box)]) == null);
     print((s_box.e_items?.count() ?? -1) == 0 && w_old == null);
 }

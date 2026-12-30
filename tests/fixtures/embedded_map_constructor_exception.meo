@@ -27,9 +27,10 @@ void main() {
     s_items.replace(1, new Item(false));
     print(w_old == null && s_items[1] != null && s_items.count() == 1);
     Holder s_holder = new Holder();
+    Holder w_ref_holder = s_holder;
     s_holder.e_items = new Map<int64, embed Ending>();
     try {
-        s_holder.e_items?.insert(1, new Ending(s_holder));
+        s_holder.e_items?.insert(1, new Ending(w_ref_holder));
     } catch (Failure v_ending_error) {
         print(v_ending_error.v_code == 8 && s_holder.e_items == null);
     }

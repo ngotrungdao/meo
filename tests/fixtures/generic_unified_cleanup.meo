@@ -7,5 +7,6 @@ bool check<T : Holder<U> & Holder<U>, U : Base & object>(T w_value) {
 }
 void main() {
     Test s_test = new Test();
-    print(check<Test, Item>(s_test));
+    Test w_test = s_test;
+    print(check<Test, Item>(w_test));
 }

@@ -4,19 +4,22 @@ class Child extends Item {}
 class Root { static Child s_item = new Child(); }
 weak Item choose() { return Root.s_item; }
 weak T choose<T : object>() { return null; }
-weak T empty<T : object>() { return null; }
-class Ops { static weak T empty<T : object>() { return null; } }
+weak T observe<T : object>(T w_item) { return w_item; }
+class Ops { static weak T observe<T : object>(T w_item) { return w_item; } }
 void main() {
     Item w_plain = choose();
     Item w_explicit = choose<Item>();
     print(w_plain?.read() ?? -1);
     print(w_explicit == null);
     Map<string, weak Item> s_index = new Map<string, weak Item>();
-    s_index.insert("key", Root.s_item);
-    s_index["key"] = empty();
+    Child w_static_item = Root.s_item;
+    s_index.insert("key", w_static_item);
+    s_index["key"] = observe(w_static_item);
+    s_index.remove("key");
     print(s_index.count() == 0);
     List<weak Item> s_items = new List<weak Item>();
-    s_items.add(Root.s_item);
-    s_items[0] = Ops.empty();
+    s_items.add(w_static_item);
+    s_items[0] = Ops.observe(w_static_item);
+    s_items.removeAt(0);
     print(s_items.count() == 0);
 }

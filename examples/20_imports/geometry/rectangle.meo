@@ -1,6 +1,11 @@
 module geometry;
 
-public struct Point { int64 v_x; }
+public class Point {
+    int64 v_x;
+    constructor(int64 v_x) {
+        this.v_x = v_x;
+    }
+}
 
 int64 _multiply(int64 v_left, int64 v_right) {
     return v_left * v_right;

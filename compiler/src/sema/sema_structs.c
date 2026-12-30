@@ -1,5 +1,4 @@
 #include "sema_internal.h"
-#include <string.h>
 
 
 void validate_structs(void) {
@@ -21,10 +20,15 @@ void validate_structs(void) {
                          "scope. Construct in the caller or return a weak observation of a surviving owner",
                          structure->name.text, fn->name.text);
                 }
-            fail("catch type '%s' is not an exception", structure->name.text);
+            if (structure->catch_use.text) {
+                locate(structure->catch_use);
+                fail("catch type '%s' is not an exception", structure->name.text);
+            }
+            fail("class '%s' cannot be used as a value. Use an owner or a weak observation",
+                 structure->name.text);
         }
         if (!structure->defined)
-            fail("unknown struct '%s'", structure->name.text);
+            fail("unknown value type '%s'", structure->name.text);
         if (structure->native_opaque && structure->value_use.text) {
             locate(structure->value_use);
             fail("opaque C struct '%s' is only usable through C pointer forms and NativeResource",
@@ -75,10 +79,9 @@ void validate_structs(void) {
             continue;
         }
         for (Binding *field = structure->fields; field; field = field->next) {
-            if (!structure->native_struct && !structure->exception_type &&
-                (field->type == WEAK || field->type == EMBEDDED)) {
-                if (field->type == EMBEDDED)
-                    require_copyable_collection(field->list_type);
+            if (structure->boundary_record)
+                require_record_field(field);
+            if (structure->boundary_record && field->type == EMBEDDED) {
                 field->class_type = reference_class(field->class_name, field->list_type);
                 structure->managed = 1;
                 continue;
@@ -110,9 +113,6 @@ void validate_structs(void) {
         }
         if (structure->enum_type && structure->fields)
             fail("enum '%s' cannot have instance fields", structure->name.text);
-        verify_final_fields(structure->fields, structure->constructor);
-        if (structure->constructor)
-            validate_parameters(structure->constructor);
         remaining++;
     }
     while (remaining) {
@@ -162,92 +162,18 @@ void validate_structs(void) {
             for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
                 if (!structure->ordered) {
                     locate(structure->name);
-                    fail("recursive inline struct '%s'", structure->name.text);
+                    fail(structure->boundary_record ? "recursive inline record '%s'" :
+                         "recursive inline struct '%s'", structure->name.text);
                 }
             }
         }
     }
 }
 
-static int rooted_in_this(Expression *e) {
-    while (e && (e->kind == FIELD || e->kind == INDEX))
-        e = e->left;
-    return e && e->kind == VARIABLE && equal(e->token.text, "this");
-}
-
-static StructType *receiver_path(StructType *owner, Expression *e, int *owned_collection) {
-    if (e->kind == VARIABLE && equal(e->token.text, "this"))
-        return owner;
-    if (e->kind == FIELD || e->kind == INDEX) {
-        StructType *parent = receiver_path(owner, e->left, owned_collection);
-        if (parent)
-            for (Binding *field = parent->fields; field; field = field->next)
-                if (e->kind == FIELD && equal(field->name, e->token.text)) {
-                    *owned_collection = field->type == EMBEDDED;
-                    return struct_for_type(field->type);
-                }
-    }
-    return NULL;
-}
-
-static int body_mutates(StructType *owner, Statement *s);
-
-static int expression_mutates(StructType *owner, Expression *e) {
-    if (!e)
-        return 0;
-    if (e->kind == METHOD) {
-        int owned_collection = 0;
-        StructType *receiver = receiver_path(owner, e->left, &owned_collection);
-        if (owned_collection)
-            return 1;
-        Function *method = receiver ? find_struct_method(receiver, e->token.text) : NULL;
-        if (method && method->mutates_receiver)
-            return 1;
-    }
-    for (Expression *arg = e->arguments; arg; arg = arg->next)
-        if (expression_mutates(owner, arg))
-            return 1;
-    for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next)
-        if (expression_mutates(owner, arm->result) || body_mutates(owner, arm->body))
-            return 1;
-    return expression_mutates(owner, e->left) || expression_mutates(owner, e->right);
-}
-
-static int body_mutates(StructType *owner, Statement *s) {
-    for (; s; s = s->next) {
-        if ((s->kind == ASSIGN && rooted_in_this(s->destination)) ||
-            expression_mutates(owner, s->destination) || expression_mutates(owner, s->value) ||
-            body_mutates(owner, s->body) || body_mutates(owner, s->alternative) ||
-            body_mutates(owner, s->finally_body))
-            return 1;
-        for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
-            if (expression_mutates(owner, arm->result) || body_mutates(owner, arm->body))
-                return 1;
-        for (CatchClause *clause = s->catches; clause; clause = clause->next)
-            if (body_mutates(owner, clause->body))
-                return 1;
-    }
-    return 0;
-}
-
-void infer_struct_mutation(void) {
-    int changed;
-    do {
-        changed = 0;
-        for (StructType *structure = meo_context->structs; structure; structure = structure->next)
-            for (Function *method = structure->methods; method; method = method->next)
-                if (!method->mutates_receiver && body_mutates(structure, method->body)) {
-                    method->mutates_receiver = 1;
-                    changed = 1;
-                }
-    } while (changed);
-}
-
-void validate_late_generic_structs(void) {
+void validate_pending_layouts(void) {
     for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
         if (!structure->ordered) {
             validate_structs();
-            infer_struct_mutation();
             break;
         }
     }

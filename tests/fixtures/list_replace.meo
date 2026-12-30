@@ -26,11 +26,13 @@ void main() {
 
     List<weak Empty> s_weak = new List<weak Empty>();
     Empty s_first = new Empty();
+    Empty w_first = s_first;
     Empty s_second = new Empty();
-    s_weak.add(s_first);
-    s_weak.replaceAt(0, s_second);
+    Empty w_second = s_second;
+    s_weak.add(w_first);
+    s_weak.replaceAt(0, w_second);
     print(s_weak.count() == 1 && s_weak[0] != null);
-    s_weak.replaceAt(0, null);
+    s_weak.removeAt(0);
     print(s_weak.count() == 0 && s_weak.isEmpty());
 
     List<embed Empty> s_simple = new List<embed Empty>();
@@ -40,6 +42,7 @@ void main() {
     print(w_previous == null && s_simple.count() == 1);
 
     Box s_box = new Box();
+    Box w_ref_box = s_box;
     s_box.e_nodes = new List<embed Node>();
     List<embed Node> w_nodes = s_box.e_nodes;
     w_nodes?.add(new Node("old", null));
@@ -51,6 +54,6 @@ void main() {
     print(w_old == null && w_old_child == null);
     print((w_nodes?.count() ?? 0) == 2 && (w_tail?.v_label ?? "") == "tail:node");
     print((w_nodes?.[0]?.e_child?.v_label ?? "") == "fresh:value:child");
-    w_nodes?.replaceAt(0, new Node("discarded", s_box));
+    w_nodes?.replaceAt(0, new Node("discarded", w_ref_box));
     print(w_nodes == null && w_tail == null);
 }

@@ -21,13 +21,15 @@ Function *find_struct_method(StructType *structure, const char *name) {
 }
 
 Function *resolve_struct_method(Expression *e, StructType *structure) {
+    if (!structure->enum_type)
+        fail("struct '%s' has no method '%s'", structure->name.text, e->token.text);
     if (e->weak_access)
-        fail("struct methods use '.' on a non-null value");
+        fail("enum methods use '.' on a non-null value");
     Function *method = find_struct_method(structure, e->token.text);
     if (method && method->static_method)
         method = NULL;
     if (!method)
-        fail("struct '%s' has no method '%s'", structure->name.text, e->token.text);
+        fail("enum '%s' has no method '%s'", structure->name.text, e->token.text);
     if (e->type_arguments && !method->generic_template)
         fail("method '%s' is not generic", e->token.text);
     if (method->name.text[0] == '_' && access_struct() != structure)
@@ -99,22 +101,36 @@ void bind_receiver(Function *function, Type type) {
 Type declaration_type(Statement *s, Class **owner) {
     Type type = s->type;
     *owner = NULL;
-    if (s->kind == OBSERVE && s->class_name.generic_type && generic_struct_export(s->class_name) >= 0)
+    if (s->kind == OBSERVE && s->class_name.generic_type && generic_alias_export(s->class_name) >= 0)
         type = find_struct(s->class_name)->type;
     if (!type) {
-        type = s->kind == OBSERVE ? WEAK : OBJECT;
+        type = s->kind == OBSERVE && s->runtime_type != RT_NATIVE_BUFFER ? WEAK : OBJECT;
         if (!s->runtime_type) *owner = reference_class(s->class_name, s->list_type);
     }
     return type;
 }
 
 void bind_declaration(Statement *s, Type type, Class *owner) {
+    Binding *buffer = NULL;
+    if (s->kind == OBSERVE && s->runtime_type == RT_NATIVE_BUFFER) {
+        if (s->value && s->value->kind == VARIABLE)
+            buffer = find_local(s->value->token.text);
+        if (!buffer || buffer->runtime_type != RT_NATIVE_BUFFER || buffer->type != OBJECT) {
+            locate(s->token);
+            fail("scoped NativeBuffer reference requires a local buffer or parameter");
+        }
+    }
     bind_token(&s->token, type);
+    if (buffer) {
+        meo_context->locals->borrow_root = buffer->borrow_root ? buffer->borrow_root : buffer;
+        meo_context->locals->buffer_mode = buffer->buffer_mode == BUFFER_READ ? BUFFER_READ : BUFFER_MUT;
+    }
     meo_context->locals->final_site = s->final_site;
     meo_context->locals->class_type = owner;
     meo_context->locals->list_type = s->list_type;
     meo_context->locals->runtime_type = s->runtime_type;
     if (s->runtime_type) meo_context->locals->class_name = s->class_name;
+    meo_context->locals->owned_here = s->kind == OWN;
     meo_context->locals->closure_owner = s->kind == OWN && type != OBJECT;
 }
 
@@ -129,10 +145,13 @@ void bind_parameter(Binding *parameter) {
     parameter->id = parameter;
     bind_local(parameter->id, parameter->name, parameter->type);
     meo_context->locals->final_site = parameter->final_site;
+    meo_context->locals->captured_snapshot = parameter->captured_snapshot;
     meo_context->locals->class_type = parameter->class_type;
     meo_context->locals->list_type = parameter->list_type;
     meo_context->locals->runtime_type = parameter->runtime_type;
     meo_context->locals->buffer_mode = parameter->buffer_mode;
+    if (parameter->runtime_type == RT_NATIVE_VIEW)
+        meo_context->locals->native_resource_const = parameter->native_resource_const;
     meo_context->locals->exception_value = parameter->exception_value;
     if (parameter->resource_mode) {
         meo_context->locals->resource_mode = parameter->resource_mode;
@@ -159,32 +178,10 @@ void reset_bindings(void) {
     meo_context->declared = NULL;
 }
 
-/* Pattern bindings have the same types during inference and execution.
-   Embedded fields are observed through weak references in both paths. */
 void bind_switch_pattern(SwitchPattern *pattern) {
     if (pattern->kind == SWITCH_TYPE && pattern->binding.text) {
         bind_token(&pattern->binding, WEAK);
         meo_context->locals->class_type = require_class(pattern->type_name);
-    }
-    if (pattern->kind != SWITCH_STRUCT)
-        return;
-    StructType *structure = find_struct(pattern->type_name);
-    if (!structure || structure->enum_type)
-        fail("struct pattern type does not match the switch value");
-    Binding *field = structure->fields;
-    for (SwitchBinding *item = pattern->bindings; field && item; field = field->next, item = item->next) {
-        if (item->nested) {
-            bind_switch_pattern(item->nested);
-        } else if (!equal(item->name.text, "_")) {
-            if (field->type == WEAK || field->type == EMBEDDED) {
-                bind_token(&item->name, WEAK);
-                meo_context->locals->class_type = field->class_type;
-                meo_context->locals->list_type = field->list_type;
-                meo_context->locals->runtime_type = field->runtime_type;
-            } else {
-                bind_token(&item->name, field->type);
-            }
-        }
     }
 }
 
@@ -441,7 +438,7 @@ Function *resolve_static_method(Expression *e, Class *owner) {
 Class *find_class(Token name) {
     Class *found = NULL;
     if (name.generic_type) {
-        found = generic_struct_export(name) >= 0 ? NULL : resolve_generic_class(name.generic_type);
+        found = generic_alias_export(name) >= 0 ? NULL : resolve_generic_class(name.generic_type);
     } else {
         for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
             if (same_declaration_name(class_type->name, name)) {
@@ -463,7 +460,7 @@ Class *require_class(Token name) {
         if (structure && structure->native_opaque)
             fail("opaque C struct '%s' cannot be used as an object reference", name.text);
         if (find_struct(name))
-            fail("struct '%s' is a value and cannot be used as an object reference", name.text);
+            fail("type '%s' is a value and cannot be used as an object reference", name.text);
         if (generic_interface_export(name) >= 0)
             fail("generic interface '%s' requires explicit type arguments", name.text);
         if (generic_class_export(name) >= 0)

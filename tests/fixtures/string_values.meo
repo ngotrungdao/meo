@@ -19,9 +19,10 @@ void main() {
     string v_empty;
     print(v_empty == "");
     Node s_root = new Node();
+    Node w_root = s_root;
     s_root.v_text = `old:${5}`;
     string v_copy = s_root.v_text;
-    print(combine(s_root.v_text, rename(s_root)));
+    print(combine(s_root.v_text, rename(w_root)));
     v_copy = v_copy;
     print(v_copy);
     if (v_copy == "old:5" && combine("a", "b") == "a|b") {
@@ -30,7 +31,7 @@ void main() {
     s_root.e_child = new Node();
     Node w_child = s_root.e_child;
     w_child?.v_text = `child:${7}`;
-    w_child?.v_text = remove_child(s_root);
+    w_child?.v_text = remove_child(w_root);
     print(w_child?.v_text ?? "gone");
     string v_long = `1234567890123456789012345678901${v_copy}${true}`;
     print(v_long);

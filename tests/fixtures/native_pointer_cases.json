@@ -33,8 +33,8 @@
                       "Source":  "class Holder { NativePtr v_pointer; } void main() {}"
                   },
                   {
-                      "Error":  "struct field \u0027v_pointer\u0027 requires",
-                      "Source":  "struct Holder { NativePtr v_pointer; } void main() {}"
+                      "Error":  "native pointer",
+                      "Source":  "class Holder { static NativePtr v_pointer; } void main() {}"
                   },
                   {
                       "Error":  "native pointers cannot be stored in collections",

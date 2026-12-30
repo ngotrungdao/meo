@@ -1,2 +1,1 @@
-struct Batch<T : value> { Map<string, embed List<T>> e_map; }
-void main() { Sender<Batch<Receiver<int64>>> v_tx; }
+void main() { Sender<Receiver<int64>> v_sender; }

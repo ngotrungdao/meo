@@ -468,7 +468,7 @@ def main():
                               encoding="utf-8")
             run(*command, status=1, contains="strong List<LetterBox> local")
         for declaration in (
-            'struct Plain { int64 v_x; } extern "C" void bad(c_in Plain[] v_a);',
+            'enum Plain { Zero } extern "C" void bad(c_in Plain[] v_a);',
             'extern "C" void bad(c_in Later[] v_a); '
             'extern "C" struct Later { int64 v_x as "x"; }',
         ):

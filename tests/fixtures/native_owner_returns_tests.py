@@ -764,9 +764,10 @@ void main() {
             bool drop(Parent w_parent) { w_parent?.e_box = null; return true; }
             void main() { unsafe {
                 Parent s_parent = new Parent();
+                Parent w_ref_parent = s_parent;
                 s_parent.e_box = new Box();
                 refill(s_parent.e_box?.e_r);
-                consume(transfer s_parent.e_box?.e_r, drop(s_parent));
+                consume(transfer s_parent.e_box?.e_r, drop(w_ref_parent));
             } }''', "MEO native resource receiver expired"),
             ('''void readOpen(const NativeResource<release> w_a) { unsafe { read_byte(w_a); } }
             void main() { unsafe {

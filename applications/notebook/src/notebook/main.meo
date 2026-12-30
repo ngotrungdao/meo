@@ -39,11 +39,12 @@ void verify(sqlite.Database w_db) {
 
 string execute(string v_file, string v_op, string v_note) {
     sqlite.Database s_db = new sqlite.Database(v_file);
-    notes.initialize(s_db);
-    if (v_op == "verify") { verify(s_db); }
-    else if (v_op == "add") { notes.append(s_db, v_note, true); }
+    sqlite.Database w_ref_db = s_db;
+    notes.initialize(w_ref_db);
+    if (v_op == "verify") { verify(w_ref_db); }
+    else if (v_op == "add") { notes.append(w_ref_db, v_note, true); }
     else if (v_op != "list") { throw Failed(9); }
-    string v_result = notes.count(s_db).toString() + " " + notes.latest(s_db);
+    string v_result = notes.count(w_ref_db).toString() + " " + notes.latest(w_ref_db);
     s_db.close();
     try { s_db.prepare("SELECT 1"); throw Failed(10); }
     catch (sqlite.SqlError v_closed) { if (v_closed.v_code != 21) { rethrow; } }

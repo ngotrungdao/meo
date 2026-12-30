@@ -36,12 +36,13 @@ void main() {
     Child w_child;
     {
         Leaf s_leaf = new Leaf();
+        Leaf w_ref_leaf = s_leaf;
         w_base = s_leaf;
         w_middle = s_leaf;
         w_leaf = s_leaf;
         w_child = s_leaf.e_child;
         w_base?.v_number = 8;
-        print(read(s_leaf));
+        print(read(w_ref_leaf));
         print(w_middle?.name());
         print(w_leaf?.v_suffix);
         print(w_child?.v_text);

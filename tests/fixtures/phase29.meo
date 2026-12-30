@@ -88,13 +88,15 @@ void main() {
     Data s_default = new Data.copy(w_source) ?? new Data(fallback());
     print(s_default.v_name);
     Data s_base = new Child();
+    Data w_copySource_base = s_base;
     w_source = s_base;
     try { Data s_bad = new Data.copy(w_source) ?? new Data(fallback()); }
     catch (InvalidCastException v_weak) { print("weak"); }
-    try { Data s_wrong = new Data.copy(s_base); }
+    try { Data s_wrong = new Data.copy(w_copySource_base) ?? new Data(""); }
     catch (InvalidCastException v_strong) { print("strong"); }
     Pair s_pair = new Pair();
+    Pair w_copySource_pair = s_pair;
     s_pair.e_data = new Child();
-    try { Pair s_nested = new Pair.copy(s_pair); }
+    try { Pair s_nested = new Pair.copy(w_copySource_pair) ?? new Pair(); }
     catch (InvalidCastException v_nested) { print("nested"); }
 }

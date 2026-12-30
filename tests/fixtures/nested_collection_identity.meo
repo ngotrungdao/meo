@@ -19,10 +19,12 @@ import std.console { print }; void main() {
     print(w_key == null && w_value == null);
 
     Set<embed Map<int32, string>> s_maps = new Set<embed Map<int32, string>>();
+    Set<embed Map<int32, string>> w_maps = s_maps;
     s_maps.add(new Map<int32, string>());
     s_maps.add(new Map<int32, string>());
     Set<weak Map<int32, string>> s_seen = new Set<weak Map<int32, string>>();
-    s_maps.union(s_maps, s_seen);
+    Set<weak Map<int32, string>> w_seen = s_seen;
+    s_maps.union(w_maps, w_seen);
     print(s_seen.count());
     Map<int32, string> w_map;
     for (Map<int32, string> w_m in s_maps) {

@@ -5,9 +5,10 @@ import std.console { print };
 
 void main() {
     List<float64> s_values = new List<float64>();
-    dense.load(process.argumentAt(0) ?? "weights.csv", s_values);
-    dense.Network v_model = dense.network(s_values);
+    List<float64> w_values = s_values;
+    dense.load(process.argumentAt(0) ?? "weights.csv", w_values);
+    dense.Network s_model = new dense.Network(w_values);
     float64 v_x = (process.argumentAt(1) ?? "1").tryParseFloat64() ?? throw dense.ShapeError("x");
     float64 v_y = (process.argumentAt(2) ?? "0").tryParseFloat64() ?? throw dense.ShapeError("y");
-    print(dense.predict(v_model, dense.Vector(v_x, v_y)));
+    print(s_model.predict(v_x, v_y));
 }
