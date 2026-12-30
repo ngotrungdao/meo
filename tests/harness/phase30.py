@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase29 import audit_allocations, audit_compiler_cleanup
 
 PROGRAM = """import std.console { print };
@@ -77,11 +78,12 @@ def project(root, c):
     binary = app / "build" / ("delivery" + c.suffix)
     for args in [(), ("--debug",)]:
         invoke(app, c, "build", *args)
-        if invoke(app, binary).stdout.strip() != EXPECTED:
+        image = binary.parent / "debug" / binary.name if args else binary
+        if invoke(app, image).stdout.strip() != EXPECTED:
             raise RuntimeError("unexpected receive result")
     if invoke(app, c, "run").stdout.strip() != EXPECTED:
         raise RuntimeError("unexpected project output")
-    good = binary.read_bytes()
+    published = PublishedProject(app, c, binary)
     for code, diagnostic in BAD:
         src.write_text("""module delivery;
 import std.console { print };
@@ -92,10 +94,8 @@ void main() {
     ReceiveResult<int64> v_first = v_rx.tryReceive();
     ReceiveResult<int64> v_second = v_rx.tryReceive();
     """ + code + "\n}\n", encoding="utf-8")
-        for action in ["check", "build"]:
-            p = invoke(app, c, action, status=1)
-            if diagnostic not in p.stderr or "main.meo:" not in p.stderr or binary.read_bytes() != good:
-                raise RuntimeError((code, p))
+        published.reject(code, diagnostic)
+    published.verify(EXPECTED)
     print("PASS receive project and rollback", len(BAD), flush=True)
 
 

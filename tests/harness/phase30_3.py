@@ -1,11 +1,11 @@
 """Phase 30.3. Native destruction effects and lexical unsafe boundaries."""
 import argparse
 from pathlib import Path
-import re
 import shutil
 import tempfile
 
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase28d import FIELDS, HERE, allocations
 from phase29 import audit_compiler_cleanup
 
@@ -122,7 +122,10 @@ void main() {
 }
 """, "unsafe block"
     yield BASE + """
-void view(const NativeResource<field_drop> w_item) { NativeView s_view = new NativeView(w_item, 0, 1); }
+void view(const NativeResource<field_drop> w_item) {
+    NativeView s_view =
+        new NativeView(w_item, 0, 1);
+}
 void main() {}
 """, "unsafe block"
     provider = """
@@ -153,9 +156,13 @@ def project(root, c):
         manifest.write('\n[native]\nsource = "provider.c"\n')
     src.write_text("module fields;\nvoid main() { unsafe { NativeBuffer s_b = new NativeBuffer(1); s_b[1] = 1; } }",
                    encoding="utf-8")
+    invoke(app, c, "check")
     invoke(app, c, "build")
-    if "index out of bounds" not in invoke(app, exe, status=1).stderr:
-        raise RuntimeError("missing unsafe bounds check")
+    invoke(app, c, "build", "--debug")
+    for image in (exe, exe.parent / "debug" / exe.name):
+        failure = invoke(app, image, status=1)
+        if "index out of bounds" not in failure.stderr:
+            raise RuntimeError(failure)
     for program, expected in [(SAFE + BODY, ""), (BASE + READ, "0")]:
         src.write_text("module fields;\n" + program, encoding="utf-8")
         invoke(app, c, "check")
@@ -165,18 +172,13 @@ def project(root, c):
             p = invoke(app, *args)
             if p.stdout.strip() != expected:
                 raise RuntimeError(p)
-    saved = exe.read_bytes()
+    published = PublishedProject(app, c, exe)
     for i, (program, message) in enumerate(invalid(), 1):
         src.write_text("module fields;\n" + program, encoding="utf-8")
-        for command in ("check", "build"):
-            try:
-                p = invoke(app, c, command, status=1)
-            except RuntimeError as exc:
-                raise RuntimeError((i, command, program.splitlines()[-2:])) from exc
-            if message not in p.stderr or not re.search(r"main\.meo:\d+:", p.stderr) or exe.read_bytes() != saved:
-                raise RuntimeError((i, p))
-    if invoke(app, exe).stdout.strip() != "0":
-        raise RuntimeError("failed builds corrupted the last good executable")
+        site = "new NativeView(w_item, 0, 1)"
+        line = program[:program.index(site)].count("\n") + 2 if site in program else None
+        published.reject(i, message, line)
+    published.verify("0")
     print("PASS native destruction, unsafe boundaries and rollback", i, flush=True)
 
 

@@ -1,10 +1,10 @@
 """Phase 30.9. Optional calls, capture writes and guaranteed expiry."""
 import argparse
 from pathlib import Path
-import re
 import tempfile
 
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase29 import audit_allocations, audit_compiler_cleanup
 
 VALID = Path(__file__).resolve().parents[1] / "fixtures/phase30_9.meo"
@@ -65,21 +65,11 @@ def project(root, c):
         p = invoke(app, *args)
         if p.stdout.strip() != EXPECTED:
             raise RuntimeError(p)
-    saved = exe.read_bytes()
+    published = PublishedProject(app, c, exe)
     for i, (program, message) in enumerate(invalid(), 1):
         src.write_text(prefix + program, encoding="utf-8")
-        for command in ("check", "build"):
-            try:
-                p = invoke(app, c, command, status=1)
-            except RuntimeError as exc:
-                raise RuntimeError((i, command, program)) from exc
-            if message in ("unknown named argument", "duplicate argument") and "main.meo:4:" not in p.stderr:
-                raise RuntimeError(p)
-            if (message not in p.stderr or not re.search(r"main\.meo:\d+:", p.stderr) or
-                    "input.c:" in p.stderr or exe.read_bytes() != saved):
-                raise RuntimeError((i, program, p))
-    if invoke(app, exe).stdout.strip() != EXPECTED:
-        raise RuntimeError("failed builds corrupted the last good executable")
+        published.reject(i, message, 4 if message in ("unknown named argument", "duplicate argument") else None)
+    published.verify(EXPECTED)
     print("PASS optional calls, lifetime diagnostics and rollback", i, flush=True)
 
 

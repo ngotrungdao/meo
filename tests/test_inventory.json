@@ -35,6 +35,17 @@
       "command": ["{python}", "-B", "tests/harness/phase28d.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
+      "id": "phase30-12",
+      "subsystem": "Phase 30 regression and cleanup",
+      "rules": ["30.12"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python, installed compiler, Clang and meo-bind"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS Phase 30 offline checks 15",
+      "command": ["{python}", "-B", "tests/harness/phase30_12.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "phase30",
       "subsystem": "Checked channel receive results",
       "rules": ["30.1"],

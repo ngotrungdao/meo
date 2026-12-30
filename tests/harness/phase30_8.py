@@ -1,10 +1,10 @@
 """Phase 30.8. Structural copy policy and boundary record costs."""
 import argparse
 from pathlib import Path
-import re
 import tempfile
 
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase29 import audit_allocations, audit_compiler_cleanup
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures"
@@ -96,7 +96,7 @@ def project(root, c):
         p = invoke(app, *args)
         if p.stdout.strip() != EXPECTED:
             raise RuntimeError(p)
-    saved = exe.read_bytes()
+    published = PublishedProject(app, c, exe)
     external = """void main() {
     tickets.Key s_a = new tickets.Key();
     tickets.Key w_a = s_a;
@@ -104,16 +104,8 @@ def project(root, c):
 }"""
     for i, (program, message) in enumerate([*invalid(), (external, "is noncopyable")], 1):
         src.write_text(prefix + program, encoding="utf-8")
-        for command in ("check", "build"):
-            try:
-                p = invoke(app, c, command, status=1)
-            except RuntimeError as exc:
-                raise RuntimeError((i, command, program)) from exc
-            if (message not in p.stderr or not re.search(r"main\.meo:\d+:", p.stderr) or
-                    "input.c:" in p.stderr or exe.read_bytes() != saved):
-                raise RuntimeError((i, program, p))
-    if invoke(app, exe).stdout.strip() != EXPECTED:
-        raise RuntimeError("failed builds corrupted the last good executable")
+        published.reject(i, message)
+    published.verify(EXPECTED)
     print("PASS class copy policy, conversion boundaries and rollback", i, flush=True)
 
 

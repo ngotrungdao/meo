@@ -1217,7 +1217,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 s->value->arguments && s->value->arguments->kind == VARIABLE) {
                 view_source = find_local(s->value->arguments->token.text);
                 if (view_source && view_source->runtime_type == RT_NATIVE_RESOURCE && !s->value->unsafe_context) {
-                    locate(s->value->token);
+                    locate(s->constructor);
                     fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
                 }
             }

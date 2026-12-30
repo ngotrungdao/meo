@@ -1,6 +1,7 @@
 """Run the TLS session against gated native work, optionally also Linux loopback."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import re
 import socket
 import ssl
 import sys
@@ -12,6 +13,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from phase22_tests import compile_probe
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase28d import HERE, ROOT
 
 MOCK = """
@@ -73,7 +75,8 @@ def exercise(app, compiler, source, *, network=False):
     probe = ROOT / "tests/fixtures/allocation_probe.c"
     if not network:
         probe = app / "audit.c"
-        probe.write_text('#include "allocation_probe.c"\n#include "provider.c"\n')
+        # Compile the existing retirement audit beside this project's mock provider.
+        probe.write_text((HERE / "account.c").read_text(encoding="utf-8"), encoding="utf-8")
     tracked, env = compile_probe(SimpleNamespace(root=app, compiler=compiler), "tracked",
         probe, compiler.parent / "stdlib",
         sys.platform == "linux", "-DMEO_RUNTIME_VALIDATE", "-DMEO_REPORT_LIVE_BYTES",
@@ -83,15 +86,22 @@ def exercise(app, compiler, source, *, network=False):
             result = invoke(app, compiler, "run")
             debug = invoke(app, app / "build/debug" / ("probe" + compiler.suffix))
             audit = invoke(app, tracked)
-            if (" final 0" not in audit.stderr or audit.stdout != result.stdout or debug.stdout != result.stdout or
-                    (network and "released 2 active 0" not in audit.stderr)):
+            retirement = "released 2 active 0" if network else "owners 2 releases 2 pending 0"
+            if not re.search(r"^peak \d+ final 0$", audit.stderr, re.M) or retirement not in audit.stderr:
                 raise RuntimeError(audit)
             print(audit.stderr.strip())
         warning = "MEO task cancellation cleanup budget exhausted"
-        if (result.stdout.strip() != "connect\n1\n1" or "unobserved" in result.stderr or
-                result.stderr.count(warning) != int(budget == "0")):
-            raise RuntimeError((budget, result))
+        for run in (result, debug, audit):
+            if (run.stdout.strip() != "connect\n1\n1" or "unobserved" in run.stderr or
+                    run.stderr.count(warning) != int(budget == "0")):
+                raise RuntimeError((budget, run))
         print("passed cleanup budget", budget)
+    if not network:
+        published = PublishedProject(app, compiler, app / "build" / ("probe" + compiler.suffix))
+        bad = source.replace("readAsync(w_reply,", "readAsync(s_reply,", 1)
+        (app / "src/probe/main.meo").write_text(bad, encoding="utf-8")
+        published.reject("TLS owner argument", "strong argument", bad[:bad.index("readAsync(s_reply,")].count("\n") + 1)
+        published.verify("connect\n1\n1")
 
 
 def offline(app, compiler):

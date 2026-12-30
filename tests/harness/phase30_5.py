@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase29 import audit_allocations, audit_compiler_cleanup
 
 DECL = """import std.console { print };
@@ -129,19 +130,11 @@ def project(root, c):
         p = invoke(app, *args)
         if p.stdout.strip() != PROJECT_EXPECTED:
             raise RuntimeError(p)
-    saved = exe.read_bytes()
+    published = PublishedProject(app, c, exe)
     for i, (program, message, line) in enumerate(invalid(), 1):
         src.write_text(prefix + program, encoding="utf-8")
-        for command in ("check", "build"):
-            try:
-                p = invoke(app, c, command, status=1)
-            except RuntimeError as exc:
-                raise RuntimeError((i, command, program)) from exc
-            if (message not in p.stderr or f"main.meo:{line + 1}:" not in p.stderr or
-                    "input.c:" in p.stderr or exe.read_bytes() != saved):
-                raise RuntimeError((i, line + 1, p))
-    if invoke(app, exe).stdout.strip() != PROJECT_EXPECTED:
-        raise RuntimeError("failed builds corrupted the last good executable")
+        published.reject(i, message, line + 1)
+    published.verify(PROJECT_EXPECTED)
     print("PASS exception captures, callable expiry and rollback", i, flush=True)
 
 

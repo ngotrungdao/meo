@@ -1,10 +1,10 @@
 """Phase 30.2. Restricted calls must be rejected even without a scheduler."""
 import argparse
 from pathlib import Path
-import re
 import tempfile
 
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase29 import audit_allocations, audit_compiler_cleanup
 
 DECL = """import std.console { print };
@@ -97,22 +97,16 @@ def project(root, c):
     invoke(app, c, "check")
     for profile in [(), ("--debug",)]:
         invoke(app, c, "build", *profile)
-        if invoke(app, exe).stdout.strip() != "copied message":
+        image = exe.parent / "debug" / exe.name if profile else exe
+        if invoke(app, image).stdout.strip() != "copied message":
             raise RuntimeError(profile)
     if invoke(app, c, "run").stdout.strip() != "copied message":
         raise RuntimeError("unexpected CLI output")
-    good = exe.read_bytes()
+    published = PublishedProject(app, c, exe)
     for i, (program, region) in enumerate(invalid(), 1):
         src.write_text("module region;\n" + program, encoding="utf-8")
-        for cmd in ("check", "build"):
-            try:
-                result = invoke(app, c, cmd, status=1)
-            except RuntimeError as exc:
-                raise RuntimeError((i, program[len(DECL):], cmd)) from exc
-            if region not in result.stderr or not re.search(r"main\.meo:\d+:", result.stderr):
-                raise RuntimeError((i, result))
-        if exe.read_bytes() != good:
-            raise RuntimeError("failed build replaced executable")
+        published.reject(i, region)
+    published.verify("copied message")
     print("PASS atomic and cleanup project, debug, release and rollback", i, flush=True)
 
 

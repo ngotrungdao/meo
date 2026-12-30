@@ -128,6 +128,20 @@ executable. To include the tracked runtime and allocation failure probes, run
 python -B tests/harness/phase28d.py --compiler dist/meo.exe
 ```
 
+Run the [Phase 30 regression suite](../../tests/harness/phase30_12.py)
+on one host at a time after the quick tier. Use the installed compiler,
+matching standard library and `meo-bind`. The suite creates temporary CLI
+projects and compares the first source diagnostic across `check`, `build`
+and `build --debug`. It checks both executables after every rejection,
+runs them again and exercises allocation failure, cancellation, worker
+retirement, records, final values, rejection fixtures and installed packages.
+The 30.4 project includes the 30.11 ownership checks. Use `--only 30.7`
+to repeat the offline session check alone.
+
+```sh
+python -B tests/harness/phase30_12.py --compiler dist/meo.exe
+```
+
 The [session cancellation project](../../tests/harness/phase30_7.py)
 runs the TLS session source with a gated test provider. It holds a worker
 across reconnect and checks release order with normal and zero cleanup

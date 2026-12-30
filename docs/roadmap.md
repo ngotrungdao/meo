@@ -28,6 +28,7 @@
 · [Phase 28D — Permanent native resource ownership](#phase-28d--permanent-native-resource-ownership)
 · [Phase 29 — Classes, abstract classes and inheritance](#phase-29--classes-abstract-classes-and-inheritance)
 · [Phase 30 — Language consistency and correctness](#phase-30--language-consistency-and-correctness)
+· [Phase 31 — Ownership and memory safety hardening](#phase-31--ownership-and-memory-safety-hardening)
 
 ## 11.1 — Pin the baseline
 
@@ -8144,8 +8145,8 @@ covers the revision 69 standard package changes.
 
 ## Phase 30 — Language consistency and correctness
 
-The [work order](../phase%2030.md) distinguishes approved changes from
-proposals. Recheck earlier findings against the class and record redesign.
+The [completed work order](../phase%2030.md) records the class and record
+review, ownership decisions and verification results.
 
 - [x] **30.1 Checked channel results.** Use [`ReceiveResult<T>`](language/concurrency.md#using-channels)
   for `receive()` and `tryReceive()`. Check the status before reading the
@@ -8253,4 +8254,25 @@ proposals. Recheck earlier findings against the class and record redesign.
   Both hosts passed 19 runtime cases, 773 rejection checks, the quick tier,
   final values, class copy, scoped buffers and 15 installed-package projects.
   Windows also emitted C for 72 examples without running them.
-- [ ] **30.12** Verify project diagnostics, rollback and allocation cleanup.
+- [x] **30.12 Regression and cleanup.** Windows x64 and WSL Linux x64
+  passed the quick tier and all 15 [offline groups](../tests/harness/phase30_12.py).
+  Compare the first diagnostic and preserve both release and debug binaries
+  across 223 Phase 30 rejection cases. Correct the unsafe `NativeView`
+  diagnostic to identify its constructor line. Verify tracked allocation
+  cleanup, balanced native releases and no pending workers after cancellation.
+  See the [verification guide](guides/verification.md) for the repeatable run.
+
+## Phase 31 — Ownership and memory safety hardening
+
+The [Phase 31 plan](../phase%2031.md) separates reproduced compiler gaps
+from runtime audits. Preserve V1 ownership, prefixes and deterministic cleanup.
+
+- [ ] **31.1** Make native buffer conflict checks independent of argument order.
+- [ ] **31.2** Verify native resource cleanup during worker cancellation.
+- [ ] **31.3** Verify weak receiver expiry during argument evaluation and suspension.
+- [ ] **31.4** Track guaranteed-dead weak and callable returns through calls.
+- [ ] **31.5** Track guaranteed-dead returns through weak collections.
+- [ ] **31.6** Audit atomic blocks, nested cancellation and cleanup.
+- [ ] **31.7** Audit isolate boundaries and native global state.
+- [ ] **31.8** Verify channel snapshots under cancellation and allocation failure.
+- [ ] **31.9** Verify generic diagnostics, build rollback and cross-platform cleanup.

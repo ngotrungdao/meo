@@ -1,11 +1,11 @@
 # Phase 30 — Language consistency and correctness
 
-> **Status:** draft · **Authority:** planning only · **Owner:** language and compiler
+> **Status:** complete · **Authority:** implementation and verification record · **Owner:** language and compiler
 
 Follow the [V1 rule hierarchy](docs/language/specification.md#which-rule-governs).
 Keep one permanent owner for each managed root. Functions cannot receive
 strong ownership. Weak references expire and embedded children stay with
-their parent. Native transfers require explicit `unsafe`. The receive API in 30.1 is approved. Other proposed language changes remain under review.
+their parent. Native transfers require explicit `unsafe`. The `v_`, `s_`, `w_` and `e_` prefixes remain unchanged.
 
 ## Findings after the record migration
 
@@ -182,7 +182,7 @@ project for each discrepancy.
   run with zero live bytes. ASan warned about partial context switching
   support. Windows networking and macOS were not run.
 
-## Design decisions for review
+## Implemented design decisions
 
 - [x] **30.8 Classes and records.** The contextual
   [`noncopyable class` modifier](docs/language/class-copy-and-field-prefixes.md#identity-and-copying)
@@ -239,11 +239,20 @@ project for each discrepancy.
 
 ## Verification
 
-- [ ] **30.12 Regression and cleanup.** For each fix, create a CLI project,
-  compare check, build and run in debug and release, and verify rejection
-  locations and rollback. Run Windows x64 then WSL Linux x64. Report
-  experimental macOS separately. Exercise success, exceptions, cancellation,
-  rejection and allocation failure with zero live tracked allocations,
-  balanced native releases and no pending workers. Run the quick, final,
-  record, package and documentation checks as applicable. Keep stress,
-  live TCP, Windows 24A and 10.10 outside ordinary verification.
+- [x] **30.12 Regression and cleanup.** The [offline suite](tests/harness/phase30_12.py)
+  passed all 15 groups on Windows x64 and WSL Linux x64. The ten Phase 30
+  projects exercise 223 rejected programs. Each case checks the same first
+  source diagnostic across `meo check`, `meo build` and `meo build --debug`
+  and preserves both published executables. The receive and atomic tests
+  now execute their debug images. Unsafe native resource views report the
+  constructor line, including when the initializer spans multiple lines.
+  Both TLS cancellation budgets finished with two opens, two releases,
+  no pending workers and zero live tracked bytes using the offline provider.
+  The field worker probe covered 32 single and persistent failure sites
+  and a successful retry. Compiler and runtime probes checked cleanup on
+  success, rejection, exception and injected allocation failure.
+  Linux AddressSanitizer warned of partial support for `makecontext` and
+  `swapcontext`. Allocation tracking independently reported zero live bytes.
+  Quick, record, final-value, 773 rejection and 15 installed-package checks
+  passed on both hosts. Experimental macOS, live TCP, Windows 24A, stress
+  and 10.10 were outside this run.

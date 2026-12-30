@@ -1,10 +1,10 @@
 """Phases 30.4 and 30.11. Borrow validation, exception cleanup and staged directory output."""
 import argparse
 from pathlib import Path
-import re
 import tempfile
 
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase29 import audit_allocations, audit_compiler_cleanup
 
 CORE = """import std.console { print };
@@ -153,18 +153,11 @@ def project(root, c):
         p = invoke(app, *args)
         if p.stdout.strip() != expected:
             raise RuntimeError(p)
-    saved = exe.read_bytes()
+    published = PublishedProject(app, c, exe)
     for i, (program, message) in enumerate(invalid(), 1):
         src.write_text("module borrow;\n" + program, encoding="utf-8")
-        for command in ("check", "build"):
-            try:
-                p = invoke(app, c, command, status=1)
-            except RuntimeError as exc:
-                raise RuntimeError((i, command, program)) from exc
-            if message not in p.stderr or not re.search(r"main\.meo:\d+:", p.stderr) or exe.read_bytes() != saved:
-                raise RuntimeError((i, p))
-    if invoke(app, exe).stdout.strip() != expected:
-        raise RuntimeError("failed builds corrupted the last good executable")
+        published.reject(i, message)
+    published.verify(expected)
     print("PASS scoped borrows, directory staging and rollback", i, flush=True)
 
 

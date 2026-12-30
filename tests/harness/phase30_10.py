@@ -1,10 +1,10 @@
 """Phase 30.10. Checked enum conversions and explicit weak removal."""
 import argparse
 from pathlib import Path
-import re
 import tempfile
 
 from phase28c import invoke
+from phase30_rollback import PublishedProject
 from phase29 import audit_allocations, audit_compiler_cleanup
 
 VALID = Path(__file__).resolve().parents[1] / "fixtures/phase30_10.meo"
@@ -44,26 +44,20 @@ def project(root, c):
         p = invoke(app, *args)
         if p.stdout.strip() != EXPECTED:
             raise RuntimeError(p)
-    saved = exe.read_bytes()
+    published = PublishedProject(app, c, exe)
     for i, (program, message) in enumerate(invalid(), 1):
         src.write_text(prefix + program, encoding="utf-8")
-        for command in ("check", "build"):
-            try:
-                p = invoke(app, c, command, status=1)
-            except RuntimeError as exc:
-                raise RuntimeError((i, command, program)) from exc
-            if (message not in p.stderr or not re.search(r"main\.meo:\d+:", p.stderr) or
-                    "input.c:" in p.stderr or exe.read_bytes() != saved):
-                raise RuntimeError((i, program, p))
-    if invoke(app, exe).stdout.strip() != EXPECTED:
-        raise RuntimeError("failed builds corrupted the last good executable")
+        published.reject(i, message)
+    published.verify(EXPECTED)
     expired = VALID.with_name("weak_replacement_map.meo").read_text(encoding="utf-8")
     src.write_text(prefix + expired, encoding="utf-8")
     invoke(app, c, "check")
     invoke(app, c, "build")
-    failure = invoke(app, exe, status=1)
-    if "null or expired weak reference" not in failure.stderr:
-        raise RuntimeError(failure)
+    invoke(app, c, "build", "--debug")
+    for image in (exe, exe.parent / "debug" / exe.name):
+        failure = invoke(app, image, status=1)
+        if "null or expired weak reference" not in failure.stderr:
+            raise RuntimeError(failure)
     print("PASS enum conversions, explicit removal and rollback", i, flush=True)
 
 
