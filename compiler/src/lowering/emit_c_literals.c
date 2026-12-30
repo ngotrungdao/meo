@@ -7,17 +7,7 @@ const char *emit_c_quoted_text(const char *begin, const char *end) {
     char *cursor = quoted;
     *cursor++ = '"';
     while (begin < end) {
-        unsigned char byte = (unsigned char)*begin++;
-        if (byte == '\\' && begin < end) {
-            byte = (unsigned char)*begin++;
-            switch (byte) {
-            case 'n': byte = '\n'; break;
-            case 'r': byte = '\r'; break;
-            case 't': byte = '\t'; break;
-            case '"': case '\\': case '$': case 96: break;
-            default: fail("unsupported string escape");
-            }
-        }
+        unsigned char byte = string_literal_byte(&begin, end);
         *cursor++ = '\\';
         *cursor++ = '0' + (byte >> 6);
         *cursor++ = '0' + ((byte >> 3) & 7);

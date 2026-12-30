@@ -1,0 +1,110 @@
+extern "C" atomic_safe c_owned uint8 field_open(int64 v_id);
+extern "C" atomic_safe void field_drop(c_inout uint8 v_item);
+extern "C" atomic_safe int64 field_opens();
+extern "C" atomic_safe int64 field_drops();
+
+exception Wrong { int64 v_step; }
+exception Failed {}
+void check(bool v_ok, int64 v_step) {
+    if (!v_ok) { throw Wrong(v_step); }
+}
+void balanced(int64 v_count) {
+    unsafe { check(field_opens() == v_count && field_drops() == v_count, v_count); }
+}
+class Ticket {
+    NativeResource<field_drop> e_item;
+    constructor(int64 v_id) {
+        unsafe { this.e_item = new NativeResource(field_open(v_id), field_drop); }
+        if (v_id == 11) { throw Failed(); }
+    }
+}
+class Owner {
+    Task<void> e_job;
+    bool v_started;
+    bool v_wrong;
+    int64 v_cleanups;
+}
+int64 early() {
+    atomic {
+        Ticket s_outer = new Ticket(1);
+        atomic {
+            Ticket s_inner = new Ticket(2);
+            return 42;
+        }
+    }
+}
+void main() {
+    Owner s_owner = new Owner();
+    Owner w_owner = s_owner;
+    atomic {
+        atomic {
+            Task<void> s_short = async { w_owner?.v_wrong = true; };
+            s_owner.e_job = async { w_owner?.v_started = true; };
+        }
+        check(early() == 42, 20);
+        balanced(2);
+        // Cross several implicit scheduling polls after the nested return.
+        int64 v_polls = 0;
+        while (v_polls < 2000) { v_polls = v_polls + 1; }
+        check(!s_owner.v_started, 21);
+    }
+    await s_owner.e_job;
+    check(s_owner.v_started && !s_owner.v_wrong, 22);
+    s_owner.e_job = null;
+
+    int64 v_pass = 0;
+    while (true) {
+        balanced(2 + v_pass * 2);
+        yield();
+        atomic {
+            Ticket s_loopOuter = new Ticket(3);
+            atomic {
+                Ticket s_loopInner = new Ticket(4);
+                v_pass = v_pass + 1;
+                if (v_pass == 1) { continue; }
+                break;
+            }
+        }
+    }
+    balanced(6);
+    yield();
+    try {
+        atomic {
+            Ticket s_throwOuter = new Ticket(5);
+            atomic {
+                Ticket s_throwInner = new Ticket(6);
+                v_pass = v_pass + 1;
+                throw Failed();
+            }
+        }
+    } catch (Failed v_error) { check(v_pass == 3, 23); }
+    balanced(8);
+    yield();
+    s_owner.e_job = async {
+        try {
+            atomic {
+                Ticket s_cancelOuter = new Ticket(7);
+                atomic {
+                    Ticket s_cancelInner = new Ticket(8);
+                    w_owner?.e_job = null;
+                    w_owner?.v_wrong = true;
+                }
+            }
+        } finally { w_owner?.v_cleanups = (w_owner?.v_cleanups ?? 0) + 1; }
+    };
+    // Bind before the child runs. A persistent allocation denial inside it
+    // must still allow observation of its original exception.
+    Task<void> w_cancel = s_owner.e_job;
+    yield();
+    if (w_cancel != null) {
+        await w_cancel;
+        throw Wrong(24);
+    }
+    check(s_owner.e_job == null && s_owner.v_cleanups == 1 && !s_owner.v_wrong, 24);
+    balanced(10);
+    try {
+        atomic { atomic { Ticket s_failed = new Ticket(11); } }
+        throw Wrong(25);
+    } catch (Failed v_expected) { balanced(11); }
+    yield();
+}

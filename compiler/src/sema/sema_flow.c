@@ -143,16 +143,26 @@ static int stores_local_target(Binding *dest, Expression *value) {
     return (dest->type == WEAK || (type && type->callable_type)) && flow_local_target(value);
 }
 
+/* Compute the source proof before killing the old destination fact.
+   A probe during loop convergence must not specialize the real call. */
+static int stores_present(Binding *dest, Expression *value) {
+    if (!has_nullable_storage(dest->type) || !value || is_null_literal(value)) return 0;
+    Type rhs = flow_expression_type(value);
+    return rhs && rhs != VOID && rhs != WEAK && rhs != EMBEDDED && !has_nullable_storage(rhs);
+}
+
 void flow_local_initializer(Binding *dest, Expression *value) {
+    if (stores_present(dest, value)) prove_present(dest);
     if (stores_local_target(dest, value)) record_fact(dest->id, NULL, 1);
 }
 
-void flow_stored(Statement *statement, int nullable_rhs) {
+void flow_stored(Statement *statement) {
     Expression *dest = statement->destination;
     if (dest->kind != VARIABLE) return;
     Binding *binding = find_local(dest->token.text);
-    if (statement->assign_if_absent && binding && has_nullable_storage(binding->type)) {
-        if (!nullable_rhs) prove_present(binding);
+    if (binding && has_nullable_storage(binding->type)) {
+        if (stores_present(binding, statement->value)) prove_present(binding);
+        else if (!statement->assign_if_absent) forget(binding->id);
         return;
     }
     if (binding) {
@@ -202,12 +212,15 @@ typedef struct { Outcome yes, no; } Outcomes;
 /* A positive test proves a referent type, never continued liveness.
    Even a redundant test may fail after expiry. Only unrelated concrete
    classes make the positive edge impossible under single inheritance. */
+int runtime_types_overlap(Class *a, Class *b) {
+    return a->interface_type || b->interface_type || is_subclass(a, b) || is_subclass(b, a);
+}
+
 static int conflicts(Binding *known, Class *tested) {
     if (tested->interface_type) return 0;
     TypeView first = {known->class_type, known->other_views};
     for (const TypeView *v = &first; v; v = v->next)
-        if (!v->type->interface_type && !is_subclass(v->type, tested) &&
-            !is_subclass(tested, v->type)) return 1;
+        if (!runtime_types_overlap(v->type, tested)) return 1;
     return 0;
 }
 
@@ -644,10 +657,7 @@ static FlowPath statement_proofs(FlowAnalysis *a, FlowPath path, Statement *s, F
         p->state = meo_context->current_flow;
     } else if (s->kind == ASSIGN) {
         meo_context->current_flow = p->state;
-        Type rhs = dest && has_nullable_storage(dest->type) && s->assign_if_absent && s->value &&
-                   !is_null_literal(s->value) && s->value->kind != SWITCH_EXPRESSION
-                 ? flow_expression_type(s->value) : INVALID;
-        flow_stored(s, !rhs || has_nullable_storage(rhs));
+        flow_stored(s);
         p->state = meo_context->current_flow;
         Region *r = ((ProofContext *)a->context)->region;
         if (r && dest) {

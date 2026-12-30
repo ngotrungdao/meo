@@ -1,0 +1,90 @@
+class Waiting {
+    Task<void> e_task;
+    static int64 v_resumed = 0;
+}
+
+void transitions() {
+    Waiting s_wait = new Waiting();
+    Channel<Parcel> s_box = new Channel<Parcel>(1, 65536);
+    Sender<Parcel> v_tx = s_box.sender();
+    Receiver<Parcel> v_rx = s_box.receiver();
+    post(v_tx, 1);
+    s_wait.e_task = async {
+        v_tx.send(parcel(2));
+        Waiting.v_resumed = Waiting.v_resumed + 1;
+    };
+    yield();
+    // @track unsafe { queues(1, 0, 1, 0); }
+    s_wait.e_task = null;
+    yield();
+    // @track unsafe { queues(0, 0, 1, 0); }
+
+    // Taking 1 commits 3. Cancel its sender before it resumes.
+    s_wait.e_task = async {
+        v_tx.send(parcel(3));
+        Waiting.v_resumed = Waiting.v_resumed + 1;
+    };
+    yield();
+    // @track unsafe { queues(1, 0, 1, 0); }
+    atomic {
+        takeParcel(v_rx, 1);
+        // @track unsafe { queues(0, 0, 1, 1); }
+        s_wait.e_task = null;
+    }
+    yield();
+    takeParcel(v_rx, 3);
+    ReceiveResult<Parcel> v_after = v_rx.tryReceive();
+    verify(v_after.status == ChannelStatus.Empty, 205);
+
+    // A receiver cancelled before pairing cannot consume a later send.
+    s_wait.e_task = async {
+        ReceiveResult<Parcel> v_unwanted = v_rx.receive();
+        Waiting.v_resumed = Waiting.v_resumed + 1;
+    };
+    yield();
+    // @track unsafe { queues(0, 1, 0, 0); }
+    s_wait.e_task = null;
+    yield();
+    post(v_tx, 4);
+    takeParcel(v_rx, 4);
+
+    // A receiver cancelled after pairing cannot put 5 back into the queue.
+    s_wait.e_task = async {
+        ReceiveResult<Parcel> v_committed = v_rx.receive();
+        Waiting.v_resumed = Waiting.v_resumed + 1;
+    };
+    yield();
+    // @track unsafe { queues(0, 1, 0, 0); }
+    atomic {
+        post(v_tx, 5);
+        // @track unsafe { queues(0, 0, 0, 1); }
+        s_wait.e_task = null;
+    }
+    yield();
+    ReceiveResult<Parcel> v_once = v_rx.tryReceive();
+    verify(v_once.status == ChannelStatus.Empty && Waiting.v_resumed == 0, 206);
+    // @track unsafe { queues(0, 0, 0, 0); }
+
+    Receiver<Parcel> v_stale;
+    {
+        Channel<Parcel> s_closed = new Channel<Parcel>(3, 65536);
+        Sender<Parcel> v_send = s_closed.sender();
+        v_stale = s_closed.receiver();
+        post(v_send, 6);
+        post(v_send, 7);
+        post(v_send, 8);
+        verify(s_closed.close() == ChannelStatus.Closed, 207);
+        takeParcel(v_stale, 6);
+        takeParcel(v_stale, 7);
+        // Retire the final unread snapshot with its owner.
+        // @track unsafe { queues(0, 0, 1, 0); }
+    }
+    ReceiveResult<Parcel> v_gone = v_stale.tryReceive();
+    verify(v_gone.status == ChannelStatus.Expired, 208);
+    post(v_tx, 9);
+    s_box.close();
+    takeParcel(v_rx, 9);
+    ReceiveResult<Parcel> v_drained = v_rx.tryReceive();
+    verify(v_drained.status == ChannelStatus.Closed, 209);
+    // @track unsafe { queues(0, 0, 0, 0); }
+}

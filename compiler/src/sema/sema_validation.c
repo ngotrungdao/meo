@@ -1,4 +1,5 @@
 #include "sema_internal.h"
+#include "flow.h"
 
 /* An index has no assignable optional slot, even for an optional element. */
 void require_conditional_target(const Binding *binding) {
@@ -41,10 +42,17 @@ static void check_final_read(Expression *e, Binding *field) {
                 fail("read before initialization of final '%s'", field->name);
             }
         } else {
-            if (final_self(e) || e->lambda) {
+            if (final_self(e)) {
                 locate(e->token);
                 fail("initialize final '%s' before exposing this", field->name);
             }
+            /* Closure bodies have their own bindings. An actual capture of
+               constructor this is forbidden by the ordinary capture checks. */
+            for (Binding *p = e->lambda ? e->lambda->captures : NULL; p; p = p->next)
+                if (equal(p->name, "this")) {
+                    locate(e->token);
+                    fail("initialize final '%s' before exposing this", field->name);
+                }
             check_final_read(e->left, field);
         }
         check_final_read(e->right, field);
@@ -53,57 +61,103 @@ static void check_final_read(Expression *e, Binding *field) {
     }
 }
 
-static unsigned final_paths(Statement *s, Binding *field, unsigned state, int repeated) {
-    for (; s && state; s = s->next) {
-        Expression *d = s->destination;
-        int write = s->kind == ASSIGN && d && d->kind == FIELD &&
-                    final_self(d->left) && equal(d->token.text, field->name);
-        if (state & FINAL_EMPTY) {
-            check_final_read(s->value, field);
-            if (!write) check_final_read(d, field);
-        }
-        locate(s->token);
-        if (write) {
-            if (repeated || (state & FINAL_SET) || s->assign_if_absent)
+/* Only direct constructor assignments in permitted regions can initialize
+   a final. Mark them before resolving writes. Actual path validation follows
+   specialization, once switch coverage and closure captures are known. */
+static int final_write(Statement *s, Binding *field) {
+    Expression *d = s->destination;
+    return s->kind == ASSIGN && d && d->kind == FIELD && final_self(d->left) &&
+           equal(d->token.text, field->name);
+}
+
+static void mark_writes(Statement *s, Binding *field, int restricted) {
+    for (; s; s = s->next) {
+        if (final_write(s, field)) {
+            if (restricted || s->assign_if_absent) {
+                locate(s->token);
                 fail("cannot reinitialize final '%s' declared on line %d", field->name, field->final_site->line);
-            d->final_init = 1;
-            state = FINAL_SET;
-        } else if (s->kind == RETURN) {
-            if (state & FINAL_EMPTY) fail("constructor returns before initializing final '%s'", field->name);
-            return 0;
-        } else if (s->kind == THROW || s->kind == RETHROW) {
-            return 0;
-        } else if (s->kind == IF) {
-            unsigned yes = final_paths(s->body, field, state, repeated);
-            state = yes | final_paths(s->alternative, field, state, repeated);
-        } else if (s->kind == BLOCK) {
-            state = final_paths(s->body, field, state, repeated);
-        } else if (s->kind == SWITCH) {
-            unsigned joined = 0;
-            int fallback = 0;
-            for (SwitchArm *a = s->switch_arms; a; a = a->next) {
-                if (!a->pattern || a->pattern->kind == SWITCH_DEFAULT) fallback = 1;
-                joined |= final_paths(a->body, field, state, repeated);
             }
-            state = joined | (fallback ? 0 : state);
-        } else if (s->kind == TRY) {
-            unsigned normal = final_paths(s->body, field, state, repeated || s->catches != NULL);
-            for (CatchClause *c = s->catches; c; c = c->next)
-                normal |= final_paths(c->body, field, state, repeated);
-            if (s->finally_body) final_paths(s->finally_body, field, state | normal, 1);
-            state = normal;
-        } else {
-            final_paths(s->body, field, state, 1);
-            for (SwitchArm *a = s->switch_arms; a; a = a->next) final_paths(a->body, field, state, 1);
+            s->destination->final_init = 1;
         }
+        mark_writes(s->body, field, restricted || s->kind == WHILE || s->kind == FOR_IN || s->catches);
+        mark_writes(s->alternative, field, restricted);
+        for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
+            mark_writes(arm->body, field, restricted);
+        for (CatchClause *c = s->catches; c; c = c->next)
+            mark_writes(c->body, field, restricted);
+        mark_writes(s->finally_body, field, 1);
     }
-    return state;
+}
+
+void prepare_final_fields(Function *ctor) {
+    for (Binding *f = ctor->owner->fields; f; f = f->next)
+        if (f->final_site) mark_writes(ctor->body, f, 0);
+}
+
+static int merge_finals(void *to, const void *from, size_t width) {
+    (void)width;
+    unsigned before = *(unsigned *)to;
+    *(unsigned *)to |= *(const unsigned *)from;
+    return before != *(unsigned *)to;
+}
+
+static FlowPath final_expression(FlowAnalysis *a, FlowPath path, Expression *e, FlowPath *errors) {
+    if (*(unsigned *)path & FINAL_EMPTY) check_final_read(e, a->context);
+    /* A failed evaluation cannot commit the destination write. */
+    if (e) flow_join(a, errors, path);
+    return path;
+}
+
+static FlowTest final_condition(FlowAnalysis *a, FlowPath path, Expression *e, FlowPath *errors) {
+    final_expression(a, path, e, errors);
+    return (FlowTest){flow_copy(a, path), path};
+}
+
+static FlowPath final_arm(FlowAnalysis *a, FlowPath path, Expression *subject,
+                          SwitchArm *arms, SwitchPattern *pattern) {
+    (void)subject;
+    (void)arms;
+    (void)pattern;
+    return flow_copy(a, path);
+}
+
+static void final_return(FlowAnalysis *a, FlowPath path, Statement *s) {
+    Binding *field = a->context;
+    if (*(unsigned *)path & FINAL_EMPTY) {
+        locate(s->token);
+        fail("constructor returns before initializing final '%s'", field->name);
+    }
+}
+
+static FlowPath final_statement(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath *errors) {
+    Binding *field = a->context;
+    int write = final_write(s, field);
+    final_expression(a, path, s->value, errors);
+    final_expression(a, path, s->copy_fallback, errors);
+    if (!write) final_expression(a, path, s->destination, errors);
+    if (write) {
+        if (*(unsigned *)path & FINAL_SET) {
+            locate(s->token);
+            fail("cannot reinitialize final '%s' declared on line %d", field->name, field->final_site->line);
+        }
+        *(unsigned *)path = FINAL_SET;
+    }
+    return path;
 }
 
 void verify_final_fields(Binding *fields, Function *ctor) {
     for (Binding *f = fields; f; f = f->next) {
         if (!f->final_site) continue;
-        if (!ctor || (final_paths(ctor->body, f, FINAL_EMPTY, 0) & FINAL_EMPTY)) {
+        unsigned state = FINAL_EMPTY;
+        FlowAnalysis analysis = {
+            .context = f, .width = sizeof(state), .merge = merge_finals,
+            .condition = final_condition, .expression = final_expression,
+            .statement = final_statement, .arm = final_arm, .returning = final_return
+        };
+        FlowExits exits = {0};
+        flow_sequence(&analysis, &state, ctor ? ctor->body : NULL, &exits);
+        unsigned *after = exits.path[FLOW_NORMAL];
+        if (after && (*after & FINAL_EMPTY)) {
             locate(*f->final_site);
             fail("constructor must initialize final '%s' on every successful path", f->name);
         }
@@ -154,11 +208,17 @@ void require_field_write(Expression *dest, Binding *binding) {
     }
 }
 
-void require_value_type(Type expected, Type actual, int optional) {
+void require_destination_type(Type expected, Type actual, int optional, const char *role) {
+    const char *prefix = role ? role : "";
+    const char *separator = role ? ": " : "";
     if (!has_nullable_storage(expected) && optional)
-        fail("expected non-null %s, got nullable %s", type_name(expected), type_name(actual));
+        fail("%s%sexpected non-null %s, got nullable %s", prefix, separator, type_name(expected), type_name(actual));
     if (actual != base_value_type(expected))
-        fail("expected %s, got %s", type_name(expected), type_name(actual));
+        fail("%s%sexpected %s, got %s", prefix, separator, type_name(expected), type_name(actual));
+}
+
+void require_value_type(Type expected, Type actual, int optional) {
+    require_destination_type(expected, actual, optional, NULL);
 }
 
 void require_conversion_syntax(Expression *e) {
@@ -236,16 +296,36 @@ void require_channel_operation(Expression *call, Binding *local, StructType *end
     int send = endpoint->sender;
     if (!equal(method, send ? "send" : "receive") && !equal(method, send ? "trySend" : "tryReceive"))
         fail("invalid operation '%s' for %s endpoint", method, send ? "sender" : "receiver");
+    if (!send && access_class())
+        check_class_record(endpoint->endpoint_message->type, LIST_NONE, call->token);
     if (!send && arg)
         fail("receive() and tryReceive() take no arguments; initialize a ReceiveResult<T> local");
     if (send && (!arg || arg->next || arg->argument_label))
         fail("%s requires one positional argument", method);
 }
 
+/* Set algebra returns observers of embedded identities. A null destination
+   skips the operation and needs no handle conversion. */
+int embedded_set_destination(int tag, Expression *destination) {
+    if (is_null_literal(destination)) return tag;
+    locate(destination->token);
+    MapType *set = map_type(tag);
+    Binding *target = object_binding(destination);
+    MapType *result = map_or_set_tag(target->list_type) ? map_type(target->list_type) : NULL;
+    if (!result || result->key != WEAK || result->value != VOID ||
+        result->key_collection != set->key_collection || result->key_referent != set->key_referent)
+        fail("embedded set algebra requires a weak set destination with the same element type");
+    return target->list_type;
+}
+
 void require_collection_arguments(Expression *e, int tag, BuiltinOperation op) {
-    if (op == COLLECTION_INDEX || op == COLLECTION_SWAP || op == COLLECTION_UNION ||
-        op == COLLECTION_INTERSECTION || op == COLLECTION_DIFFERENCE) return;
+    if (op == COLLECTION_INDEX || op == COLLECTION_SWAP) return;
     Expression *args = e->arguments;
+    if (op == COLLECTION_UNION || op == COLLECTION_INTERSECTION || op == COLLECTION_DIFFERENCE) {
+        if (!args || !args->next || args->next->next)
+            fail("%s expects a set and a destination set as positional arguments", e->token.text);
+        return;
+    }
     if (map_or_set_tag(tag)) {
         unsigned count = 0;
         for (Expression *arg = args; arg; arg = arg->next) ++count;
@@ -265,7 +345,6 @@ void require_collection_arguments(Expression *e, int tag, BuiltinOperation op) {
     if ((op == COLLECTION_CONTAINS || op == COLLECTION_INDEX_OF || op == COLLECTION_LAST_INDEX_OF ||
          op == COLLECTION_REMOVE || op == COLLECTION_REMOVE_ALL) && !one)
         fail("%s expects one positional search value", e->token.text);
-    if (!stored_list(tag)) return;
     if ((op == COLLECTION_ADD || op == COLLECTION_REMOVE_AT) && !one)
         fail("'%s' expects one argument", e->token.text);
     if (op == COLLECTION_PRUNE && args)

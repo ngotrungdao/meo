@@ -42,6 +42,7 @@ struct FlowAnalysis {
     struct FlowScratch *scratch;
     void (*iteration_failure)(FlowAnalysis *, FlowPath, FlowPath *, IterationEffect);
     void (*protect)(FlowAnalysis *, FlowPath, Statement *, FlowExits *, FlowPath *);
+    void (*returning)(FlowAnalysis *, FlowPath, Statement *);
     void (*raise)(FlowAnalysis *, FlowPath, Statement *, FlowPath *);
     void (*scope)(FlowAnalysis *, FlowPath, Statement *, FlowExits *, FlowScope);
     /* A null pattern denotes the unmatched path. */

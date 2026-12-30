@@ -104,7 +104,7 @@ def invalid():
         ("v_tx.send(1, 2);", "one positional argument"),
         ('v_tx.trySend("bad");', "expected int64"),
         ("v_tx.send(v_rx);", "expected int64"),
-        ("v_tx.trySend(null);", "expected int64"),
+        ("v_tx.trySend(null);", "cannot assign null to int64"),
         ("v_tx.send(s_q);", "strong owner"),
         ("s_q.sender(1);", "no arguments"),
         ("s_q.send(1);", "no arguments"),

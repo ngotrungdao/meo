@@ -35,6 +35,83 @@
       "command": ["{python}", "-B", "tests/harness/phase28d.py", "--compiler", "{compiler}", "--only", "project"]
     },
     {
+      "id": "phase34-quick",
+      "subsystem": "Generic calls, static members and collection arguments",
+      "rules": ["34.1", "34.2", "34.3", "34.4", "34.5", "34.6", "34.7", "34.8", "34.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo revision 70 and Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS Phase 34 projects 6",
+      "command": ["{python}", "-B", "tests/harness/phase34.py", "--compiler", "{compiler}", "--only", "quick"]
+    },
+    {
+      "id": "phase34",
+      "subsystem": "Generic calls, static members and collection arguments",
+      "rules": ["34.1", "34.2", "34.3", "34.4", "34.5", "34.6", "34.7", "34.8", "34.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo revision 70 and Clang", "ASan and UBSan on Linux"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS Phase 34 projects and allocation audits",
+      "command": ["{python}", "-B", "tests/harness/phase34.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase33-quick",
+      "subsystem": "Nullable values and presence analysis",
+      "rules": ["33.1", "33.2", "33.3", "33.4", "33.5", "33.6", "33.7", "33.8", "33.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo revision 70 and Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS Phase 33 projects 6",
+      "command": ["{python}", "-B", "tests/harness/phase33.py", "--compiler", "{compiler}", "--only", "quick"]
+    },
+    {
+      "id": "phase33",
+      "subsystem": "Nullable values and presence analysis",
+      "rules": ["33.1", "33.2", "33.3", "33.4", "33.5", "33.6", "33.7", "33.8", "33.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo revision 70 and Clang", "ASan and UBSan on Linux"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS Phase 33 projects and allocation audits",
+      "command": ["{python}", "-B", "tests/harness/phase33.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase32-quick",
+      "subsystem": "Language rules and semantic enforcement",
+      "rules": ["32.1", "32.2", "32.3", "32.4", "32.5", "32.6", "32.7", "32.8", "32.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo revision 70 and Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS Phase 32 project checks 6",
+      "command": ["{python}", "-B", "tests/harness/phase32.py", "--compiler", "{compiler}", "--only", "quick"]
+    },
+    {
+      "id": "phase32",
+      "subsystem": "Language rules and semantic enforcement",
+      "rules": ["32.1", "32.2", "32.3", "32.4", "32.5", "32.6", "32.7", "32.8", "32.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo revision 70 and Clang", "ASan and UBSan on Linux"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS Phase 32 project checks and allocation audits",
+      "command": ["{python}", "-B", "tests/harness/phase32.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "phase31",
+      "subsystem": "Ownership, suspension and deterministic cleanup",
+      "rules": ["31.1", "31.2", "31.3", "31.4", "31.5", "31.6", "31.7", "31.8", "31.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo revision 70 and Clang", "ASan and UBSan on Linux"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS Phase 31 offline checks 6",
+      "command": ["{python}", "-B", "tests/harness/phase31.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "phase30-12",
       "subsystem": "Phase 30 regression and cleanup",
       "rules": ["30.12"],

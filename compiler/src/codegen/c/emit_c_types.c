@@ -33,35 +33,6 @@ const char *emit_c_native_transfer_literal(const Binding *parameter) {
     return emit_c_format("(-INT64_C(%llu))", magnitude);
 }
 
-static uint32_t character_literal_value(const char *text) {
-    const unsigned char *cursor = (const unsigned char *)text + 1;
-    if (*cursor == '\\') {
-        switch (*++cursor) {
-        case 'n': return 0x0a;
-        case 'r': return 0x0d;
-        case 't': return 0x09;
-        case '\\': return 0x5c;
-        case '\'': return 0x27;
-        default: fatal_error("internal error: invalid character escape");
-        }
-    }
-    uint32_t value = *cursor++;
-    if (value >= 0xc2 && value <= 0xdf) {
-        value &= 0x1f;
-        value = (value << 6) | (*cursor++ & 0x3f);
-    } else if (value >= 0xe0 && value <= 0xef) {
-        value &= 0x0f;
-        value = (value << 6) | (*cursor++ & 0x3f);
-        value = (value << 6) | (*cursor++ & 0x3f);
-    } else if (value >= 0xf0) {
-        value &= 0x07;
-        value = (value << 6) | (*cursor++ & 0x3f);
-        value = (value << 6) | (*cursor++ & 0x3f);
-        value = (value << 6) | (*cursor++ & 0x3f);
-    }
-    return value;
-}
-
 const char *emit_c_character_literal(const char *text) {
     return emit_c_format("UINT32_C(0x%08x)", (unsigned)character_literal_value(text));
 }
@@ -305,29 +276,6 @@ void emit_c_enum_type(FILE *output, StructType *enumeration) {
 
 
 const char *emit_c_lowering_reference_type_name(Class *class_type, int list_type) {
-    ReferenceTraits traits = reference_traits(list_type, RT_NONE);
-    if (traits.map) {
-        const MapType *type = traits.map;
-        const char *key = type->key == WEAK || type->key == EMBEDDED ?
-                          emit_c_format("%s %s", type->key == WEAK ? "weak" : "embed",
-                              emit_c_lowering_reference_type_name(type->key_referent, type->key_collection)) :
-                          type_name(type->key);
-        if (traits.kind == REF_SET)
-            return emit_c_format("Set<%s>", key);
-        if (type->stream_value) return "Map<int64, embed net.TcpStream>";
-        const char *value = type->value == WEAK || type->value == EMBEDDED ?
-                            emit_c_format("%s %s", type->value == WEAK ? "weak" : "embed",
-                                emit_c_lowering_reference_type_name(type->referent, type->value_collection)) :
-                            type_name(type->value);
-        return emit_c_format("Map<%s, %s>", key, value);
-    }
-    if (nested_list(list_type))
-        return emit_c_format("List<%s %s>", weak_list(list_type) ? "weak" : "embed",
-                             emit_c_lowering_reference_type_name(class_type, nested_list_child(list_type)));
-    if (value_list(list_type))
-        return emit_c_format("List<%s>", type_name(list_element_type(list_type)));
-    if (list_type)
-        return emit_c_format("List<%s %s>", weak_list(list_type) ? "weak" : "embed", class_type->name.text);
-    return class_type->name.text;
+    return reference_type_name(class_type, list_type);
 }
 

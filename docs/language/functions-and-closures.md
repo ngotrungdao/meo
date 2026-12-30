@@ -65,8 +65,18 @@ Read reader(Item w_item) { return w_item?.read; }
 
 Local alias tracking follows ownership through embedded fields and owned
 collection elements. A weak field can point outside its container.
-When paths disagree about the target, the compiler allows the return and
-normal weak expiry applies. Returning a handle never prolongs ownership.
+The [return analysis](../../compiler/src/sema/sema_lifetimes.c) also
+follows a receiver or argument through forwarding functions, specialized
+generics, bound methods and known callable values. All possible dispatch
+targets must support the proof. When a caller-owned result remains possible
+or a recursive call cannot be resolved, normal weak expiry applies.
+
+For a fresh local collection, the compiler can track the origins of weak
+entries. It considers map keys and values separately. A list filled from a
+weak parameter may return that parameter. Filling it only from local owners
+and returning an element would produce a dead observation. The compiler
+discards uncertain facts after aliases, unknown mutations or conflicting
+stores. Returning a handle never prolongs ownership.
 
 Captured bindings are read-only, including native copyback destinations.
 Use a fresh local inside the invocation to perform a calculation.
@@ -115,17 +125,17 @@ their ordinary value semantics through return, rethrow and unwinding.
 A handle to a closure still expires when its owner leaves scope, including
 on a throw. See the [capture and expiry tests](../../tests/harness/phase30_5.py).
 
-- Functions and methods accept value parameters by value (`v_`) and managed object parameters as weak references (`w_`). The existing owner retains ownership, including when an embedded child is passed. Copy elision is allowed. Strong, embedded, ref, out, and inout parameters are prohibited. Parameters are mutable locals by default and may be readonly. Declare [named parameters](syntax.md#function-overloads-and-named-parameters) in braces and supply each with `name = expression` after the positional arguments. All named parameters are required. Arguments are evaluated left to right, with cleanup on every exit path.
-- Resolve top-level functions, class methods and class constructors by argument count. Parameter types, ownership, return types and argument labels cannot distinguish same-arity declarations. Select the signature before virtual dispatch. More general type-based ranking remains deferred.
+- A [presence proof](syntax.md#nullability) lets a stable nullable argument supply a non-null parameter. A successful assignment of a present value can also establish that proof inside the function. The original parameter storage and closure capture rules remain unchanged. For an optional call, use `??` for a default or `?? throw` to exit on absence.
+- Functions and methods accept value parameters by value (`v_`) and managed object parameters as weak references (`w_`). The existing owner retains ownership, including when an embedded child is passed. Copy elision is allowed. Strong, embedded, ref, out, and inout parameters are prohibited. Value parameters are mutable locals by default. Use `final` for single assignment. Declare [named parameters](syntax.md#function-overloads-and-named-parameters) in braces and supply each with `name = expression` after the positional arguments. All named parameters are required. Arguments are evaluated left to right, with cleanup on every exit path.
+- Resolve top-level functions, class methods and class constructors by argument count. An ordinary top-level function takes precedence over a generic declaration of equal arity unless type arguments are explicit. Parameter types, ownership, return types and argument labels cannot distinguish same-arity declarations. Select the signature before virtual dispatch. More general type-based ranking remains deferred.
 - Callable signatures use aliases such as `alias Unary = int64 Function(int64);`; a named function reference and a lambda such as `(int64 v_value) { return v_value + v_delta; }` have that callable type. Calls use `callback(args)`, and weak/nullable callbacks use `callback?.(args)`. A call that may be skipped because the callback is weak/expired produces a nullable result; invoking a live strong local closure produces its declared result type.
 - Capturing lambdas are compiler-generated callable objects. Capture primitives and value types by copy (a snapshot at closure creation) and weak references as weak references; strong owners and embedded objects cannot be captured, and locals cannot be captured by reference. Nested closures capture values through each enclosing closure as needed, and take their own snapshots when created. A capturing closure is owned by a function-local strong callable (`Callback s_callback = lambda`) or created directly in an embedded callable field (`this?.e_callback.create(lambda)`); it cannot be transferred or returned. Captured weak fields use normal validation. Invocation keeps its execution frame independent if the closure destroys itself.
 - A generic function or method reference acquires one concrete signature from its destination. An explicit tuple selects the generic declaration. Otherwise an ordinary top-level overload of the required arity takes precedence and must match exactly. A class method referenced through its class must be static. Instance method references retain a weak receiver.
 - Ordinary noncapturing function references and weak bound instance method references are copyable callable values and may be passed or returned. Bound methods retain only a weak receiver, use normal virtual/interface dispatch, and become unavailable when the receiver expires. Callable aliases support concrete specializations of generic signatures and require an exact signature with no variance in V1; a non-suspending function is assignable to an unrestricted signature. Polymorphic callable values, effect-constrained callable signatures, and capturing-closure owner returns are not implemented.
 - Lexical blocks; strong local lifetime declaring scope; cleanup reverse successful initialization on all exits; suspension retains locals; each loop iteration scope; no explicit early strong destruction V1.
-- if/else, for/while/do while/for-in, break/continue and labeled enclosing loops, early return, short-circuit &&/|| and ternary, bool conditions, no goto. Switch statements/expressions, exhaustive expression and enum, no fallthrough, constant/type/null patterns, object binding weak; collection and extractor patterns deferred.
+- Use Boolean conditions with `if` and `else`, short-circuit `&&` and `||`, and `while`, `for` or `for-in` loops. Use a branch or switch expression instead of a ternary. For a loop that always runs once, use `while (true)` with a conditional `break` at the end.
 - Implemented switch spelling is `switch (value) { case pattern: statements; default: statements; }`; expression arms use `case pattern => expression, default => expression`. Patterns are simple constants or enum members, `null`, `is Dog w_dog` runtime class matches, and interface matches. A type binding is weak. Switch subjects evaluate once and arms do not fall through. Enum switches without `default` must cover every member (and `null` for nullable enums); switch expressions must be exhaustive, using all enum members, `true`/`false` for bool, or a `default`. Collection/rest and custom-extractor patterns are not implemented.
-- Explicit types or `var` static inference; ownership explicit `strong var`/`weak var`; readonly and const. Typed values default initialized; inferred requires initializer; strong direct construction. No local shadowing within same function, field/parameter name overlap via this; no dynamic/uninitialized variables.
-- Const compile-time values/functions also callable runtime, deterministic local mutation/loops/recursion bounded, string and generic computation, no classes/weak/embed/mutable global/I/O/native/task/isolate/suspend. Compiler limits and checked arithmetic; immutable constants may share. Macros deferred.
+- Write explicit types and ownership prefixes, for example `int64 v_count = 0;`. Inferred `var`, `strong var`, `weak var`, `readonly` and `do while` are unsupported. A [final value](syntax.md#final-values) receives one value. This does not freeze a referenced object graph. Module finals use the documented constant operations. User functions cannot run at compile time.
 
 ## 9. Exceptions and cleanup
 

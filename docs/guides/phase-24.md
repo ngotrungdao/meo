@@ -60,9 +60,9 @@ shows a WebSocket upgrade with a caller-owned inbox.
   A successful local shutdown does not guarantee peer receipt. `close()`
   discards the session. Cancel the owning task to interrupt a pending wait.
   Closing during a wait invalidates delivery when the worker returns.
-- The [session](../../stdlib/tls/src/tls/api.meo) transfers its private
-  native owner to a strong local during I/O. The worker borrows through
-  the existing runtime lease. Cancellation revokes delivery. Native cleanup
+- The [session](../../stdlib/tls/src/tls/api.meo) keeps its native owner
+  in a field and weakly observes an operation-local marker. The worker
+  holds a runtime lease. Cancellation revokes delivery. Native cleanup
   follows final acknowledgement, including after a slow OS lookup. Blocking
   operations occupy bounded worker slots. Waiting for provider teardown can
   extend physical cleanup beyond the application deadline.

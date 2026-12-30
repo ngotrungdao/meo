@@ -1,5 +1,6 @@
 class Item {}
 void main() {
+    Item w_missing;
     Set<weak Item> s_items = new Set<weak Item>();
-    s_items.add(null);
+    s_items.add(w_missing);
 }

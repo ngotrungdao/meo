@@ -1,17 +1,38 @@
-import std.console { print }; void cancelOne() {
+import std.console { print };
+
+class Item {}
+class Flags {
+    bool v_inner;
+    bool v_outer;
+    bool v_reset;
+    Item w_item;
+}
+
+void cancelOne() {
+    Flags s_flags = new Flags();
+    Flags w_flags = s_flags;
     {
         Task<void> s_child = async {
+            Item s_item = new Item();
+            Item w_item = s_item;
+            w_flags?.w_item = w_item;
+            // Each finally consumes one entry checkpoint and one assignment.
             try {
-                try { yield(); }
-                finally { print("inner"); }
+                try { while (true) { yield(); } }
+                finally { w_flags?.v_inner = true; }
             } finally {
-                print("outer");
-                print("unexpected reset");
+                w_flags?.v_outer = true;
+                w_flags?.v_reset = true;
             }
         };
         yield();
+        if (s_flags.w_item == null) { print("missing child"); }
     }
     yield();
+    if (s_flags.v_inner) { print("inner"); }
+    if (s_flags.v_outer) { print("outer"); }
+    if (s_flags.v_reset) { print("unexpected reset"); }
+    if (s_flags.w_item != null) { print("owner still live"); }
 }
 
 void main() {

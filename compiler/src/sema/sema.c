@@ -412,12 +412,15 @@ Binding *buffer_argument_binding(CallArgument *bound, unsigned order) {
     if (access == BUFFER_MUT) require_buffer_write(local);
     /* Existing unsafe C calls on owned locals permit explicit pointer aliases.
        Scoped forwarding must still enforce the Meo parameter contract. */
-    if (!local->buffer_mode && !param->buffer_mode) return local;
     /* Collapse local alias chains to the original binding. Forwarding
        enforces exclusivity again at every call boundary. */
     for (unsigned i = 0; i < order; ++i) {
         int prior = buffer_access(bound[i].parameter);
         Expression *arg = bound[i].input;
+        Binding *previous = arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
+        if (!local->buffer_mode && !param->buffer_mode &&
+            previous && !previous->buffer_mode && !bound[i].parameter->buffer_mode)
+            continue;
         if (prior && (access == BUFFER_MUT || prior == BUFFER_MUT) &&
             arg->kind == VARIABLE && buffer_root(find_local(arg->token.text)) == buffer_root(local))
             fail("conflicting buffer arguments for '%s'", local->name);

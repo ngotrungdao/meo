@@ -300,6 +300,6 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     if (absent) fputs("    }\n", ctx->output);
     if (held)
         fputs("    }\n    meo_release_owner();\n", ctx->output);
-    flow_stored(s, emit_c_lowering_nullable(value));
+    flow_stored(s);
 }
 

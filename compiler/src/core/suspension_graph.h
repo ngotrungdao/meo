@@ -46,7 +46,7 @@ struct Instance {
     Target *returns;
     const char *operation;
     const char *atomic_restriction;
-    int enters_reply;
+    int enters_reply, creates_isolate;
     User *users;
     int queued;
     Instance *next, *pending;
@@ -56,7 +56,7 @@ struct SuspensionNode {
     Function *function;
     const char *operation;
     const char *atomic_restriction;
-    int enters_reply;
+    int enters_reply, creates_isolate;
     Target *dispatch, *closures, *direct;
     Call *initializers;
     int has_restricted_calls, registered;

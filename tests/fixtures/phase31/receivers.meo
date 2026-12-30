@@ -1,0 +1,129 @@
+import std.console { print };
+
+exception Wrong { int64 v_case; }
+void check(bool v_ok, int64 v_case) {
+    if (!v_ok) { throw Wrong(v_case); }
+}
+
+alias Render = string Function(string);
+class Calls {
+    static int64 v_arguments;
+    static int64 v_dispatches;
+}
+
+string tick() {
+    Calls.v_arguments = Calls.v_arguments + 1;
+    return `arg${Calls.v_arguments}`;
+}
+
+class Holder { Slot e_slot; }
+class Slot indexed {
+    string v_text;
+    constructor(string v_text) { this.v_text = v_text + "!"; }
+
+    string render(string v_arg) {
+        Calls.v_dispatches = Calls.v_dispatches + 1;
+        return (this?.v_text ?? "absent") + v_arg;
+    }
+    string get(string v_key) {
+        Calls.v_dispatches = Calls.v_dispatches + 1;
+        return (this?.v_text ?? "absent") + v_key;
+    }
+    void set(string v_key, string v_input) {
+        Calls.v_dispatches = Calls.v_dispatches + 1;
+        this?.v_text = v_key + v_input;
+    }
+    string resume(Holder w_owner) {
+        string v_before = this?.v_text;
+        replaceInSibling(w_owner);
+        check(this == null, 30);
+        return v_before + (this?.render(tick()) ?? "expired");
+    }
+}
+
+void replaceInSibling(Holder w_owner) {
+    Task<void> s_replace = async { w_owner?.e_slot = new Slot("new"); };
+    yield();
+    await s_replace;
+}
+
+string staged(Holder w_owner) {
+    string v_input = tick();
+    replaceInSibling(w_owner);
+    return v_input;
+}
+
+void absent(Slot w_slot) {
+    Calls.v_arguments = 0;
+    Render v_call = w_slot?.render;
+    check(w_slot?.render(tick()) == null, 1);
+    check(v_call?.(tick()) == null, 2);
+    check(w_slot?.[tick()] == null, 3);
+    w_slot?.[tick()] = tick();
+    check(Calls.v_arguments == 0 && Calls.v_dispatches == 0, 4);
+    check(v_call(tick()) == null && Calls.v_arguments == 1, 5);
+    Calls.v_arguments = 0;
+}
+
+void live() {
+    Slot s_live = new Slot("old");
+    Slot w_live = s_live;
+    Render v_call = w_live?.render;
+    check((w_live?.render(tick()) ?? "") == "old!arg1", 6);
+    check((v_call?.(tick()) ?? "") == "old!arg2", 7);
+    check((v_call(tick()) ?? "") == "old!arg3", 8);
+    check((w_live?.[tick()] ?? "") == "old!arg4", 9);
+    w_live?.[tick()] = tick();
+    check(s_live.v_text == "arg5arg6" && Calls.v_dispatches == 5, 10);
+    Calls.v_dispatches = 0;
+    Calls.v_arguments = 0;
+}
+
+void replaced(Holder w_owner, Slot w_old, int64 v_expected, int64 v_case) {
+    check(w_old == null && (w_owner?.e_slot?.v_text ?? "") == "new!", v_case);
+    check(Calls.v_arguments == v_expected && Calls.v_dispatches == 0, v_case);
+    Calls.v_arguments = 0;
+}
+
+void main() {
+    Slot w_absent;
+    absent(w_absent);
+    live();
+    Holder s_owner = new Holder();
+    Holder w_owner = s_owner;
+    s_owner.e_slot = new Slot("old");
+    Slot w_old = s_owner.e_slot;
+    check(s_owner.e_slot?.render(staged(w_owner)) == null, 11);
+    replaced(w_owner, w_old, 1, 12);
+    absent(w_old);
+
+    w_old = s_owner.e_slot;
+    Render v_bound = w_old?.render;
+    check(v_bound?.(staged(w_owner)) == null, 13);
+    check(v_bound?.(tick()) == null && Calls.v_arguments == 1, 14);
+    check(v_bound(tick()) == null, 15);
+    replaced(w_owner, w_old, 2, 16);
+
+    w_old = s_owner.e_slot;
+    v_bound = w_old?.render;
+    check(v_bound(staged(w_owner)) == null, 17);
+    replaced(w_owner, w_old, 1, 18);
+
+    w_old = s_owner.e_slot;
+    check(s_owner.e_slot?.[staged(w_owner)] == null, 19);
+    replaced(w_owner, w_old, 1, 20);
+
+    w_old = s_owner.e_slot;
+    s_owner.e_slot?.[staged(w_owner)] = tick();
+    replaced(w_owner, w_old, 1, 21);
+
+    w_old = s_owner.e_slot;
+    s_owner.e_slot?.[tick()] = staged(w_owner);
+    replaced(w_owner, w_old, 2, 22);
+
+    s_owner.e_slot = new Slot("original");
+    w_old = s_owner.e_slot;
+    check((w_old?.resume(w_owner) ?? "") == "original!expired", 23);
+    replaced(w_owner, w_old, 0, 24);
+    print("weak dispatch passed");
+}

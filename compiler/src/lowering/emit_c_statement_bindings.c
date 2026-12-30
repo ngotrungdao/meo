@@ -551,6 +551,7 @@ void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
     }
     emit_c_lowering_cleanup_to(ctx, boundary);
     bind_token(&s->token, s->type);
+    flow_local_initializer(meo_context->locals, s->value);
     meo_context->locals->final_site = s->final_site;
     meo_context->locals->exception_frame_storage = s->exception_frame_storage;
 }

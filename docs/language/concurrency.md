@@ -60,10 +60,12 @@ failed copy; another await may retry.
 An `s_` local owns its task. A class can own an `e_` task field, initialized
 or replaced with `parent.e_work = async { ... };`. Clearing it with `null`,
 replacing it or losing the parent cancels unfinished work. Bare launches and
-ownership transfers are rejected. Captures follow closure rules: values are
-copied at launch and updates remain local to the task across catches and
-finalizers; use explicit `w_` references instead of capturing strong
-owners. Multiple tasks can await the same weak reference. An already expired
+ownership transfers are rejected. [Captured bindings](functions-and-closures.md#callable-ownership)
+are read-only. Values are copied at launch. For mutable work, initialize a
+fresh task local from the captured value before the `try` so its `catch`
+and `finally` blocks can observe updates. Use an explicit `w_` reference
+to observe a managed object without capturing its strong owner.
+Multiple tasks can await the same weak reference. An already expired
 weak reference yields null for a non-void result; cancellation during a
 pending wait raises `TaskCancelledException`. A committed delivery survives
 owner destruction. A task cannot catch its own cancellation.
@@ -116,10 +118,13 @@ channel access. Launching a separate task does not run its body inline.
 
 These checks apply even when the program has no other runnable task.
 User-defined enum methods participate in the same analysis as ordinary
-functions. Constructing a derived class includes the selected base
-constructor, whether the call to `super()` is explicit, implicit or part
-of a compiler-supplied constructor. The [restricted call tests](../../tests/harness/phase30_2.py)
-compare these paths in both `finally` and `atomic`.
+functions. The [restricted call tests](../../tests/harness/phase30_2.py)
+cover expressions passed to constructors in both `finally` and `atomic`.
+An ordinary caller may suspend while computing an argument to `new`.
+[Construction](ownership.md#construction-cd) itself always excludes
+suspension and isolate creation. The [construction tests](../../tests/harness/phase31_atomic.py)
+cover field initializers and base calls, including `super(...)` arguments,
+implicit calls and compiler-supplied constructors.
 
 #### Callable targets in cleanup
 
@@ -144,7 +149,7 @@ void main() {
 ```
 
 Changing the last call to `run(v_job)` makes the program invalid.
-The [compiler analysis](../../compiler/src/lowering/emit_c_suspension.c)
+The [compiler analysis](../../compiler/src/effects/sema_effects.c)
 tracks callable assignments, parameters, return values and captures by
 value. It follows calls through constructors, generic specializations and
 recursion. It combines possible targets at branches and repeats loop
@@ -310,6 +315,11 @@ the outcome.
 Bind the result to an initialized `v_` local. The binding is immutable
 even when `final` is omitted. Check that same local's `status` against
 `ChannelStatus.Received` in an `if` or `switch` before reading `value`.
+For a record payload, call `receive()` or `tryReceive()` in a top-level
+function. The result contains the record even when only status is used.
+Methods can pass an endpoint to that function and consume a scalar result.
+Check `ChannelStatus.Received` on the same result before reading its value.
+
 A received `T?` can itself be null. `Empty` is specific to `tryReceive()`.
 `Closed` follows draining and `Expired` indicates loss of the owner.
 None of these three statuses supplies a payload.
@@ -397,10 +407,13 @@ Blocks nest. Return, break, continue, exceptions and cancellation restore
 the previous depth. Changes already made remain visible after an exception.
 Cancellation and termination checkpoints stay active. A new `async` task
 waits for a scheduling opportunity after the outermost block. If its owner
-leaves scope first, it can be cancelled before it starts.
+leaves scope first, it can be cancelled before it starts. The
+[nested exit example](../../tests/fixtures/phase31_atomic.meo) checks both
+lifetimes and counts native releases after each exit.
 
 The compiler checks direct and indirect calls using the same target analysis
-as cleanup. It forbids suspension and isolate creation. Use `trySend` and
+as cleanup. Both forbid suspension. An atomic block also forbids isolate
+creation and calls to native functions without `atomic_safe`. Use `trySend` and
 `tryReceive` for nonblocking channel operations. Other isolates can observe
 each operation separately. Runtime checks guard suspension paths. In task
 builds with runtime validation, an outermost block that exceeds one second

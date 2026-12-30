@@ -110,9 +110,31 @@ int64 size(final int64 v_blocks) {
   `super`. Reads before initialization, repeated writes and initialization
   from ordinary methods are errors. The checker conservatively disallows
   first writes in loops, protected bodies with catches and `finally`.
+  A switch break carries the assignment state at that point to the switch
+  exit. A copy fallback cannot read an uninitialized field. Creating a
+  closure or queuing a task can precede assignment if it cannot observe
+  the receiver. Constructor `this` cannot be captured.
 - `final` does not introduce an owner or freeze a referenced object graph.
   Strong, weak and embedded binding modifiers are excluded. Native
   `const` continues to describe read-only access.
+
+| Operation | Module final | Local final or ordinary expression |
+| --- | --- | --- |
+| Checked numeric and `char4` conversion | Fold at compile time, diagnose invalid values | Checked at execution |
+| Nullable conversion such as `tryToChar4()` | Excluded | Returns null on conversion failure |
+| Boolean equality and numeric comparisons | Fold compatible operands | Same operand rules |
+| Enum `==` and `!=` | Same enum type only | Same enum type only |
+| Arbitrary user calls | Excluded | Allowed subject to ordinary effect rules |
+
+Module finals support `==` and `!=` on compatible nullable numeric,
+Boolean and enum constants, including a comparison with `null` in either
+order. Two absent values compare equal. Exactly one absent operand makes
+equality false, including when the other operand is zero or false.
+The operands still need compatible types. Ordering needs present values.
+
+A `char4` result represents a Unicode scalar from 0 through 1114111,
+excluding 55296 through 57343. For example, `final char4 v_a = (65).toChar4();`
+has the same value at module scope and inside a function.
 
 ### Assignment and initialization
 
@@ -529,6 +551,32 @@ An object-constrained generic type parameter can be used as a weak or embedded c
 
 Generic functions and methods, including static methods, can accept these collection types as weak parameters. Type arguments can be inferred from compatible collection arguments or supplied explicitly. Collection element types and ownership must match; a null argument alone cannot determine a type argument. Passing a collection weakly does not extend its lifetime.
 
+Explicit type arguments and inferred arguments follow the same checks. A
+parameter of type `List<T>` accepts `List<int64?>` when `T` is `int64?`.
+Supplying `int64` explicitly rejects this list. The same rule applies to
+nested collections, map keys and values and weak versus embedded storage.
+The compiler checks each used specialization, including operations on
+static properties. An unused generic body is checked when first specialized.
+
+For weak collection storage, pass an existing live reference. A literal
+`null` (even in parentheses) cannot be stored. To remove a weak entry,
+use `removeAt(index)` on a list or `remove(key)` on a map. The following
+operations illustrate the distinction between storage and lookup.
+
+```meo
+class Item {}
+
+void main() {
+    Item s_item = new Item();
+    Item w_item = s_item;
+    Set<weak Item> s_set = new Set<weak Item>();
+    s_set.add(w_item);
+    s_set.contains(null);  // Legal search, returns false.
+    // s_set.add(null);    // Compile error.
+    s_set.remove(w_item);
+}
+```
+
 Lists and map values support nullable value types. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](../../examples/92_nullable_collections/main.meo).
 
 All lists support `count()`, `isEmpty()`, and `clear()`. The first two return `int64` and `bool`, respectively. `count()` includes null value entries. Use `?.` on weak and embedded lists. An absent receiver yields null for both queries and skips `clear()`.
@@ -561,7 +609,7 @@ All list types support `remove(value)`. It applies the same matching rules as `i
 
 `removeAll(value)` uses the same rules as `remove(value)` and returns the number of entries removed as `int64`. It preserves the relative order of surviving entries and retains the list's capacity. On an embedded list, a live object can match at most one entry. An absent or expired receiver accessed through `?.` returns null.
 
-Weak-list insertion and replacement require live references. Indexed assignment and `replaceAt` reject literal null at compile time. A weak expression that evaluates to null or has expired raises a runtime error before replacement. When a target is destroyed, all entries referring to it are removed and their handles released; later indices shift. Active iteration continues safely and skips removed entries. `removeExpired()` is retained for compatibility and returns zero after automatic cleanup. Replacing or removing a live entry, or destroying the list, releases its stored handle. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained null slots.
+Weak-list insertion and replacement require live references. The compiler rejects literal null in `add`, `insertAt`, `replaceAt` and indexed assignment. A weak expression that evaluates to null or has expired raises a runtime error before replacement. When a target is destroyed, all entries referring to it are removed and their handles released; later indices shift. Active iteration continues safely and skips removed entries. `removeExpired()` is retained for compatibility and returns zero after automatic cleanup. Replacing or removing a live entry, or destroying the list, releases its stored handle. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained null slots.
 
 ### Embedded elements
 
@@ -699,9 +747,9 @@ Existing executables must be rebuilt to apply either switch.
 
 Use `?.[key]` and `?.method(...)` with weak or embedded map references. The runtime rechecks the map after evaluating arguments. An absent or expired receiver skips the operation and yields null when it would otherwise return a value. Inserting a new key, removing an existing key, or clearing a map during active iteration raises a runtime error.
 
-A weak-value map accepts existing compatible live object references. Insertion and indexed assignment require a live value. Indexed assignment rejects literal null at compile time and a null or expired reference at runtime. Migrate `s_map[key] = null` to `s_map.remove(key)`. Nullable value maps still store null as a value. When a target dies, entries referring to it are removed and their handles and keys released. Active iterators continue safely, skipping removed entries. Explicit removal during iteration still raises a runtime error. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained keys with null values.
+A weak-value map accepts existing compatible live object references. Insertion and indexed assignment require a live value. Both operations reject literal null at compile time. A weak expression that evaluates to null or expires fails at runtime. Migrate `s_map[key] = null` to `s_map.remove(key)`. Nullable value maps still store null as a value. When a target dies, entries referring to it are removed and their handles and keys released. Active iterators continue safely, skipping removed entries. Explicit removal during iteration still raises a runtime error. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained keys with null values.
 
-A weak-key map compares object identity. Inserting or assigning with a null or expired key raises a runtime error; lookup and removal with one report a missing key. The key is rechecked after evaluating the value. When a key's target dies, its entry and value are released automatically, including during iteration. Current weak key bindings become null and iterators continue without skipping surviving entries. Destroying the map unregisters its keys without destroying their targets. Retained capacity may reflect the peak live size.
+A weak-key map compares object identity. Insertion and indexed assignment reject a literal null weak key at compile time. A null or expired key from a weak expression raises a runtime error on storage. In contrast, lookup and removal with one report a missing key. The key is rechecked after evaluating the value. When a key's target dies, its entry and value are released automatically, including during iteration. Current weak key bindings become null and iterators continue without skipping surviving entries. Destroying the map unregisters its keys without destroying their targets. Retained capacity may reflect the peak live size.
 
 For `Map<weak K, weak V>`, expiration of either target removes the entry and unregisters the other reference, including when both references point to the same object. Insertion and assignment require both targets to be live. Use `remove(key)` for explicit removal.
 
@@ -713,7 +761,7 @@ Key/value iteration binds both values from the current entry before executing th
 
 ## Sets
 
-`Set<T>` stores unique values in insertion order. Supported value element types are the same as map keys; `Set<weak T>` stores non-owning references to objects. Create a set with `new Set<T>()` in an `s_` local or an `e_` field. A `w_` reference can observe an existing set.
+`Set<T>` stores unique values in insertion order. Supported value element types are the same as map keys; `Set<weak T>` stores non-owning references to objects. Create a set with `new Set<T>()` in an `s_` local, a static `s_` property or an `e_` field. A `w_` reference can observe an existing set.
 
 `Set<embed T>` constructs and owns a fresh object with `add(new T(...))`. Membership checks and removal use a weak reference to the same live object; equal fields do not make separate objects duplicates. Iteration binds each element weakly. Removing an element or clearing/destroying the set destroys its owned object.
 
@@ -734,9 +782,9 @@ input, and failure while building a result preserves the existing destination.
 | `union(other, destination)` | Replaces the destination with the left set's values, then the right set's additional values. |
 | `intersection(other, destination)`, `difference(other, destination)` | Replace the destination with matching or remaining values in left-set order. |
 
-Set operations build their result before changing the destination. For value and weak sets, the destination can be either input set. Allocation failure preserves the existing sets. Changes to a set during active iteration raise a runtime error. Duplicate adds and missing removals leave iteration valid. Through `?.`, an absent set skips the operation and yields null for queries that return a value.
+The other input must match the receiver’s set type. Value and weak sets require the same destination type. For `Set<embed T>`, use a `Set<weak T>` destination so that the input sets retain ownership. Pass set arguments through weak references. Set operations build their result before changing the destination. For value and weak sets, the destination can be either input set. Allocation failure preserves the existing sets. Changes to a set during active iteration raise a runtime error. Duplicate adds and missing removals leave iteration valid. Through `?.`, an absent set skips the operation and yields null for queries that return a value.
 
-Weak-set membership uses object identity. Adding null or an expired reference raises a runtime error; checking or removing one returns false. When a target dies, its entries are removed automatically, including during iteration. Active iterators continue in order, and a current weak binding becomes null if its target dies. Weak set operations produce non-owning entries and do not extend target lifetimes. Expired entries and their registrations do not accumulate, although capacity can remain at its peak live size.
+Weak-set membership uses object identity. Adding literal null is a compile error. Adding a weak expression that is null or expired raises a runtime error. Checking or removing a null or expired reference returns false. When a target dies, its entries are removed automatically, including during iteration. Active iterators continue in order, and a current weak binding becomes null if its target dies. Weak set operations produce non-owning entries and do not extend target lifetimes. Expired entries and their registrations do not accumulate, although capacity can remain at its peak live size.
 
 ## String values
 
@@ -1086,7 +1134,10 @@ alias Finder<T : object> = weak T Function(weak T);
 The result is a non-owning weak handle. It can be null or expire when the
 target's owner is destroyed or replaces a child. Meo rejects a return
 when it can prove that the target belongs to the returning function.
-This includes direct returns, local aliases and embedded children.
+This includes direct returns, local aliases, embedded children and
+forwarding calls whose possible targets all return observations of local
+owners. A fresh weak collection can also carry a proven local observation.
+The compiler tracks the target independently of the collection's owner.
 Returning a weak parameter is legal because the caller may still own
 the target. See [callable ownership](functions-and-closures.md#callable-ownership)
 for examples and the corresponding rule for bound methods.
@@ -1294,8 +1345,22 @@ int64 positive(int64? v_n) {
 }
 ```
 
-An ordinary assignment clears the proof. The declared type still permits
-`null`, and another test can establish presence again. Repeated reads of
+Successful initialization or assignment of a proven present value also
+establishes presence for a stable local or parameter. Assigning `null` or a
+possibly absent result clears that proof. At a join, every continuing path
+must establish presence. The original slot still permits `null`, and a
+comparison with null or `??` may still inspect its presence bit.
+
+```meo
+int64 readCount(int64? v_count) {
+    v_count = 4;
+    int64 v_copy = v_count;
+    v_count = null;
+    return v_count ?? v_copy;
+}
+```
+
+Repeated reads of
 fields, static properties and indexed elements require a fresh observation.
 Copy the value to a local before testing it. Weak objects still require
 `?.`. A presence proof cannot change a C pointer parameter's storage rules.
@@ -1347,6 +1412,8 @@ A raw weak reference cannot be unwrapped into an owner. See the
 Use `??=` on a nullable variable or field to evaluate a fallback only when
 the current value is absent. A guaranteed non-null fallback establishes
 presence for a nullable local or parameter in the current block.
+A switch fallback qualifies when every arm that can supply a result
+guarantees presence. One possible null result requires another guard.
 
 ```meo
 string display(string? v_name) {
@@ -1436,6 +1503,8 @@ for the byte budget, cancellation and receive rules.
   record at any depth. This includes nullable records, map keys and set
   elements. A concrete record field is invalid even in an unused generic
   class. A typed channel endpoint holds a handle and stores no message.
+  A receive result includes its payload. Receive a record in a top-level
+  function even when checking only status or using a temporary result.
 * Use a top-level function to read a record into an object or construct a
   message from an object. Methods and constructors cannot take, return or
   use records or collections of records. This also covers temporary values
@@ -1495,7 +1564,11 @@ Functions and methods can call themselves or one another, including across the l
 
 ## Function overloads and named parameters
 
-Top-level functions, class methods and class constructors support overloading by parameter count. Calls select the overload by the total number of arguments. Declarations in one scope with the same name and parameter count are rejected.
+Top-level functions, class methods and class constructors support overloading by parameter count. Calls select the overload by the total number of arguments. Two ordinary declarations in one scope cannot share a name and parameter count. A top-level generic declaration can have the same name and arity as an ordinary function. A call without type arguments selects the ordinary function first. Explicit type arguments select the generic declaration.
+
+Use `Type.method()` for a static call, including an inherited or generic method.
+The type name has no receiver that can expire. Use `??` only when the method
+returns a nullable value. A weak instance still uses `?.`.
 Class method selection precedes virtual dispatch. A method reference without
 a call must identify a single arity.
 
@@ -4734,6 +4807,13 @@ to `uint64`. `tryToInt64()` and `tryToUInt64()` return null instead.
 Rename user methods that conflict with these built-in names.
 
 Nullable flags, value copying, record and class fields, lists, maps and sets follow existing enum value rules. Declared members can be iterated in declaration order; `count` counts only those members. `name()` is not supported on flags combinations. A flags switch requires a `default`, because combinations are not limited to individual members.
+
+A type pattern uses the same compatibility rule as `is`. Two concrete
+classes must be related by inheritance. When either side is an interface,
+the dynamic object must satisfy the target at runtime. This includes
+inherited implementations. An expired reference can match `null` and
+cannot match a type pattern. A successful binding is weak. Duplicate
+constant labels are compared at subject precision, so `0` and `-0` overlap.
 
 Switch statements and expressions use these forms:
 

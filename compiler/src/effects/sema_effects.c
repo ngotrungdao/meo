@@ -174,6 +174,8 @@ void sema_effects_suspension(const char *operation) {
         fail("%s is not allowed in finally", operation);
     if (effects.atomic_depth)
         fail("%s is not allowed in %s", operation, atomic_region());
+    if (class_initializer(effects.function))
+        fail("%s is not allowed in constructors", operation);
     if (effects.function)
         current_node()->operation = operation;
 }
@@ -210,6 +212,8 @@ static Call *record_call(const char *name) {
         call->atomic = atomic_region();
         node->has_restricted_calls = effects.restricted = 1;
     }
+    if (class_initializer(effects.function))
+        node->has_restricted_calls = effects.restricted = 1;
     call->next = *head;
     return *head = call;
 }
@@ -262,8 +266,14 @@ void sema_effects_callable(Expression *expression, StructType *signature) {
 
 void sema_effects_task(Function *body) {
     if (!effects.function) return;
-    if (body->isolate_body)
+    if (body->isolate_body) {
+        if (class_initializer(effects.function))
+            fail("isolate creation is not allowed in constructors");
+        /* Unmarked C calls also restrict atomic blocks, but remain legal in
+           ordinary constructors. Keep this fact even if a helper does both. */
+        current_node()->creates_isolate = 1;
         sema_effects_atomic_restriction("isolate creation");
+    }
     Call *call = record_call(body->name.text);
     call->direct = body;
     call->launch = 1;
@@ -572,6 +582,7 @@ static Instance *instance(Analysis *a, Function *fn, Variable *inputs) {
     i->operation = node->operation;
     i->atomic_restriction = node->atomic_restriction;
     i->enters_reply = node->enters_reply;
+    i->creates_isolate = node->creates_isolate;
     i->next = node->instances;
     node->instances = i;
     enqueue(a, i);
@@ -618,10 +629,14 @@ static Target *value(Analysis *a, Variable *env, Expression *e) {
 }
 
 static void suspend(Analysis *a, Call *call, const char *operation) {
-    if (call->cleanup || call->atomic) {
-        locate(a->site->token);
+    const char *region = call->cleanup ? "finally" : call->atomic;
+    if (!region && class_initializer(a->current->function))
+        region = "constructors";
+    if (region) {
+        /* Implicit base construction has no statement of its own. */
+        locate(a->site ? a->site->token : a->current->function->name);
         fail("call to '%s' may suspend via '%s' and is not allowed in %s",
-             call->name, operation, call->cleanup ? "finally" : call->atomic);
+             call->name, operation, region);
     }
     if (!a->current->operation) a->current->operation = operation;
 }
@@ -709,6 +724,13 @@ static Target *apply(Analysis *a, Variable *env, Call *call, Function *fn, Varia
     if (call->launch) return NULL;
     depend(callee, a->current);
     if (callee->operation) suspend(a, call, callee->operation);
+    if (callee->creates_isolate) {
+        if (class_initializer(a->current->function)) {
+            locate(a->site ? a->site->token : a->current->function->name);
+            fail("call to '%s' reaches isolate creation and is not allowed in constructors", call->name);
+        }
+        a->current->creates_isolate = 1;
+    }
     if (callee->enters_reply) {
         if (call->cleanup) {
             locate(a->site->token);
@@ -933,11 +955,12 @@ static void solve(Analysis *a) {
         const char *operation = i->operation;
         const char *restriction = i->atomic_restriction;
         int reply = i->enters_reply;
+        int isolate = i->creates_isolate;
         Variable *env = copy_env(i->inputs);
         calls(a, env, NULL, i->function->suspension->initializers);
         block(a, i->function->body, env, NULL);
         if (returns != i->returns || operation != i->operation ||
-            restriction != i->atomic_restriction || reply != i->enters_reply)
+            restriction != i->atomic_restriction || reply != i->enters_reply || isolate != i->creates_isolate)
             for (User *u = i->users; u; u = u->next)
                 enqueue(a, u->caller);
     }
@@ -1096,4 +1119,7 @@ void sema_effects_check(void) {
             prepare_dispatch_targets(function);
     check_suspension();
     sema_check_static_cycles();
+    /* Generic instances and the complete virtual dispatch sets are now available. */
+    for (EffectVisited *v = effects.visited; v; v = v->next)
+        check_return_lifetime(v->function);
 }

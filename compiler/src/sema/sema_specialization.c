@@ -1,5 +1,7 @@
 #include "sema_internal.h"
 #include <errno.h>
+#include <math.h>
+#include <float.h>
 #include <stdlib.h>
 
 typedef struct GenericImplementation {
@@ -161,36 +163,91 @@ static int needs_block(Statement *body) {
 static FlowRoutes discover_block(Statement *body, Type result, Class *result_class);
 static void discover(Expression *e, Type expected, Class *weak);
 
+/* Check the signed expression as one literal so the minimum signed
+   value remains representable. Use the destination precision. */
+void check_number(Expression *e, Type type) {
+    int negative = e->kind == NEGATE && equal(e->token.text, "-");
+    Expression *number = negative ? e->left : e;
+    if (!number || number->kind != LITERAL || number->token.kind != NUMBER) return;
+    const char *text = number->token.text;
+    locate(e->token);
+    errno = 0;
+    if (is_float_type(type)) {
+        double n = type == FLOAT32 ? (double)strtof(text, NULL) : strtod(text, NULL);
+        double limit = type == FLOAT32 ? FLT_MIN : DBL_MIN;
+        if (!isfinite(n) || (errno == ERANGE && (!n || n > limit)))
+            fail("%s literal is out of range", type_name(type));
+    } else if (is_integer_type(type) && !has_fractional_literal(number)) {
+        uint64_t max = integer_maximum(type);
+        if (negative) max = type >= TYPE_UINT8 ? 0 : max + 1;
+        uint64_t n = strtoull(text, NULL, 10);
+        if (errno == ERANGE || n > max) fail("%s literal is out of range", type_name(type));
+    }
+}
+
 /* Check only resolved value positions. Contextual literals take their
    width from the destination. Ownership and adapters have separate rules. */
-static void discover_value(Expression *e, Type expected, Class *weak) {
+static void discover_destination(Expression *e, Type expected, Class *weak, const char *role) {
     discover(e, expected, weak);
-    if (!meo_context->report || !e || !expected || expected == VOID || expected == OBJECT ||
-        expected == WEAK || weak) return;
+    if (e && expected) check_number(e, base_value_type(expected));
+    if (!e || !expected || expected == VOID || expected == OBJECT ||
+        expected == WEAK || expected == EMBEDDED || weak) return;
+    if (is_null_literal(e)) {
+        if (!has_nullable_storage(expected) && !is_native_pointer(expected)) {
+            locate(e->token);
+            if (role) fail("%s: cannot assign null to %s", role, type_name(expected));
+            fail("cannot assign null to %s", type_name(expected));
+        }
+        return;
+    }
+    /* A nullable result may reach the destination through indexing, a
+       coalescing expression or await, independently of the outer syntax. */
+    if (!role && (e->kind == INDEX || e->kind == AWAIT ||
+        (e->kind == BINARY && equal(e->token.text, "??")))) {
+        Type result = expression_value_type(e);
+        if (has_nullable_storage(result) && !has_nullable_storage(expected)) {
+            locate(e->token);
+            require_value_type(expected, base_value_type(result), 1);
+        }
+        return;
+    }
+    if (!meo_context->report && !role) return;
     if (e->kind == VARIABLE && !find_local(e->token.text)) {
         StructType *signature = struct_for_type(base_value_type(expected));
         if (signature && signature->callable_type) return;
         require_variable(NULL, e->token.text);
     }
-    if (e->kind != VARIABLE && e->kind != FIELD && e->kind != LITERAL && e->kind != CALL &&
+    if (!role && e->kind != VARIABLE && e->kind != FIELD && e->kind != LITERAL && e->kind != CALL &&
         e->kind != METHOD) return;
-    if (e->kind == LITERAL && equal(e->token.text, "null") && e->token.kind == NAME) return;
     if (e->kind == FIELD && e->callable_target) return;
     Type base = base_value_type(expected);
+    if (role && e->kind == SWITCH_EXPRESSION) return; /* each arm has its own destination */
+    if (role && e->kind == NEW_OBJECT) {
+        locate(e->token);
+        fail("%s: expected %s, got a constructor", role, type_name(expected));
+    }
     Type actual = expression_value_type(e);
-    if (e->kind == LITERAL && e->token.kind == NUMBER && is_integer_type(base) && !has_fractional_literal(e)) {
-        errno = 0;
-        unsigned long long n = strtoull(e->token.text, NULL, 10);
-        if (errno == ERANGE || n > integer_maximum(base)) {
-            locate(e->token);
-            fail("%s literal is out of range", type_name(base));
-        }
+    if (role) {
+        locate(e->token);
+        Type numeric = numeric_default(e);
+        if (numeric && (is_float_type(base) || (is_integer_type(base) && numeric == INTEGER)))
+            actual = base;
+        if (actual) require_destination_type(expected, base_value_type(actual), has_nullable_storage(actual), role);
+        return;
     }
     if (e->kind == LITERAL && e->token.kind == NUMBER &&
         (is_float_type(base) || (is_integer_type(base) && !has_fractional_literal(e))))
         actual = base;
+    if (actual == WEAK && has_nullable_storage(expected)) {
+        locate(e->token);
+        require_value_type(expected, actual, 0);
+    }
     if (actual && actual != WEAK && actual != OBJECT)
         require_value_type(expected, base_value_type(actual), has_nullable_storage(actual));
+}
+
+static void discover_value(Expression *e, Type expected, Class *weak) {
+    discover_destination(e, expected, weak, NULL);
 }
 
 /* The provider receives a ticket. The referenced handler and any
@@ -587,6 +644,61 @@ static void verify_replies(void) {
 
 /* A call must never manufacture a weak argument from an owner.
    Check the written expression before lowering can acquire a handle. */
+/* A concrete collection parameter has the same invariant shape whether
+   the caller supplied type arguments or inference filled them in. */
+static void collection_reference(Expression *input, Class *leaf, int tag, const char *role) {
+    if (is_null_literal(input)) return;
+    locate(input->token);
+    Binding *source = object_binding(input);
+    if (!weak_source_compatible(source, leaf, tag))
+        fail("incompatible %s: expected %s, got %s", role, reference_type_name(leaf, tag),
+             reference_type_name(source->class_type, source->list_type));
+}
+
+static void discover_member(Expression *arg, CollectionMember member, int storing,
+                            const char *role, const char *operation) {
+    if (member.type != WEAK && member.type != EMBEDDED) {
+        discover_destination(arg, member.type, NULL, role);
+        return;
+    }
+    discover(arg, member.type, member.referent);
+    locate(arg->token);
+    if (storing && member.type == EMBEDDED) {
+        if (matches_embedded_constructor(arg, member.referent, member.child)) return;
+        const char *name = reference_type_name(member.referent, member.child);
+        if (equal(role, "list element")) {
+            if (arg->kind == NEW_OBJECT && !arg->runtime_type && arg->list_type == member.child)
+                fail("embedded list %s requires a constructor for '%s'", operation, name);
+            fail("embedded list %s expects %snew %s(...)", operation,
+                 equal(operation, "add") ? "" : "an index and ", name);
+        }
+        if (equal(role, "map value"))
+            fail("embedded map %s expects a key and new %s(...)", operation, name);
+        fail("embedded collection key expects new %s(...)", name);
+    }
+    if (is_null_literal(arg)) {
+        if (storing) fail("cannot store null in a weak %s", role);
+        return;
+    }
+    if (arg->kind == NEW_OBJECT)
+        fail("expected a weak reference for %s, got a constructor", role);
+    if (member.child)
+        collection_reference(arg, member.referent, member.child, role);
+    else
+        checked_reference_source(arg, member.referent, member.child);
+}
+
+static void discover_set_arguments(Expression *e, int tag) {
+    Expression *other = e->arguments, *destination = other->next;
+    discover(other, WEAK, NULL);
+    collection_reference(other, NULL, tag, "set source");
+    discover(destination, WEAK, NULL);
+    if (map_type(tag)->key == EMBEDDED)
+        embedded_set_destination(tag, destination);
+    else
+        collection_reference(destination, NULL, tag, "set destination");
+}
+
 static void require_explicit_reference(Expression *arg) {
     if (arg->kind != VARIABLE && arg->kind != FIELD) return;
     const char *name = arg->token.text;
@@ -653,10 +765,6 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
                     }
                 }
             }
-            if (expected && is_null_literal(input)) {
-                locate(input->token);
-                require_value_type(expected, WEAK, 0);
-            }
             discover_value(input, expected, NULL);
         }
         return;
@@ -688,6 +796,8 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
                     resource_argument_binding(bound, i);
             } else {
                 discover_value(bound[i].input, p->type, p->class_type);
+                if (p->type == WEAK && p->list_type)
+                    collection_reference(bound[i].input, p->class_type, p->list_type, "collection argument");
             }
         }
         return;
@@ -707,6 +817,8 @@ static void arguments(Expression *args, Function *target, StructType *callable) 
 static void discover_index(Expression *e, Statement *assignment) {
     discover(e->left, INVALID, NULL);
     IndexAccess access = resolve_index(e, assignment != NULL);
+    e->lifetime_class = access.item.child ? NULL : access.item.referent;
+    e->lifetime_embedded = !access.method && access.item.type == EMBEDDED;
     if (access.array) {
         discover_value(e->right, INTEGER, NULL);
         if (assignment) discover_value(assignment->value, access.item.type, NULL);
@@ -714,13 +826,18 @@ static void discover_index(Expression *e, Statement *assignment) {
     }
     Function *method = access.method;
     if (!method) {
-        discover(e->right, access.key.type, access.key.referent);
+        /* Indexed updates find an existing embedded key by identity.
+           Only insert constructs a key. Weak keys can be stored on write. */
+        int store_key = assignment && access.key.type != EMBEDDED;
+        discover_member(e->right, access.key, store_key,
+                        access.map ? "map key" : "list index", "index");
         if (assignment && access.item.type == WEAK && is_null_literal(assignment->value)) {
             locate(assignment->value->token);
             fail("cannot assign null to a weak entry; use %s", access.map ? "remove(key)" : "removeAt(index)");
         }
         if (assignment)
-            discover(assignment->value, access.item.type, access.item.referent);
+            discover_member(assignment->value, access.item, 1,
+                            access.map ? "map value" : "list element", "index");
         return;
     }
     e->kind = METHOD;
@@ -749,7 +866,7 @@ static void discover_index(Expression *e, Statement *assignment) {
 }
 
 static int builtin_arguments(Expression *e) {
-    if (!e->arguments && !meo_context->report)
+    if (!e->arguments && !meo_context->report && !meo_context->effect_discovery)
         return 0;
     Type receiver_type = hint(e->left);
     if (meo_context->report && primitive_method_result(e, receiver_type)) {
@@ -805,31 +922,60 @@ static int builtin_arguments(Expression *e) {
         if (factory->arguments) discover(factory->arguments, INTEGER, NULL);
         return 1;
     }
-    if (meo_context->report) {
-        BuiltinMethod method = resolve_builtin_method(e, receiver);
-        if (method.operation == COLLECTION_SWAP) list_swap_argument(e, receiver);
-        require_collection_arguments(e, tag, method.operation);
+    locate(e->token);
+    BuiltinOperation op = resolve_builtin_method(e, receiver).operation;
+    require_collection_arguments(e, tag, op);
+    if (op == COLLECTION_SWAP) {
+        list_swap_argument(e, receiver);
+        discover(e->arguments, WEAK, NULL);
+        return 1;
+    }
+    if (op == COLLECTION_UNION || op == COLLECTION_INTERSECTION || op == COLLECTION_DIFFERENCE) {
+        discover_set_arguments(e, tag);
+        return 1;
     }
     CollectionShape shape = collection_shape(tag, receiver->class_type);
-    if (!shape.count)
-        return 0;
-    const char *name = e->token.text;
+    int list = list_tag(tag);
+    int map = shape.count == 2;
     for (Expression *a = e->arguments; a; a = a->next) {
-        if (list_tag(tag) && equal(name, "join"))
-            discover(a, TEXT, NULL);
-        else if (list_tag(tag) && a == e->arguments && (equal(name, "insertAt") || equal(name, "replaceAt") ||
-                 equal(name, "removeAt") || equal(name, "reserve")))
-            discover(a, INTEGER, NULL);
-        else {
-            CollectionMember member = shape.members[shape.count == 2 && a != e->arguments];
-            if (member.type == WEAK && list_tag(tag) && equal(name, "replaceAt") && is_null_literal(a)) {
+        int first = a == e->arguments;
+        if (op == COLLECTION_JOIN) {
+            discover_destination(a, TEXT, NULL, "join separator");
+        } else if (list && first && (op == COLLECTION_INSERT || op == COLLECTION_REPLACE ||
+                   op == COLLECTION_REMOVE_AT || op == COLLECTION_RESERVE)) {
+            discover_destination(a, INTEGER, NULL, op == COLLECTION_RESERVE ? "list capacity" : "list index");
+        } else {
+            int storing = op == COLLECTION_ADD || op == COLLECTION_INSERT ||
+                          (op == COLLECTION_REPLACE && (list || !first));
+            const char *role = list ? "list element" : !map ? "set element" : first ? "map key" : "map value";
+            if (list && op == COLLECTION_REPLACE && shape.members[0].type == WEAK && is_null_literal(a)) {
                 locate(a->token);
                 fail("cannot assign null to a weak entry; use removeAt(index)");
             }
-            discover(a, member.type, member.referent);
+            discover_member(a, shape.members[map && !first], storing, role, e->token.text);
         }
     }
     return 1;
+}
+
+static void check_coalesce(Expression *e) {
+    Type storage = expression_storage_type(e->left);
+    if (!optional_slot(e->left, storage)) {
+        locate(e->token);
+        fail("'?" "?' requires a nullable value on the left");
+    }
+}
+
+static void check_operand(Expression *input, Type expected) {
+    if (is_null_literal(input)) {
+        locate(input->token);
+        fail("cannot assign null to %s", type_name(expected));
+    }
+    Type actual = expression_value_type(input);
+    if (has_nullable_storage(actual)) {
+        locate(input->token);
+        require_value_type(expected ? expected : base_value_type(actual), base_value_type(actual), 1);
+    }
 }
 
 static void discover(Expression *e, Type expected, Class *weak) {
@@ -845,6 +991,9 @@ static void discover(Expression *e, Type expected, Class *weak) {
     case VARIABLE:
         {
             Binding *reference = find_local(e->token.text);
+            e->lifetime_id = reference && !e->token.qualified ? reference->id : NULL;
+            if (e->lifetime_id && !reference->list_type)
+                e->lifetime_class = flow_read(reference)->class_type;
             if (reference)
                 semantic_observe(MEO_SEMANTIC_LOCAL_REFERENCE, &e->token,
                                  reference->type, reference->id, NULL);
@@ -881,6 +1030,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
         Binding *local;
         if (e->left && e->left->kind == VARIABLE) {
             Binding *callee_local = find_local(e->left->token.text);
+            e->left->lifetime_id = callee_local && !e->left->token.qualified ? callee_local->id : NULL;
             if (callee_local)
                 semantic_observe(MEO_SEMANTIC_LOCAL_REFERENCE,
                                  &e->left->token, callee_local->type,
@@ -968,8 +1118,6 @@ static void discover(Expression *e, Type expected, Class *weak) {
                     Type message = endpoint->endpoint_message->type;
                     if (meo_context->report) {
                         locate(arg->token);
-                        if (is_null_literal(arg) && !has_nullable_storage(message))
-                            require_value_type(message, WEAK, 0);
                         Binding *input = arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
                         if (input) require_value_binding(input);
                     }
@@ -987,6 +1135,9 @@ static void discover(Expression *e, Type expected, Class *weak) {
             }
         }
         if (meo_context->report) locate(e->token);
+        Type receiver_type = hint(e->left);
+        if (receiver_type == TEXT || is_numeric_type(receiver_type) || receiver_type == CHAR4)
+            check_operand(e->left, receiver_type);
         if (builtin_arguments(e)) {
             if (meo_context->effect_discovery) sema_effects_builtin_method(e);
             flow_invalidate_receiver();
@@ -998,6 +1149,12 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     case FIELD: {
         discover(e->left, INVALID, NULL);
+        Class *base = e->left->lifetime_class;
+        if (base) {
+            Binding *member = find_field(base, e->token.text);
+            e->lifetime_embedded = member && member->type == EMBEDDED;
+            e->lifetime_class = member && !member->list_type ? member->class_type : NULL;
+        }
         if (equal(e->token.text, "value") && e->left->kind == VARIABLE) {
             Binding *local = find_local(e->left->token.text);
             StructType *s = local ? struct_for_type(local->type) : NULL;
@@ -1040,17 +1197,23 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     case SWITCH_EXPRESSION: {
         discover(e->left, INVALID, NULL);
+        validate_switch(e->left, e->switch_arms, 1);
         FlowArms scope = flow_begin_arms(e->left, e->switch_arms);
         for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next) {
             discover(arm->pattern->constant, hint(e->left), NULL);
             flow_enter_arm(&scope, arm->pattern);
-            discover(arm->result, expected, weak);
+            discover_value(arm->result, expected, weak);
             flow_leave_arm(&scope, FLOW_NEXT);
         }
         return;
     }
     case LOGICAL_NOT:
         discover(e->left, BOOL, NULL);
+        check_operand(e->left, BOOL);
+        return;
+    case NEGATE:
+        discover(e->left, expected, NULL);
+        check_operand(e->left, INVALID);
         return;
     case AWAIT:
         if (meo_context->effect_discovery) sema_effects_suspension("await");
@@ -1060,6 +1223,7 @@ static void discover(Expression *e, Type expected, Class *weak) {
     case BINARY: {
         if (e->coalesce_throw_line) {
             discover(e->left, nullable_type(base_value_type(expected)), NULL);
+            check_coalesce(e);
             int live = meo_context->current_this_live;
             discover(e->right, INVALID, NULL);
             meo_context->current_this_live = live;
@@ -1067,8 +1231,10 @@ static void discover(Expression *e, Type expected, Class *weak) {
         }
         if (short_circuit(e)) {
             discover(e->left, BOOL, NULL);
+            check_operand(e->left, BOOL);
             FlowState saved = flow_begin_rhs(e);
             discover(e->right, BOOL, NULL);
+            check_operand(e->right, BOOL);
             flow_restore(saved);
             return;
         }
@@ -1084,7 +1250,31 @@ static void discover(Expression *e, Type expected, Class *weak) {
             left = nullable_type(base_value_type(operand));
         }
         discover(e->left, left, NULL);
+        int equality = equal(e->token.text, "==") || equal(e->token.text, "!=");
+        int fallback = equal(e->token.text, "??");
+        if (fallback) check_coalesce(e);
+        if (!equality && !fallback) check_operand(e->left, INVALID);
+        if (left) check_number(e->left, base_value_type(left));
         discover(e->right, operand, NULL);
+        if (!equality && !fallback) check_operand(e->right, INVALID);
+        if (equality && (is_null_literal(e->left) || is_null_literal(e->right))) {
+            Expression *other = is_null_literal(e->left) ? e->right : e->left;
+            Type storage = expression_storage_type(other);
+            if (!optional_slot(other, storage) && storage != WEAK && storage != EMBEDDED &&
+                !is_native_pointer(storage)) {
+                locate(e->token);
+                fail("null comparison requires a nullable value");
+            }
+        }
+        if (operand) check_number(e->right, base_value_type(operand));
+        if (comparison(e->token.text) && !is_null_literal(e->left) && !is_null_literal(e->right)) {
+            Type lhs = e->left->kind == LITERAL ? expression_value_type(e->left) : hint(e->left);
+            if (lhs == WEAK || lhs == EMBEDDED ||
+                ((lhs == BOOL || lhs == CHAR4) && (*e->token.text == '<' || *e->token.text == '>'))) {
+                locate(e->token);
+                fail("operator '%s' cannot compare %s", e->token.text, type_name(lhs));
+            }
+        }
         /* Probing for concatenation earlier can specialize generic operands
            at the default literal width before they receive their context. */
         if (equal(e->token.text, "+") && (operand == TEXT || hint(e->left) == TEXT || hint(e->right) == TEXT))
@@ -1097,6 +1287,9 @@ static void discover(Expression *e, Type expected, Class *weak) {
         break;
     }
     /* Also catch temporaries, such as readRow().v_id, with no record local. */
+    if (e->kind == CALL || e->kind == METHOD)
+        e->lifetime_class = callable ? callable->callable_result_class : weak_result_class(target);
+    if (e->kind == CAST) e->lifetime_class = find_class(e->token);
     if (meo_context->current_class && (target || callable))
         check_class_record(target ? target->type : callable->callable_result, LIST_NONE, e->token);
     if (meo_context->effect_discovery) {
@@ -1339,6 +1532,15 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 bind_resource_contract(meo_context->locals, release);
             break;
         }
+        case THROW: {
+            discover(s->value, INVALID, NULL);
+            StructType *exception = struct_for_type(expression_value_type(s->value));
+            if (!exception || !exception->exception_type) {
+                locate(s->token);
+                fail("throw requires an exception value");
+            }
+            break;
+        }
         case RETURN:
             validate_return_ownership(s->value);
             discover_value(s->value, result, result_class);
@@ -1372,8 +1574,9 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 }
             }
             if (meo_context->report) {
-                if (dest->kind == FIELD)
+                if (dest->kind == FIELD) {
                     require_field_write(dest, binding);
+                }
                 else {
                     binding = assignment_local(s);
                     if (!(resource_owner(binding) && s->value->kind == TRANSFER))
@@ -1413,11 +1616,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                     source->local_owner->callback_exposed = 1;
                 }
             }
-            Type rhs = s->assign_if_absent && dest->kind == VARIABLE && binding &&
-                       has_nullable_storage(binding->type) && s->value->kind != SWITCH_EXPRESSION &&
-                       !is_null_literal(s->value)
-                     ? expression_value_type(s->value) : INVALID;
-            flow_stored(s, !rhs || has_nullable_storage(rhs));
+            flow_stored(s);
             break;
         }
         case WHILE: case FOR_IN: {
@@ -1430,7 +1629,10 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
                 }
             }
             FlowPlan plan = flow_plan_control(s);
-            if (s->kind == WHILE) discover(s->value, BOOL, NULL);
+            if (s->kind == WHILE) {
+                discover(s->value, BOOL, NULL);
+                check_operand(s->value, BOOL);
+            }
             flow_enter_region(plan.body);
             Binding *before = meo_context->locals;
             if (s->kind == FOR_IN) bind_iteration(s);
@@ -1452,6 +1654,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         case IF: {
             discover(s->value, BOOL, NULL);
+            check_operand(s->value, BOOL);
             FlowBranch branch = flow_begin_if(s->value);
             FlowRoutes yes = discover_sequence(s->body, result, result_class);
             flow_begin_else(&branch);
@@ -1466,6 +1669,7 @@ static FlowRoutes discover_sequence(Statement *body, Type result, Class *result_
             break;
         case SWITCH: {
             discover(s->value, INVALID, NULL);
+            validate_switch(s->value, s->switch_arms, 0);
             FlowPlan plan = flow_plan_control(s);
             FlowArms scope = flow_begin_arms(s->value, s->switch_arms);
             for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next) {
@@ -1550,7 +1754,14 @@ static void visit_function(Function *function) {
         Function *base = class_constructor(function->owner->base, NULL);
         if (base && !base->parameters) sema_effects_call(NULL, base, NULL);
     }
-    discover_block(function->body, function->type, function->result_class);
+    if (class_initializer(function)) prepare_final_fields(function);
+    FlowRoutes routes = discover_block(function->body, function->type, function->result_class);
+    if (class_initializer(function))
+        verify_final_fields(function->owner->fields, function);
+    if (function->type != VOID && (routes & FLOW_NEXT)) {
+        locate(function->name);
+        fail("function '%s' must return %s", function->name.text, type_name(function->type));
+    }
     if (meo_context->effect_discovery) sema_effects_end_function();
     meo_context->semantic_function = previous_function;
     set_specialization_context(previous);

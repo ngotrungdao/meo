@@ -5,7 +5,6 @@ class Cursor {
     constructor(Source w_source) {
         this.v_text = "held" + "!";
         this.v_mode = w_source?.v_mode ?? 0;
-        if (this.v_mode == 1) { yield(); }
     }
     bool moveNext() {
         if (this?.v_mode == 2) { yield(); }
@@ -16,9 +15,13 @@ class Cursor {
         return "step" + "!";
     }
 }
+weak Source selectSource(Source w_source) {
+    if (w_source?.v_mode == 1) { yield(); }
+    return w_source;
+}
 void run(Source w_source) {
     try {
-        for (string v_item in w_source) {
+        for (string v_item in selectSource(w_source)) {
             try { yield(); print("unexpected"); }
             finally { print(v_item); }
             break;

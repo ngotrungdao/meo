@@ -421,6 +421,10 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     if (constructing) {
         Class *base = function->owner->base;
         const char *slot = emit_c_name("meo_v_", "this");
+        /* Suppress implicit scheduling through base and field initialization
+           and their helpers. Normal owner unwinding also covers failed entry. */
+        fputs("#ifdef MEO_TASKS\n    MeoOwner meo_construction_guard;\n"
+              "    meo_atomic_enter(&meo_construction_guard);\n#endif\n", ctx->output);
         if (base) {
             Expression *arguments = NULL;
             if (body && body->kind == SUPER) {

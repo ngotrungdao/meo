@@ -1,0 +1,72 @@
+// Use the phase28d field provider. Each isolate opens exactly one slot.
+class Roots {
+    static Box s_native = new Box(0);
+    static List<string> s_names = new List<string>();
+}
+
+void startRoot(int64 v_slot, string v_name) {
+    verify(Roots.s_names.count() == 0, 100);
+    Roots.s_names.add(v_name);
+    Roots.s_native.open(v_slot);
+    verify(Roots.s_native.read() == v_slot, 101);
+}
+
+void parentAlive(int64 v_released) {
+    verify(Roots.s_names.count() == 1 && Roots.s_names[0] == "parent", 102);
+    verify(Roots.s_native.read() == 10, 103);
+    unsafe { verify(field_drops() == v_released, 104); }
+}
+
+void roots() {
+    startRoot(10, "parent");
+    Isolate<string> s_ok = isolate {
+        startRoot(11, "child");
+        return Roots.s_names[0];
+    };
+    verify(await s_ok == "child", 105);
+    parentAlive(1);
+
+    Isolate<void> s_failed = isolate {
+        startRoot(12, "failure");
+        throw Failed();
+    };
+    bool v_observed = false;
+    try { await s_failed; }
+    catch (IsolateException v_error) { v_observed = true; }
+    verify(v_observed, 106);
+    parentAlive(2);
+
+    Isolate<void> w_tree;
+    {
+        Isolate<void> s_tree = isolate {
+            startRoot(13, "branch");
+            Isolate<void> s_leaf = isolate {
+                Channel<Parcel> s_mail = new Channel<Parcel>(1, 65536);
+                Sender<Parcel> v_out = s_mail.sender();
+                post(v_out, 60);
+                Task<void> s_blocked = async {
+                    v_out.send(parcel(61));
+                    print("unexpected leaf send");
+                };
+                yield();
+                // @track unsafe { queues(1, 0, 1, 0); }
+                // Slot 99 keeps its final native access pending until the
+                // caller withdraws delivery and the parent opens the gate.
+                startRoot(99, "leaf");
+                print("unexpected leaf delivery");
+            };
+            await s_leaf;
+        };
+        w_tree = s_tree;
+        waitStarted(1);
+        unsafe { verify(field_opens() == 5 && field_drops() == 2, 107); }
+    }
+    verify(w_tree == null, 108);
+    unsafe {
+        field_resume();
+        while (field_drops() < 4) { yield(1); }
+    }
+    parentAlive(4);
+    // @track unsafe { while (children_left() != 0) { yield(); } }
+    // @track unsafe { queues(0, 0, 0, 0); }
+}

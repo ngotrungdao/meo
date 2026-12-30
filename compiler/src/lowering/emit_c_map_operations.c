@@ -8,21 +8,9 @@
 
 static Value lower_set_combine(EmitCContext *ctx, Expression *e, Binding *binding, const char *operation) {
     Expression *right = e->arguments;
-    Expression *destination = right ? right->next : NULL;
-    if (!destination || destination->next)
-        fail("%s expects a set and a destination set as positional arguments", e->token.text);
-    MapType *source_type = map_type(binding->list_type);
-    int embedded = source_type->key == EMBEDDED;
-    int destination_type = binding->list_type;
-    if (embedded && !emit_c_is_null(destination)) {
-        Binding *target = object_binding(destination);
-        MapType *target_type = map_or_set_tag(target->list_type) ? map_type(target->list_type) : NULL;
-        if (!target_type || target_type->key != WEAK || target_type->value != VOID ||
-            target_type->key_collection != source_type->key_collection ||
-            target_type->key_referent != source_type->key_referent)
-            fail("embedded set algebra requires a weak set destination with the same element type");
-        destination_type = target->list_type;
-    }
+    Expression *destination = right->next;
+    int embedded = map_type(binding->list_type)->key == EMBEDDED;
+    int destination_type = embedded ? embedded_set_destination(binding->list_type, destination) : binding->list_type;
     const char *outer = emit_c_lowering_cleanup_mark(ctx);
     const char *held = NULL;
     const char *left = e->weak_access ? NULL : emit_c_lowering_strong_collection_receiver(ctx, e->left, binding);
@@ -52,6 +40,8 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     MapType *map = map_type(binding->list_type);
     BuiltinOperation op = method.operation;
     int indexed = op == COLLECTION_INDEX;
+    if (op == COLLECTION_UNION || op == COLLECTION_INTERSECTION || op == COLLECTION_DIFFERENCE)
+        require_collection_arguments(e, binding->list_type, op);
     if (op == COLLECTION_UNION)
         return lower_set_combine(ctx, e, binding, "MEO_SET_UNION");
     if (op == COLLECTION_INTERSECTION)

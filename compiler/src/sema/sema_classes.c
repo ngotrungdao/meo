@@ -178,6 +178,8 @@ void validate_contracts(Class *class_type) {
 /* Keep the conversion between objects and boundary data in free functions.
    Check signatures even when a body is abstract or is a generic template. */
 void check_class_record(Type type, int tag, Token site) {
+    StructType *layout = struct_for_type(base_value_type(type));
+    if (layout && layout->receive_payload) type = layout->receive_payload;
     StructType *record = stored_record(type, tag);
     if (record) {
         locate(site);
@@ -310,7 +312,7 @@ void validate_class_members(Class *class_type) {
         for (Function *other = ctor->next_constructor; other; other = other->next_constructor)
             if (parameter_count(ctor) == parameter_count(other))
                 fail("duplicate constructor with %u parameters", parameter_count(ctor));
-        verify_final_fields(class_type->fields, ctor);
+        /* Constructor path checks need resolved switch coverage and captures. */
         validate_parameters(ctor);
     }
 }

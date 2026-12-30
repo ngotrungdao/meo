@@ -351,10 +351,13 @@ A successful proof still allows allocation failure. Snapshot independence
 remains a separate, stricter check. Neither proof changes source lifetime
 or cleanup.
 
-[Suspension analysis](../../compiler/src/lowering/emit_c_suspension.c)
-checks implicit calls transitively in atomic blocks and finalizers. It
-evaluates the effects of a built-in source only at entry. Reassigning a
-callable in the body cannot change the [already evaluated source](../../tests/fixtures/iterator_once.meo).
+[Suspension analysis](../../compiler/src/effects/sema_effects.c)
+checks implicit calls transitively in atomic blocks and finalizers.
+In ordinary loops, source evaluation, `moveNext()` and `current()` can
+suspend. The cursor [constructor](ownership.md#construction-cd) cannot.
+The compiler evaluates the effects of a built-in source only at entry.
+Reassigning a callable in the body cannot change the
+[already evaluated source](../../tests/fixtures/iterator_once.meo).
 An ordinary `while` condition still runs on every back edge.
 
 [Control transfers](../../tests/fixtures/iterator_control.meo) run crossed

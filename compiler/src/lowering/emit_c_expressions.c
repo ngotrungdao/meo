@@ -314,6 +314,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             FinalValue *v = f->constant;
             if (v->literal && v->literal->kind == LITERAL && !has_nullable_storage(f->type))
                 return emit_c_lowering_lower(ctx, v->literal, f->type);
+            if (f->type == CHAR4) return (Value){emit_c_format("UINT32_C(%u)", (unsigned)v->bits), CHAR4};
             if (f->type == BOOL) return (Value){v->bits ? "1" : "0", BOOL};
             if (f->type == FLOAT32) return (Value){emit_c_format("%.9ef", v->real), FLOAT32};
             if (f->type == FLOAT) return (Value){emit_c_format("%.17e", v->real), FLOAT};

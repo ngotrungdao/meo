@@ -1,0 +1,1040 @@
+[
+  {
+    "id": 1,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items.add(\"bad\");print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 2,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items.add(null);print(s_items.count());}",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 3,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items.add(v_n);print(s_items.count());}",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 4,
+    "baseline": "000",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items.add(7);print(s_items.count());}",
+    "output": "1"
+  },
+  {
+    "id": 5,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items[0]=\"bad\";print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 6,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items[\"bad\"]=1;print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 7,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items.removeAt(\"bad\");print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 8,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items.reserve(null);print(s_items.count());}",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 9,
+    "baseline": "111",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items.add(1,2);print(s_items.count());}",
+    "line": 4,
+    "error": "'add' expects one argument"
+  },
+  {
+    "id": 10,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> s_items=new List<int64>();int64? v_n=null;s_items.add(true);print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got bool"
+  },
+  {
+    "id": 11,
+    "baseline": "011",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items.insert(\"a\",\"bad\");print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 12,
+    "baseline": "011",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items.insert(1,2);print(s_items.count());}",
+    "line": 4,
+    "error": "expected string, got int64"
+  },
+  {
+    "id": 13,
+    "baseline": "011",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items.insert(\"a\",null);print(s_items.count());}",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 14,
+    "baseline": "011",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items.insert(\"a\",v_n);print(s_items.count());}",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 15,
+    "baseline": "011",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items[\"a\"]=null;print(s_items.count());}",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 16,
+    "baseline": "011",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items[0]=2;print(s_items.count());}",
+    "line": 4,
+    "error": "expected string, got int64"
+  },
+  {
+    "id": 17,
+    "baseline": "011",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items.containsKey(3);print(s_items.count());}",
+    "line": 4,
+    "error": "expected string, got int64"
+  },
+  {
+    "id": 18,
+    "baseline": "011",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items.remove(1);print(s_items.count());}",
+    "line": 4,
+    "error": "expected string, got int64"
+  },
+  {
+    "id": 19,
+    "baseline": "000",
+    "source": "\nvoid main(){Map<string,int64> s_items=new Map<string,int64>();int64? v_n=null;s_items.insert(\"a\",1);print(s_items.count());}",
+    "output": "1"
+  },
+  {
+    "id": 20,
+    "baseline": "011",
+    "source": "\nvoid main(){Set<int64> s_items=new Set<int64>();int64? v_n=null;s_items.add(\"bad\");print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 21,
+    "baseline": "011",
+    "source": "\nvoid main(){Set<int64> s_items=new Set<int64>();int64? v_n=null;s_items.add(null);print(s_items.count());}",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 22,
+    "baseline": "011",
+    "source": "\nvoid main(){Set<int64> s_items=new Set<int64>();int64? v_n=null;s_items.add(v_n);print(s_items.count());}",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 23,
+    "baseline": "011",
+    "source": "\nvoid main(){Set<int64> s_items=new Set<int64>();int64? v_n=null;s_items.contains(\"bad\");print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 24,
+    "baseline": "011",
+    "source": "\nvoid main(){Set<int64> s_items=new Set<int64>();int64? v_n=null;s_items.remove(\"bad\");print(s_items.count());}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 25,
+    "baseline": "000",
+    "source": "\nvoid main(){Set<int64> s_items=new Set<int64>();int64? v_n=null;s_items.add(1);print(s_items.count());}",
+    "output": "1"
+  },
+  {
+    "id": 26,
+    "baseline": "011",
+    "source": "class Box {}\nvoid main(){List<int8> s_l=new List<int8>();s_l.add(128);print(s_l.count());}",
+    "line": 4,
+    "error": "int8 literal is out of range"
+  },
+  {
+    "id": 27,
+    "baseline": "000",
+    "source": "class Box {}\nvoid main(){List<int8> s_l=new List<int8>();s_l.add(-128);print(s_l.count());}",
+    "output": "1"
+  },
+  {
+    "id": 28,
+    "baseline": "111",
+    "source": "class Box {}\nvoid main(){Set<float64> s_l=new Set<float64>();s_l.add(1.0);print(s_l.count());}",
+    "line": 4,
+    "error": "type 'float64' is not a supported set element"
+  },
+  {
+    "id": 29,
+    "baseline": "111",
+    "source": "class Box {}\nvoid main(){Map<float64,int64> s_l=new Map<float64,int64>();s_l[1.0]=2;print(s_l.count());}",
+    "line": 4,
+    "error": "type 'float64' is not a supported map key"
+  },
+  {
+    "id": 30,
+    "baseline": "000",
+    "source": "class Box {}\nvoid main(){List<int64?> s_l=new List<int64?>();s_l.add(null);print(s_l.count());}",
+    "output": "1"
+  },
+  {
+    "id": 31,
+    "baseline": "000",
+    "source": "class Box {}\nvoid main(){Set<int64?> s_l=new Set<int64?>();s_l.add(null);print(s_l.count());}",
+    "output": "1"
+  },
+  {
+    "id": 32,
+    "baseline": "000",
+    "source": "class Box {}\nvoid main(){Map<string?,int64?> s_l=new Map<string?,int64?>();s_l.insert(null,null);print(s_l.count());}",
+    "output": "1"
+  },
+  {
+    "id": 33,
+    "baseline": "000",
+    "source": "class Box {}\nvoid main(){List<weak Box> s_l=new List<weak Box>();s_l.add(null);print(s_l.count());}",
+    "error": "cannot store null in a weak list element",
+    "line": 4,
+    "baseline_runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 34,
+    "baseline": "000",
+    "source": "class Box {}\nvoid main(){Set<weak Box> s_l=new Set<weak Box>();s_l.add(null);print(s_l.count());}",
+    "error": "cannot store null in a weak set element",
+    "line": 4,
+    "baseline_runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 35,
+    "baseline": "000",
+    "source": "class Box {}\nvoid main(){Map<weak Box,int64> s_l=new Map<weak Box,int64>();s_l.insert(null,1);print(s_l.count());}",
+    "error": "cannot store null in a weak map key",
+    "line": 4,
+    "baseline_runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 36,
+    "baseline": "000",
+    "source": "class Box {}\nvoid main(){List<embed Box> s_l=new List<embed Box>();s_l.add(new Box());print(s_l.count());}",
+    "output": "1"
+  },
+  {
+    "id": 37,
+    "baseline": "011",
+    "source": "class Box {}\nvoid main(){List<embed Box> s_l=new List<embed Box>();s_l.add(null);print(s_l.count());}",
+    "line": 4,
+    "error": "embedded list add expects new Box(...)"
+  },
+  {
+    "id": 38,
+    "baseline": "111",
+    "source": "T id<T : value>(T v_x){return v_x;}\nvoid main(){int8 v_n=id(128);print(v_n);}",
+    "line": 4,
+    "error": "int8 literal is out of range"
+  },
+  {
+    "id": 39,
+    "baseline": "111",
+    "source": "T id<T : value>(T v_x){return v_x;}\nvoid main(){int8 v_n=id<int8>(128);print(v_n);}",
+    "line": 4,
+    "error": "int8 literal is out of range"
+  },
+  {
+    "id": 40,
+    "baseline": "000",
+    "source": "T id<T : value>(T v_x){return v_x;}\nvoid main(){int8 v_n=id(id(7));print(v_n);}",
+    "output": "7"
+  },
+  {
+    "id": 41,
+    "baseline": "111",
+    "source": "T id<T : value>(T v_x){return v_x;}\nvoid main(){print(id<int64>(\"bad\"));}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 42,
+    "baseline": "111",
+    "source": "T id<T : value>(T v_x){return v_x;}\nvoid main(){print(id(null));}",
+    "line": 4,
+    "error": "cannot infer type arguments for 'print'; supply them explicitly"
+  },
+  {
+    "id": 43,
+    "baseline": "000",
+    "source": "T id<T : value>(T v_x){return v_x;}\nvoid main(){int64? v_n=id(null);print(v_n??9);}",
+    "output": "9"
+  },
+  {
+    "id": 44,
+    "baseline": "000",
+    "source": "T id<T : value>(T v_x){return v_x;}\nvoid main(){int64? v_n=id<int64?>(null);print(v_n??9);}",
+    "output": "9"
+  },
+  {
+    "id": 45,
+    "baseline": "000",
+    "source": "T bad<T : value>(T v_x){return \"bad\";}\nvoid main(){print(1);}",
+    "output": "1"
+  },
+  {
+    "id": 46,
+    "baseline": "111",
+    "source": "T bad<T : value>(T v_x){return \"bad\";}\nvoid main(){print(bad<int64>(1));}",
+    "line": 3,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 47,
+    "baseline": "000",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){List<int64> s_l=new List<int64>();List<int64> w_l=s_l;print(size(w_l));}",
+    "output": "0"
+  },
+  {
+    "id": 48,
+    "baseline": "000",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){List<int64> s_l=new List<int64>();List<int64> w_l=s_l;print(size<int64>(w_l));}",
+    "output": "0"
+  },
+  {
+    "id": 49,
+    "baseline": "000",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){List<string> s_l=new List<string>();List<string> w_l=s_l;print(size(w_l));}",
+    "output": "0"
+  },
+  {
+    "id": 50,
+    "baseline": "011",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){List<string> s_l=new List<string>();List<string> w_l=s_l;print(size<int64>(w_l));}",
+    "line": 4,
+    "error": "incompatible collection argument"
+  },
+  {
+    "id": 51,
+    "baseline": "000",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){List<int64?> s_l=new List<int64?>();List<int64?> w_l=s_l;print(size(w_l));}",
+    "output": "0"
+  },
+  {
+    "id": 52,
+    "baseline": "011",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){List<int64?> s_l=new List<int64?>();List<int64?> w_l=s_l;print(size<int64>(w_l));}",
+    "line": 4,
+    "error": "incompatible collection argument"
+  },
+  {
+    "id": 53,
+    "baseline": "111",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){List<int64> s_l=new List<int64>();print(size(s_l));}",
+    "line": 4,
+    "error": "strong argument 's_l' cannot cross a Meo call boundary; use a compatible weak argument"
+  },
+  {
+    "id": 54,
+    "baseline": "111",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){print(size(null));}",
+    "line": 4,
+    "error": "cannot infer type arguments for 'print'; supply them explicitly"
+  },
+  {
+    "id": 55,
+    "baseline": "000",
+    "source": "class Box<T : value>{static int64 v_n;}\nvoid main(){Box<int64>.v_n=7; print(Box<int64>.v_n);print(Box<string>.v_n);}",
+    "output": "7\n0"
+  },
+  {
+    "id": 56,
+    "baseline": "000",
+    "source": "class Box<T : value>{static List<T> s_l=new List<T>();}\nvoid main(){Box<int64>.s_l.add(3);print(Box<int64>.s_l.count());print(Box<string>.s_l.count());}",
+    "output": "1\n0"
+  },
+  {
+    "id": 57,
+    "baseline": "011",
+    "source": "class Box<T : value>{static List<T> s_l=new List<T>();}\nvoid main(){Box<int64>.s_l.add(\"bad\");}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 58,
+    "baseline": "000",
+    "source": "class Box {static T id<T : value>(T v_x){return v_x;}}\nvoid main(){print(Box.id(7));print(Box.id<string>(\"ok\"));}",
+    "output": "7\nok"
+  },
+  {
+    "id": 59,
+    "baseline": "111",
+    "source": "class Box {static T id<T : value>(T v_x){return v_x;}}\nvoid main(){print(Box?.id(7));}",
+    "line": 4,
+    "error": "static methods require '.'"
+  },
+  {
+    "id": 60,
+    "baseline": "111",
+    "source": "class Box {int64 v_x; static int64 get(){return this?.v_x??0;}}\nvoid main(){print(Box.get());}",
+    "line": 3,
+    "error": "expected a managed object or struct value"
+  },
+  {
+    "id": 61,
+    "baseline": "111",
+    "source": "class Box {static int64 get(){return 42;}}\nvoid main(){Box s_b=new Box();print(s_b.get());}",
+    "line": 4,
+    "error": "static method 'get' must be called on its class"
+  },
+  {
+    "id": 62,
+    "baseline": "000",
+    "source": "class Box {static int64 get(){return 42;}} class Child extends Box {}\nvoid main(){print(Child.get());}",
+    "output": "42"
+  },
+  {
+    "id": 63,
+    "baseline": "000",
+    "source": "class Box {static int64 v_x=7;} class Child extends Box {}\nvoid main(){print(Child.v_x);}",
+    "output": "7"
+  },
+  {
+    "id": 64,
+    "baseline": "111",
+    "source": "class Box {static final int64 v_x=7;}\nvoid main(){Box.v_x=9;print(Box.v_x);}",
+    "line": 4,
+    "error": "cannot modify final 'v_x'"
+  },
+  {
+    "id": 65,
+    "baseline": "111",
+    "source": "class Box {static int64 _v_x=7;}\nvoid main(){print(Box._v_x);}",
+    "line": 4,
+    "error": "property '_v_x' is private"
+  },
+  {
+    "id": 66,
+    "baseline": "111",
+    "source": "class Box {static int64 v_x=Box.v_x;}\nvoid main(){print(Box.v_x);}",
+    "line": 3,
+    "error": "circular static initialization: Box.v_x -> Box.v_x"
+  },
+  {
+    "id": 67,
+    "baseline": "111",
+    "source": "class Box {static List<int64> s_l=new List<int64>();}\nvoid main(){Box.s_l=new List<int64>();}",
+    "line": 4,
+    "error": "cannot reassign static strong property 's_l'"
+  },
+  {
+    "id": 68,
+    "baseline": "111",
+    "source": "class Box {static List<int64> s_l=new List<string>();}\nvoid main(){print(1);}",
+    "line": 3,
+    "error": "static strong property 's_l' requires a matching constructor"
+  },
+  {
+    "id": 69,
+    "baseline": "111",
+    "source": "class Box {static int64 v_x=\"bad\";}\nvoid main(){print(Box.v_x);}",
+    "line": 3,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 70,
+    "baseline": "111",
+    "source": "class Box {static int64? v_x=7;}\nvoid main(){if(Box.v_x!=null){int64 v_n=Box.v_x;print(v_n);}}",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 71,
+    "baseline": "000",
+    "source": "int64 start(){print(1);return 7;} class Box {static int64 v_x=start();}\nvoid main(){print(0);print(Box.v_x);print(Box.v_x);}",
+    "output": "0\n1\n7\n7"
+  },
+  {
+    "id": 72,
+    "baseline": "000",
+    "source": "class Box {static List<int64> s_l=new List<int64>();}\nvoid main(){List<int64> w_l=Box.s_l;w_l?.add(3);print(Box.s_l.count());}",
+    "output": "1"
+  },
+  {
+    "id": 73,
+    "baseline": "000",
+    "source": "class Item {} class C<T : object>{static List<weak T> s_l=new List<weak T>();} int64 size<T : object>(List<weak T> w_l){return w_l?.count()??0;}\nvoid main(){List<weak Item> w_l=C<Item>.s_l;print(size(w_l));}",
+    "output": "0"
+  },
+  {
+    "id": 74,
+    "baseline": "111",
+    "source": "class Item {} int64 size<T : object>(List<weak T> w_l){return w_l?.count()??0;}\nvoid main(){List<embed Item> s_l=new List<embed Item>(); List<embed Item> w_l=s_l; print(size(w_l));}",
+    "line": 4,
+    "error": "generic collection argument has incompatible element ownership"
+  },
+  {
+    "id": 75,
+    "baseline": "000",
+    "source": "int64 size<T : hashable>(Set<T> w_l){return w_l?.count()??0;}\nvoid main(){Set<string> s_l=new Set<string>();Set<string> w_l=s_l;print(size(w_l));}",
+    "output": "0"
+  },
+  {
+    "id": 76,
+    "baseline": "000",
+    "source": "int64 size<K : hashable,V : value>(Map<K,V> w_l){return w_l?.count()??0;}\nvoid main(){Map<string,int64> s_l=new Map<string,int64>();Map<string,int64> w_l=s_l;print(size(w_l));}",
+    "output": "0"
+  },
+  {
+    "id": 77,
+    "baseline": "000",
+    "source": "class Store<T : value>{ static List<T> s_l=new List<T>(); static void put(T v_x){Store<T>.s_l.add(v_x);} }\nvoid main(){Store<int64>.put(7);Store<string>.put(\"x\");print(Store<int64>.s_l[0]);print(Store<string>.s_l[0]);}",
+    "output": "7\nx"
+  },
+  {
+    "id": 78,
+    "baseline": "111",
+    "source": "class Store<T : value>{ static List<T> s_l=new List<T>(); static void put(T v_x){Store<T>.s_l.add(v_x);} }\nvoid main(){Store<int64>.put(\"x\");}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 79,
+    "baseline": "011",
+    "source": "class Store<T : value>{ static List<T> s_l=new List<T>(); static void put(T v_x){Store<T>.s_l.add(v_x);} }\nvoid main(){Store<int64>.s_l.add(\"x\");}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 80,
+    "baseline": "000",
+    "source": "class Store<T : hashable>{static Set<T> s_l=new Set<T>();}\nvoid main(){Store<int64>.s_l.add(7);print(Store<int64>.s_l.count());print(Store<int64?>.s_l.count());}",
+    "output": "1\n0"
+  },
+  {
+    "id": 81,
+    "baseline": "000",
+    "source": "class Store<K : hashable,V : value>{static Map<K,V> s_l=new Map<K,V>();}\nvoid main(){Store<string,int64>.s_l[\"a\"]=7;print(Store<string,int64>.s_l[\"a\"]??0);print(Store<string,string>.s_l.count());}",
+    "output": "7\n0"
+  },
+  {
+    "id": 82,
+    "baseline": "000",
+    "source": "class Store {static int64 v_n=1;}\nvoid main(){Store.v_n=7;Isolate<int64> s_job=isolate {return Store.v_n;};print(await s_job);print(Store.v_n);}",
+    "output": "1\n7"
+  },
+  {
+    "id": 83,
+    "baseline": "000",
+    "source": "class Store<T : value>{static T v_n=\"x\";}\nvoid main(){print(1);}",
+    "output": "1"
+  },
+  {
+    "id": 84,
+    "baseline": "111",
+    "source": "class Store<T : value>{static T v_n=\"x\";}\nvoid main(){print(Store<int64>.v_n);}",
+    "line": 3,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 85,
+    "baseline": "111",
+    "source": "class Store<T : value>{static int64 _v_n=3;}\nvoid main(){print(Store<int64>._v_n);}",
+    "line": 4,
+    "error": "property '_v_n' is private"
+  },
+  {
+    "id": 86,
+    "baseline": "111",
+    "source": "class Store {static List<int64> s_l=new List<int64>();} void take(List<int64> w_l){}\nvoid main(){take(Store.s_l);}",
+    "line": 4,
+    "error": "strong argument 's_l' cannot cross a Meo call boundary; use a compatible weak argument"
+  },
+  {
+    "id": 87,
+    "baseline": "000",
+    "source": "class Item{} class Store {static List<embed Item> s_items=new List<embed Item>();static Set<weak Item> s_keys=new Set<weak Item>();}\nvoid main(){Store.s_items.add(new Item());Item w_i=Store.s_items[0];Store.s_keys.add(w_i);print(Store.s_keys.count());Store.s_items.clear();print(w_i==null);print(Store.s_keys.count());}",
+    "output": "1\ntrue\n0"
+  },
+  {
+    "id": 88,
+    "baseline": "000",
+    "source": "void put<T : value>(List<T> w_l,T v_item){w_l?.add(v_item);}\nvoid main(){List<int64> s_l=new List<int64>();List<int64> w_l=s_l;put(w_l,7);print(s_l.count());}",
+    "output": "1"
+  },
+  {
+    "id": 89,
+    "baseline": "011",
+    "source": "void put<T : value>(List<T> w_l){w_l?.add(\"bad\");}\nvoid main(){List<int64> s_l=new List<int64>();List<int64> w_l=s_l;put(w_l);}",
+    "line": 3,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 90,
+    "baseline": "000",
+    "source": "void put<T : value>(List<T> w_l){w_l?.add(null);}\nvoid main(){List<int64?> s_l=new List<int64?>();List<int64?> w_l=s_l;put(w_l);print(s_l.count());}",
+    "output": "1"
+  },
+  {
+    "id": 91,
+    "baseline": "011",
+    "source": "class Item{} void take<T : object>(List<weak T> w_l){}\nvoid main(){List<embed Item> s_l=new List<embed Item>(); List<embed Item> w_l=s_l;take<Item>(w_l);}",
+    "line": 4,
+    "error": "incompatible collection argument"
+  },
+  {
+    "id": 92,
+    "baseline": "111",
+    "source": "T choose<T : numeric>(T v_x){return v_x;}\nvoid main(){int64? v_n=null;print(choose(v_n));}",
+    "line": 4,
+    "error": "type argument for 'T' must be a numeric type; got int64? at 'choose' (constraint numeric declared on line 3)"
+  },
+  {
+    "id": 93,
+    "baseline": "111",
+    "source": "T choose<T : value>(T v_x,T v_y){return v_x;}\nvoid main(){int64 v_n=1;string v_s=\"x\";print(choose(v_n,v_s));}",
+    "line": 4,
+    "error": "conflicting inferred types int64 and string for 'choose'; use matching arguments or an explicit conversion"
+  },
+  {
+    "id": 94,
+    "baseline": "000",
+    "source": "T pick<T : numeric>(T v_x){return \"bad\";}\nvoid main(){print(1);}",
+    "output": "1"
+  },
+  {
+    "id": 95,
+    "baseline": "111",
+    "source": "T choose<T : numeric>(T v_x){return v_x;}\nvoid main(){int64? v_n=5;print(choose<int64?>(v_n));}",
+    "line": 4,
+    "error": "type argument for 'T' must be a numeric type; got int64? at 'choose' (constraint numeric declared on line 3)"
+  },
+  {
+    "id": 96,
+    "baseline": "000",
+    "source": "T choose<T : numeric>(T v_x){return v_x;}\nvoid main(){int64? v_n=5;print(choose(v_n));}",
+    "output": "5"
+  },
+  {
+    "id": 97,
+    "baseline": "111",
+    "source": "int64 size<T : value>(List<T> w_l){return w_l?.count()??0;}\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> w_a=s_a;print(size(w_a));}",
+    "line": 4,
+    "error": "generic collection argument has incompatible element type"
+  },
+  {
+    "id": 98,
+    "baseline": "011",
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>();Set<string> s_b=new Set<string>(); Set<int64> w_a=s_a; Set<string> w_b=s_b;s_a.union();print(s_a.count());}",
+    "line": 4,
+    "error": "union expects a set and a destination set as positional arguments"
+  },
+  {
+    "id": 99,
+    "baseline": "011",
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>();Set<string> s_b=new Set<string>(); Set<int64> w_a=s_a; Set<string> w_b=s_b;s_a.union(w_b,w_a);print(s_a.count());}",
+    "line": 4,
+    "error": "incompatible set source"
+  },
+  {
+    "id": 100,
+    "baseline": "011",
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>();Set<string> s_b=new Set<string>(); Set<int64> w_a=s_a; Set<string> w_b=s_b;s_a.union(w_a,w_b);print(s_a.count());}",
+    "line": 4,
+    "error": "incompatible set destination"
+  },
+  {
+    "id": 101,
+    "baseline": "000",
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>();Set<string> s_b=new Set<string>(); Set<int64> w_a=s_a; Set<string> w_b=s_b;s_a.union(w_a,w_a);print(s_a.count());}",
+    "output": "0"
+  },
+  {
+    "id": 102,
+    "baseline": "011",
+    "source": "class Box{List<int64> e_items; constructor(){this.e_items=new List<int64>();}void add(){this?.e_items?.add(\"bad\");}}\nvoid main(){Box s_b=new Box();s_b.add();}",
+    "line": 3,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 103,
+    "baseline": "000",
+    "source": "int64 val(){print(9);return 1;}\nvoid main(){List<int64> w_l;w_l?.add(val());print(w_l?.count()??0);}",
+    "output": "0"
+  },
+  {
+    "id": 104,
+    "baseline": "011",
+    "source": "\nvoid main(){List<int64> w_l;w_l?.add(\"bad\");print(7);}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 105,
+    "baseline": "111",
+    "source": "\nvoid main(){List<int64> w_l;w_l.add(1);}",
+    "line": 4,
+    "error": "use '?.' for this list method"
+  },
+  {
+    "id": 106,
+    "baseline": "111",
+    "source": "\nvoid main(){List<int64> s_l=new List<int64>();s_l?.add(1);print(s_l.count());}",
+    "line": 4,
+    "error": "use '.' for this list method"
+  },
+  {
+    "id": 107,
+    "baseline": "111",
+    "source": "class Box{int64 v_x;}\nvoid main(){print(Box.v_x);}",
+    "line": 4,
+    "error": "class 'Box' has no static property 'v_x'"
+  },
+  {
+    "id": 108,
+    "baseline": "111",
+    "source": "class Item{}\nvoid main(){Map<weak Item,string> s_m=new Map<weak Item,string>();Item s_i=new Item();s_m.insert(s_i,\"ok\");print(s_m.count());}",
+    "line": 4,
+    "error": "strong argument 's_i' cannot cross a Meo call boundary; use a compatible weak argument"
+  },
+  {
+    "id": 109,
+    "baseline": "111",
+    "source": "class Item{}\nvoid main(){Set<weak Item> s_l=new Set<weak Item>();Item s_i=new Item();s_l.add(s_i);print(s_l.count());}",
+    "line": 4,
+    "error": "strong argument 's_i' cannot cross a Meo call boundary; use a compatible weak argument"
+  },
+  {
+    "id": 110,
+    "baseline": "011",
+    "source": "class Item{}\nvoid main(){List<weak Item> s_l=new List<weak Item>();s_l.add(new Item());print(s_l.count());}",
+    "line": 4,
+    "error": "expected a weak reference"
+  },
+  {
+    "id": 111,
+    "baseline": "111",
+    "source": "class Item {}\nvoid main(){Item s_i=new Item(); Item w_i=s_i;List<weak Item> s_l=new List<weak Item>();s_l.add(w_i);s_l[0]=null;}",
+    "line": 4,
+    "error": "cannot assign null to a weak entry; use removeAt(index)"
+  },
+  {
+    "id": 112,
+    "baseline": "111",
+    "source": "class Item {}\nvoid main(){Item s_i=new Item(); Item w_i=s_i;Map<string,weak Item> s_m=new Map<string,weak Item>();s_m[\"x\"]=null;}",
+    "line": 4,
+    "error": "cannot assign null to a weak entry; use remove(key)"
+  },
+  {
+    "id": 113,
+    "baseline": "000",
+    "source": "class Item {}\nvoid main(){Item s_i=new Item(); Item w_i=s_i;Map<string,weak Item> s_m=new Map<string,weak Item>();s_m.insert(\"x\",null);}",
+    "error": "cannot store null in a weak map value",
+    "line": 4,
+    "baseline_runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 114,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.intersection(w_a);}",
+    "error": "expects a set",
+    "line": 4
+  },
+  {
+    "id": 115,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.intersection(w_a,w_b,w_a);}",
+    "error": "expects a set",
+    "line": 4
+  },
+  {
+    "id": 116,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.intersection(w_c,w_a);}",
+    "error": "incompatible set source",
+    "line": 4
+  },
+  {
+    "id": 117,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.intersection(w_b,w_c);}",
+    "error": "incompatible set destination",
+    "line": 4
+  },
+  {
+    "id": 118,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; s_a.add(3);s_a.add(2);s_b.add(2);s_b.add(1);s_a.intersection(w_b,w_a);for(int64 v_x in s_a){print(v_x);}}",
+    "output": "2"
+  },
+  {
+    "id": 119,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; s_a.add(3);s_a.add(2);s_b.add(2);s_b.add(1);s_a.intersection(w_b,w_b);for(int64 v_x in s_b){print(v_x);}}",
+    "output": "2"
+  },
+  {
+    "id": 120,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.difference(w_a);}",
+    "error": "expects a set",
+    "line": 4
+  },
+  {
+    "id": 121,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.difference(w_a,w_b,w_a);}",
+    "error": "expects a set",
+    "line": 4
+  },
+  {
+    "id": 122,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.difference(w_c,w_a);}",
+    "error": "incompatible set source",
+    "line": 4
+  },
+  {
+    "id": 123,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.difference(w_b,w_c);}",
+    "error": "incompatible set destination",
+    "line": 4
+  },
+  {
+    "id": 124,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; s_a.add(3);s_a.add(2);s_b.add(2);s_b.add(1);s_a.difference(w_b,w_a);for(int64 v_x in s_a){print(v_x);}}",
+    "output": "3"
+  },
+  {
+    "id": 125,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; s_a.add(3);s_a.add(2);s_b.add(2);s_b.add(1);s_a.difference(w_b,w_b);for(int64 v_x in s_b){print(v_x);}}",
+    "output": "3"
+  },
+  {
+    "id": 126,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.union(w_a);}",
+    "error": "expects a set",
+    "line": 4
+  },
+  {
+    "id": 127,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.union(w_a,w_b,w_a);}",
+    "error": "expects a set",
+    "line": 4
+  },
+  {
+    "id": 128,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.union(w_c,w_a);}",
+    "error": "incompatible set source",
+    "line": 4
+  },
+  {
+    "id": 129,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; Set<string> s_c=new Set<string>();Set<string> w_c=s_c;s_a.union(w_b,w_c);}",
+    "error": "incompatible set destination",
+    "line": 4
+  },
+  {
+    "id": 130,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; s_a.add(3);s_a.add(2);s_b.add(2);s_b.add(1);s_a.union(w_b,w_a);for(int64 v_x in s_a){print(v_x);}}",
+    "output": "3\n2\n1"
+  },
+  {
+    "id": 131,
+    "source": "\nvoid main(){Set<int64> s_a=new Set<int64>(); Set<int64> s_b=new Set<int64>(); Set<int64> w_a=s_a; Set<int64> w_b=s_b; s_a.add(3);s_a.add(2);s_b.add(2);s_b.add(1);s_a.union(w_b,w_b);for(int64 v_x in s_b){print(v_x);}}",
+    "output": "3\n2\n1"
+  },
+  {
+    "id": 132,
+    "source": "class Item{}\nvoid main(){Item w_i; List<weak Item> s_x=new List<weak Item>(); s_x.insertAt(0,(null));}",
+    "error": "cannot store null in a weak list element",
+    "line": 4
+  },
+  {
+    "id": 133,
+    "source": "class Item{}\nvoid main(){Item w_i; Map<weak Item,int64> s_x=new Map<weak Item,int64>(); s_x[null]=3;}",
+    "error": "cannot store null in a weak map key",
+    "line": 4
+  },
+  {
+    "id": 134,
+    "source": "class Item{}\nvoid main(){Item w_i; Map<weak Item,weak Item> s_x=new Map<weak Item,weak Item>(); s_x.insert(w_i,null);}",
+    "error": "cannot store null in a weak map value",
+    "line": 4
+  },
+  {
+    "id": 135,
+    "source": "class Box {}\nvoid main(){Box w_missing;List<weak Box> s_l=new List<weak Box>();s_l.add(w_missing);print(s_l.count());}",
+    "runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 136,
+    "source": "class Box {}\nvoid main(){Box w_missing;Set<weak Box> s_l=new Set<weak Box>();s_l.add(w_missing);print(s_l.count());}",
+    "runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 137,
+    "source": "class Box {}\nvoid main(){Box w_missing;Map<weak Box,int64> s_l=new Map<weak Box,int64>();s_l.insert(w_missing,1);print(s_l.count());}",
+    "runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 138,
+    "source": "class Item {}\nvoid main(){Item w_missing;Item s_i=new Item(); Item w_i=s_i;Map<string,weak Item> s_m=new Map<string,weak Item>();s_m.insert(\"x\",w_missing);}",
+    "runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 139,
+    "source": "class Item{}\nvoid main(){List<weak Item> s_l=new List<weak Item>();print(s_l.contains(null));print(s_l.remove(null));Set<weak Item> s_s=new Set<weak Item>();print(s_s.contains(null));Map<weak Item,int64> s_m=new Map<weak Item,int64>();print(s_m.containsKey(null));}",
+    "output": "false\nfalse\nfalse\nfalse"
+  },
+  {
+    "id": 140,
+    "source": "void take<T : hashable>(Set<T> w_items){}\nvoid main(){Set<string> s_a=new Set<string>();Set<string> w_a=s_a;take<int64>(w_a);}",
+    "error": "incompatible collection argument",
+    "line": 4
+  },
+  {
+    "id": 141,
+    "source": "void take<T : hashable>(Map<string,T> w_items){}\nvoid main(){Map<string,int64?> s_a=new Map<string,int64?>();Map<string,int64?> w_a=s_a;take<int64>(w_a);}",
+    "error": "incompatible collection argument",
+    "line": 4
+  },
+  {
+    "id": 142,
+    "source": "void take<T : hashable>(List<weak List<T>> w_items){}\nvoid main(){List<weak List<string>> s_a=new List<weak List<string>>();List<weak List<string>> w_a=s_a;take<int64>(w_a);}",
+    "error": "incompatible collection argument",
+    "line": 4
+  },
+  {
+    "id": 143,
+    "source": "class Store {static List<int64> s_items=new List<int64>();}\nvoid main(){Store.s_items.add(7);Isolate<int64> s_job=isolate {return Store.s_items.count();};print(await s_job);print(Store.s_items.count());}",
+    "output": "0\n1"
+  },
+  {
+    "id": 144,
+    "source": "\nvoid main(){List<int8> s_l=new List<int8>();s_l.add(127);s_l.insertAt(0,-128);print(s_l[0]);print(s_l[1]);}",
+    "output": "-128\n127"
+  },
+  {
+    "id": 145,
+    "source": "\nvoid main(){List<string> s_l=new List<string>();print(s_l.join(1));}",
+    "error": "expected string, got int64",
+    "line": 4
+  },
+  {
+    "id": 146,
+    "source": "\nvoid main(){List<int64> s_l=new List<int64>();s_l.insertAt(0,\"bad\");}",
+    "error": "expected int64, got string",
+    "line": 4
+  },
+  {
+    "id": 147,
+    "source": "\nvoid main(){List<int64> s_l=new List<int64>();s_l.replaceAt(\"bad\",1);}",
+    "error": "expected int64, got string",
+    "line": 4
+  },
+  {
+    "id": 148,
+    "source": "\nvoid main(){List<int64> s_l=new List<int64>();s_l.add(1);s_l.add(2);print(s_l.removeAll(1));print(s_l.count());}",
+    "output": "1\n1"
+  },
+  {
+    "id": 149,
+    "source": "\nvoid main(){List<int64> s_l=new List<int64>();s_l.add(true);s_l.add(\"bad\");}",
+    "error": "expected int64, got bool",
+    "line": 4
+  },
+  {
+    "id": 150,
+    "source": "class Item{}\nvoid main(){List<string> s_names=new List<string>();List<int64> s_l=new List<int64>();s_l.add(s_names[0]);}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 151,
+    "source": "class Item{}\nvoid main(){string? v_name=null;List<int64> s_l=new List<int64>();s_l.add(v_name??\"x\");}",
+    "line": 4,
+    "error": "expected int64, got string"
+  },
+  {
+    "id": 152,
+    "source": "class Item{}\nvoid main(){List<int64> s_l=new List<int64>();s_l.add(1==2);}",
+    "line": 4,
+    "error": "expected int64, got bool"
+  },
+  {
+    "id": 153,
+    "source": "class Item{}\nvoid main(){Item w_item;List<int64> s_l=new List<int64>();s_l.add(w_item);}",
+    "line": 4,
+    "error": "expected int64, got weak reference"
+  },
+  {
+    "id": 154,
+    "source": "class Item{}\nvoid main(){List<int64> s_l=new List<int64>();s_l.add(new Item());}",
+    "line": 4,
+    "error": "expected int64, got a constructor"
+  },
+  {
+    "id": 155,
+    "source": "class Item{}\nvoid main(){List<int64> s_l=new List<int64>();s_l.add(-1.2);}",
+    "line": 4,
+    "error": "expected int64, got float64"
+  },
+  {
+    "id": 156,
+    "source": "\nvoid main(){List<int8> s_l=new List<int8>();s_l.add(1+2);print(s_l[0]);}",
+    "output": "3"
+  },
+  {
+    "id": 157,
+    "source": "class Item{}\nvoid main(){List<weak Item> s_items=new List<weak Item>();s_items.replaceAt(0,null);}",
+    "line": 4,
+    "error": "cannot assign null to a weak entry"
+  },
+  {
+    "id": 158,
+    "source": "class Item{}\nvoid main(){Map<weak Item,weak Item> s_items=new Map<weak Item,weak Item>();Item w_key;s_items[w_key]=null;}",
+    "line": 4,
+    "error": "cannot assign null to a weak entry"
+  },
+  {
+    "id": 159,
+    "source": "class Item{}\nvoid main(){Map<weak Item,embed Item> s_items=new Map<weak Item,embed Item>();s_items.insert(null,new Item());}",
+    "line": 4,
+    "error": "cannot store null in a weak map key"
+  },
+  {
+    "id": 160,
+    "source": "class Cache {static Map<int64,string> s_m=new Map<int64,string>();} int64 key(){print(1);return 7;} string value(){print(2);return \"ok\";}\nvoid main(){Cache.s_m.insert(key(),value());print(Cache.s_m[7]??\"none\");}",
+    "output": "1\n2\nok"
+  },
+  {
+    "id": 161,
+    "source": "class Item{} class Store {static List<embed Item> s_items=new List<embed Item>();static Set<weak Item> s_seen=new Set<weak Item>();}\nvoid main(){Map<weak Item,string> s_m=new Map<weak Item,string>();Store.s_items.add(new Item());Item w_i=Store.s_items[0];Store.s_seen.add(w_i);s_m.insert(w_i,\"item\");Store.s_items.clear();print(w_i==null);print(Store.s_seen.count());print(s_m.count());}",
+    "output": "true\n0\n0"
+  },
+  {
+    "id": 162,
+    "source": "class Item{}\nvoid main(){List<weak Item> s_items=new List<weak Item>();Item w_i;{Item s_i=new Item();w_i=s_i;}s_items.add(w_i);}",
+    "runtime": "MEO cannot insert a null or expired weak reference"
+  },
+  {
+    "id": 163,
+    "source": "class Key {}\nvoid main(){Map<embed Key,int64> s_m=new Map<embed Key,int64>();s_m.insert(new Key(),1);Key w_key=null;for(Key w_entry in s_m){w_key=w_entry;}s_m[w_key]=7;print(s_m[w_key]??0);print(s_m.count());}",
+    "output": "7\n1"
+  }
+]

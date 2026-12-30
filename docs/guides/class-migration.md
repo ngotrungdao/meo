@@ -72,6 +72,29 @@ existing object, update fields or call a method.
 | Channel message | Use a `record` for fields that must travel together. Sending copies the message, including eligible embedded collections. |
 | Task or isolate data | Capture an eligible value or channel endpoint. Send records through that endpoint. A record cannot itself be captured or returned as the task or isolate result. |
 
+## Updating class code for Phase 32
+
+- Use `Calc.get()` for static calls. Remove `?? 0` when the declared result
+  is already non-null. Keep it for nullable results.
+- Assign each final field before every successful switch exit, including
+  a conditional `break`. Move a read in a copy fallback after initialization.
+- Move record receives out of methods, including status-only reads. A
+  method may still pass its endpoint to this top-level helper.
+
+```meo
+record Row { int64 v_id; }
+
+int64 read(Receiver<Row> v_rx) {
+    ReceiveResult<Row> v_read = v_rx.tryReceive();
+    if (v_read.status == ChannelStatus.Received) { return v_read.value.v_id; }
+    return 0;
+}
+```
+
+Here zero is the application's fallback. Use a nullable result if zero is
+a valid ID that callers must distinguish from an empty channel. See the
+[project cases](../../tests/fixtures/phase32.json) for complete callers.
+
 ## Identify the boundary before choosing a record
 
 A `record` must be used directly or through a nested field by a channel

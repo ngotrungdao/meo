@@ -42,6 +42,10 @@ Function *resolve_enum_static_method(Expression *e, StructType *enumeration) {
         return NULL;
     for (Function *method = enumeration->methods; method; method = method->next) {
         if (method->static_method && equal(method->name.text, e->token.text)) {
+            if (e->weak_access) {
+                locate(e->token);
+                fail("static methods require '.'");
+            }
             if (method->name.text[0] == '_' && access_struct() != enumeration)
                 fail("method '%s' is private", method->name.text);
             return method;
@@ -428,6 +432,10 @@ Function *resolve_method(Expression *e, Binding *receiver) {
 }
 
 Function *resolve_static_method(Expression *e, Class *owner) {
+    if (e->weak_access) {
+        locate(e->token);
+        fail("static methods require '.'");
+    }
     require_visible(e->left->token, owner->exported);
     Function *method = select_method(e, owner);
     if (!method)
@@ -523,6 +531,12 @@ Function *lookup_result_method(Expression *e) {
     if (!method) {
         Type type = hint(e->left);
         StructType *structure = struct_for_type(type);
+        /* Endpoints are compiler intrinsics, including when a field is
+           selected directly from a receive result. */
+        if (structure && structure->endpoint_message) {
+            require_channel_operation(e, NULL, structure);
+            return NULL;
+        }
         if (structure)
             method = resolve_struct_method(e, structure);
         else {

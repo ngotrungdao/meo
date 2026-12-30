@@ -21,6 +21,7 @@ GROUPS = {
     "sema": (
         "sema/sema.c", "sema/sema_callable.c", "sema/sema_capabilities.c", "sema/sema_classes.c",
         "sema/sema_expressions.c", "sema/sema_flow.c", "sema/sema_inference.c", "sema/sema_iteration.c",
+        "sema/sema_lifetimes.c", "sema/sema_switch.c",
         "sema/sema_finals.c", "sema/sema_paths.c", "sema/sema_specialization.c", "sema/sema_structs.c", "sema/sema_validation.c",
         "symbols/sema_lookup.c", "types/sema_types.c", "ownership/sema_resource_flow.c",
         "effects/sema_effects.c", "effects/sema_initialization.c", "effects/sema_program.c",

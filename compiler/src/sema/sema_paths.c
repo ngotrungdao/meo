@@ -110,7 +110,7 @@ FlowPath flow_switch(FlowAnalysis *a, FlowPath entry, Expression *subject,
         else flow_join(a, &paths.path[FLOW_NORMAL], a->expression(a, path, arm->result, errors));
     }
     if (!out) return paths.path[FLOW_NORMAL];
-    if (!fallback) flow_join(a, &paths.path[FLOW_NORMAL], unmatched);
+    if (!fallback && !(arms && arms->exhaustive)) flow_join(a, &paths.path[FLOW_NORMAL], unmatched);
     flow_join(a, &paths.path[FLOW_NORMAL], paths.path[FLOW_BREAK]);
     paths.path[FLOW_BREAK] = NULL;
     return forward(a, out, &paths);
@@ -248,6 +248,7 @@ void flow_sequence(FlowAnalysis *a, FlowPath s, Statement *stmt, FlowExits *out)
                 return;
             }
             if (stmt->value) s = a->expression(a, s, stmt->value, errors);
+            if (stmt->kind == RETURN && s && a->returning) a->returning(a, s, stmt);
             flow_join(a, &out->path[stmt->kind == RETURN ? FLOW_RETURN : FLOW_THROW], s);
             return;
         default:

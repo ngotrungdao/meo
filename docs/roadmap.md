@@ -29,6 +29,9 @@
 · [Phase 29 — Classes, abstract classes and inheritance](#phase-29--classes-abstract-classes-and-inheritance)
 · [Phase 30 — Language consistency and correctness](#phase-30--language-consistency-and-correctness)
 · [Phase 31 — Ownership and memory safety hardening](#phase-31--ownership-and-memory-safety-hardening)
+· [Phase 32 — Language rule consistency and semantic enforcement](#phase-32--language-rule-consistency-and-semantic-enforcement)
+· [Phase 33 — Nullable semantics and presence analysis](#phase-33--nullable-semantics-and-presence-analysis)
+· [Phase 34 — Generics, static members and collections](#phase-34--generics-static-members-and-collections)
 
 ## 11.1 — Pin the baseline
 
@@ -8264,15 +8267,84 @@ review, ownership decisions and verification results.
 
 ## Phase 31 — Ownership and memory safety hardening
 
-The [Phase 31 plan](../phase%2031.md) separates reproduced compiler gaps
-from runtime audits. Preserve V1 ownership, prefixes and deterministic cleanup.
+The [Phase 31 implementation record](../phase%2031.md) covers compiler
+checks, task cancellation and isolate shutdown. It preserves V1 ownership,
+prefixes and standard library revision 70.
 
-- [ ] **31.1** Make native buffer conflict checks independent of argument order.
-- [ ] **31.2** Verify native resource cleanup during worker cancellation.
-- [ ] **31.3** Verify weak receiver expiry during argument evaluation and suspension.
-- [ ] **31.4** Track guaranteed-dead weak and callable returns through calls.
-- [ ] **31.5** Track guaranteed-dead returns through weak collections.
-- [ ] **31.6** Audit atomic blocks, nested cancellation and cleanup.
-- [ ] **31.7** Audit isolate boundaries and native global state.
-- [ ] **31.8** Verify channel snapshots under cancellation and allocation failure.
-- [ ] **31.9** Verify generic diagnostics, build rollback and cross-platform cleanup.
+- [x] **31.1** Make native buffer conflict checks independent of argument order.
+  Windows x64 and WSL Linux x64 passed 42 scoped-buffer project rejection
+  cases, including both mixed owner/alias orders and publication rollback.
+- [x] **31.2** Check [native worker retirement](../tests/harness/phase31_workers.py)
+  at both cleanup budgets, including submission failure and retry with two leases.
+- [x] **31.3** Revalidate weak receivers across suspension and exercise
+  captured task locals and independent cleanup budgets.
+- [x] **31.4** Follow [return dependencies](../compiler/src/sema/sema_lifetimes.c)
+  through specialized calls, bound methods and known dispatch targets.
+- [x] **31.5** Track weak collection targets independently of their
+  containers. Preserve caller-owned and uncertain [results](../tests/harness/phase31_lifetimes.py).
+- [x] **31.6** Enforce [constructor restrictions](language/ownership.md#construction-cd).
+  Verify scheduling, nested exits and cancellation in [atomic blocks](../tests/harness/phase31_atomic.py).
+- [x] **31.7** Check isolate roots and descendants with a native worker
+  active. Document [process-wide native state](guides/phase-31-native.md).
+- [x] **31.8** Check [channel commitment and retirement](../tests/harness/phase31_channels.py)
+  with parked waiters, nested copies and allocation failures.
+- [x] **31.9** Windows x64 and WSL Linux x64 passed the quick tier,
+  all 15 Phase 30 groups and the [six Phase 31 groups](../tests/harness/phase31.py).
+  Both passed architecture and documentation checks. The
+  [verification record](../phase%2031.md#319-verification) includes
+  the Linux toolchain setup and sanitizer limits.
+
+## Phase 32 — Language rule consistency and semantic enforcement
+
+The [Phase 32 record](../phase%2032.md) preserves the original 50 cases
+and the six approved decisions. All [88 regression cases](../tests/fixtures/phase32.json)
+agreed across checking and both build profiles on Windows x64 and WSL
+Linux x64. See the [verification results](../phase%2032.md#verification-results)
+and [migration examples](guides/class-migration.md#updating-class-code-for-phase-32).
+
+- [x] **32.1** Check constructor final fields across switch exits and copy fallbacks.
+- [x] **32.2** Enforce the class and record boundary for received payloads.
+- [x] **32.3** Align semantic diagnostics across check, build, debug and the editor.
+- [x] **32.4** Resolve optional access to static methods consistently.
+- [x] **32.5** Unify switch patterns and coverage, and recognize empty finalizers.
+- [x] **32.6** Specify and test compile-time scalar conversions and enum equality.
+- [x] **32.7** Resolve constructor capture checks and virtual effect contracts.
+- [x] **32.8** Reconcile language documentation and publish migration examples.
+- [x] **32.9** Verify CLI regressions, rollback and cleanup on Windows x64 and WSL Linux x64.
+
+## Phase 33 — Nullable semantics and presence analysis
+
+The [Phase 33 record](../phase%2033.md) covers 66 baseline cases and
+26 additional controls. Windows x64 and WSL Linux x64 passed all
+[92 cases](../phase%2033.md#verification-results). All 21 original
+check/build disagreements now reject during checking. The [approved decisions](../phase%2033.md#approved-decisions)
+cover promotion after assignment, switch fallbacks and module equality.
+
+- [x] **33.1** Preserve the baseline in reproducible CLI projects.
+- [x] **33.2** Share expression typing, nullable storage and presence facts.
+- [x] **33.3** Validate null literals and value destinations.
+- [x] **33.4** Check operators, conditions and fallbacks before lowering.
+- [x] **33.5** Preserve optional results across collections and calls.
+- [x] **33.6** Reconcile presence proofs, assignment and suspension.
+- [x] **33.7** Align nullable equality in module and local finals.
+- [x] **33.8** Verify diagnostics, editor recovery, rollback and cleanup.
+- [x] **33.9** Update the language guides and verify Windows x64 and WSL Linux x64.
+
+## Phase 34 — Generics, static members and collections
+
+The [Phase 34 record](../phase%2034.md) covers 163 project cases on
+Windows x64 and WSL Linux x64. All 35 original check/build discrepancies
+now reject during analysis. [The approved rules](../phase%2034.md#approved-decisions)
+reject literal null in weak collection storage and keep generic bodies
+checked per used specialization. The [verification results](../phase%2034.md#verification)
+include rollback, cleanup, the generic matrix and earlier regression suites.
+
+- [x] **34.1** Capture the CLI baseline and positive controls.
+- [x] **34.2** Validate collection operands during semantic analysis.
+- [x] **34.3** Validate explicit and inferred calls and specialized bodies.
+- [x] **34.4** Check set algebra sources and destinations before lowering.
+- [x] **34.5** Resolve weak storage and null handling.
+- [x] **34.6** Protect static ownership, isolation and specialization.
+- [x] **34.7** Evaluate generic declaration checking and compatibility.
+- [x] **34.8** Verify diagnostics, editor recovery, rollback and cleanup.
+- [x] **34.9** Reconcile documentation and verify Windows x64 and WSL Linux x64.

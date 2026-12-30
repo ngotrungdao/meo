@@ -48,4 +48,10 @@ visibility, modules, package builds, and dependencies.
 - Built-in constraints value/unmanaged/object/hashable/message/numeric/integer plus interface/base/multiple constraints; explicit ownership; user structural constraints deferred. Inference from args/expected result, ambiguity error; invariant all generics, variance deferred, individual weak upcast allowed, no automatic collection conversion. ABI and exact ownership-qualified syntax pending.
 - Runtime type checks: implicit upcast, `is`, and weak `as?`/`as` class and interface casts are implemented. `is` returns false for mismatch/null/expired; `as?` returns null and `as` throws `InvalidCastException` for those cases. Casts share the weak control block without extending lifetime, and generic specializations have distinct identities with immutable metadata shared. Direct `if` type tests smart-cast weak locals/parameters in the true branch, with assignment invalidation and conservative control-flow handling. Broader smart-cast flow and surviving suspension if unchanged remain planned; no mutable field/property/collection promotion; weak always `?.`. See [object casts](syntax.md#object-casts).
 - User-defined operator overloads are unsupported.
-- Compiler effect inference fixed-point call graph, conservative unknowns, module metadata, trusted native declarations. Virtual/interface contracts conservative by default, overrides may only reduce effects. Compile-time restrictions plus runtime fallback; enables safe check elimination.
+- The compiler infers effects across the call graph. A base implementation
+  that happens to finish without suspending does not impose that restriction
+  on an unrestricted override. At each call the compiler checks the known
+  exact target or the possible virtual, interface or callback targets.
+  Unknown targets remain conservative. A potentially suspending call is
+  forbidden in a constructor, atomic block or finalizer even when the base
+  body alone would be safe.

@@ -5,8 +5,9 @@ void main() {
     if (v_text != null) {
         Reader s_read = () {
             if (v_text == null) { return "missing"; }
-            Reader s_inner = () { return v_text ?? "missing"; };
-            v_text = null;
+            string? v_copy = v_text;
+            Reader s_inner = () { return v_copy ?? "missing"; };
+            v_copy = null;
             return s_inner();
         };
         atomic { print(read(v_text)); }

@@ -40,7 +40,7 @@ call compiler/src/lowering/emit_c_statement_bindings.c compiler/src/core/compile
 call compiler/src/lowering/emit_c_statement_jumps.c compiler/src/core/compiler_modules.c emit_c_throw->token_module
 call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c emit_c_lower_template->compiler_default_binding
 call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c template_operation->compiler_default_binding
-call compiler/src/lowering/emit_c_switch.c compiler/src/core/compiler_modules.c emit_c_validate_switch_patterns->require_visible
+call compiler/src/sema/sema_switch.c compiler/src/core/compiler_modules.c validate_switch->require_visible
 call compiler/src/core/compiler.c compiler/src/codegen/c/emit_c.c generate_source->emit_program
 call compiler/src/core/compiler_internal.h compiler/src/core/compiler_modules.c declaration_name->token_module
 call compiler/src/core/compiler_internal.h compiler/src/core/compiler_modules.c source_external->token_module
@@ -253,6 +253,7 @@ call compiler/src/sema/sema_specialization.c compiler/src/frontend/parser_generi
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c validate_specializations->specialize_functions
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c visit_function->set_specialization_context
 call compiler/src/sema/sema_finals.c compiler/src/core/compiler_modules.c definition->require_visible
+call compiler/src/sema/sema_finals.c compiler/src/core/compiler_modules.c evaluate->require_visible
 call compiler/src/sema/sema_finals.c compiler/src/core/compiler_modules.c resolve_final_read->require_visible
 call compiler/src/sema/sema_structs.c compiler/src/core/compiler_modules.c validate_structs->require_visible
 call compiler/src/sema/sema_structs.c compiler/src/frontend/parser_generic_validation.c validate_structs->validate_generic_layout
@@ -669,7 +670,7 @@ generated stdlib/text/native/unicode/word_data.h 7ea9379cf60ecc6d3ee79d0d1772f99
 
 # 11.6 bounded diagnostic collection, statement recovery and fatal exits
 call compiler/src/lowering/emit_c_statement_control.c compiler/src/core/compiler.c emit_c_statement_for->fatal_error
-call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c character_literal_value->fatal_error
+call compiler/src/sema/sema_finals.c compiler/src/core/compiler.c character_literal_value->fatal_error
 call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_integer_max->fatal_error
 call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_integer_min->fatal_error
 call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_native_field_read->fatal_error
@@ -701,10 +702,11 @@ context compiler/src/symbols/sema_lookup.c find_local_declaration->locals
 # 11.9 diagnostic-only traversal and function visibility
 call compiler/src/sema/sema_validation.c compiler/src/core/compiler_modules.c require_function_target->require_visible
 context compiler/src/sema/sema_specialization.c arguments->report
+context compiler/src/sema/sema_specialization.c builtin_arguments->effect_discovery
 context compiler/src/sema/sema_specialization.c builtin_arguments->report
 context compiler/src/sema/sema_specialization.c discover->report
 context compiler/src/sema/sema_specialization.c discover_sequence->report
-context compiler/src/sema/sema_specialization.c discover_value->report
+context compiler/src/sema/sema_specialization.c discover_destination->report
 context compiler/src/sema/sema_specialization.c needs_visit->report
 context compiler/src/sema/sema_specialization.c visit_function->report
 

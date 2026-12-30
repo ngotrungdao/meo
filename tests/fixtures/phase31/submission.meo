@@ -1,0 +1,31 @@
+extern "C" int64 pair_starts();
+extern "C" int64 pair_with_error(c_inout uint8 v_data, int64 v_n,
+                                  c_in uint8 v_left, c_in uint8 v_right,
+                                  c_inout uint8 v_error, int64 v_size);
+
+void retry() {
+    Box s_left = new Box(20);
+    Box s_right = new Box(22);
+    NativeBuffer s_data = new NativeBuffer(1);
+    NativeBuffer s_error = new NativeBuffer(6);
+    s_data[0] = 17;
+    s_error[4] = 88;
+    s_error[5] = 99;
+    unsafe {
+        int64 v_failed = s_data.runAsync(pair_with_error, s_left.e_item, s_right.e_item, s_error, -1);
+        verify(v_failed == -5 && pair_starts() == 0 && s_data[0] == 17, 20);
+        verify(s_error[0] == 120 && s_error[1] == 86 && s_error[2] == 52 && s_error[3] == 18, 21);
+        verify(s_error[4] == 0 && s_error[5] == 0 && field_drops() == 0, 22);
+
+        // A leaked lease on either field would make this retry busy.
+        int64 v_ok = s_data.runAsync(pair_with_error, s_left.e_item, s_right.e_item, s_error, -1);
+        verify(v_ok == 1 && pair_starts() == 1 && s_data[0] == 42, 23);
+        verify(s_error[0] == 120 && field_opens() == 2 && field_drops() == 0, 24);
+    }
+}
+
+void main() {
+    retry();
+    unsafe { verify(field_drops() == 2, 25); }
+    print("retry passed");
+}

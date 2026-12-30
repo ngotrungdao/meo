@@ -123,6 +123,8 @@ CASES = [
     ("class Obj {} void f(Obj s_arg) {}", "", "requires w_"),
     ('extern "C" void write(nativebuffer v_p); void f(const NativeBuffer w_in) { unsafe { write(w_in); } }', "", "read-only NativeBuffer"),
     ('extern "C" void pair(nativebuffer v_p, const nativebuffer v_q); void f(NativeBuffer w_in) { unsafe { pair(w_in, w_in); } }', "", "conflicting buffer"),
+    ('extern "C" void pair(nativebuffer v_p, nativebuffer v_q);', "unsafe { pair(w_buf, s_buf); }", "conflicting buffer"),
+    ('extern "C" void pair(nativebuffer v_p, nativebuffer v_q);', "unsafe { pair(s_buf, w_buf); }", "conflicting buffer"),
     ('export "C" void resize(NativeBuffer s_out) { s_out.resize(2); } void f(NativeBuffer w_in) { resize(w_in); }', "", "cannot forward a scoped buffer"),
     ("void f(NativeBuffer w_in) { w_in = new NativeBuffer(1); }", "", "cannot reassign"),
     ("void f(NativeBuffer w_in) { Isolate<void> s_i = isolate { w_in[0] = 1; }; }", "", "capture"),

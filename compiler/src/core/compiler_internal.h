@@ -313,6 +313,7 @@ typedef struct SwitchPattern {
 } SwitchPattern;
 typedef struct SwitchArm {
     SwitchPattern *pattern;
+    int exhaustive; /* Coverage of the complete switch, stored on the first arm. */
     struct Statement *body;
     struct Expression *result;
     struct SwitchArm *next;
@@ -345,6 +346,10 @@ typedef struct Expression {
     RuntimeType runtime_type;
     int unsafe_context;
     struct Function *callable_target;
+    /* Resolved declaration identities for post-dispatch lifetime analysis. */
+    const void *lifetime_id;
+    struct Class *lifetime_class;
+    int lifetime_embedded;
     struct SuspensionCall *call_result;
     int final_init, final_read;
     struct Binding *static_access;
@@ -664,6 +669,7 @@ typedef struct Function {
     struct Function *virtual_root;
     struct Function *next_constructor;
     struct SuspensionNode *suspension;
+    struct ReturnLifetime *return_lifetime;
     struct InitNode *init_node;
     struct Function *next;
     struct Function *next_in_bucket;
@@ -787,6 +793,7 @@ void parse_program(Parser *p);
 
 Type type_of(const char *text);
 const char *type_name(Type type);
+const char *reference_type_name(Class *leaf, int tag);
 StructType *find_struct(Token name);
 StructType *struct_for_type(Type type);
 void validate_message_argument(Type type, Token use);
@@ -840,6 +847,7 @@ int sema_resource_targets(Expression *call, Expression *arg, Function *indirect,
 void sema_check_resource_flows(void);
 void sema_effects_reset(void);
 void sema_effects_check(void);
+void check_return_lifetime(Function *function);
 int sema_reads_only(Function *function);
 int sema_program_dump(FILE *output, const char *entry_path);
 
@@ -850,7 +858,8 @@ Binding *flow_read(Binding *declared);
 int binding_assignable(Binding *source, Class *expected);
 int flow_present(Binding *binding);
 void require_received(Binding *binding);
-void flow_stored(Statement *statement, int nullable_rhs);
+void flow_local_initializer(Binding *dest, Expression *value);
+void flow_stored(Statement *statement);
 FlowState flow_snapshot(void);
 void flow_end_scope(FlowState entry);
 void flow_pop_locals(Binding *outer);
@@ -888,6 +897,24 @@ void bind_iteration(Statement *s);
 void bind_catch(CatchClause *clause);
 void bind_switch_pattern(SwitchPattern *pattern);
 Type switch_arm_type(Expression *expression, SwitchArm *arm, int exact);
+static inline unsigned char string_literal_byte(const char **input, const char *end) {
+    const char *begin = *input;
+    unsigned char byte = (unsigned char)*begin++;
+    if (byte == '\\' && begin < end) {
+        byte = (unsigned char)*begin++;
+        switch (byte) {
+        case 'n': byte = '\n'; break;
+        case 'r': byte = '\r'; break;
+        case 't': byte = '\t'; break;
+        case '"': case '\\': case '$': case 96: break;
+        default: fail("unsupported string escape");
+        }
+    }
+    *input = begin;
+    return byte;
+}
+
+uint32_t character_literal_value(const char *text);
 int comparison(const char *operator);
 Function *function_bucket(const char *name);
 Function *find_function(Token name);
@@ -1024,6 +1051,7 @@ void require_field_argument(StructType *structure, Binding *field, Expression *a
 void require_callable_local(Binding *local);
 Function *require_function_target(Expression *e, Function *target);
 void require_callable_slot(StructType *callable, CallableParameter *parameter, Expression *argument);
+int embedded_set_destination(int tag, Expression *destination);
 void require_collection_arguments(Expression *e, int tag, BuiltinOperation op);
 void require_reassignable(Binding *binding);
 void require_value_binding(Binding *binding);

@@ -16,12 +16,11 @@ enum Mode {
     void waitHere() { yield(); }
     void run(Action v_fn) { v_fn(); }
 }
-class Base { constructor() { yield(); } }
-class Implicit extends Base { constructor() {} }
-class Explicit extends Base { constructor() { super(); } }
-class Derived extends Implicit {}
-class Normal { constructor() {} }
-class Plain extends Normal {}
+int64 argument() { yield(); return 1; }
+class Base { constructor() {} }
+class Implicit extends Base { constructor(int64 v_n) {} }
+class Explicit extends Base { constructor(int64 v_n) { super(); } }
+class Plain extends Base {}
 interface Work { void execute(); }
 class Slow implements Work { void execute() { yield(); } }
 class Worker { virtual void finish() {} }
@@ -49,7 +48,8 @@ void main() {
     }
     try {
         v_mode.waitHere();
-        Implicit s_ok = new Implicit();
+        Implicit s_ok = new Implicit(argument());
+        Explicit s_other = new Explicit(argument());
     } finally {
         ReceiveResult<string> v_msg = v_rx.tryReceive();
         if (v_msg.status == ChannelStatus.Received) { print(v_msg.value); }
@@ -63,9 +63,9 @@ CASES = [
     ("", "yield();"),
     ("Mode v_mode = Mode.Ready;", "v_mode.waitHere();"),
     ("Mode v_mode = Mode.Ready;", "v_mode.run(pause);"),
-    ("", "Implicit s_box = new Implicit();"),
-    ("", "Explicit s_box = new Explicit();"),
-    ("", "Derived s_box = new Derived();"),
+    ("", "Implicit s_box = new Implicit(argument());"),
+    ("", "Explicit s_box = new Explicit(argument());"),
+    ("Implicit w_empty;", "Implicit s_box = new Implicit.copy(w_empty) ?? new Implicit(argument());"),
     ("Slow s_slow = new Slow(); Work w_view = s_slow;", "w_view?.execute();"),
     ("", "generic<int64>(7);"),
     ("Worker s_worker = new Delayed(); Action v_bound = s_worker.finish;", "v_bound();"),

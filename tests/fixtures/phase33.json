@@ -1,0 +1,667 @@
+[
+  {
+    "id": 1,
+    "title": "literal null",
+    "source": "\nvoid main(){int64 v_x = null; print(v_x);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 2,
+    "title": "return null",
+    "source": "int64 get(){return null;}\nvoid main(){print(get());}\n",
+    "baseline": "011",
+    "line": 3,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 3,
+    "title": "arg null",
+    "source": "void show(int64 v_x){print(v_x);}\nvoid main(){show(null);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 4,
+    "title": "null compare",
+    "source": "\nvoid main(){int64 v_x=0; print(v_x == null);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "null comparison requires a nullable value"
+  },
+  {
+    "id": 5,
+    "title": "non opt fallback",
+    "source": "\nvoid main(){int64 v_x=0; print(v_x ?? 9);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "'??' requires a nullable value on the left"
+  },
+  {
+    "id": 6,
+    "title": "call fallback",
+    "source": "int64 get(){return 3;}\nvoid main(){print(get() ?? 9);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "'??' requires a nullable value on the left"
+  },
+  {
+    "id": 7,
+    "title": "coalesce throw",
+    "source": "exception Stop {}\nvoid main(){print(3 ?? throw Stop());}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "'??' requires a nullable value on the left"
+  },
+  {
+    "id": 8,
+    "title": "optional rhs",
+    "source": "\nvoid main(){int64? v_x=null; int64? v_y=null; int64 v_z=v_x ?? v_y; print(v_z);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 9,
+    "title": "nullable sum",
+    "source": "\nvoid main(){int64? v_x=null; int64 v_y=v_x + 1; print(v_y);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null int64"
+  },
+  {
+    "id": 10,
+    "title": "nullable less",
+    "source": "\nvoid main(){int64? v_x=null; print(v_x < 1);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null int64"
+  },
+  {
+    "id": 11,
+    "title": "nullable cond",
+    "source": "\nvoid main(){bool? v_b=null; if(v_b){print(1);}}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null bool, got nullable bool"
+  },
+  {
+    "id": 12,
+    "title": "unary",
+    "source": "\nvoid main(){int64? v_x=null; int64 v_y=-v_x; print(v_y);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null int64"
+  },
+  {
+    "id": 13,
+    "title": "negate",
+    "source": "\nvoid main(){bool? v_b=null; print(!v_b);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null bool, got nullable bool"
+  },
+  {
+    "id": 14,
+    "title": "nullable string",
+    "source": "\nvoid main(){string? v_s=null; print(v_s.count());}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "string method 'count' expects 1 argument(s)"
+  },
+  {
+    "id": 15,
+    "title": "null default",
+    "source": "\nvoid main(){int64? v_x; print(v_x==null); print(v_x??7);}\n",
+    "baseline": "000",
+    "output": "true\n7"
+  },
+  {
+    "id": 16,
+    "title": "guard",
+    "source": "\nvoid main(){int64? v_x=4; if(v_x!=null){int64 v_y=v_x;print(v_y);}}\n",
+    "baseline": "000",
+    "output": "4"
+  },
+  {
+    "id": 17,
+    "title": "guard reset",
+    "source": "\nvoid main(){int64? v_x=4; if(v_x!=null){v_x=null; int64 v_y=v_x;print(v_y);}}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 18,
+    "title": "simple assign",
+    "source": "\nvoid main(){int64? v_x=null; v_x=4; int64 v_y=v_x;print(v_y);}\n",
+    "baseline": "111",
+    "output": "4",
+    "decision": "assignment"
+  },
+  {
+    "id": 19,
+    "title": "fill",
+    "source": "\nvoid main(){int64? v_x=null; v_x??=4; int64 v_y=v_x; print(v_y);}\n",
+    "baseline": "000",
+    "output": "4"
+  },
+  {
+    "id": 20,
+    "title": "nullable fill",
+    "source": "\nvoid main(){int64? v_x=null; int64? v_z=null; v_x??=v_z; int64 v_y=v_x; print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 21,
+    "title": "field",
+    "source": "class Box {int64? v_x;}\nvoid main(){Box s_b=new Box(); if(s_b.v_x!=null){int64 v_y=s_b.v_x; print(v_y);}}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 22,
+    "title": "weak",
+    "source": "class Box {int64 v_x;}\nvoid main(){Box w_b; int64 v_y=w_b?.v_x;print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 23,
+    "title": "weak nullable",
+    "source": "class Box {int64? v_x;}\nvoid main(){Box w_b; int64? v_y=w_b?.v_x; print(v_y??7);}\n",
+    "baseline": "000",
+    "output": "7"
+  },
+  {
+    "id": 24,
+    "title": "map",
+    "source": "\nvoid main(){Map<string,int64> s_m=new Map<string,int64>(); int64 v_y=s_m[\"x\"];print(v_y);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 25,
+    "title": "nullable map",
+    "source": "\nvoid main(){Map<string,int64?> s_m=new Map<string,int64?>(); s_m[\"x\"]=null;print(s_m.containsKey(\"x\"));print(s_m[\"x\"]??7);}\n",
+    "baseline": "000",
+    "output": "true\n7"
+  },
+  {
+    "id": 26,
+    "title": "switch null",
+    "source": "\nvoid main(){int64 v_y = switch (true) { case true => null, case false => 1 }; print(v_y);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 27,
+    "title": "nullable switch",
+    "source": "\nvoid main(){int64? v_y = switch (true) { case true => null, case false => 1 }; print(v_y??9);}\n",
+    "baseline": "000",
+    "output": "9"
+  },
+  {
+    "id": 28,
+    "title": "enum nullable",
+    "source": "enum Mode {A,B}\nvoid main(){Mode? v_m=null;switch(v_m){case Mode.A: print(1);case Mode.B: print(2);}}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "nullable enum switch statement must include 'case null'"
+  },
+  {
+    "id": 29,
+    "title": "bool nullable",
+    "source": "\nvoid main(){bool? v_b=null;int64 v_y=switch(v_b){case true=>1,case false=>2};print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "non-exhaustive bool switch expression"
+  },
+  {
+    "id": 30,
+    "title": "nullable final",
+    "source": "final int64? v_a=null;\nvoid main(){print(v_a==null);print(v_a??7);}\n",
+    "baseline": "000",
+    "output": "true\n7"
+  },
+  {
+    "id": 31,
+    "title": "nullable final present",
+    "source": "final int64? v_a=0;\nvoid main(){print(v_a==null);print(v_a??7);}\n",
+    "baseline": "000",
+    "output": "false\n0"
+  },
+  {
+    "id": 32,
+    "title": "module final convert",
+    "source": "final int64? v_a=null;final int64 v_b=v_a;\nvoid main(){print(v_a??7);}\n",
+    "baseline": "111",
+    "line": 3,
+    "error": "final expression requires int64"
+  },
+  {
+    "id": 33,
+    "title": "module final equal",
+    "source": "final int64? v_a=null;final bool v_b=v_a==0;\nvoid main(){print(v_b);}\n",
+    "baseline": "111",
+    "output": "false",
+    "decision": "module equality"
+  },
+  {
+    "id": 34,
+    "title": "nullable copy",
+    "source": "\nvoid main(){int64? v_x=null; int64? v_y=v_x;print(v_y==null);print(v_y==0);}\n",
+    "baseline": "000",
+    "output": "true\nfalse"
+  },
+  {
+    "id": 35,
+    "title": "guard fallback",
+    "source": "\nvoid main(){int64? v_x=4; if(v_x!=null){print(v_x??9);}}\n",
+    "baseline": "000",
+    "output": "4"
+  },
+  {
+    "id": 36,
+    "title": "weak fill",
+    "source": "class Box {int64 v_x;}\nvoid main(){Box w_b; int64? v_x=null; v_x??=w_b?.v_x;int64 v_y=v_x;print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 37,
+    "title": "try conversion",
+    "source": "\nvoid main(){int64 v_x=256;uint8 v_y=v_x.tryToUInt8();print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null uint8, got nullable uint8"
+  },
+  {
+    "id": 38,
+    "title": "generic",
+    "source": "T id<T : value>(T v_x){return v_x;}\nvoid main(){int64? v_x=null;int64 v_y=id<int64>(v_x);print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 39,
+    "title": "guard await",
+    "source": "\nvoid main(){int64? v_x=5;Task<void> s_t=async {}; if(v_x!=null){await s_t; int64 v_y=v_x;print(v_y);}}\n",
+    "baseline": "000",
+    "output": "5"
+  },
+  {
+    "id": 40,
+    "title": "nullable bool switch stmt",
+    "source": "\nvoid main(){bool? v_b=null;switch(v_b){case true: print(1);case false: print(2);case null: print(3);}}\n",
+    "baseline": "000",
+    "output": "3"
+  },
+  {
+    "id": 41,
+    "title": "string",
+    "source": "\nvoid main(){string? v_s=null; print(v_s.byteLength());}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null string, got nullable string"
+  },
+  {
+    "id": 42,
+    "title": "string guard",
+    "source": "\nvoid main(){string? v_s=\"ok\"; if(v_s!=null){print(v_s.byteLength());}}\n",
+    "baseline": "000",
+    "output": "2"
+  },
+  {
+    "id": 43,
+    "title": "switch fill",
+    "source": "\nvoid main(){int64? v_x=null;v_x??=switch(true){case true=>1,case false=>2};int64 v_y=v_x;print(v_y);}\n",
+    "baseline": "111",
+    "output": "1",
+    "decision": "switch"
+  },
+  {
+    "id": 44,
+    "title": "switch fill null",
+    "source": "\nvoid main(){int64? v_x=null;v_x??=switch(true){case true=>null,case false=>2};int64 v_y=v_x;print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 45,
+    "title": "nullable fill literal",
+    "source": "\nvoid main(){int64? v_x=null;v_x??=null;int64 v_y=v_x;print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 46,
+    "title": "guard AND",
+    "source": "\nvoid main(){int64? v_x=null;if(v_x!=null && v_x>1){print(1);}else{print(2);}}\n",
+    "baseline": "000",
+    "output": "2"
+  },
+  {
+    "id": 47,
+    "title": "null arithmetic",
+    "source": "\nvoid main(){int64? v_x=null;int64 v_y=v_x??0;print(v_y);}\n",
+    "baseline": "000",
+    "output": "0"
+  },
+  {
+    "id": 48,
+    "title": "map fill",
+    "source": "\nvoid main(){Map<string,int64> s_m=new Map<string,int64>();int64? v_x=null;v_x??=s_m[\"a\"];int64 v_y=v_x;print(v_y);}\n",
+    "baseline": "111",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 49,
+    "title": "fill checked",
+    "source": "\nvoid main(){int64? v_x=null;int64? v_z=4;if(v_z!=null){v_x??=v_z;int64 v_y=v_x;print(v_y);}}\n",
+    "baseline": "000",
+    "output": "4"
+  },
+  {
+    "id": 50,
+    "title": "weak field present",
+    "source": "class Box {int64? v_x;}\nvoid main(){Box s_b=new Box();Box w_b=s_b; print(w_b?.v_x??9);s_b.v_x=0;print(w_b?.v_x??9);}\n",
+    "baseline": "000",
+    "output": "9\n0"
+  },
+  {
+    "id": 51,
+    "title": "weak method",
+    "source": "class Box {int64? get(){return null;}}\nvoid main(){Box s_b=new Box();Box w_b=s_b; print(w_b?.get()??9);}\n",
+    "baseline": "000",
+    "output": "9"
+  },
+  {
+    "id": 52,
+    "title": "switch bool final",
+    "source": "class Box {final int64 v_id;constructor(bool? v_b){switch(v_b){case true:this.v_id=1;case false:this.v_id=2;}}}\nvoid main(){Box s_b=new Box(null);print(s_b.v_id);}\n",
+    "baseline": "111",
+    "line": 3,
+    "error": "constructor must initialize final 'v_id' on every successful path"
+  },
+  {
+    "id": 53,
+    "title": "module bool null",
+    "source": "final bool? v_a=null; final bool v_b=v_a==null;\nvoid main(){print(v_b);}\n",
+    "baseline": "111",
+    "output": "true",
+    "decision": "module equality"
+  },
+  {
+    "id": 54,
+    "title": "module bool present",
+    "source": "final bool? v_a=true; final bool v_b=v_a==null;\nvoid main(){print(v_b);}\n",
+    "baseline": "111",
+    "output": "false",
+    "decision": "module equality"
+  },
+  {
+    "id": 55,
+    "title": "module equals reversed",
+    "source": "final int64? v_a=null;final bool v_b=0==v_a;\nvoid main(){print(v_b);}\n",
+    "baseline": "111",
+    "output": "false",
+    "decision": "module equality"
+  },
+  {
+    "id": 56,
+    "title": "module present equals",
+    "source": "final int64? v_a=0;final bool v_b=v_a==0;\nvoid main(){print(v_b);}\n",
+    "baseline": "000",
+    "output": "true"
+  },
+  {
+    "id": 57,
+    "title": "nullable equality",
+    "source": "\nvoid main(){int64? v_a=null;print(v_a==0);print(0==v_a);print(v_a==null);}\n",
+    "baseline": "000",
+    "output": "false\nfalse\ntrue"
+  },
+  {
+    "id": 58,
+    "title": "suspend revalidate",
+    "source": "class Slot {string? v_label;} string supply(Slot w_slot){Task<void> s_writer=async {w_slot?.v_label=\"first\";};await s_writer;return \"second\";}\nvoid main(){Slot s_slot=new Slot();Slot w_slot=s_slot;w_slot?.v_label??=supply(w_slot);print(s_slot.v_label??\"missing\");}\n",
+    "baseline": "000",
+    "output": "first"
+  },
+  {
+    "id": 59,
+    "title": "weak as null",
+    "source": "class Box {}\nvoid main(){Box w_b;int64? v_n=w_b;print(v_n??7);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected int64?, got weak reference"
+  },
+  {
+    "id": 60,
+    "title": "coalesce null",
+    "source": "\nvoid main(){int64? v_a=null;int64 v_b=v_a??null;print(v_b);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 61,
+    "title": "nonnullable field",
+    "source": "class Box {int64 v_x;}\nvoid main(){Box s_b=new Box();s_b.v_x=null;print(s_b.v_x);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "cannot assign null to int64"
+  },
+  {
+    "id": 62,
+    "title": "field get",
+    "source": "class Box {int64 v_x;}\nvoid main(){Box s_b=new Box();print(s_b.v_x??1);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "'??' requires a nullable value on the left"
+  },
+  {
+    "id": 63,
+    "title": "nullable nested fallback",
+    "source": "\nvoid main(){int64? v_a=null;int64? v_b=null;int64 v_c=v_a??v_b??7;print(v_c);}\n",
+    "baseline": "000",
+    "output": "7"
+  },
+  {
+    "id": 64,
+    "title": "nullable equality string",
+    "source": "\nvoid main(){string? v_s=null;print(v_s==\"\");print(v_s==null);}\n",
+    "baseline": "000",
+    "output": "false\ntrue"
+  },
+  {
+    "id": 65,
+    "title": "list",
+    "source": "\nvoid main(){List<int64?> s_l=new List<int64?>();s_l.add(null);int64 v_i=s_l[0];print(v_i);}\n",
+    "baseline": "011",
+    "line": 4,
+    "error": "expected non-null int64, got nullable int64"
+  },
+  {
+    "id": 66,
+    "title": "local final",
+    "source": "\nvoid main(){final int64? v_a=null;final bool v_b=v_a==0;print(v_b);}\n",
+    "baseline": "000",
+    "output": "false"
+  },
+  {
+    "id": 67,
+    "title": "present initializer",
+    "source": "\nvoid main(){int64? v_x=4;int64 v_y=v_x;print(v_y);}\n",
+    "output": "4"
+  },
+  {
+    "id": 68,
+    "title": "assignment then clear",
+    "source": "\nvoid main(){int64? v_x=4;v_x=null;int64 v_y=v_x;}\n",
+    "error": "expected non-null int64",
+    "line": 4
+  },
+  {
+    "id": 69,
+    "title": "reassign parameter",
+    "source": "int64 get(int64? v_x){v_x=5;return v_x;}\nvoid main(){print(get(null));}\n",
+    "output": "5"
+  },
+  {
+    "id": 70,
+    "title": "join both",
+    "source": "int64 get(bool v_b){int64? v_x;if(v_b){v_x=1;}else{v_x=2;}return v_x;}\nvoid main(){print(get(true));}\n",
+    "output": "1"
+  },
+  {
+    "id": 71,
+    "title": "loop back edge",
+    "source": "int64 get(bool v_b){int64? v_x=3;while(v_b){int64 v_n=v_x;v_x=null;}return 0;}\nvoid main(){print(get(true));}\n",
+    "error": "expected non-null int64",
+    "line": 3
+  },
+  {
+    "id": 72,
+    "title": "switch last nullable",
+    "source": "\nvoid main(){int64? v_x; v_x??=switch(false){case true=>2,case false=>null}; int64 v_y=v_x;}\n",
+    "error": "expected non-null int64",
+    "line": 4
+  },
+  {
+    "id": 73,
+    "title": "module presence",
+    "source": "final int64? v_n=null;final int64? v_a=0;final bool v_b=null!=v_a;final bool v_c=v_a==v_n;final bool v_d=v_n==v_n;\nvoid main(){print(v_b);print(v_c);print(v_d);}\n",
+    "output": "true\nfalse\ntrue"
+  },
+  {
+    "id": 74,
+    "title": "module enum",
+    "source": "enum Mode {A,B} final Mode? v_m=Mode.A;final Mode? v_n=null;final bool v_b=Mode.A==v_m;final bool v_c=v_n==Mode.A;\nvoid main(){print(v_b);print(v_c);}\n",
+    "output": "true\nfalse"
+  },
+  {
+    "id": 75,
+    "title": "weak clear",
+    "source": "class Box {}\nvoid main(){Box s_b=new Box();Box w_b=s_b;w_b=null;print(w_b==null);}\n",
+    "output": "true"
+  },
+  {
+    "id": 76,
+    "title": "skipped argument",
+    "source": "int64 side(){ print(99);return 1;} class Box {int64 get(int64 v_n){return v_n;}}\nvoid main(){Box w_b;print(w_b?.get(side())??7);}\n",
+    "output": "7"
+  },
+  {
+    "id": 77,
+    "title": "lazy fallback",
+    "source": "int64 side(){print(99);return 1;}\nvoid main(){int64? v_n=0;print(v_n??side());v_n=null;print(v_n??side());}\n",
+    "output": "0\n99\n1"
+  },
+  {
+    "id": 78,
+    "title": "managed copy",
+    "source": "string make(){return `hello${42}`;}\nvoid main(){string? v_x=make();string v_y=v_x;v_x=null;print(v_y);v_x??=make();print(v_x.byteLength());}\n",
+    "output": "hello42\n7"
+  },
+  {
+    "id": 79,
+    "title": "unwrapped generic",
+    "source": "T id<T : value>(T v_input){return v_input;}\nvoid main(){int64? v_x=0;print(id<int64>(v_x));}\n",
+    "output": "0"
+  },
+  {
+    "id": 80,
+    "title": "nullable await",
+    "source": "\nvoid main(){Task<int64?> s_job=async {return null;};int64 v_n=await s_job;}\n",
+    "error": "expected non-null int64",
+    "line": 4
+  },
+  {
+    "id": 81,
+    "title": "switch throwing fallback",
+    "source": "exception Stop {}\nvoid main(){int64? v_x;int64? v_y=4;v_x??=switch(true){case true=>v_y??throw Stop(),case false=>2};int64 v_z=v_x;print(v_z);}\n",
+    "output": "4"
+  },
+  {
+    "id": 82,
+    "title": "managed throw",
+    "source": "exception Stop {}\nvoid main(){string? v_s;try {string v_n=v_s??throw Stop();print(v_n);}catch(Stop v_e){print(7);}}\n",
+    "output": "7"
+  },
+  {
+    "id": 83,
+    "title": "promoted constraint inference",
+    "source": "T identity<T : numeric>(T v_input){return v_input;}\nvoid main(){int64? v_value=1;print(identity(v_value));}\n",
+    "output": "1"
+  },
+  {
+    "id": 84,
+    "title": "promoted conversion receiver",
+    "source": "\nvoid main(){float64? v_value=1.0;int64? v_result=v_value.tryToInt64();print(v_result??0);}\n",
+    "output": "1"
+  },
+  {
+    "id": 85,
+    "title": "known live field fallback",
+    "source": "class Box {int64 v_n; int64 read(){return this?.v_n??1;}}\nvoid main(){Box s_box=new Box();print(s_box.read());}\n",
+    "output": "0"
+  },
+  {
+    "id": 86,
+    "title": "present parameter clear",
+    "source": "int64 get(int64? v_x){v_x=5;v_x=null;return v_x??9;}\nvoid main(){print(get(1));}\n",
+    "output": "9"
+  },
+  {
+    "id": 87,
+    "title": "module bool equality",
+    "source": "final bool? v_n=null; final bool? v_f=false;final bool v_a=v_n!=v_f; final bool v_b=v_f==false;\nvoid main(){print(v_a);print(v_b);}\n",
+    "output": "true\ntrue"
+  },
+  {
+    "id": 88,
+    "title": "module reversed integer",
+    "source": "final int64? v_n=0;final bool v_a=0==v_n; final bool v_b=null==v_n;\nvoid main(){print(v_a);print(v_b);}\n",
+    "output": "true\nfalse"
+  },
+  {
+    "id": 89,
+    "title": "promoted switch subject",
+    "source": "\nvoid main(){int64? v_x;v_x=8;switch(v_x){case null: print(0);default: print(v_x);}}\n",
+    "output": "8"
+  },
+  {
+    "id": 90,
+    "title": "nullable capture snapshot",
+    "source": "alias Reader = string Function();\nstring read(string v_text) { return v_text; }\nvoid main() {\n    string? v_text = \"copy\";\n    if (v_text != null) {\n        Reader s_read = () {\n            if (v_text == null) { return \"missing\"; }\n            string? v_copy = v_text;\n            Reader s_inner = () { return v_copy ?? \"missing\"; };\n            v_copy = null;\n            return s_inner();\n        };\n        atomic { print(read(v_text)); }\n        v_text = null;\n        print(s_read());\n        print(s_read());\n    }\n}\n",
+    "output": "copy\ncopy\ncopy"
+  },
+  {
+    "id": 91,
+    "title": "expired task result",
+    "source": "\nvoid main(){Task<int64> w_job; {Task<int64> s_task=async {return 7;};w_job=s_task;} print(await w_job==null);}\n",
+    "output": "true"
+  },
+  {
+    "id": 92,
+    "title": "weak task requires fallback",
+    "source": "\nvoid main(){Task<int64> w_job;int64 v_n=await w_job;}\n",
+    "error": "expected non-null int64",
+    "line": 4
+  }
+]

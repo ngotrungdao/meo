@@ -229,6 +229,10 @@ BAD = [
     *[("record S { int64 v_n; } void endpoint(Sender<S> v_out) {} S row() { return S(1); }\n"
        + declaration, "cannot be used inside a class") for declaration in (
         "class Holder { constructor(S v_row) {} }",
+        "class Holder { constructor(Receiver<S> v_rx) { v_rx.tryReceive(); } }",
+        "class Holder { ChannelStatus poll(Receiver<S> v_rx) { return v_rx.tryReceive().status; } }",
+        "class Holder<T : value> { void poll(Receiver<S> v_rx) { v_rx.receive(); } } "
+        "void use(Holder<int64> w_h) {}",
         "class Holder { void apply(S v_row) {} }",
         "class Holder { void apply(List<S> w_rows) {} }",
         "class Holder { static S? snapshot() { return null; } }",

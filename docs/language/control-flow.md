@@ -30,8 +30,8 @@ cannot be proved. Track referent type separately from value presence.
 |---|---|---|
 | Weak class or interface local or parameter | If live, the target satisfies every proven type test | Still use `?.`. Expiry is always possible. |
 | Generic weak reference | Same rule after substitution | Match the exact specialization and valid inherited or implemented views. Preserve nested invariance. |
-| Stable nullable primitive, enum or flags value | Present payload after a successful null guard | Preserve declared storage, numeric width and assignment rules. |
-| Stable nullable string | Present payload after a successful null guard | Reads, copies, replacements and partial failures use existing managed-value cleanup. |
+| Stable nullable primitive, enum or flags value | Present payload after a successful null guard or proven present store | Preserve declared storage, numeric width and assignment rules. |
+| Stable nullable string | Present payload after a successful null guard or proven present store | Reads, copies, replacements and partial failures use existing managed-value cleanup. |
 | Nullable generic value | Use its concrete payload rules | No new nullable representation or weaker constraint. |
 | Strong root, embedded slot or constructor receiver | Preserve existing declared access | No ownership conversion, receiver escape or inference of construction completion. |
 | Mutable field, property, static slot or collection element | No persistent promotion of repeated reads | Evaluate once into an eligible local if a stable observation is needed. |
@@ -83,6 +83,13 @@ expiry or mismatch. It does not prove a different live class.
 | Return, throw, rethrow, break and continue | End normal flow. Carry the exit kind, destination and facts through intervening cleanup. A switch does not consume a loop continue. |
 | Try, catch and finally | Route possible failures to matching catches and preserve uncaught exits. Apply finally on each incoming exit separately. Resume the original exit only on normal completion of cleanup. Preserve existing failure priority. |
 | Suspension and unknown calls | Retain only facts on unchanged storage. Recheck weak liveness on use. Invalidate observations of mutable shared state and respect atomic and resource restrictions. |
+
+An enum switch without a default must cover each member and any null case.
+Flags require a default. A Boolean statement switch may be partial. A
+Boolean expression switch needs both values and any null case, or a default.
+Constructor initialization and missing-return checks use the same coverage.
+An empty `finally {}` is a valid clause. Exceptions still propagate through
+it. A bare `try` requires a catch or a finalizer.
 
 Cancellation and fatal unwinding must run applicable cleanup under the
 existing runtime guarantees. Neither path establishes reachability after
@@ -247,7 +254,10 @@ comparisons and `??`. Managed reads still use ordinary copy and cleanup.
 The declaration,
 capture contract and native pointer rules stay unchanged.
 
-A direct store invalidates the proof. Conditional assignment evaluates its
+A direct store replaces the old proof on successful commit. A proven
+present source establishes presence for a stable local or parameter.
+An absent or possibly absent source clears the fact. A failed evaluation
+does not commit the store. Conditional assignment evaluates its
 fallback once on absence and [rechecks the destination](../../compiler/src/lowering/emit_c_assignment.c)
 before committing. A non-null fallback proves presence for the remainder
 of the block until a write. A possibly absent fallback supplies no proof.
@@ -315,9 +325,9 @@ See [condition tests](../../tests/fixtures/loop_guards.meo),
 
 Before typing the body, the walker allows implicit exceptions around stores. A switch consumes its own
 breaks and forwards continues. A finally block runs before an exit resumes.
-During convergence, `??=` can establish presence when the fallback
-has a known non-null type. A switch-expression fallback can still require
-a fresh guard. Weak type tests never extend the target lifetime.
+During convergence, initialization, assignment and `??=` use the same
+source presence rule. For a switch expression, join the arms that return
+values. A possibly absent arm prevents promotion. Weak type tests never extend the target lifetime.
 
 ## Switch and pattern flow
 

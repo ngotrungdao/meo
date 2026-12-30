@@ -138,8 +138,41 @@ retirement, records, final values, rejection fixtures and installed packages.
 The 30.4 project includes the 30.11 ownership checks. Use `--only 30.7`
 to repeat the offline session check alone.
 
+On Linux, follow the [installation guide](installation.md#wsl--linux-x64)
+to stage and verify the bundled toolchain beside the compiler. The installed
+package inspection test uses `meo-bind inspect`, which looks for
+`llvm/bin/clang` in that installation. Setting `MEO_CLANG` for a source
+build alone leaves that path missing.
+
 ```sh
 python -B tests/harness/phase30_12.py --compiler dist/meo.exe
+```
+
+Run the [Phase 33 nullable suite](../../tests/harness/phase33.py) with
+`python -B tests/harness/phase33.py --compiler dist/meo.exe`. It exercises
+the [nullable cases](../../tests/fixtures/phase33.json) in both profiles,
+checks rollback and repeats allocation failures with retry. The quick tier
+uses `--only quick`. Use `--only projects` or `--only allocations` to isolate
+a failure. The `--only baseline` mode requires a pre-Phase 33 installation.
+Run Windows x64 first and then the corresponding Linux commands in WSL.
+
+Run the [Phase 32 conformance suite](../../tests/harness/phase32.py) with
+`python -B tests/harness/phase32.py --compiler dist/meo.exe`. It checks the
+[case catalogue](../../phase%2032.md#case-catalogue), additional controls,
+both build profiles, rejection rollback and allocation failures. The quick
+tier runs `--only quick`. Run the full suite with the installed compiler on
+Windows x64 and then WSL Linux x64. Use the matching Linux executable there.
+
+Run the [Phase 31 ownership suite](../../tests/harness/phase31.py) on the
+same host before moving to the next platform. It uses local providers
+and runs six groups sequentially. To repeat a group, add `--only` and
+one or more of `buffers`, `workers`, `lifetimes`, `atomic`, `channels` or
+`runtime`. The runtime group checks 19 fixtures in smoke mode. The other
+groups check rollback, native accounting and allocation failures. The
+Phase 30 suite supplies the full scoped-buffer allocation sweep.
+
+```sh
+python -B tests/harness/phase31.py --compiler dist/meo.exe
 ```
 
 The [session cancellation project](../../tests/harness/phase30_7.py)

@@ -17,13 +17,17 @@ Function *find_struct_method(StructType *structure, const char *name);
 Function *find_own_method(Class *owner, const char *name);
 Binding *find_field(Class *owner, const char *name);
 int flow_local_target(Expression *value);
-void flow_local_initializer(Binding *dest, Expression *value);
 Binding *find_static_field(Class *owner, const char *name);
 Class *weak_result_class(Function *function);
 void validate_parameters(Function *function);
 void validate_specializations(void);
 Function *specialize_reference(Expression *expression, Function *method, StructType *callable);
+Type expression_storage_type(Expression *e);
+int optional_slot(Expression *e, Type storage);
 Type flow_expression_type(Expression *subject);
+int runtime_types_overlap(Class *a, Class *b);
+void check_number(Expression *e, Type type);
+void validate_switch(Expression *source, SwitchArm *arms, int expression_switch);
 Type numeric_default(Expression *input);
 Type inference_hint(Expression *input);
 void bind_parameters(Function *function);
@@ -84,6 +88,7 @@ void sema_effects_dump_calls(FILE *output, const char *indent, struct Suspension
 int sema_effects_validate(Function *function);
 Function *sema_effects_expression_target(Expression *expression);
 
+void require_destination_type(Type expected, Type actual, int optional, const char *role);
 CollectionShape collection_shape(int tag, Class *leaf);
 typedef struct {
     Function *method;
@@ -94,6 +99,7 @@ typedef struct {
 
 IndexAccess resolve_index(Expression *e, int write);
 void validate_structs(void);
+void prepare_final_fields(Function *ctor);
 void verify_final_fields(Binding *fields, Function *ctor);
 
 #endif

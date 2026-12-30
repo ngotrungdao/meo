@@ -265,7 +265,13 @@ static Type expression_type(Expression *e, int exact) {
     switch (e->kind) {
     case AWAIT: {
         Binding *task = object_binding(e->left);
-        return task && task->class_type ? storage_type(task->class_type->task_result, exact) : INVALID;
+        if (!task || !task->class_type) return INVALID;
+        Type result = task->class_type->task_result;
+        /* A weak or embedded task can already be gone at await entry.
+           Its missing result shares the payload's optional slot. */
+        if (exact && task->type != OBJECT && result && result != VOID)
+            return nullable_type(base_value_type(result));
+        return storage_type(result, exact);
     }
     case LITERAL:
         if (exact && e->token.kind == NUMBER)
@@ -421,15 +427,25 @@ static Type expression_type(Expression *e, int exact) {
             return has_fractional_literal(e) ? FLOAT : INTEGER;
         return operand;
     }
-    case SWITCH_EXPRESSION:
+    case SWITCH_EXPRESSION: {
+        /* Inference can take a hint from one arm. Presence requires
+           agreement from every arm that supplies a value. */
+        Type result = INVALID;
+        int optional = 0;
         for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next) {
-            if (!arm->result)
-                continue;
-            Type result = switch_arm_type(e, arm, exact);
-            if (result && result != VOID)
-                return result;
+            if (!arm->result) continue;
+            Type item = switch_arm_type(e, arm, exact);
+            if (!exact && item && item != VOID) return item;
+            if (!item || is_null_literal(arm->result) || has_nullable_storage(item))
+                optional = 1;
+            if (!result && item != VOID) result = item;
         }
-        return INVALID;
+        if (exact && optional && result) {
+            Type slot = nullable_type(base_value_type(result));
+            if (slot) return slot;
+        }
+        return result;
+    }
     case LAMBDA:
         return INVALID;
     }
@@ -457,4 +473,21 @@ int has_fractional_literal(Expression *e) {
         return e->token.kind == NUMBER && strpbrk(e->token.text, ".eE") != NULL;
     return (e->left && has_fractional_literal(e->left)) ||
            (e->right && has_fractional_literal(e->right));
+}
+
+/* Reading a proven local yields its payload, but comparing or
+   coalescing that same local still observes its declared optional slot. */
+Type expression_storage_type(Expression *e) {
+    if (e->kind == VARIABLE) {
+        Binding *b = find_local(e->token.text);
+        if (b) return b->type;
+    }
+    return expression_value_type(e);
+}
+
+int optional_slot(Expression *e, Type storage) {
+    /* A live receiver proof refines a field read, but the optional
+       access still produces a presence bit, including for callables. */
+    return has_nullable_storage(storage) ||
+           (e->weak_access && storage != WEAK && storage != EMBEDDED && storage != VOID);
 }

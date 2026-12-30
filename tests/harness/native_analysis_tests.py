@@ -148,7 +148,7 @@ def verify_analysis(compiler, project, env=None):
         _check(exe, app, isolated, APP.replace("4, 5", ""), "too few arguments to 'simple_add'", "simple_add()")
         _check(exe, app, isolated, wrong_type, "expected int64, got string", '"bad"')
         _check(exe, app, isolated, APP.replace("4, 5", "null, 5"),
-               "expected int64, got weak reference", "null")
+               "cannot assign null to int64", "null")
         discarded = APP.replace("void main()", 'extern "C" c_owned uint8 acquire();\nvoid main()')
         _check(exe, app, isolated, discarded.replace("simple_add(4, 5);", "acquire();"),
                "owned C pointer result requires a NativeResource constructor", "acquire(); }")

@@ -375,7 +375,15 @@ static void meo_file_probe_before_read(void);
 #ifdef MEO_RELIEF_PROBE
 static int fail_worker_start(void);
 #elif defined(MEO_WORKER_ERROR_PROBE)
+#ifdef MEO_WORKER_RETRY_PROBE
+/* The pool holds its scheduler lock. Allow a real retry in this process. */
+static int fail_worker_start(void) {
+    static int attempts;
+    return attempts++ == 0;
+}
+#else
 #define fail_worker_start() 1
+#endif
 #endif
 #if defined(MEO_WORKER_ERROR_PROBE) || defined(MEO_RELIEF_PROBE)
 #ifdef _WIN32

@@ -126,6 +126,28 @@ CollectionShape collection_shape(int tag, Class *leaf) {
                                               nested_list_child(tag), leaf}}};
 }
 
+/* Diagnostics and debug metadata describe the same invariant storage. */
+const char *reference_type_name(Class *leaf, int tag) {
+    if (!tag) return leaf ? leaf->name.text : "object";
+    CollectionShape shape = collection_shape(tag, leaf);
+    if (!shape.count) return "reference";
+    if (map_or_set_tag(tag) && map_type(tag)->stream_value)
+        return "Map<int64, embed net.TcpStream>";
+    const char *roles[2], *names[2];
+    size_t length = strlen(shape.name) + 3;
+    for (unsigned i = 0; i < shape.count; ++i) {
+        CollectionMember part = shape.members[i];
+        roles[i] = part.type == WEAK ? "weak " : part.type == EMBEDDED ? "embed " : "";
+        names[i] = *roles[i] ? reference_type_name(part.referent, part.child) : type_name(part.type);
+        length += strlen(roles[i]) + strlen(names[i]) + (i ? 2 : 0);
+    }
+    char *name = allocate(length);
+    snprintf(name, length, "%s<%s%s%s%s%s>", shape.name, roles[0], names[0],
+             shape.count == 2 ? ", " : "", shape.count == 2 ? roles[1] : "",
+             shape.count == 2 ? names[1] : "");
+    return name;
+}
+
 int map_key_supported(Type type) {
     if (has_nullable_storage(type))
         return map_key_supported(base_value_type(type));

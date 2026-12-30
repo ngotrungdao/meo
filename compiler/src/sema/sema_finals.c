@@ -48,6 +48,9 @@ static FinalValue definition(Token use, unsigned depth) {
     if (!f->constant) {
         f->final_state = (int)depth + 1;
         FinalValue value = evaluate(f->body->value, f->type, depth + 1, 1);
+        /* Keep the declared slot type even for a present literal.
+           A null literal records absence independently of payload bits. */
+        value.type = f->type;
         f->constant = allocate(sizeof(value));
         *f->constant = value;
         f->final_state = 0;
@@ -55,7 +58,38 @@ static FinalValue definition(Token use, unsigned depth) {
     return *f->constant;
 }
 
+uint32_t character_literal_value(const char *text) {
+    const unsigned char *cursor = (const unsigned char *)text + 1;
+    if (*cursor == '\\') {
+        switch (*++cursor) {
+        case 'n': return 0x0a;
+        case 'r': return 0x0d;
+        case 't': return 0x09;
+        case '\\': return 0x5c;
+        case '\'': return 0x27;
+        default: fatal_error("internal error: invalid character escape");
+        }
+    }
+    uint32_t value = *cursor++;
+    if (value >= 0xc2 && value <= 0xdf) {
+        value &= 0x1f;
+        value = (value << 6) | (*cursor++ & 0x3f);
+    } else if (value >= 0xe0 && value <= 0xef) {
+        value &= 0x0f;
+        value = (value << 6) | (*cursor++ & 0x3f);
+        value = (value << 6) | (*cursor++ & 0x3f);
+    } else if (value >= 0xf0) {
+        value &= 0x07;
+        value = (value << 6) | (*cursor++ & 0x3f);
+        value = (value << 6) | (*cursor++ & 0x3f);
+        value = (value << 6) | (*cursor++ & 0x3f);
+    }
+    return value;
+}
+
 static FinalValue integer(Type t, uint64_t n) {
+    if (t == CHAR4 && (n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)))
+        fail("final char4 conversion requires a Unicode scalar");
     if ((t == TYPE_INT8 && (int64_t)n != (int8_t)n) ||
         (t == TYPE_INT16 && (int64_t)n != (int16_t)n) ||
         (t == TYPE_INT32 && (int64_t)n != (int32_t)n) ||
@@ -120,13 +154,21 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
         }
         if ((!t || t == BOOL) && (equal(op, "true") || equal(op, "false")))
             return integer(BOOL, equal(op, "true"));
-        if ((t == TEXT && e->token.kind == STRING) || (t == CHAR4 && e->token.kind == CHARACTER) ||
+        if ((!t || t == CHAR4) && e->token.kind == CHARACTER)
+            return (FinalValue){.type=CHAR4, .bits=character_literal_value(op), .literal=e};
+        if ((t == TEXT && e->token.kind == STRING) ||
             (has_nullable_storage(expected) && equal(op, "null")))
             return (FinalValue){.type=expected, .literal=e};
     }
+    if (!t && e->kind == FIELD && e->left && e->left->kind == VARIABLE) {
+        StructType *owner = find_struct(e->left->token);
+        if (owner && owner->enum_type) t = owner->type;
+    }
     StructType *record = struct_for_type(t);
-    if (record && record->enum_type && e->kind == FIELD && e->left && e->left->kind == VARIABLE &&
-        find_struct(e->left->token) == record) {
+    if (record && record->enum_type && e->kind == FIELD && e->left && e->left->kind == VARIABLE) {
+        if (find_struct(e->left->token) != record)
+            fail("final expression requires enum '%s'", record->name.text);
+        require_visible(e->left->token, record->exported);
         EnumMember *member = find_enum_member(record, op);
         if (!member) fail("unknown final enum member '%s'", op);
         return integer(t, member->value);
@@ -149,7 +191,8 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
         FinalValue source = evaluate(e->left, INVALID, depth+1, live);
         Type target = primitive_method_result(e, source.type);
         locate(e->token);
-        if (!is_numeric_type(source.type) || !is_numeric_type(target) || (t && target != t))
+        if ((!is_numeric_type(source.type) && source.type != CHAR4) ||
+            (!is_numeric_type(target) && target != CHAR4) || (t && target != t))
             fail("expected a checked numeric final conversion");
         if (!live) return (FinalValue){.type=target};
         if (is_float_type(target)) {
@@ -160,7 +203,7 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
             return real_value(target, target == FLOAT32 ? (double)(float)n : (double)n);
         }
         uint64_t n = source.bits;
-        int positive = target >= TYPE_UINT8 && target <= TYPE_UINT64;
+        int positive = target == CHAR4 || (target >= TYPE_UINT8 && target <= TYPE_UINT64);
         if (is_float_type(source.type)) {
             double x = trunc(source.real);
             if (positive ? x < 0 || x >= 0x1p64 : x < -0x1p63 || x >= 0x1p63)
@@ -203,10 +246,28 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
         }
         if (comparison(op) && (!t || t == BOOL)) {
             Type want = has_fractional_literal(e) ? FLOAT : INVALID;
-            if (e->left->kind == VARIABLE) want = definition(e->left->token, depth).type;
-            else if (e->right->kind == VARIABLE) want = definition(e->right->token, depth).type;
+            int equality = equal(op, "==") || equal(op, "!=");
+            if (e->left->kind == VARIABLE || e->left->final_read)
+                want = definition(e->left->token, depth).type;
+            if (e->right->kind == VARIABLE || e->right->final_read) {
+                Type other = definition(e->right->token, depth).type;
+                if (!has_nullable_storage(want)) want = other;
+            }
             FinalValue a = evaluate(e->left, want, depth+1, live);
-            FinalValue b = evaluate(e->right, a.type, depth+1, live);
+            FinalValue b = evaluate(e->right, has_nullable_storage(want) ? want : a.type, depth+1, live);
+            Type payload = base_value_type(a.type);
+            StructType *enumeration = struct_for_type(payload);
+            if (has_nullable_storage(want)) {
+                if (!equality) fail("ordered comparison requires present operands");
+                if (base_value_type(b.type) != payload) fail("incompatible final comparison");
+                int absent_a = a.literal && is_null_literal(a.literal);
+                int absent_b = b.literal && is_null_literal(b.literal);
+                if (absent_a || absent_b)
+                    return integer(BOOL, (absent_a == absent_b) == equal(op, "=="));
+                a.type = b.type = payload;
+            }
+            if (equality && (payload == CHAR4 || (enumeration && enumeration->enum_type)))
+                return integer(BOOL, (a.bits == b.bits) == equal(op, "=="));
             if (a.type == BOOL && (*op == '<' || *op == '>')) fail("ordered comparison requires numbers");
             if (!is_numeric_type(a.type) && a.type != BOOL) fail("unsupported final comparison");
             int order = is_float_type(a.type) ? (a.real>b.real)-(a.real<b.real) :

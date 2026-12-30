@@ -21,6 +21,7 @@ precedence, and the implementation status for current platform scope.
 - [Concurrency audit and package guidance](guides/concurrency-audit.md)
 - [Bounded concurrency examples and verification](guides/phase-28.md)
 - [Concurrency hardening and scaling checks](guides/phase-28b.md)
+- [Native state and shutdown across isolates](guides/phase-31-native.md)
 - [Why V1 keeps accepted TCP streams local](guides/socket-handoff.md)
 - [Stabilization candidate verification](guides/stabilization.md)
 - [Example catalogue](guides/examples.md)

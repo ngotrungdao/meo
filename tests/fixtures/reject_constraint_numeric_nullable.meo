@@ -1,5 +1,5 @@
 import std.console { print }; T identity<T : numeric>(T v_value) { return v_value; }
 void main() {
-    int64? v_value = 1;
+    int64? v_value = null;
     print(identity(v_value));
 }

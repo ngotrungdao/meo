@@ -1,26 +1,30 @@
-import std.console { print }; exception Failure {}
+import std.console { print };
+exception Failure {}
 
 void main() {
     int64 v_count = 1;
     string v_text = "original";
     Task<void> s_work = async {
+        int64 v_workCount = v_count;
+        string v_workText = v_text;
         try {
-            v_count = 42;
-            v_text = v_text + " updated";
+            v_workCount = v_workCount + 41;
+            v_workText = v_workText + " updated";
             throw Failure();
         } catch {
-            print(v_count);
-            print(v_text);
+            print(v_workCount);
+            print(v_workText);
         }
     };
     await s_work;
     {
         Task<void> s_cancel = async {
+            int64 v_pending = v_count;
             try {
-                v_count = 99;
-                yield();
+                v_pending = v_pending + 98;
+                while (true) { yield(); }
             } finally {
-                print(v_count);
+                print(v_pending);
             }
         };
         yield();

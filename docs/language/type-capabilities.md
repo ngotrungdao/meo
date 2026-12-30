@@ -126,13 +126,18 @@ Use the [conversion rules](syntax.md#numeric-conversions) for exact ranges.
 | Fixed-width integers | Literals can take a contextual type. Use explicit methods between widths. | Matching types compare by value. Integer satisfies numeric. |
 | Floating point | Widen `float32` to `float64` or explicitly narrow the other way. Same-width float conversion methods are undefined. | IEEE comparison. Floating-point values do not satisfy hashable. |
 | `bool`, `char4` | Both support `toString()`. Only `char4` has numeric scalar conversions. | Both support equality. Neither satisfies numeric or integer. |
-| Nullable value | A present value fits matching optional storage. A read needs proof of presence or explicit handling before use as a non-null value. | Compare presence first. Infer the full optional type until refined. |
+| Nullable value | A present value fits matching optional storage. A read needs proof of presence or explicit handling before use as a non-null value. | Compare presence first. Infer the full optional type until refined by a guard or proven present store. Preserve the declared slot type for later writes. |
 | Weak object | Preserve class or interface compatibility. No promotion to an owner. | Null tests observe liveness. A weak result can expire before use. |
 | Callable | Preserve the exact signature. Only the local closure owner guarantees direct availability. | A potentially skipped value call has one nullable layer. Weak results retain weak semantics. |
 | Constructed generic type | Check all constraints and invariant arguments. | A legal upcast of a single reference does not imply generic covariance. |
 
 [Primitive method resolution](../../compiler/src/sema/sema_expressions.c)
 supplies the exact result for inference, exception flow and lowering.
+Indexing a list preserves its element type. Map lookup also permits
+absence. For a nullable map value, `containsKey` distinguishes a stored
+null from a missing entry. A guard on one lookup cannot promote another
+lookup. Copy the result into a stable local before testing it.
+
 A `tryTo` result remains nullable even when that particular conversion
 always succeeds. A contextual hint can use its underlying type. The same
 callable availability rule governs inference and code generation.
@@ -186,6 +191,9 @@ A class cannot store a [boundary record](syntax.md#boundary-records) or a
 collection containing one, even through a weak view. Constructors and
 methods also exclude these types in their signatures and bodies. A
 top-level function may take both an object and a participating record.
+A class may hold a sender or receiver handle. A receive result containing
+a record follows the record restriction even if only its status is read.
+Scalar receive results remain legal in methods.
 
 Use an explicit weak argument. A weak result may already have expired on return. A resource
 parameter cannot escape, close, replace, transfer or suspend. A mutable
@@ -378,6 +386,14 @@ No inferred type may bypass the explicit argument checks.
 | Boundary record | Yes, in boundary data | All fields hashable | Recursive value copy |
 | Complete C record | Supported value forms | All fields hashable | Existing native contract |
 | Native owner, raw pointer, task, isolate, channel, exception, void | No | No | No implicit owner storage |
+
+A literal null cannot occupy weak storage in a list, map or set. This
+includes weak keys on insertion and indexed writes. A weak expression must
+still designate a live target at runtime. Identity searches and removals
+accept null and report a miss. Nullable value storage still accepts null.
+Collection parameters keep the exact element types, ownership and
+nullability after substitution, whether type arguments were inferred or
+supplied explicitly.
 
 Identity keys have a separate lifetime protocol. They do not make a class
 satisfy `hashable`. Ownership qualifiers must match at every level. A class

@@ -1,0 +1,37 @@
+record Item { int64 v_id; string v_label; }
+record Parcel {
+    Item v_item;
+    Map<string, embed List<string>> e_rows;
+}
+
+Parcel parcel(int64 v_id) {
+    Parcel v_data = Parcel(Item(v_id, "first" + " label"), new Map<string, embed List<string>>());
+    v_data.e_rows?.insert("row", new List<string>());
+    v_data.e_rows?.["row"]?.add("first" + " entry");
+    return v_data;
+}
+
+void post(Sender<Parcel> v_tx, int64 v_id) {
+    Parcel v_data = parcel(v_id);
+    // @fault unsafe { copy_stage(1); }
+    ChannelStatus v_status = v_tx.trySend(v_data);
+    // @fault unsafe { copy_stage(2); }
+    verify(v_status == ChannelStatus.Sent, 200);
+    v_data.v_item.v_label = "changed";
+    v_data.e_rows?.["row"]?.clear();
+    verify((v_data.e_rows?.["row"]?.count() ?? -1) == 0, 201);
+}
+
+void takeParcel(Receiver<Parcel> v_rx, int64 v_id) {
+    // @fault unsafe { copy_stage(3); }
+    ReceiveResult<Parcel> v_delivery = v_rx.tryReceive();
+    // @fault unsafe { copy_stage(4); }
+    if (v_delivery.status == ChannelStatus.Received) {
+        Parcel v_copy = v_delivery.value;
+        verify(v_copy.v_item.v_id == v_id && v_copy.v_item.v_label == "first label", 202);
+        verify((v_copy.e_rows?.["row"]?.[0] ?? "") == "first entry", 203);
+        v_copy.e_rows?.clear();
+        return;
+    }
+    verify(false, 204);
+}

@@ -185,6 +185,17 @@ A null check never turns a weak pointer into a strong one or a permanently valid
 - Base constructor precedes derived constructor; explicit super or implicit parameterless base construction. No virtual calls during construction. Publish only after full chain succeeds.
 - Parent destruction during construction invalidates affected subtree immediately, cancels affected constructors, unwinds partial state, and defers storage reclamation if active execution requires it. No resurrection.
 
+The caller evaluates arguments to `new`, including those of a selected
+`?? new` copy fallback, under the caller's own restrictions. Once the
+constructor starts, the rule covers `super(...)` arguments, the entire
+base chain, instance field initializers and calls through helpers or
+callbacks. A local `async` launch queues its body for a later scheduling
+opportunity. Cancellation checkpoints remain active throughout construction.
+Ordinary native calls still require `unsafe`. An enclosing
+[`atomic` block](concurrency.md#using-atomic-blocks) or static initializer
+also requires the native `atomic_safe` promise. See the
+[construction and cancellation tests](../../tests/harness/phase31_atomic.py).
+
 ### Destruction (OD)
 
 - Automatic exactly-once destruction; no user-defined destructors. Two phases: invalidate all affected weak references, then physically reclaim child before parent by default.

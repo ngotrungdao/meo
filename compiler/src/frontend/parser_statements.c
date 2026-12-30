@@ -508,7 +508,9 @@ typedef struct LoopName {
 
 /* Each function, including a lambda, parses its own depth-zero block.
    Resolve even unreachable jumps before analysis or iterator expansion. */
-static void resolve_loop_names(Statement *s, const LoopName *outer) {
+typedef struct JumpScope { int loops, switches, handlers, cleanup; } JumpScope;
+
+static void resolve_loop_names(Statement *s, const LoopName *outer, JumpScope jumps) {
     for (; s; s = s->next) {
         LoopName loop = {s->loop_label, outer};
         const LoopName *scope = outer;
@@ -534,13 +536,33 @@ static void resolve_loop_names(Statement *s, const LoopName *outer) {
                 scope = &loop;
             }
         }
-        resolve_loop_names(s->body, scope);
-        resolve_loop_names(s->alternative, outer);
+        if (s->kind == BREAK || s->kind == CONTINUE) {
+            locate(s->token);
+            if (!jumps.loops && (s->kind == CONTINUE || !jumps.switches)) {
+                if (jumps.cleanup) fail("break and continue cannot exit a finally block");
+                fail("'%s' requires an enclosing %s", s->kind == CONTINUE ? "continue" : "break",
+                     s->kind == CONTINUE ? "loop" : "loop or switch");
+            }
+        } else if (s->kind == RETHROW && !jumps.handlers) {
+            locate(s->token);
+            fail("rethrow is only permitted inside a catch clause");
+        } else if (s->kind == RETURN && jumps.cleanup) {
+            locate(s->token);
+            fail("return is not permitted inside a finally block");
+        }
+        JumpScope body = jumps;
+        if (s->kind == WHILE || s->kind == FOR_IN) ++body.loops;
+        resolve_loop_names(s->body, scope, body);
+        resolve_loop_names(s->alternative, outer, jumps);
+        JumpScope arm_scope = jumps;
+        ++arm_scope.switches;
         for (SwitchArm *arm = s->switch_arms; arm; arm = arm->next)
-            resolve_loop_names(arm->body, outer);
+            resolve_loop_names(arm->body, outer, arm_scope);
+        JumpScope handler = jumps;
+        ++handler.handlers;
         for (CatchClause *c = s->catches; c; c = c->next)
-            resolve_loop_names(c->body, outer);
-        resolve_loop_names(s->finally_body, NULL);
+            resolve_loop_names(c->body, outer, handler);
+        resolve_loop_names(s->finally_body, NULL, (JumpScope){.handlers=jumps.handlers, .cleanup=1});
     }
 }
 
@@ -555,7 +577,7 @@ Statement *parser_block(Parser *p, int depth) {
         *statement = parser_statement(p, depth + 1);
         statement = &(*statement)->next;
     }
-    if (!depth) resolve_loop_names(body, NULL);
+    if (!depth) resolve_loop_names(body, NULL, (JumpScope){0});
     return body;
 }
 
@@ -593,9 +615,10 @@ static void parse_try(Parser *p, Statement *node, int depth) {
         if (clause->catch_all)
             break;
     }
-    if (take(p, "finally"))
+    int has_finally = take(p, "finally");
+    if (has_finally)
         node->finally_body = parser_block(p, depth + 1);
-    if (!node->catches && !node->finally_body) {
+    if (!node->catches && !has_finally) {
         locate(node->token);
         fail("try requires at least one catch or finally block");
     }

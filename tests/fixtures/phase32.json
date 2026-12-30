@@ -1,0 +1,442 @@
+[
+  {
+    "id": 1,
+    "title": "Conditional break before assignment",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_value) {\n            case 1: if (v_skip) { break; } this.v_id = 1;\n            default: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 2,
+    "title": "Unconditional break before assignment",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_value) {\n            case 1: break; this.v_id = 1;\n            default: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 3,
+    "title": "Generic constructor with the same break",
+    "source": "class Ticket<T : value> { final T v_id; constructor(T v_arg, bool v_skip) { switch (v_skip) { case true: break; this.v_id = v_arg; default: this.v_id = v_arg; } } } void main() { Ticket<int64> s_t = new Ticket<int64>(7,true); print(s_t.v_id); }"
+  },
+  {
+    "id": 4,
+    "title": "Ordinary case with the assignment reached",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_value) {\n            case 1: if (v_skip) { break; } this.v_id = 1;\n            default: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, false); print(s_t.v_id); }"
+  },
+  {
+    "id": 5,
+    "title": "Early return before the assignment",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_value) {\n            case 1: if (v_skip) { return; } this.v_id = 1;\n            default: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 6,
+    "title": "Read from a copy fallback before initialization",
+    "source": "class Box { int64 v_n; constructor(int64 v_n) { this.v_n = v_n; } }\nclass Ticket { final int64 v_id; int64 v_seen;\n    constructor() {\n        Box w_missing;\n        Box s_copy = new Box.copy(w_missing) ?? new Box(this.v_id);\n        this.v_seen = s_copy.v_n;\n        this.v_id = 7;\n    }\n}\nvoid main() { Ticket s_t = new Ticket(); print(s_t.v_seen); print(s_t.v_id); }"
+  },
+  {
+    "id": 7,
+    "title": "Direct read before initialization",
+    "source": "class Box { int64 v_n; constructor(int64 v_n) { this.v_n = v_n; } }\nclass Ticket { final int64 v_id; int64 v_seen;\n    constructor() {\n        Box w_missing;\n        Box s_copy = new Box(this.v_id);\n        this.v_seen = s_copy.v_n;\n        this.v_id = 7;\n    }\n}\nvoid main() { Ticket s_t = new Ticket(); print(s_t.v_seen); print(s_t.v_id); }"
+  },
+  {
+    "id": 8,
+    "title": "Both Boolean cases assign the field",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_skip) {\n            case true: this.v_id = 1;\n            case false: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 9,
+    "title": "A default arm replaces the false case",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_skip) {\n            case true: this.v_id = 1;\n            default: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 10,
+    "title": "Capture-free task before the final assignment",
+    "source": "class Ticket { final int64 v_id; constructor() { Task<void> s_job = async {}; this.v_id = 1; } } void main() { Ticket s_t = new Ticket(); print(s_t.v_id); }"
+  },
+  {
+    "id": 11,
+    "title": "Task after the final assignment",
+    "source": "class Ticket { final int64 v_id; constructor() { this.v_id = 1; Task<void> s_job = async {}; } } void main() { Ticket s_t = new Ticket(); print(s_t.v_id); }"
+  },
+  {
+    "id": 12,
+    "title": "Read a scalar through the received payload",
+    "source": "record Row { int64 v_id; }\nclass Reader { static int64 read(Receiver<Row> v_rx) {\n    ReceiveResult<Row> v_read = v_rx.tryReceive();\n    if (v_read.status == ChannelStatus.Received) { return v_read.value.v_id; }\n    return 0;\n} }\nvoid main() {\n    Channel<Row> s_q = new Channel<Row>(1, 4096);\n    Sender<Row> v_tx = s_q.sender();\n    v_tx.trySend(Row(42)); print(Reader.read(s_q.receiver()));\n}"
+  },
+  {
+    "id": 13,
+    "title": "Bind the received record to a local first",
+    "source": "record Row { int64 v_id; }\nclass Reader { static int64 read(Receiver<Row> v_rx) {\n    ReceiveResult<Row> v_read = v_rx.tryReceive();\n    if (v_read.status == ChannelStatus.Received) { Row v_copy = v_read.value; return v_copy.v_id; }\n    return 0;\n} }\nvoid main() {\n    Channel<Row> s_q = new Channel<Row>(1, 4096);\n    Sender<Row> v_tx = s_q.sender();\n    v_tx.trySend(Row(42)); print(Reader.read(s_q.receiver()));\n}"
+  },
+  {
+    "id": 14,
+    "title": "Pass the payload to a helper from the method",
+    "source": "record Row { int64 v_id; }\nint64 readID(Row v_row) { return v_row.v_id; } class Reader { static int64 read(Receiver<Row> v_rx) {\n    ReceiveResult<Row> v_read = v_rx.tryReceive();\n    if (v_read.status == ChannelStatus.Received) { return readID(v_read.value); }\n    return 0;\n} }\nvoid main() {\n    Channel<Row> s_q = new Channel<Row>(1, 4096);\n    Sender<Row> v_tx = s_q.sender();\n    v_tx.trySend(Row(42)); print(Reader.read(s_q.receiver()));\n}"
+  },
+  {
+    "id": 15,
+    "title": "Assign to a non-null integer",
+    "source": "class Calc { static int64 get() { return 7; } } void main(){ int64 v_n = Calc?.get(); print(v_n); }"
+  },
+  {
+    "id": 16,
+    "title": "Apply a fallback to the result",
+    "source": "class Calc { static int64 get() { return 7; } } void main(){ int64 v_n = Calc?.get() ?? 0; print(v_n); }"
+  },
+  {
+    "id": 17,
+    "title": "Assign to a nullable integer",
+    "source": "class Calc { static int64 get() { return 7; } } void main(){ int64? v_n = Calc?.get(); print(v_n ?? 0); }"
+  },
+  {
+    "id": 18,
+    "title": "Print the direct result",
+    "source": "class Calc { static int64 get() { return 7; } } void main(){ print(Calc?.get()); }"
+  },
+  {
+    "id": 19,
+    "title": "Call with an ordinary dot",
+    "source": "class Calc { static int64 get() { return 7; } } void main(){ int64 v_n = Calc.get(); print(v_n); }"
+  },
+  {
+    "id": 20,
+    "title": "Apply a fallback to an ordinary static call",
+    "source": "class Calc { static int64 get() { return 7; } } void main(){ int64 v_n = Calc.get() ?? 0; print(v_n); }"
+  },
+  {
+    "id": 21,
+    "title": "Use optional access to obtain a static method reference",
+    "source": "alias Read = int64 Function(); class Calc { static int64 get() { return 7; } } void main(){ Read v_fn = Calc?.get; print(v_fn()); }"
+  },
+  {
+    "id": 22,
+    "title": "Use optional access on a static field",
+    "source": "class Calc { static int64 v_count = 3; } void main(){ print(Calc?.v_count); }"
+  },
+  {
+    "id": 23,
+    "title": "Match a class against its interface",
+    "source": "interface Read { int64 read(); } class Item implements Read { int64 read() { return 42; } } void main() { Item s_item = new Item(); Item w_item = s_item; switch (w_item) { case is Read w_read: print(w_read?.read() ?? 0); default: print(0); } }"
+  },
+  {
+    "id": 24,
+    "title": "Match an interface against its implementation",
+    "source": "interface Read { int64 read(); } class Item implements Read { int64 read() { return 42; } } void main() { Item s_item = new Item(); Read w_item = s_item; switch (w_item) { case is Item w_read: print(w_read?.read() ?? 0); default: print(0); } }"
+  },
+  {
+    "id": 25,
+    "title": "Check the same interface using if",
+    "source": "interface Read { int64 read(); } class Item implements Read { int64 read() { return 42; } } void main() { Item s_item = new Item(); Item w_item = s_item; if (w_item is Read) { print(42); } }"
+  },
+  {
+    "id": 26,
+    "title": "Missing enum case",
+    "source": "enum Mode { A, B } void main() { Mode v_mode = Mode.A; switch (v_mode) { case Mode.A: return; } }"
+  },
+  {
+    "id": 27,
+    "title": "Duplicate numeric switch label",
+    "source": "void main() { switch (1) { case 0: break; case -0: break; } }"
+  },
+  {
+    "id": 28,
+    "title": "Break outside a loop or switch",
+    "source": "void main() { break; }"
+  },
+  {
+    "id": 29,
+    "title": "Rethrow outside a catch",
+    "source": "void main(){ rethrow; }"
+  },
+  {
+    "id": 30,
+    "title": "Throw an integer",
+    "source": "void main() { throw 7; }"
+  },
+  {
+    "id": 31,
+    "title": "Missing return on one path",
+    "source": "int64 choose(bool v_b) { if (v_b) { return 1; } } void main() { print(choose(false)); }"
+  },
+  {
+    "id": 32,
+    "title": "Order Boolean operands",
+    "source": "void main() { print(true < false); }"
+  },
+  {
+    "id": 33,
+    "title": "Compare two weak references directly",
+    "source": "class Item {} void main() { Item s_a = new Item(); Item w_a = s_a; Item w_b = s_a; print(w_a == w_b); }"
+  },
+  {
+    "id": 34,
+    "title": "Negative integer outside int8 range",
+    "source": "void main() { int8 v_n = -129; print(v_n); }"
+  },
+  {
+    "id": 35,
+    "title": "Literal outside float32 range",
+    "source": "void main() { float32 v_n = 1e100; print(v_n); }"
+  },
+  {
+    "id": 36,
+    "title": "Nonempty try with an empty finally",
+    "source": "void main() { try {print(1);} finally {} }"
+  },
+  {
+    "id": 37,
+    "title": "Empty try with an empty finally",
+    "source": "void main() { try {} finally {} print(1); }"
+  },
+  {
+    "id": 38,
+    "title": "A statement inside finally",
+    "source": "void main() { try {} finally { int64 v_x = 0; } print(1); }"
+  },
+  {
+    "id": 39,
+    "title": "An empty catch",
+    "source": "exception Oops {} void main(){ try { print(1); } catch(Oops v_e) {} }"
+  },
+  {
+    "id": 40,
+    "title": "Character conversion at module scope",
+    "source": "final char4 v_a = (65).toChar4(); void main() {print(v_a);}"
+  },
+  {
+    "id": 41,
+    "title": "Character conversion in a function",
+    "source": "void main() {final char4 v_a = (65).toChar4(); print(v_a);}"
+  },
+  {
+    "id": 42,
+    "title": "Enum equality at module scope",
+    "source": "enum Mode { A, B } final bool v_same = Mode.A == Mode.A; void main() {print(v_same);}"
+  },
+  {
+    "id": 43,
+    "title": "Enum equality in a function",
+    "source": "enum Mode { A, B } void main() {final bool v_same = Mode.A == Mode.A; print(v_same);}"
+  },
+  {
+    "id": 44,
+    "title": "Ordinary and generic functions sharing name and arity",
+    "source": "int64 pick(int64 v_n) {return 1;} T pick<T : value>(T v_n) {return v_n;} void main(){print(pick(5));print(pick<int64>(5));}"
+  },
+  {
+    "id": 45,
+    "title": "Two ordinary functions sharing name and arity",
+    "source": "int64 pick(int64 v_n) { return 1; } int64 pick(bool v_flag) { return 2; } void main() { print(pick(5)); }"
+  },
+  {
+    "id": 46,
+    "title": "Ordinary call to an override that yields",
+    "source": "class Worker { virtual void finish() {} } class Delayed extends Worker { override void finish() { yield(); } } void main() { Delayed s_job = new Delayed(); s_job.finish(); print(2); }"
+  },
+  {
+    "id": 47,
+    "title": "Call the override inside atomic",
+    "source": "class Worker { virtual void finish() {} } class Delayed extends Worker { override void finish() { yield(); } } void main() { Delayed s_job = new Delayed(); atomic { s_job.finish(); } print(2); }"
+  },
+  {
+    "id": 48,
+    "title": "Inferred local declaration",
+    "source": "void main() { var v_a = 1; print(v_a); }"
+  },
+  {
+    "id": 49,
+    "title": "Conditional operator",
+    "source": "void main() {int64 v_a = true ? 1 : 2; print(v_a); }"
+  },
+  {
+    "id": 50,
+    "title": "Post-test loop",
+    "source": "void main() {do { print(1); } while (false);}"
+  },
+  {
+    "id": 51,
+    "title": "Initialize before break",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_value) {\n            case 1: if (v_skip) { this.v_id = 3; break; } this.v_id = 1;\n            default: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, false); print(s_t.v_id); }"
+  },
+  {
+    "id": 52,
+    "title": "Break through finally",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_value) {\n            case 1: if (v_skip) { try { break; } finally { print(0); } } this.v_id = 1;\n            default: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 53,
+    "title": "Write after joined paths",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_skip) {\n            case true: this.v_id = 1;\n            case false: this.v_id = 2;\n        }\n        this.v_id = 3;\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 54,
+    "title": "Unrelated capture",
+    "source": "class Ticket { final int64 v_id; constructor() { int64 v_other = 7; Task<void> s_job = async { int64 v_x = v_other; }; this.v_id = 1; } } void main() { Ticket s_t = new Ticket(); print(s_t.v_id); }"
+  },
+  {
+    "id": 55,
+    "title": "Incomplete receiver capture",
+    "source": "class Ticket { final int64 v_id; constructor() { Task<void> s_job = async { print(this.v_id); }; this.v_id = 1; } } void main() { Ticket s_t = new Ticket(); print(s_t.v_id); }"
+  },
+  {
+    "id": 56,
+    "title": "Status only",
+    "source": "record Row { int64 v_id; }\nclass Reader { static int64 read(Receiver<Row> v_rx) {\n    ReceiveResult<Row> v_read = v_rx.tryReceive();\n    if (v_read.status == ChannelStatus.Received) { return 1; }\n    return 0;\n} }\nvoid main() {\n    Channel<Row> s_q = new Channel<Row>(1, 4096);\n    Sender<Row> v_tx = s_q.sender();\n    v_tx.trySend(Row(42)); print(Reader.read(s_q.receiver()));\n}"
+  },
+  {
+    "id": 57,
+    "title": "Chained blocking status",
+    "source": "record Row { int64 v_id; }\nclass Reader { static int64 read(Receiver<Row> v_rx) {\n    \n    if (v_rx.receive().status == ChannelStatus.Received) { return 1; }\n    return 0;\n} }\nvoid main() {\n    Channel<Row> s_q = new Channel<Row>(1, 4096);\n    Sender<Row> v_tx = s_q.sender();\n    v_tx.trySend(Row(42)); print(Reader.read(s_q.receiver()));\n}"
+  },
+  {
+    "id": 58,
+    "title": "Top-level receive",
+    "source": "record Row { int64 v_id; }\nint64 read(Receiver<Row> v_rx) {\n    ReceiveResult<Row> v_read = v_rx.tryReceive();\n    if (v_read.status == ChannelStatus.Received) { return v_read.value.v_id; }\n    return 0;\n}\nvoid main() {\n    Channel<Row> s_q = new Channel<Row>(1, 4096);\n    Sender<Row> v_tx = s_q.sender();\n    v_tx.trySend(Row(42)); print(read(s_q.receiver()));\n}"
+  },
+  {
+    "id": 59,
+    "title": "Scalar receive",
+    "source": "class Reader { static int64 read(Receiver<int64> v_rx) {\n    ReceiveResult<int64> v_read = v_rx.tryReceive();\n    if (v_read.status == ChannelStatus.Received) { return v_read.value; }\n    return 0;\n} }\nvoid main() {\n    Channel<int64> s_q = new Channel<int64>(1, 4096);\n    Sender<int64> v_tx = s_q.sender();\n    v_tx.trySend(42); print(Reader.read(s_q.receiver()));\n}"
+  },
+  {
+    "id": 60,
+    "title": "Nullable static result",
+    "source": "class Calc { static int64? get() { return null; } } void main(){ print(Calc.get() ?? 7); }"
+  },
+  {
+    "id": 61,
+    "title": "Generic static method",
+    "source": "class Calc { static T get<T : value>(T v_x) { return v_x; } } void main(){ print(Calc.get<int64>(7)); }"
+  },
+  {
+    "id": 62,
+    "title": "Nullable enum",
+    "source": "enum Mode { A, B } void main(){ Mode? v_m = null; switch(v_m){ case Mode.A: print(1); case Mode.B: print(2); case null: print(3); } }"
+  },
+  {
+    "id": 63,
+    "title": "Minimum and equality",
+    "source": "void main(){ int8 v_n = -128; if (true == true) { print(v_n); } }"
+  },
+  {
+    "id": 64,
+    "title": "Labeled loop",
+    "source": "void main(){ outer: while(true){ while(true){ switch(true){ case true: break outer; } } } print(1); }"
+  },
+  {
+    "id": 65,
+    "title": "Rethrow and empty finally",
+    "source": "exception Stop {} int64 get(bool v_ok){ if(v_ok){return 0;} throw Stop(); } void main(){ try { try { print(get(false)); } catch(Stop v_s){ rethrow; } finally {} } catch(Stop v_e){ print(1); } }"
+  },
+  {
+    "id": 66,
+    "title": "Last Unicode scalar",
+    "source": "final char4 v_a = (1114111).toChar4(); void main() {print(v_a.toInt64());}"
+  },
+  {
+    "id": 67,
+    "title": "Surrogate",
+    "source": "final char4 v_a = (55296).toChar4(); void main() {print(v_a);}"
+  },
+  {
+    "id": 68,
+    "title": "Negative scalar",
+    "source": "final char4 v_a = (-1).toChar4(); void main() {print(v_a);}"
+  },
+  {
+    "id": 69,
+    "title": "Distinct enum types",
+    "source": "enum Other { A } enum Mode { A, B } final bool v_same = Mode.A == Other.A; void main() {print(v_same);}"
+  },
+  {
+    "id": 70,
+    "title": "strong unsupported",
+    "source": "void main(){ strong var s_a = 1; }"
+  },
+  {
+    "id": 71,
+    "title": "weak unsupported",
+    "source": "void main(){ weak var w_a = null; }"
+  },
+  {
+    "id": 72,
+    "title": "readonly unsupported",
+    "source": "void main(){ readonly int64 v_a = 1; }"
+  },
+  {
+    "id": 73,
+    "title": "do unsupported",
+    "source": "void main(){ do {} while(false); }"
+  },
+  {
+    "id": 74,
+    "title": "Generic constructor",
+    "source": "class Ticket<T : value> {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        switch (v_value) {\n            case 1: if (v_skip) { break; } this.v_id = 1;\n            default: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket<int64> s_t = new Ticket<int64>(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 75,
+    "title": "Switch within loop",
+    "source": "class Ticket {\n    final int64 v_id;\n    constructor(int64 v_value, bool v_skip) {\n        while(v_skip){ switch(v_value){ case 1: break; } break; } switch (v_skip) {\n            case true: this.v_id = 1;\n            case false: this.v_id = 2;\n        }\n    }\n}\nvoid main() { Ticket s_t = new Ticket(1, true); print(s_t.v_id); }"
+  },
+  {
+    "id": 76,
+    "title": "Inherited interface",
+    "source": "interface Read { int64 read(); } class Item implements Read { int64 read() { return 42; } } class Child extends Item {} void main() { Item s_item = new Child(); Item w_item = s_item; switch (w_item) { case is Read w_read: print(w_read?.read() ?? 0); default: print(0); } }"
+  },
+  {
+    "id": 77,
+    "title": "Static generic optional",
+    "source": "class Calc { static T get<T : value>(T v_x) { return v_x; } } void main(){ print(Calc?.get<int64>(7)); }"
+  },
+  {
+    "id": 78,
+    "title": "Out of range",
+    "source": "final char4 v_a = (1114112).toChar4(); void main() {print(v_a);}"
+  },
+  {
+    "id": 79,
+    "title": "Empty and closed channel",
+    "source": "record Row { int64 v_id; }\nint64 read(Receiver<Row> v_rx) {\n    ReceiveResult<Row> v_read = v_rx.tryReceive();\n    if (v_read.status == ChannelStatus.Received) { return v_read.value.v_id; }\n    return 0;\n}\nvoid main() {\n    Channel<Row> s_q = new Channel<Row>(1, 4096);\n    Sender<Row> v_tx = s_q.sender();\n    print(read(s_q.receiver())); s_q.close(); print(read(s_q.receiver()));\n}"
+  },
+  {
+    "id": 80,
+    "title": "Expired pattern subject",
+    "source": "interface Read { int64 read(); } class Item implements Read { int64 read() { return 42; } } void main() { Item w_item; { Item s_item = new Item(); w_item = s_item; } switch (w_item) { case is Read w_read: print(w_read?.read() ?? 0); case null: print(7); default: print(0); } }"
+  },
+  {
+    "id": 81,
+    "title": "Unrelated concrete types",
+    "source": "class Read { int64 read() { return 0; } } class Item { int64 read() { return 42; } } void main() { Item s_item = new Item(); Item w_item = s_item; switch (w_item) { case is Read w_read: print(w_read?.read() ?? 0); default: print(0); } }"
+  },
+  {
+    "id": 82,
+    "title": "Generic pattern",
+    "source": "interface Read { int64 read(); } class Item<T : value> implements Read { int64 read() { return 42; } } void main() { Item<int64> s_item = new Item<int64>(); Item<int64> w_item = s_item; switch (w_item) { case is Read w_read: print(w_read?.read() ?? 0); default: print(0); } }"
+  },
+  {
+    "id": 83,
+    "title": "Nested receiver capture",
+    "source": "class Ticket { final int64 v_id; constructor() { Task<void> s_job = async { Task<void> s_inner = async { print(this.v_id); }; }; this.v_id = 1; } } void main() { Ticket s_t = new Ticket(); print(s_t.v_id); }"
+  },
+  {
+    "id": 84,
+    "title": "Final field and throwing replacement",
+    "source": "exception Stop {}\nclass Child {\n    final int64 v_id;\n    constructor(int64 v_id) {\n        if (v_id == 0) { throw Stop(); }\n        this.v_id = v_id;\n    }\n}\nclass Parent { Child e_child; }\nvoid main() {\n    Parent s_parent = new Parent();\n    s_parent.e_child = new Child(42);\n    try { s_parent.e_child = new Child(0); } catch (Stop v_stop) {}\n    print(s_parent.e_child?.v_id ?? 0);\n}"
+  },
+  {
+    "id": 85,
+    "title": "Ordinary noncapturing closure",
+    "source": "alias Read = int64 Function(); class Ticket { final int64 v_id; constructor() { Read s_read = () { return 5; }; this.v_id = 1; } } void main() { Ticket s_t = new Ticket(); print(s_t.v_id); }"
+  },
+  {
+    "id": 86,
+    "title": "Duplicate escaped label",
+    "source": "void main() { switch (\"a\") { case \"$\": print(1); case \"\\$\": print(2); } }"
+  },
+  {
+    "id": 87,
+    "title": "Scalar folded and runtime",
+    "source": "final char4 v_char = (1114111).toChar4(); final int64 v_n = v_char.toInt64(); void main(){ int64 v_x = 1114111; print(v_n == v_x.toChar4().toInt64()); }"
+  },
+  {
+    "id": 88,
+    "title": "Numeric assignment",
+    "source": "void main(){ int8 v_n = 0; v_n = 128; }"
+  }
+]

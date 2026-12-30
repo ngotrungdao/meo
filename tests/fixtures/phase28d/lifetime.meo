@@ -51,6 +51,7 @@ void retire(bool v_reopen, int64 v_ticket) {
     verify(w_box?.read() == -1, 12);
     if (v_reopen) {
         w_box?.close();
+        verify(!w_box?.e_item.isOpen(), 16);
         w_box?.open(46);
     } else {
         s_parent.e_box = null;
@@ -62,6 +63,11 @@ void retire(bool v_reopen, int64 v_ticket) {
     if (v_reopen) { verify(w_box?.read() == 46, 15); }
 }
 
+class Cancellation {
+    Box w_borrowed;
+    bool v_cleanup;
+}
+
 void main() {
     exercise();
     revalidate();
@@ -70,13 +76,28 @@ void main() {
     waitReleased(8);
     retire(false, 2);
     waitReleased(9);
+    Cancellation s_state = new Cancellation();
+    Cancellation w_state = s_state;
     {
         Task<void> s_job = async {
             Box s_temp = new Box(99);
-            s_temp.read();
+            Box w_temp = s_temp;
+            w_state?.w_borrowed = w_temp;
+            try {
+                s_temp.read();
+                print("unexpected delivery");
+            } finally {
+                w_state?.v_cleanup = true;
+            }
         };
         waitStarted(3);
+        verify(s_state.w_borrowed != null, 17);
     }
+    // Owner cleanup must finish even if the user finally had no budget.
+    yield();
+    verify(s_state.w_borrowed == null, 18);
+    unsafe { verify(field_drops() == 9, 19); }
+    if (!s_state.v_cleanup) { print("skipped user cleanup"); }
     unsafe { field_resume(); }
     waitReleased(10);
     unsafe { print(field_opens()); print(field_drops()); }
