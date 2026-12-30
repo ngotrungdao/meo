@@ -1,8 +1,8 @@
 """Exercise the author document layer through a project and tracked raw build."""
 from pathlib import Path
+import sys
 
 if not __package__:
-    import sys
     sys.path.append(str(next(p for p in Path(__file__).resolve().parents if p.name == "tests").parent))
 
 import argparse
@@ -53,7 +53,7 @@ def project(compiler, root, source, reference):
     require(invoke("--compiler", "old", "stage", "a", "b", "c", "--ship", "a", "--ship", "b",
                    "--compiler", compiler) == (str(compiler)+"\ncompiler=old\nship=a\nship=b\ncompiler="+
                                                str(compiler)+"\n").encode(), "explicit compiler")
-    # Round-trip a fresh C++ inspection, then reproduce the pre-ID bytes.
+    # Round-trip a fresh inspection, then reproduce the pre-ID bytes.
     package = app/"meter"
     package.mkdir()
     (package/"meter.h").write_bytes(b"int answer(void);\n#define BIAS 42\n")
@@ -119,7 +119,18 @@ if __name__ == "__main__":
     source = flat_source().replace("void main()", "void authorMain()")+FIXTURE.read_text(encoding="utf8")
     with tempfile.TemporaryDirectory(prefix="bind docs ") as tmp:
         root = Path(tmp).resolve()
-        reference = args.reference or compiler.with_name("meo-bind"+compiler.suffix)
+        # Exercise the public builder without a preinstalled author or legacy sources.
+        author = root / ("meo-bind" + compiler.suffix)
+        build = [sys.executable, "-B", ROOT / "scripts/build_bind.py",
+                 "--compiler", compiler, "--output", author]
+        subprocess.run(build, cwd=root, check=True)
+        published = author.read_bytes()
+        for option in (["--clang", "clang"], ["--development", "cache"], ["--sanitize"]):
+            result = subprocess.run(build + option, cwd=root, capture_output=True, text=True)
+            require(result.returncode == 2 and "unrecognized arguments" in result.stderr,
+                    f"retired builder option {option}: {result.stderr}")
+            require(author.read_bytes() == published, "invalid options replaced meo-bind")
+        reference = args.reference or author
         project(compiler, root, source, reference.resolve(strict=True))
         if not args.projects_only:
             denial(compiler, root, source, args.sanitize)

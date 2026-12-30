@@ -24,6 +24,9 @@ records verification, exclusions and the original scope.
 
 ## Recently completed
 
+The [binding author](../tools/bind/README.md) now builds exclusively
+from Meo sources. [Bindgen](../tools/bindgen/README.md) generates its Unicode, sample and template data in Meo. Historical comparisons use a separately retained binary.
+
 | Phase | Result | Current reference |
 | --- | --- | --- |
 | 38 | [Feature-owned suites and placement guide](../tests/README.md), repaired probes and inventory checks | [Migration and host verification](../plans/phase-38.md#implementation-record) |

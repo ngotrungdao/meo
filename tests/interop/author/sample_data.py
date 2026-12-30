@@ -1,10 +1,10 @@
-"""Freeze reviewed sample inputs and typed plans, never a generated package."""
+"""Independently reconstruct reviewed sample inputs for the bindgen parity test."""
 import inspect
 import json
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "tests"
 RECORD = ROOT / "tests/baselines/native"
 sys.path[:0] = [str(p) for p in (ROOT, ROOT / "scripts",
@@ -65,8 +65,3 @@ def recipes():
         widgets=sample("interop/providers/lvgl159", "9.6.1", tree.decisions(), ["api.meo", "provider.c", "tree.h"],
                        sha256=vendor.PIN["input_sha256"], flags=vendor.FLAGS, units=vendor.UNITS,
                        plan=tree.calls(Recipe)))
-
-
-if __name__ == "__main__":
-    text = json.dumps(recipes(), sort_keys=True, separators=(",", ":"))
-    Path(sys.argv[1]).write_text(json.dumps(text), encoding="ascii")

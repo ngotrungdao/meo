@@ -1,6 +1,6 @@
 # Building and verifying meo-bind
 
-Build from this directory with the revision 55 standard packages.
+Build from this directory with the matching installed compiler and standard packages.
 
 ```text
 meo build --locked --offline
@@ -12,12 +12,12 @@ To build a standalone development executable from the repository root,
 use a separate destination. Supply paths appropriate to the host.
 
 ```text
-python scripts/build_bind.py --candidate-compiler dist/meo --output development/meo-bind
+python scripts/build_bind.py --compiler dist/meo --output development/meo-bind
 ```
 
 The builder copies the manifest, lock and Meo source into a fresh directory,
 runs the offline locked build and checks help before atomic replacement.
-Run tests/interop/author/bind_bootstrap.py with --compiler to exercise failures.
+Run `python -B -m tests.interop.author.bind_bootstrap --compiler dist/meo` from the repository root to exercise failures.
 Keep the previous executable and matching reviews together for rollback.
 
 The installed Meo tool inspects C prototypes, record
@@ -33,12 +33,10 @@ a candidate approval for a reference approval.
 
 ## Inputs and lifetime
 
-Run `python -B tools/bind/meo/data.py --check` to reproduce the sample
-recipes and Unicode 17 fold mappings from repository inputs. The generator
-preserves the Unicode license. It verifies all 1,585 mappings against Python
-when Python provides the same Unicode database. Other Python versions
-still regenerate from the pinned source. The executable uses embedded data
-and std.text decomposition. Preserve original filenames for all file I/O.
+Use [bindgen](../bindgen/README.md) to regenerate or verify the embedded
+tables and templates. It reads the reviewed sample recipes and Unicode
+17 fold data. The regression compares all 1,585 mappings independently
+when the host provides Unicode 17. Preserve original filenames for all file I/O.
 
 Each command owns its documents and child output buffers. Source points
 and scalar contracts use copied strings. JSON node references are weak.
@@ -55,7 +53,7 @@ An interruption before pointer replacement drops only the unpublished
 workspace. After replacement, the publisher keeps the image even if
 closing the pointer file reports an error.
 
-Run `python -B tools/bind/meo/rules.py --check` from the repository root
+Run `python -B scripts/check_bind_rules.py --check` from the repository root
 to compare the development inventory with the reference sources. The
 inventory records the implementation and regression for exercised paths,
 and fails when a rule loses its mapping. A mapping alone cannot
@@ -69,7 +67,7 @@ tracking and verifies rollback. It also tests call projections, event
 fragments and private binding assembly. The assembly test lowers
 the approved inputs in Meo and compares all files and line mappings against
 independently generated reference output. Regenerate the
-embedded event fragments with `python -B tools/bind/meo/embed.py`.
+embedded event fragments with `meo run -- --write` from `tools/bindgen`.
 
 By default the instrumented author also checks runtime invariants during
 execution. For a separate release comparison, add `--release-probe`.
@@ -96,29 +94,25 @@ The command builds the header in memory and passes it to the package's
 atomic file writer. Parent directories created for the user may remain on
 failure. Do not run against a directory tree being modified concurrently.
 
-From the repository root, build a separate reference using
-scripts.build_bind_reference.build with an empty work directory and incremental=False.
-Keep the three generated includes in that directory for fingerprinting.
-Run tests/interop/author/bind_tests.py with explicit --compiler, --reference,
---candidate, --generated, --inputs and --report paths. Use --instrumented
-with the tracked Meo executable from the native matrix. The instrumented program is
-a test artifact. Its timing includes allocation tracking and validation.
+From the repository root, run the project regression without a reference build.
 
-tests/interop/author/bind_documents.py builds a fresh CLI containing the same
-parser, document and integer code. Supply --compiler and optionally
---reference. It checks a relocated sibling path without invoking the
-inspection command. It uses the C++ reference to create a report,
-compares its exact pretty bytes and hashes the compact pre-ID object.
-It also verifies the typed receipt against the Windows 21.1 digest.
+```text
+python -B tests/interop/author/bind_documents.py --compiler dist/meo --projects-only
+```
 
-tests/interop/author/bind_reference.py takes --clang, --reference and --report.
-It measures dynamic table constructions and peak simultaneously live tables
-in a separate temporary copy. These counts exclude STL buffer allocations.
-Compare like builds on the same host. Review repeated median regressions
-above 10 percent. Output differences, retained resources and rollback
-failures block promotion regardless of speed.
+This builds the Meo author, rejects retired builder flags without replacing
+the executable, creates and runs a CLI project, and checks document bytes,
+digest and receipt behavior. Omit `--projects-only` for allocation checks.
 
-## Porting the reference values
+For an optional historical comparison, supply a previously built executable
+with `--reference`. Keep its fingerprint and review files together.
+The checkout no longer builds the C++ executable. The differential runner
+`tests/interop/author/bind_tests.py` takes `--compiler`, `--reference`,
+`--candidate`, `--inputs` and `--report`. It checks sample hashes against
+the reviewed recipes and fingerprints the locked Meo sources. Use
+`--instrumented` only with the tracked executable from the native matrix.
+
+## Document values
 
 | Reference use | Meo representation and lifetime |
 |---|---|
@@ -137,7 +131,7 @@ encoding, not the sum of scratch memory and document storage.
 
 ## Exact integer operations
 
-- value.cpp parses signed decimal text with the reference prefix check of
+- The parser reads signed decimal text with the reference prefix check of
   2^100 before each digit. Booleans remain Boolean nodes. Integer contexts
   use zero and one. Array indices, slices, repetition counts and source
   positions narrow through the signed 32-bit index check.
@@ -146,12 +140,12 @@ encoding, not the sum of scratch memory and document storage.
   Negation and absolute value use subtraction from zero. Compare signs
   first and then compare words from high to low. Numeric intersection uses
   a per-word mask. The reference union is a collection operation.
-- value.hpp permits left shifts from zero to 64 and powers of two with
+- The integer operations permit left shifts from zero to 64 and powers of two with
   that exponent range. Doubling checks the signed result at each step.
   Input parsing has a smaller range than computed intermediate values.
-- project.cpp assembles four 16-bit Clang fragments. Sign extension applies
+- The project reader assembles four 16-bit Clang fragments. Sign extension applies
   to bit 63. Assertion generation projects the low 64 bits to unsigned
-  decimal. inspect.cpp and publish.cpp use checked indices. Archive byte
+  decimal. Inspection and publication use checked indices. Archive byte
   order, CRC and JSON escape shifts operate on bytes or Unicode scalars,
   outside the signed author integer domain.
 
@@ -159,11 +153,11 @@ encoding, not the sum of scratch memory and document storage.
 
 | Reference behavior | Meo owner and boundary |
 |---|---|
-| host.cpp executable and project.cpp tools | paths.executable locates the author binary. compilerPath chooses its sibling or the explicit override. installedClang resolves the compiler and its bundled llvm/bin/clang. Windows target flags, discovery of the linker and clang.real, target probing and tool digests belong to inspection. |
-| host.cpp watch_signals and checkpoint | The command owns one process.InterruptScope. The handler records an atomic flag. Meo code observes it before publication and at capture checkpoints. A child running during interruption remains the responsibility of process.capture. |
-| host.cpp run and clang | runHost borrows a command vector, child directory and three distinct buffers. process.capture owns the pipes, launch copies and job or process group. The caller supplies a positive timeout and reads only returned byte ranges. Each output is limited to 96 MiB. Convert CRLF only for a text consumer. |
+| Executable discovery | paths.executable locates the author binary. compilerPath chooses its sibling or the explicit override. installedClang resolves the compiler and its bundled llvm/bin/clang. Windows target flags, discovery of the linker and clang.real, target probing and tool digests belong to inspection. |
+| Interrupt handling | The command owns one process.InterruptScope. The handler records an atomic flag. Meo code observes it before publication and at capture checkpoints. A child running during interruption remains the responsibility of process.capture. |
+| Child processes | runHost borrows a command vector, child directory and three distinct buffers. process.capture owns the pipes, launch copies and job or process group. The caller supplies a positive timeout and reads only returned byte ranges. Each output is limited to 96 MiB. Convert CRLF only for a text consumer. |
 | Temporary and replace_file | paths.Workspace registers private entries at creation. Reverse release uses retained identities. filesystem.saveBytes and publishNew stage alongside the destination. VerifiedFile rechecks source identity and SHA-256 using the bytes it publishes. |
-| data.cpp hash | std.hash uses the existing platform SHA-256 provider. No bundled cryptographic implementation or script runtime is needed. |
+| Hashing | std.hash uses the existing platform SHA-256 provider. No bundled cryptographic implementation or script runtime is needed. |
 
 The process package uses Win32 environment, console, process, job and pipe
 APIs on Windows. POSIX uses environ (the Darwin accessor on macOS),
@@ -174,12 +168,8 @@ never installs its own native provider.
 Child setup copies the inherited environment and rejects MEO_CLANG for
 toolchain review. It omits CPATH, C_INCLUDE_PATH, CPLUS_INCLUDE_PATH and
 LIBRARY_PATH. POSIX children get LC_ALL=C. Archive children additionally
-get ZERO_AR_DATE=1. The reference reads MEO_BIND_REPORT for its C++ cleanup
-ledger. MEO_BIND_FAIL_ALLOCATION, MEO_BIND_INTERRUPT_PUBLICATION and
-MEO_BIND_FAIL_RECEIPT are reference fault injections for review, generation
-and delivery. The candidate also recognizes controlled publication
-failures. These hooks exercise rollback. Use a separately instrumented build
-to measure allocations. No child setup writes parent environment variables.
+get ZERO_AR_DATE=1. Use the instrumented Meo executable to measure
+allocations and the publication fault controls to verify rollback. No child setup writes parent environment variables.
 
 Use only trusted, exclusively controlled directories. VerifiedFile accepts
 single-component names. It never moves a verified source across volumes.

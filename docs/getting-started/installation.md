@@ -143,7 +143,7 @@ Consumer projects do not run this tool.
 
 Build the author after installing the matching compiler, standard library
 and bundled Clang. The [builder](../../scripts/build_bind.py) runs a
-locked offline build of the [Meo project](../../tools/bind/meo/README.md)
+locked offline build of the [Meo project](../../tools/bind/README.md)
 in a fresh directory. It checks the staged executable before replacing
 the output on the same volume. No C++ compiler is required for this path.
 
@@ -157,10 +157,9 @@ the tool beside its driver or pass the driver explicitly. Python is needed
 to run the checkout script. The installed executable runs independently.
 
 Keep the previous installation, its fingerprint and its reviews together.
-Switch the whole installation back to use old approvals. For a historical
-comparison only, pass `--clang` and a separate `--output` to reproduce the
-C++ reference. The legacy `--development` and `--sanitize` switches also
-select that reference. The Meo sanitizer procedure is in the
+Switch the whole installation back to use old approvals. For historical comparisons, supply a
+previously built executable to the comparison tests. The checkout builds
+only the Meo author. The sanitizer procedure is in the
 [verification guide](../internals/verification.md#meo-author-verification).
 
 ## Build from a checkout

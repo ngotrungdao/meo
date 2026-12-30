@@ -1,0 +1,82 @@
+module bindgen;
+
+import std.builder;
+import std.text;
+
+string licenseNotice(string v_header) {
+    int64 v_begin = v_header.indexOf("/*");
+    int64 v_end = v_header.indexOf("*/");
+    if (v_begin < 0 || v_end <= v_begin) { throw GenerationError("missing Unicode license"); }
+    string v_notice = v_header.slice(v_begin, v_end + 2);
+    if (!v_notice.contains("Unicode 17.0.0") || !v_notice.contains("UNICODE LICENSE V3")) {
+        throw GenerationError("review Unicode data version and license");
+    }
+    return "// " + v_notice.replaceAll("\n", "\n// ") + "\n";
+}
+
+int64 scalar(string v_hex) {
+    int64 v_end = v_hex.codePointCount();
+    if (!v_hex.startsWith("0x") || v_end < 3 || v_end > 8) {
+        throw GenerationError("invalid Unicode scalar " + v_hex);
+    }
+    int64 v_value = 0;
+    int64 v_i = 2;
+    while (v_i < v_end) {
+        int64 v_digit = "0123456789ABCDEF".indexOf(v_hex.slice(v_i, v_i + 1));
+        if (v_digit < 0) { throw GenerationError("invalid Unicode digit in " + v_hex); }
+        v_value = v_value * 16 + v_digit;
+        v_i = v_i + 1;
+    }
+    if (v_value > 1114111 || (v_value >= 55296 && v_value <= 57343)) {
+        throw GenerationError("invalid code point " + v_hex);
+    }
+    return v_value;
+}
+
+string packed(int64 v_number) {
+    return text.pad(v_number.toString(), 7, "0", true, 7);
+}
+
+string foldTable(string v_header) {
+    string v_marker = "MeoCaseMapping meo_case_fold[] = {\n";
+    int64 v_begin = v_header.indexOf(v_marker);
+    if (v_begin < 0) { throw GenerationError("missing meo_case_fold"); }
+    string v_body = v_header.slice(v_begin + v_marker.codePointCount(), v_header.codePointCount());
+    int64 v_end = v_body.indexOf("\n};");
+    if (v_end < 0) { throw GenerationError("unterminated meo_case_fold"); }
+    text.Tokens s_rows = new text.Tokens(v_body.slice(0, v_end), text.SplitMode.Lines, "", 1600, 1048576);
+    builder.Builder s_result = new builder.Builder(1585 * 28);
+    int64 v_previous = -1;
+    int64 v_count = 0;
+    int64 v_row = 0;
+    while (v_row < s_rows.count()) {
+        string v_line = s_rows.at(v_row).trim();
+        v_row = v_row + 1;
+        // Each row has two inclusive range bounds, one to three outputs and a length.
+        string v_flat = v_line.replaceAll("{", "").replaceAll("}", "");
+        text.Tokens s_values = new text.Tokens(v_flat, text.SplitMode.Delimiter, ", ", 6, 256);
+        int64 v_width = s_values.count() - 3;
+        if (v_width < 1 || v_width > 3 || s_values.at(v_width + 2) != v_width.toString() + ",") {
+            throw GenerationError("bad case fold row " + v_line);
+        }
+        int64 v_first = scalar(s_values.at(0));
+        int64 v_last = scalar(s_values.at(1));
+        int64 v_base = scalar(s_values.at(2));
+        if (v_first <= v_previous || v_last < v_first || v_count + v_last - v_first >= 1585) {
+            throw GenerationError("invalid or overlapping range " + v_line);
+        }
+        v_previous = v_last;
+        string v_tail = "0000000";
+        if (v_width >= 2) { v_tail = packed(scalar(s_values.at(3))); }
+        if (v_width == 3) { v_tail = v_tail + packed(scalar(s_values.at(4))); }
+        else { v_tail = v_tail + "0000000"; }
+        int64 v_code = v_first;
+        while (v_code <= v_last) {
+            s_result.append(packed(v_code) + packed(v_base + v_code - v_first) + v_tail);
+            v_count = v_count + 1;
+            v_code = v_code + 1;
+        }
+    }
+    if (v_count != 1585) { throw GenerationError("unexpected case fold count " + v_count.toString()); }
+    return s_result.snapshot();
+}

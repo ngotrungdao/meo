@@ -299,11 +299,7 @@ def rollback(compiler, app):
 
 
 def recipes(app):
-    # Execute only the repository's trusted generator. The consumer reads data.
-    source = TESTS.parent / "tools/bind/sample_data.py"
-    temp = app / "sample.txt"
-    run(sys.executable, "-B", source, temp, cwd=app)
-    sample = json.loads(json.loads(temp.read_bytes()))
+    sample = json.loads((TESTS.parent / "tools/bindgen/recipes.json").read_bytes())
     pairs = [[s, unicodedata.normalize("NFD", s.casefold())] for s in
              ("Stra\u00dfe", "\uac01", "\u0130", "A\u0327\u0301", "\u00c9")]
     # Fixed Unicode 17 slice. Reject host data drift and keep the original spellings.

@@ -18,7 +18,7 @@ from tests.interop.bindings.native_generation_tests import run
 from tests.interop.bindings.native_author_tests import require
 from tests.interop.author.bind_tests import ROOT, fingerprint
 
-APP = ROOT / "tools/bind/meo"
+APP = ROOT / "tools/bind"
 HEADER = "f747adca3514ac9611d94f4eb8ced13b2bc14a510016e22b14d6d33482dde19b"
 
 
@@ -34,8 +34,7 @@ def flat_source():
 
 
 def build(compiler, out):
-    run(sys.executable, "-B", APP/"embed.py", "--check", cwd=APP)
-    run(sys.executable, "-B", APP/"data.py", "--check", cwd=APP)
+    run(compiler, "run", "--", "--check", cwd=ROOT / "tools/bindgen")
     run(compiler, "build", "--locked", "--offline", cwd=APP)
     binary = APP/"build"/("bindtool"+compiler.suffix)
     require(run(compiler, "run", "--", "--help", cwd=APP).startswith("meo-bind "), "help")
@@ -51,7 +50,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--reference", type=Path, required=True)
-    parser.add_argument("--generated", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--sanitize", action="store_true")
@@ -127,7 +125,7 @@ int main(void) {
             "-DMEO_AST_PROFILE", "-DMEO_TRACK_REALLOC", "-DPROCESS_ARGUMENT_PROBE", "-DMEO_AUTHOR_PROBE")
         subprocess.run([sys.executable, "-B", ROOT/"tests/interop/author/bind_tests.py",
                         "--compiler", compiler, "--reference", args.reference.resolve(),
-                        "--candidate", probe, "--generated", args.generated.resolve(),
+                        "--candidate", probe,
                         "--inputs", args.inputs.resolve(), "--report", out/"support.json",
                         "--instrumented", "--support-only"], check=True)
         from tests.interop.author.bind_commands import exercise

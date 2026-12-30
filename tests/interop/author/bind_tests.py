@@ -41,8 +41,9 @@ def compact(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
 
 
-def fingerprints(compiler, author, generated, inputs):
-    expected = json.loads(json.loads((generated / "samples.inc").read_bytes()))
+def fingerprints(compiler, author, inputs):
+    from tests.interop.author.sample_data import recipes
+    expected = recipes()
     pins = {}
     for name, path in SAMPLES.items():
         pins[name] = fingerprint(inputs / path)
@@ -50,12 +51,10 @@ def fingerprints(compiler, author, generated, inputs):
     install = compiler.parent
     tools = [compiler, *(install / "llvm/bin" / n for n in
              ("clang" + compiler.suffix, "clang.real", "ld.lld", "ld.lld.exe"))]
-    sources = [*ROOT.glob("tools/bind/*.cpp"), *ROOT.glob("tools/bind/*.hpp"),
-               *ROOT.glob("tools/bind/*.py"), ROOT / "scripts/build_bind.py",
-               *ROOT.glob("scripts/native*.py"), *ROOT.glob("scripts/native*.in"),
-               *ROOT.glob("driver/common/json.[ch]"), *ROOT.glob("third_party/tomlc17/tomlc17.[ch]")]
+    project = ROOT / "tools/bind"
+    sources = [project / "meo.toml", project / "meo.lock", *sorted((project / "src").rglob("*.meo")),
+               ROOT / "scripts/build_bind.py"]
     return dict(inputs=pins, reference=fingerprint(author),
-                generated={n: fingerprint(generated / (n + ".inc")) for n in ("rules", "paths", "samples")},
                 tools={p.name: fingerprint(p) for p in tools if p.is_file()},
                 sources={p.relative_to(ROOT).as_posix(): fingerprint(p) for p in sources},
                 packages={p.relative_to(install).as_posix(): fingerprint(p)
@@ -371,7 +370,7 @@ def summary(trace):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("compiler", "reference", "candidate", "generated", "inputs", "report"):
+    for name in ("compiler", "reference", "candidate", "inputs", "report"):
         parser.add_argument("--"+name, required=True, type=Path)
     parser.add_argument("--support-only", action="store_true")
     parser.add_argument("--instrumented", action="store_true")
@@ -381,7 +380,7 @@ def main():
     compiler = args.compiler.resolve(strict=True)
     reference = args.reference.resolve(strict=True)
     candidate = args.candidate.resolve(strict=True)
-    manifest = fingerprints(compiler, reference, args.generated, args.inputs)
+    manifest = fingerprints(compiler, reference, args.inputs)
     controls()
     with tempfile.TemporaryDirectory(prefix="phase21 ") as tmp:
         root = Path(tmp).resolve()

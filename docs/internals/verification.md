@@ -265,8 +265,14 @@ describes the source archives.
 
 ## Meo author verification
 
-Use separate binaries and preserve both fingerprints. The
-[comparison guide](../../tools/bind/meo/README.md) lists the required
+Run `python -B tests/run.py --id bindgen` to verify [generated author inputs](../../tools/bindgen/README.md)
+and the Python source audit. The generator itself is a Meo CLI.
+
+Run the standalone build and CLI regression with
+`python -B tests/interop/author/bind_documents.py --compiler <install>/meo --projects-only`.
+For a historical comparison, use separate binaries and preserve both
+fingerprints. The
+[comparison guide](../../tools/bind/README.md) lists the required
 reference inputs. Run the following against a private installation.
 Use the platform executable suffix on Windows.
 
@@ -278,7 +284,7 @@ python -B tests/interop/author/bind_distribution.py --compiler <install>/meo --r
 ```
 
 The matrix builds a separate allocation-tracked executable. Pass
-`--reference <previous>/meo-bind` for the corresponding C++ matrix.
+`--reference <previous>/meo-bind` only when a previous C++ binary is available. The checkout builds Meo only.
 On Linux and macOS run `tests/interop/author/bind_rules.py` with `--compiler`,
 `--reference`, `--candidate` and `--sanitize`. macOS does not run LeakSanitizer.
 The default instrumented author checks runtime invariants. Report a

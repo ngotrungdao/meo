@@ -10,3 +10,5 @@ runtime/**/*.h text eol=lf
 compiler/src/embedded_basic.h text eol=lf
 stdlib/text/native/unicode/*_data.h text eol=lf
 stdlib/text/native/unicode/combining.h text eol=lf
+tools/bind/src/bindtool/data.meo text eol=lf
+tools/bind/src/bindtool/template.meo text eol=lf

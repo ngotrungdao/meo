@@ -139,6 +139,7 @@ On Linux substitute the installed Meo path and `/usr/bin/clang`.
 
 | Change | Focused test | Check |
 | --- | --- | --- |
+| Binding author inputs | [Generator](interop/author/bind_generator.py), select `--id bindgen` through the runner | Unicode and sample parity, templates, rejection and retry |
 | Filesystem or console provider replacement | [Package independence](stdlib/packages/package_independence_tests.py) with `--replacement-only` | Changed behavior, lock preservation and restored provider |
 | Streaming text or buffer lifetime | [UTF-8 streaming](language/text/utf8_streaming_tests.py) | Counted slices, malformed input, weak expiry and failure retries |
 | C integer boundaries | [Calls](interop/providers/native_integer_tests.py) and [struct fields](interop/providers/native_struct_c_integer_tests.py) | Declaration diagnostics, signed values and host-width limits |

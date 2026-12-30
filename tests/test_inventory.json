@@ -1625,12 +1625,24 @@
       "command": ["{python}", "-B", "tests/interop/author/bind_host.py", "--compiler", "{compiler}"]
     },
     {
+      "id": "bindgen",
+      "topics": ["tooling"],
+      "subsystem": "Meo binding generator",
+      "rules": ["binding author generation"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Installed compiler and bundled Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS bindgen parity, check mode, rejected inputs and retry",
+      "command": ["{python}", "-B", "tests/interop/author/bind_generator.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "phase21-documents",
       "topics": ["tooling"],
       "subsystem": "native author tool",
       "rules": ["21.2", "21.3"],
       "targets": ["Windows", "Linux", "macOS"],
-      "prerequisites": ["Installed compiler, Clang and reference meo-bind"],
+      "prerequisites": ["Installed compiler and bundled Clang"],
       "cost": "minutes",
       "tier": "manual",
       "expected": "Relocation, document traversal, exact numeric boundaries, receipt identity and cleanup",
@@ -1642,11 +1654,11 @@
       "subsystem": "native author tool",
       "rules": ["21.1", "21.2"],
       "targets": ["Windows", "Linux", "macOS"],
-      "prerequisites": ["Installed compiler and Clang", "reference build in dist/phase21", "pinned sample inputs"],
+      "prerequisites": ["Installed compiler and Clang", "previous author binary in dist/phase21", "pinned sample inputs"],
       "cost": "minutes",
       "tier": "manual",
       "expected": "Locked candidate, differential support output, C consumer and allocation denial",
-      "command": ["{python}", "-B", "tests/interop/author/bind_candidate.py", "--compiler", "{compiler}", "--reference", "dist/phase21/reference", "--generated", "dist/phase21/reference-build", "--inputs", "dist", "--out", "dist/phase21/candidate"]
+      "command": ["{python}", "-B", "tests/interop/author/bind_candidate.py", "--compiler", "{compiler}", "--reference", "dist/phase21/reference", "--inputs", "dist", "--out", "dist/phase21/candidate"]
     },
     {
       "id": "phase20-foundations",

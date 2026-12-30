@@ -1,15 +1,19 @@
-"""Development-only audit of the closed rule compiler. No input plugins."""
+"""Audit the Meo binding implementation against reviewed rule sources."""
 import argparse
 import ast
 import hashlib
 import json
 from pathlib import Path
-import sys
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
-import compile_rules as rules
-
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
+# Preserve the audit identifiers independently of any executable or code generator.
+SOURCES = "types discovery contracts records resources events workers calls bindings author review".split()
+SKIP = {"types": {"probe_types", "layouts"}, "author": {"changes"}, "review": {"signature"}}
+HOST = {"probe_types": "types", "layouts": "layouts", "Sources": "locations",
+        "bisect_right":"bisect_right","key": "identify", "macros": "macros", "missing": "missing"}
+PRIMITIVES = "type list set dict str int len range any all next iter bool enumerate zip reversed sorted abs".split()
+CONSTANTS = {"SCALAR", "IDENT", "INTEGERS", "PREFIX", "SCALARS", "ROLES", "REPLY_ABI", "TYPE", "KEYWORDS"}
 
 # One implementation may replace several old interpreter helpers. This
 # map identifies an exercised path, not a claim of complete policy parity.
@@ -97,7 +101,7 @@ COVERAGE = {
 def coverage(entries):
     for implementation, labels in COVERAGE.items():
         module, function = implementation.split(".")
-        path = HERE / "src" / "bindtool" / (module + ".meo")
+        path = ROOT / "tools/bind/src" / "bindtool" / (module + ".meo")
         if not any(line.split("(", 1)[0].endswith(" " + function) and not line.startswith(" ")
                    for line in path.read_text(encoding="utf8").splitlines()):
             raise ValueError("missing implementation " + implementation)
@@ -107,7 +111,7 @@ def coverage(entries):
         elif module in {"calls","profiles","render","resources","sites","record_policy",
                         "protocols","template","queue","replies","main"}:
             test = "bind_rules"
-        if not (HERE.parents[2] / "tests/interop/author" / (test + ".py")).is_file():
+        if not (ROOT / "tests/interop/author" / (test + ".py")).is_file():
             raise ValueError("missing regression " + test)
         for label in labels.split():
             if "implementation" in entries[label]:
@@ -120,19 +124,24 @@ def coverage(entries):
 
 
 def inventory():
-    compiler = rules.Compiler()
+    aliases = {}
+    targets = set()
     entries = {}
-    for module in rules.SOURCES:
-        file = rules.SCRIPTS / ("native_" + module + ".py")
+    for module in SOURCES:
+        file = SCRIPTS / ("native_" + module + ".py")
         source = file.read_text(encoding="utf8")
         for node in ast.parse(source).body:
+            if isinstance(node, ast.ImportFrom):
+                for item in node.names:
+                    if item.asname:
+                        aliases[item.asname] = node.module[7:] + "_" + item.name
             members = node.body if isinstance(node, ast.ClassDef) else [node]
             for fn in members:
                 if not isinstance(fn, ast.FunctionDef):
                     continue
                 name = fn.name
                 owner = node.name if isinstance(node, ast.ClassDef) else ""
-                if module in ("author", "review") and name not in rules.SKIP[module]:
+                if module in ("author", "review") and name not in SKIP[module]:
                     continue
                 label = ".".join(filter(None, (module, owner, name)))
                 if owner and name == "__init__":
@@ -143,33 +152,31 @@ def inventory():
                     name = module+"_adapter"
                 elif module == "calls" and name == "signature":
                     name = "call_signature"
-                if name in compiler.functions and compiler.functions[name].lineno == fn.lineno:
-                    lowered = "r_"+name
-                elif name in rules.HOST:
-                    lowered = rules.HOST[name]
+                if name in HOST:
+                    lowered = HOST[name]
                 else:
-                    raise ValueError("unclassified " + label)
+                    if name in targets:
+                        raise ValueError("duplicate rule target " + name)
+                    targets.add(name)
+                    lowered = "r_" + name
                 calls = {ast.unparse(x.func) for x in ast.walk(fn) if isinstance(x, ast.Call)}
                 entries[label] = dict(target=lowered, line=fn.lineno,
                     body=hashlib.sha256(ast.get_source_segment(source, fn).encode()).hexdigest(),
-                    primitives=sorted(calls.intersection(rules.PRIMITIVES)),
+                    primitives=sorted(calls.intersection(PRIMITIVES)),
                     patterns=sorted(k for k in calls if k.startswith("re.")),
                     nested=sorted(x.name for x in ast.walk(fn) if isinstance(x, ast.FunctionDef) and x is not fn))
-    actual = [e["target"][2:] for e in entries.values() if e["target"].startswith("r_")]
-    if sorted(actual) != sorted(compiler.functions):
-        raise ValueError("rule coverage mismatch")
-    return dict(unmapped=coverage(entries), functions=entries, host=rules.HOST, aliases=compiler.aliases,
-                primitives=rules.PRIMITIVES, constants=sorted(compiler.constants),
-                special={k: sorted(v) for k,v in rules.SKIP.items()})
+    return dict(unmapped=coverage(entries), functions=entries, host=HOST, aliases=aliases,
+                primitives=PRIMITIVES, constants=sorted(CONSTANTS),
+                special={k: sorted(v) for k,v in SKIP.items()})
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
-    output = HERE/"rules.json"
+    output = SCRIPTS / "bind_rules.json"
     data = (json.dumps(inventory(), sort_keys=True, indent=2)+"\n").encode()
     if parser.parse_args().check:
-        if output.read_bytes() != data:
+        if output.read_text(encoding="utf8") != data.decode("utf8"):
             raise SystemExit("binding rule inventory changed, review the diff")
     else:
         output.write_bytes(data)

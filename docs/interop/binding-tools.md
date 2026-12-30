@@ -379,7 +379,7 @@ source, header, archive member, reviewed tool or shipment requires review
 again. The driver resolves existing manifests and keeps its normal package
 lock and publication rules. Delivery introduces no build hooks.
 
-The [publisher](../../tools/bind/publish.cpp) preserves relative
+The [publisher](../../tools/bind/src/bindtool/publish.meo) preserves relative
 paths, the lock, package sources, private headers, active libraries and
 all referenced thin archive members. `current.json` points to an immutable
 workspace and `bundle.zip`. Both contain `receipt.json`. The pointer
