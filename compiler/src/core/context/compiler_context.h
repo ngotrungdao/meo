@@ -34,6 +34,7 @@ typedef struct CompilerContext {
     const char *source_path;
     int line;
     unsigned disabled_features;
+    int library_namespace_planned;
     int allow_non_entry_main;
     SourceFile *sources;
     SourceRange location;
@@ -42,6 +43,8 @@ typedef struct CompilerContext {
     void *debug_cleanup_data;
     SemanticObserver *semantic_observer;
     Function *semantic_function;
+    Expression *resource_result_use;
+    Expression *transfer_expression;
     struct CursorProof *cursor_proofs;
 
     Module *entry_module, *modules;

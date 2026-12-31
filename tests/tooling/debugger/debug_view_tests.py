@@ -33,6 +33,9 @@ int64 add(int64 v_a, int64 v_b) {
     string v_text = "hello";
     string v_unicode = "héllo";
     Pair s_pair = new Pair(11, 12);
+    NativePtr v_mut = null;
+    NativeConstPtr v_const = null;
+    float64 v_float = 1.5;
     return v_sum;
 }
 
@@ -157,6 +160,9 @@ def main():
                     "v_optional_some": ("int64?", "7"),
                     "v_text": ("string", "\"hello\" [5 bytes]"),
                     "v_unicode": ("string", "\"héllo\" [6 bytes]"),
+                    "v_mut": ("NativePtr", "<unavailable>"),
+                    "v_const": ("NativeConstPtr", "<unavailable>"),
+                    "v_float": ("float64", None),
                     "s_pair": ("Pair", None)}
         if set(variables) != set(expected):
             raise RuntimeError("locals were not the sidecar's source locals: " +
@@ -180,6 +186,19 @@ def main():
                 outer_variables["v_ready"].get("type") != "int64":
             raise RuntimeError("selected non-top frame did not use its own sidecar locals: " +
                                json.dumps(outer_variables))
+        previous_inspect = os.environ.get("MEO_DEBUG_OWNERSHIP")
+        os.environ["MEO_DEBUG_OWNERSHIP"] = "1"
+        try:
+            _, inspected, _, _ = drive(compiler, source.parent, source)
+            inspected = {item["name"]: item for item in inspected}
+            for name in ("v_mut", "v_const"):
+                if inspected[name].get("value") != "<unavailable>" or inspected[name].get("meoOwnership") != "native":
+                    raise RuntimeError("native pointer ownership presentation: " + json.dumps(inspected[name]))
+        finally:
+            if previous_inspect is None:
+                os.environ.pop("MEO_DEBUG_OWNERSHIP", None)
+            else:
+                os.environ["MEO_DEBUG_OWNERSHIP"] = previous_inspect
         raw_frames, raw_variables, _, _ = drive(compiler, source.parent, source, raw_c=True)
         if raw_frames[0].get("name") == "m5_probe.add":
             raise RuntimeError("raw C switch still translated frame names")

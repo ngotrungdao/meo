@@ -252,9 +252,8 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     int borrow_views = emit_c_forwards_string_views(function);
     const char *exception_state_type = exception_frame ?
         emit_c_format("MeoExceptionState_%s", emit_c_function_name(function)) : NULL;
-    if (function->native_result_release.text &&
-        (function->struct_owner || function->c_export))
-        fail("NativeResource returns currently require an internal top-level function");
+    if (function->native_result_release.text && !function_resource_eligible(function))
+        fail("NativeResource returns require an internal top-level function or concrete class method");
     reset_bindings();
     ctx->active_exception_context = NULL;
     ctx->catch_depth = 0;
@@ -429,9 +428,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
                 locate(body->token);
                 arguments = body->value->arguments;
                 body = body->next;
-            } else if (base->constructor && base->constructor->parameters) {
-                fail("derived constructor must call super(...) with arguments");
-            }
+            } else require_implicit_super(function);
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             const char *values = emit_c_lowering_constructor_arguments(ctx, base, 0, arguments);
             if (base->constructor)
@@ -452,8 +449,7 @@ static void lower_body(EmitCContext *ctx, Function *function) {
               "#endif\n", ctx->output);
     emit_c_debug_locals_sync(ctx, NULL, NULL, 1);
     returned = emit_c_lower_statements(ctx, function, body);
-    if (!returned && function->type != VOID)
-        fail("function '%s' must return %s", function->name.text, type_name(function->type));
+    require_function_exit(function, !returned);
     if (!returned) {
         emit_c_lowering_cleanup_to(ctx, "meo_function_scope");
         fputs("    meo_exception_frame_pop(&meo_function_exception);\n", ctx->output);

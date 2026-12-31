@@ -1,5 +1,6 @@
 #include "../../../driver/common/source_build.h"
 #include "compiler_core_internal.h"
+#include "../codegen/c/library_plan.h"
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -292,11 +293,7 @@ static int generate_source(void *data) {
     if (build.load_source)
         for (Module *m = first_module(); m; m = m->next) {
             m->native_source = NULL;
-            if (!build.load_source(graph, m->standard_source ? m->standard_source : m->package,
-                                   m->name, &m->native_source, mark_linked_external, m, NULL)) {
-                locate(m->first_use);
-                fail("cannot read native.source for module '%s'", m->name);
-            }
+            compiler_load_native_source(&build, m, graph, mark_linked_external, m, NULL);
         }
     validate_generic_alias_names();
     validate_selective_imports(units);
@@ -319,6 +316,8 @@ static int generate_source(void *data) {
     seal_specializations();
     sema_effects_check();
     sema_check_resource_flows();
+    if (build.library_mode || !context->report)
+        plan_c_library_namespace(build.library_mode || build.library_header != NULL);
     if (context->report) {
         if (context->report->count) return 0;
         return request->capture ? request->capture(request->capture_context) : 1;

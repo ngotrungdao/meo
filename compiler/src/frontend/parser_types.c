@@ -394,21 +394,26 @@ Token parser_object_type(Parser *p, int *list_type, RuntimeType *runtime) {
     return parse_object_type(p, list_type, runtime, 0);
 }
 
+void parser_require_nonchannel(Token use) {
+    if (equal(use.text, "Channel"))
+        fail("Channel<T> requires a strong local owner; pass an endpoint instead");
+}
+
 void parser_check_disabled_collection(Parser *p) {
-    unsigned feature;
+    int set;
     const char *message;
     if (p->token.kind != NAME)
         return;
     if (equal(p->token.text, "Set")) {
-        feature = MEO_DISABLE_WEAK_SETS;
+        set = 1;
         message = "weak sets are disabled by compiler option";
     } else if (equal(p->token.text, "Map")) {
-        feature = MEO_DISABLE_WEAK_MAP_KEYS;
+        set = 0;
         message = "weak map keys are disabled by compiler option";
     } else {
         return;
     }
-    if (!(meo_context->disabled_features & feature))
+    if (!weak_collection_disabled(set))
         return;
     Parser probe = *p;
     advance(&probe);
@@ -557,8 +562,7 @@ TypeArgument *parser_type_list(Parser *p, int call) {
             fail("only value types can be marked nullable");
         if (argument->type && argument->type != OBJECT && !value_type_candidate(argument->type)) {
             locate(name);
-            if (is_native_pointer(argument->type))
-                fail("native pointers cannot be used as generic type arguments");
+            require_generic_pointer_free(argument->type);
             fail("generic type arguments must be value or object types");
         }
         *tail = argument;

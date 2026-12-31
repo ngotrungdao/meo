@@ -135,6 +135,12 @@ def main():
             raise RuntimeError("editor project create failed: " +
                                result.stderr.decode("utf-8", "replace"))
         created = Path(directory) / "editor_probe" / "src" / "editor_probe" / "main.meo"
+        subprocess.run([str(compiler), "build"], cwd=Path(directory) / "editor_probe",
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        executed = subprocess.run([str(compiler), "run"], cwd=Path(directory) / "editor_probe",
+                                  check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if executed.stdout.replace(b"\r\n", b"\n") != b"Hello, world!\n":
+            raise RuntimeError("packaging regression project did not run correctly")
         if not created.is_file() or ".meo" not in language["extensions"]:
             raise RuntimeError("created project source is not covered by the Meo language")
         source = created.read_text(encoding="utf-8")
@@ -148,6 +154,19 @@ def main():
         if packaged.returncode or not vsix.is_file():
             raise RuntimeError("VSIX packaging failed: " +
                                packaged.stderr.decode("utf-8", "replace"))
+        repeated = Path(directory) / "repeated.vsix"
+        subprocess.run([sys.executable, str(ROOT / "scripts/package_vscode_extension.py"),
+                        "--output", str(repeated)], cwd=ROOT, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if repeated.read_bytes() != vsix.read_bytes():
+            raise RuntimeError("VSIX packaging is not deterministic")
+        with zipfile.ZipFile(repeated) as deterministic:
+            if deterministic.namelist() != sorted(deterministic.namelist()):
+                raise RuntimeError("VSIX entries are not sorted")
+            for entry in deterministic.infolist():
+                if entry.date_time != (1980, 1, 1, 0, 0, 0) or entry.create_system != 3 \
+                        or entry.external_attr != 0o100644 << 16:
+                    raise RuntimeError("VSIX metadata depends on the host or build time")
         with zipfile.ZipFile(vsix) as archive:
             names = set(archive.namelist())
             for required in ("[Content_Types].xml", "extension.vsixmanifest",

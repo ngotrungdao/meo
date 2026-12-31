@@ -9,7 +9,7 @@ void emit_c_note_suspension(EmitCContext *ctx, const char *operation) {
 
 void emit_c_note_native(EmitCContext *ctx, Function *function) {
     emit_c_reference(ctx, function);
-    if (function && !function->atomic_safe && ctx->atomic_depth)
+    if (native_requires_atomic_safe(function) && ctx->atomic_depth)
         require_effect_region(emit_c_format("native call '%s' without atomic_safe", function->name.text),
                               0, ctx->atomic_depth, ctx->static_initializer);
 }

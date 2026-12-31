@@ -1,5 +1,49 @@
 #include "sema_internal.h"
 
+void require_resource_result_use(Function *function, int transferred) {
+    if (function && function->native_result_release.text && !transferred)
+        fail("NativeResource result requires an explicit transfer");
+}
+
+void require_owned_result_use(Function *function, int constructor) {
+    if (function && function->external_owned_result && !constructor)
+        fail("owned C pointer result requires a NativeResource constructor");
+}
+
+void require_resource_replaceable(Binding *binding) {
+    if (resource_borrowed(binding)) fail("cannot replace a weak resource parameter");
+}
+
+void require_variable_type(Type type, const char *name) {
+    if (type == VOID) fail("variable '%s' cannot have type void", name);
+}
+
+void require_nontransfer(Expression *input) {
+    if (input && input->kind == TRANSFER)
+        fail("transfer is only supported for a native transfer parameter");
+}
+
+Expression *set_transfer_context(Expression *input) {
+    Expression *previous = meo_context->transfer_expression;
+    meo_context->transfer_expression = input;
+    return previous;
+}
+
+void require_transfer_context(Expression *input) {
+    if (meo_context->transfer_expression != input) require_nontransfer(input);
+}
+
+void require_buffer_dispatch(Binding *parameter) {
+    if (parameter->runtime_type == RT_NATIVE_VIEW)
+        fail("borrowed view requires c_reply dispatch");
+}
+
+void require_generic_pointer_free(Type type) {
+    StructType *structure = struct_for_type(base_value_type(type));
+    if (is_native_pointer(type) || (structure && structure->contains_native_pointer))
+        fail("native pointers cannot be used as generic type arguments");
+}
+
 /* These are operation-specific gates on resolved types and bindings.
    Passing one gate does not imply permission to escape or cross an ABI. */
 void reject_owner_argument(Token use, const char *name) {
@@ -366,7 +410,7 @@ void validate_generic_value_storage(StructType *structure, Token use) {
     }
     if (structure->contains_native_pointer) {
         locate(use);
-        fail("native pointers cannot be used as generic type arguments");
+        require_generic_pointer_free(structure->type);
     }
 }
 

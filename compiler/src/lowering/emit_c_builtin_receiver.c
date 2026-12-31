@@ -72,8 +72,7 @@ static Value emit_buffer_async(EmitCContext *ctx, Expression *call, Binding *bin
 
 static const char *ready_timeout(EmitCContext *ctx, Expression *call, Expression *timeout) {
     if (!timeout) return "-1";
-    if (timeout->next)
-        fail("%s expects at most one positional timeout", call->token.text);
+    require_ready_timeout(timeout, call->token.text);
     return emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, timeout, INTEGER)).code;
 }
 
@@ -156,10 +155,7 @@ typedef struct {
 
 /* Callers validate arity. Evaluate offset and length once in source order. */
 static BufferRange buffer_range(EmitCContext *ctx, Expression *first, const char *method, int writes) {
-    Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
-    if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
-        fail("%s requires a strong NativeBuffer local", method);
-    if (writes) require_buffer_write(buffer);
+    Binding *buffer = require_ready_buffer(first, method, writes);
     Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next, INTEGER));
     Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, first->next->next, INTEGER));
     return (BufferRange){emit_c_name("meo_v_", buffer->name), offset.code, length.code};

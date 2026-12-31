@@ -22,6 +22,14 @@ not establish support on another.
 | [Interop](interop/README.md) | C imports, exports and native packages | Native code remains an explicit trust boundary. |
 | [Tooling](tooling/README.md) | Project checks, tests, formatting, language server and debugger | Debugging requires host tools and a matching editor setup. |
 
+Compiler analysis and builds share the audited
+[rule owners](internals/rule-ownership.md). LSP completion and signature help
+consume compiler eligibility facts; VS Code forwards those results. Debugger
+type facts share their compiler definitions, with native pointer values kept
+unavailable in both ordinary and ownership inspection. The
+[Phase 43 record](../plans/phase-43.md#implementation-record) covers Windows x64,
+Linux WSL and both installed VS Code hosts.
+
 ## Installation and release limits
 
 Use `meo --version` and `meo doctor` to inspect an installation. Keep the

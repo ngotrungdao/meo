@@ -64,8 +64,7 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         }
     } else {
         binding->type = WEAK;
-        if (equal(p->token.text, "Channel"))
-            fail("Channel<T> requires a strong local owner; pass an endpoint instead");
+        parser_require_nonchannel(p->token);
         int isolate = equal(p->token.text, "Isolate");
         int task = isolate || equal(p->token.text, "Task");
         binding->class_name = parser_object_type(p, &binding->list_type, &binding->runtime_type);
@@ -406,8 +405,7 @@ Statement *parser_statement(Parser *p, int depth) {
             } else {
                 node->kind = DECLARE;
                 node->token = parser_name(p, 1);
-                if (declared && declared->exception_type)
-                    fail("exception values can only be bound in a catch clause");
+                if (declared) require_nonexception_local(declared->type);
                 if (take(p, "="))
                     node->value = parse_expression(p, 1, 0);
             }
@@ -418,9 +416,9 @@ Statement *parser_statement(Parser *p, int depth) {
             node->value = parse_expression(p, 1, 0);
     } else if (equal(p->token.text, "transfer")) {
         /* Check the unsafe boundary before reporting a missing destination. */
-        parse_expression(p, 1, 0);
+        Expression *transfer = parse_expression(p, 1, 0);
         locate(node->token);
-        fail("transfer is only supported for a native transfer parameter");
+        require_nontransfer(transfer);
     } else if (equal(p->token.text, "await")) {
         node->kind = INVOKE;
         node->value = parse_expression(p, 1, 0);
@@ -541,19 +539,10 @@ static void resolve_loop_names(Statement *s, const LoopName *outer, JumpScope ju
                 scope = &loop;
             }
         }
-        if (s->kind == BREAK || s->kind == CONTINUE) {
-            locate(s->token);
-            if (!jumps.loops && (s->kind == CONTINUE || !jumps.switches)) {
-                if (jumps.cleanup) fail("break and continue cannot exit a finally block");
-                fail("'%s' requires an enclosing %s", s->kind == CONTINUE ? "continue" : "break",
-                     s->kind == CONTINUE ? "loop" : "loop or switch");
-            }
-        } else if (s->kind == RETHROW && !jumps.handlers) {
-            locate(s->token);
-            fail("rethrow is only permitted inside a catch clause");
-        } else if (s->kind == RETURN && jumps.cleanup) {
-            locate(s->token);
-            fail("return is not permitted inside a finally block");
+        if (s->kind == BREAK || s->kind == CONTINUE || s->kind == RETHROW || s->kind == RETURN) {
+            if (s->kind == BREAK || s->kind == CONTINUE) locate(s->token);
+            require_jump_scope(s->kind, jumps.loops || (s->kind == BREAK && jumps.switches),
+                               jumps.handlers, jumps.cleanup, &s->token);
         }
         JumpScope body = jumps;
         if (s->kind == WHILE || s->kind == FOR_IN) ++body.loops;
@@ -599,7 +588,7 @@ static void parse_try(Parser *p, Statement *node, int depth) {
             exception->catch_use = name;
             if (exception->defined && !exception->exception_type) {
                 locate(name);
-                fail("catch type '%s' is not an exception", name.text);
+                require_catch_type(exception, 0);
             }
             clause->binding = parser_name(p, 0);
             if (!parser_has_prefix(clause->binding.text, 'v')) {

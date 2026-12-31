@@ -79,6 +79,7 @@ int package_run_build(PackageBuild *build) {
     MeoSourceBuild source = {0};
     source.entry_package = build->package;
     source.emit_only = !strcmp(build->package->manifest.kind, "library");
+    source.library_mode = source.emit_only;
     source.allow_non_entry_main = build->allow_non_entry_main;
     source.disabled_features = build->disabled_features;
     source.readiness = package_readiness;

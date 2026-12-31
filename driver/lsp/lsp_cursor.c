@@ -1,5 +1,6 @@
 #include "lsp_cursor.h"
 #include "../common/source_build.h"
+#include "../../compiler/src/types/argument_slots.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -153,33 +154,26 @@ static int put(MeoJson *obj, const char *key, MeoJson *value) {
 }
 
 static int applicable(Cursor *c, const MeoCursorItem *item, unsigned *active) {
-    if (c->generics && c->generics != item->generic_count && strcmp(item->kind, "constructor")) return 0;
+    if (c->generics && !meo_type_arity_matches(c->generics, item->generic_count) && strcmp(item->kind, "constructor")) return 0;
     if (c->closed && c->total && c->total != item->count &&
         c->mask[skip(c->mask, c->arguments[c->total-1])] != ')') return 0;
     if (c->total > item->count || (!c->closed && c->total && c->total >= item->count)) return 0;
     unsigned char used[MEO_CURSOR_PARAMS] = {0};
-    int named = 0;
+    MeoArgumentParameter parameters[MEO_CURSOR_PARAMS];
+    for (unsigned i = 0; i < item->count; ++i)
+        parameters[i] = (MeoArgumentParameter){item->parameters[i].name, item->parameters[i].named};
+    MeoArgumentSlots slots = {parameters, item->count, 0, used, 0};
     for (unsigned i = 0; i <= c->active; ++i) {
         const char *s = c->mask;
         size_t begin = skip(s, c->arguments[i]), end = begin;
         while (ident(s[end])) ++end;
         size_t op = skip(s, end);
-        unsigned slot = i;
-        if (op < c->offset && end > begin && s[op] == '=' && s[op+1] != '=') {
-            named = 1;
-            for (slot = 0; slot < item->count; ++slot) {
-                const MeoCursorParameter *p = &item->parameters[slot];
-                if (p->named && strlen(p->name) == end-begin &&
-                    !memcmp(p->name, s+begin, end-begin)) break;
-            }
-        } else if (named || (i < item->count && item->parameters[i].named)) {
-            if (i < c->active) return 0;
-            for (slot = 0; slot < item->count; ++slot)
-                if (item->parameters[slot].named && !used[slot]) break;
-        }
+        unsigned slot = 0;
         if (!item->count && !i && begin >= c->offset) return 1;
-        if (slot >= item->count || used[slot]) return 0;
-        used[slot] = 1;
+        int label = op < c->offset && end > begin && s[op] == '=' && s[op+1] != '=';
+        MeoArgumentStatus status = meo_argument_slot(&slots, label ? s+begin : NULL,
+                label ? end-begin : 0, i == c->active, &slot);
+        if (status != MEO_ARGUMENT_VALID && status != MEO_ARGUMENT_PENDING) return 0;
         *active = slot;
     }
     return 1;

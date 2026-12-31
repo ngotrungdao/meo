@@ -916,10 +916,15 @@ static const MeoDebugLocal *find_local(const MeoDebugView *view, DebugHandle sco
     return NULL;
 }
 
+#include "../../compiler/src/debug/scalar_facts.h"
+
 static int primitive_local_type(const char *type) {
+#define MEO_SCALAR_NAME(storage, spelling, kind, primitive) if (!strcmp(type, spelling)) return primitive;
+    MEO_DEBUG_SCALARS(MEO_SCALAR_NAME)
+#undef MEO_SCALAR_NAME
+    /* Adapter spellings, not additional Meo source types. */
     static const char *const names[] = {
-        "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64",
-        "float", "float32", "bool", "char4", "byte", "uint", "int"
+        "float", "byte", "uint", "int"
     };
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
         if (!strcmp(type, names[i]))
@@ -1080,7 +1085,8 @@ static void present_value(MeoDebugView *view, MeoJson *value, const char *key,
     char buffer[160];
     const char *display = NULL;
     if (view->inspect && role == MEO_DEBUG_OWNERSHIP_NATIVE)
-        display = "<native resource>";
+        display = !strcmp(type, "NativePtr") || !strcmp(type, "NativeConstPtr") ?
+                  "<unavailable>" : "<native resource>";
     else if (view->inspect && role >= MEO_DEBUG_OWNERSHIP_STRONG &&
              role <= MEO_DEBUG_OWNERSHIP_EMBEDDED) {
         display = owner_summary(view, h, role, type, text, buffer, sizeof(buffer));

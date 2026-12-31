@@ -23,7 +23,7 @@ from tests.interop.abi.abi_v2_tests import (BASELINE, check_versions, compile_cl
 
 
 FIXTURES = TESTS
-ROOT = FIXTURES.parent.parent
+ROOT = TESTS.parent
 
 
 def pe_exports(path):

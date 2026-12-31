@@ -239,10 +239,15 @@ void discover(Expression *e, Type expected, Class *weak) {
         if (meo_context->current_class)
             check_method_records(e->lambda);
         SemanticScope scope = enter_lambda_scope(e->lambda);
+        FlowRoutes routes;
         if (callable && callable->callable_type)
-            discover_block(e->lambda->body, (ReturnTarget){callable->callable_result, callable->callable_result_class, NULL});
+            routes = discover_block(e->lambda->body, (ReturnTarget){callable->callable_result, callable->callable_result_class, NULL});
         else
-            discover_block(e->lambda->body, (ReturnTarget){weak ? weak->task_result : INVALID, NULL, NULL});
+            routes = discover_block(e->lambda->body, (ReturnTarget){weak ? weak->task_result : INVALID, NULL, NULL});
+        /* Typed callable/task bodies have the same total-return contract as
+           named functions. An unresolved contextual literal remains pending. */
+        if (e->lambda->closure_signature)
+            require_function_exit(e->lambda, routes & FLOW_NEXT);
         restore_scope(scope);
         if (meo_context->effect_discovery) sema_effects_leave_function_scope();
         return;
@@ -290,11 +295,12 @@ void discover(Expression *e, Type expected, Class *weak) {
     case METHOD:
         if (indexed_stream_map(e)) {
             discover(e->left->left, INVALID, NULL);
-            discover(e->left->right, INTEGER, NULL);
-            resolve_builtin_method(e, indexed_stream_map(e));
+            discover_value(e->left->right, INTEGER, NULL);
+            BuiltinMethod method = resolve_builtin_method(e, indexed_stream_map(e));
+            require_ready_buffer(e->arguments, method.ready->name, method.writes_buffer);
             discover(e->arguments, INVALID, NULL);
             for (Expression *a = e->arguments->next; a; a = a->next)
-                discover(a, INTEGER, NULL);
+                discover_value(a, INTEGER, NULL);
             if (meo_context->effect_discovery) sema_effects_suspension(e->token.text);
             flow_invalidate_receiver();
             return;
@@ -304,7 +310,10 @@ void discover(Expression *e, Type expected, Class *weak) {
             Binding *channel = e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
             if (!channel && e->left->kind == VARIABLE) {
                 StructType *type = find_struct(e->left->token);
-                Type input = type && type->enum_type ? enum_integer_input(e) : INVALID;
+                Function *user = type && type->enum_type ? resolve_enum_static_method(e, type) : NULL;
+                if (type && type->enum_type && !user)
+                    require_enum_static_intrinsic(e, type);
+                Type input = type && type->enum_type && !user ? enum_integer_input(e) : INVALID;
                 if (input) {
                     require_visible(e->left->token, type->exported);
                     if (is_null_literal(e->arguments))
@@ -327,7 +336,7 @@ void discover(Expression *e, Type expected, Class *weak) {
                 locate(e->token);
                 require_enum_intrinsic(e, receiver_layout);
                 for (Expression *arg = e->arguments; arg; arg = arg->next)
-                    discover(arg, INVALID, NULL);
+                    discover_value(arg, receiver_layout->type, NULL);
                 flow_invalidate_receiver();
                 return;
             }
@@ -469,6 +478,14 @@ void discover(Expression *e, Type expected, Class *weak) {
     case BINARY:
         discover_binary(e, expected);
         return;
+    case TRANSFER: {
+        require_transfer_context(e);
+        Expression *previous = meo_context->resource_result_use;
+        meo_context->resource_result_use = e->left;
+        discover(e->left, INVALID, NULL);
+        meo_context->resource_result_use = previous;
+        break;
+    }
     default:
         discover(e->left, e->kind == NEGATE ? expected : INVALID, NULL);
         discover(e->right, INTEGER, NULL);
@@ -477,6 +494,8 @@ void discover(Expression *e, Type expected, Class *weak) {
     /* Also catch temporaries, such as readRow().v_id, with no record local. */
     if (e->kind == CALL || e->kind == METHOD)
         e->lifetime_class = callable ? callable->callable_result_class : weak_result_class(target);
+    if (e->kind == CALL || e->kind == METHOD)
+        require_resource_result_use(target, meo_context->resource_result_use == e);
     if (meo_context->current_class && (target || callable))
         check_class_record(target ? target->type : callable->callable_result, LIST_NONE, e->token);
     if (meo_context->effect_discovery) {
@@ -514,7 +533,10 @@ void discover(Expression *e, Type expected, Class *weak) {
         semantic_observe(MEO_SEMANTIC_FUNCTION_REFERENCE, reference_token,
                          target->type, target, NULL);
     }
+    Expression *authorized = e->kind == NEW_OBJECT && e->runtime_type == RT_NATIVE_RESOURCE ? e->arguments : NULL;
+    Expression *previous_transfer = set_transfer_context(authorized);
     discover_arguments(e->arguments, target, callable);
+    set_transfer_context(previous_transfer);
     if (flow_receiver_boundary(e)) flow_invalidate_receiver();
 }
 
@@ -633,7 +655,10 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
                     CallArgument *bound = bind_effect_arguments(s->value->arguments, ctor);
                     sema_effects_constructor_call(s->value, ctor, bound);
                 }
+                Expression *previous_transfer = set_transfer_context(
+                    s->runtime_type == RT_NATIVE_RESOURCE ? s->value->arguments : NULL);
                 discover_arguments(s->value->arguments, ctor, NULL);
+                set_transfer_context(previous_transfer);
             } else if (s->kind == DECLARE)
                 discover_value(s->value, type, owner);
             else if (!factory_op)
@@ -679,20 +704,9 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             break;
         }
         case RETURN:
-            validate_return_ownership(s->value);
-            if (returns.release) {
-                if (!s->value || s->value->kind != TRANSFER)
-                    fail("NativeResource return requires explicit transfer");
-                Expression *input = s->value->left;
-                if (input->kind != VARIABLE && input->kind != FIELD &&
-                    input->kind != CALL && input->kind != METHOD)
-                    fail("NativeResource return requires a local or direct resource call");
-                Function *release = transfer_release(input, "NativeResource return requires a strong resource local");
-                if (release) require_release_match(release, returns.release);
-            } else if (returns.type && (returns.type == VOID) != (s->value == NULL)) {
-                fail("return does not match %s", type_name(returns.type));
-            }
-            discover_value(s->value, returns.type, returns.referent);
+            require_return_shape(s->value, returns.type, returns.release);
+            if (returns.release) discover_transfer_value(s->value, returns.type, returns.referent);
+            else discover_value(s->value, returns.type, returns.referent);
             validate_return_ownership(s->value);
             if (returns.type == WEAK) check_weak_input(s->value, returns.referent);
             check_local_return(s->value, returns.type);
@@ -716,7 +730,9 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
                     sema_effects_native(binding->native_resource_release);
                 }
             }
-            discover_value(s->value, binding->type, binding->class_type);
+            if (binding->runtime_type == RT_NATIVE_RESOURCE)
+                discover_transfer_value(s->value, binding->type, binding->class_type);
+            else discover_value(s->value, binding->type, binding->class_type);
             if (binding->callable_signature && binding->type == EMBEDDED && !is_null_literal(s->value)) {
                 locate(dest->token);
                 fail("embedded callable assignment requires create with a closure literal");
@@ -767,9 +783,7 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             break;
         }
         case SUPER:
-            if (!meo_context->semantic_function || !class_initializer(meo_context->semantic_function) ||
-                !meo_context->current_class->base || meo_context->semantic_function->body != s)
-                fail("super(...) must be the first statement of a derived constructor");
+            require_super_position(meo_context->semantic_function, s);
             if (meo_context->effect_discovery && meo_context->current_class &&
                 meo_context->current_class->base && meo_context->current_class->base->constructor) {
                 Function *base_ctor = class_constructor(meo_context->current_class->base, s->value->arguments);
@@ -875,11 +889,7 @@ static void visit_function(Function *function) {
        constructor with no statements. Record it before the first site. */
     if (meo_context->effect_discovery && class_initializer(function) &&
         function->owner->base && (!function->body || function->body->kind != SUPER)) {
-        Function *parent = function->owner->base->constructor;
-        if (parent && parent->parameters) {
-            locate(function->name);
-            fail("derived constructor must call super(...) with arguments");
-        }
+        require_implicit_super(function);
         Function *base = class_constructor(function->owner->base, NULL);
         if (base && !base->parameters) sema_effects_call(NULL, base, NULL);
     }
@@ -887,10 +897,7 @@ static void visit_function(Function *function) {
     FlowRoutes routes = discover_block(function->body, (ReturnTarget){function->type, function->result_class, function->result_release});
     if (class_initializer(function))
         verify_final_fields(function->owner->fields, function);
-    if (function->type != VOID && (routes & FLOW_NEXT)) {
-        locate(function->name);
-        fail("function '%s' must return %s", function->name.text, type_name(function->type));
-    }
+    require_function_exit(function, routes & FLOW_NEXT);
     if (meo_context->effect_discovery) sema_effects_end_function();
     meo_context->semantic_function = previous_function;
     set_specialization_context(previous);

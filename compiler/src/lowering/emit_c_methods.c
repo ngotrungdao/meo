@@ -54,9 +54,8 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
         return emit_c_lowering_owned_result(ctx, result, NULL);
     }
 
+    require_enum_static_intrinsic(e, enumeration);
     if (equal(e->token.text, "count")) {
-        if (e->arguments)
-            fail("enum count expects no arguments");
         unsigned count = 0;
         for (EnumMember *member = enumeration->enum_members; member; member = member->next)
             count++;
@@ -64,8 +63,6 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
     }
 
     Type input = enum_integer_input(e);
-    if (!input)
-        fail("enum '%s' has no static method '%s'", enumeration->name.text, e->token.text);
 
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     Value source = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, input));
@@ -103,8 +100,7 @@ static Value lower_enum_static_method(EmitCContext *ctx, Expression *e, StructTy
 
 static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *class_type) {
     Function *method = resolve_static_method(e, class_type);
-    if (method->native_result_release.text)
-        fail("NativeResource result requires an explicit transfer");
+    require_resource_result_use(method, 0);
     if (method->generic_template)
         method = resolved_specialization(e, method);
     Value weak_result = method->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
@@ -128,8 +124,7 @@ static Value lower_class_static_method(EmitCContext *ctx, Expression *e, Class *
 
 static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
     Function *method = resolve_method(e, receiver);
-    if (method->native_result_release.text)
-        fail("NativeResource result requires an explicit transfer");
+    require_resource_result_use(method, 0);
     if (method->generic_template)
         method = resolved_specialization(e, method);
     const char *result = NULL, *present = NULL;
@@ -294,8 +289,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
     if (equal(e->token.text, "create") && e->left->kind == FIELD) {
         Binding *field = resolve_field(e->left);
         if (field->callable_signature) {
-            if (e->type_arguments)
-                fail("method '%s' is not generic", e->token.text);
+            require_method_generics(e, NULL);
             return emit_c_lower_embedded_closure_create(ctx, e, field);
         }
     }
@@ -305,8 +299,6 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             return lower_class_static_method(ctx, e, class_type);
         StructType *enumeration = find_struct(e->left->token);
         if (enumeration && enumeration->enum_type) {
-            if (e->type_arguments)
-                fail("method '%s' is not generic", e->token.text);
             return lower_enum_static_method(ctx, e, enumeration);
         }
     }
@@ -412,8 +404,6 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
     }
     StructType *structure = struct_for_type(receiver_type);
     if (structure && structure->enum_type) {
-        if (e->type_arguments)
-            fail("method '%s' is not generic", e->token.text);
         for (Function *method = structure->methods; method; method = method->next) {
             if (!method->static_method && equal(method->name.text, e->token.text))
                 return lower_enum_method(ctx, e, structure);
@@ -457,7 +447,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         fail("enum '%s' has no instance method '%s'", structure->name.text, e->token.text);
     }
     if (structure)
-        fail("struct '%s' has no method '%s'", structure->name.text, e->token.text);
+        return lower_enum_method(ctx, e, structure);
     Binding *receiver = object_binding(e->left);
     if (!receiver->list_type && !receiver->runtime_type)
         return lower_method(ctx, e, receiver);

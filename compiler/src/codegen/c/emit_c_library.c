@@ -1,5 +1,6 @@
 #include "core/compiler_internal.h"
 #include "emit_c_library.h"
+#include "library_plan.h"
 #include "../../../../driver/common/source_build.h"
 #include "emit_c_callable.h"
 #include "emit_c_class.h"
@@ -23,167 +24,6 @@
 #include "../../../../runtime/async/readiness_runtime.h"
 #include "../../../../runtime/concurrency/channel_runtime.h"
 #include <string.h>
-int library_export(Function *function) {
-    return function->c_export &&
-           (!meo_context->entry_module || !meo_context->entry_module->package ||
-            (function->name.unit && function->name.unit->package == meo_context->entry_module->package));
-}
-
-static int library_buffer_parameter(Binding *parameter) {
-    return parameter->type == OBJECT && parameter->runtime_type == RT_NATIVE_BUFFER;
-}
-
-static int library_array_parameter(Binding *parameter) {
-    return parameter->library_array != 0;
-}
-
-static int library_array_copyback(Binding *parameter) {
-    return parameter->library_array == 2;
-}
-
-static int library_array_output(Binding *parameter) {
-    return parameter->library_array == 3;
-}
-
-static Type library_array_element(Binding *parameter) {
-    if (nested_list(parameter->list_type))
-        return list_element_type(nested_list_child(parameter->list_type));
-    return list_element_type(parameter->list_type);
-}
-
-static int library_nested_array(Binding *parameter) {
-    return (parameter->library_array == 1 || parameter->library_array == 3) &&
-           nested_list(parameter->list_type) &&
-           !weak_list(parameter->list_type) &&
-           value_list(nested_list_child(parameter->list_type)) &&
-           list_element_type(nested_list_child(parameter->list_type)) == TYPE_INT32;
-}
-
-static int library_has_string_array(void);
-
-static int library_general_list(int tag) {
-    return value_list(tag) && (has_nullable_storage(list_element_type(tag)) ||
-                                      emit_c_managed_struct(list_element_type(tag)));
-}
-
-static int library_collection_adapter(Binding *parameter) {
-    int tag = parameter->list_type;
-    return value_list(tag) ? library_general_list(tag) : !library_nested_array(parameter);
-}
-
-static int library_collection_input(Binding *parameter) {
-    return (parameter->library_array == 1 || library_array_copyback(parameter)) &&
-           library_collection_adapter(parameter);
-}
-
-static int library_collection_copyback(Binding *parameter) {
-    return library_array_copyback(parameter) && library_collection_input(parameter);
-}
-
-static int library_has_copyback_plan(Function *function) {
-    for (Binding *p = function->parameters; p; p = p->next)
-        if (library_collection_copyback(p))
-            return 1;
-    return 0;
-}
-
-static int library_collection_output(Binding *parameter) {
-    return library_array_output(parameter) &&
-           library_collection_adapter(parameter);
-}
-
-static int library_input_child(int tag) {
-    return map_or_set_tag(tag) ? map_type(tag)->value_collection : nested_list_child(tag);
-}
-
-static int library_collection_contains(int tag, int (*matches)(Type)) {
-    for (; tag; tag = library_input_child(tag)) {
-        if (map_or_set_tag(tag)) {
-            MapType *map = map_type(tag);
-            if (matches(map->key) || matches(map->value))
-                return 1;
-        } else if (value_list(tag) && matches(list_element_type(tag)))
-            return 1;
-    }
-    return 0;
-}
-
-static int library_has_nested_array(void) {
-    for (Function *function = meo_context->functions; function; function = function->next)
-        if (library_export(function))
-            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-                if (library_nested_array(parameter))
-                    return 1;
-    return 0;
-}
-
-static int library_struct_is_public(StructType *wanted);
-
-static int library_abi_version(void) {
-    for (Function *f = meo_context->functions; f; f = f->next)
-        if (library_export(f) && library_has_copyback_plan(f))
-            return 0x00020009;
-    int values = 0;
-    for (StructType *s = meo_context->struct_layouts; s; s = s->layout_next) {
-        if (!library_struct_is_public(s))
-            continue;
-        if (s->enum_type)
-            values = 1;
-        for (Binding *f = s->fields; f; f = f->next) {
-            if (f->type == EMBEDDED && library_collection_contains(f->list_type, has_nullable_storage))
-                return 0x00020008;
-            if (has_nullable_storage(f->type) ||
-                (f->type == EMBEDDED && library_collection_contains(f->list_type, emit_c_managed_struct)))
-                values = 1;
-        }
-    }
-    for (Function *f = meo_context->functions; f; f = f->next)
-        if (library_export(f))
-            for (Binding *p = f->parameters; p; p = p->next) {
-                if (!library_array_parameter(p))
-                    continue;
-                if (library_collection_contains(p->list_type, has_nullable_storage))
-                    return 0x00020008;
-                if (library_collection_contains(p->list_type, emit_c_managed_struct))
-                    values = 1;
-            }
-    if (values)
-        return 0x00020007;
-    for (Function *function = meo_context->functions; function; function = function->next)
-        if (library_export(function)) {
-            if (emit_c_managed_struct(function->type))
-                return 0x00020006;
-            for (Binding *p = function->parameters; p; p = p->next)
-                if (emit_c_managed_struct(p->type))
-                    return 0x00020006;
-        }
-    int inputs = 0;
-    for (Function *function = meo_context->functions; function; function = function->next)
-        if (library_export(function)) {
-            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-                if (library_collection_output(parameter))
-                    return 0x00020005;
-                else if (library_collection_input(parameter))
-                    inputs = 1;
-        }
-    if (inputs)
-        return 0x00020004;
-    return library_has_nested_array() ? 0x00020003 :
-           library_has_string_array() ? 0x00020002 : 0x00020001;
-}
-
-static int library_has_string_array(void) {
-    for (Function *function = meo_context->functions; function; function = function->next)
-        if (library_export(function)) {
-            if (emit_c_managed_struct(function->type))
-                return 1;
-            for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-                if (emit_c_managed_struct(parameter->type) ||
-                    (library_array_parameter(parameter) && library_collection_contains(parameter->list_type, emit_c_managed_value)))
-                    return 1;
-        }
-    return 0;
-}
 
 static void library_output_overlap_check(FILE *output, const char *left, const char *right) {
     fprintf(output, "    if ((uintptr_t)%s <= (uintptr_t)%s ?\n"
@@ -191,112 +31,6 @@ static void library_output_overlap_check(FILE *output, const char *left, const c
                     "        (uintptr_t)%s - (uintptr_t)%s < sizeof(*%s))\n"
                     "        return MEO_LIBRARY_INVALID_ARGUMENT;\n",
             left, right, right, left, left, left, right, right);
-}
-
-static const char *library_scalar_type(Type type, int header) {
-    return type == BOOL ? (header ? "meo_bool" : "_Bool") : emit_c_type(type);
-}
-
-static const char *library_prefix(void);
-static const char *library_struct_type(StructType *structure);
-static const char *library_array_element_c_type(Type type, int header);
-
-static const char *library_nested_row_type_name(int header) {
-    (void)header;
-    return emit_c_format("%slist_int32_view", library_prefix());
-}
-
-static const char *library_nested_array_helper_name(void) {
-    const char *name = "meo_library_nested_int32_array_copy";
-    for (;;) {
-        int conflict = 0;
-        for (Function *function = meo_context->functions; function; function = function->next)
-            if (function->external && equal(native_symbol(function), name)) {
-                conflict = 1;
-                break;
-            }
-        if (!conflict)
-            return name;
-        name = emit_c_format("%s_", name);
-    }
-}
-
-static const char *library_array_type_name(Type type, int header) {
-    StructType *structure = struct_for_type(type);
-    const char *element = structure ?
-            library_struct_type(structure) : type_name(type);
-    (void)header;
-    return emit_c_format("%sarray_%s", library_prefix(), element);
-}
-
-static const char *collection_leaf_name(Type type) {
-    if (has_nullable_storage(type))
-        return emit_c_format("nullable_%s", collection_leaf_name(base_value_type(type)));
-    StructType *structure = struct_for_type(type);
-    return structure ? library_struct_type(structure) : type_name(type);
-}
-
-static const char *collection_shape(int tag) {
-    if (map_or_set_tag(tag)) {
-        MapType *map = map_type(tag);
-        const char *key = collection_leaf_name(map->key);
-        if (map->value == VOID)
-            return emit_c_format("set_%s", key);
-        return emit_c_format("map_%s_%s", key, map->value_collection ?
-                collection_shape(map->value_collection) : collection_leaf_name(map->value));
-    }
-    return emit_c_format("list_%s", nested_list(tag) ? collection_shape(nested_list_child(tag)) :
-                         collection_leaf_name(list_element_type(tag)));
-}
-
-static const char *library_array_type_name_for(Binding *parameter, int header) {
-    if (library_collection_output(parameter))
-        return emit_c_format("%sarray_%s", library_prefix(), collection_shape(parameter->list_type));
-    if (library_nested_array(parameter))
-        return emit_c_format("%sarray_list_int32", library_prefix());
-    return library_array_type_name(library_array_element(parameter), header);
-}
-
-static const char *library_array_release_name(Type type, int header) {
-    StructType *structure = struct_for_type(type);
-    const char *element = structure ?
-            library_struct_type(structure) : type_name(type);
-    (void)header;
-    return emit_c_format("%sarray_release_%s", library_prefix(), element);
-}
-
-static const char *library_array_release_name_for(Binding *parameter, int header) {
-    if (library_collection_output(parameter))
-        return emit_c_format("%sarray_release_%s", library_prefix(), collection_shape(parameter->list_type));
-    if (library_nested_array(parameter))
-        return emit_c_format("%sarray_release_list_int32", library_prefix());
-    return library_array_release_name(library_array_element(parameter), header);
-}
-
-static int library_array_registry_type(Binding *parameter) {
-    if (library_collection_output(parameter))
-        return map_or_set_tag(parameter->list_type) ? parameter->list_type : 0x20000000 + parameter->list_type;
-    return library_nested_array(parameter) ? TYPE_INT32 + 0x40000000 :
-                                             library_array_element(parameter);
-}
-
-static int library_same_array_output(Binding *left, Binding *right) {
-    return left->list_type == right->list_type;
-}
-
-static int library_first_array_output(Function *target, Binding *wanted) {
-    for (Function *function = meo_context->functions; function; function = function->next) {
-        if (!library_export(function))
-            continue;
-        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
-            if (function == target && parameter == wanted)
-                return 1;
-            if (library_array_output(parameter) &&
-                library_same_array_output(parameter, wanted))
-                return 0;
-        }
-    }
-    return 0;
 }
 
 static void emit_collection_output(FILE *output, Binding *parameter, int header);
@@ -334,141 +68,6 @@ static void emit_library_array_types(FILE *output, int header) {
                         library_array_type_name_for(parameter, header));
         }
     }
-}
-
-static const char *library_struct_type(StructType *structure) {
-    Module *module = structure->module;
-    const char *package = meo_context->entry_module ? meo_context->entry_module->name : "";
-    const char *module_name = module ? module->name : "";
-    const char *identity = emit_c_format("%s_m%s_s%s",
-            emit_c_name("meo_t", package), emit_c_name("", module_name),
-            emit_c_name("", structure->name.text));
-    /* Different package scopes can contain the same module name, through
-       separate dependency paths. Disambiguate those rare cases as well. */
-    for (StructType *other = meo_context->structs; other; other = other->next)
-        if (other != structure && other->module != module &&
-            other->module && module && equal(other->module->name, module_name) &&
-            equal(other->name.text, structure->name.text))
-            return emit_c_format("%s_scope%u", identity, module->scope_id);
-    return identity;
-}
-
-/* Header typedef spellings are public.  Only the image's translation unit
-   shares C's ordinary identifier namespace with native declarations. */
-static const char *library_image_struct_type(StructType *structure) {
-    const char *name = library_struct_type(structure);
-    for (;;) {
-        int conflict = 0;
-        for (Function *function = meo_context->functions; function; function = function->next)
-            if (function->external && equal(native_symbol(function), name)) {
-                conflict = 1;
-                break;
-            }
-        if (!conflict)
-            return name;
-        name = emit_c_format("%s_", name);
-    }
-}
-
-static const char *library_struct_helper(StructType *structure, const char *suffix) {
-    /* Public exports always start with meo_p<length>_.  Keep private helpers
-       outside that namespace, regardless of the user's export names. */
-    const char *name = emit_c_format("meo_library_%s_%s", suffix,
-                                     library_struct_type(structure));
-    for (;;) {
-        int conflict = 0;
-        for (Function *function = meo_context->functions; function; function = function->next)
-            if (function->external && equal(native_symbol(function), name)) {
-                conflict = 1;
-                break;
-            }
-        if (!conflict)
-            return name;
-        name = emit_c_format("%s_", name);
-    }
-}
-
-static int library_input_contains_struct(int tag, StructType *wanted);
-
-static int library_type_contains_struct(Type type, StructType *wanted) {
-    StructType *structure = struct_for_type(base_value_type(type));
-    if (!structure)
-        return 0;
-    if (structure == wanted)
-        return 1;
-    for (Binding *field = structure->fields; field; field = field->next)
-        if (library_type_contains_struct(field->type, wanted) ||
-            (field->type == EMBEDDED && library_input_contains_struct(field->list_type, wanted)))
-            return 1;
-    return 0;
-}
-
-static int library_input_contains_struct(int tag, StructType *wanted) {
-    for (; tag; tag = library_input_child(tag)) {
-        if (map_or_set_tag(tag)) {
-            MapType *map = map_type(tag);
-            if (library_type_contains_struct(map->key, wanted) ||
-                library_type_contains_struct(map->value, wanted))
-                return 1;
-        } else if (value_list(tag) &&
-                   library_type_contains_struct(list_element_type(tag), wanted))
-            return 1;
-    }
-    return 0;
-}
-
-static int library_struct_is_public(StructType *wanted) {
-    for (Function *function = meo_context->functions; function; function = function->next) {
-        if (!library_export(function))
-            continue;
-        if (library_type_contains_struct(function->type, wanted))
-            return 1;
-        for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
-            if ((library_array_parameter(parameter) &&
-                 library_input_contains_struct(parameter->list_type, wanted)) ||
-                library_type_contains_struct(parameter->type, wanted))
-                return 1;
-    }
-    return 0;
-}
-
-static const char *library_legacy_struct_type(StructType *structure) {
-    /* Keep early typedef spellings when they are unambiguous. They cannot be
-       emitted when they would hide a function or another module's type. */
-    for (const unsigned char *p = (const unsigned char *)structure->name.text; *p; ++p)
-        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
-              (*p >= '0' && *p <= '9') || *p == '_'))
-            return NULL;
-    const char *name = emit_c_format("%sstruct_%s", library_prefix(), structure->name.text);
-    for (StructType *other = meo_context->structs; other; other = other->next)
-        if (other != structure && library_struct_is_public(other) &&
-            equal(other->name.text, structure->name.text))
-            return NULL;
-    for (Function *function = meo_context->functions; function; function = function->next)
-        if ((library_export(function) &&
-             equal(emit_c_format("%s%s", library_prefix(), function->name.text), name)) ||
-            (function->external && equal(native_symbol(function), name)))
-            return NULL;
-    return name;
-}
-
-static const char *library_array_element_c_type(Type type, int header) {
-    if (has_nullable_storage(type))
-        return emit_c_format("meo_n%s%s", library_prefix() + strlen("meo_p"),
-                             collection_leaf_name(base_value_type(type)));
-    StructType *structure = struct_for_type(type);
-    if (type == TEXT)
-        return header ? "meo_string_view" : "MeoLibraryStringView";
-    return structure ? (header ? library_struct_type(structure) :
-                                  library_image_struct_type(structure)) :
-                       library_scalar_type(type, header);
-}
-
-static const char *library_struct_field_type(Binding *field, int header) {
-    if (has_nullable_storage(field->type))
-        return emit_c_format("struct { %s present; %s value; }", library_scalar_type(BOOL, header),
-                             library_scalar_type(base_value_type(field->type), header));
-    return library_array_element_c_type(field->type, header);
 }
 
 static void emit_optional_copy(FILE *out, const char *dst, const char *src) {
@@ -571,35 +170,6 @@ static void emit_library_struct_declarations(FILE *output, int header) {
     fputc('\n', output);
 }
 
-static const char *library_prefix(void) {
-    const unsigned char *name = (const unsigned char *)(meo_context->entry_module ? meo_context->entry_module->name : "");
-    const char *encoded = "";
-    size_t length = 0;
-    for (const unsigned char *p = name; *p; ++p, ++length) {
-        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
-            (*p >= '0' && *p <= '9'))
-            encoded = emit_c_format("%s%c", encoded, *p);
-        else
-            encoded = emit_c_format("%s_%02x", encoded, (unsigned)*p);
-    }
-    return emit_c_format("meo_p%zu_%s_", length, encoded);
-}
-
-static const char *library_ranges_overlap_name(void) {
-    const char *name = "meo_library_ranges_overlap";
-    for (;;) {
-        int conflict = 0;
-        for (Function *function = meo_context->functions; function; function = function->next)
-            if (function->external && equal(native_symbol(function), name)) {
-                conflict = 1;
-                break;
-            }
-        if (!conflict)
-            return name;
-        name = emit_c_format("%s_", name);
-    }
-}
-
 const char *native_struct_field_type(Binding *field) {
     StructType *nested = struct_for_type(field->native_field_type);
     if (nested && nested->native_struct)
@@ -637,18 +207,6 @@ void emit_native_transfer_literal_checks(FILE *output, int guard) {
 }
 
 /* Keep input-only types out of the export symbol namespace. */
-static const char *input_name(Function *function, unsigned index, unsigned depth) {
-    return emit_c_format("meo_i%s%u_%u_%s", library_prefix() + strlen("meo_p"),
-                         index, depth, function->name.text);
-}
-
-static const char *input_item_type(int tag, const char *name, int header) {
-    if (map_or_set_tag(tag) && map_type(tag)->value != VOID)
-        return emit_c_format("%s_pair", name);
-    if (library_input_child(tag))
-        return emit_c_format("%s_view", name);
-    return library_array_element_c_type(map_or_set_tag(tag) ? map_type(tag)->key : list_element_type(tag), header);
-}
 
 static void emit_input_check(FILE *out, Type type, const char *value) {
     if (has_nullable_storage(type)) {
@@ -835,8 +393,8 @@ static void emit_copyback_level(FILE *out, int tag, const char *name, const char
 static void emit_collection_level(FILE *out, Function *function, unsigned index, unsigned depth,
                                   int tag, int header, const char *output_prefix, int both, int mutable) {
     const char *name = output_prefix ? emit_c_format("%s_%u", output_prefix, depth) :
-                                      input_name(function, index, depth);
-    const char *item = input_item_type(tag, name, header);
+                                      library_plan_input_name(function, index, depth);
+    const char *item = library_plan_input_item_type(tag, name, header);
     MapType *map = map_or_set_tag(tag) ? map_type(tag) : NULL;
     int pair = map && map->value != VOID;
     int child = library_input_child(tag);
@@ -846,26 +404,12 @@ static void emit_collection_level(FILE *out, Function *function, unsigned index,
     if (map)
         emit_nullable_item(out, map->key, header);
     emit_nullable_item(out, value, header);
-    if (!header) {
-        for (Function *external = meo_context->functions; external; external = external->next)
-            if (external->external &&
-                ((pair && equal(native_symbol(external), item)) ||
-                 (child && equal(native_symbol(external), emit_c_format("%s_view", name))) ||
-                 (mutable && (equal(native_symbol(external), emit_c_format("%s_ranges", name)) ||
-                              equal(native_symbol(external), emit_c_format("%s_stage", name)))) ||
-                 (output_prefix && equal(native_symbol(external), emit_c_format("%s_pack", name))) ||
-                 ((!output_prefix || both) && (equal(native_symbol(external), emit_c_format("%s_valid", name)) ||
-                                      equal(native_symbol(external), emit_c_format("%s_copy", name)))))) {
-                locate(external->name);
-                fail("external declaration conflicts with a C collection descriptor or helper");
-            }
-    }
     if (child) {
         next = output_prefix ? emit_c_format("%s_%u", output_prefix, depth + 1) :
-                               input_name(function, index, depth + 1);
+                               library_plan_input_name(function, index, depth + 1);
         emit_collection_level(out, function, index, depth + 1, child, header, output_prefix, both, mutable);
         fprintf(out, "typedef struct %s_view { %s%s *data; size_t length; } %s_view;\n",
-                name, mutable ? "" : "const ", input_item_type(child, next, header), name);
+                name, mutable ? "" : "const ", library_plan_input_item_type(child, next, header), name);
     }
     if (pair)
         fprintf(out, "typedef struct %s { %s key; %s value; } %s;\n", item,
@@ -936,17 +480,12 @@ static void emit_collection_level(FILE *out, Function *function, unsigned index,
     fputs("    }\n    return 1;\n}\n", out);
 }
 
-static const char *output_prefix_for(Binding *parameter) {
-    return emit_c_format("meo_o%s%s", library_prefix() + strlen("meo_p"),
-                         collection_shape(parameter->list_type));
-}
-
 static void emit_collection_output(FILE *out, Binding *parameter, int header) {
-    const char *prefix = output_prefix_for(parameter);
+    const char *prefix = library_plan_output_prefix_for(parameter);
     const char *name = library_array_type_name_for(parameter, header);
     emit_collection_level(out, NULL, 0, 0, parameter->list_type, header, prefix, 0, 0);
     fprintf(out, "typedef struct %s { const %s *data; size_t length, element_size; uint64_t _token; } %s;\n",
-            name, input_item_type(parameter->list_type, emit_c_format("%s_0", prefix), header), name);
+            name, library_plan_input_item_type(parameter->list_type, emit_c_format("%s_0", prefix), header), name);
 }
 
 static void emit_collection_inputs(FILE *out, int header) {
@@ -961,25 +500,6 @@ static void emit_collection_inputs(FILE *out, int header) {
     }
 }
 
-static const char *managed_field_prefix(StructType *s, Binding *field) {
-    return emit_c_format("%s_%s", library_struct_type(s), emit_c_name("f", field->name));
-}
-
-static const char *managed_result_type(StructType *s) {
-    return emit_c_format("%s_owned", library_struct_type(s));
-}
-
-static const char *managed_release_name(StructType *s) {
-    return emit_c_format("%sstruct_release_%s", library_prefix(), library_struct_type(s));
-}
-
-static int managed_result_exported(StructType *s) {
-    for (Function *f = meo_context->functions; f; f = f->next)
-        if (library_export(f) && f->type == s->type)
-            return 1;
-    return 0;
-}
-
 static void emit_managed_conversions(FILE *out, StructType *s, const char *view) {
     const char *internal = emit_c_type(s->type);
     fprintf(out, "static int %s(%s value, size_t *bytes) {\n",
@@ -989,7 +509,7 @@ static void emit_managed_conversions(FILE *out, StructType *s, const char *view)
         if (f->type == EMBEDDED)
             fprintf(out, "    if ((!%s.present && (%s.data || %s.length)) ||\n"
                          "        !%s_0_valid(%s.data, %s.length, bytes)) return 0;\n",
-                    src, src, src, managed_field_prefix(s, f), src, src);
+                    src, src, src, library_plan_managed_field_prefix(s, f), src, src);
         else
             emit_input_check(out, f->type, src);
     }
@@ -1008,7 +528,7 @@ static void emit_managed_conversions(FILE *out, StructType *s, const char *view)
                          "        MeoOwner child;\n"
                          "        if (!%s_0_copy(&child, %s.data, %s.length)) { meo_release_owner(); return 0; }\n"
                          "        %s = child.object; meo_disarm_owner(&child);\n"
-                         "    }\n", src, managed_field_prefix(s, f), src, src, dst);
+                         "    }\n", src, library_plan_managed_field_prefix(s, f), src, src, dst);
         else if (f->type == TEXT)
             fprintf(out, "    meo_string_append(&%s, (MeoString){(const char *)%s.data, %s.length, 0});\n",
                     dst, src, src);
@@ -1031,7 +551,7 @@ static void emit_managed_conversions(FILE *out, StructType *s, const char *view)
                          "        if (base) %s.present = 1;\n"
                          "        if (!%s_0_pack(%s, base, limit, used, base ? &%s.data : NULL,\n"
                          "                       base ? &%s.length : NULL)) return 0;\n"
-                         "    }\n", src, dst, managed_field_prefix(s, f), src, dst, dst);
+                         "    }\n", src, dst, library_plan_managed_field_prefix(s, f), src, dst, dst);
         else
             emit_packed_value(out, f->type, src, dst);
     }
@@ -1050,16 +570,16 @@ static void emit_managed_views(FILE *out, int header) {
         const char *view = header ? library_struct_type(s) : library_image_struct_type(s);
         for (Binding *f = s->fields; f; f = f->next)
             if (f->type == EMBEDDED) {
-                const char *prefix = managed_field_prefix(s, f);
+                const char *prefix = library_plan_managed_field_prefix(s, f);
                 emit_collection_level(out, NULL, 0, 0, f->list_type, header, prefix, 1, 0);
                 fprintf(out, "typedef struct %s_field { const %s *data; size_t length; %s present; } %s_field;\n",
-                        prefix, input_item_type(f->list_type, emit_c_format("%s_0", prefix), header),
+                        prefix, library_plan_input_item_type(f->list_type, emit_c_format("%s_0", prefix), header),
                         library_scalar_type(BOOL, header), prefix);
             }
         fprintf(out, "typedef struct %s {\n", view);
         for (Binding *f = s->fields; f; f = f->next)
             fprintf(out, "    %s %s;\n", f->type == EMBEDDED ?
-                    emit_c_format("%s_field", managed_field_prefix(s, f)) :
+                    emit_c_format("%s_field", library_plan_managed_field_prefix(s, f)) :
                     library_struct_field_type(f, header), f->name);
         fprintf(out, "} %s;\n", view);
         const char *legacy = library_legacy_struct_type(s);
@@ -1067,16 +587,10 @@ static void emit_managed_views(FILE *out, int header) {
             fprintf(out, "typedef %s %s;\n", view, legacy);
         if (!header)
             emit_managed_conversions(out, s, view);
-        if (!managed_result_exported(s))
+        if (!library_plan_managed_result_exported(s))
             continue;
-        const char *owned = managed_result_type(s);
-        const char *release = managed_release_name(s);
-        for (Function *f = meo_context->functions; f; f = f->next)
-            if ((library_export(f) && equal(emit_c_format("%s%s", library_prefix(), f->name.text), release)) ||
-                (f->external && (equal(native_symbol(f), release) || equal(native_symbol(f), owned)))) {
-                locate(f->name);
-                fail("function declaration conflicts with a managed struct result or release");
-            }
+        const char *owned = library_plan_managed_result_type(s);
+        const char *release = library_plan_managed_release_name(s);
         fprintf(out, "typedef struct %s { const %s *data; uint64_t _token; } %s;\n", owned, view, owned);
         if (header)
             fprintf(out, "meo_status %s(meo_context *context, %s *result);\n", release, owned);
@@ -1091,7 +605,7 @@ static void emit_copyback_preflight(FILE *out, Function *function) {
     for (Binding *p = function->parameters; p; p = p->next, ++index) {
         if (library_collection_copyback(p))
             fprintf(out, "    if (!status) status = %s_ranges(plan, argument_%u, argument_%u_length);\n",
-                    input_name(function, index, 0), index, index);
+                    library_plan_input_name(function, index, 0), index, index);
         else if (library_array_copyback(p))
             fprintf(out, "    if (!status) status = meo_copy_range(plan, argument_%u, argument_%u_length * sizeof(*argument_%u));\n",
                     index, index, index);
@@ -1107,76 +621,10 @@ static void emit_copyback_preflight(FILE *out, Function *function) {
 }
 
 void emit_c_library_exports(FILE *output, FILE *header) {
+    if (!meo_context->library_namespace_planned)
+        fatal_error("internal error: C library namespace was not planned");
     const char *prefix = library_prefix();
     if (header) {
-        for (Function *function = meo_context->functions; function; function = function->next) {
-            if (!function->external && emit_c_is_entry(function)) {
-                locate(function->name);
-                fail("standalone C libraries cannot define main");
-            }
-            if (function->external &&
-                (equal(native_symbol(function), emit_c_format("%scontext_create", prefix)) ||
-                 equal(native_symbol(function), emit_c_format("%scontext_destroy", prefix)) ||
-                 equal(native_symbol(function), emit_c_format("%slast_error", prefix)) ||
-                 equal(native_symbol(function), emit_c_format("%slast_error_message", prefix)) ||
-                 equal(native_symbol(function), emit_c_format("%sabi_version", prefix)) ||
-                 equal(native_symbol(function), emit_c_format("%sbuffer_release", prefix)))) {
-                locate(function->name);
-                fail("external declaration conflicts with a C library lifecycle export");
-            }
-            if (!library_export(function))
-                continue;
-            const char *name = emit_c_format("%s%s", prefix, function->name.text);
-            for (Function *owner = meo_context->functions; owner; owner = owner->next)
-                if (library_export(owner)) {
-                    for (Binding *parameter = owner->parameters; parameter; parameter = parameter->next) {
-                        if (library_nested_array(parameter)) {
-                            const char *row_type = library_nested_row_type_name(1);
-                            if (equal(name, row_type)) {
-                                locate(function->name);
-                                fail("C export '%s' conflicts with a nested array row descriptor", name);
-                            }
-                            for (Function *external = meo_context->functions; external; external = external->next)
-                                if (external->external && equal(native_symbol(external), row_type)) {
-                                    locate(function->name);
-                                    fail("external declaration conflicts with a nested array row descriptor");
-                                }
-                        }
-                        if (library_array_output(parameter)) {
-                            const char *array_type = library_array_type_name_for(parameter, 1);
-                            if (equal(name, array_type)) {
-                                locate(function->name);
-                                fail("C export '%s' conflicts with a typed array descriptor", name);
-                            }
-                            for (Function *external = meo_context->functions; external; external = external->next)
-                                if (external->external && equal(native_symbol(external), array_type)) {
-                                    locate(function->name);
-                                    fail("external declaration conflicts with a typed array descriptor");
-                                }
-                            const char *release = library_array_release_name_for(parameter, 1);
-                            if (equal(name, release)) {
-                                locate(function->name);
-                                fail("C export '%s' conflicts with a typed array release export", name);
-                            }
-                            for (Function *external = meo_context->functions; external; external = external->next)
-                                if (external->external && equal(native_symbol(external), release)) {
-                                    locate(function->name);
-                                    fail("external declaration conflicts with a typed array release export");
-                                }
-                        }
-                    }
-                }
-            for (Function *other = meo_context->functions; other != function; other = other->next)
-                if (library_export(other) && equal(function->name.text, other->name.text)) {
-                    locate(function->name);
-                    fail("duplicate C export '%s'", name);
-                }
-            for (Function *other = meo_context->functions; other; other = other->next)
-                if (other->external && equal(name, native_symbol(other))) {
-                    locate(function->name);
-                    fail("C export '%s' conflicts with an external declaration", name);
-                }
-        }
         fputs("#include <stdint.h>\n#include <stddef.h>\n"
               "#if defined(MEO_ABI_VERSION_MAJOR) && MEO_ABI_VERSION_MAJOR != 2\n"
               "#error Incompatible Meo C ABI headers\n"
@@ -1243,7 +691,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                     if (library_collection_input(parameter))
                         fprintf(header, ", %s%s *argument_%u, size_t argument_%u_length",
                                 library_array_copyback(parameter) ? "" : "const ",
-                                input_item_type(parameter->list_type, input_name(function, index, 0), 1), index, index);
+                                library_plan_input_item_type(parameter->list_type, library_plan_input_name(function, index, 0), 1), index, index);
                     else if (library_nested_array(parameter))
                         fprintf(header, ", const %s *argument_%u, size_t argument_%u_length",
                                 library_nested_row_type_name(1), index, index);
@@ -1270,7 +718,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             {
                 StructType *structure = struct_for_type(function->type);
                 fprintf(header, ", %s *result", function->type == TEXT ? "meo_buffer" :
-                        structure && structure->managed ? managed_result_type(structure) :
+                        structure && structure->managed ? library_plan_managed_result_type(structure) :
                         structure ? library_struct_type(structure) : library_scalar_type(function->type, 1));
             }
             fputs(");\n", header);
@@ -1392,7 +840,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
           "    return MEO_LIBRARY_OK;\n"
           "}\n", output);
     for (StructType *s = meo_context->struct_layouts; s; s = s->layout_next)
-        if (s->managed && managed_result_exported(s))
+        if (s->managed && library_plan_managed_result_exported(s))
             fprintf(output,
                     "MEO_LIBRARY_EXPORT int32_t %s(MeoLibraryContext *context, %s *result) {\n"
                     "    if (!result) return MEO_LIBRARY_INVALID_ARGUMENT;\n"
@@ -1400,7 +848,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                     "        1, sizeof(*result->data), result->_token, %d);\n"
                     "    if (status == MEO_LIBRARY_OK) *result = (%s){0};\n"
                     "    return status;\n}\n",
-                    managed_release_name(s), managed_result_type(s), 0x10000000 + s->type, managed_result_type(s));
+                    library_plan_managed_release_name(s), library_plan_managed_result_type(s), 0x10000000 + s->type, library_plan_managed_result_type(s));
     for (Function *function = meo_context->functions; function; function = function->next)
         if (library_export(function))
             for (Binding *parameter = function->parameters; parameter; parameter = parameter->next)
@@ -1441,7 +889,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                 if (library_collection_input(parameter))
                     fprintf(output, ", %s%s *argument_%u, size_t argument_%u_length",
                             library_array_copyback(parameter) ? "" : "const ",
-                            input_item_type(parameter->list_type, input_name(function, index, 0), 0), index, index);
+                            library_plan_input_item_type(parameter->list_type, library_plan_input_name(function, index, 0), 0), index, index);
                 else if (library_nested_array(parameter))
                     fprintf(output, ", const %s *argument_%u, size_t argument_%u_length",
                             library_nested_row_type_name(0), index, index);
@@ -1468,7 +916,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
         {
             StructType *structure = struct_for_type(function->type);
             fprintf(output, ", %s *result", function->type == TEXT ? "MeoLibraryBuffer" :
-                    managed ? managed_result_type(managed) :
+                    managed ? library_plan_managed_result_type(managed) :
                     structure ? library_image_struct_type(structure) : library_scalar_type(function->type, 0));
         }
         fputs(") {\n", output);
@@ -1584,7 +1032,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             } else if (library_collection_input(parameter)) {
                 fprintf(output, "    { size_t bytes = 0;\n"
                                 "      if (!%s_valid(argument_%u, argument_%u_length, &bytes)) return MEO_LIBRARY_INVALID_ARGUMENT; }\n",
-                        input_name(function, index, 0), index, index);
+                        library_plan_input_name(function, index, 0), index, index);
             } else if (library_array_parameter(parameter)) {
                 Type element = library_array_element(parameter);
                 fprintf(output, "    if ((!argument_%u && argument_%u_length) ||\n"
@@ -1786,7 +1234,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                                 "                meo_track_weak(&call_state->weak_owner_%u, &call_state->array_handle_%u);\n"
                                 "                call_state->array_handle_%u = meo_weak_from_owner(call_state->array_owner_%u.object);\n"
                                 "            }\n",
-                        index, input_name(function, index, 0), index, index, index, index, index, index, index);
+                        index, library_plan_input_name(function, index, 0), index, index, index, index, index, index, index);
             } else if (library_array_parameter(parameter)) {
                 Type element = library_array_element(parameter);
                 StructType *structure = struct_for_type(element);
@@ -1925,7 +1373,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
                 fprintf(output, "                if (!status && argument_%u && !%s_stage(plan,\n"
                                 "                    call_state->array_owner_%u.object, argument_%u, argument_%u_length))\n"
                                 "                    status = MEO_LIBRARY_FAILED;\n",
-                        index, input_name(function, index, 0), index, index, index);
+                        index, library_plan_input_name(function, index, 0), index, index, index);
                 continue;
             }
             Type element = library_array_element(parameter);
@@ -1967,7 +1415,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             if (!library_array_output(parameter))
                 continue;
             if (library_collection_output(parameter)) {
-                const char *prefix = output_prefix_for(parameter);
+                const char *prefix = library_plan_output_prefix_for(parameter);
                 fprintf(output,
                         "                if (status == MEO_LIBRARY_OK) {\n"
                         "                    MeoObject *root = call_state->array_owner_%u.object;\n"
@@ -2119,7 +1567,7 @@ void emit_c_library_exports(FILE *output, FILE *header) {
             fprintf(output, "                entry->next = context->arrays;\n"
                             "                context->arrays = entry;\n"
                             "                *result = (%s){entry->data, entry->token};\n"
-                            "                call_state->managed_result = NULL;\n", managed_result_type(managed));
+                            "                call_state->managed_result = NULL;\n", library_plan_managed_result_type(managed));
         else if (struct_for_type(function->type))
             fputs("                *result = staged_struct_result;\n", output);
         else if (function->type != VOID)

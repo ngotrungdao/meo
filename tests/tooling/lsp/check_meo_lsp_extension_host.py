@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 from tests.tooling.editor.vscode_host import default_code, install_profile, run_host, retain_report
-from tests.language.expression_cases import factoring_cases
+from tests.language.expression_cases import factoring_cases, rule_owner_cases
 
 
 ROOT = TESTS.parent
@@ -123,7 +123,7 @@ def main():
         contracts = work / "source-contracts.json"
         contracts.write_text(json.dumps([
             dict(name=name, source="module lsp_editor;\n" + body + "\n", error=error)
-            for name, body, error in factoring_cases()]), encoding="utf8")
+            for name, body, error in [*factoring_cases(), *rule_owner_cases()]]), encoding="utf8")
         environment = os.environ.copy()
         environment.update({
             "MEO_TEST_COMPILER": str(compiler),
@@ -141,7 +141,7 @@ def main():
             "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes",
             "--disable-updates", "--disable-gpu", "--wait", "--new-window",
         ]
-        result = run_host(code, host_args, environment, report, 180)
+        result = run_host(code, host_args, environment, report, 300)
         subprocess.run([compiler, "check"], cwd=project, check=True)
         if result.get("skippedUndo"):
             print("SKIP native Undo on locked Mac (verified edit and restoration): " +
@@ -150,7 +150,8 @@ def main():
             print("PASS native Undo for formatting, import fix and three renames")
         print("PASS Meo VS Code LSP extension-host acceptance")
         print("diagnostics, definition, typed hover, multi-root and restart recovery verified")
-        assert result.get('sourceContracts') == len(list(factoring_cases())), result
+        assert result.get('sourceContracts') == len([*factoring_cases(), *rule_owner_cases()]), result
+        assert result.get('receiverAccess'), result
         retain_report(code, compiler, args.vsix, report, args.evidence)
         shutil.rmtree(work)
     except BaseException:

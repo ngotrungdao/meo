@@ -377,8 +377,7 @@ static void stage_string_array(FILE *out, const char *slot, Binding *list, int d
 }
 
 Value emit_c_value_argument(EmitCContext *ctx, Binding *parameter, Expression *input) {
-    if (input->kind == TRANSFER)
-        fail("transfer is only supported for a native transfer parameter");
+    require_nontransfer(input);
     if (parameter->type == WEAK) {
         const char *handle = emit_c_lowering_acquire_weak(ctx, input, parameter->class_type, parameter->list_type);
         Value value = emit_c_lowering_temporary(ctx, (Value){handle, WEAK});

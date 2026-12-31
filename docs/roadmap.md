@@ -15,6 +15,8 @@ records verification, exclusions and the original scope.
 
 | Area | Remaining work |
 | --- | --- |
+| CLI development separation | The [Meo-written CLI and bootstrap plan](../plans/phase-44-cli-bootstrap.md) keeps compiler/runtime in C and requires qualified pin promotion with compiler updates. The [folder layout](../plans/phase-44-toolchain-layout.md) separates Meo tooling from C integration. C command extraction and VSIX reproducibility work have started; the registry, templates, providers and Meo migration remain incomplete. |
+| Maturity qualification | [Phase 44](../plans/phase-44.md) proposes a frozen support/compatibility scope, artifact-bound release gates, conformance and robustness qualification, verified offline dependencies, responsive tools, clean-host upgrades and independent application evidence. Its [data-driven toolchain plan](../plans/phase-44-toolchain.md), grounded in [Dart/Flutter research](../plans/phase-44-toolchain-research.md) and [CLI capability parity](../plans/phase-44-cli-parity.md), covers user commands, shared parsing, settings/artifacts and generic build/device workflows under [one Meo frontend](../plans/phase-44-toolchain.md#one-meo-product), with [separate language/compiler and CLI development](../plans/phase-44-toolchain.md#separate-language-and-cli-toolchain-development). It does not approve publication or retire existing holds. |
 | Language | Evaluate declaration-time checking of unused generic bodies against constraint guarantees and existing package compatibility. Retain used-specialization checking meanwhile. |
 | Packages and CLI | Review dependency editing, graph inspection and direct Git support separately. Preserve offline reproducibility and atomic publication. Finish outstanding CLI ergonomics and editor integration. |
 | Native safety | Keep transfer, cleanup, callback and lifetime restrictions until replacements have evidence. Review new ABI shapes separately. |
@@ -23,6 +25,15 @@ records verification, exclusions and the original scope.
 | Distribution | Verify clean-machine installation and resource and memory gates on each target. Review redistribution and signing before any public publication. The current candidate remains local. |
 
 ## Recently completed
+
+[Phase 43](../plans/phase-43.md#implementation-record) assigns the remaining
+audited compiler rules concrete owners and fact-stage contracts. Analysis,
+builds and LSP share source eligibility; debugging consumes common type facts
+and a bounded presentation policy. Selected C-library namespaces are planned
+before output. Windows x64 and Linux WSL verification includes both installed
+VS Code hosts, baseline diagnostic comparisons, cleanup and performance checks.
+The [owner registry](../compiler/rules/owners.json) and its negative controls
+guard the reviewed consumer boundaries.
 
 [Phase 42](../plans/phase-42.md#implementation-record) shares constructor,
 writable-place, runtime method, native argument and interpolation checks,

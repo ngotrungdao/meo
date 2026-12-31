@@ -430,10 +430,10 @@ static void check_bound_arguments(TypePattern *pattern, TypeParameter *scope, in
             }
         }
     }
-    if (slot || arg) {
-        locate(name);
-        fail("wrong number of type arguments to '%s'", name.text);
-    }
+    unsigned arguments = 0, parameters = 0;
+    for (; arg; arg = arg->next) ++arguments;
+    for (; slot; slot = slot->next) ++parameters;
+    parser_require_type_arity(name, arguments, parameters);
 }
 
 /* A concrete class has one base chain. Compare template names as well as
@@ -498,10 +498,7 @@ void validate_bound_patterns(TypeParameter *parameters, TypeParameter *outer) {
             parser.type_arguments = NULL;
             parser.generic_inference_count = count;
             TypePattern *pattern = parser_type_pattern(&parser, 0);
-            if (pattern->nullable) {
-                locate(pattern->name);
-                fail("a class or interface constraint cannot be nullable");
-            }
+            parser_require_nonnullable_bound(pattern->name, pattern->nullable);
             if (pattern->arguments)
                 check_bound_arguments(pattern, scope, 1);
             else

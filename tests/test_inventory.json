@@ -2,6 +2,42 @@
   "schema": 1,
   "entries": [
     {
+      "id": "weak-collection-switches",
+      "topics": ["language", "collections"],
+      "subsystem": "Shared weak-collection feature policy",
+      "rules": ["43.2"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS weak collection switches",
+      "command": ["{python}", "-B", "tests/language/ownership/weak_collection_switch_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "rule-owners",
+      "topics": ["compiler"],
+      "subsystem": "Compiler rule ownership registry and negative controls",
+      "rules": ["43.0", "43.6"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS rule ownership registry and negative controls",
+      "command": ["{python}", "-B", "tests/infrastructure/check_rule_owners.py"]
+    },
+    {
+      "id": "c-namespace-plan",
+      "topics": ["compiler", "interop"],
+      "subsystem": "Selected C library namespace plan",
+      "rules": ["43.5"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS selected C namespace check/build/debug/LSP parity, rollback and CLI repair",
+      "command": ["{python}", "-B", "tests/interop/export/namespace_plan.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "factoring-rules",
       "topics": ["language", "ownership", "interop"],
       "subsystem": "Shared source contracts and imported callable aliases",

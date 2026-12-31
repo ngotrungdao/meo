@@ -1,6 +1,6 @@
 #include "cli_commands.h"
 #include "compiler.h"
-#include "../../compiler/src/standard_packages.h"
+#include "../../../compiler/src/standard_packages.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

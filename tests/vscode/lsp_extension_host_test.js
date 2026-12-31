@@ -511,6 +511,42 @@ async function run() {
       report.sourceContracts = cases.length;
       stage("source-contracts-ok");
     }
+    const accessModule = /^module\s+(\w+);/.exec(secondMainText)[1];
+    const accessHead = `module ${accessModule};
+class Base { protected int64 v_guarded; protected int64 secret(){return 1;} int64 open(){return 2;} }
+class Derived extends Base { void probe(Base w_base, Derived w_derived){`;
+    const accessTail = "; }} void main(){}";
+    const semanticKinds = [vscode.CompletionItemKind.Method, vscode.CompletionItemKind.Function,
+      vscode.CompletionItemKind.Field];
+    for (const [fragment, expected] of [["w_base?.|", ["open"]],
+      ["w_derived?.|", ["open", "probe", "secret", "v_guarded"]],
+      ["super?.|", ["open", "secret"]]]) {
+      const marked = accessHead + fragment + accessTail;
+      await replaceSecond(marked.replace("|", ""));
+      let names = [];
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const result = await vscode.commands.executeCommand("vscode.executeCompletionItemProvider",
+          secondDocument.uri, secondDocument.positionAt(marked.indexOf("|")));
+        names = (result?.items || []).filter(item => semanticKinds.includes(item.kind)).map(item => item.label).sort();
+        if (names.length) break;
+        await delay(50);
+      }
+      assert.deepStrictEqual(names, expected, "receiver access: " + fragment);
+    }
+    for (const [receiver, available] of [["w_base", false], ["w_derived", true]]) {
+      const marked = accessHead + receiver + "?.secret(|)" + accessTail;
+      await replaceSecond(marked.replace("|", ""));
+      await waitForDiagnostics(secondDocument.uri,
+        diagnostics => available ? !diagnostics.length : diagnostics.some(item => item.message.includes("protected")),
+        10000, "receiver signature source: " + receiver);
+      const result = await vscode.commands.executeCommand("vscode.executeSignatureHelpProvider",
+        secondDocument.uri, secondDocument.positionAt(marked.indexOf("|")));
+      assert.strictEqual(!!result?.signatures?.length, available, "receiver signature: " + receiver);
+    }
+    await replaceSecond(secondMainText);
+    assert.ok(await vscode.commands.executeCommand("meo.check"));
+    report.receiverAccess = true;
+    stage("receiver-access-ok");
     async function until(predicate, label) {
       for (let attempt = 0; attempt < 100; attempt++) {
         if (predicate()) return;

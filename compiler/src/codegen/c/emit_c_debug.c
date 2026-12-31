@@ -489,7 +489,7 @@ static MeoDebugOwnership debug_binding_ownership(Binding *binding) {
     if (binding->type == OBJECT ||
         binding->class_type || binding->list_type)
         return MEO_DEBUG_OWNERSHIP_STRONG;
-    if (binding->type == NATIVE_PTR || binding->type == CSTRING ||
+    if (is_native_pointer(binding->type) || binding->type == CSTRING ||
         binding->type == NATIVE_BUFFER_ARG || binding->type == NATIVE_CONST_BUFFER_ARG)
         return MEO_DEBUG_OWNERSHIP_NATIVE;
     StructType *st = struct_for_type(binding->type);
@@ -500,12 +500,12 @@ static MeoDebugOwnership debug_binding_ownership(Binding *binding) {
 
 /* Private, read-only layout words. Let the target C compiler determine
    offsets and padding. No user operation or conversion is emitted. */
+#include "../../debug/scalar_facts.h"
+
 static unsigned debug_scalar_kind(Type type) {
-    if (type >= INTEGER && type <= TYPE_INT32) return MEO_TASK_SIGNED;
-    if ((type >= TYPE_UINT8 && type <= TYPE_UINT64) || type == CHAR4) return MEO_TASK_UNSIGNED;
-    if (type == BOOL) return MEO_TASK_BOOL;
-    if (type == FLOAT || type == FLOAT32) return MEO_TASK_FLOAT;
-    if (type == TEXT) return MEO_TASK_STRING;
+#define MEO_SCALAR_KIND(storage, spelling, kind, primitive) if (type == storage) return kind;
+    MEO_DEBUG_SCALARS(MEO_SCALAR_KIND)
+#undef MEO_SCALAR_KIND
     StructType *st = struct_for_type(type);
     if (!st || st->native_struct || st->callable_type || st->exception_type) return MEO_TASK_OPAQUE;
     if (st->enum_type) return emit_c_enum_backing_unsigned(st->enum_backing) ?

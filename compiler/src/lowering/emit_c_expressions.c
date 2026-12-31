@@ -267,7 +267,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                                          (unsigned long long)number), type};
         }
     case TRANSFER:
-        fail("transfer is only supported for a native transfer parameter");
+        require_nontransfer(e);
         return (Value){0};
     case VARIABLE: {
         Binding *local = find_local(text);
@@ -325,11 +325,9 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             return lower_struct_literal(ctx, e, structure);
         }
         Function *function = require_function_target(e, find_function_call(e));
-        if (function->native_result_release.text)
-            fail("NativeResource result requires an explicit transfer");
+        require_resource_result_use(function, 0);
         if (function->external) {
-            if (function->external_owned_result)
-                fail("owned C pointer result requires a NativeResource constructor");
+            require_owned_result_use(function, 0);
             validate_external_call(e);
             function->external_called = 1;
             if (reply_provider(function))

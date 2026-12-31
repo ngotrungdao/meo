@@ -115,6 +115,8 @@ them for each binding traversal; never cache local bindings on reusable
 syntax. The [factoring projects](../../tests/language/ownership/factoring.py)
 cover these contracts, callable imports, publication rollback and editor repair.
 
+The [rule ownership guide](rule-ownership.md) records policy owners and their consumers.
+
 1. [Discovery](../../compiler/src/sema/sema_specialization.c) supplies the
    expected type and resolves the operation. Use `hint` or `inference_hint`
    while inferring operands. Keep unresolved input distinct from `VOID`.

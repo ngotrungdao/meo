@@ -10,12 +10,10 @@ Class *emit_c_prepare_closure(Expression *expression, StructType *callable) {
     Function *lambda = expression->lambda;
     if (!lambda)
         fail("invalid closure literal");
+    analyze_closure(lambda, callable);
     if (lambda->closure_type) {
-        if (lambda->closure_signature != callable)
-            fail("closure literal is used with incompatible callable signatures");
         return lambda->closure_type;
     }
-    analyze_closure(lambda, callable);
     lambda->closure_invoke = 1;
     lambda->lexical_class = access_class();
     lambda->lexical_struct = access_struct();

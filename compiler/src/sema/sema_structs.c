@@ -22,13 +22,12 @@ void validate_structs(void) {
                 }
             if (structure->catch_use.text) {
                 locate(structure->catch_use);
-                fail("catch type '%s' is not an exception", structure->name.text);
+                require_catch_type(structure, 1);
             }
             fail("class '%s' cannot be used as a value. Use an owner or a weak observation",
                  structure->name.text);
         }
-        if (!structure->defined)
-            fail("unknown value type '%s'", structure->name.text);
+        require_defined_value_type(structure);
         if (structure->native_opaque && structure->value_use.text) {
             locate(structure->value_use);
             fail("opaque C struct '%s' is only usable through C pointer forms and NativeResource",
@@ -88,15 +87,11 @@ void validate_structs(void) {
             }
             Type type = base_value_type(field->type);
             StructType *field_type = struct_for_type(type);
-            if (field_type && field_type->native_opaque)
-                fail("opaque C struct '%s' cannot be stored in a field", field_type->name.text);
+            require_nonopaque_field(field_type);
             if (structure->native_struct && field_type && !field_type->native_struct)
                 fail("C struct field '%s' must use a native C struct type", field->name);
-            if (structure->exception_type && type >= FIRST_STRUCT &&
-                (!field_type || !field_type->enum_type))
-                fail("exception field '%s' must be a primitive, string, or enum value", field->name);
-            if (!structure->exception_type && field_type && field_type->exception_type)
-                fail("exception values cannot be stored in fields");
+            if (structure->exception_type) require_exception_field(field, 1);
+            else require_no_exception_field(field_type);
             if (!field_value_candidate(type) &&
                 !(structure->native_struct && is_native_pointer(type)))
                 fail("struct field '%s' requires a primitive, string, supported nullable, or struct value",
@@ -106,9 +101,7 @@ void validate_structs(void) {
             locate(method->name);
             if (find_struct_method(structure, method->name.text) != method)
                 fail("duplicate method '%s'", method->name.text);
-            for (Binding *field = structure->fields; field; field = field->next)
-                if (equal(field->name, method->name.text))
-                    fail("method '%s' conflicts with a field", method->name.text);
+            require_member_name_available(method, structure->fields, "field");
             validate_parameters(method);
         }
         if (structure->enum_type && structure->fields)

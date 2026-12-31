@@ -61,6 +61,7 @@ struct MeoSourceBuild {
     int debug_tasks;
     const char *generated_source_path;
     int allow_non_entry_main;
+    int library_mode;
 };
 
 /* Private synchronous editor query. All candidate pointers expire on return. */

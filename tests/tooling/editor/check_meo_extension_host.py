@@ -31,6 +31,8 @@ int64 touch(int64 v_input) {
     Sample s_sample = new Sample(v_input);
     Badge s_badge = new Badge(42);
     Badge w_badge = s_badge;
+    NativePtr v_mut = null;
+    NativeConstPtr v_const = null;
     int64 v_balance = 41;
     try { v_balance = 42; } finally { v_balance = v_balance + 0; }
     outer: while (true) {
@@ -133,7 +135,7 @@ public bool test_false() { return false; }
         print("PASS Meo VS Code extension-host acceptance")
         print("stopped on Meo source frame at editor_host.touch:" + str(breakpoint_line))
         print("continued and terminated the debug session")
-        assert result.get('sourceContracts') == 2, result
+        assert result.get('sourceContracts') == 6, result
         retain_report(code, compiler, args.vsix, report, args.evidence)
         shutil.rmtree(work)
     except BaseException:

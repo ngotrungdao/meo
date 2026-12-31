@@ -194,13 +194,17 @@ void check_method_records(Function *method) {
         check_class_record(p->type, p->list_type, p->declaration);
 }
 
-static void check_layout_field(Binding *field) {
-    StructType *record = stored_record(field->type, field->list_type);
+void require_class_field_storage(Type type, int tag, Token use) {
+    StructType *record = stored_record(type, tag);
     if (record) {
-        locate(field->declaration);
+        locate(use);
         fail("record '%s' cannot be stored in a class field. Use an embedded class",
              record->name.text);
     }
+}
+
+static void check_layout_field(Binding *field) {
+    require_class_field_storage(field->type, field->list_type, field->declaration);
 }
 
 void validate_class_members(Class *class_type) {
@@ -237,8 +241,7 @@ void validate_class_members(Class *class_type) {
     for (Binding *field = class_type->fields; field; field = field->next) {
         StructType *field_type = struct_for_type(base_value_type(field->type));
         check_layout_field(field);
-        if (field_type && field_type->exception_type)
-            fail("exception values cannot be stored in fields");
+        require_no_exception_field(field_type);
         field->declaring_class = class_type;
         if (field->native_resource_contract.text)
             bind_resource_contract(field, resolve_resource_release(field->native_resource_contract,
@@ -275,8 +278,7 @@ void validate_class_members(Class *class_type) {
             field->class_type = reference_class(field->class_name, field->list_type);
         if (field->type == OBJECT) {
             Expression *initial = field->initializer;
-            if (!initial || initial->kind != NEW_OBJECT)
-                fail("static strong property '%s' requires a constructor", field->name);
+            require_static_constructor(field);
             if (!matches_embedded_constructor(initial, field->class_type, field->list_type))
                 fail("static strong property '%s' requires a matching constructor", field->name);
             construction_type(initial, field->class_type, field->list_type);
@@ -293,12 +295,8 @@ void validate_class_members(Class *class_type) {
         locate(method->name);
         if (method_at_arity(class_type, method->name.text, parameter_count(method)) != method)
             fail("duplicate method '%s'", method->name.text);
-        for (Binding *field = class_type->fields; field; field = field->next)
-            if (equal(field->name, method->name.text))
-                fail("method '%s' conflicts with a field", method->name.text);
-        for (Binding *field = class_type->static_fields; field; field = field->next)
-            if (equal(field->name, method->name.text))
-                fail("method '%s' conflicts with a property", method->name.text);
+        require_member_name_available(method, class_type->fields, "field");
+        require_member_name_available(method, class_type->static_fields, "property");
         validate_parameters(method);
     }
     if (!class_type->constructor) verify_final_fields(class_type->fields, NULL);

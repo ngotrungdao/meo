@@ -77,13 +77,13 @@ const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver)
         if (receiver != TEXT) fail("missing scalar formatter for %s", type_name(receiver));
         fail("unknown string method '%s'", method.text);
     }
-    if (receiver != TEXT && !call->type_arguments && (call->weak_access || call->arguments)) {
+    if (receiver != TEXT && !call->type_arguments) {
         locate(method);
-        fail("numeric conversion '%s' uses '.' and takes no arguments", method.text);
+        require_conversion_syntax(call);
     }
     if (call->type_arguments || call->weak_access) {
         locate(method);
-        if (call->type_arguments) fail("method '%s' is not generic", method.text);
+        require_method_generics(call, NULL);
         fail("string methods use '.' on a non-null string");
     }
     unsigned arity = declaration ? parameter_count(declaration) - 1 : 0;
@@ -191,10 +191,7 @@ BuiltinMethod builtin_method_signature(Expression *e, Binding *receiver, Referen
             ReadyOp *op = ready_operation(NULL, traits.map->stream_value, e->token.text);
             if (!op || (op->shape != READY_READ && op->shape != READY_WRITE))
                 fail("an indexed TCP stream supports only readAsync and writeAsync");
-            unsigned count = 0;
-            for (Expression *a = e->arguments; a; a = a->next) ++count;
-            if (count != 3 && count != 4)
-                fail("%s expects a buffer, offset, length and optional timeout", op->name);
+            require_ready_range(e, 1);
             return (BuiltinMethod){RUNTIME_WAIT, INTEGER, op->shape == READY_READ, op};
         }
         if (equal(e->token.text, "replace"))
@@ -330,12 +327,7 @@ static Type expression_type(Expression *e, int exact) {
                 Function *method = resolve_enum_static_method(e, enumeration);
                 if (method)
                     return storage_type(method->type, exact);
-                if (equal(e->token.text, "count"))
-                    return INTEGER;
-                if (enum_integer_input(e))
-                    return exact && !strncmp(e->token.text, "tryFrom", 7) ?
-                           nullable_type(enumeration->type) : enumeration->type;
-                fail("enum '%s' has no static method '%s'", enumeration->name.text, e->token.text);
+                return storage_type(require_enum_static_intrinsic(e, enumeration), exact);
             }
         }
         Type receiver_type = hint(e->left);

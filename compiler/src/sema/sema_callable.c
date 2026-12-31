@@ -225,15 +225,27 @@ StructType *callable_receiver(Expression *e, Binding **local) {
     return type && type->callable_type ? type : NULL;
 }
 
+/* Arity and ownership roles are knowable before generic type inference.
+   Resolved type identity remains mandatory after specialization. */
+int callable_shape_matches(StructType *callable, Function *function) {
+    if ((function->type == WEAK) != (callable->callable_result == WEAK)) return 0;
+    CallableParameter *signature = callable->callable_parameters;
+    Binding *parameter = function->parameters;
+    for (; signature && parameter; signature = signature->next, parameter = parameter->next)
+        if (parameter->named_parameter || parameter->resource_mode ||
+            (parameter->type == WEAK) != (signature->type == WEAK)) return 0;
+    return !signature && !parameter;
+}
+
 static int callable_matches_function(StructType *callable, Function *function) {
+    if (!callable_shape_matches(callable, function)) return 0;
     if (!same_signature_type(callable->callable_result, callable->callable_result_class,
                              function->type, function->result_class))
         return 0;
     CallableParameter *signature = callable->callable_parameters;
     Binding *parameter = function->parameters;
     for (; signature && parameter; signature = signature->next, parameter = parameter->next) {
-        if (parameter->named_parameter || parameter->resource_mode ||
-            !same_signature_type(signature->type, signature->class_type, parameter->type, parameter->class_type))
+        if (!same_signature_type(signature->type, signature->class_type, parameter->type, parameter->class_type))
             return 0;
     }
     return !signature && !parameter;

@@ -136,8 +136,7 @@ void parser_native_struct(Parser *p) {
             Type type = type_of(p->token.text);
             StructType *nested = p->token.kind == NAME ? find_struct(p->token) : NULL;
             if (nested) {
-                if (nested->native_opaque)
-                    fail("opaque C struct '%s' cannot be stored in a field", nested->name.text);
+                require_nonopaque_field(nested);
                 if (!nested->defined || !nested->native_struct)
                     fail("nested C struct fields require an already-defined C struct type");
                 field->type = field->native_field_type = nested->type;
@@ -610,8 +609,7 @@ Function *parser_external(Parser *p) {
                     fail("pointer-to-pointer argument cannot be an array");
                 if (take(p, "[")) {
                     StructType *pointee = struct_for_type((*parameter)->type);
-                    if (pointee && pointee->native_opaque)
-                        fail("opaque C struct '%s' cannot be an array element", pointee->name.text);
+                    require_nonopaque_array(pointee);
                     if ((*parameter)->native_nullable)
                         fail("C array pointer parameter cannot be nullable");
                     Type array = native_array_kind((*parameter)->type, (*parameter)->native_pointer == 1);

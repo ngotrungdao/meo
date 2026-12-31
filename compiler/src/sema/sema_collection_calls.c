@@ -124,15 +124,15 @@ int discover_collection_call(Expression *e) {
     int tag = receiver ? receiver->list_type : 0;
     if (!tag)
         return 0;
-    require_meo_arguments(e->arguments);
     if (map_or_set_tag(tag) && map_type(tag)->stream_value && equal(e->token.text, "insert")) {
         resolve_builtin_method(e, receiver);
         Expression *factory = e->arguments->next;
-        discover(e->arguments, INTEGER, NULL);
+        discover_value(e->arguments, INTEGER, NULL);
         discover(factory->left, INVALID, NULL);
-        if (factory->arguments) discover(factory->arguments, INTEGER, NULL);
+        if (factory->arguments) discover_value(factory->arguments, INTEGER, NULL);
         return 1;
     }
+    require_meo_arguments(e->arguments);
     locate(e->token);
     BuiltinOperation op = resolve_builtin_method(e, receiver).operation;
     require_collection_arguments(e, tag, op);

@@ -118,7 +118,11 @@ async function run() {
       .map(file => [file, fs.readFileSync(file)]);
     const marker = path.join(project, "launched.txt");
     for (const body of ["void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize();}",
-      "class Item {} void main(){Item s_i=new Item();Item w_i=s_i;string v_s=`${w_i}`;}"]) {
+      "class Item {} void main(){Item s_i=new Item();Item w_i=s_i;string v_s=`${w_i}`;}",
+      "enum Color : uint8 { Red, Blue } void main(){Color.count(1);}",
+      "flags Access : uint8 { Read, Write } void main(){Access v_a=Access.Read;v_a.has(true);}",
+      "alias F = int64 Function(); void main(){F s_f=(){};}",
+      "import std.net; class Server {static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>();} void main(){NativeBuffer s_b=new NativeBuffer(8);Server.s_peers[1]?.readAsync(s_b,false,1,1);}"]) {
       const edit = new vscode.WorkspaceEdit();
       edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0),
         "module editor_host;\n" + body + "\n");
@@ -151,7 +155,7 @@ async function run() {
       originalProgram + "\n// Phase 42 repaired source\n");
     assert.ok(await vscode.workspace.applyEdit(repair));
     assert.ok(await document.save());
-    report.sourceContracts = 2;
+    report.sourceContracts = 6;
     stage("invalid-launches-preserved-and-repaired");
 
     const breakpoint = new vscode.SourceBreakpoint(
@@ -309,6 +313,8 @@ async function run() {
       }));
     }
     assert.strictEqual(variables.find(v => v.name === "v_balance")?.value, "42");
+    for (const name of ["v_mut", "v_const"])
+      assert.strictEqual(variables.find(v => v.name === name)?.value, "<unavailable>");
     assert.match(variables.find(v => v.name === "w_pad33").value, /weak live/);
     const badge = variables.find(variable => variable.name === "w_badge");
     assert.match(badge.value, /weak live/);

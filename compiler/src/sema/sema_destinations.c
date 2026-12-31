@@ -34,11 +34,8 @@ Binding *checked_type_operand(Expression *e) {
 }
 
 void require_exception_value(Expression *e, Token token) {
-    StructType *exception = struct_for_type(expression_value_type(e));
-    if (!exception || !exception->exception_type) {
-        locate(token);
-        fail("throw requires an exception value");
-    }
+    locate(token);
+    require_exception_type(expression_value_type(e));
 }
 
 /* Read only after discovery, at the use site. Never store a promoted
@@ -90,6 +87,14 @@ void discover_destination(Expression *e, Type expected, Class *weak, const char 
 
 void discover_value(Expression *e, Type expected, Class *weak) {
     discover_destination(e, expected, weak, NULL);
+}
+
+/* Only callers with a validated resource/native transfer contract use this
+   adapter. Authorization is for this exact syntax node, not its descendants. */
+void discover_transfer_value(Expression *e, Type expected, Class *weak) {
+    Expression *previous = set_transfer_context(e);
+    discover_value(e, expected, weak);
+    set_transfer_context(previous);
 }
 
 static void check_coalesce(Expression *e) {

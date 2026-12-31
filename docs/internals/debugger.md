@@ -18,6 +18,15 @@ debug builds. Preserve source-level expressions and the first user
 diagnostic. Avoid exposing generated temporary names as application state.
 Inspect weak references without extending target lifetime.
 
+Scalar storage and presentation share the private
+[debug scalar vocabulary](../../compiler/src/debug/scalar_facts.h).
+Compiler metadata uses resolved types; the driver projects those facts within
+its bounded read-only capabilities. Both `NativePtr` and `NativeConstPtr` use
+the canonical native-pointer predicate and carry the native ownership role.
+Ordinary Variables displays them as `<unavailable>`; this grants no pointer
+dereference or Watch evaluation capability. Source-map format, corruption
+checks, target-derived offsets and stop-epoch invalidation retain their owners.
+
 ## Runtime observations
 
 A source debugger may take a read-only sample at entry to an existing

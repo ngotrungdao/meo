@@ -13,6 +13,7 @@ import tempfile
 
 from tests.tooling.lsp.lsp_client import LspClient
 from tests.tooling.lsp.lsp_feature_tests import position, test_uri
+from tests.support.project import invoke
 
 PREFIX = """module cursor_demo;
 import std.console { print };
@@ -96,6 +97,51 @@ def exercise(client, root, source, exe):
     assert set(complete("s_box.|")) == {"read", "v_y"}
     assert not complete("w_box.|") and not complete("s_box?.|")
     assert not complete("v_optional.|")
+    access = '''module cursor_demo;
+import std.console {print};
+class Base {
+    protected int64 v_guarded;
+    protected int64 secret(){return 1;}
+    int64 open(){return 2;}
+}
+class Derived extends Base {
+    void probe(Base w_base, Derived w_derived){
+'''
+    access_end = '; }} void main(){}'
+    base_items = complete('w_base?.|', prefix=access, suffix=access_end)
+    assert set(base_items) == {'open'}, base_items
+    derived_items = complete('w_derived?.|', prefix=access, suffix=access_end)
+    assert {'open', 'secret', 'v_guarded', 'probe'} <= set(derived_items), derived_items
+    super_items = complete('super?.|', prefix=access, suffix=access_end)
+    assert set(super_items) == {'open', 'secret'}, super_items
+    refined = complete('if(w_base is Derived){w_base?.|;}', prefix=access,
+                       suffix='}} void main(){}')
+    assert {'secret', 'v_guarded'} <= set(refined), refined
+    constructor = ('module cursor_demo;class ConstructorBox {int64 v_n;'
+                   'int64 read(){return 0;}constructor(){')
+    assert set(complete('this.|', prefix=constructor, suffix=';}} void main(){}')) == {'v_n'}
+    abstract = ('module cursor_demo;abstract class Parent {'
+                'protected abstract int64 deferred();int64 open(){return 2;}}'
+                'class Child extends Parent {protected override int64 deferred(){return 1;}void probe(){')
+    assert set(complete('super?.|', prefix=abstract, suffix=';}}void main(){}')) == {'open'}
+    assert not (query('w_base?.secret(|)', True, prefix=access, suffix=access_end) or {}).get('signatures')
+    assert (query('w_derived?.secret(|)', True, prefix=access, suffix=access_end) or {}).get('signatures')
+    original = source.read_bytes()
+    binary = root / 'build' / ('cursor_demo.exe' if exe.suffix == '.exe' else 'cursor_demo')
+    preserved = binary.read_bytes()
+    try:
+        for invalid in ('w_base?.secret()', 'w_base?.v_guarded'):
+            source.write_text(access + 'int64 v_n=' + invalid + ' ?? 0' + access_end, encoding='utf8')
+            failed = invoke(root, exe, 'check', status=1)
+            assert "requires a receiver of class 'Derived'" in failed.stderr, failed
+            assert binary.read_bytes() == preserved
+        for expression in ('w_derived?.secret()', 'super?.secret()'):
+            source.write_text(access + 'print(' + expression + ' ?? -1); }} '
+                              'void main(){Derived s_d=new Derived();Base w_b=s_d;'
+                              'Derived w_d=s_d;s_d.probe(w_b,w_d);}', encoding='utf8')
+            assert invoke(root, exe, 'run').stdout.strip() == '1'
+    finally:
+        source.write_bytes(original)
     assert complete("s_holder.v_|")["v_item"]["detail"] == "int64"
     assert "count" in complete("v_tổng.trim().co|")
     assert "count" in complete("v_tổng.co|")

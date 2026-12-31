@@ -29,11 +29,7 @@ void emit_c_statement_loop_jump(EmitCContext *ctx, Statement *s, LoopBoundary *l
             while (target && !target->is_loop)
                 target = target->parent;
         /* Each finally body starts with a fresh loop/switch boundary chain. */
-        if (!target && ctx->finally_depth)
-            fail("break and continue cannot exit a finally block");
-        if (!target)
-            fail("'%s' requires an enclosing %s", name,
-                 s->kind == CONTINUE ? "loop" : "loop or switch");
+        require_jump_scope(s->kind, target != NULL, ctx->catch_depth, ctx->finally_depth, NULL);
         emit_c_exception_unwind_until(ctx, target->exception_context, NULL, VOID);
         emit_c_lowering_cleanup_to(ctx, target->owner);
         if (s->loop_label || (s->kind == BREAK && !target->is_loop)) {
@@ -47,9 +43,7 @@ void emit_c_statement_loop_jump(EmitCContext *ctx, Statement *s, LoopBoundary *l
 void emit_c_throw(EmitCContext *ctx, Expression *payload, const char *path, int line) {
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     Value value = emit_c_lowering_lower(ctx, payload, INVALID);
-    StructType *exception = struct_for_type(value.type);
-    if (!exception || !exception->exception_type)
-        fail("throw requires an exception value");
+    StructType *exception = require_exception_type(value.type);
     const char *site = emit_c_format("%s, %d", emit_c_quoted_source_path(path), line);
     Function *fn = ctx->current_function;
     Module *module = fn ? token_module(fn->name) : NULL;
@@ -73,20 +67,16 @@ void emit_c_throw(EmitCContext *ctx, Expression *payload, const char *path, int 
 }
 
 void emit_c_statement_rethrow(EmitCContext *ctx) {
-    if (!ctx->catch_depth)
-        fail("rethrow is only permitted inside a catch clause");
+    require_jump_scope(RETHROW, 0, ctx->catch_depth, ctx->finally_depth, NULL);
     fputs("    meo_exception_rethrow();\n", ctx->output);
     flow_invalidate_receiver();
 }
 
 void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s, int is_main) {
-    if (ctx->finally_depth)
-        fail("return is not permitted inside a finally block");
-    validate_return_ownership(s->value);
+    require_jump_scope(RETURN, 0, ctx->catch_depth, ctx->finally_depth, NULL);
+    require_return_shape(s->value, function->type, function->result_release);
     if (function->native_result_release.text) {
         Function *release = emit_c_resource_contract(ctx, function->result_release);
-        if (!s->value || s->value->kind != TRANSFER)
-            fail("NativeResource return requires explicit transfer");
         Expression *source = s->value->left;
         if (source->kind == VARIABLE) {
             Binding *local = find_local(source->token.text);
@@ -111,8 +101,6 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
                                  "meo_pending_resource_owner");
             if (source->weak_access)
                 fputs("    (void)meo_native_resource_borrow((MeoNativeResource *)meo_pending_resource_owner.object);\n", ctx->output);
-        } else {
-            fail("NativeResource return requires a local or direct resource call");
         }
         emit_c_exception_unwind_until(ctx, NULL, "meo_pending_resource_owner", OBJECT);
         fputs("    meo_native_resource_move_local(&meo_pending_resource_owner, meo_result_owner);\n"
@@ -148,8 +136,6 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
         emit_c_lowering_cleanup_to(ctx, "meo_function_scope");
         emit_c_inout_copyback(ctx->output, function);
         fprintf(ctx->output, "    return %s;\n", take_return_storage(value.code, function->type));
-    } else {
-        fail("return does not match %s", type_name(function->type));
     }
 }
 

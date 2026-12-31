@@ -47,9 +47,7 @@ void parser_function_parameters(Parser *p, Function *function) {
             }
             if (resource) {
                 Binding *b = *parameter;
-                if (function->struct_owner || function->c_export ||
-                    function->external || function->closure_invoke || function->abstract_method ||
-                    function->type == INVALID)
+                if (!function_resource_eligible(function) || function->type == INVALID)
                     fail("resource parameters require an internal function or concrete class method");
                 b->resource_mode = readonly ? RESOURCE_READ : RESOURCE_MUT;
                 *p = mode;
@@ -94,11 +92,9 @@ void parser_function_parameters(Parser *p, Function *function) {
                 }
             } else if (collection_pattern) {
                 TypePattern *type = (*parameter)->type_pattern;
-                if (type->arguments->ownership == WEAK &&
-                    ((equal(type->name.text, "Set") && (meo_context->disabled_features & MEO_DISABLE_WEAK_SETS)) ||
-                     (equal(type->name.text, "Map") && (meo_context->disabled_features & MEO_DISABLE_WEAK_MAP_KEYS))))
-                    fail("%s are disabled by compiler option",
-                         equal(type->name.text, "Set") ? "weak sets" : "weak map keys");
+                if (equal(type->name.text, "Set") || equal(type->name.text, "Map"))
+                    require_weak_collection_feature(p->token, type->arguments->ownership == WEAK,
+                                                    equal(type->name.text, "Set"));
                 *p = pattern;
                 (*parameter)->type = WEAK;
                 (*parameter)->list_type = LIST_EMBED;
@@ -151,7 +147,7 @@ static Function *function_header(Parser *p, Class *owner, int constructor, int c
         require(p, "constructor");
     } else {
         if (take_runtime(p, RT_NATIVE_RESOURCE)) {
-            if (c_export)
+            if (!function_resource_eligible(function))
                 fail("NativeResource returns require an internal top-level function or concrete class method");
             function->type = OBJECT;
             require(p, "<");
@@ -337,8 +333,7 @@ void parser_class_body(Parser *p, Class *class_type) {
                 if (take(p, "="))
                     field->initializer = parse_expression(p, 1, 0);
             } else {
-                if (equal(p->token.text, "Channel"))
-                    fail("Channel<T> requires a strong local owner; pass an endpoint instead");
+                parser_require_nonchannel(p->token);
                 p->static_map_root = 1;
                 field->class_name = parser_object_type(p, &field->list_type, &field->runtime_type);
                 int optional = take(p, "?");
@@ -351,8 +346,7 @@ void parser_class_body(Parser *p, Class *class_type) {
                     field->type = intern_struct(field->class_name)->type;
                     StructType *structure = struct_for_type(field->type);
                     structure->value_use = field->class_name;
-                    if (structure->native_opaque)
-                        fail("opaque C struct '%s' cannot be stored in a field", structure->name.text);
+                    require_nonopaque_field(structure);
                     if (optional)
                         field->type = parser_nullable_named_struct(field->class_name);
                     if (take(p, "="))
@@ -366,8 +360,7 @@ void parser_class_body(Parser *p, Class *class_type) {
                     p->static_map_root = map && map->stream_value;
                     field->initializer = parse_expression(p, 1, 0);
                     p->static_map_root = 0;
-                    if (field->initializer->kind != NEW_OBJECT)
-                        fail("static strong property '%s' requires a constructor", field->name);
+                    require_static_constructor(field);
                     if (!field->list_type && !field->initializer->list_type && !field->initializer->runtime_type)
                         field->initializer->token = contextual_constructor(field->initializer->token, field->class_name);
                 } else if (parser_has_prefix(field->name, 'w')) {
@@ -535,11 +528,8 @@ void parser_exception(Parser *p, int exported) {
     while (!take(p, "}")) {
         Binding *field = allocate(sizeof(*field));
         parser_binding(p, field, 0);
-        Type field_type = base_value_type(field->type);
-        if (!field_value_candidate(field_type)) {
-            locate(name);
-            fail("exception field '%s' must be a primitive, string, or enum value", field->name);
-        }
+        locate(name);
+        require_exception_field(field, 0);
         if (!parser_has_prefix(field->name, 'v')) {
             locate(name);
             fail("exception field '%s' requires a v_ or _v_ name", field->name);

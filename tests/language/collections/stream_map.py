@@ -34,7 +34,7 @@ def project(root, compiler, live):
         ("Server.s_peers.replace(1, s_listener.acceptAsync(10));", "require removal"),
         ("Server.s_peers[1].readAsync(s_data, 0, 1, 10);", "map[key]?."),
         ("Server.s_peers[1]?.close();", "only readAsync and writeAsync"),
-        ("Server.s_peers[1];", "do not expose"),
+        ("bool v_bad = Server.s_peers[1] == null;", "do not expose"),
         ("Task<void> s_bad = async { " + site + " };", "cannot capture strong owner"),
         ("atomic { " + site + " }", "atomic"),
         ("atomic { Server.s_peers[1]?.readAsync(s_data, 0, 1, 1); }", "atomic"),

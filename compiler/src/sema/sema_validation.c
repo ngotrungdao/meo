@@ -1,6 +1,123 @@
 #include "sema_internal.h"
 #include "flow.h"
 
+/* Source policy reused at lexical resolution and at lowering boundaries.
+   A resolved label's identity is a separate representation invariant. */
+void require_jump_scope(StatementKind kind, int target, int handlers, int cleanup, const Token *use) {
+    if ((kind == BREAK || kind == CONTINUE) && !target) {
+        if (use) locate(*use);
+        if (cleanup) fail("break and continue cannot exit a finally block");
+        fail("'%s' requires an enclosing %s", kind == CONTINUE ? "continue" : "break",
+             kind == CONTINUE ? "loop" : "loop or switch");
+    }
+    if (kind == RETHROW && !handlers) {
+        if (use) locate(*use);
+        fail("rethrow is only permitted inside a catch clause");
+    }
+    if (kind == RETURN && cleanup) {
+        if (use) locate(*use);
+        fail("return is not permitted inside a finally block");
+    }
+}
+
+void require_return_shape(Expression *value, Type type, Function *release) {
+    validate_return_ownership(value);
+    if (release) {
+        if (!value || value->kind != TRANSFER)
+            fail("NativeResource return requires explicit transfer");
+        Expression *input = value->left;
+        if (input->kind != VARIABLE && input->kind != FIELD && input->kind != CALL && input->kind != METHOD)
+            fail("NativeResource return requires a local or direct resource call");
+        Function *actual = transfer_release(input, "NativeResource return requires a strong resource local");
+        if (actual) require_release_match(actual, release);
+    } else if (type && (type == VOID) != (value == NULL)) {
+        fail("return does not match %s", type_name(type));
+    }
+}
+
+void require_function_exit(Function *function, int falls_through) {
+    if (function->type != VOID && falls_through) {
+        locate(function->name);
+        fail("function '%s' must return %s", function->name.text, type_name(function->type));
+    }
+}
+
+void require_implicit_super(Function *function) {
+    if (class_initializer(function) && function->owner->base &&
+        (!function->body || function->body->kind != SUPER)) {
+        Function *parent = function->owner->base->constructor;
+        if (parent && parent->parameters) {
+            locate(function->name);
+            fail("derived constructor must call super(...) with arguments");
+        }
+    }
+}
+
+int function_borrow_eligible(Function *function) {
+    return !(function->c_export || function->external || function->closure_invoke ||
+             function->abstract_method || function->declares_virtual || function->declares_override ||
+             (function->owner && function->owner->interface_type));
+}
+
+int function_resource_eligible(Function *function) {
+    return function_borrow_eligible(function) && !function->struct_owner;
+}
+
+void require_member_name_available(Function *method, Binding *fields, const char *kind) {
+    for (Binding *field = fields; field; field = field->next)
+        if (equal(field->name, method->name.text)) {
+            if (equal(kind, "property")) fail("method '%s' conflicts with a property", method->name.text);
+            else fail("method '%s' conflicts with a field", method->name.text);
+        }
+}
+
+void require_exception_field(Binding *field, int resolved) {
+    Type type = base_value_type(field->type);
+    StructType *layout = struct_for_type(type);
+    if (!field_value_candidate(type) || (resolved && type >= FIRST_STRUCT && (!layout || !layout->enum_type)))
+        fail("exception field '%s' must be a primitive, string, or enum value", field->name);
+}
+
+void require_no_exception_field(StructType *type) {
+    if (type && type->exception_type) fail("exception values cannot be stored in fields");
+}
+
+void require_nonopaque_array(StructType *type) {
+    if (type && type->native_opaque)
+        fail("opaque C struct '%s' cannot be an array element", type->name.text);
+}
+
+void require_super_position(Function *function, Statement *statement) {
+    if (!function || !class_initializer(function) || !function->owner->base || function->body != statement)
+        fail("super(...) must be the first statement of a derived constructor");
+}
+
+StructType *require_exception_type(Type type) {
+    StructType *exception = struct_for_type(type);
+    if (!exception || !exception->exception_type) fail("throw requires an exception value");
+    return exception;
+}
+
+void require_static_constructor(Binding *field) {
+    if (!field->initializer || field->initializer->kind != NEW_OBJECT)
+        fail("static strong property '%s' requires a constructor", field->name);
+}
+
+void require_nonexception_local(Type type) {
+    StructType *layout = struct_for_type(base_value_type(type));
+    if (layout && layout->exception_type)
+        fail("exception values can only be bound in a catch clause");
+}
+
+void require_defined_value_type(StructType *type) {
+    if (!type->defined) fail("unknown value type '%s'", type->name.text);
+}
+
+void require_catch_type(StructType *type, int complete) {
+    if ((complete || type->defined) && !type->exception_type)
+        fail("catch type '%s' is not an exception", type->name.text);
+}
+
 /* An index has no assignable optional slot, even for an optional element. */
 void require_conditional_target(const Binding *binding) {
     if (!binding || binding->native_resource_contract.text ||
@@ -20,7 +137,7 @@ Binding *assignment_local(Statement *s) {
     require_variable(binding, s->token.text);
     if (equal(binding->name, "this"))
         fail("cannot reassign 'this'");
-    if (resource_borrowed(binding)) fail("cannot replace a weak resource parameter");
+    require_resource_replaceable(binding);
     if (s->assign_if_absent && binding->type == OBJECT)
         fail("conditional assignment cannot replace a strong owner");
     return binding;
@@ -318,9 +435,48 @@ void require_value_type(Type expected, Type actual, int optional) {
     require_destination_type(expected, actual, optional, NULL);
 }
 
+/* Generic methods belong to classes. Enum explicit type arguments were
+   already rejected by the writer; resolve that decision before lowering. */
+void require_method_generics(Expression *call, Function *method) {
+    if (call->type_arguments && (!method || !method->generic_template || method->struct_owner))
+        fail("method '%s' is not generic", call->token.text);
+}
+
+Type require_enum_static_intrinsic(Expression *e, StructType *enumeration) {
+    locate(e->token);
+    require_method_generics(e, NULL);
+    if (equal(e->token.text, "count")) {
+        if (e->arguments) fail("enum count expects no arguments");
+        return INTEGER;
+    }
+    Type input = enum_integer_input(e);
+    if (!input)
+        fail("enum '%s' has no static method '%s'", enumeration->name.text, e->token.text);
+    return !strncmp(e->token.text, "tryFrom", 7) ? nullable_type(enumeration->type) : enumeration->type;
+}
+
+Binding *require_ready_buffer(Expression *first, const char *method, int writes) {
+    Binding *buffer = first && first->kind == VARIABLE ? find_local(first->token.text) : NULL;
+    if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
+        fail("%s requires a strong NativeBuffer local", method);
+    if (writes) require_buffer_write(buffer);
+    return buffer;
+}
+
+void require_ready_timeout(Expression *timeout, const char *name) {
+    if (timeout && timeout->next) fail("%s expects at most one positional timeout", name);
+}
+
+void require_ready_range(Expression *call, int indexed) {
+    unsigned count = 0;
+    for (Expression *a = call->arguments; a; a = a->next) ++count;
+    if (count < 3 || (indexed && count > 4))
+        fail("%s expects a buffer, offset, length and optional timeout", call->token.text);
+    require_ready_timeout(call->arguments->next->next->next, call->token.text);
+}
+
 void require_enum_intrinsic(Expression *e, StructType *structure) {
-    if (e->type_arguments)
-        fail("method '%s' is not generic", e->token.text);
+    require_method_generics(e, NULL);
     if (structure->flags_type && equal(e->token.text, "has")) {
         if (e->weak_access || !e->arguments || e->arguments->next || e->arguments->argument_label)
             fail("flags has expects one positional flags argument");
@@ -353,11 +509,7 @@ Binding *require_pointer_copy(Expression *e, Type receiver_type, Expression **ar
     }
     if (arg)
         fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);
-    Binding *buffer = args[0]->kind == VARIABLE ? find_local(args[0]->token.text) : NULL;
-    if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
-        fail("%s requires a strong NativeBuffer local", e->token.text);
-    if (!write) require_buffer_write(buffer);
-    return buffer;
+    return require_ready_buffer(args[0], e->token.text, !write);
 }
 
 void require_bounded_copy(Expression *e, const char *name) {
@@ -414,20 +566,15 @@ void require_runtime_arguments(Expression *e, Binding *receiver, BuiltinMethod *
         if (method->operation == RUNTIME_METHOD) {
             if (count) fail("%s expects no arguments", name);
         } else {
-            if (count < 3) fail("%s expects a buffer, offset, length and optional timeout", name);
-            if (count > 4) fail("%s expects at most one positional timeout", name);
+            require_ready_range(e, 0);
             Expression *first = e->arguments;
-            Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
-            if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
-                fail("%s requires a strong NativeBuffer local", name);
-            if (method->writes_buffer) require_buffer_write(buffer);
+            require_ready_buffer(first, name, method->writes_buffer);
         }
     }
 }
 
 void require_conversion_syntax(Expression *e) {
-    if (e->type_arguments)
-        fail("method '%s' is not generic", e->token.text);
+    require_method_generics(e, NULL);
     if (e->weak_access || e->arguments)
         fail("numeric conversion '%s' uses '.' and takes no arguments", e->token.text);
 }
@@ -553,10 +700,8 @@ void require_local_initializer(Statement *s, Type type) {
             fail("strong callable local '%s' requires a closure literal", s->token.text);
         return;
     }
-    if (type == VOID)
-        fail("variable '%s' cannot have type void", s->token.text);
-    if (layout && layout->exception_type)
-        fail("exception values can only be bound in a catch clause");
+    require_variable_type(type, s->token.text);
+    require_nonexception_local(type);
     if (literal && (!layout || !layout->callable_type))
         fail("closure literal requires a callable type");
     if (literal)

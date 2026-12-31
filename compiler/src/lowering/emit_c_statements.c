@@ -38,7 +38,8 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
         }
         switch (kind) {
         case SUPER:
-            fail("super(...) must be the first statement of a derived constructor");
+            /* The leading super statement was consumed by constructor setup. */
+            require_super_position(NULL, s);
             break;
         case BLOCK: {
             fputs("    {\n", ctx->output);

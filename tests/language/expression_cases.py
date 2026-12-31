@@ -60,6 +60,78 @@ def expression_cases():
     yield "return", "int64 bad() { return !false; } void main() {}", "expected int64, got bool"
     yield from ownership_cases()
     yield from factoring_cases()
+    yield from rule_owner_cases()
+
+
+def rule_owner_cases():
+    """Phase 43 operation contracts consumed by API, CLI, LSP and DAP."""
+    enum = 'enum Color : uint8 { Red, Blue } '
+    flags = 'flags Access : uint8 { Read, Write } '
+    yield 'count-weak-control', enum + 'void main(){Color?.count();}', "expected an identifier, got '?.'"
+    yield ('name-argument-control', enum + 'void main(){Color v_c=Color.Red;v_c.name(1);}',
+           'enum value methods do not accept weak access or arguments')
+    yield 'enum-convert-control', enum + 'void main(){Color.fromInt64(true);}', 'expected int64, got bool'
+    yield ('numeric-convert-control', 'void main(){int64 v_n=1;v_n.toInt8(1);}',
+           "numeric conversion 'toInt8' uses '.' and takes no arguments")
+    yield ('enum-static-generics', 'enum E { A static int64 identity(int64 v_x){return v_x;} } '
+           'void main(){E.identity<int64>(1);}', "method 'identity' is not generic")
+    yield ('enum-instance-generics', 'enum E { A int64 identity(int64 v_x){return v_x;} } '
+           'void main(){E v_e=E.A;v_e.identity<int64>(1);}', "method 'identity' is not generic")
+    yield ('closure-fallthrough', 'alias F = int64 Function(); void main(){F s_f=(){};}',
+           'must return int64')
+    yield ('task-fallthrough', 'void main(){Task<int64> s_t=async {};}', 'must return int64')
+    yield ('isolate-fallthrough', 'void main(){Isolate<int64> s_i=isolate {};}', 'must return int64')
+    yield ('closure-branch-fallthrough', 'alias F = int64 Function(); void main(){bool v_ready=true;'
+           'F s_f=(){if(v_ready){return 1;}};}', 'must return int64')
+    yield ('task-branch-fallthrough', 'void main(){bool v_ready=true;'
+           'Task<int64> s_t=async {if(v_ready){return 1;}};}', 'must return int64')
+    yield ('isolate-branch-fallthrough', 'void main(){bool v_ready=true;'
+           'Isolate<int64> s_i=isolate {if(v_ready){return 1;}};}', 'must return int64')
+    for name, args, error in (
+            ('argument', '(1)', 'enum count expects no arguments'),
+            ('label', '(v_x=1)', 'enum count expects no arguments'),
+            ('generic', '<int64>()', "method 'count' is not generic")):
+        yield 'count-' + name, enum + 'void main(){Color.count' + args + ';}', error
+    for name, value, extra, error in (
+            ('bool', 'true', '', 'expected Access, got bool'),
+            ('text', '"x"', '', 'expected Access, got string'),
+            ('other', 'Other.One', 'flags Other : uint8 { One } ', 'expected Access, got Other'),
+            ('computed', 'wrong()', 'bool wrong(){return true;} ', 'expected Access, got bool')):
+        yield ('has-' + name, flags + extra + 'void main(){Access v_a=Access.Read;v_a.has(' + value + ');}', error)
+    stream = ('import std.net; class Server { static Map<int64, embed net.TcpStream> s_peers='
+              'new Map<int64, embed net.TcpStream>(); } ')
+    for name, key, method, args, error in (
+            ('key', 'true', 'readAsync', 's_b,0,1,1', 'expected int64, got bool'),
+            ('offset', '1', 'readAsync', 's_b,false,1,1', 'expected int64, got bool'),
+            ('length', '1', 'readAsync', 's_b,0,false,1', 'expected int64, got bool'),
+            ('timeout', '1', 'readAsync', 's_b,0,1,false', 'expected int64, got bool'),
+            ('buffer', '1', 'readAsync', '42,0,1,1', 'requires a strong NativeBuffer local'),
+            ('write-offset', '1', 'writeAsync', 's_b,false,1,1', 'expected int64, got bool')):
+        yield ('stream-' + name, stream + 'void main(){NativeBuffer s_b=new NativeBuffer(8);'
+               'Server.s_peers[' + key + ']?.' + method + '(' + args + ');}', error)
+    for name, key, timeout in (('key', 'true', '1'), ('timeout', '1', 'true')):
+        yield ('stream-insert-' + name, stream + 'void main(){'
+               'net.TcpListener s_l=net.listen("127.0.0.1",0);Server.s_peers.insert(' +
+               key + ',s_l.acceptAsync(' + timeout + '));}', 'expected int64, got bool')
+    yield ('stream-insert-factory', stream + 'void main(){'
+           'net.TcpStream s_p=net.connectAsync("127.0.0.1",0,1);Server.s_peers.insert(1,s_p);}',
+           'direct listener.acceptAsync')
+    resource = ('extern "C" c_owned uint8 open_item(); extern "C" void drop_item(c_inout uint8 v_p); '
+                'NativeResource<drop_item> makeItem(){unsafe{'
+                'NativeResource s_r=new NativeResource(open_item(),drop_item);return transfer s_r;}} ')
+    for name, value in (('direct', 'transfer s_r'), ('nested', '1+(transfer s_r)')):
+        yield ('resource-transfer-' + name, resource + 'void main(){unsafe{'
+               'NativeResource s_r=new NativeResource(open_item(),drop_item);int64 v_n=' + value + ';}}',
+               'transfer is only supported for a native transfer parameter')
+    yield ('resource-call-use', resource + 'void main(){unsafe{makeItem();}}',
+           'NativeResource result requires an explicit transfer')
+    for name, modifier, receiver, setup in (
+            ('static', 'static ', 'Factory.make', ''),
+            ('method', '', 's_f.make', 'Factory s_f=new Factory();')):
+        yield ('resource-' + name + '-use', resource + 'class Factory {' + modifier +
+               'NativeResource<drop_item> make(){unsafe{return transfer makeItem();}}} '
+               'void main(){' + setup + 'unsafe{' + receiver + '();}}',
+               'NativeResource result requires an explicit transfer')
 
 
 def factoring_cases():

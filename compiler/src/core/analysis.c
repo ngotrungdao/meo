@@ -492,15 +492,17 @@ static void cursor_scope(MeoCursorQuery *q, Token at) {
             cursor_value(q, g->name.text, "type", g->name.text);
 }
 
-static int cursor_access(Class *owner, StructType *structure, const char *name, int restricted) {
-    if (*name == '_') return structure ? access_struct() == structure : access_class() == owner;
-    return !restricted || (owner && access_class() && is_subclass(access_class(), owner));
+static int cursor_access(Class *owner, StructType *structure, const char *name, int restricted,
+                         Class *receiver, int instance) {
+    return !member_access_reason(owner, structure, name, restricted) &&
+           (!restricted || !instance || protected_receiver_accessible(owner, receiver));
 }
 
 static void cursor_members(MeoCursorQuery *q, Expression *call) {
     Expression *left = call->left;
     Class *owner = NULL;
     StructType *structure = NULL;
+    Class *receiver = NULL;
     int constructor_this = 0;
     int is_static = left->kind == VARIABLE && !find_local(left->token.text);
     if (is_static) {
@@ -514,7 +516,9 @@ static void cursor_members(MeoCursorQuery *q, Expression *call) {
         if (type == INVALID || has_nullable_storage(type) || (type == WEAK) != call->weak_access) return;
         if (b) {
             owner = b->class_type;
-            constructor_this = type == OBJECT && b->name && !strcmp(b->name, "this");
+            receiver = receiver_access_class(b);
+            constructor_this = !receiver_allows_methods(b);
+            if (call->base_call) owner = base_method_scope(b);
         }
         structure = struct_for_type(type);
         if (!owner && !structure) compiler_cursor_defaults(q, type);
@@ -529,15 +533,16 @@ static void cursor_members(MeoCursorQuery *q, Expression *call) {
         return;
     }
     for (; owner || structure; owner = owner ? owner->base : NULL) {
-        Binding *fields = structure ? (is_static ? NULL : structure->fields) :
+        Binding *fields = call->base_call ? NULL : structure ? (is_static ? NULL : structure->fields) :
                           is_static ? owner->static_fields : owner->fields;
         for (Binding *b = fields; b; b = b->next)
             if (cursor_access(b->declaring_class ? b->declaring_class : owner, structure,
-                              b->name, b->protected_member))
+                              b->name, b->protected_member, receiver, !is_static))
                 cursor_value(q, b->name, "field", cursor_type(b->type, b->class_type));
         for (Function *f = structure ? structure->methods : owner->methods; f; f = f->next)
             if (!constructor_this && !!f->static_method == is_static &&
-                cursor_access(owner, structure, f->name.text, f->protected_member)) {
+                (!call->base_call || base_method_callable(f)) &&
+                cursor_access(owner, structure, f->name.text, f->protected_member, receiver, !is_static)) {
                 GenericFunction *g = meo_context->generics;
                 while (g && &g->signature.function != f) g = g->next;
                 cursor_callable(q, f->name.text, "method", f, NULL, g);
@@ -816,6 +821,7 @@ int compiler_analyze_project_query(MeoAnalysisContext *context,
     MeoSourceBuild build = {
         .sources = merged,
         .emit_only = library,
+        .library_mode = library,
         .count = count,
         .disabled_features = query ? query->disabled_features : 0,
         .allow_non_entry_main = query ? query->allow_non_entry_main : 0,

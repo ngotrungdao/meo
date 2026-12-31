@@ -1,0 +1,2486 @@
+{
+  "schema": 1,
+  "authority": "Private rule ownership and reviewed fact stages; historical observations remain in plans/phase-43-rules.json",
+  "rules": [
+    {
+      "audit_group": "D01",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D01.policy",
+          "owner": {
+            "file": "compiler/src/core/compiler_modules.c",
+            "symbol": "compiler_load_native_source"
+          },
+          "facts": "Selected module callback, owner and lifetime; discovery and native selection retain their different scheduling."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/core/compiler.c",
+          "symbol": "generate_source"
+        },
+        {
+          "file": "compiler/src/core/compiler_modules.c",
+          "symbol": "select_module_sources"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D02",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D02.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_owned_result_use"
+          },
+          "facts": "Resolved C owned-result flag and direct resource-constructor admission."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/effects/sema_effects.c",
+          "symbol": "sema_effects_call"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "symbol": "emit_c_lowering_lower"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D03",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D03.1",
+          "owner": {
+            "file": "compiler/src/frontend/parser.c",
+            "symbol": "parser_declarations"
+          },
+          "facts": "Parser registration rejects repeated source names; validate_class_members rejects a different instantiated identity after generic expansion. Both use find_class; no copied name-resolution table."
+        },
+        {
+          "id": "D03.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_classes.c",
+            "symbol": "validate_class_members"
+          },
+          "facts": "Parser registration rejects repeated source names; validate_class_members rejects a different instantiated identity after generic expansion. Both use find_class; no copied name-resolution table."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser.c",
+          "symbol": "parser_declarations"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "validate_class_members"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D04",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D04.1",
+          "owner": {
+            "file": "compiler/src/frontend/parser.c",
+            "symbol": "parser_declarations"
+          },
+          "facts": "Parser interface registration and resolved class/interface identity are separate namespace stages using find_class, not separate lookup implementations."
+        },
+        {
+          "id": "D04.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_classes.c",
+            "symbol": "validate_class_members"
+          },
+          "facts": "Parser interface registration and resolved class/interface identity are separate namespace stages using find_class, not separate lookup implementations."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser.c",
+          "symbol": "parser_declarations"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "validate_class_members"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D05",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D05.1",
+          "owner": {
+            "file": "compiler/src/frontend/parser_constraints.c",
+            "symbol": "check_bound_arguments"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        },
+        {
+          "id": "D05.2",
+          "owner": {
+            "file": "compiler/src/frontend/parser_declarations.c",
+            "symbol": "parser_class_body"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        },
+        {
+          "id": "D05.3",
+          "owner": {
+            "file": "compiler/src/frontend/parser_statements.c",
+            "symbol": "parser_binding"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        },
+        {
+          "id": "D05.4",
+          "owner": {
+            "file": "compiler/src/frontend/parser_statements.c",
+            "symbol": "parse_object_local"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        },
+        {
+          "id": "D05.5",
+          "owner": {
+            "file": "compiler/src/frontend/parser_statements.c",
+            "symbol": "parse_iteration_binding"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        },
+        {
+          "id": "D05.6",
+          "owner": {
+            "file": "compiler/src/frontend/parser_types.c",
+            "symbol": "parser_nullable_named_struct"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        },
+        {
+          "id": "D05.7",
+          "owner": {
+            "file": "compiler/src/frontend/parser_types.c",
+            "symbol": "parser_nullable_named_struct"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        },
+        {
+          "id": "D05.8",
+          "owner": {
+            "file": "compiler/src/frontend/parser_types.c",
+            "symbol": "parser_type"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        },
+        {
+          "id": "D05.9",
+          "owner": {
+            "file": "compiler/src/frontend/parser_types.c",
+            "symbol": "parser_type_list"
+          },
+          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_constraints.c",
+          "symbol": "check_bound_arguments"
+        },
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "parser_class_body"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parser_binding"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parse_object_local"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parse_iteration_binding"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "symbol": "parser_nullable_named_struct"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "symbol": "parser_nullable_named_struct"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "symbol": "parser_type"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "symbol": "parser_type_list"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D06",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D06.policy",
+          "owner": {
+            "file": "compiler/src/types/argument_slots.h",
+            "symbol": "meo_type_arity_matches"
+          },
+          "facts": "Known explicit type-argument cardinality. Source adapters compare unmatched tails after constraint checking; partial LSP compares callable cardinality. Constructor type arguments are parsed by the compiler and are not callable generic parameters."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_constraints.c",
+          "symbol": "check_bound_arguments"
+        },
+        {
+          "file": "compiler/src/frontend/parser_generic_validation.c",
+          "symbol": "parser_validate_type_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D07",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D07.policy",
+          "owner": {
+            "file": "compiler/src/frontend/parser_generic_validation.c",
+            "symbol": "parser_require_nonnullable_bound"
+          },
+          "facts": "Parsed nullable marker on a class/interface bound; unresolved identities remain deferred."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_constraints.c",
+          "symbol": "validate_bound_patterns"
+        },
+        {
+          "file": "compiler/src/frontend/parser_generic_validation.c",
+          "symbol": "parser_check_named_bounds"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D08",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D08.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "function_resource_eligible"
+          },
+          "facts": "Known function signature flags; unresolved parser return type remains a separate grammar restriction."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "parser_function_parameters"
+        },
+        {
+          "file": "compiler/src/sema/sema.c",
+          "symbol": "validate_parameters"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D09",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D09.policy",
+          "owner": {
+            "file": "compiler/src/types/sema_types.c",
+            "symbol": "weak_collection_disabled"
+          },
+          "facts": "The selected weak-set/map-key option bit has one query owner. Parsed weak-key shapes and completed map identities use it; parser lookahead keeps its original diagnostic adapter."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "parser_function_parameters"
+        },
+        {
+          "file": "compiler/src/types/sema_types.c",
+          "symbol": "intern_map_type"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/weak_collection_switch_tests.py"
+      ]
+    },
+    {
+      "audit_group": "D10",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D10.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "function_resource_eligible"
+          },
+          "facts": "Resource signature eligibility from known function flags, at declaration and resolved signature stages, including the C-export prohibition."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "function_header"
+        },
+        {
+          "file": "compiler/src/sema/sema.c",
+          "symbol": "validate_parameters"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D11",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D11.policy",
+          "owner": {
+            "file": "compiler/src/frontend/parser_types.c",
+            "symbol": "parser_require_nonchannel"
+          },
+          "facts": "Channel cannot occupy a borrowed parameter or class-field grammar position; pass an endpoint. Strong local construction keeps its own owner syntax."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "parser_class_body"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parser_binding"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D12",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D12.policy",
+          "owner": {
+            "file": "compiler/src/types/sema_types.c",
+            "symbol": "require_nonopaque_field"
+          },
+          "facts": "Resolved native opacity; unknown field layouts are checked again after completion."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "parser_class_body"
+        },
+        {
+          "file": "compiler/src/frontend/parser_external.c",
+          "symbol": "parser_native_struct"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "symbol": "validate_structs"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D13",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D13.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_static_constructor"
+          },
+          "facts": "Parsed static strong initializer shape; resolved constructor identity is checked separately."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "parser_class_body"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "validate_class_members"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D14",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D14.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_exception_field"
+          },
+          "facts": "Primitive/value shape at parsing, enum identity mandatory at resolved completion."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "parser_exception"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "symbol": "validate_structs"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D15",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D15.1",
+          "owner": {
+            "file": "compiler/src/frontend/parser_expressions.c",
+            "symbol": "parse_interpolations"
+          },
+          "facts": "Template expression parsing and generic signature token observation are different grammar jobs with separate recursion budgets; neither can consume the other parser state."
+        },
+        {
+          "id": "D15.2",
+          "owner": {
+            "file": "compiler/src/frontend/parser_generics.c",
+            "symbol": "observe_template"
+          },
+          "facts": "Template expression parsing and generic signature token observation are different grammar jobs with separate recursion budgets; neither can consume the other parser state."
+        },
+        {
+          "id": "D15.3",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_strings.c",
+            "symbol": "emit_c_lower_string_method"
+          },
+          "facts": "Template expression parsing and generic signature token observation are different grammar jobs with separate recursion budgets; neither can consume the other parser state."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_expressions.c",
+          "symbol": "parse_interpolations"
+        },
+        {
+          "file": "compiler/src/frontend/parser_generics.c",
+          "symbol": "observe_template"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_strings.c",
+          "symbol": "emit_c_lower_string_method"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D16",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D16.1",
+          "owner": {
+            "file": "compiler/src/frontend/parser_expressions.c",
+            "symbol": "parse_expression"
+          },
+          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility."
+        },
+        {
+          "id": "D16.2",
+          "owner": {
+            "file": "compiler/src/frontend/parser_statements.c",
+            "symbol": "parse_object_local"
+          },
+          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility."
+        },
+        {
+          "id": "D16.3",
+          "owner": {
+            "file": "compiler/src/sema/sema_callable.c",
+            "symbol": "require_task_initializer"
+          },
+          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_expressions.c",
+          "symbol": "parse_expression"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parse_object_local"
+        },
+        {
+          "file": "compiler/src/sema/sema_callable.c",
+          "symbol": "require_task_initializer"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D17",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D17.1",
+          "owner": {
+            "file": "compiler/src/frontend/parser_expressions.c",
+            "symbol": "parse_expression"
+          },
+          "facts": "new Task syntax and async declaration initialization are separate grammar positions; resolved task ownership uses require_task_initializer."
+        },
+        {
+          "id": "D17.2",
+          "owner": {
+            "file": "compiler/src/frontend/parser_statements.c",
+            "symbol": "parse_object_local"
+          },
+          "facts": "new Task syntax and async declaration initialization are separate grammar positions; resolved task ownership uses require_task_initializer."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_expressions.c",
+          "symbol": "parse_expression"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parse_object_local"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D18",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D18.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_nonopaque_array"
+          },
+          "facts": "Resolved native opacity at C-array element positions."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_external.c",
+          "symbol": "parser_external"
+        },
+        {
+          "file": "compiler/src/sema/sema.c",
+          "symbol": "validate_functions"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D19",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D19.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_classes.c",
+            "symbol": "require_class_field_storage"
+          },
+          "facts": "Resolved record storage, including unused template field names; first source occurrence retained."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_generics.c",
+          "symbol": "validate_deferred_class_fields"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "check_layout_field"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D20",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D20.1",
+          "owner": {
+            "file": "compiler/src/frontend/parser_statements.c",
+            "symbol": "parser_statement"
+          },
+          "facts": "ReceiveResult is contextual initialized-local syntax. Generic type parsing cannot synthesize its payload from an arbitrary type position; local parsing requires an initializer to infer it."
+        },
+        {
+          "id": "D20.2",
+          "owner": {
+            "file": "compiler/src/frontend/parser_types.c",
+            "symbol": "parse_object_type"
+          },
+          "facts": "ReceiveResult is contextual initialized-local syntax. Generic type parsing cannot synthesize its payload from an arbitrary type position; local parsing requires an initializer to infer it."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parser_statement"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "symbol": "parse_object_type"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D21",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D21.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_nonexception_local"
+          },
+          "facts": "Resolved local value type; catch binding admission is a separate lexical context."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parser_statement"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_local_initializer"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D22",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D22.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_nontransfer"
+          },
+          "facts": "Ordinary expression/argument contexts after permitted transfer forms have been selected."
+        },
+        {
+          "id": "D22.admission",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_transfer_context"
+          },
+          "facts": "Exact transfer syntax node admitted by a resource initializer/assignment/return or native take parameter; invocation-scoped authorization never extends to descendants."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parser_statement"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_construction.c",
+          "symbol": "emit_c_value_argument"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "symbol": "emit_c_lowering_lower"
+        },
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "symbol": "plan_native_arguments"
+        },
+        {
+          "file": "compiler/src/sema/sema_inference.c",
+          "symbol": "report_invalid_generic_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D23",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D23.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_jump_scope"
+          },
+          "facts": "Lexical target presence and finally boundary; lowering retains resolved label identity."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "resolve_loop_names"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_statement_loop_jump"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D24",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D24.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_jump_scope"
+          },
+          "facts": "Loop or switch target presence appropriate to break/continue."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "resolve_loop_names"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_statement_loop_jump"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D25",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D25.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_jump_scope"
+          },
+          "facts": "Catch-handler depth in the current lexical function."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "resolve_loop_names"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_statement_rethrow"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D26",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D26.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_jump_scope"
+          },
+          "facts": "Finally boundary in the current lexical function."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "resolve_loop_names"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_statement_return"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D27",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D27.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_catch_type"
+          },
+          "facts": "Known exception identity; incomplete forward declarations remain pending until mandatory completion."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parse_try"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "symbol": "validate_structs"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D28",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D28.1",
+          "owner": {
+            "file": "compiler/src/frontend/parser_types.c",
+            "symbol": "parser_check_disabled_collection"
+          },
+          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate."
+        },
+        {
+          "id": "D28.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_resource_transfer"
+          },
+          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate."
+        },
+        {
+          "id": "D28.3",
+          "owner": {
+            "file": "compiler/src/sema/sema_iteration.c",
+            "symbol": "iterable_shape"
+          },
+          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate."
+        },
+        {
+          "id": "D28.4",
+          "owner": {
+            "file": "compiler/src/sema/sema_iteration.c",
+            "symbol": "resolve_iteration"
+          },
+          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "symbol": "parser_check_disabled_collection"
+        },
+        {
+          "file": "compiler/src/sema/sema_capabilities.c",
+          "symbol": "require_resource_transfer"
+        },
+        {
+          "file": "compiler/src/sema/sema_iteration.c",
+          "symbol": "iterable_shape"
+        },
+        {
+          "file": "compiler/src/sema/sema_iteration.c",
+          "symbol": "resolve_iteration"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D29",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D29.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_generic_pointer_free"
+          },
+          "facts": "Direct native pointer identity or transitive contains_native_pointer after completed value layout; deferred layouts retain mandatory completion."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "symbol": "parser_type_list"
+        },
+        {
+          "file": "compiler/src/sema/sema_capabilities.c",
+          "symbol": "validate_generic_value_storage"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D30",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D30.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_ready_timeout"
+          },
+          "facts": "Zero or one timeout after operation-specific fixed operands."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_builtin_receiver.c",
+          "symbol": "ready_timeout"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_runtime_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D31",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D31.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_ready_buffer"
+          },
+          "facts": "Actual buffer binding and write capability, including scoped borrows."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_builtin_receiver.c",
+          "symbol": "buffer_range"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_pointer_copy"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_runtime_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D32",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D32.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_callable.c",
+            "symbol": "analyze_closure"
+          },
+          "facts": "Resolved callable signature identity; lowering only constructs the capture environment."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_closure.c",
+          "symbol": "emit_c_prepare_closure"
+        },
+        {
+          "file": "compiler/src/sema/sema_callable.c",
+          "symbol": "analyze_closure"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D33",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D33.1",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_expressions.c",
+            "symbol": "emit_c_lowering_lower"
+          },
+          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
+        },
+        {
+          "id": "D33.2",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_expressions.c",
+            "symbol": "emit_c_lowering_lower"
+          },
+          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
+        },
+        {
+          "id": "D33.3",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_operators.c",
+            "symbol": "emit_c_lower_operator"
+          },
+          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
+        },
+        {
+          "id": "D33.4",
+          "owner": {
+            "file": "compiler/src/sema/sema_destinations.c",
+            "symbol": "check_number"
+          },
+          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
+        },
+        {
+          "id": "D33.5",
+          "owner": {
+            "file": "compiler/src/sema/sema_destinations.c",
+            "symbol": "check_number"
+          },
+          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "symbol": "emit_c_lowering_lower"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "symbol": "emit_c_lowering_lower"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "symbol": "emit_c_lower_operator"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "check_number"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "check_number"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D34",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D34.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_resource_result_use"
+          },
+          "facts": "Internal resource result and explicit direct transfer context; invocation-scoped pointer restored after discovery."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "symbol": "emit_c_lowering_lower"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "lower_class_static_method"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "lower_method"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D35",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D35.1",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_fields.c",
+            "symbol": "emit_c_lower_field"
+          },
+          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot."
+        },
+        {
+          "id": "D35.2",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_fields.c",
+            "symbol": "emit_c_native_element"
+          },
+          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot."
+        },
+        {
+          "id": "D35.3",
+          "owner": {
+            "file": "compiler/src/sema/sema_flow.c",
+            "symbol": "require_field_receiver"
+          },
+          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_fields.c",
+          "symbol": "emit_c_lower_field"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_fields.c",
+          "symbol": "emit_c_native_element"
+        },
+        {
+          "file": "compiler/src/sema/sema_flow.c",
+          "symbol": "require_field_receiver"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D36",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D36.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_implicit_super"
+          },
+          "facts": "Derived constructor and first source statement, after base signature resolution."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_functions.c",
+          "symbol": "lower_body"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "visit_function"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D37",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D37.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_function_exit"
+          },
+          "facts": "Typed total-return contract for named functions, callable literals, tasks and isolates. Discovery consumes every body fallthrough result; lowering uses the same owner."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_functions.c",
+          "symbol": "lower_body"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "visit_function"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D38",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D38.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_enum_static_intrinsic"
+          },
+          "facts": "Static enum intrinsic availability and shape after user-method resolution."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "lower_enum_static_method"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "expression_type"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D39",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D39.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_method_generics"
+          },
+          "facts": "Explicit method type arguments require an eligible declared generic class method. Intrinsics and enum methods reject them, preserving the existing writer contract and documented class-method scope."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "emit_c_lower_method_expression"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "emit_c_lower_method_expression"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "emit_c_lower_method_expression"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "resolve_default_call"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_enum_intrinsic"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_conversion_syntax"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "symbol": "resolve_struct_method"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "symbol": "check_method_access"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "symbol": "resolve_builtin_method"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D40",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D40.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_enum_intrinsic"
+          },
+          "facts": "Enum instance intrinsic availability and shape after user-method selection; emission only materializes the chosen operation."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "emit_c_lower_method_expression"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_enum_intrinsic"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D41",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D41.policy",
+          "owner": {
+            "file": "compiler/src/symbols/sema_lookup.c",
+            "symbol": "resolve_struct_method"
+          },
+          "facts": "Declared enum instance method selection and non-method struct rejection. Lowering delegates the same selection instead of diagnosing independently."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "emit_c_lower_method_expression"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "symbol": "resolve_struct_method"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D42",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D42.1",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_operators.c",
+            "symbol": "emit_c_lower_operator"
+          },
+          "facts": "check_coalesce owns source optional-slot legality. Lowering requires a concrete Value.present expression, which is a different representation invariant."
+        },
+        {
+          "id": "D42.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_destinations.c",
+            "symbol": "check_coalesce"
+          },
+          "facts": "check_coalesce owns source optional-slot legality. Lowering requires a concrete Value.present expression, which is a different representation invariant."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "symbol": "emit_c_lower_operator"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "check_coalesce"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D43",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D43.1",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_operators.c",
+            "symbol": "emit_c_lower_operator"
+          },
+          "facts": "Source null comparison admits optional slots, owner/weak references and native pointers. Lowering requires a materialized test for the chosen representation, not a new source type decision."
+        },
+        {
+          "id": "D43.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_destinations.c",
+            "symbol": "discover_binary"
+          },
+          "facts": "Source null comparison admits optional slots, owner/weak references and native pointers. Lowering requires a materialized test for the chosen representation, not a new source type decision."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "symbol": "emit_c_lower_operator"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "discover_binary"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D44",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D44.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_exception_type"
+          },
+          "facts": "Resolved payload type; lowering separately owns exception routing and cleanup."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_throw"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "require_exception_value"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D45",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D45.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_return_shape"
+          },
+          "facts": "Resolved NativeResource return contract and explicit transfer shape."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_statement_return"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover_sequence"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D46",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D46.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_return_shape"
+          },
+          "facts": "Direct local, field or resource-call transfer source, then release-contract matching."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_statement_return"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover_sequence"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D47",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D47.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_return_shape"
+          },
+          "facts": "Known return type versus value presence; inferred async results remain pending."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_statement_return"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover_sequence"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D48",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D48.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_super_position"
+          },
+          "facts": "First source statement of a derived constructor; lowering already consumed that first super."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_statements.c",
+          "symbol": "emit_c_lower_sequence"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover_sequence"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D49",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D49.1",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_strings.c",
+            "symbol": "emit_c_append_value"
+          },
+          "facts": "require_template_value admits strings and primitive scalars at the source boundary; emit_c_append_value is specifically the scalar sink adapter after string/null staging."
+        },
+        {
+          "id": "D49.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_template_value"
+          },
+          "facts": "require_template_value admits strings and primitive scalars at the source boundary; emit_c_append_value is specifically the scalar sink adapter after string/null staging."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_strings.c",
+          "symbol": "emit_c_append_value"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_template_value"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D50",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D50.1",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_strings.c",
+            "symbol": "emit_c_append_value"
+          },
+          "facts": "compiler_default_binding resolves a formatter declaration. Discovery stores it, while generated sink emission requires that resolved helper. Missing-provider resolution and missing resolved target are distinct failures."
+        },
+        {
+          "id": "D50.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_expressions.c",
+            "symbol": "resolve_default_call"
+          },
+          "facts": "compiler_default_binding resolves a formatter declaration. Discovery stores it, while generated sink emission requires that resolved helper. Missing-provider resolution and missing resolved target are distinct failures."
+        },
+        {
+          "id": "D50.3",
+          "owner": {
+            "file": "compiler/src/sema/sema_specialization.c",
+            "symbol": "discover"
+          },
+          "facts": "compiler_default_binding resolves a formatter declaration. Discovery stores it, while generated sink emission requires that resolved helper. Missing-provider resolution and missing resolved target are distinct failures."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_strings.c",
+          "symbol": "emit_c_append_value"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "resolve_default_call"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D51",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D51.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_buffer_dispatch"
+          },
+          "facts": "NativeView scoped parameter requires c_reply dispatch, not ordinary buffer staging."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema.c",
+          "symbol": "buffer_argument_binding"
+        },
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "symbol": "discover_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D52",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D52.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_defined_value_type"
+          },
+          "facts": "Completed value identity; class-as-value diagnostics retain precedence before this check."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema.c",
+          "symbol": "validate_specialization_types"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "symbol": "validate_structs"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D53",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D53.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_resource_replaceable"
+          },
+          "facts": "Borrowed resource binding cannot be replaced by assignment or native owned output."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "symbol": "plan_native_arguments"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "assignment_local"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D54",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D54.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_callable.c",
+            "symbol": "callable_shape_matches"
+          },
+          "facts": "Arity, named/resource roles and weak result/parameter roles before inference; resolved types checked after specialization."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_callable.c",
+          "symbol": "resolve_callable_reference"
+        },
+        {
+          "file": "compiler/src/sema/sema_inference.c",
+          "symbol": "specialize_reference"
+        },
+        {
+          "file": "compiler/src/sema/sema_inference.c",
+          "symbol": "specialize_reference"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D55",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D55.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_no_exception_field"
+          },
+          "facts": "Resolved field payload identity outside an exception declaration."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "validate_class_members"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "symbol": "validate_structs"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D56",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D56.1",
+          "owner": {
+            "file": "compiler/src/sema/sema_classes.c",
+            "symbol": "validate_class_members"
+          },
+          "facts": "Class overload identity uses name plus arity; enum methods have one declaration per name. Their distinct symbol owners must not merge these language namespaces."
+        },
+        {
+          "id": "D56.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_structs.c",
+            "symbol": "validate_structs"
+          },
+          "facts": "Class overload identity uses name plus arity; enum methods have one declaration per name. Their distinct symbol owners must not merge these language namespaces."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "validate_class_members"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "symbol": "validate_structs"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D57",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D57.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_member_name_available"
+          },
+          "facts": "Member name versus resolved instance/static fields; diagnostic role remains field/property."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "validate_class_members"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "symbol": "validate_structs"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D58",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D58.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_conversion_syntax"
+          },
+          "facts": "Ordinary numeric conversion syntax, including default scalar formatting."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "resolve_default_call"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_conversion_syntax"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D59",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D59.1",
+          "owner": {
+            "file": "compiler/src/sema/sema_expressions.c",
+            "symbol": "runtime_method_result"
+          },
+          "facts": "NativeView method availability is resolved separately from zero-argument shape. Both are in the runtime operation owner, not an editor or C-writer implementation."
+        },
+        {
+          "id": "D59.2",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_runtime_arguments"
+          },
+          "facts": "NativeView method availability is resolved separately from zero-argument shape. Both are in the runtime operation owner, not an editor or C-writer implementation."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "runtime_method_result"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_runtime_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D60",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D60.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_ready_range"
+          },
+          "facts": "Three fixed buffer-range operands plus optional timeout; existing indexed/direct diagnostic distinction retained."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "builtin_method_signature"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_runtime_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D61",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "D61.1",
+          "owner": {
+            "file": "compiler/src/sema/sema_iteration.c",
+            "symbol": "index_accessor"
+          },
+          "facts": "index_accessor resolves a user indexed-clause contract; check_builtin_index rejects untagged receivers only after that normalization. User contracts and builtin storage are different dispatch branches."
+        },
+        {
+          "id": "D61.2",
+          "owner": {
+            "file": "compiler/src/symbols/sema_lookup.c",
+            "symbol": "check_builtin_index"
+          },
+          "facts": "index_accessor resolves a user indexed-clause contract; check_builtin_index rejects untagged receivers only after that normalization. User contracts and builtin storage are different dispatch branches."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_iteration.c",
+          "symbol": "index_accessor"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "symbol": "check_builtin_index"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "D62",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "D62.policy",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_variable_type"
+          },
+          "facts": "Resolved local binding cannot have void type; field/parameter positions have separate contracts."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_local_initializer"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "symbol": "bind_local"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "O.enum-count",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.enum-count",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_enum_static_intrinsic"
+          },
+          "facts": "User-declared static methods resolve first. Intrinsics own shape, generic syntax and result; count property and count() remain valid."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "O.flags-has",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.flags-has",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_enum_intrinsic"
+          },
+          "facts": "One positional receiver-flags operand; discover_value supplies the exact flags identity."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "O.stream-arguments",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.stream-arguments",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_ready_buffer"
+          },
+          "facts": "Resolved indexed stream operation, actual buffer capability and typed int64 discovery; runtime generation checks remain dynamic."
+        },
+        {
+          "id": "43.stream-insert",
+          "owner": {
+            "file": "compiler/src/sema/sema_expressions.c",
+            "symbol": "builtin_method_signature"
+          },
+          "facts": "Direct listener accept factory selected before ordinary-call admission; discovery validates insertion key and optional timeout as int64."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "O.member-access",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.member-access",
+          "owner": {
+            "file": "compiler/src/symbols/sema_lookup.c",
+            "symbol": "member_access_reason"
+          },
+          "facts": "Pure private/protected access result, projected by diagnostics and partial cursor candidates."
+        },
+        {
+          "id": "43.protected_receiver_accessible",
+          "owner": {
+            "file": "compiler/src/symbols/sema_lookup.c",
+            "symbol": "protected_receiver_accessible"
+          },
+          "facts": "Protected access requires the correct receiver class in a derived lexical scope. Diagnostics, completion and signature help use this query; base-typed receivers do not gain protected access."
+        },
+        {
+          "id": "43.receiver_access_class",
+          "owner": {
+            "file": "compiler/src/symbols/sema_lookup.c",
+            "symbol": "receiver_access_class"
+          },
+          "facts": "Resolved receiver access class, including concrete flow views. Facts are borrowed only during the current invocation and never cross the editor service boundary."
+        },
+        {
+          "id": "43.receiver_allows_methods",
+          "owner": {
+            "file": "compiler/src/symbols/sema_lookup.c",
+            "symbol": "receiver_allows_methods"
+          },
+          "facts": "A constructor strong this binding cannot call instance methods. Source validation and cursor candidates share this capability query."
+        },
+        {
+          "id": "43.base_method_scope",
+          "owner": {
+            "file": "compiler/src/symbols/sema_lookup.c",
+            "symbol": "base_method_scope"
+          },
+          "facts": "super method dispatch requires the current derived weak receiver and selects its base scope. Partial queries omit unresolved or invalid receiver scopes."
+        },
+        {
+          "id": "43.base_method_callable",
+          "owner": {
+            "file": "compiler/src/symbols/sema_lookup.c",
+            "symbol": "base_method_callable"
+          },
+          "facts": "Base method dispatch selects concrete non-static methods. Cursor projection exposes methods only, not fields or derived-only declarations."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/tooling/lsp/lsp_cursor_tests.py",
+        "tests/tooling/lsp/check_meo_lsp_extension_host.py"
+      ]
+    },
+    {
+      "audit_group": "O.argument-slots",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.argument-slots",
+          "owner": {
+            "file": "compiler/src/types/argument_slots.h",
+            "symbol": "meo_argument_slot"
+          },
+          "facts": "AST-free slot state; complete source calls require valid binding, partial queries can return pending without granting validity."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/tooling/lsp/lsp_cursor_tests.py",
+        "tests/tooling/lsp/check_meo_lsp_extension_host.py"
+      ]
+    },
+    {
+      "audit_group": "O.native-debug-role",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.native-debug-role",
+          "owner": {
+            "file": "compiler/src/codegen/c/emit_c_debug.c",
+            "symbol": "debug_binding_ownership"
+          },
+          "facts": "Canonical is_native_pointer covers NativePtr and NativeConstPtr; display stays unavailable, no dereference."
+        },
+        {
+          "id": "43.native-debug-display",
+          "owner": {
+            "file": "driver/debug/debug_view.c",
+            "symbol": "present_value"
+          },
+          "facts": "Compiler native ownership role and source type spelling select bounded display: both pointer types remain unavailable with ownership inspection on or off."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/tooling/debugger/debug_view_tests.py",
+        "tests/tooling/editor/check_meo_extension_host.py"
+      ]
+    },
+    {
+      "audit_group": "O.native-effects",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.native-effects",
+          "owner": {
+            "file": "compiler/src/effects/sema_effects.c",
+            "symbol": "native_requires_atomic_safe"
+          },
+          "facts": "Direct native operation classification shared by source effects and generated adapters; sealed graph is not extended."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "O.c-namespace",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.c-namespace",
+          "owner": {
+            "file": "compiler/src/codegen/c/library_plan.c",
+            "symbol": "plan_c_library_namespace"
+          },
+          "facts": "Selected library/output mode, root exports, ABI shapes and native symbols before any output. Pure name functions also serve both writers."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/interop/export/namespace_plan.py",
+        "tests/stdlib/packages/library_package_tests.py",
+        "tests/interop/abi/native_frozen_clients.py"
+      ]
+    },
+    {
+      "audit_group": "O.debug-scalar-vocabulary",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.debug-scalars",
+          "owner": {
+            "file": "compiler/src/debug/scalar_facts.h",
+            "symbol": "MEO_DEBUG_SCALARS",
+            "kind": "macro"
+          },
+          "facts": "Resolved scalar storage, canonical spelling and presentation category; driver aliases remain debugger adapter spellings, never source type validation."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/tooling/debugger/debug_view_tests.py"
+      ]
+    },
+    {
+      "audit_group": "O.closed-proof-dependencies",
+      "classification": "shared-kernel-or-distinct-facts",
+      "decisions": [
+        {
+          "id": "43.cursor-errors",
+          "owner": {
+            "file": "compiler/src/sema/sema_iteration.c",
+            "symbol": "cursor_allocation_only"
+          },
+          "facts": "Error proof records invocation-owned cursor/function dependencies. After specialization and dispatch closure, cursor_effect is reset and dependent source flow is rechecked."
+        },
+        {
+          "id": "43.cursor-snapshot",
+          "owner": {
+            "file": "compiler/src/sema/sema_iteration.c",
+            "symbol": "snapshot_cursor"
+          },
+          "facts": "Distinct snapshot-safety proof uses the shared closed helper traversal with check_errors false. Its first consumer is lowering after dispatch/effect sealing, so it cannot cache a provisional source success."
+        },
+        {
+          "id": "43.readonly-helper",
+          "owner": {
+            "file": "compiler/src/effects/sema_effects.c",
+            "symbol": "sema_reads_only"
+          },
+          "facts": "Read-only callback/borrow behavior is a separate uncached query; it is not an exception or snapshot proof."
+        },
+        {
+          "id": "43.proof-recheck",
+          "owner": {
+            "file": "compiler/src/sema/sema_specialization.c",
+            "symbol": "recheck_cursor_proofs"
+          },
+          "facts": "Invalidated cursor dependencies trigger source flow replay with effects and observer notifications suppressed, then restore the borrowed observer before return."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/compiler/analysis/frontend_effects.py"
+      ]
+    },
+    {
+      "audit_group": "O.lexical-vocabulary",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "43.vocabulary.control",
+          "owner": {
+            "file": "compiler/src/frontend/lexer_vocabulary.h",
+            "symbol": "MEO_VOCABULARY_CONTROL",
+            "kind": "macro"
+          },
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+        },
+        {
+          "id": "43.vocabulary.declaration",
+          "owner": {
+            "file": "compiler/src/frontend/lexer_vocabulary.h",
+            "symbol": "MEO_VOCABULARY_DECLARATION",
+            "kind": "macro"
+          },
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+        },
+        {
+          "id": "43.vocabulary.modifier",
+          "owner": {
+            "file": "compiler/src/frontend/lexer_vocabulary.h",
+            "symbol": "MEO_VOCABULARY_MODIFIER",
+            "kind": "macro"
+          },
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+        },
+        {
+          "id": "43.vocabulary.literals",
+          "owner": {
+            "file": "compiler/src/frontend/lexer_vocabulary.h",
+            "symbol": "MEO_VOCABULARY_LITERALS",
+            "kind": "macro"
+          },
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+        },
+        {
+          "id": "43.vocabulary.operator_words",
+          "owner": {
+            "file": "compiler/src/frontend/lexer_vocabulary.h",
+            "symbol": "MEO_VOCABULARY_OPERATOR_WORDS",
+            "kind": "macro"
+          },
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+        },
+        {
+          "id": "43.vocabulary.types",
+          "owner": {
+            "file": "compiler/src/frontend/lexer_vocabulary.h",
+            "symbol": "MEO_VOCABULARY_TYPES",
+            "kind": "macro"
+          },
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+        },
+        {
+          "id": "43.vocabulary.operators",
+          "owner": {
+            "file": "compiler/src/frontend/lexer_vocabulary.h",
+            "symbol": "MEO_VOCABULARY_OPERATORS",
+            "kind": "macro"
+          },
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+        },
+        {
+          "id": "43.vocabulary.punctuation",
+          "owner": {
+            "file": "compiler/src/frontend/lexer_vocabulary.h",
+            "symbol": "MEO_VOCABULARY_PUNCTUATION",
+            "kind": "macro"
+          },
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+        }
+      ],
+      "consumers": [],
+      "tests": [
+        "tests/tooling/editor/check_meo_editor.py"
+      ]
+    }
+  ]
+}

@@ -346,8 +346,7 @@ void validate_deferred_class_fields(void) {
     }
     if (first.text) {
         require_visible(first, find_struct(first)->exported);
-        locate(first);
-        fail("record '%s' cannot be stored in a class field. Use an embedded class", first.text);
+        require_class_field_storage(find_struct(first)->type, LIST_NONE, first);
     }
 }
 

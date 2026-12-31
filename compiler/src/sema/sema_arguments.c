@@ -129,10 +129,9 @@ CallArgument *plan_native_arguments(Expression *args, Function *target, unsigned
                 fail("transfer requires identical native pointee type and constness");
             continue;
         }
-        if (input->kind == TRANSFER)
-            fail("transfer is only supported for a native transfer parameter");
+        require_nontransfer(input);
         if (p->native_owned_out) {
-            if (resource_borrowed(source)) fail("cannot replace a weak resource parameter");
+            require_resource_replaceable(source);
             if (!resource_owner(source)) fail("owned output requires a strong NativeResource local");
             if (native_releases(target, source))
                 fail("NativeResource release function cannot acquire its owned resource");
@@ -221,7 +220,8 @@ static void discover_native_arguments(Expression *args, Function *target) {
                 }
             }
         }
-        discover_value(input, expected, NULL);
+        if (p->native_take_policy) discover_transfer_value(input, expected, NULL);
+        else discover_value(input, expected, NULL);
     }
 }
 
@@ -265,8 +265,7 @@ void discover_arguments(Expression *args, Function *target, StructType *callable
     }
     if (target && target->scoped_borrow) {
         for (Binding *p = target->parameters; p; p = p->next)
-            if (p->runtime_type == RT_NATIVE_VIEW)
-                fail("borrowed view requires c_reply dispatch");
+            require_buffer_dispatch(p);
     }
     if (target && target->external) {
         discover_native_arguments(args, target);

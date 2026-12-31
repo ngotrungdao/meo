@@ -401,7 +401,7 @@ static Binding *buffer_root(Binding *b) {
 Binding *buffer_argument_binding(CallArgument *bound, unsigned order) {
     Binding *param = bound[order].parameter;
     Expression *input = bound[order].input;
-    if (param->runtime_type == RT_NATIVE_VIEW) fail("borrowed view requires c_reply dispatch");
+    require_buffer_dispatch(param);
     Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
     if (!local || local->type != OBJECT || local->runtime_type != RT_NATIVE_BUFFER)
         fail("%s argument requires a strong NativeBuffer local", type_name(param->type));
@@ -456,11 +456,8 @@ void validate_parameters(Function *function) {
         check_method_records(function);
     if (function->generic_template)
         return;
-    int unsupported_borrow = function->c_export ||
-        function->external || function->closure_invoke || function->abstract_method ||
-        function->declares_virtual || function->declares_override ||
-        (function->owner && function->owner->interface_type);
-    int unsupported_resource = unsupported_borrow || function->struct_owner;
+    int unsupported_borrow = !function_borrow_eligible(function);
+    int unsupported_resource = !function_resource_eligible(function);
     if (function->native_result_release.text && unsupported_resource)
         fail("NativeResource returns require an internal top-level function or concrete class method");
     if (function->native_result_release.text)
@@ -495,7 +492,7 @@ void validate_specialization_types(void) {
     for (StructType *structure = meo_context->structs; structure; structure = structure->next) {
         if (!structure->defined) {
             locate(structure->name);
-            fail("unknown value type '%s'", structure->name.text);
+            require_defined_value_type(structure);
         }
         if (structure->external_use.text)
             require_visible(structure->external_use, structure->exported);
@@ -860,8 +857,7 @@ void validate_functions(int require_main) {
                     validate_native_result_policy(function, parameter->native_owned_out_policy, 1);
                 if (parameter->native_pointer || parameter->native_erased_pointer) {
                     StructType *structure = struct_for_type(parameter->type);
-                    if (structure && structure->native_opaque && parameter->native_struct_array)
-                        fail("opaque C struct '%s' cannot be an array element", structure->name.text);
+                    if (parameter->native_struct_array) require_nonopaque_array(structure);
                     if (structure && !structure->native_struct)
                         fail("C pointer parameter '%s' requires a C struct type", parameter->name);
                     if (!structure &&

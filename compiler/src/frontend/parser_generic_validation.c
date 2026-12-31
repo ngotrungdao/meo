@@ -1,4 +1,19 @@
 #include "parser_generic_internal.h"
+#include "../types/argument_slots.h"
+
+void parser_require_type_arity(Token use, unsigned arguments, unsigned parameters) {
+    if (!meo_type_arity_matches(arguments, parameters)) {
+        locate(use);
+        fail("wrong number of type arguments to '%s'", use.text);
+    }
+}
+
+void parser_require_nonnullable_bound(Token use, int nullable) {
+    if (nullable) {
+        locate(use);
+        fail("a class or interface constraint cannot be nullable");
+    }
+}
 
 typedef struct PendingConstraint {
     Token use, bound;
@@ -144,10 +159,10 @@ static void validate_type_argument(Token use, TypeParameter *parameter, TypeArgu
 void parser_validate_type_arguments(Token use, TypeParameter *parameter, TypeArgument *argument) {
     for (; argument && parameter; argument = argument->next, parameter = parameter->next)
         validate_type_argument(use, parameter, argument);
-    if (argument || parameter) {
-        locate(use);
-        fail("wrong number of type arguments to '%s'", use.text);
-    }
+    unsigned arguments = 0, parameters = 0;
+    for (; argument; argument = argument->next) ++arguments;
+    for (; parameter; parameter = parameter->next) ++parameters;
+    parser_require_type_arity(use, arguments, parameters);
 }
 
 /* Named bounds can depend on later parameters or the enclosing type.
@@ -185,10 +200,7 @@ void parser_check_named_bounds(Token use, TypeParameter *parameters, TypeArgumen
             bound.generic_signature_probe = 0;
             Token name = parser_named_type(&bound);
             name = parser_generic_suffix(&bound, name);
-            if (equal(bound.token.text, "?")) {
-                locate(bound.token);
-                fail("a class or interface constraint cannot be nullable");
-            }
+            parser_require_nonnullable_bound(bound.token, equal(bound.token.text, "?"));
             /* Generic bounds are already on the type work list. Resolving
                here would recursively parse another class for each bound. */
             PendingConstraint *pending = allocate(sizeof(*pending));

@@ -11,6 +11,8 @@ import argparse
 import tempfile
 
 from tests.support.test_support import run_command
+from tests.support.project import invoke
+from tests.language.ownership.factoring import check_lsp
 
 
 def main():
@@ -78,6 +80,32 @@ def main():
         expect("app", ["build", "--no-weak-sets"], True)
         expect("app", ["build", "--no-weak-map-keys"], False, map_error)
         expect("app", ["build", "--no-weak-sets", "--no-weak-map-keys"], False, map_error)
+        invoke(root, compiler, 'create', 'cli', 'toggle')
+        app = root / 'toggle'
+        source = app / 'src/toggle/main.meo'
+        for declaration, flag, error in (
+                ('class Item {} void main(){Set<weak Item> s_items=new Set<weak Item>();print(1);}',
+                 '--no-weak-sets', set_error),
+                ('class Item {} void main(){Map<weak Item,int64> s_items=new Map<weak Item,int64>();print(1);}',
+                 '--no-weak-map-keys', map_error),
+                ('void unused<T : object>(Set<weak T> w_items){} void main(){print(1);}',
+                 '--no-weak-sets', set_error),
+                ('void unused<T : object>(Map<weak T,int64> w_items){} void main(){print(1);}',
+                 '--no-weak-map-keys', map_error)):
+            program = 'module toggle; import std.console {print}; ' + declaration
+            source.write_text(program, encoding='utf8')
+            invoke(app, compiler, 'check')
+            check_lsp(compiler, app, source, program)
+            invoke(app, compiler, 'build')
+            invoke(app, compiler, 'build', '--debug')
+            assert invoke(app, compiler, 'run').stdout.strip() == '1'
+            saved = {p: p.read_bytes() for p in (app / 'build').rglob('*') if p.is_file()}
+            for args in [('build', flag), ('build', '--debug', flag)]:
+                failed = invoke(app, compiler, *args, status=1)
+                assert error in failed.stderr, failed
+                assert all(p.read_bytes() == data for p, data in saved.items())
+            assert invoke(app, compiler, 'run').stdout.strip() == '1'
+        print('PASS created-project weak collection options, default LSP, profiles and rollback')
         print("PASS weak collection switches")
 
 

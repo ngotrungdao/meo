@@ -29,7 +29,7 @@ use requires it.
 
 | Responsibility | Shared implementation |
 | --- | --- |
-| Command grammar, options and argument separator | [CLI commands](../../driver/common/cli_commands.c) |
+| Command grammar, options and argument separator | [CLI commands](../../driver/common/commands/cli_commands.c) |
 | Manifest and dependency resolution | [Manifest](../../driver/common/package_manifest.c) and [graph](../../driver/common/package_graph.c) |
 | Package guard and locking | [Locks](../../driver/common/package_lock.c) |
 | Build profiles and target selection | [Plan](../../driver/common/package_plan.c) |

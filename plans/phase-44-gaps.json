@@ -1,0 +1,441 @@
+{
+  "schema": 1,
+  "status": "planning-audit",
+  "scope": "bounded repository review and offline workflow probes; no new universal correctness/security claim",
+  "baseline": {
+    "head": "21c64fb5366e7640fd74b7e22135ad2ed489f1dd",
+    "source_state": "existing uncommitted Phase 43 implementation; HEAD alone is not its identity",
+    "source_manifest_sha256": "7dcfdbd2f5a461e59af44a0db3e29084ab68e394f3f9639a039e0840f30cf86f",
+    "source_files": 3231
+  },
+  "inventory": {
+    "entries": 213,
+    "tiers": {
+      "manual": 67,
+      "quick": 44,
+      "engine": 14,
+      "editor": 2,
+      "standard": 1,
+      "matrix": 73,
+      "desktop": 1,
+      "candidate": 4,
+      "hardware": 1,
+      "fault": 2,
+      "scale": 1,
+      "platform": 3
+    }
+  },
+  "offline_probes": {
+    "windows": {
+      "host": "windows",
+      "compiler_sha256": "2a54671229d074d952c42d9308b6fe9ffef24d2e27b9f2c0237826c944d53619",
+      "version": "meo development (stdlib revision 70)",
+      "locked_source_edit": {
+        "before": "42",
+        "after": "63",
+        "lock_unchanged": true
+      },
+      "targeted_update": {
+        "help": "usage: meo update [dependency.path]",
+        "stderr": "targeted dependency updates are not yet supported\nno executable was replaced by this build"
+      },
+      "unused_generic": {
+        "unused_check": 0,
+        "used_check": 1
+      },
+      "packaging": {
+        "hashes": [
+          "fa1f40569c83ad3ff085f7c5e4f30b1e20a655a7f6ea1ceab19df33bf8f57c24",
+          "33198d092bab05dff14596e3234af2c249fb9ce859260b554fa8caba389e8ba4"
+        ],
+        "payload_equal": true,
+        "archive_equal": false
+      }
+    },
+    "linux": {
+      "host": "linux",
+      "compiler_sha256": "0171c8eb5d0d1bda28dc915abf5e6bf2e25517c8ede83122efcfc1e218f9b536",
+      "version": "meo development (stdlib revision 70)",
+      "locked_source_edit": {
+        "before": "42",
+        "after": "63",
+        "lock_unchanged": true
+      },
+      "targeted_update": {
+        "help": "usage: meo update [dependency.path]",
+        "stderr": "targeted dependency updates are not yet supported"
+      },
+      "unused_generic": {
+        "unused_check": 0,
+        "used_check": 1
+      },
+      "packaging": {
+        "hashes": [
+          "00f3f7c111f9a2cdddf9117e0910df1115904ef98104f12dadc2c0a5ac28f728",
+          "0b201a5e148fdd1e9e1f0df760f6b2c664a5bd1387d54a0902c849be40528a05"
+        ],
+        "payload_equal": true,
+        "archive_equal": false
+      }
+    }
+  },
+  "gaps": [
+    {
+      "id": "M01",
+      "priority": "P0",
+      "title": "Compatibility scope is not frozen",
+      "basis": "contract-gap",
+      "status": "open",
+      "accountable_owner": "language/API maintainer",
+      "work": "44.0,44.2",
+      "evidence": [
+        {
+          "path": "docs/status.md",
+          "fact": "experimental product and platform limits"
+        },
+        {
+          "path": "docs/interop/c-export.md",
+          "fact": "experimental versioned ABI"
+        },
+        {
+          "path": "compiler/src/core/compiler.c",
+          "fact": "diagnostic_id derives identity from format text"
+        }
+      ],
+      "closure": "Approve the supported subset and compatibility directions; preserve current API layouts and diagnostic IDs; frozen old-client/map/diagnostic regressions pass."
+    },
+    {
+      "id": "M02",
+      "priority": "P0",
+      "title": "Release approval must cover every version",
+      "basis": "static-policy-gap-and-external-blocker",
+      "status": "open",
+      "accountable_owner": "release policy owner and authorized security reviewer",
+      "work": "44.1",
+      "evidence": [
+        {
+          "path": ".github/workflows/release.yml",
+          "fact": "publish excludes v0.1.0 only"
+        },
+        {
+          "path": "tests/tooling/cli/release_hold_tests.py",
+          "fact": "check_workflow requires that exact literal"
+        },
+        {
+          "path": "docs/internals/releases.md",
+          "fact": "Release decision retains security/publication hold"
+        }
+      ],
+      "closure": "Version-independent fail-closed approval binds revision, scope and exact assets; version bump, missing/stale approval and bypass-path mutations reject; external clearance remains mandatory."
+    },
+    {
+      "id": "M03",
+      "priority": "P0",
+      "title": "Full qualification is not a mandatory artifact gate",
+      "basis": "static-automation-gap",
+      "status": "open",
+      "accountable_owner": "test inventory and qualification coordinator",
+      "work": "44.3",
+      "evidence": [
+        {
+          "path": "tests/test_inventory.json",
+          "fact": "213 entries including 67 manual, 73 matrix, two fault and 44 quick"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "fact": "quick tier and analysis probes"
+        },
+        {
+          "path": ".github/workflows/candidate.yml",
+          "fact": "installed engine/editor workflow"
+        },
+        {
+          "path": ".github/workflows/driver-regression.yml",
+          "fact": "workflow_dispatch"
+        }
+      ],
+      "closure": "Versioned mandatory selection runs from a clean tree and gates release; missing, stale, skipped or mixed-artifact required evidence fails; restricted work is separately authorized."
+    },
+    {
+      "id": "M04",
+      "priority": "P0",
+      "title": "Systematic conformance and robustness qualification",
+      "basis": "evidence-gap-not-a-new-runtime-failure",
+      "status": "open",
+      "accountable_owner": "compiler conformance coordinator and feature owners",
+      "work": "44.4",
+      "evidence": [
+        {
+          "path": "compiler/src/frontend/parser_expressions.c",
+          "fact": "existing expression/interpolation/chain limits"
+        },
+        {
+          "path": "driver/common/json.c",
+          "fact": "existing JSON depth bound"
+        },
+        {
+          "path": "driver/lsp/lsp_protocol.c",
+          "fact": "existing message/header limits"
+        },
+        {
+          "path": "tests/compiler/probes/run_probes.py",
+          "fact": "existing model/randomized lifetime fixtures"
+        },
+        {
+          "path": "tests/infrastructure/check_rule_owners.py",
+          "fact": "curated ownership adapters and negative controls"
+        }
+      ],
+      "closure": "Reviewed deterministic corpus/seed/budget manifest exercises cross-feature and malformed-input invariants; minimized failures get shared-consumer regressions; all cleanup and recovery checks pass."
+    },
+    {
+      "id": "M05",
+      "priority": "P0",
+      "title": "Verified dependency content is separate from locked builds",
+      "basis": "reproduced-documented-boundary",
+      "status": "open",
+      "accountable_owner": "shared package planner; snapshot author owns acquisition",
+      "work": "44.5",
+      "evidence": [
+        {
+          "path": "driver/common/package_lock.c",
+          "fact": "package_write_local_lock serializes graph identity/edges"
+        },
+        {
+          "path": "docs/tooling/dependencies.md",
+          "fact": "content verification is a separate required step"
+        },
+        {
+          "path": "scripts/package_snapshot.py",
+          "fact": "existing reviewed source verification"
+        }
+      ],
+      "closure": "Approved verified-distribution metadata checks source/native pins before build/analysis/debug; editable path mode remains explicit and usable; tamper/repair/relocation/rollback controls pass without requiring Python/Git to consume."
+    },
+    {
+      "id": "M06",
+      "priority": "P1",
+      "title": "Advertised targeted update is unsupported",
+      "basis": "reproduced-cli-contract-gap",
+      "status": "open",
+      "accountable_owner": "shared CLI command contract",
+      "work": "44.5",
+      "evidence": [
+        {
+          "path": "driver/common/cli_commands.c",
+          "fact": "commands advertises update [dependency.path]"
+        },
+        {
+          "path": "driver/common/package_graph.c",
+          "fact": "package_prepare_build rejects targeted_update"
+        }
+      ],
+      "closure": "Help matches the supported command surface; targeted update is either reviewed and implemented or no longer advertised; dependency explanations and recovery use one shared planner."
+    },
+    {
+      "id": "M07",
+      "priority": "P1",
+      "title": "User-visible build identity is fragmented",
+      "basis": "reproduced-identity-gap",
+      "status": "open",
+      "accountable_owner": "shared build/release identity manifest",
+      "work": "44.2",
+      "evidence": [
+        {
+          "path": "driver/common/cli_commands.c",
+          "fact": "version reports development plus stdlib revision"
+        },
+        {
+          "path": "driver/lsp/lsp_server.c",
+          "fact": "handle_initialize hardcodes 0.1.0"
+        },
+        {
+          "path": "editors/vscode/package.json",
+          "fact": "editor version source"
+        },
+        {
+          "path": "scripts/distribution.py",
+          "fact": "existing compiler/stdlib payload manifest"
+        }
+      ],
+      "closure": "CLI, doctor, LSP, editor reports and release receipts identify the same compiler/source/stdlib/toolchain and optional debug capabilities; mixed-installation negative controls reject or explain precisely."
+    },
+    {
+      "id": "M08",
+      "priority": "P1",
+      "title": "Large-project tool latency/recovery is not qualified",
+      "basis": "scale-evidence-gap-not-invalid-protocol",
+      "status": "open",
+      "accountable_owner": "analysis service and debugger snapshot owners",
+      "work": "44.6",
+      "evidence": [
+        {
+          "path": "driver/lsp/lsp_server.c",
+          "fact": "invalidate clears copied-result snapshot cache"
+        },
+        {
+          "path": "driver/analysis/analysis_service.c",
+          "fact": "each analyze invokes the compiler and adopts owned results"
+        },
+        {
+          "path": "editors/vscode/src/lsp/client.js",
+          "fact": "full-document didChange is intentional"
+        },
+        {
+          "path": "plans/phase-43.md",
+          "fact": "matched small-input timings and installed-host evidence"
+        }
+      ],
+      "closure": "Frozen workload/hardware/budget manifest passes cold/warm and rapid-edit/cancel/restart cases, bounded memory and debugger reads; exact latest-version editor results and no target side effects are verified."
+    },
+    {
+      "id": "M09",
+      "priority": "P0",
+      "title": "Authentic and reproducible delivery is not qualified",
+      "basis": "reproduced-packaging-and-documented-external-gaps",
+      "status": "open",
+      "accountable_owner": "release artifact manifest and delivery pipeline",
+      "work": "44.7",
+      "evidence": [
+        {
+          "path": "scripts/package_vscode_extension.py",
+          "fact": "build uses ZipFile.writestr default metadata"
+        },
+        {
+          "path": "scripts/release_archive.py",
+          "fact": "archive metadata inherits source/time information"
+        },
+        {
+          "path": "docs/internals/release-notices.md",
+          "fact": "binary reproducibility remains untested; candidate unsigned"
+        },
+        {
+          "path": "docs/internals/releases.md",
+          "fact": "release signing and external delivery remain deferred"
+        }
+      ],
+      "closure": "Fixed inputs produce deterministic archive metadata; compiler rebuild differences are measured; established authenticated delivery, matching source/notices and reviewed publisher identity pass negative controls."
+    },
+    {
+      "id": "M10",
+      "priority": "P0",
+      "title": "Current platform/install claims need one frozen contract",
+      "basis": "static-documentation-disagreement-and-evidence-gap",
+      "status": "open",
+      "accountable_owner": "platform support manifest and installed-candidate verifier",
+      "work": "44.7",
+      "evidence": [
+        {
+          "path": "docs/internals/releases.md",
+          "fact": "release archive section claims bundled macOS Clang/SDK; pristine Windows remains pending"
+        },
+        {
+          "path": "scripts/release_archive.py",
+          "fact": "payload omits llvm for macos-arm64"
+        },
+        {
+          "path": ".github/workflows/release.yml",
+          "fact": "macOS job uses host Xcode"
+        },
+        {
+          "path": "docs/internals/release-notices.md",
+          "fact": "Apple compiler/SDK not shipped"
+        },
+        {
+          "path": "tests/distribution/release/check_release_candidate.py",
+          "fact": "existing extraction/upgrade/recovery coverage"
+        }
+      ],
+      "closure": "Pristine Windows and declared native Linux baseline pass current extracted-artifact/upgrade tests; WSL and experimental targets remain separate; docs/archive/workflow contracts agree; strict platform gates are not bypassed."
+    },
+    {
+      "id": "M11",
+      "priority": "P0",
+      "title": "Provider/network clearance remains outstanding",
+      "basis": "documented-external-blocker-and-fresh-evidence-gap",
+      "status": "open",
+      "accountable_owner": "provider adapter owners and release reviewer",
+      "work": "44.8",
+      "evidence": [
+        {
+          "path": "docs/internals/releases.md",
+          "fact": "Windows 24A quarantine lacks clearance and live provider counts unverified"
+        },
+        {
+          "path": "docs/internals/platforms.md",
+          "fact": "HTTP deployment and experimental target boundaries"
+        },
+        {
+          "path": "tests/stdlib/network/tls_session.py",
+          "fact": "offline gated-provider controls and separate live opt-in"
+        }
+      ],
+      "closure": "Required provider rows have current lifecycle/resource receipts; only after explicit clearance and live-test authorization run bounded local protocol tests with protections intact; unverified GUI/mobile/device scope stays experimental."
+    },
+    {
+      "id": "M12",
+      "priority": "P1",
+      "title": "Independent sustained use and maintenance promise",
+      "basis": "documented-adoption-and-process-evidence-gap",
+      "status": "open",
+      "accountable_owner": "application acceptance coordinator and release maintainer",
+      "work": "44.9",
+      "evidence": [
+        {
+          "path": "applications/prepare26.py",
+          "fact": "existing real-project application creation"
+        },
+        {
+          "path": "tests/integration/database/database_search.py",
+          "fact": "existing database workflow"
+        },
+        {
+          "path": "tests/integration/graphics/workbench.py",
+          "fact": "existing application integration"
+        },
+        {
+          "path": "docs/internals/releases.md",
+          "fact": "external feedback remains deferred"
+        },
+        {
+          "path": "docs/guides/migration.md",
+          "fact": "existing migration guide"
+        }
+      ],
+      "closure": "Required real application workflows complete two candidate change/upgrade cycles; at least two authorized independent developer sessions pass; unresolved serious reports and support/security/rollback ownership are explicit."
+    }
+  ],
+  "requirement_addenda": [
+    {
+      "id": "T01",
+      "origin": "subsequent user-directed Dart/Flutter research and data-driven CLI requirement; not an original audited gap",
+      "status": "proposed",
+      "owner": "shared driver planner, registered platform providers and existing compiler/LSP/DAP/editor owners",
+      "work_package": "44.5a-h",
+      "research": "plans/phase-44-toolchain-research.md",
+      "plan": "plans/phase-44-toolchain.md",
+      "capability_register": "plans/phase-44-cli-parity.md",
+      "folder_layout": "plans/phase-44-toolchain-layout.md",
+      "folder_layout_recorded": "2026-12-31",
+      "implementation_bootstrap": "plans/phase-44-cli-bootstrap.md",
+      "implementation_languages": "CLI toolchain in Meo under toolchain; compiler/runtime in C; narrow C driver bridge with staged retirement of duplicate legacy behavior",
+      "bootstrap_updates": "each integrated compiler/language/runtime update qualifies and promotes its exact compiler pin; failed or untested candidates cannot replace the known-good seed; retain rollback artifacts and matching CLI source identity",
+      "bootstrap_retention": "per host retain only the active and one rollback seed, plus at most one transient candidate; reclaim superseded rollback and invocation scratch/staging with crash recovery; never persist compiler installations in system temp",
+      "product_contract": "one meo frontend, meo.toml, meo.lock and shared package/build planner; optional application components preserve Meo language/ownership semantics and do not create a framework frontend or second package manager",
+      "development_contract": "language/compiler/runtime and CLI toolchain are separate development tracks, components, work orders and tests; existing compiler API/ABI and reviewed bridges define integration; no new compiler semantic dependency on command/provider/editor code",
+      "closure": "C01-C18 explicitly account for documented Flutter workflows and Meo user commands; shared registry/parser, templates, profiles, settings, artifacts and providers reuse one pipeline; independent command and target fixtures work without compiler, generic CLI or VS Code rebuild; deferred features and real target qualification remain explicit."
+    }
+  ],
+  "exclusions": [
+    "production implementation",
+    "new full qualification/fault campaigns",
+    "remote CI execution",
+    "pristine OS images",
+    "remote macOS",
+    "stress",
+    "live TCP",
+    "10.10",
+    "signing/publication",
+    "tester outreach"
+  ]
+}

@@ -104,6 +104,9 @@ void parser_headers(Parser *p);
 void parser_predeclare_callables(Parser parser);
 void parser_declarations(Parser *p);
 int parser_enum_backing(Parser *p);
+void parser_require_type_arity(Token use, unsigned arguments, unsigned parameters);
+void parser_require_nonnullable_bound(Token use, int nullable);
+void parser_require_nonchannel(Token use);
 uint64_t parser_enum_member_value(Parser *p, int backing, int has_previous, uint64_t previous);
 
 #endif

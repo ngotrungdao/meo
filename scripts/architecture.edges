@@ -1,5 +1,26 @@
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler.c emit_c_ready_local->fatal_error
 # Reviewed at 55811e5. See docs/internals/compiler.md. No wildcards.
+# Phase 43: parser adapters reuse resolved source policy; LSP shares only
+# the AST-free argument-slot kernel, without compiler invocation pointers.
+call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_function_parameters->function_resource_eligible
+call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_validation.c resolve_loop_names->require_jump_scope
+include driver/lsp/lsp_cursor.c compiler/src/types/argument_slots.h
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->require_nonopaque_field
+call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_native_struct->require_nonopaque_field
+call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_exception->require_exception_field
+call compiler/src/frontend/parser_external.c compiler/src/sema/sema_validation.c parser_external->require_nonopaque_array
+include driver/debug/debug_view.c compiler/src/debug/scalar_facts.h
+call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_class_body->require_static_constructor
+call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_classes.c validate_deferred_class_fields->require_class_field_storage
+call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_capabilities.c parser_statement->require_nontransfer
+context compiler/src/sema/sema_specialization.c discover->resource_result_use
+call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_validation.c parse_try->require_catch_type
+call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_validation.c parser_statement->require_nonexception_local
+call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c function_header->function_resource_eligible
+call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_function_parameters->require_weak_collection_feature
+call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->require_generic_pointer_free
+call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_check_disabled_collection->weak_collection_disabled
+context compiler/src/types/sema_types.c weak_collection_disabled->disabled_features
 
 # Existing header bridges
 include compiler/src/core/compiler_modules.c compiler/src/embedded_basic.h
@@ -73,7 +94,6 @@ call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->struct_for_type
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_enum->find_struct
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_enum->intern_struct
-call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->base_value_type
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->find_struct
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_exception->intern_struct
 call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler_modules.c parse_expression->resolve_import_qualifier
@@ -377,7 +397,6 @@ context compiler/src/sema/sema_flow.c require_received->current_flow
 context compiler/src/source/source.c source_register->sources
 context compiler/src/frontend/parser.c parser_declarations->classes
 context compiler/src/frontend/parser.c parser_declarations->functions
-context compiler/src/frontend/parser_declarations.c parser_function_parameters->disabled_features
 context compiler/src/frontend/parser_expressions.c parse_lambda->lambda_count
 context compiler/src/frontend/parser_generic_validation.c parser_check_named_bounds->pending_constraints
 context compiler/src/frontend/parser_generic_validation.c parser_check_named_bounds->pending_iterations
@@ -414,7 +433,6 @@ context compiler/src/frontend/generic_instances.c specialize_generic->specializa
 context compiler/src/frontend/parser_generics.c validate_generic_alias_names->generic_aliases
 context compiler/src/frontend/parser_generics.c validate_deferred_class_fields->generic_classes
 context compiler/src/frontend/parser_types.c parse_object_type->classes
-context compiler/src/frontend/parser_types.c parser_check_disabled_collection->disabled_features
 context compiler/src/sema/sema.c validate_functions->classes
 context compiler/src/sema/sema.c validate_functions->entry_module
 context compiler/src/sema/sema.c validate_functions->functions
@@ -532,7 +550,6 @@ context compiler/src/sema/sema_structs.c validate_structs->functions
 context compiler/src/sema/sema_structs.c validate_structs->struct_layouts
 context compiler/src/sema/sema_structs.c validate_structs->structs
 context compiler/src/types/sema_types.c find_struct->structs
-context compiler/src/types/sema_types.c intern_map_type->disabled_features
 context compiler/src/types/sema_types.c intern_map_type->map_types
 context compiler/src/types/sema_types.c intern_nested_list->nested_lists
 context compiler/src/types/sema_types.c intern_struct->structs
@@ -727,29 +744,39 @@ context compiler/src/effects/sema_program.c sema_program_dump->structs
 context compiler/src/codegen/c/emit_c_library.c emit_c_library_exports->functions
 context compiler/src/codegen/c/emit_c_library.c emit_c_library_exports->struct_layouts
 context compiler/src/codegen/c/emit_c_library.c emit_collection_inputs->functions
-context compiler/src/codegen/c/emit_c_library.c emit_collection_level->functions
 context compiler/src/codegen/c/emit_c_library.c emit_library_array_types->functions
 context compiler/src/codegen/c/emit_c_library.c emit_library_struct_declarations->struct_layouts
-context compiler/src/codegen/c/emit_c_library.c emit_managed_views->functions
 context compiler/src/codegen/c/emit_c_library.c emit_managed_views->struct_layouts
 context compiler/src/codegen/c/emit_c_library.c emit_native_transfer_literal_checks->functions
-context compiler/src/codegen/c/emit_c_library.c library_abi_version->functions
-context compiler/src/codegen/c/emit_c_library.c library_abi_version->struct_layouts
-context compiler/src/codegen/c/emit_c_library.c library_export->entry_module
-context compiler/src/codegen/c/emit_c_library.c library_first_array_output->functions
-context compiler/src/codegen/c/emit_c_library.c library_has_nested_array->functions
-context compiler/src/codegen/c/emit_c_library.c library_has_string_array->functions
-context compiler/src/codegen/c/emit_c_library.c library_image_struct_type->functions
-context compiler/src/codegen/c/emit_c_library.c library_legacy_struct_type->functions
-context compiler/src/codegen/c/emit_c_library.c library_legacy_struct_type->structs
-context compiler/src/codegen/c/emit_c_library.c library_nested_array_helper_name->functions
-context compiler/src/codegen/c/emit_c_library.c library_prefix->entry_module
-context compiler/src/codegen/c/emit_c_library.c library_ranges_overlap_name->functions
-context compiler/src/codegen/c/emit_c_library.c library_struct_helper->functions
-context compiler/src/codegen/c/emit_c_library.c library_struct_is_public->functions
-context compiler/src/codegen/c/emit_c_library.c library_struct_type->entry_module
-context compiler/src/codegen/c/emit_c_library.c library_struct_type->structs
-context compiler/src/codegen/c/emit_c_library.c managed_result_exported->functions
+context compiler/src/sema/sema_capabilities.c require_transfer_context->transfer_expression
+context compiler/src/sema/sema_capabilities.c set_transfer_context->transfer_expression
+# Phase 43: unchanged invocation facts moved with the pure target planners.
+context compiler/src/codegen/c/library_plan.c library_abi_version->functions
+context compiler/src/codegen/c/library_plan.c library_abi_version->struct_layouts
+context compiler/src/codegen/c/library_plan.c library_export->entry_module
+context compiler/src/codegen/c/library_plan.c library_first_array_output->functions
+context compiler/src/codegen/c/library_plan.c library_has_nested_array->functions
+context compiler/src/codegen/c/library_plan.c library_has_string_array->functions
+context compiler/src/codegen/c/library_plan.c library_image_struct_type->functions
+context compiler/src/codegen/c/library_plan.c library_legacy_struct_type->functions
+context compiler/src/codegen/c/library_plan.c library_legacy_struct_type->structs
+context compiler/src/codegen/c/library_plan.c library_nested_array_helper_name->functions
+context compiler/src/codegen/c/library_plan.c library_prefix->entry_module
+context compiler/src/codegen/c/library_plan.c library_ranges_overlap_name->functions
+context compiler/src/codegen/c/library_plan.c library_struct_helper->functions
+context compiler/src/codegen/c/library_plan.c library_struct_is_public->functions
+context compiler/src/codegen/c/library_plan.c library_struct_type->entry_module
+context compiler/src/codegen/c/library_plan.c library_struct_type->structs
+context compiler/src/codegen/c/library_plan.c library_plan_managed_result_exported->functions
+context compiler/src/codegen/c/library_plan.c plan_c_library_namespace->functions
+context compiler/src/codegen/c/library_plan.c plan_c_library_namespace->struct_layouts
+context compiler/src/codegen/c/library_plan.c plan_c_library_namespace->library_namespace_planned
+context compiler/src/codegen/c/library_plan.c plan_collection_namespace->functions
+context compiler/src/codegen/c/emit_c_library.c emit_c_library_exports->library_namespace_planned
+call compiler/src/codegen/c/emit_c_library.c compiler/src/core/compiler.c emit_c_library_exports->fatal_error
+# Only the pure selected-target planner crosses from orchestration; no writer.
+include compiler/src/core/compiler.c compiler/src/codegen/c/library_plan.h
+call compiler/src/core/compiler.c compiler/src/codegen/c/library_plan.c generate_source->plan_c_library_namespace
 call driver/common/package_compile.c compiler/src/core/compiler.c package_run_build->compiler_generate_source_build
 call driver/common/package_graph.c compiler/src/core/compiler_modules.c load_catalog->standard_feature_gate
 call driver/common/package_graph.c compiler/src/frontend/parser_names.c package_load->meo_valid_module_name
@@ -772,7 +799,7 @@ include compiler/src/codegen/c/emit_c_library.c driver/common/source_build.h
 include compiler/src/core/analysis.c driver/common/source_build.h
 include compiler/src/core/compiler.c driver/common/source_build.h
 include compiler/src/core/compiler_modules.c driver/common/source_build.h
-include driver/common/cli_commands.c compiler/src/standard_packages.h
+include driver/common/commands/cli_commands.c compiler/src/standard_packages.h
 include driver/common/package_build_internal.h compiler/src/standard_packages.h
 include runtime/memory/string_sink_runtime.h compiler/include/meo_string_sink.h
 state driver/cli/main_macos.c build_executable->meo_link_units
@@ -785,7 +812,7 @@ state driver/host/linux/native_linux_link.c link_linux_native->meo_link_units
 state driver/host/linux/unit_arguments.h unit_arguments->meo_link_units
 state driver/host/windows/clang_backend.c append_c_units->meo_link_units
 state driver/host/windows/clang_backend.c build_output->meo_link_units
-call driver/common/cli_commands.c compiler/src/frontend/parser_names.c meo_cli_valid_project_name->meo_valid_module_name
+call driver/common/commands/cli_commands.c compiler/src/frontend/parser_names.c meo_cli_valid_project_name->meo_valid_module_name
 call compiler/src/codegen/c/emit_c_debug.c compiler/src/core/compiler_modules.c debug_qualified_name->token_module
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_begin->debug_cleanup
 context compiler/src/codegen/c/emit_c_debug.c emit_c_debug_program_begin->debug_cleanup_data

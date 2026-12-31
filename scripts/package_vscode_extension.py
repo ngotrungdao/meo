@@ -89,10 +89,16 @@ def build(output):
     package = read_package()
     output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("[Content_Types].xml", CONTENT_TYPES)
-        archive.writestr("extension.vsixmanifest", manifest(package))
-        for relative in extension_files():
-            archive.writestr("extension/" + relative, extension_bytes(relative))
+        entries = {"[Content_Types].xml": CONTENT_TYPES.encode("utf-8"),
+                   "extension.vsixmanifest": manifest(package).encode("utf-8")}
+        entries.update(("extension/" + relative, extension_bytes(relative))
+                       for relative in extension_files())
+        for name, content in sorted(entries.items()):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, content, compresslevel=9)
     verify(output)
     return output
 

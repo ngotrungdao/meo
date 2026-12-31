@@ -1,0 +1,3204 @@
+{
+  "schema": 1,
+  "kind": "Phase 43 audit evidence, not expected future language behavior",
+  "source_commit": "21c64fb5366e7640fd74b7e22135ad2ed489f1dd",
+  "compiler_hashes": {
+    "windows": "fa21c25f3f5d1326c906bb0756062ad80d93ecc6f34a37c9cbf7045e9fa5c607",
+    "linux": "02ace6028e02f272edcc5aa1e3225804ec854748c1a3b0b531c01ecca21df20c"
+  },
+  "inventory": {
+    "authored_src_files": 126,
+    "literal_diagnostic_sites": 1124,
+    "cross_file_repeated_formats": 62,
+    "note": "Locator inventory; equal diagnostic formats alone do not establish duplicated policy."
+  },
+  "families": [
+    {
+      "id": "O1",
+      "rule": "Resolved intrinsic and collection operation contracts",
+      "proposed_owner": "sema operation resolution; private resolved operation descriptors"
+    },
+    {
+      "id": "O2",
+      "rule": "Control transfer, constructor entry and return contracts",
+      "proposed_owner": "frontend resolved control targets plus sema function/return validation"
+    },
+    {
+      "id": "O3",
+      "rule": "Declaration, member and layout eligibility",
+      "proposed_owner": "sema declaration/member policy with deferred layout facts"
+    },
+    {
+      "id": "O4",
+      "rule": "Type eligibility, nullable and generic constraints",
+      "proposed_owner": "types/capabilities and normalized constraint validation"
+    },
+    {
+      "id": "O5",
+      "rule": "Callable, task, resource and borrow roles",
+      "proposed_owner": "sema callable/capability/argument contracts"
+    },
+    {
+      "id": "O6",
+      "rule": "Operands, optional presence and numeric range facts",
+      "proposed_owner": "sema destinations and existing type relations; representation assertions stay in lowering"
+    },
+    {
+      "id": "O7",
+      "rule": "Editor candidate visibility and argument applicability",
+      "proposed_owner": "compiler query/access and argument-binding policy, partial-input projection"
+    },
+    {
+      "id": "O8",
+      "rule": "Debugger type and storage facts",
+      "proposed_owner": "compiler type/storage classification with debug-specific bounded projection"
+    },
+    {
+      "id": "O9",
+      "rule": "Effect classification and proof dependencies",
+      "proposed_owner": "effects descriptors and sealed call/dispatch graph; distinct proofs retain distinct results"
+    },
+    {
+      "id": "O10",
+      "rule": "Selected C namespace and native capability planning",
+      "proposed_owner": "private target/native preparation plan before emission"
+    },
+    {
+      "id": "O11",
+      "rule": "Lexical and structural scanning boundaries",
+      "proposed_owner": "frontend vocabulary/lexical facts; distinct recovery/scanning/runtime limits remain explicit"
+    }
+  ],
+  "repeated_diagnostic_groups": [
+    {
+      "id": "D01",
+      "format": "cannot read native.source for module '%s'",
+      "family": "O10",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/core/compiler.c",
+          "line": 298,
+          "function": "generate_source",
+          "kind": "fail",
+          "message": "cannot read native.source for module '%s'"
+        },
+        {
+          "file": "compiler/src/core/compiler_modules.c",
+          "line": 213,
+          "function": "select_module_sources",
+          "kind": "fail",
+          "message": "cannot read native.source for module '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D02",
+      "format": "owned C pointer result requires a NativeResource constructor",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/effects/sema_effects.c",
+          "line": 231,
+          "function": "sema_effects_call",
+          "kind": "fail",
+          "message": "owned C pointer result requires a NativeResource constructor"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "line": 332,
+          "function": "emit_c_lowering_lower",
+          "kind": "fail",
+          "message": "owned C pointer result requires a NativeResource constructor"
+        }
+      ]
+    },
+    {
+      "id": "D03",
+      "format": "duplicate class '%s'",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser.c",
+          "line": 156,
+          "function": "parser_declarations",
+          "kind": "fail",
+          "message": "duplicate class '%s'"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "line": 211,
+          "function": "validate_class_members",
+          "kind": "fail",
+          "message": "duplicate class '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D04",
+      "format": "duplicate interface '%s'",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser.c",
+          "line": 177,
+          "function": "parser_declarations",
+          "kind": "fail",
+          "message": "duplicate interface '%s'"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "line": 235,
+          "function": "validate_class_members",
+          "kind": "fail",
+          "message": "duplicate interface '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D05",
+      "format": "only value types can be marked nullable",
+      "family": "O4",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_constraints.c",
+          "line": 417,
+          "function": "check_bound_arguments",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "line": 361,
+          "function": "parser_class_body",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 103,
+          "function": "parser_binding",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 179,
+          "function": "parse_object_local",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 302,
+          "function": "parse_iteration_binding",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "line": 136,
+          "function": "parser_nullable_named_struct",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "line": 143,
+          "function": "parser_nullable_named_struct",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "line": 232,
+          "function": "parser_type",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "line": 557,
+          "function": "parser_type_list",
+          "kind": "fail",
+          "message": "only value types can be marked nullable"
+        }
+      ]
+    },
+    {
+      "id": "D06",
+      "format": "wrong number of type arguments to '%s'",
+      "family": "O4",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_constraints.c",
+          "line": 435,
+          "function": "check_bound_arguments",
+          "kind": "fail",
+          "message": "wrong number of type arguments to '%s'"
+        },
+        {
+          "file": "compiler/src/frontend/parser_generic_validation.c",
+          "line": 149,
+          "function": "parser_validate_type_arguments",
+          "kind": "fail",
+          "message": "wrong number of type arguments to '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D07",
+      "format": "a class or interface constraint cannot be nullable",
+      "family": "O4",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_constraints.c",
+          "line": 503,
+          "function": "validate_bound_patterns",
+          "kind": "fail",
+          "message": "a class or interface constraint cannot be nullable"
+        },
+        {
+          "file": "compiler/src/frontend/parser_generic_validation.c",
+          "line": 190,
+          "function": "parser_check_named_bounds",
+          "kind": "fail",
+          "message": "a class or interface constraint cannot be nullable"
+        }
+      ]
+    },
+    {
+      "id": "D08",
+      "format": "resource parameters require an internal function or concrete class method",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "line": 53,
+          "function": "parser_function_parameters",
+          "kind": "fail",
+          "message": "resource parameters require an internal function or concrete class method"
+        },
+        {
+          "file": "compiler/src/sema/sema.c",
+          "line": 481,
+          "function": "validate_parameters",
+          "kind": "fail",
+          "message": "resource parameters require an internal function or concrete class method"
+        }
+      ]
+    },
+    {
+      "id": "D09",
+      "format": "%s are disabled by compiler option",
+      "family": "O4",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "line": 100,
+          "function": "parser_function_parameters",
+          "kind": "fail",
+          "message": "%s are disabled by compiler option"
+        },
+        {
+          "file": "compiler/src/types/sema_types.c",
+          "line": 94,
+          "function": "intern_map_type",
+          "kind": "fail",
+          "message": "%s are disabled by compiler option"
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "format": "NativeResource returns require an internal top-level function or concrete class method",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "line": 155,
+          "function": "function_header",
+          "kind": "fail",
+          "message": "NativeResource returns require an internal top-level function or concrete class method"
+        },
+        {
+          "file": "compiler/src/sema/sema.c",
+          "line": 465,
+          "function": "validate_parameters",
+          "kind": "fail",
+          "message": "NativeResource returns require an internal top-level function or concrete class method"
+        }
+      ]
+    },
+    {
+      "id": "D11",
+      "format": "Channel<T> requires a strong local owner; pass an endpoint instead",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "line": 341,
+          "function": "parser_class_body",
+          "kind": "fail",
+          "message": "Channel<T> requires a strong local owner; pass an endpoint instead"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 68,
+          "function": "parser_binding",
+          "kind": "fail",
+          "message": "Channel<T> requires a strong local owner; pass an endpoint instead"
+        }
+      ]
+    },
+    {
+      "id": "D12",
+      "format": "opaque C struct '%s' cannot be stored in a field",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "line": 355,
+          "function": "parser_class_body",
+          "kind": "fail",
+          "message": "opaque C struct '%s' cannot be stored in a field"
+        },
+        {
+          "file": "compiler/src/frontend/parser_external.c",
+          "line": 140,
+          "function": "parser_native_struct",
+          "kind": "fail",
+          "message": "opaque C struct '%s' cannot be stored in a field"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "line": 92,
+          "function": "validate_structs",
+          "kind": "fail",
+          "message": "opaque C struct '%s' cannot be stored in a field"
+        }
+      ]
+    },
+    {
+      "id": "D13",
+      "format": "static strong property '%s' requires a constructor",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "line": 370,
+          "function": "parser_class_body",
+          "kind": "fail",
+          "message": "static strong property '%s' requires a constructor"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "line": 279,
+          "function": "validate_class_members",
+          "kind": "fail",
+          "message": "static strong property '%s' requires a constructor"
+        }
+      ]
+    },
+    {
+      "id": "D14",
+      "format": "exception field '%s' must be a primitive, string, or enum value",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "line": 541,
+          "function": "parser_exception",
+          "kind": "fail",
+          "message": "exception field '%s' must be a primitive, string, or enum value"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "line": 97,
+          "function": "validate_structs",
+          "kind": "fail",
+          "message": "exception field '%s' must be a primitive, string, or enum value"
+        }
+      ]
+    },
+    {
+      "id": "D15",
+      "format": "interpolation nesting limit exceeded",
+      "family": "O11",
+      "classification": "shared predicate or distinct responsibility; not a demonstrated independent rule",
+      "disposition": "different parser, uninstantiated-generic and lowering walks; review limit semantics without merging the walks",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_expressions.c",
+          "line": 51,
+          "function": "parse_interpolations",
+          "kind": "fail",
+          "message": "interpolation nesting limit exceeded"
+        },
+        {
+          "file": "compiler/src/frontend/parser_generics.c",
+          "line": 135,
+          "function": "observe_template",
+          "kind": "fail",
+          "message": "interpolation nesting limit exceeded"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_strings.c",
+          "line": 81,
+          "function": "emit_c_lower_string_method",
+          "kind": "fail",
+          "message": "interpolation nesting limit exceeded"
+        }
+      ]
+    },
+    {
+      "id": "D16",
+      "format": "Isolate<T> requires an isolate initializer",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_expressions.c",
+          "line": 152,
+          "function": "parse_expression",
+          "kind": "fail",
+          "message": "Isolate<T> requires an isolate initializer"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 208,
+          "function": "parse_object_local",
+          "kind": "fail",
+          "message": "Isolate<T> requires an isolate initializer"
+        },
+        {
+          "file": "compiler/src/sema/sema_callable.c",
+          "line": 201,
+          "function": "require_task_initializer",
+          "kind": "fail",
+          "message": "Isolate<T> requires an isolate initializer"
+        }
+      ]
+    },
+    {
+      "id": "D17",
+      "format": "Task<T> requires an async initializer",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_expressions.c",
+          "line": 154,
+          "function": "parse_expression",
+          "kind": "fail",
+          "message": "Task<T> requires an async initializer"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 210,
+          "function": "parse_object_local",
+          "kind": "fail",
+          "message": "Task<T> requires an async initializer"
+        }
+      ]
+    },
+    {
+      "id": "D18",
+      "format": "opaque C struct '%s' cannot be an array element",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_external.c",
+          "line": 614,
+          "function": "parser_external",
+          "kind": "fail",
+          "message": "opaque C struct '%s' cannot be an array element"
+        },
+        {
+          "file": "compiler/src/sema/sema.c",
+          "line": 864,
+          "function": "validate_functions",
+          "kind": "fail",
+          "message": "opaque C struct '%s' cannot be an array element"
+        }
+      ]
+    },
+    {
+      "id": "D19",
+      "format": "record '%s' cannot be stored in a class field. Use an embedded class",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_generics.c",
+          "line": 350,
+          "function": "validate_deferred_class_fields",
+          "kind": "fail",
+          "message": "record '%s' cannot be stored in a class field. Use an embedded class"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "line": 201,
+          "function": "check_layout_field",
+          "kind": "fail",
+          "message": "record '%s' cannot be stored in a class field. Use an embedded class"
+        }
+      ]
+    },
+    {
+      "id": "D20",
+      "format": "ReceiveResult requires an initialized local",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 390,
+          "function": "parser_statement",
+          "kind": "fail",
+          "message": "ReceiveResult requires an initialized local"
+        },
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "line": 286,
+          "function": "parse_object_type",
+          "kind": "fail",
+          "message": "ReceiveResult requires an initialized local"
+        }
+      ]
+    },
+    {
+      "id": "D21",
+      "format": "exception values can only be bound in a catch clause",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 410,
+          "function": "parser_statement",
+          "kind": "fail",
+          "message": "exception values can only be bound in a catch clause"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 559,
+          "function": "require_local_initializer",
+          "kind": "fail",
+          "message": "exception values can only be bound in a catch clause"
+        }
+      ]
+    },
+    {
+      "id": "D22",
+      "format": "transfer is only supported for a native transfer parameter",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 423,
+          "function": "parser_statement",
+          "kind": "fail",
+          "message": "transfer is only supported for a native transfer parameter"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_construction.c",
+          "line": 381,
+          "function": "emit_c_value_argument",
+          "kind": "fail",
+          "message": "transfer is only supported for a native transfer parameter"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "line": 270,
+          "function": "emit_c_lowering_lower",
+          "kind": "fail",
+          "message": "transfer is only supported for a native transfer parameter"
+        },
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "line": 133,
+          "function": "plan_native_arguments",
+          "kind": "fail",
+          "message": "transfer is only supported for a native transfer parameter"
+        },
+        {
+          "file": "compiler/src/sema/sema_inference.c",
+          "line": 560,
+          "function": "report_invalid_generic_arguments",
+          "kind": "fail",
+          "message": "transfer is only supported for a native transfer parameter"
+        }
+      ]
+    },
+    {
+      "id": "D23",
+      "format": "break and continue cannot exit a finally block",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 547,
+          "function": "resolve_loop_names",
+          "kind": "fail",
+          "message": "break and continue cannot exit a finally block"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "line": 33,
+          "function": "emit_c_statement_loop_jump",
+          "kind": "fail",
+          "message": "break and continue cannot exit a finally block"
+        }
+      ]
+    },
+    {
+      "id": "D24",
+      "format": "'%s' requires an enclosing %s",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 548,
+          "function": "resolve_loop_names",
+          "kind": "fail",
+          "message": "'%s' requires an enclosing %s"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "line": 35,
+          "function": "emit_c_statement_loop_jump",
+          "kind": "fail",
+          "message": "'%s' requires an enclosing %s"
+        }
+      ]
+    },
+    {
+      "id": "D25",
+      "format": "rethrow is only permitted inside a catch clause",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 553,
+          "function": "resolve_loop_names",
+          "kind": "fail",
+          "message": "rethrow is only permitted inside a catch clause"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "line": 77,
+          "function": "emit_c_statement_rethrow",
+          "kind": "fail",
+          "message": "rethrow is only permitted inside a catch clause"
+        }
+      ]
+    },
+    {
+      "id": "D26",
+      "format": "return is not permitted inside a finally block",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 556,
+          "function": "resolve_loop_names",
+          "kind": "fail",
+          "message": "return is not permitted inside a finally block"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "line": 84,
+          "function": "emit_c_statement_return",
+          "kind": "fail",
+          "message": "return is not permitted inside a finally block"
+        }
+      ]
+    },
+    {
+      "id": "D27",
+      "format": "catch type '%s' is not an exception",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "line": 602,
+          "function": "parse_try",
+          "kind": "fail",
+          "message": "catch type '%s' is not an exception"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "line": 25,
+          "function": "validate_structs",
+          "kind": "fail",
+          "message": "catch type '%s' is not an exception"
+        }
+      ]
+    },
+    {
+      "id": "D28",
+      "format": "%s",
+      "family": "O11",
+      "classification": "shared predicate or distinct responsibility; not a demonstrated independent rule",
+      "disposition": "generic diagnostic forwarding; matching format is not a duplicated language rule",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "line": 417,
+          "function": "parser_check_disabled_collection",
+          "kind": "fail",
+          "message": "%s"
+        },
+        {
+          "file": "compiler/src/sema/sema_capabilities.c",
+          "line": 179,
+          "function": "require_resource_transfer",
+          "kind": "fail",
+          "message": "%s"
+        },
+        {
+          "file": "compiler/src/sema/sema_iteration.c",
+          "line": 131,
+          "function": "iterable_shape",
+          "kind": "fail",
+          "message": "%s"
+        },
+        {
+          "file": "compiler/src/sema/sema_iteration.c",
+          "line": 644,
+          "function": "resolve_iteration",
+          "kind": "fail",
+          "message": "%s"
+        }
+      ]
+    },
+    {
+      "id": "D29",
+      "format": "native pointers cannot be used as generic type arguments",
+      "family": "O4",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/frontend/parser_types.c",
+          "line": 561,
+          "function": "parser_type_list",
+          "kind": "fail",
+          "message": "native pointers cannot be used as generic type arguments"
+        },
+        {
+          "file": "compiler/src/sema/sema_capabilities.c",
+          "line": 369,
+          "function": "validate_generic_value_storage",
+          "kind": "fail",
+          "message": "native pointers cannot be used as generic type arguments"
+        }
+      ]
+    },
+    {
+      "id": "D30",
+      "format": "%s expects at most one positional timeout",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_builtin_receiver.c",
+          "line": 76,
+          "function": "ready_timeout",
+          "kind": "fail",
+          "message": "%s expects at most one positional timeout"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 418,
+          "function": "require_runtime_arguments",
+          "kind": "fail",
+          "message": "%s expects at most one positional timeout"
+        }
+      ]
+    },
+    {
+      "id": "D31",
+      "format": "%s requires a strong NativeBuffer local",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_builtin_receiver.c",
+          "line": 161,
+          "function": "buffer_range",
+          "kind": "fail",
+          "message": "%s requires a strong NativeBuffer local"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 358,
+          "function": "require_pointer_copy",
+          "kind": "fail",
+          "message": "%s requires a strong NativeBuffer local"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 422,
+          "function": "require_runtime_arguments",
+          "kind": "fail",
+          "message": "%s requires a strong NativeBuffer local"
+        }
+      ]
+    },
+    {
+      "id": "D32",
+      "format": "closure literal is used with incompatible callable signatures",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_closure.c",
+          "line": 15,
+          "function": "emit_c_prepare_closure",
+          "kind": "fail",
+          "message": "closure literal is used with incompatible callable signatures"
+        },
+        {
+          "file": "compiler/src/sema/sema_callable.c",
+          "line": 175,
+          "function": "analyze_closure",
+          "kind": "fail",
+          "message": "closure literal is used with incompatible callable signatures"
+        }
+      ]
+    },
+    {
+      "id": "D33",
+      "format": "%s literal is out of range",
+      "family": "O6",
+      "classification": "shared predicate or distinct responsibility; not a demonstrated independent rule",
+      "disposition": "already shares integer_literal_fits/float_literal_fits; preserve stage-specific representation checks",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "line": 259,
+          "function": "emit_c_lowering_lower",
+          "kind": "fail",
+          "message": "%s literal is out of range"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "line": 265,
+          "function": "emit_c_lowering_lower",
+          "kind": "fail",
+          "message": "%s literal is out of range"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "line": 151,
+          "function": "emit_c_lower_operator",
+          "kind": "fail",
+          "message": "%s literal is out of range"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "line": 14,
+          "function": "check_number",
+          "kind": "fail",
+          "message": "%s literal is out of range"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "line": 18,
+          "function": "check_number",
+          "kind": "fail",
+          "message": "%s literal is out of range"
+        }
+      ]
+    },
+    {
+      "id": "D34",
+      "format": "NativeResource result requires an explicit transfer",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_expressions.c",
+          "line": 329,
+          "function": "emit_c_lowering_lower",
+          "kind": "fail",
+          "message": "NativeResource result requires an explicit transfer"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "line": 107,
+          "function": "lower_class_static_method",
+          "kind": "fail",
+          "message": "NativeResource result requires an explicit transfer"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "line": 132,
+          "function": "lower_method",
+          "kind": "fail",
+          "message": "NativeResource result requires an explicit transfer"
+        }
+      ]
+    },
+    {
+      "id": "D35",
+      "format": "use a fallback before accessing a field of a nullable struct result",
+      "family": "O6",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_fields.c",
+          "line": 110,
+          "function": "emit_c_lower_field",
+          "kind": "fail",
+          "message": "use a fallback before accessing a field of a nullable struct result"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_fields.c",
+          "line": 191,
+          "function": "emit_c_native_element",
+          "kind": "fail",
+          "message": "use a fallback before accessing a field of a nullable struct result"
+        },
+        {
+          "file": "compiler/src/sema/sema_flow.c",
+          "line": 136,
+          "function": "require_field_receiver",
+          "kind": "fail",
+          "message": "use a fallback before accessing a field of a nullable struct result"
+        }
+      ]
+    },
+    {
+      "id": "D36",
+      "format": "derived constructor must call super(...) with arguments",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_functions.c",
+          "line": 433,
+          "function": "lower_body",
+          "kind": "fail",
+          "message": "derived constructor must call super(...) with arguments"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "line": 881,
+          "function": "visit_function",
+          "kind": "fail",
+          "message": "derived constructor must call super(...) with arguments"
+        }
+      ]
+    },
+    {
+      "id": "D37",
+      "format": "function '%s' must return %s",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_functions.c",
+          "line": 456,
+          "function": "lower_body",
+          "kind": "fail",
+          "message": "function '%s' must return %s"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "line": 892,
+          "function": "visit_function",
+          "kind": "fail",
+          "message": "function '%s' must return %s"
+        }
+      ]
+    },
+    {
+      "id": "D38",
+      "format": "enum '%s' has no static method '%s'",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "line": 68,
+          "function": "lower_enum_static_method",
+          "kind": "fail",
+          "message": "enum '%s' has no static method '%s'"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "line": 338,
+          "function": "expression_type",
+          "kind": "fail",
+          "message": "enum '%s' has no static method '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D39",
+      "format": "method '%s' is not generic",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "line": 298,
+          "function": "emit_c_lower_method_expression",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "line": 309,
+          "function": "emit_c_lower_method_expression",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "line": 416,
+          "function": "emit_c_lower_method_expression",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "line": 86,
+          "function": "resolve_default_call",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 323,
+          "function": "require_enum_intrinsic",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 430,
+          "function": "require_conversion_syntax",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "line": 34,
+          "function": "resolve_struct_method",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "line": 400,
+          "function": "check_method_access",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "line": 722,
+          "function": "resolve_builtin_method",
+          "kind": "fail",
+          "message": "method '%s' is not generic"
+        }
+      ]
+    },
+    {
+      "id": "D40",
+      "format": "enum '%s' has no instance method '%s'",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "line": 457,
+          "function": "emit_c_lower_method_expression",
+          "kind": "fail",
+          "message": "enum '%s' has no instance method '%s'"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 336,
+          "function": "require_enum_intrinsic",
+          "kind": "fail",
+          "message": "enum '%s' has no instance method '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D41",
+      "format": "struct '%s' has no method '%s'",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "line": 460,
+          "function": "emit_c_lower_method_expression",
+          "kind": "fail",
+          "message": "struct '%s' has no method '%s'"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "line": 25,
+          "function": "resolve_struct_method",
+          "kind": "fail",
+          "message": "struct '%s' has no method '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D42",
+      "format": "'??' requires a nullable value on the left",
+      "family": "O6",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "line": 33,
+          "function": "emit_c_lower_operator",
+          "kind": "fail",
+          "message": "'??' requires a nullable value on the left"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "line": 99,
+          "function": "check_coalesce",
+          "kind": "fail",
+          "message": "'??' requires a nullable value on the left"
+        }
+      ]
+    },
+    {
+      "id": "D43",
+      "format": "null comparison requires a nullable value",
+      "family": "O6",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "line": 100,
+          "function": "emit_c_lower_operator",
+          "kind": "fail",
+          "message": "null comparison requires a nullable value"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "line": 170,
+          "function": "discover_binary",
+          "kind": "fail",
+          "message": "null comparison requires a nullable value"
+        }
+      ]
+    },
+    {
+      "id": "D44",
+      "format": "throw requires an exception value",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "line": 52,
+          "function": "emit_c_throw",
+          "kind": "fail",
+          "message": "throw requires an exception value"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "line": 40,
+          "function": "require_exception_value",
+          "kind": "fail",
+          "message": "throw requires an exception value"
+        }
+      ]
+    },
+    {
+      "id": "D45",
+      "format": "NativeResource return requires explicit transfer",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "line": 89,
+          "function": "emit_c_statement_return",
+          "kind": "fail",
+          "message": "NativeResource return requires explicit transfer"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "line": 685,
+          "function": "discover_sequence",
+          "kind": "fail",
+          "message": "NativeResource return requires explicit transfer"
+        }
+      ]
+    },
+    {
+      "id": "D46",
+      "format": "NativeResource return requires a local or direct resource call",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "line": 115,
+          "function": "emit_c_statement_return",
+          "kind": "fail",
+          "message": "NativeResource return requires a local or direct resource call"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "line": 689,
+          "function": "discover_sequence",
+          "kind": "fail",
+          "message": "NativeResource return requires a local or direct resource call"
+        }
+      ]
+    },
+    {
+      "id": "D47",
+      "format": "return does not match %s",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "line": 152,
+          "function": "emit_c_statement_return",
+          "kind": "fail",
+          "message": "return does not match %s"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "line": 693,
+          "function": "discover_sequence",
+          "kind": "fail",
+          "message": "return does not match %s"
+        }
+      ]
+    },
+    {
+      "id": "D48",
+      "format": "super(...) must be the first statement of a derived constructor",
+      "family": "O2",
+      "classification": "independently repeated source/control predicates",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_statements.c",
+          "line": 41,
+          "function": "emit_c_lower_sequence",
+          "kind": "fail",
+          "message": "super(...) must be the first statement of a derived constructor"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "line": 772,
+          "function": "discover_sequence",
+          "kind": "fail",
+          "message": "super(...) must be the first statement of a derived constructor"
+        }
+      ]
+    },
+    {
+      "id": "D49",
+      "format": "cannot interpolate %s",
+      "family": "O6",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_strings.c",
+          "line": 134,
+          "function": "emit_c_append_value",
+          "kind": "fail",
+          "message": "cannot interpolate %s"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 252,
+          "function": "require_template_value",
+          "kind": "fail",
+          "message": "cannot interpolate %s"
+        }
+      ]
+    },
+    {
+      "id": "D50",
+      "format": "missing scalar formatter for %s",
+      "family": "O6",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/lowering/emit_c_strings.c",
+          "line": 135,
+          "function": "emit_c_append_value",
+          "kind": "fail",
+          "message": "missing scalar formatter for %s"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "line": 77,
+          "function": "resolve_default_call",
+          "kind": "fail",
+          "message": "missing scalar formatter for %s"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "line": 219,
+          "function": "discover",
+          "kind": "fail",
+          "message": "missing scalar formatter for %s"
+        }
+      ]
+    },
+    {
+      "id": "D51",
+      "format": "borrowed view requires c_reply dispatch",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema.c",
+          "line": 404,
+          "function": "buffer_argument_binding",
+          "kind": "fail",
+          "message": "borrowed view requires c_reply dispatch"
+        },
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "line": 269,
+          "function": "discover_arguments",
+          "kind": "fail",
+          "message": "borrowed view requires c_reply dispatch"
+        }
+      ]
+    },
+    {
+      "id": "D52",
+      "format": "unknown value type '%s'",
+      "family": "O4",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema.c",
+          "line": 498,
+          "function": "validate_specialization_types",
+          "kind": "fail",
+          "message": "unknown value type '%s'"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "line": 31,
+          "function": "validate_structs",
+          "kind": "fail",
+          "message": "unknown value type '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D53",
+      "format": "cannot replace a weak resource parameter",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "line": 135,
+          "function": "plan_native_arguments",
+          "kind": "fail",
+          "message": "cannot replace a weak resource parameter"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 23,
+          "function": "assignment_local",
+          "kind": "fail",
+          "message": "cannot replace a weak resource parameter"
+        }
+      ]
+    },
+    {
+      "id": "D54",
+      "format": "%s '%s' does not match callable '%s'",
+      "family": "O5",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_callable.c",
+          "line": 284,
+          "function": "resolve_callable_reference",
+          "kind": "fail",
+          "message": "%s '%s' does not match callable '%s'"
+        },
+        {
+          "file": "compiler/src/sema/sema_inference.c",
+          "line": 539,
+          "function": "specialize_reference",
+          "kind": "fail",
+          "message": "%s '%s' does not match callable '%s'"
+        },
+        {
+          "file": "compiler/src/sema/sema_inference.c",
+          "line": 544,
+          "function": "specialize_reference",
+          "kind": "fail",
+          "message": "%s '%s' does not match callable '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D55",
+      "format": "exception values cannot be stored in fields",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "line": 241,
+          "function": "validate_class_members",
+          "kind": "fail",
+          "message": "exception values cannot be stored in fields"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "line": 99,
+          "function": "validate_structs",
+          "kind": "fail",
+          "message": "exception values cannot be stored in fields"
+        }
+      ]
+    },
+    {
+      "id": "D56",
+      "format": "duplicate method '%s'",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "line": 295,
+          "function": "validate_class_members",
+          "kind": "fail",
+          "message": "duplicate method '%s'"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "line": 108,
+          "function": "validate_structs",
+          "kind": "fail",
+          "message": "duplicate method '%s'"
+        }
+      ]
+    },
+    {
+      "id": "D57",
+      "format": "method '%s' conflicts with a field",
+      "family": "O3",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "line": 298,
+          "function": "validate_class_members",
+          "kind": "fail",
+          "message": "method '%s' conflicts with a field"
+        },
+        {
+          "file": "compiler/src/sema/sema_structs.c",
+          "line": 111,
+          "function": "validate_structs",
+          "kind": "fail",
+          "message": "method '%s' conflicts with a field"
+        }
+      ]
+    },
+    {
+      "id": "D58",
+      "format": "numeric conversion '%s' uses '.' and takes no arguments",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "line": 82,
+          "function": "resolve_default_call",
+          "kind": "fail",
+          "message": "numeric conversion '%s' uses '.' and takes no arguments"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 432,
+          "function": "require_conversion_syntax",
+          "kind": "fail",
+          "message": "numeric conversion '%s' uses '.' and takes no arguments"
+        }
+      ]
+    },
+    {
+      "id": "D59",
+      "format": "NativeView supports only count() and indexed byte access",
+      "family": "O1",
+      "classification": "shared predicate or distinct responsibility; not a demonstrated independent rule",
+      "disposition": "method availability and argument-shape failures share wording; not by itself independent policy duplication",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "line": 144,
+          "function": "runtime_method_result",
+          "kind": "fail",
+          "message": "NativeView supports only count() and indexed byte access"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 390,
+          "function": "require_runtime_arguments",
+          "kind": "fail",
+          "message": "NativeView supports only count() and indexed byte access"
+        }
+      ]
+    },
+    {
+      "id": "D60",
+      "format": "%s expects a buffer, offset, length and optional timeout",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "line": 197,
+          "function": "builtin_method_signature",
+          "kind": "fail",
+          "message": "%s expects a buffer, offset, length and optional timeout"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 417,
+          "function": "require_runtime_arguments",
+          "kind": "fail",
+          "message": "%s expects a buffer, offset, length and optional timeout"
+        }
+      ]
+    },
+    {
+      "id": "D61",
+      "format": "user-defined indexing requires an explicit indexed clause",
+      "family": "O1",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_iteration.c",
+          "line": 92,
+          "function": "index_accessor",
+          "kind": "fail",
+          "message": "user-defined indexing requires an explicit indexed clause"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "line": 697,
+          "function": "check_builtin_index",
+          "kind": "fail",
+          "message": "user-defined indexing requires an explicit indexed clause"
+        }
+      ]
+    },
+    {
+      "id": "D62",
+      "format": "variable '%s' cannot have type void",
+      "family": "O4",
+      "classification": "partial or independent policy overlap; stage-specific migration review",
+      "disposition": "source-traced overlap; evaluate fact stage and factor independent predicates",
+      "sites": [
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "line": 557,
+          "function": "require_local_initializer",
+          "kind": "fail",
+          "message": "variable '%s' cannot have type void"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "line": 76,
+          "function": "bind_local",
+          "kind": "fail",
+          "message": "variable '%s' cannot have type void"
+        }
+      ]
+    }
+  ],
+  "complete_source_cases": [
+    {
+      "id": "enum-count-argument",
+      "source": "module audit43;\nenum Color : uint8 { Red, Blue } void main(){Color.count(1);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum count expects no arguments"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum count expects no arguments"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "enum count expects no arguments"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum count expects no arguments"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum count expects no arguments"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "enum count expects no arguments"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "enum-count-label",
+      "source": "module audit43;\nenum Color : uint8 { Red, Blue } void main(){Color.count(v_x=1);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum count expects no arguments"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum count expects no arguments"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "enum count expects no arguments"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum count expects no arguments"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum count expects no arguments"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "enum count expects no arguments"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "enum-count-generic",
+      "source": "module audit43;\nenum Color : uint8 { Red, Blue } void main(){Color.count<int64>();}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "method 'count' is not generic"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "method 'count' is not generic"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "method 'count' is not generic"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "method 'count' is not generic"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "method 'count' is not generic"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "method 'count' is not generic"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "enum-count-weak",
+      "source": "module audit43;\nenum Color : uint8 { Red, Blue } void main(){Color?.count();}\n",
+      "family": "O1",
+      "classification": "existing rejection control",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected an identifier, got '?.'"
+              }
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected an identifier, got '?.'"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected an identifier, got '?.'"
+              }
+            }
+          },
+          "lsp_diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 1,
+                  "character": 50
+                },
+                "end": {
+                  "line": 1,
+                  "character": 52
+                }
+              },
+              "severity": 1,
+              "code": 2334014479,
+              "source": "meo",
+              "message": "expected an identifier, got '?.'"
+            }
+          ]
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected an identifier, got '?.'"
+              }
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected an identifier, got '?.'"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected an identifier, got '?.'"
+              }
+            }
+          },
+          "lsp_diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 1,
+                  "character": 50
+                },
+                "end": {
+                  "line": 1,
+                  "character": 52
+                }
+              },
+              "severity": 1,
+              "code": 2334014479,
+              "source": "meo",
+              "message": "expected an identifier, got '?.'"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "flags-has-bool",
+      "source": "module audit43;\nflags Access : uint8 { Read, Write } void main(){Access v_a=Access.Read;v_a.has(true);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected Access, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected Access, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "flags-has-text",
+      "source": "module audit43;\nflags Access : uint8 { Read, Write } void main(){Access v_a=Access.Read;v_a.has(\"x\");}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got string"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got string"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected Access, got string"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got string"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got string"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected Access, got string"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "flags-has-other",
+      "source": "module audit43;\nflags Access : uint8 { Read, Write } flags Other : uint8 { One } void main(){Access v_a=Access.Read;v_a.has(Other.One);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got Other"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got Other"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected Access, got Other"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got Other"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got Other"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected Access, got Other"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "flags-has-computed",
+      "source": "module audit43;\nflags Access : uint8 { Read, Write } bool wrong(){return true;} void main(){Access v_a=Access.Read;v_a.has(wrong());}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected Access, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected Access, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected Access, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "enum-name-argument",
+      "source": "module audit43;\nenum Color : uint8 { Red, Blue } void main(){Color v_c=Color.Red;v_c.name(1);}\n",
+      "family": "O1",
+      "classification": "existing rejection control",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum value methods do not accept weak access or arguments"
+              }
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum value methods do not accept weak access or arguments"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum value methods do not accept weak access or arguments"
+              }
+            }
+          },
+          "lsp_diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 1,
+                  "character": 69
+                },
+                "end": {
+                  "line": 1,
+                  "character": 73
+                }
+              },
+              "severity": 1,
+              "code": 679145486,
+              "source": "meo",
+              "message": "enum value methods do not accept weak access or arguments"
+            }
+          ]
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum value methods do not accept weak access or arguments"
+              }
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum value methods do not accept weak access or arguments"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "enum value methods do not accept weak access or arguments"
+              }
+            }
+          },
+          "lsp_diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 1,
+                  "character": 69
+                },
+                "end": {
+                  "line": 1,
+                  "character": 73
+                }
+              },
+              "severity": 1,
+              "code": 679145486,
+              "source": "meo",
+              "message": "enum value methods do not accept weak access or arguments"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "enum-convert-bool",
+      "source": "module audit43;\nenum Color : uint8 { Red, Blue } void main(){Color.fromInt64(true);}\n",
+      "family": "O1",
+      "classification": "existing rejection control",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 1,
+                  "character": 61
+                },
+                "end": {
+                  "line": 1,
+                  "character": 65
+                }
+              },
+              "severity": 1,
+              "code": 2088320405,
+              "source": "meo",
+              "message": "expected int64, got bool"
+            }
+          ]
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 1,
+                  "character": 61
+                },
+                "end": {
+                  "line": 1,
+                  "character": 65
+                }
+              },
+              "severity": 1,
+              "code": 2088320405,
+              "source": "meo",
+              "message": "expected int64, got bool"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "numeric-convert-argument",
+      "source": "module audit43;\nvoid main(){int64 v_n=1;v_n.toInt8(1);}\n",
+      "family": "O1",
+      "classification": "existing rejection control",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "numeric conversion 'toInt8' uses '.' and takes no arguments"
+              }
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "numeric conversion 'toInt8' uses '.' and takes no arguments"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "numeric conversion 'toInt8' uses '.' and takes no arguments"
+              }
+            }
+          },
+          "lsp_diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 1,
+                  "character": 24
+                },
+                "end": {
+                  "line": 1,
+                  "character": 27
+                }
+              },
+              "severity": 1,
+              "code": 524971016,
+              "source": "meo",
+              "message": "numeric conversion 'toInt8' uses '.' and takes no arguments"
+            }
+          ]
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "numeric conversion 'toInt8' uses '.' and takes no arguments"
+              }
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "numeric conversion 'toInt8' uses '.' and takes no arguments"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "numeric conversion 'toInt8' uses '.' and takes no arguments"
+              }
+            }
+          },
+          "lsp_diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 1,
+                  "character": 24
+                },
+                "end": {
+                  "line": 1,
+                  "character": 27
+                }
+              },
+              "severity": 1,
+              "code": 524971016,
+              "source": "meo",
+              "message": "numeric conversion 'toInt8' uses '.' and takes no arguments"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "stream-offset-type",
+      "source": "module audit43;\nimport std.net; class Server { static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>(); } void main(){NativeBuffer s_b=new NativeBuffer(8);Server.s_peers[1]?.readAsync(s_b,false,1,1);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "stream-length-type",
+      "source": "module audit43;\nimport std.net; class Server { static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>(); } void main(){NativeBuffer s_b=new NativeBuffer(8);Server.s_peers[1]?.readAsync(s_b,0,false,1);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "stream-timeout-type",
+      "source": "module audit43;\nimport std.net; class Server { static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>(); } void main(){NativeBuffer s_b=new NativeBuffer(8);Server.s_peers[1]?.readAsync(s_b,0,1,false);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "stream-buffer-role",
+      "source": "module audit43;\nimport std.net; class Server { static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>(); } void main(){Server.s_peers[1]?.readAsync(42,0,1,1);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "readAsync requires a strong NativeBuffer local"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "readAsync requires a strong NativeBuffer local"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "readAsync requires a strong NativeBuffer local"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "readAsync requires a strong NativeBuffer local"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "readAsync requires a strong NativeBuffer local"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "readAsync requires a strong NativeBuffer local"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "stream-key-type",
+      "source": "module audit43;\nimport std.net; class Server { static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>(); } void main(){NativeBuffer s_b=new NativeBuffer(8);Server.s_peers[true]?.readAsync(s_b,0,1,1);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "stream-write-offset",
+      "source": "module audit43;\nimport std.net; class Server { static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>(); } void main(){NativeBuffer s_b=new NativeBuffer(8);Server.s_peers[1]?.writeAsync(s_b,false,1,1);}\n",
+      "family": "O1",
+      "classification": "confirmed early-analysis gap",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            },
+            "debug": {
+              "exit": 1,
+              "first_diagnostic": {
+                "line": 2,
+                "message": "expected int64, got bool"
+              }
+            }
+          },
+          "lsp_diagnostics": [],
+          "dap_exit": 1,
+          "dap_first_diagnostic": {
+            "line": 2,
+            "message": "expected int64, got bool"
+          },
+          "dap_protocol_bytes": 0,
+          "stale_launch_marker": false,
+          "published_artifacts_preserved": true
+        }
+      }
+    },
+    {
+      "id": "enum-valid",
+      "source": "module audit43;\nenum Color : uint8 { Red, Blue } void main(){Color.count();Color v_c=Color.Red;v_c.name();}\n",
+      "family": "O1",
+      "classification": "positive control",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "debug": {
+              "exit": 0,
+              "first_diagnostic": null
+            }
+          },
+          "lsp_diagnostics": []
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "debug": {
+              "exit": 0,
+              "first_diagnostic": null
+            }
+          },
+          "lsp_diagnostics": []
+        }
+      }
+    },
+    {
+      "id": "flags-valid",
+      "source": "module audit43;\nflags Access : uint8 { Read, Write } void main(){Access v_a=Access.Read;v_a.has(Access.Write);}\n",
+      "family": "O1",
+      "classification": "positive control",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "debug": {
+              "exit": 0,
+              "first_diagnostic": null
+            }
+          },
+          "lsp_diagnostics": []
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "debug": {
+              "exit": 0,
+              "first_diagnostic": null
+            }
+          },
+          "lsp_diagnostics": []
+        }
+      }
+    },
+    {
+      "id": "stream-valid-offline",
+      "source": "module audit43;\nimport std.net; class Server { static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>(); } void main(){NativeBuffer s_b=new NativeBuffer(8);Server.s_peers[1]?.readAsync(s_b,0,1,1);}\n",
+      "family": "O1",
+      "classification": "positive control",
+      "observations": {
+        "Windows x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "debug": {
+              "exit": 0,
+              "first_diagnostic": null
+            }
+          },
+          "lsp_diagnostics": []
+        },
+        "Linux WSL x64": {
+          "phases": {
+            "check": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "release": {
+              "exit": 0,
+              "first_diagnostic": null
+            },
+            "debug": {
+              "exit": 0,
+              "first_diagnostic": null
+            }
+          },
+          "lsp_diagnostics": []
+        }
+      }
+    }
+  ],
+  "debugger_classification_observations": [
+    {
+      "id": "debug-native-const",
+      "family": "O8",
+      "host": "Windows x64",
+      "source": "module facts;\nimport std.console {print};\nvoid main(){\nNativePtr v_mut=null;\nNativeConstPtr v_const=null;\nint64 v_stop=1;\nprint(v_stop);\n}\n",
+      "locals": [
+        {
+          "name": "v_mut",
+          "type": "NativePtr",
+          "ownership": "native"
+        },
+        {
+          "name": "v_const",
+          "type": "NativeConstPtr",
+          "ownership": "value"
+        }
+      ],
+      "dap_variables": [
+        {
+          "name": "v_mut",
+          "type": "NativePtr",
+          "value": "<unavailable>",
+          "variablesReference": 0
+        },
+        {
+          "name": "v_const",
+          "type": "NativeConstPtr",
+          "value": "NativeConstPtr",
+          "variablesReference": 0
+        }
+      ],
+      "exit": 0
+    },
+    {
+      "id": "debug-native-const",
+      "family": "O8",
+      "host": "Linux WSL x64",
+      "source": "module facts;\nimport std.console {print};\nvoid main(){\nNativePtr v_mut=null;\nNativeConstPtr v_const=null;\nint64 v_stop=1;\nprint(v_stop);\n}\n",
+      "locals": [
+        {
+          "name": "v_mut",
+          "type": "NativePtr",
+          "ownership": "native"
+        },
+        {
+          "name": "v_const",
+          "type": "NativeConstPtr",
+          "ownership": "value"
+        }
+      ],
+      "dap_variables": [
+        {
+          "name": "v_mut",
+          "type": "NativePtr",
+          "value": "<unavailable>",
+          "variablesReference": 0
+        },
+        {
+          "name": "v_const",
+          "type": "NativeConstPtr",
+          "value": "NativeConstPtr",
+          "variablesReference": 0
+        }
+      ],
+      "exit": 0
+    }
+  ],
+  "repair": {
+    "windows": {
+      "breakpoint": 6,
+      "exit": 0,
+      "output": "phase43"
+    },
+    "linux": {
+      "breakpoint": 6,
+      "exit": 0,
+      "output": "phase43"
+    }
+  }
+}

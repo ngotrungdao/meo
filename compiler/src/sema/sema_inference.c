@@ -1,5 +1,7 @@
 #include "sema_internal.h"
 
+#include "../types/argument_slots.h"
+
 void require_positional_arguments(Expression *call) {
     for (Expression *arg = call->arguments; arg; arg = arg->next) {
         if (arg->argument_label) {
@@ -11,46 +13,34 @@ void require_positional_arguments(Expression *call) {
 
 CallArgument *bind_call_arguments(Expression *argument, Function *function, unsigned count) {
     CallArgument *bound = allocate(count * sizeof(*bound));
-    unsigned char *seen = allocate(count);
-    Binding *positional = function->parameters;
-    unsigned position = 0;
-    int started_named = 0;
+    unsigned parameters_count = parameter_count(function);
+    unsigned char *seen = allocate(parameters_count);
+    MeoArgumentParameter *parameters = allocate(parameters_count * sizeof(*parameters));
+    Binding **bindings = allocate(parameters_count * sizeof(*bindings));
+    unsigned n = 0;
+    for (Binding *p = function->parameters; p; p = p->next, ++n) {
+        parameters[n] = (MeoArgumentParameter){p->name, p->named_parameter};
+        bindings[n] = p;
+    }
+    MeoArgumentSlots slots = {parameters, parameters_count, 0, seen, 0};
     for (unsigned order = 0; argument; argument = argument->next, order++) {
-        Binding *parameter = NULL;
         unsigned index = 0;
-        if (argument->argument_label) {
-            for (Binding *candidate = function->parameters; candidate; candidate = candidate->next, ++index) {
-                if (candidate->named_parameter && equal(candidate->name, argument->argument_label)) {
-                    parameter = candidate;
-                    started_named = 1;
-                    break;
-                }
-            }
-            if (!parameter) {
-                locate(argument->argument_label_token ? *argument->argument_label_token : argument->token);
-                fail("unknown named argument '%s' to '%s'", argument->argument_label, function->name.text);
-            }
-        } else {
-            if (started_named || (positional && positional->named_parameter)) {
-                locate(argument->token);
-                fail("expected a named argument to '%s'", function->name.text);
-            }
-            if (!positional) {
-                locate(argument->token);
-                fail("too many arguments to '%s'", function->name.text);
-            }
-            parameter = positional;
-            index = position++;
-            positional = positional->next;
-        }
-        if (seen[index]) {
+        MeoArgumentStatus status = meo_argument_slot(&slots, argument->argument_label,
+                argument->argument_label ? strlen(argument->argument_label) : 0, 0, &index);
+        if (status != MEO_ARGUMENT_VALID) {
             locate(argument->argument_label_token ? *argument->argument_label_token : argument->token);
-            fail("duplicate argument '%s' to '%s'", parameter->name, function->name.text);
+            if (status == MEO_ARGUMENT_UNKNOWN_NAME)
+                fail("unknown named argument '%s' to '%s'", argument->argument_label, function->name.text);
+            if (status == MEO_ARGUMENT_EXPECT_NAME)
+                fail("expected a named argument to '%s'", function->name.text);
+            if (status == MEO_ARGUMENT_EXCESS)
+                fail("too many arguments to '%s'", function->name.text);
+            fail("duplicate argument '%s' to '%s'", argument->argument_label, function->name.text);
         }
+        Binding *parameter = bindings[index];
         if (argument->argument_label_token)
             semantic_observe(MEO_SEMANTIC_LOCAL_REFERENCE, argument->argument_label_token,
                              parameter->type, parameter, function);
-        seen[index] = 1;
         bound[order] = (CallArgument){argument, parameter, index};
     }
     unsigned index = 0;
@@ -534,15 +524,12 @@ Function *specialize_reference(Expression *expression, Function *method, StructT
     TypeArgument *arguments = allocate(signature->type_count * sizeof(*arguments));
     Binding *parameter = signature->function.parameters;
     CallableParameter *actual = callable->callable_parameters;
-    for (; parameter && actual; parameter = parameter->next, actual = actual->next) {
-        if (parameter->named_parameter || (parameter->type == WEAK) != (actual->type == WEAK))
-            fail("%s '%s' does not match callable '%s'", method ? "method" : "function",
-                 expression->token.text, callable->name.text);
-        infer_position(parameter->type_pattern, actual->type, actual->class_type, arguments, expression);
-    }
-    if (parameter || actual || (signature->function.type == WEAK) != (callable->callable_result == WEAK))
+    if (!callable_shape_matches(callable, &signature->function))
         fail("%s '%s' does not match callable '%s'", method ? "method" : "function",
              expression->token.text, callable->name.text);
+    for (; parameter && actual; parameter = parameter->next, actual = actual->next) {
+        infer_position(parameter->type_pattern, actual->type, actual->class_type, arguments, expression);
+    }
     infer_position(signature->result_pattern, callable->callable_result,
                    callable->callable_result_class, arguments, expression);
     if (!complete_tuple(arguments, signature->type_count))
@@ -556,8 +543,7 @@ static TypeArgument *infer_arguments(Expression *call, GenericSignature *signatu
 
 static void report_invalid_generic_arguments(Expression *call) {
     for (Expression *argument = call->arguments; argument; argument = argument->next) {
-        if (argument->kind == TRANSFER)
-            fail("transfer is only supported for a native transfer parameter");
+        require_nontransfer(argument);
         if (argument->kind != CALL)
             continue;
         Function *target = find_function_call(argument);

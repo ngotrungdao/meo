@@ -6,6 +6,11 @@
 #include <math.h>
 #include <stdlib.h>
 
+void require_nonopaque_field(StructType *type) {
+    if (type && type->native_opaque)
+        fail("opaque C struct '%s' cannot be stored in a field", type->name.text);
+}
+
 /* Resolved value positions only. Preserve the presence diagnostic before
    comparing base types. Callers decide when a speculative type is ready. */
 ValueRelation value_relation(Type expected, Type actual, int optional) {
@@ -86,13 +91,21 @@ static int same_element(Type kind, int tag, Token left, Token right) {
     return map_or_set_tag(tag) || value_list(tag) || same_collection_referent(left, right);
 }
 
+int weak_collection_disabled(int set) {
+    unsigned feature = set ? MEO_DISABLE_WEAK_SETS : MEO_DISABLE_WEAK_MAP_KEYS;
+    return (meo_context->disabled_features & feature) != 0;
+}
+
+void require_weak_collection_feature(Token use, int weak_key, int set) {
+    if (weak_key && weak_collection_disabled(set)) {
+        locate(use);
+        fail("%s are disabled by compiler option", set ? "weak sets" : "weak map keys");
+    }
+}
+
 int intern_map_type(MapType spec) {
     Type key = spec.key, value = spec.value;
-    if (key == WEAK && ((value == VOID && (meo_context->disabled_features & MEO_DISABLE_WEAK_SETS)) ||
-                        (value != VOID && (meo_context->disabled_features & MEO_DISABLE_WEAK_MAP_KEYS)))) {
-        locate(spec.declaration);
-        fail("%s are disabled by compiler option", value == VOID ? "weak sets" : "weak map keys");
-    }
+    require_weak_collection_feature(spec.declaration, key == WEAK, value == VOID);
     for (MapType *type = meo_context->map_types; type; type = type->next)
         if (type->key == key && type->value == value && type->stream_value == spec.stream_value &&
             type->key_collection == spec.key_collection && type->value_collection == spec.value_collection &&

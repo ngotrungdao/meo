@@ -203,15 +203,23 @@ Function *compiler_default_binding(Type receiver, Token method) {
     return target;
 }
 
+void compiler_load_native_source(MeoSourceBuild *build, Module *module,
+                                void *context, MeoMarkLinked mark, void *mark_context,
+                                MeoUsesSymbol uses) {
+    const void *owner = module->standard_source ? module->standard_source : module->package;
+    if (!build->load_source(context, owner, module->name, &module->native_source,
+                            mark, mark_context, uses)) {
+        locate(module->first_use);
+        fail("cannot read native.source for module '%s'", module->name);
+    }
+}
+
 static void select_module_sources(MeoSourceBuild *build) {
     if (!build->load_source) return;
     for (Module *m = meo_context->modules; m; m = m->next) {
         if (m->default_provider || !m->native_used || !m->native_source || *m->native_source) continue;
         const void *owner = m->standard_source ? m->standard_source : m->package;
-        if (!build->load_source(meo_context->package_context, owner, m->name, &m->native_source, NULL, (void *)owner, build->uses_symbol)) {
-            locate(m->first_use);
-            fail("cannot read native.source for module '%s'", m->name);
-        }
+        compiler_load_native_source(build, m, meo_context->package_context, NULL, (void *)owner, build->uses_symbol);
     }
 }
 

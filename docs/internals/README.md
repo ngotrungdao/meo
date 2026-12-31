@@ -5,6 +5,7 @@
 - [Contributing to Meo](contributing.md)
 - [Compiler pipeline and source map](compiler.md)
 - [Semantic analysis and flow facts](semantic-analysis.md)
+- [Compiler rule ownership](rule-ownership.md)
 - [C lowering and generated artifacts](code-generation.md)
 - [Runtime memory and cleanup](runtime.md)
 - [Driver responsibilities and project discovery](driver.md)

@@ -190,6 +190,10 @@ void sema_effects_atomic_restriction(const char *operation) {
         current_node()->atomic_restriction = operation;
 }
 
+int native_requires_atomic_safe(Function *function) {
+    return function && !function->atomic_safe;
+}
+
 void sema_effects_native(Function *function) {
     /* Synchronous managed entry cannot happen during cleanup, including
        through an ordinary function or callable invoked from finally. */
@@ -198,7 +202,7 @@ void sema_effects_native(Function *function) {
             fail("c_reply is not allowed in finally");
         if (effects.function) current_node()->enters_reply = 1;
     }
-    if (function && !function->atomic_safe)
+    if (native_requires_atomic_safe(function))
         sema_effects_atomic_restriction(effect_format("native call '%s' without atomic_safe", function->name.text));
 }
 
@@ -227,8 +231,7 @@ void sema_effects_call(Expression *result, Function *function, CallArgument *arg
             int local = site && site->kind == OWN && site->runtime_type == RT_NATIVE_RESOURCE;
             int field = site && site->kind == ASSIGN && site->destination->kind == FIELD &&
                         site->value->kind == NEW_OBJECT && site->value->runtime_type == RT_NATIVE_RESOURCE;
-            if ((!local && !field) || !site->value || site->value->arguments != result)
-                fail("owned C pointer result requires a NativeResource constructor");
+            require_owned_result_use(function, (local || field) && site->value && site->value->arguments == result);
         }
         if (result) validate_external_call(result);
         sema_effects_native(function);

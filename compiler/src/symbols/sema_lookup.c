@@ -13,6 +13,14 @@ StructType *access_struct(void) {
         meo_context->current_class->methods->lexical_struct : meo_context->current_struct;
 }
 
+int member_access_reason(Class *owner, StructType *structure, const char *name, int restricted) {
+    if (name[0] == '_' && (structure ? access_struct() != structure : access_class() != owner))
+        return 1;
+    if (restricted && (!owner || !access_class() || !is_subclass(access_class(), owner)))
+        return 2;
+    return 0;
+}
+
 Function *find_struct_method(StructType *structure, const char *name) {
     for (Function *method = structure->methods; method; method = method->next)
         if (equal(method->name.text, name))
@@ -30,9 +38,8 @@ Function *resolve_struct_method(Expression *e, StructType *structure) {
         method = NULL;
     if (!method)
         fail("enum '%s' has no method '%s'", structure->name.text, e->token.text);
-    if (e->type_arguments && !method->generic_template)
-        fail("method '%s' is not generic", e->token.text);
-    if (method->name.text[0] == '_' && access_struct() != structure)
+    require_method_generics(e, method);
+    if (member_access_reason(NULL, structure, method->name.text, 0))
         fail("method '%s' is private", method->name.text);
     return method;
 }
@@ -42,11 +49,12 @@ Function *resolve_enum_static_method(Expression *e, StructType *enumeration) {
         return NULL;
     for (Function *method = enumeration->methods; method; method = method->next) {
         if (method->static_method && equal(method->name.text, e->token.text)) {
+            require_method_generics(e, method);
             if (e->weak_access) {
                 locate(e->token);
                 fail("static methods require '.'");
             }
-            if (method->name.text[0] == '_' && access_struct() != enumeration)
+            if (member_access_reason(NULL, enumeration, method->name.text, 0))
                 fail("method '%s' is private", method->name.text);
             return method;
         }
@@ -72,8 +80,7 @@ Binding *find_local_declaration(BindingId id) {
 
 static void bind_local(BindingId id, const char *name, Type type) {
     Binding *local;
-    if (type == VOID)
-        fail("variable '%s' cannot have type void", name);
+    require_variable_type(type, name);
     /* Lowering may revisit the same finally declaration after scope exit.
        Different declarations still cannot reuse a name in this function. */
     int repeated = 0;
@@ -352,17 +359,33 @@ Binding *find_static_field(Class *owner, const char *name) {
 }
 
 static void check_member_access(Class *owner, const char *name, const char *kind, int protected_member) {
-    if (name[0] == '_' && access_class() != owner)
+    int reason = member_access_reason(owner, NULL, name, protected_member);
+    if (reason == 1)
         fail("%s '%s' is private", kind, name);
-    if (protected_member && !is_subclass(access_class(), owner))
+    if (reason == 2)
         fail("%s '%s' is protected", kind, name);
 }
 
-static Class *field_owner(Binding *receiver) {
+Class *receiver_access_class(Binding *receiver) {
+    if (!receiver || !receiver->class_type) return NULL;
     if (receiver->class_type->interface_type)
         for (const TypeView *v = receiver->other_views; v; v = v->next)
             if (!v->type->interface_type) return v->type;
     return receiver->class_type;
+}
+
+int receiver_allows_methods(const Binding *receiver) {
+    return !receiver || receiver->type != OBJECT || !receiver->name || !equal(receiver->name, "this");
+}
+
+Class *base_method_scope(Binding *receiver) {
+    Class *scope = access_class();
+    return scope && scope->base && receiver && receiver->type == WEAK &&
+           receiver->class_type == scope ? scope->base : NULL;
+}
+
+int base_method_callable(Function *method) {
+    return method && !method->abstract_method && !method->static_method;
 }
 
 static Function *receiver_method(Binding *receiver, const char *name) {
@@ -389,15 +412,19 @@ static Function *select_method(Expression *call, Class *type) {
     return selected ? selected : first;
 }
 
+int protected_receiver_accessible(Class *declaring, Class *receiver) {
+    Class *context = access_class();
+    return !context || context == declaring || !is_subclass(context, declaring) || is_subclass(receiver, context);
+}
+
 static void check_protected_receiver(Class *declaring, Class *receiver, const char *name) {
     Class *context = access_class();
-    if (context && context != declaring && is_subclass(context, declaring) && !is_subclass(receiver, context))
+    if (!protected_receiver_accessible(declaring, receiver))
         fail("protected member '%s' requires a receiver of class '%s' or a subclass", name, context->name.text);
 }
 
 static Function *check_method_access(Expression *e, Function *method, int static_call) {
-    if (e->type_arguments && !method->generic_template)
-        fail("method '%s' is not generic", e->token.text);
+    require_method_generics(e, method);
     if (method->static_method && !static_call)
         fail("static method '%s' must be called on its class", method->name.text);
     if (!method->static_method && static_call)
@@ -408,23 +435,23 @@ static Function *check_method_access(Expression *e, Function *method, int static
 
 Function *resolve_method(Expression *e, Binding *receiver) {
     Function *method;
-    if (receiver->type == OBJECT && equal(receiver->name, "this"))
+    if (!receiver_allows_methods(receiver))
         fail("constructor 'this' cannot call instance methods");
     if ((receiver->type != OBJECT) != e->weak_access)
         fail("use '%s' for this method call", receiver->type == OBJECT ? "." : "?.");
     if (e->base_call) {
-        Class *scope = access_class();
-        if (!scope || !scope->base || receiver->type != WEAK || receiver->class_type != scope)
+        Class *base = base_method_scope(receiver);
+        if (!base)
             fail("super?. requires a derived instance method");
-        method = select_method(e, scope->base);
-        if (!method || method->abstract_method || method->static_method)
+        method = select_method(e, base);
+        if (!base_method_callable(method))
             fail("super?. requires a concrete base method '%s'", e->token.text);
     } else {
         method = select_method(e, receiver->class_type);
         for (const TypeView *v = receiver->other_views; v && !method; v = v->next)
             method = select_method(e, v->type);
         if (method && method->protected_member)
-            check_protected_receiver(method->owner, field_owner(receiver), method->name.text);
+            check_protected_receiver(method->owner, receiver_access_class(receiver), method->name.text);
     }
     if (!method)
         fail("class '%s' has no method '%s'", receiver->class_type->name.text, e->token.text);
@@ -632,8 +659,8 @@ Function *resolve_bound_method(Expression *e, Binding **receiver) {
     }
     Binding *owner = lookup_binding(e->left);
     if (!owner || !owner->class_type || owner->list_type ||
-        find_field(field_owner(owner), e->token.text) ||
-        find_static_field(field_owner(owner), e->token.text) ||
+        find_field(receiver_access_class(owner), e->token.text) ||
+        find_static_field(receiver_access_class(owner), e->token.text) ||
         !receiver_method(owner, e->token.text))
         return NULL;
     *receiver = owner;
@@ -718,8 +745,7 @@ BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver) {
     ReferenceTraits traits = reference_traits(receiver->list_type, receiver->runtime_type);
     if (traits.kind == REF_UNTAGGED)
         fail("expected a built-in receiver");
-    if (e->type_arguments)
-        fail("method '%s' is not generic", e->token.text);
+    require_method_generics(e, NULL);
     if (traits.map && traits.map->stream_value && e->left->kind == INDEX) {
         if (e->left->weak_access || !e->weak_access)
             fail("TCP stream access requires map[key]?.%s(...)", e->token.text);
@@ -749,7 +775,7 @@ IndexAccess resolve_index(Expression *e, int write) {
 }
 
 void require_struct_field_access(StructType *structure, Binding *field) {
-    if (field->name[0] == '_' && access_struct() != structure)
+    if (member_access_reason(NULL, structure, field->name, 0))
         fail("field '%s' is private", field->name);
 }
 
@@ -798,14 +824,14 @@ static Binding *resolve_member(Expression *e) {
     if ((owner->type != OBJECT) != e->weak_access)
         fail("use '%s' for %s field access", owner->type == OBJECT ? "." : "?.",
              owner->type == WEAK ? "weak" : owner->type == EMBEDDED ? "embedded" : "strong");
-    Binding *field = find_field(field_owner(owner), e->token.text);
-    if (!field && find_static_field(field_owner(owner), e->token.text))
+    Binding *field = find_field(receiver_access_class(owner), e->token.text);
+    if (!field && find_static_field(receiver_access_class(owner), e->token.text))
         fail("static property '%s' must be accessed on its class", e->token.text);
     if (!field)
         fail("class '%s' has no field '%s'", owner->class_type->name.text, e->token.text);
     check_member_access(field->declaring_class, field->name, "field", field->protected_member);
     if (field->protected_member)
-        check_protected_receiver(field->declaring_class, field_owner(owner), field->name);
+        check_protected_receiver(field->declaring_class, receiver_access_class(owner), field->name);
     return record_field_reference(e, field);
 }
 
