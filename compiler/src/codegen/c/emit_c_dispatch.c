@@ -237,22 +237,9 @@ void emit_c_virtual_dispatch(FILE *output, Function *root) {
           "    MeoObject *receiver = meo_weak_target(meo_this_arg);\n"
           "    if (!receiver) abort();\n"
           "    for (const MeoTypeInfo *type = receiver->type; type; type = type->base_type) {\n", output);
-    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
-        Function *method = method_at_arity(class_type, root->name.text, parameter_count(root));
-        if (!method || method->static_method || method->abstract_method || class_type->interface_type)
-            continue;
-        if (root->generic_origin || root->owner->interface_type) {
-            if (class_type->abstract_class || !reference_assignable(class_type, root->owner))
-                continue;
-            if (root->generic_origin) {
-                method = generic_implementation(root, class_type);
-                if (!method)
-                    fail("missing generic dispatch specialization for '%s'", root->name.text);
-            }
-        } else if (method->owner != class_type || method->virtual_root != root) {
-            continue;
-        }
-        emit_c_note_dispatch_target(root, method);
+    for (const DispatchCase *entry = root->dispatch_cases; entry; entry = entry->next) {
+        Class *class_type = entry->receiver;
+        Function *method = entry->method;
         emit_c_edge(root, method);
         fprintf(output, "        if (type == &%s_type) {\n",
                 emit_c_symbol("meo_class_", class_type->name));

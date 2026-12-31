@@ -69,6 +69,25 @@ def check_project(compiler, scratch):
 
         # Compile only. A service cannot hand an accepted strong local to
         # another task through a capture. Never run this networking source.
+        factory = '''module async_package;
+import std.net;
+void main() {
+    net.TcpListener s_listener = net.listen("127.0.0.1");
+}
+'''
+        source.write_text(factory, encoding="utf-8")
+        for command in ("check", "build"):
+            invoke(command, error="listen expects 2 factory arguments")
+            if exe.read_bytes() != previous:
+                raise RuntimeError("invalid factory replaced the executable")
+
+        # Exercise both direct and receiver factory lowering without opening
+        # a socket. A prior rejected factory must leave no provider state.
+        source.write_text(factory.replace('"127.0.0.1");', '"127.0.0.1", 0);\n'
+                                          '    net.TcpStream s_peer = s_listener.acceptAsync(1);'),
+                          encoding="utf-8")
+        invoke("check")
+        invoke("build")
         source.write_text("""module async_package;
 import std.net;
 void main() {

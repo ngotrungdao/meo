@@ -75,7 +75,6 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
     getter->body->token = field->initializer ? field->initializer->token : getter->name;
     getter->body->range = field->initializer ? field->initializer->range : getter->name.range;
     ctx->current_function = getter;
-    ctx->current_statement = getter->body;
     ctx->static_initializer = 1;
     ++ctx->atomic_depth;
     const char *storage = static_field_symbol(field);
@@ -194,7 +193,6 @@ void emit_c_static_initializer(EmitCContext *ctx, Binding *field) {
             state, storage);
     --ctx->atomic_depth;
     ctx->static_initializer = 0;
-    ctx->current_statement = NULL;
     ctx->current_function = NULL;
 }
 

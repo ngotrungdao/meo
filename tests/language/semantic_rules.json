@@ -438,5 +438,50 @@
     "id": 88,
     "title": "Numeric assignment",
     "source": "void main(){ int8 v_n = 0; v_n = 128; }"
+  },
+  {
+    "id": 89,
+    "title": "Enum handles invalid intrinsic arity before emission",
+    "source": "enum Mode { A, B } void main() { Mode v_mode = Mode.A; print(v_mode.name(1)); }"
+  },
+  {
+    "id": 90,
+    "title": "Embedded field rejects mismatched constructor",
+    "source": "class One {} class Two {} class Box { One e_item; } void main() { Box s_box = new Box(); s_box.e_item = new Two(); }"
+  },
+  {
+    "id": 91,
+    "title": "Shared interface dispatch includes inherited and distinct receivers",
+    "source": "interface Read { int64 read(); } class Base implements Read { int64 read() { return 11; } } class Child extends Base {} class Other implements Read { int64 read() { return 22; } } int64 use(Read w_r) { return w_r?.read() ?? 0; } void main() { Child s_a = new Child(); Other s_b = new Other(); Read w_r = s_a; print(use(w_r)); w_r = s_b; print(use(w_r)); }"
+  },
+  {
+    "id": 92,
+    "title": "Narrow minimum survives nullable storage and promotion",
+    "source": "int8 take(int8 v_x) { return v_x; } void main() { int8? v_n = -128; print(take(v_n)); v_n = null; v_n ??= 127; print(take(v_n)); }"
+  },
+  {
+    "id": 93,
+    "title": "Reject below signed minimum at call destination",
+    "source": "void take(int8 v_x) {} void main() { take(-129); }"
+  },
+  {
+    "id": 94,
+    "title": "Specialized abstract constructor reports the assignment site",
+    "source": "class Note {}\nabstract class Base<T : object> {}\nclass Wrapper<T : object> {\n    T e_item;\n    constructor() { this.e_item = new T(); }\n}\nvoid main() { Wrapper<Base<Note>> s_item = new Wrapper<Base<Note>>(); }"
+  },
+  {
+    "id": 95,
+    "title": "Weak parameter rejects an unrelated owner view",
+    "source": "class Item {} class Other {} void take(Item w_item) {} void main() { Other s_other = new Other(); Other w_other = s_other; take(w_other); }"
+  },
+  {
+    "id": 96,
+    "title": "Detached task rejected during analysis",
+    "source": "void main() { async { print(1); }; }"
+  },
+  {
+    "id": 97,
+    "title": "Reject lost nullable proof after late generic dispatch",
+    "fixture": "language/collections/invalid/reject_iteration_flow_late.meo"
   }
 ]

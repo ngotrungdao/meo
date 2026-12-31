@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check-only effect and static-cycle diagnostics for phase 11.11."""
+"""Check single-source rejections and compare effect diagnostics with the CLI."""
 from pathlib import Path
 
 if not __package__:
@@ -45,20 +45,18 @@ def main():
     cases = json.loads((ROOT / "tests" / "language/diagnostics/rejection_cases.json").read_text(encoding="utf-8"))
     observations = []
     for name, expected in cases["rejections"].items():
-        if not selected(name, expected):
-            continue
         source = TESTS / cases["sources"][name]
         if not source.is_file():
             raise FileNotFoundError(f"{name}: missing input {source}")
         directory = args.save / name
         directory.mkdir()
         code, text = run([str(probe), "--check", str(source)], directory)
-        if code == 0 or expected not in text:
+        if code != 1 or expected not in text:
             raise RuntimeError(f"{name}: check-only mismatch ({code}): {text}")
         if list(directory.iterdir()):
             raise RuntimeError(f"{name}: check-only path created files: {list(directory.iterdir())}")
         entry = {"name": name, "expected": expected, "check_only": True}
-        if compiler:
+        if compiler and selected(name, expected):
             emitted = directory / "program.c"
             code, text = run([str(compiler), "--emit-c", str(source), str(emitted)], directory)
             if code == 0 or expected not in text:
@@ -66,7 +64,7 @@ def main():
             entry["cli"] = True
         observations.append(entry)
     if not observations:
-        raise RuntimeError("No effect rejection cases selected")
+        raise RuntimeError("No single-source rejection cases selected")
     unreachable = args.save / "unreachable"
     unreachable.mkdir()
     source = unreachable / "unreachable.meo"
@@ -92,7 +90,7 @@ def main():
         json.dumps({"observations": observations, "count": len(observations)}, indent=2) + "\n",
         encoding="utf-8",
     )
-    print(f"PASS {len(observations)} check-only effect and static-cycle diagnostics", flush=True)
+    print(f"PASS {len(observations)} check-only diagnostics with effect and static-cycle comparisons", flush=True)
 
 
 if __name__ == "__main__":

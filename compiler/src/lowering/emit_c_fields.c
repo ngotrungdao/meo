@@ -161,7 +161,7 @@ const char *emit_c_lowering_struct_place(EmitCContext *ctx, Expression *e, int r
     if (receiver) {
         Binding *binding = e->kind == VARIABLE ? find_local(e->token.text) :
                            e->kind == FIELD ? resolve_field(e) : NULL;
-        if (e->kind == VARIABLE && flow_present(binding))
+        if (e->kind == VARIABLE && binding && flow_read_type(binding) != binding->type)
             return emit_c_format("(%s).value", emit_c_name("meo_v_", binding->name));
         if (binding && has_nullable_storage(binding->type))
             fail("use a fallback before accessing a field of a nullable struct");

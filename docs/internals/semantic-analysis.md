@@ -25,7 +25,7 @@ before changing a rule. The following names are search targets.
 
 | Rule | Where to start | First check and regression |
 | --- | --- | --- |
-| [Arguments](../language/type-capabilities.md#parameters-and-results) | [Specialization](../../compiler/src/sema/sema_specialization.c) `require_explicit_reference` | Inspect the actual binding before conversion in [call projects](../../tests/language/ownership/arguments.py) and [generic calls](../../tests/language/generics/collection_arguments.py). |
+| [Arguments](../language/type-capabilities.md#parameters-and-results) | [Call arguments](../../compiler/src/sema/sema_arguments.c) `require_explicit_reference` | Inspect the actual binding before conversion in [call projects](../../tests/language/ownership/arguments.py) and [generic calls](../../tests/language/generics/collection_arguments.py). |
 | [Final writes](../language/variables.md#final-values) and [C pointers](../interop/native-types.md) | [Validation](../../compiler/src/sema/sema_validation.c) `final_write` and [binding](../../compiler/src/sema/sema.c) `validate_native_local` | Distinguish a field from a writable local in [final tests](../../tests/language/variables/final_tests.py) and [native parity](../../tests/language/ownership/arguments.py). |
 | [Copies](../memory/copying.md) and [task capture](../concurrency/tasks.md) | [Capabilities](../../compiler/src/sema/sema_capabilities.c) `class_copy_depth` and `require_capture` | Check the class layout and capture role against [type capabilities](../language/type-capabilities.md) and [projects](../../tests/language/semantic_rules.py). |
 | [Collections](../language/collections.md) and [iteration](../language/iteration.md) | [Methods](../../compiler/src/sema/sema_expressions.c) `builtin_method_signature` and [loops](../../compiler/src/sema/sema_iteration.c) `resolve_iteration` | Check receiver and element roles in [collection cases](../../tests/language/generics/collection_arguments.json). |
@@ -34,6 +34,67 @@ before changing a rule. The following names are search targets.
 | [Transfer](../interop/native-results.md) | [Native arguments](../../compiler/src/sema/sema.c) `bind_native_arguments` | Compare open-owner and borrower paths in [native lifetime tests](../../tests/interop/providers/native_lifetime_tests.py). |
 | [Cancellation](../concurrency/async.md) | [Operation runtime](../../runtime/async/async_operation_runtime/00_meo_async_operation_runtime.inc) `meo_io_cancel` | Separate delivery from final provider access in [async smoke tests](../../tests/concurrency/tasks/async_smoke_tests.py). |
 | [Publication](../tooling/cli.md#publication-and-failure) | [Package compiler](../../driver/common/package_compile.c) `package_run_build` | Compare published bytes and child exit status in [command projects](../../tests/tooling/cli/driver_commands_tests.py). |
+
+## Changing a call rule
+
+[Specialization](../../compiler/src/sema/sema_specialization.c) resolves the
+target and walks expressions and statements. The walk can visit a call during
+discovery, effect collection and diagnostic reporting. Keep these passes in
+the same order when adding a rule. The [private discovery header](../../compiler/src/sema/sema_discovery.h)
+lists the entry points shared by the walk.
+
+- For a new Meo call form, route resolved arguments through
+  [discover_arguments](../../compiler/src/sema/sema_arguments.c). Check the
+  original binding with `require_meo_arguments` before converting arguments.
+  For effects, use `bind_effect_arguments` to distinguish Meo bodies from
+  external adapters. Preserve the receiver and constructor context.
+- For a [collection operation](../../compiler/src/sema/sema_collection_calls.c),
+  distinguish lookup, insertion and replacement. Both built-in methods and
+  indexing use `discover_member`. Compare a weak list replacement with an
+  indexed write and a null search. A custom indexer follows method rules.
+- For native inputs, check `discover_native_arguments` and the adapter's
+  binding rules. For [C reply handlers](../../compiler/src/sema/sema_replies.c),
+  check provider arguments in `discover_reply` and reachable handler bodies
+  in `verify_replies`. Exercise [reply lifetime tests](../../tests/interop/replies/native_reply_lifetime_tests.py).
+
+## Changing a semantic decision
+
+Start with the fact the rule needs. A type relation can run during a
+speculative query. A binding or use-site check must wait for resolution.
+In [the compiler pipeline](../../compiler/src/core/compiler.c), both check
+and emission run discovery and effect analysis. Only diagnostic requests
+have a report. A check guarded solely by `meo_context->report` cannot protect
+the emitting path by itself.
+
+| Change | Decision owner | What to exercise |
+| --- | --- | --- |
+| Weak inputs, casts and type tests | [Destination validation](../../compiler/src/sema/sema_destinations.c) checks operands. [Lookup](../../compiler/src/symbols/sema_lookup.c) owns weak compatibility and constructor escape. | Project 95 and the [single-source diagnostic comparison](../../tests/compiler/analysis/frontend_effects.py). |
+| Native callback construction | [Argument validation](../../compiler/src/sema/sema_arguments.c) resolves start, stop and handler in `checked_callback_targets`. Effect collection and adapter emission consume these targets. | Callback signature and atomic cases in the [rejection inventory](../../tests/language/diagnostics/rejection_cases.json). |
+| Literal range or value conversion | [Type relations](../../compiler/src/types/sema_types.c) define `integer_literal_fits`, `float_literal_fits` and `value_relation`. [Destinations](../../compiler/src/sema/sema_destinations.c) supply context and [validation](../../compiler/src/sema/sema_validation.c) formats diagnostics. | Signed minimum, unsigned negative, subnormal, nullable and collection inputs in [capability probes](../../tests/compiler/analysis/providers/capabilities_probe.h) and [projects](../../tests/language/semantic_rules.py). |
+| Weak view or collection compatibility | [Capabilities](../../compiler/src/sema/sema_capabilities.c) classify `weak_reference_relation`. [Inference](../../compiler/src/sema/sema_inference.c) preserves nested element ownership before a concrete shape exists. | Subclass and interface views versus invariant collections in [generic projects](../../tests/language/generics/collection_arguments.py). |
+| Write or nullable read | [checked_assignment_target](../../compiler/src/sema/sema_validation.c) checks the destination. [Flow](../../compiler/src/sema/sema_flow.c) updates presence after the RHS and projects `flow_read_type`. | Write, conditional write, shadowing, loop and exception joins in [promotion tests](../../tests/language/nullable/promotion.py). |
+| Transfer or escape | [transfer_release](../../compiler/src/sema/sema_capabilities.c) follows the source contract. [Lifetimes](../../compiler/src/sema/sema_lifetimes.c) check local and summarized returns. [Resource flow](../../compiler/src/ownership/sema_resource_flow.c) tracks possible owner states. | Distinguish local, field and result transfers. Include failures in [resource flow tests](../../tests/interop/resources/native_resource_flow_tests.py). |
+| Suspension or virtual call | [Effects](../../compiler/src/effects/sema_effects.c) own `require_effect_region` and `prepare_dispatch_targets`. [Channel validation](../../compiler/src/sema/sema_validation.c) identifies blocking operations. | Compare exact and virtual receivers in [effect probes](../../tests/compiler/analysis/frontend_effects.py) and [offline async tests](../../tests/concurrency/tasks/async_smoke_tests.py). |
+
+Use [diagnostic probes](../../tests/language/diagnostics/providers/diagnostic_probe.h)
+to prove a source error is reported without opening a C stream. Pair these
+with a project that checks both profiles, rollback and recovery. Keep
+representation and runtime safety checks in lowering when the actual
+pointer, presence bit, receiver or native storage is needed.
+
+### Sealed dispatch and readiness factories
+
+Resolve generic bodies before computing dispatch cases. Keep one case per
+concrete receiver in traversal order, including inherited implementations.
+The effect graph may deduplicate identical methods. The [C dispatcher](../../compiler/src/codegen/c/emit_c_dispatch.c)
+needs every receiver. It reads `Function.dispatch_cases` and records C
+reachability without appending semantic calls. Generated native adapters
+still check their direct region restrictions.
+
+[Factory discovery](../../compiler/src/sema/sema_arguments.c) records
+`Statement.ready_factory` in the concrete body. Lowering evaluates the
+parent, arguments and timeout in source order. Keep both kinds of resolved
+state in the invocation arena and out of persistent editor state.
 
 ## Implementation boundary
 
@@ -224,7 +285,11 @@ and use the same item-copy test as the resolved plan. Keep constructor
 failures at entry. A [cursor proof](../language/iteration.md#control-flow-and-effects)
 can limit repeated calls to allocation failures. Provisional cursor summaries expire after
 specialization discovery. Final flow analysis checks the complete dispatch
-set. Unknown steps keep all exception routes.
+set. During a check-only request, [cursor analysis](../../compiler/src/sema/sema_iteration.c)
+records which functions used an optimistic result. [Specialization](../../compiler/src/sema/sema_specialization.c)
+revisits affected bodies in `recheck_cursor_proofs` without collecting duplicate
+effects or editor events. Unknown steps keep all exception routes. See
+[the late implementation regression](../../tests/language/collections/invalid/reject_iteration_flow_late.meo).
 A return or uncaught throw contributes to neither header nor normal exit.
 See [condition tests](../../tests/language/control/runtime/loop_guards.meo),
 [exit tests](../../tests/language/control/runtime/loop_exits.meo) and
@@ -332,10 +397,10 @@ for expiration. Reassigning the local ends the old proof.
 | Closure, task or isolate creation | Apply capture eligibility first. Start each body with independent bindings of their declared types. Repeat any necessary guards inside the body. |
 | Resource or native operation | Preserve release contracts, move checks, generation checks and existing suspension restrictions. A type proof grants no ownership or permission to escape. |
 
-The generic discovery scan records possible receiver invalidation even
-when it can skip specialization for an entire expression, including a
-nested call on the right of an assignment. When discovery is required,
-it processes arguments before applying the call effect. Creating a
+Discovery walks every concrete body. It processes arguments before
+applying the receiver invalidation of a call, including a call on the
+right of an assignment. The preliminary flow scan only decides whether
+to copy an expression for speculative inference. Creating a
 closure does not execute its body.
 
 Atomic blocks still enforce suspension restrictions. Native calls still

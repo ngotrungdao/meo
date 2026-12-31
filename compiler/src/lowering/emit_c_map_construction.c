@@ -55,9 +55,7 @@ void emit_c_map_embedded_store(EmitCContext *ctx, MapType *map, Expression *crea
 void emit_c_map_embedded_key_store(EmitCContext *ctx, MapType *map, Expression *creation, Expression *value,
                                          const char *receiver, const char *observation,
                                          const char *staged, const char *result) {
-    if (!matches_embedded_constructor(creation, map->key_referent, map->key_collection))
-        fail("embedded collection key expects new %s(...)",
-             emit_c_lowering_reference_type_name(map->key_referent, map->key_collection));
+    require_embedded_member(creation, map->key_referent, map->key_collection, "map key", "insert");
     Class *key_class = construction_type(creation, map->key_referent, map->key_collection);
     fprintf(ctx->output, "    if (%s) meo_%s_require(meo_map_check_embedded_key(%s));\n",
             receiver, map->value == VOID ? "set" : "map", receiver);

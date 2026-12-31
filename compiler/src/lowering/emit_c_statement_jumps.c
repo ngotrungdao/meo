@@ -91,8 +91,7 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
         if (source->kind == VARIABLE) {
             Binding *local = find_local(source->token.text);
             require_resource_transfer(local, "NativeResource return requires a strong resource local");
-            if (local->native_resource_release != release)
-                fail("NativeResource release contracts do not match");
+            require_release_match(local->native_resource_release, release);
             const char *resource = emit_c_name("meo_v_", local->name);
             const char *owner = emit_c_name("meo_owner_", local->name);
             fprintf(ctx->output, "    (void)meo_native_resource_borrow(%s);\n"
@@ -102,9 +101,8 @@ void emit_c_statement_return(EmitCContext *ctx, Function *function, Statement *s
         } else if (source->kind == FIELD) {
             const char *parent, *slot;
             Binding *field = emit_c_resource_field(ctx, source, &parent, &slot);
-            emit_c_require_transferable_field(field);
-            if (field->native_resource_release != release)
-                fail("NativeResource release contracts do not match");
+            require_transferable_field(field);
+            require_release_match(field->native_resource_release, release);
             fprintf(ctx->output, "    (void)meo_native_resource_borrow((MeoNativeResource *)%s);\n"
                     "    meo_native_resource_take_field((MeoObject *)%s, &%s, &meo_pending_resource_owner);\n",
                     slot, parent, slot);

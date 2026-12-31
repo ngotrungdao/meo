@@ -29,6 +29,7 @@ from Meo sources. [Bindgen](../tools/bindgen/README.md) generates its Unicode, s
 
 | Phase | Result | Current reference |
 | --- | --- | --- |
+| 39 | [Shared semantic decisions](internals/semantic-analysis.md#rule-and-test-map), check-only diagnostics and dispatch analysis | [Migration and verification](../plans/phase-39.md#implementation-record) |
 | 38 | [Feature-owned suites and placement guide](../tests/README.md), repaired probes and inventory checks | [Migration and host verification](../plans/phase-38.md#implementation-record) |
 | 37 | [Test selection by topic](../tests/README.md), shared test support and native fixture repairs | [Results and remaining ownership review](../plans/phase-37.md#implementation-record) |
 | 36 | [Call arguments](language/type-capabilities.md#passing-arguments), native pointer checks and [symbol lookup](language/symbols.md) | [Verification and navigation review](../plans/phase-36.md#implementation-record) |

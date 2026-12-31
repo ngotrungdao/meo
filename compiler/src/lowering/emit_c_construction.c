@@ -397,11 +397,12 @@ static int calls_resource_release(Function *fn, Binding *resource) {
     return release && equal(native_symbol(fn), native_symbol(release));
 }
 
-const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
+const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows, const char *factory_parent) {
     unsigned count = parameter_count(function);
     CallArgument *bound = bind_native_arguments(argument, function, count);
-    emit_c_note_call(ctx, function, bound, result);
+    if (function->external) emit_c_note_native(ctx, function);
+    else emit_c_reference(ctx, function);
     const char **values = allocate(count * sizeof(*values));
     Binding **resources = allocate(count * sizeof(*resources));
     int *transfers = allocate(count * sizeof(*transfers));
@@ -427,7 +428,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
         if (parameter->native_take_policy) {
             Expression *owner = input->left;
             Binding *local = resource_argument(ctx, owner);
-            if (local) emit_c_require_transferable_field(local);
+            if (local) require_transferable_field(local);
             require_resource_transfer(local, "transfer requires a strong NativeResource local");
             if (local->native_resource_pointee != parameter->type ||
                 local->native_resource_const != (parameter->native_pointer == 1))
@@ -948,8 +949,9 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *resu
 }
 
 const char *emit_c_lowering_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function, const char *arguments) {
+    (void)result; /* Source range probes observe the enclosing call here. */
     NativeBorrow *borrows = NULL;
-    return emit_c_lowering_native_arguments(ctx, result, argument, function, arguments, &borrows, NULL);
+    return emit_c_lowering_native_arguments(ctx, argument, function, arguments, &borrows, NULL);
 }
 
 const char *emit_c_lowering_constructor_arguments(EmitCContext *ctx, Class *class_type, int list, Expression *argument) {

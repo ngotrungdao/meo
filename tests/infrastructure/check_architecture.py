@@ -44,6 +44,11 @@ void boundary_probe(void) {
     system("clang");
 }
 ''')
+        # A semantic rule must remain usable without opening a C writer.
+        rules = root / "compiler/src/sema/sema_capabilities.c"
+        saved_rules = rules.read_bytes()
+        with rules.open("a", encoding="utf8") as f:
+            f.write("\nvoid rule_probe(void) { emit_c_lowering_expect(0, 0, 0); }\n")
         runtime = root / "runtime/concurrency/task_runtime.h"
         saved = runtime.read_bytes()
         with runtime.open("a", encoding="utf8") as f:
@@ -51,7 +56,8 @@ void boundary_probe(void) {
         check(root, "unapproved include compiler/src/frontend/lexer.c driver/common/source_build.h",
               "boundary_probe->emit_program", "unapproved context compiler/src/frontend/lexer.c boundary_probe->functions",
               "boundary_probe->system",
-              "runtime_probe->emit_program")
+              "runtime_probe->emit_program", "rule_probe->emit_c_lowering_expect")
+        rules.write_bytes(saved_rules)
         lexer.write_bytes(original)
         runtime.write_bytes(saved)
         probe = root / "stdlib/native/boundary_probe.meo"
@@ -68,7 +74,7 @@ void boundary_probe(void) {
         with (root / "compiler/src/embedded_basic.h").open("a", encoding="utf8") as f:
             f.write("\n")
         check(root, "stale embedded_basic.h")
-    print("PASS six forbidden edges, obsolete exception and two stale artifacts")
+    print("PASS seven forbidden edges, obsolete exception and two stale artifacts")
 
 
 if __name__ == "__main__":

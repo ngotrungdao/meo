@@ -16,7 +16,12 @@ int validate_export_collection(int tag, int mutable);
 Function *find_struct_method(StructType *structure, const char *name);
 Function *find_own_method(Class *owner, const char *name);
 Binding *find_field(Class *owner, const char *name);
+Function *transfer_release(Expression *input, const char *local_error);
+void check_resource_assignment(Expression *dest, Binding *binding, Expression *input);
+void check_local_return(Expression *value, Type result);
+void require_field_receiver(Expression *parent);
 int flow_local_target(Expression *value);
+void expose_weak_source(Expression *value, Function *target);
 Binding *find_static_field(Class *owner, const char *name);
 Class *weak_result_class(Function *function);
 void validate_parameters(Function *function);
@@ -32,6 +37,12 @@ Type numeric_default(Expression *input);
 Type inference_hint(Expression *input);
 void bind_parameters(Function *function);
 void validate_iterator(Class *source);
+typedef struct CursorProof {
+    Class *cursor;
+    Function *function;
+    struct CursorProof *next;
+} CursorProof;
+
 int cursor_allocation_only(Class *cursor);
 Class *declared_generic_result(Expression *call, GenericSignature *sig,
                                CollectionMember (*source)(Expression *));

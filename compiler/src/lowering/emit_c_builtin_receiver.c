@@ -10,7 +10,8 @@ static void emit_provider_error(EmitCContext *ctx, Token token, Module *module,
                                 const char *result, const char *label, const char *detail) {
     Function *raise = module->raise_error;
     if (!raise) fail("missing error adapter for std.%s", module->name);
-    emit_c_note_call(ctx, raise, NULL, NULL);
+    if (raise->external) emit_c_note_native(ctx, raise);
+    else emit_c_reference(ctx, raise);
     fprintf(ctx->output, "    if (%s.%s) { meo_source_line = %d; %s(meo_string_literal(%s.%s), %s.%s); }\n",
             result, label, token.line, emit_c_function_name(raise), result, label, result, detail);
 }
@@ -101,7 +102,6 @@ static const char *ready_factory_arguments(EmitCContext *ctx, ReadyOp *op, Expre
     unsigned index = 0;
     for (ReadyParameter *param = op->parameters; param; param = param->next, ++index) {
         Expression *arg = *rest;
-        if (!arg) fail("%s requires %u factory arguments", op->name, op->arity);
         Value value = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, arg, param->type));
         if (param->type == TEXT)
             fprintf(ctx->output, "    %s[%u] = (MeoReadyArgument){MEO_READY_STRING, "
@@ -120,17 +120,9 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
     Module *module = token_module(s->class_name);
     const char *owner = emit_c_name("meo_owner_", s->token.text);
     const char *out = emit_c_name("meo_v_", s->token.text);
-    require_positional_arguments(e);
-    if (e->weak_access || e->type_arguments ||
-        (e->kind == CALL && e->left && (e->left->kind != VARIABLE || e->left->type_arguments ||
-                                        find_local(e->left->token.text))))
-        fail("%s requires a direct initializer", s->class_name.text);
-    Binding *source = e->kind == METHOD && e->left->kind == VARIABLE ? find_local(e->left->token.text) : NULL;
-    ReadyOp *op = source && source->type == OBJECT && ready_owner(source->runtime_type) ?
-        ready_operation(NULL, source->runtime_type, e->token.text) :
-        e->kind == CALL ? ready_operation(token_module(e->token), RT_NONE, e->token.text) : NULL;
-    if (!op || op->creates != s->runtime_type)
-        fail("%s requires a direct factory initializer", s->class_name.text);
+    ReadyOp *op = s->ready_factory;
+    if (!op) fatal_error("internal error: unresolved readiness factory");
+    Binding *source = e->kind == METHOD ? find_local(e->left->token.text) : NULL;
     emit_c_use_helper(ctx, &module->ready_uses, op->symbol);
     ctx->features |= USE_READINESS;
     fprintf(ctx->output, "    MeoOwner %s;\n    MeoReady *%s = meo_ready_new(&%s, &%s);\n",
@@ -143,11 +135,8 @@ void emit_c_ready_local(EmitCContext *ctx, Statement *s) {
         parent = emit_c_name("meo_v_", source->name);
     } else if (op->typed) {
         args = ready_factory_arguments(ctx, op, &rest);
-        if (!wait && rest) fail("%s expects %u factory arguments", op->name, op->arity);
     } else {
-        Expression *second = rest ? rest->next : NULL;
-        if (!second || (!wait && second->next))
-            fail("%s expects a string and int64%s", op->name, wait ? " and optional timeout" : "");
+        Expression *second = rest->next;
         text = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, rest, TEXT)).code;
         number = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, second, INTEGER)).code;
         rest = second->next;
@@ -331,10 +320,7 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
                 emit_c_format("meo_ready_local(%s, %s, %s)", resource, emit_c_function_name(fn), ms.code), INTEGER});
         }
         if (e->conversion == NATIVE_BOUNDED_COPY) {
-            if (!e->unsafe_context)
-                fail("NativeResource.copyUtf8Z requires an unsafe block");
-            if (!e->arguments || e->arguments->next)
-                fail("NativeResource.copyUtf8Z expects one positional bound");
+            require_bounded_copy(e, "NativeResource");
             const char *result = emit_c_format("meo_native_string_result_%d", ++ctx->temporary_id);
             const char *present = NULL, *boundary = NULL;
             if (resource_borrowed(binding)) {

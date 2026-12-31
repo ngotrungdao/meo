@@ -42,6 +42,7 @@ typedef struct CompilerContext {
     void *debug_cleanup_data;
     SemanticObserver *semantic_observer;
     Function *semantic_function;
+    struct CursorProof *cursor_proofs;
 
     Module *entry_module, *modules;
     SourceUnit *units;

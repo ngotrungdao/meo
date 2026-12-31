@@ -39,8 +39,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             emit_c_lowering_stored_list(ctx, destination, receiver, s->value, index);
         return;
     } else if (destination->kind == FIELD) {
-        binding = resolve_field(destination);
-        require_field_write(destination, binding);
+        binding = checked_assignment_target(s);
         if (binding->native_resource_contract.text) {
             slot = NULL; /* Resource assignments stage their own receiver below. */
         } else if (binding->static_member) {
@@ -62,7 +61,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             slot = emit_c_lowering_field_code(destination, receiver);
         }
     } else {
-        binding = assignment_local(s);
+        binding = checked_assignment_target(s);
         if (resource_owner(binding) &&
             s->value->kind == TRANSFER) {
             Expression *input = s->value->left;
@@ -74,9 +73,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                 if (input->kind == FIELD) {
                     const char *parent, *field_slot;
                     Binding *field = emit_c_resource_field(ctx, input, &parent, &field_slot);
-                    emit_c_require_transferable_field(field);
-                    if (field->native_resource_release != release)
-                        fail("NativeResource release contracts do not match");
+                    require_transferable_field(field);
+                    require_release_match(field->native_resource_release, release);
                     fprintf(ctx->output, "    meo_native_resource_take_field((MeoObject *)%s, &%s, &%s);\n",
                             parent, field_slot, dst);
                 } else {
@@ -91,10 +89,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             }
             Binding *from = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             require_resource_transfer(from, "NativeResource reassignment requires transfer of a strong NativeResource local");
-            if (from == binding)
-                fail("cannot transfer a NativeResource to itself");
-            if (from->native_resource_release != binding->native_resource_release)
-                fail("NativeResource release contracts do not match");
+            require_release_match(from->native_resource_release, binding->native_resource_release);
             emit_c_note_native(ctx, binding->native_resource_release);
             const char *src = emit_c_name("meo_owner_", from->name);
             fprintf(ctx->output, "    meo_native_resource_move_local(&%s, &%s);\n"
@@ -104,14 +99,12 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
                     emit_c_name("meo_v_", binding->name), dst);
             return;
         }
-        require_local_write(binding);
         slot = emit_c_name("meo_v_", binding->name);
     }
     /* Guard both evaluation and commit. A callback or suspension can
        populate the field or destroy its weak receiver during the RHS. */
     const char *absent = NULL;
     if (s->assign_if_absent) {
-        require_conditional_target(binding);
         if (held)
             fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held);
         absent = binding->type == WEAK ? emit_c_format("!meo_weak_target(%s)", slot)
@@ -133,13 +126,10 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             Function *opener = resolve_resource_field_factory(source, field);
             emit_c_resource_factory(ctx, source->arguments, opener, field_slot, field, parent);
         } else if (input && input->kind == FIELD) {
-            if (same_resource_place(destination, input))
-                fail("cannot transfer a NativeResource to itself");
             const char *source_parent, *source_slot;
             Binding *from = emit_c_resource_field(ctx, input, &source_parent, &source_slot);
-            emit_c_require_transferable_field(from);
-            if (from->native_resource_release != closer)
-                fail("NativeResource release contracts do not match");
+            require_transferable_field(from);
+            require_release_match(from->native_resource_release, closer);
             if (destination->weak_access)
                 fprintf(ctx->output, "    if (%s)\n", parent);
             fprintf(ctx->output, "    meo_native_resource_field_to_field(&%s, (MeoObject *)%s, &%s, %s);\n",
@@ -153,8 +143,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
         } else {
             Binding *local = input && input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             require_resource_transfer(local, "NativeResource field assignment requires transfer of a strong local");
-            if (local->native_resource_release != closer)
-                fail("NativeResource release contracts do not match");
+            require_release_match(local->native_resource_release, closer);
             const char *owner = emit_c_name("meo_owner_", local->name);
             fprintf(ctx->output, "    meo_native_resource_local_to_field(&%s, (MeoObject *)%s, &%s, %s);\n"
                     "    %s = (MeoNativeResource *)%s.object;\n",
@@ -169,10 +158,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     if (binding->type == EMBEDDED) {
         Expression *source = s->value;
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-        Class *class_type = binding->class_type;
+        Class *class_type = check_embedded_field(binding, source);
         if (class_type && class_type->task_result && !emit_c_is_null(source)) {
-            if (!binding->declaring_class)
-                fail("embedded tasks require a class owner");
             if (held)
                 fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held);
             fprintf(ctx->output, "    meo_check_source_write(%s, NULL, MEO_WRITE_STRUCTURAL);\n", held ? target : strong_receiver);
@@ -186,11 +173,6 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             flow_invalidate_receiver();
             return;
         }
-        if (!emit_c_is_null(source) && !matches_embedded_constructor(source, binding->class_type, binding->list_type))
-            fail("embedded field '%s' requires new %s() or null", binding->name,
-                 emit_c_lowering_reference_type_name(class_type, binding->list_type));
-        if (!emit_c_is_null(source))
-            class_type = construction_type(source, class_type, binding->list_type);
         const char *arguments = emit_c_is_null(source) ? "" :
                                 emit_c_lowering_constructor_arguments(ctx, class_type, binding->list_type, source->arguments);
         if (held) {

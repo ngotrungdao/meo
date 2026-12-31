@@ -1,3 +1,4 @@
+call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler.c emit_c_ready_local->fatal_error
 # Reviewed at 55811e5. See docs/internals/compiler.md. No wildcards.
 
 # Existing header bridges
@@ -19,8 +20,6 @@ call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c uses_n
 call compiler/src/codegen/c/emit_c.c compiler/src/core/compiler_modules.c uses_native_symbol->ready_declares
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c receive_result->find_struct
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c receive_result->intern_struct
-call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->ready_operation
-call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->ready_owner
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->token_module
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_runtime_method->ready_owner
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c ready_method->token_module
@@ -35,7 +34,7 @@ call compiler/src/lowering/emit_c_methods.c compiler/src/core/compiler_modules.c
 call compiler/src/codegen/c/emit_c_names.c compiler/src/core/compiler_modules.c emit_c_symbol->token_module
 call compiler/src/codegen/c/emit_c_runtime.c compiler/src/core/compiler_modules.c emit_c_runtime_prefix->first_module
 call compiler/src/codegen/c/emit_c_runtime.c compiler/src/core/compiler_modules.c emit_c_runtime_prefix->token_module
-call compiler/src/lowering/emit_c_statement_bindings.c compiler/src/core/compiler_modules.c callback_function->require_visible
+call compiler/src/sema/sema_arguments.c compiler/src/core/compiler_modules.c callback_function->require_visible
 call compiler/src/lowering/emit_c_statement_bindings.c compiler/src/core/compiler_modules.c emit_c_statement_own->ready_owner
 call compiler/src/lowering/emit_c_statement_jumps.c compiler/src/core/compiler_modules.c emit_c_throw->token_module
 call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c emit_c_lower_template->compiler_default_binding
@@ -237,8 +236,8 @@ call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c 
 call compiler/src/symbols/sema_lookup.c compiler/src/frontend/generic_instances.c find_class->resolve_generic_class
 call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c require_class->generic_class_export
 call compiler/src/symbols/sema_lookup.c compiler/src/frontend/parser_generics.c require_class->generic_interface_export
-call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c builtin_arguments->native_conversion_name
-call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c builtin_arguments->resolve_native_conversion
+call compiler/src/sema/sema_arguments.c compiler/src/core/compiler_modules.c builtin_arguments->native_conversion_name
+call compiler/src/sema/sema_arguments.c compiler/src/core/compiler_modules.c builtin_arguments->resolve_native_conversion
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover->require_visible
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c scan_expression->native_conversion_name
 call compiler/src/sema/sema_specialization.c compiler/src/frontend/generic_instances.c discover->generic_type_parts
@@ -288,7 +287,6 @@ context compiler/src/lowering/emit_c_closure.c emit_c_prepare_closure->classes
 context compiler/src/lowering/emit_c_closure.c lower_environment->current_struct
 context compiler/src/codegen/c/emit_c_dispatch.c emit_c_inout_name->functions
 context compiler/src/codegen/c/emit_c_dispatch.c emit_c_interface_casts->classes
-context compiler/src/codegen/c/emit_c_dispatch.c emit_c_virtual_dispatch->classes
 context compiler/src/lowering/emit_c_exceptions.c emit_c_lower_try->locals
 context compiler/src/lowering/emit_c_exceptions.c emit_finally_inline->current_this_live
 context compiler/src/lowering/emit_c_exceptions.c emit_finally_inline->locals
@@ -510,7 +508,7 @@ context compiler/src/symbols/sema_lookup.c save_scope->current_this_live
 context compiler/src/symbols/sema_lookup.c save_scope->declared
 context compiler/src/symbols/sema_lookup.c save_scope->locals
 context compiler/src/sema/sema_specialization.c discover->current_class
-context compiler/src/sema/sema_specialization.c discover->current_this_live
+context compiler/src/sema/sema_destinations.c discover_binary->current_this_live
 context compiler/src/sema/sema_specialization.c discover_sequence->current_class
 context compiler/src/sema/sema_specialization.c discover_sequence->current_this_live
 context compiler/src/sema/sema_specialization.c discover_sequence->locals
@@ -521,7 +519,6 @@ context compiler/src/sema/sema_specialization.c discover_specializations->curren
 context compiler/src/sema/sema_specialization.c discover_specializations->functions
 context compiler/src/sema/sema_specialization.c discover_specializations->next_iteration_id
 context compiler/src/sema/sema_specialization.c discover_specializations->struct_layouts
-context compiler/src/sema/sema_specialization.c needs_visit->current_this_live
 context compiler/src/sema/sema_specialization.c prepare_dispatches->classes
 context compiler/src/sema/sema_specialization.c prepare_dispatches->functions
 context compiler/src/sema/sema_specialization.c visit_function->current_class
@@ -701,23 +698,22 @@ context compiler/src/symbols/sema_lookup.c find_local_declaration->locals
 
 # 11.9 diagnostic-only traversal and function visibility
 call compiler/src/sema/sema_validation.c compiler/src/core/compiler_modules.c require_function_target->require_visible
-context compiler/src/sema/sema_specialization.c arguments->report
-context compiler/src/sema/sema_specialization.c builtin_arguments->effect_discovery
-context compiler/src/sema/sema_specialization.c builtin_arguments->report
+context compiler/src/sema/sema_arguments.c discover_arguments->report
+context compiler/src/sema/sema_arguments.c builtin_arguments->effect_discovery
+context compiler/src/sema/sema_arguments.c builtin_arguments->report
 context compiler/src/sema/sema_specialization.c discover->report
 context compiler/src/sema/sema_specialization.c discover_sequence->report
-context compiler/src/sema/sema_specialization.c discover_destination->report
-context compiler/src/sema/sema_specialization.c needs_visit->report
-context compiler/src/sema/sema_specialization.c visit_function->report
+context compiler/src/sema/sema_destinations.c discover_destination->report
 
 # 11.10 receiver proof invalidation
 context compiler/src/sema/sema_flow.c flow_invalidate_receiver->current_this_live
 # 11.11 semantic effect facts and class-copy dependencies
 call compiler/src/frontend/parser_statements.c compiler/src/core/compiler_modules.c parse_object_local->imported_module
 call compiler/src/frontend/parser_statements.c compiler/src/core/compiler_modules.c parse_object_local->selective_module
-call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_sequence->ready_operation
+call compiler/src/sema/sema_arguments.c compiler/src/core/compiler_modules.c discover_ready_factory->ready_owner
+call compiler/src/sema/sema_arguments.c compiler/src/core/compiler_modules.c discover_ready_factory->ready_operation
 call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_sequence->ready_owner
-call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_sequence->token_module
+call compiler/src/sema/sema_arguments.c compiler/src/core/compiler_modules.c discover_ready_factory->token_module
 context compiler/src/codegen/c/emit_c_struct.c emit_c_class_copies->classes
 context compiler/src/codegen/c/emit_c_struct.c emit_c_struct_collection_copies->classes
 context compiler/src/effects/sema_effects.c enqueue_embedded->classes
@@ -728,12 +724,11 @@ context compiler/src/effects/sema_effects.c sema_effects_check->classes
 context compiler/src/effects/sema_effects.c sema_effects_check->functions
 context compiler/src/effects/sema_effects.c sema_effects_reset->effect_state
 context compiler/src/effects/sema_initialization.c sema_check_static_cycles->classes
-context compiler/src/sema/sema_specialization.c arguments->effect_discovery
+context compiler/src/sema/sema_arguments.c discover_meo_arguments->effect_discovery
 context compiler/src/sema/sema_specialization.c discover->effect_discovery
-context compiler/src/sema/sema_specialization.c discover_index->effect_discovery
+context compiler/src/sema/sema_collection_calls.c discover_index->effect_discovery
 context compiler/src/sema/sema_specialization.c discover_sequence->effect_discovery
 context compiler/src/sema/sema_specialization.c discover_specializations->effect_discovery
-context compiler/src/sema/sema_specialization.c needs_visit->effect_discovery
 context compiler/src/sema/sema_specialization.c visit_function->effect_discovery
 # 11.12 deterministic resolved program projection
 context compiler/src/effects/sema_program.c sema_program_dump->classes
@@ -924,9 +919,9 @@ include driver/debug/task_snapshot.h compiler/src/debug/task_layout.h
 
 # 16.6 and 18.6. Register visible handlers, including owned closures,
 # in this compilation only. Check them after resolving direct calls.
-call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover_reply->require_visible
-context compiler/src/sema/sema_specialization.c discover_reply->reply_handlers
-context compiler/src/sema/sema_specialization.c verify_reply_mode->reply_handlers
+call compiler/src/sema/sema_replies.c compiler/src/core/compiler_modules.c discover_reply->require_visible
+context compiler/src/sema/sema_replies.c discover_reply->reply_handlers
+context compiler/src/sema/sema_replies.c verify_reply_mode->reply_handlers
 
 # 16.6A. External reply arguments reuse scalar lookup and the parser's
 # token-specific diagnostic for unsupported or nullable types.
@@ -939,3 +934,13 @@ call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c reply_
 call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->intern_struct
 call compiler/src/frontend/parser_external.c compiler/src/core/compiler.c reply_limit->syntax_error
 call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c reply_slot->type_of
+context compiler/src/sema/sema_specialization.c discover_sequence->semantic_function
+context compiler/src/sema/sema_iteration.c cursor_allocation_only->cursor_proofs
+context compiler/src/sema/sema_iteration.c cursor_allocation_only->effect_discovery
+context compiler/src/sema/sema_iteration.c cursor_allocation_only->report
+context compiler/src/sema/sema_iteration.c cursor_allocation_only->semantic_function
+context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->current_class
+context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->current_struct
+context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->cursor_proofs
+context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->effect_discovery
+context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->semantic_observer

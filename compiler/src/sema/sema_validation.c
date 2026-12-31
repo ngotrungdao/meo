@@ -208,17 +208,111 @@ void require_field_write(Expression *dest, Binding *binding) {
     }
 }
 
+/* Index updates have their own operation contract. Local and field
+   assignments share this gate across analysis and storage lowering. */
+Binding *checked_assignment_target(Statement *s) {
+    Expression *dest = s->destination;
+    Binding *binding;
+    if (dest->kind == FIELD) {
+        binding = resolve_field(dest);
+        require_field_write(dest, binding);
+    } else {
+        binding = assignment_local(s);
+        if (!(resource_owner(binding) && s->value->kind == TRANSFER))
+            require_local_write(binding);
+    }
+    if (s->assign_if_absent) require_conditional_target(binding);
+    return binding;
+}
+
+/* These checks receive the effective operand type. Presence comparisons
+   with the literal null are handled separately using declared storage. */
+void require_comparison(Type type, const char *op, int optional) {
+    if (equal(op, "==") || equal(op, "!=")) {
+        if (nullable_type(type) || struct_for_type(type) || is_native_pointer(type)) return;
+    }
+    if (optional || type == VOID || type == WEAK || type == EMBEDDED || type == TEXT ||
+        struct_for_type(type) || is_native_pointer(type) || type == BOOL || type == CHAR4)
+        fail("operator '%s' cannot compare %s", op, type_name(type));
+}
+
+void require_equal_layout(Type left, Type right) {
+    if (left != right)
+        fail("struct equality requires matching types '%s' and '%s'", type_name(left), type_name(right));
+}
+
+void require_arithmetic(Type type, const char *op, int optional) {
+    if (optional || !is_numeric_type(type)) fail("arithmetic requires numeric operands");
+    if (*op == '%' && !is_integer_type(type)) fail("modulo requires integer operands");
+}
+
+StructType *require_flags(Type type, const char *op) {
+    StructType *flags = struct_for_type(type);
+    if (!flags || !flags->flags_type) fail("operator '%s' requires flags operands", op);
+    return flags;
+}
+
 void require_destination_type(Type expected, Type actual, int optional, const char *role) {
     const char *prefix = role ? role : "";
     const char *separator = role ? ": " : "";
-    if (!has_nullable_storage(expected) && optional)
+    ValueRelation relation = value_relation(expected, actual, optional);
+    if (relation == VALUE_NEEDS_PRESENCE)
         fail("%s%sexpected non-null %s, got nullable %s", prefix, separator, type_name(expected), type_name(actual));
-    if (actual != base_value_type(expected))
+    if (relation == VALUE_WRONG_TYPE)
         fail("%s%sexpected %s, got %s", prefix, separator, type_name(expected), type_name(actual));
 }
 
 void require_value_type(Type expected, Type actual, int optional) {
     require_destination_type(expected, actual, optional, NULL);
+}
+
+void require_enum_intrinsic(Expression *e, StructType *structure) {
+    if (e->type_arguments)
+        fail("method '%s' is not generic", e->token.text);
+    if (structure->flags_type && equal(e->token.text, "has")) {
+        if (e->weak_access || !e->arguments || e->arguments->next || e->arguments->argument_label)
+            fail("flags has expects one positional flags argument");
+        return;
+    }
+    if (e->weak_access || e->arguments)
+        fail("enum value methods do not accept weak access or arguments");
+    if (equal(e->token.text, "name")) {
+        if (structure->flags_type) fail("flags values do not support name()");
+        return;
+    }
+    if (!enum_integer_result(e))
+        fail("enum '%s' has no instance method '%s'", structure->name.text, e->token.text);
+}
+
+Binding *require_pointer_copy(Expression *e, Type receiver_type, Expression **args) {
+    int write = equal(e->token.text, "copyFromBuffer");
+    if (e->type_arguments || e->weak_access)
+        fail("%s.%s requires an ordinary method call", type_name(receiver_type), e->token.text);
+    if (!e->unsafe_context)
+        fail("%s.%s requires an unsafe block", type_name(receiver_type), e->token.text);
+    if (write && receiver_type != NATIVE_PTR)
+        fail("NativeConstPtr cannot copy into native memory");
+    Expression *arg = e->arguments;
+    for (int i = 0; i < 5; ++i) {
+        if (!arg || arg->argument_label)
+            fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);
+        args[i] = arg;
+        arg = arg->next;
+    }
+    if (arg)
+        fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);
+    Binding *buffer = args[0]->kind == VARIABLE ? find_local(args[0]->token.text) : NULL;
+    if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
+        fail("%s requires a strong NativeBuffer local", e->token.text);
+    if (!write) require_buffer_write(buffer);
+    return buffer;
+}
+
+void require_bounded_copy(Expression *e, const char *name) {
+    if (!e->unsafe_context)
+        fail("%s.copyUtf8Z requires an unsafe block", name);
+    if (!e->arguments || e->arguments->next || e->arguments->argument_label)
+        fail("%s.copyUtf8Z expects one positional bound", name);
 }
 
 void require_conversion_syntax(Expression *e) {
@@ -281,6 +375,29 @@ void require_callable_slot(StructType *callable, CallableParameter *parameter, E
     }
 }
 
+/* Built-in yield can be shadowed. A user-defined call retains its own
+   argument contract and participates in ordinary effect analysis. */
+int builtin_yield(Expression *call) {
+    if (!call || call->kind != CALL || !equal(call->token.text, "yield") ||
+        call->token.qualified || find_function(call->token) || find_local("yield")) return 0;
+    Expression *delay = call->arguments;
+    if (delay && (delay->next || delay->argument_label))
+        fail("yield expects at most one positional delay in milliseconds");
+    return 1;
+}
+
+Binding *require_await_target(Expression *value) {
+    Binding *task = object_binding(value);
+    if (!task->class_type || !task->class_type->task_result || task->list_type)
+        fail("await requires a Task<T>");
+    return task;
+}
+
+int channel_blocks(StructType *endpoint, const char *method) {
+    return endpoint && endpoint->endpoint_message &&
+           equal(method, endpoint->sender ? "send" : "receive");
+}
+
 void require_channel_operation(Expression *call, Binding *local, StructType *endpoint) {
     const char *method = call->token.text;
     Expression *arg = call->arguments;
@@ -294,7 +411,7 @@ void require_channel_operation(Expression *call, Binding *local, StructType *end
         return;
     }
     int send = endpoint->sender;
-    if (!equal(method, send ? "send" : "receive") && !equal(method, send ? "trySend" : "tryReceive"))
+    if (!channel_blocks(endpoint, method) && !equal(method, send ? "trySend" : "tryReceive"))
         fail("invalid operation '%s' for %s endpoint", method, send ? "sender" : "receiver");
     if (!send && access_class())
         check_class_record(endpoint->endpoint_message->type, LIST_NONE, call->token);

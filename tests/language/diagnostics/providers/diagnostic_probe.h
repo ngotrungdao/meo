@@ -29,6 +29,25 @@ static int check_fatal_boundary(void *input) {
 
 static int check_diagnostics(void) {
     DiagnosticReport a, b;
+    /* No C stream exists in this entry point. Assert the first source
+       diagnostic and a clean next invocation for every migrated rule. */
+    const char *invalid[][2] = {
+        {"enum Mode { A, B } void main() { Mode v_mode = Mode.A; v_mode.name(1); }",
+         "enum value methods do not accept weak access or arguments"},
+        {"class One {} class Two {} class Box { One e_item; } "
+         "void main() { Box s_box = new Box(); s_box.e_item = new Two(); }",
+         "embedded field 'e_item' requires new One() or null"},
+        {"void take(int8 v_x) {} void main() { take(-129); }", "int8 literal is out of range"},
+        {"void main() { yield(1, 2); }", "yield expects at most one positional delay"},
+        {"int64 read() { return; } void main() {}", "return does not match int64"},
+        {"void main() { int64? v_n = null; int64 v_x = v_n; }", "expected non-null int64"},
+    };
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        VERIFY_DIAG(diagnosed(invalid[i][0], &a, 1));
+        VERIFY_DIAG(strstr(a.entries[0].message, invalid[i][1]));
+        VERIFY_DIAG(a.entries[0].primary.source_id && a.entries[0].primary.end > a.entries[0].primary.begin);
+        VERIFY_DIAG(diagnosed("void main() {}", &a, 0));
+    }
     char text[] = "void main() {\r\n int64 v_a = ;\n /* ; */ int64 v_b = ;\n}";
     VERIFY_DIAG(diagnosed(text, &a, 2) && diagnosed(text, &b, 2));
     VERIFY_DIAG(!memcmp(&a, &b, sizeof a));

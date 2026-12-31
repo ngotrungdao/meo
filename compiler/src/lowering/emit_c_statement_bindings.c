@@ -55,8 +55,7 @@ void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *functio
     if (!function || !function->native_result_release.text ||
         function->external || call->type_arguments)
         fail("NativeResource transfer requires an internal resource-returning function");
-    if (emit_c_resource_contract(ctx, function->result_release) != release)
-        fail("NativeResource release contracts do not match");
+    require_release_match(emit_c_resource_contract(ctx, function->result_release), release);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *receiver = "";
     if (function->owner && !function->static_method) {
@@ -89,18 +88,9 @@ const char *emit_c_resource_provider(Binding *field, const char *parent) {
                          emit_c_name("meo_field_", provider->name));
 }
 
-void emit_c_require_transferable_field(Binding *field) {
-    if (field->resource_provider)
-        fail("cannot transfer dependent resource field '%s' out of its owner", field->name);
-}
-
 Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
                               const char **parent, const char **slot) {
-    if (!expression || expression->kind != FIELD)
-        fail("expected an owning NativeResource field");
-    Binding *field = resolve_field(expression);
-    if (!field->native_resource_contract.text || field->static_member || !field->declaring_class)
-        fail("expected an owning NativeResource field");
+    Binding *field = require_resource_field(expression);
     Expression *base = expression->left;
     Binding *receiver = object_binding(base);
     if (expression->weak_access) {
@@ -160,39 +150,11 @@ Value emit_c_lower_reply(EmitCContext *ctx, Expression *e, Function *provider) {
     return result;
 }
 
-static Function *callback_function(Expression *argument, unsigned arity) {
-    if (argument->kind != VARIABLE || argument->type_arguments || argument->token.generic_type ||
-        find_local(argument->token.text))
-        return NULL;
-    Function *function = find_function_with_arity(argument->token, arity);
-    if (function)
-        require_visible(argument->token, function->exported);
-    return function;
-}
-
 static void emit_callback_local(EmitCContext *ctx, Statement *s) {
-    Expression *first = s->value->arguments;
-    Expression *second = first ? first->next : NULL;
-    Expression *third = second ? second->next : NULL;
-    if (!s->value->unsafe_context)
-        fail("NativeCallback construction requires an unsafe block");
-    if (s->runtime_constructor != RT_NATIVE_CALLBACK || !third || third->next ||
-        first->argument_label || second->argument_label || third->argument_label)
-        fail("NativeCallback constructor expects start, stop and handler functions");
-    Function *start = callback_function(first, 3);
-    Function *stop = callback_function(second, 1);
-    Function *handler = callback_function(third, 1);
-    if (!start || !callback_start(start))
-        fail("NativeCallback requires an external start function with signature "
-             "NativePtr (c_callback_int64, NativePtr, c_callback_done)");
-    if (!stop || !stop->external || stop->external_result != VOID || stop->parameters->type != NATIVE_PTR)
-        fail("NativeCallback requires an external stop function with signature void (NativePtr)");
-    Function *closure = third->callable_target;
-    if (closure && !closure->closure_signature) closure = NULL;
-    if (!closure && (!handler || handler->external || handler->generic_template || handler->closure_invoke ||
-        handler->owner || handler->struct_owner || handler->type != VOID ||
-        handler->parameters->type != INTEGER || handler->parameters->named_parameter))
-        fail("NativeCallback requires a named non-generic Meo handler with signature void (int64)");
+    CallbackTargets targets = checked_callback_targets(s);
+    Function *start = targets.start, *stop = targets.stop;
+    Function *closure = targets.closure, *handler = targets.handler;
+    Expression *third = s->value->arguments->next->next;
     emit_c_reference(ctx, closure ? closure : handler);
     start->external_called = stop->external_called = 1;
     emit_c_note_native(ctx, start);
@@ -228,7 +190,7 @@ void emit_c_resource_factory(EmitCContext *ctx, Expression *factory, Function *o
     opener->external_called = 1;
     NativeBorrow *borrows = NULL;
     const char *boundary = field ? emit_c_lowering_cleanup_mark(ctx) : NULL;
-    const char *arguments = emit_c_lowering_native_arguments(ctx, NULL, factory->arguments, opener, "", &borrows, parent);
+    const char *arguments = emit_c_lowering_native_arguments(ctx, factory->arguments, opener, "", &borrows, parent);
     const char *resource = slot;
     if (field) {
         Function *release = field->native_resource_release;
@@ -283,7 +245,7 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
     } else if (input->kind == FIELD) {
         const char *parent, *slot;
         Binding *field = emit_c_resource_field(ctx, input, &parent, &slot);
-        emit_c_require_transferable_field(field);
+        require_transferable_field(field);
         closer = emit_c_resource_contract(ctx, field->native_resource_release);
         fprintf(ctx->output, "    (void)meo_native_resource_borrow((MeoNativeResource *)%s);\n", slot);
         emit_c_resource_owner(ctx, closer, owner, resource);

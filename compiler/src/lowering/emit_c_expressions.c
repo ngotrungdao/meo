@@ -12,8 +12,6 @@
 #include "../codegen/c/emit_c_switch.h"
 #include "../codegen/c/emit_c_types.h"
 #include "../codegen/c/emit_c_values.h"
-#include <errno.h>
-#include <float.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,10 +100,8 @@ static Value lower_struct_literal(EmitCContext *ctx, Expression *e, StructType *
 static Value lower_cast(EmitCContext *ctx, Expression *e) {
     Class *target_type = require_class(e->token);
     const char *source = "NULL";
-    if (!emit_c_is_null(e->left)) {
-        Binding *binding = object_binding(e->left);
-        if (binding->list_type || !binding->class_type)
-            fail("cast source must be a class or interface reference");
+    Binding *binding = checked_type_operand(e);
+    if (binding) {
         source = emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, 0);
     }
     Value held = emit_c_lowering_temporary(ctx, (Value){source, WEAK});
@@ -131,10 +127,8 @@ static Value lower_cast(EmitCContext *ctx, Expression *e) {
 static Value lower_type_test(EmitCContext *ctx, Expression *e) {
     Class *target_type = require_class(e->token);
     const char *source = "NULL";
-    if (!emit_c_is_null(e->left)) {
-        Binding *binding = object_binding(e->left);
-        if (binding->list_type || !binding->class_type)
-            fail("type test source must be a class or interface reference");
+    Binding *binding = checked_type_operand(e);
+    if (binding) {
         if (binding->type == OBJECT && e->left->kind == VARIABLE)
             source = emit_c_name("meo_v_", binding->name);
         else {
@@ -149,9 +143,7 @@ static Value lower_type_test(EmitCContext *ctx, Expression *e) {
 
 static Value lower_await(EmitCContext *ctx, Expression *e) {
     emit_c_note_suspension(ctx, "await");
-    Binding *binding = object_binding(e->left);
-    if (!binding->class_type || !binding->class_type->task_result || binding->list_type)
-        fail("await requires a Task<T>");
+    Binding *binding = require_await_target(e->left);
     Type result = binding->class_type->task_result;
     const char *weak = emit_c_lowering_acquire_weak(ctx, e->left, binding->class_type, 0);
     Value held = emit_c_lowering_temporary(ctx, (Value){weak, WEAK});
@@ -238,7 +230,6 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
                 fail("type arguments require a generic method reference or call");
             return emit_c_lower_field(ctx, e);
         }
-        e->exact_receiver = receiver && emit_c_exact_receiver(e, receiver);
         if (method->static_method)
             return (Value){emit_c_format("(%s){.target = NULL, .invoke = %s}", emit_c_type(callable->type),
                                          emit_c_register_callable_wrapper(ctx, callable, method)),
@@ -261,28 +252,19 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             return (Value){emit_c_format("meo_string_literal(%s)", emit_c_quoted_text(text + 1, text + strlen(text) - 1)), TEXT};
         if (e->token.kind == TEMPLATE)
             return emit_c_lower_template(ctx, e);
-        errno = 0;
-        if (expected == FLOAT32) {
-            float number = strtof(text, NULL);
-            /* Some CRTs report ERANGE for representable subnormals, and
-               possibly for a tiny result rounded up to the minimum normal. */
-            if (!isfinite(number) ||
-                (errno == ERANGE && (number == 0.0f || number > FLT_MIN || number < -FLT_MIN)))
-                fail("float32 literal is out of range");
-            return (Value){emit_c_format("%.9ef", (double)number), FLOAT32};
-        }
-        if (expected == FLOAT || strpbrk(text, ".eE")) {
-            double number = strtod(text, NULL);
-            if (!isfinite(number) ||
-                (errno == ERANGE && (number == 0.0 || number > DBL_MIN || number < -DBL_MIN)))
-                fail("float64 literal is out of range");
-            return (Value){emit_c_format("%.17e", number), FLOAT};
+        if (is_float_type(expected) || strpbrk(text, ".eE")) {
+            Type type = expected == FLOAT32 ? FLOAT32 : FLOAT;
+            double number;
+            if (!float_literal_fits(text, type, &number))
+                fail("%s literal is out of range", type_name(type));
+            return (Value){emit_c_format(type == FLOAT32 ? "%.9ef" : "%.17e", number), type};
         } else {
             Type type = is_integer_type(expected) ? expected : INTEGER;
-            unsigned long long number = strtoull(text, NULL, 10);
-            if (errno == ERANGE || (type != TYPE_UINT64 && number > (uint64_t)emit_c_integer_max(type)))
+            uint64_t number;
+            if (!integer_literal_fits(text, type, 0, &number))
                 fail("%s literal is out of range", type_name(type));
-            return (Value){emit_c_format(type == TYPE_UINT64 ? "UINT64_C(%llu)" : "INT64_C(%llu)", number), type};
+            return (Value){emit_c_format(type == TYPE_UINT64 ? "UINT64_C(%llu)" : "INT64_C(%llu)",
+                                         (unsigned long long)number), type};
         }
     case TRANSFER:
         fail("transfer is only supported for a native transfer parameter");
@@ -305,7 +287,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         require_value_binding(local);
         Value read = emit_c_lowering_read_storage(ctx, local->type, local->exception_value ?
                             emit_c_format("(*%s)", emit_c_name("meo_v_", text)) : emit_c_name("meo_v_", text));
-        read.known_present = flow_present(local);
+        read.known_present = flow_read_type(local) != local->type;
         return read;
     }
     case CALL: {
@@ -361,7 +343,7 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
         Value weak_result = function->type == WEAK ? emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
         NativeBorrow *borrows = NULL;
-        const char *arguments = emit_c_lowering_native_arguments(ctx, e, e->arguments, function, "", &borrows, NULL);
+        const char *arguments = emit_c_lowering_native_arguments(ctx, e->arguments, function, "", &borrows, NULL);
         if (string_sink_result(function)) {
             Value scratch = emit_c_lowering_text_temporary(ctx, "(MeoString){0}", NULL);
             int id = ++ctx->temporary_id;

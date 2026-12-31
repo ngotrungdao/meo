@@ -215,8 +215,6 @@ const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class
             source->local_owner->owner_exposed = 1;
             if (!e->readonly_argument) source->local_owner->callback_exposed = 1;
         }
-        if (equal(source->name, "this"))
-            fail("constructor 'this' cannot escape");
         const char *owner = e->kind == VARIABLE ? emit_c_name("meo_v_", e->token.text) :
                             emit_c_lowering_lower(ctx, e, OBJECT).code;
         return emit_c_format("meo_weak_from_owner((MeoObject *)%s)", owner);

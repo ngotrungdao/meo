@@ -380,11 +380,19 @@ static ReturnLifetime *summarize(Function *fn, unsigned depth) {
     return summary;
 }
 
+static void expired_return(Expression *value, Type result) {
+    locate(value->token);
+    fail("cannot return a %s whose owner expires on return",
+         result == WEAK ? "weak reference" : "callable");
+}
+
+void check_local_return(Expression *value, Type result) {
+    StructType *signature = struct_for_type(result);
+    if ((result == WEAK || (signature && signature->callable_type)) && flow_local_target(value))
+        expired_return(value, result);
+}
+
 void check_return_lifetime(Function *function) {
     ReturnLifetime *summary = summarize(function, 0);
-    if (summary && summary->expired) {
-        locate(summary->expired->token);
-        fail("cannot return a %s whose owner expires on return",
-             function->type == WEAK ? "weak reference" : "callable");
-    }
+    if (summary && summary->expired) expired_return(summary->expired, function->type);
 }

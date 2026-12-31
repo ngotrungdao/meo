@@ -78,6 +78,13 @@ int flow_present(Binding *binding) {
            effective_read(meo_context->current_flow, binding->id) != NULL;
 }
 
+/* A use may have a narrower type than its storage. This projection never
+   changes the declared type or extends a weak target's lifetime. */
+Type flow_read_type(Binding *local) {
+    if (!local) return INVALID;
+    return flow_present(local) ? base_value_type(local->type) : local->type;
+}
+
 static Binding *received_test(Expression *status, Expression *member) {
     if (!status || status->kind != FIELD || !equal(status->token.text, "status") ||
         status->left->kind != VARIABLE || !member || member->kind != FIELD ||
@@ -119,6 +126,16 @@ int flow_receiver_boundary(Expression *e) {
     return e->kind == CALL || e->kind == METHOD || e->kind == AWAIT;
 }
 
+/* Only a stable local can use a presence proof for a nullable record.
+   Leave unresolved names (module qualifiers and static receivers) alone. */
+void require_field_receiver(Expression *parent) {
+    if (parent->kind != VARIABLE) return;
+    Binding *local = find_local(parent->token.text);
+    if (!local || !nullable_structure(local->type)) return;
+    if (flow_read_type(local) == local->type)
+        fail("use a fallback before accessing a field of a nullable struct result");
+}
+
 /* Follow only ownership edges. A weak field or an ordinary callable
    field can refer to an unrelated owner outside the returning frame. */
 int flow_local_target(Expression *value) {
@@ -151,8 +168,15 @@ static int stores_present(Binding *dest, Expression *value) {
     return rhs && rhs != VOID && rhs != WEAK && rhs != EMBEDDED && !has_nullable_storage(rhs);
 }
 
-void flow_local_initializer(Binding *dest, Expression *value) {
+/* An absent-only write can skip the RHS, so an existing presence proof
+   survives even when that RHS alone would not establish presence. */
+static void store_presence(Binding *dest, Expression *value, int conditional) {
     if (stores_present(dest, value)) prove_present(dest);
+    else if (!conditional) forget(dest->id);
+}
+
+void flow_local_initializer(Binding *dest, Expression *value) {
+    if (has_nullable_storage(dest->type)) store_presence(dest, value, 0);
     if (stores_local_target(dest, value)) record_fact(dest->id, NULL, 1);
 }
 
@@ -161,8 +185,7 @@ void flow_stored(Statement *statement) {
     if (dest->kind != VARIABLE) return;
     Binding *binding = find_local(dest->token.text);
     if (binding && has_nullable_storage(binding->type)) {
-        if (stores_present(binding, statement->value)) prove_present(binding);
-        else if (!statement->assign_if_absent) forget(binding->id);
+        store_presence(binding, statement->value, statement->assign_if_absent);
         return;
     }
     if (binding) {

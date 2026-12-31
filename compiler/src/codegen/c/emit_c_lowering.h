@@ -26,9 +26,6 @@ typedef struct EmitCContext {
     EmitBody *bodies, *last_body;
     Function *pending;
     Function *current_function;
-    Statement *current_statement;
-    struct SuspensionNode *effect_functions;
-    int check_restricted_calls;
     CallableWrapper *callable_wrappers;
     InterfaceCast *interface_casts;
     struct ExceptionContext *active_exception_context;
@@ -57,14 +54,9 @@ int emit_c_forwards_string_views(Function *function);
 void emit_c_reference(EmitCContext *ctx, Function *target);
 void emit_c_edge(Function *caller, Function *target);
 
-void emit_c_note_scoped_borrow(EmitCContext *ctx);
 void emit_c_note_suspension(EmitCContext *ctx, const char *operation);
 void emit_c_note_native(EmitCContext *ctx, Function *function);
-int emit_c_exact_receiver(Expression *expression, Binding *receiver);
-void emit_c_note_call(EmitCContext *ctx, Function *function, CallArgument *arguments, Expression *result);
-void emit_c_note_callable_call(EmitCContext *ctx, StructType *signature, Expression *call);
 void emit_c_note_task(EmitCContext *ctx, Function *body);
-void emit_c_note_dispatch_target(Function *root, Function *target);
 
 Value emit_c_lowering_temporary(EmitCContext *ctx, Value value);
 int emit_c_lowering_nullable(Value value);
@@ -100,7 +92,6 @@ Function *emit_c_resource_callee(Expression *call);
 void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *function,
                           Function *release, const char *owner);
 const char *emit_c_resource_provider(Binding *field, const char *parent);
-void emit_c_require_transferable_field(Binding *field);
 Binding *emit_c_resource_field(EmitCContext *ctx, Expression *field,
                               const char **parent, const char **slot);
 const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argument, Function *function,
@@ -108,7 +99,7 @@ const char *emit_c_commit_native_transfer(EmitCContext *ctx, Expression *argumen
 const char *emit_c_acquire_native_outputs(EmitCContext *ctx, Expression *argument, Function *function,
                                    NativeBorrow *borrows, const char *raw_result);
 Value emit_c_value_argument(EmitCContext *ctx, Binding *parameter, Expression *input);
-const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *result, Expression *argument, Function *function,
+const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows, const char *factory_parent);
 void emit_c_validate_native_borrows(EmitCContext *ctx, Expression *argument, Function *function,
                                     NativeBorrow *borrows);

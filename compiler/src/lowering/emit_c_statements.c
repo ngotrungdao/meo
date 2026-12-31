@@ -14,7 +14,6 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
     FlowRoutes routes = FLOW_NEXT;
     int is_main = emit_c_is_entry(function);
     Binding *outer = meo_context->locals;
-    Statement *outer_statement = ctx->current_statement;
     const char *block_scope = emit_c_lowering_cleanup_mark(ctx);
     if (ctx->debug_tasks)
         fputs("#ifdef MEO_DEBUG_TASKS\n    meo_function_exception.debug_frame[2] = 0;\n#endif\n", ctx->output);
@@ -23,7 +22,6 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
     else
         fputs("#ifdef MEO_TASKS\n    if (MEO_TASK_FRAME) meo_task_checkpoint();\n#endif\n", ctx->output);
     for (Statement *s = body; s; s = s->next) {
-        ctx->current_statement = s;
         locate(s->token);
         emit_c_debug_statement_begin(ctx, s);
         if (s->kind != WHILE && s->token.line > 0)
@@ -100,11 +98,8 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
             break;
         case INVOKE: {
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-            if (s->value->kind == CALL && equal(s->value->token.text, "yield") &&
-                !s->value->token.qualified && !find_function(s->value->token) && !find_local("yield")) {
+            if (builtin_yield(s->value)) {
                 Expression *delay = s->value->arguments;
-                if (delay && (delay->next || delay->argument_label))
-                    fail("yield expects at most one positional delay in milliseconds");
                 emit_c_note_suspension(ctx, "yield");
                 flow_invalidate_receiver();
                 if (delay) {
@@ -124,9 +119,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
                 emit_c_lowering_cleanup_to(ctx, boundary);
                 break;
             }
-            if (s->value->kind == LAMBDA && s->value->lambda->task_body)
-                fail(s->value->lambda->isolate_body ? "isolate requires a strong or embedded Isolate<T> owner" :
-                     "async requires a strong or embedded Task<T> owner");
+            check_discarded_task(s->value);
             if (s->value->kind != CALL)
                 fail("expected an assignment or function call");
             {
@@ -151,7 +144,6 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
     if (routes & FLOW_NEXT)
         emit_c_lowering_cleanup_to(ctx, block_scope);
     flow_pop_locals(outer);
-    ctx->current_statement = outer_statement;
     return routes;
 }
 

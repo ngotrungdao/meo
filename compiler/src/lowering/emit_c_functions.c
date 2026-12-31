@@ -263,8 +263,6 @@ static void lower_body(EmitCContext *ctx, Function *function) {
     meo_context->current_class = function->owner;
     meo_context->current_struct = function->struct_owner;
     ctx->current_function = function;
-    if (function->scoped_borrow)
-        emit_c_note_scoped_borrow(ctx);
     meo_context->current_this_live = function->owner && !constructing && !function->static_method;
     int trace_only = borrow_views && body->kind == BLOCK && (is_integer_type(function->type) || function->type == BOOL);
     if (trace_only)

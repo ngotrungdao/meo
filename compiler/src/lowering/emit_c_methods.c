@@ -130,7 +130,6 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
     Function *method = resolve_method(e, receiver);
     if (method->native_result_release.text)
         fail("NativeResource result requires an explicit transfer");
-    e->exact_receiver = emit_c_exact_receiver(e, receiver);
     if (method->generic_template)
         method = resolved_specialization(e, method);
     const char *result = NULL, *present = NULL;
@@ -156,7 +155,7 @@ static Value lower_method(EmitCContext *ctx, Expression *e, Binding *receiver) {
         /* As for built-in indexing, a dead receiver skips the RHS. Keep
            the key rooted until the value and dispatch have completed. */
         CallArgument *bound = bind_call_arguments(e->arguments, method, 2);
-        emit_c_note_call(ctx, method, bound, e);
+        emit_c_reference(ctx, method);
         Value key = emit_c_value_argument(ctx, bound[0].parameter, bound[0].input);
         emit_c_guard_weak(ctx, held.code);
         value_scope = emit_c_lowering_cleanup_mark(ctx);
@@ -231,9 +230,7 @@ static Value lower_channel(EmitCContext *ctx, Expression *e, Binding *local, Str
         return (Value){emit_c_format("(%s){%s->token}", emit_c_type(type), slot), type};
     }
     int send = endpoint->sender;
-    int block = equal(method, send ? "send" : "receive");
-    if (block && ctx->finally_depth)
-        fail("blocking channel operations are not allowed in finally");
+    int block = channel_blocks(endpoint, method);
     if (block) emit_c_note_suspension(ctx, method);
     Expression *arg = e->arguments;
     Type type = endpoint->endpoint_message->type;
@@ -317,26 +314,8 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
     if (is_native_pointer(receiver_type)) {
         if (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")) {
             int write = equal(e->token.text, "copyFromBuffer");
-            if (e->type_arguments || e->weak_access)
-                fail("%s.%s requires an ordinary method call", type_name(receiver_type), e->token.text);
-            if (!e->unsafe_context)
-                fail("%s.%s requires an unsafe block", type_name(receiver_type), e->token.text);
-            if (write && receiver_type != NATIVE_PTR)
-                fail("NativeConstPtr cannot copy into native memory");
-            Expression *arg = e->arguments;
             Expression *args[5];
-            for (int i = 0; i < 5; ++i) {
-                if (!arg || arg->argument_label)
-                    fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);
-                args[i] = arg;
-                arg = arg->next;
-            }
-            if (arg)
-                fail("%s expects buffer, buffer offset, native offset, native bound, and count", e->token.text);
-            Binding *buffer = args[0]->kind == VARIABLE ? find_local(args[0]->token.text) : NULL;
-            if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
-                fail("%s requires a strong NativeBuffer local", e->token.text);
-            if (!write) require_buffer_write(buffer);
+            Binding *buffer = require_pointer_copy(e, receiver_type, args);
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             Value pointer = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, receiver_type));
             Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[1], INTEGER));
@@ -352,10 +331,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         }
         if (e->type_arguments || e->weak_access || !resolve_native_conversion(e, RT_NONE, receiver_type))
             fail("%s supports only copyUtf8Z()", type_name(receiver_type));
-        if (!e->unsafe_context)
-            fail("%s.copyUtf8Z requires an unsafe block", type_name(receiver_type));
-        if (!e->arguments || e->arguments->next || e->arguments->argument_label)
-            fail("%s.copyUtf8Z expects one positional bound", type_name(receiver_type));
+        require_bounded_copy(e, type_name(receiver_type));
         Value pointer = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, receiver_type));
         Value bound = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
         const char *result = emit_c_format("meo_native_string_result_%d", ++ctx->temporary_id);
@@ -442,17 +418,13 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             if (!method->static_method && equal(method->name.text, e->token.text))
                 return lower_enum_method(ctx, e, structure);
         }
+        require_enum_intrinsic(e, structure);
         if (structure->flags_type && equal(e->token.text, "has")) {
-            if (e->weak_access || !e->arguments || e->arguments->next ||
-                e->arguments->argument_label)
-                fail("flags has expects one positional flags argument");
             Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, structure->type));
             Value requested = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, structure->type));
             return (Value){emit_c_format("((%s & %s) == %s)",
                                   receiver.code, requested.code, requested.code), BOOL};
         }
-        if (e->weak_access || e->arguments)
-            fail("enum value methods do not accept weak access or arguments");
         Value receiver = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, structure->type));
         Type integer = enum_integer_result(e);
         if (integer) {
@@ -467,8 +439,6 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             return emit_c_conversion_result(ctx, e, integer, result, valid);
         }
         if (equal(e->token.text, "name")) {
-            if (structure->flags_type)
-                fail("flags values do not support name()");
             const char *name = emit_c_format("meo_enum_name_%s_%u",
                                       emit_c_name("", structure->name.text), (unsigned)++ctx->temporary_id);
             fprintf(ctx->output, "    const char *%s = NULL;\n", name);

@@ -275,16 +275,11 @@ void validate_class_members(Class *class_type) {
             field->class_type = reference_class(field->class_name, field->list_type);
         if (field->type == OBJECT) {
             Expression *initial = field->initializer;
-            Class *initial_class;
             if (!initial || initial->kind != NEW_OBJECT)
                 fail("static strong property '%s' requires a constructor", field->name);
-            initial_class = initial->runtime_type ? NULL : reference_class(initial->token, initial->list_type);
-            if (initial->runtime_type || initial->list_type != field->list_type ||
-                (field->list_type ? initial_class != field->class_type :
-                 !is_subclass(initial_class, field->class_type)))
+            if (!matches_embedded_constructor(initial, field->class_type, field->list_type))
                 fail("static strong property '%s' requires a matching constructor", field->name);
-            if (!field->list_type)
-                require_concrete(initial_class);
+            construction_type(initial, field->class_type, field->list_type);
         }
         if (field->type == WEAK && field->initializer &&
             !(field->initializer->kind == LITERAL &&

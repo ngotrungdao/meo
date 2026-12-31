@@ -1,6 +1,35 @@
 #include "../sema/sema_internal.h"
 #include <string.h>
 #include <limits.h>
+#include <errno.h>
+#include <float.h>
+#include <math.h>
+#include <stdlib.h>
+
+/* Resolved value positions only. Preserve the presence diagnostic before
+   comparing base types. Callers decide when a speculative type is ready. */
+ValueRelation value_relation(Type expected, Type actual, int optional) {
+    if (optional && !has_nullable_storage(expected)) return VALUE_NEEDS_PRESENCE;
+    return actual == base_value_type(expected) ? VALUE_MATCH : VALUE_WRONG_TYPE;
+}
+
+/* Tokens contain the unsigned magnitude. Do not negate INT64_MIN. */
+int integer_literal_fits(const char *text, Type type, int negative, uint64_t *magnitude) {
+    uint64_t limit = integer_maximum(type);
+    if (negative) limit = type >= TYPE_UINT8 ? 0 : limit + 1;
+    errno = 0;
+    *magnitude = strtoull(text, NULL, 10);
+    return errno != ERANGE && *magnitude <= limit;
+}
+
+int float_literal_fits(const char *text, Type type, double *number) {
+    errno = 0;
+    *number = type == FLOAT32 ? (double)strtof(text, NULL) : strtod(text, NULL);
+    /* Some CRTs report ERANGE for representable subnormals or a tiny
+       magnitude rounded up to the minimum normal. */
+    double limit = type == FLOAT32 ? FLT_MIN : DBL_MIN;
+    return isfinite(*number) && (errno != ERANGE || (*number != 0 && fabs(*number) <= limit));
+}
 
 
 typedef struct NestedList {

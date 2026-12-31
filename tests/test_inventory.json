@@ -2457,13 +2457,13 @@
     {
       "id": "effect-diagnostics",
       "topics": ["compiler"],
-      "subsystem": "Check-only and emitted effect diagnostics",
+      "subsystem": "Single-source check-only rejections and emitted effect diagnostics",
       "rules": ["effect-diagnostics"],
       "targets": ["Windows", "Linux"],
       "prerequisites": ["Python 3.9+", "installed Meo and Clang", "select --id context-leaks in the same run"],
       "cost": "seconds",
       "tier": "manual",
-      "expected": "PASS Check-only and emitted effect diagnostics",
+      "expected": "PASS Single-source check-only rejections and emitted effect diagnostics",
       "command": ["{python}", "-B", "tests/compiler/analysis/frontend_effects.py", "--compiler", "{compiler}", "--probe", "{scratch}/context/compiler_context_probe.exe", "--save", "{scratch}/effects"]
     }
   ]

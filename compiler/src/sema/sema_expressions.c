@@ -363,7 +363,7 @@ static Type expression_type(Expression *e, int exact) {
             locate(e->token);
             require_value_binding(local);
         }
-        return local ? storage_type(local->type, exact && !flow_present(local)) : INVALID;
+        return local ? storage_type(flow_read_type(local), exact) : INVALID;
     case FIELD:
         if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
             Class *class_type = find_class(e->left->token);

@@ -71,7 +71,7 @@ accepts up to two peers, closes admission and alternates timed reads using
 one scratch buffer. A stalled peer can delay the other. The current
 [capability table](../language/type-capabilities.md) restricts TCP streams
 and listeners to strong locals. The compiler requires a
-[direct factory initializer](../../compiler/src/sema/sema_specialization.c).
+[direct factory initializer](../../compiler/src/sema/sema_arguments.c).
 The [compile-only check](../../tests/concurrency/tasks/async_smoke_tests.py) accepts
 a peer in the source and then tries
 `Task<void> s_handler = async { s_peer.close(); };`. As required, the

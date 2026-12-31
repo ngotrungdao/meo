@@ -603,6 +603,7 @@ typedef struct Statement {
     struct SuspensionCall *effect_calls;
     Class *local_class;
     Class *resource_class;
+    ReadyOp *ready_factory; /* Resolved in the concrete body before lowering. */
     int owner_exposed, callback_exposed;
     SourceRange range;
     Token *final_site;
@@ -613,6 +614,14 @@ typedef struct FinalValue {
     double real;
     Expression *literal;
 } FinalValue;
+/* In receiver order, with inherited implementations retained for each
+   concrete interface receiver. The effect graph may deduplicate methods. */
+typedef struct DispatchCase {
+    Class *receiver;
+    struct Function *method;
+    struct DispatchCase *next;
+} DispatchCase;
+
 typedef struct Function {
     Token name;
     Type type;
@@ -667,6 +676,7 @@ typedef struct Function {
     struct Function *generic_origin;
     struct GenericImplementation *implementations;
     struct Function *virtual_root;
+    DispatchCase *dispatch_cases;
     struct Function *next_constructor;
     struct SuspensionNode *suspension;
     struct ReturnLifetime *return_lifetime;
@@ -940,6 +950,10 @@ Binding *native_index_field(Expression *e, int write);
 Class *require_class(Token name);
 Class *reference_class(Token name, int list_type);
 int matches_embedded_constructor(Expression *creation, Class *leaf, int tag);
+typedef enum {
+    REFERENCE_MATCH, REFERENCE_WRONG_VIEW, REFERENCE_WRONG_SHAPE
+} ReferenceRelation;
+ReferenceRelation weak_reference_relation(Binding *source, Class *expected, int tag);
 int weak_source_compatible(Binding *source, Class *expected, int tag);
 void reject_owner_argument(Token use, const char *name);
 void check_generic_reference(Token use, RuntimeType runtime, Class *leaf, int tag, int iterable);
@@ -1042,6 +1056,38 @@ Binding *assignment_local(Statement *s);
 void require_mutable_path(Expression *dest);
 void require_local_write(Binding *binding);
 void require_field_write(Expression *dest, Binding *binding);
+typedef enum {
+    VALUE_MATCH, VALUE_NEEDS_PRESENCE, VALUE_WRONG_TYPE
+} ValueRelation;
+
+ValueRelation value_relation(Type expected, Type actual, int optional);
+int integer_literal_fits(const char *text, Type type, int negative, uint64_t *magnitude);
+int float_literal_fits(const char *text, Type type, double *number);
+Type flow_read_type(Binding *local);
+int channel_blocks(StructType *endpoint, const char *method);
+void require_transferable_field(Binding *field);
+Binding *require_resource_field(Expression *expression);
+void require_release_match(Function *source, Function *destination);
+Class *check_embedded_field(Binding *binding, Expression *source);
+void require_embedded_member(Expression *arg, Class *leaf, int tag, const char *role, const char *operation);
+Binding *require_pointer_copy(Expression *e, Type receiver_type, Expression **args);
+void require_bounded_copy(Expression *e, const char *name);
+void require_enum_intrinsic(Expression *e, StructType *structure);
+void require_effect_region(const char *operation, int in_finally, int in_atomic, int in_static);
+int builtin_yield(Expression *call);
+Binding *require_await_target(Expression *value);
+Function *require_task_initializer(Expression *expression, Class *owner);
+void require_comparison(Type type, const char *op, int optional);
+void require_arithmetic(Type type, const char *op, int optional);
+void require_equal_layout(Type left, Type right);
+StructType *require_flags(Type type, const char *op);
+Binding *checked_assignment_target(Statement *s);
+void check_weak_input(Expression *e, Class *owner);
+Binding *checked_type_operand(Expression *e);
+void require_exception_value(Expression *e, Token token);
+void check_discarded_task(Expression *e);
+typedef struct { Function *start, *stop, *handler, *closure; } CallbackTargets;
+CallbackTargets checked_callback_targets(Statement *s);
 void require_value_type(Type expected, Type actual, int optional);
 void require_conversion_syntax(Expression *e);
 void require_default_constructor(Expression *argument);

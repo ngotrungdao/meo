@@ -4,7 +4,6 @@
 #include "../codegen/c/emit_c_strings.h"
 #include "../codegen/c/emit_c_types.h"
 #include "../codegen/c/emit_c_values.h"
-#include <errno.h>
 #include <stdlib.h>
 
 static int is_int64_min_magnitude(const char *text) {
@@ -18,9 +17,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     Value left, right;
     if (equal(text, "~") || equal(text, "|") || equal(text, "&") || equal(text, "^")) {
         Type type = hint(e->left);
-        StructType *flags = struct_for_type(type);
-        if (!flags || !flags->flags_type)
-            fail("operator '%s' requires flags operands", text);
+        StructType *flags = require_flags(type, text);
         left = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, type));
         if (equal(text, "~"))
             return (Value){emit_c_format("((%s)((~(uint64_t)%s) & %s))",
@@ -115,21 +112,14 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
             left = emit_c_lowering_temporary(ctx, left);
             if (structure) {
                 right = emit_c_lowering_lower(ctx, e->right, left.type);
-                if (right.type != left.type)
-                    fail("struct equality requires matching types '%s' and '%s'",
-                         type_name(left.type), type_name(right.type));
+                require_equal_layout(left.type, right.type);
             } else {
                 right = emit_c_lowering_expect(ctx, e->right, optional);
             }
             right = emit_c_lowering_temporary(ctx, right);
             return (Value){emit_c_format("%s%s", *text == '!' ? "!" : "", emit_c_value_equality(left, right)), BOOL};
         }
-        if (emit_c_lowering_nullable(left) || left.type == VOID || left.type == WEAK || left.type == EMBEDDED ||
-            left.type == TEXT || structure ||
-            (is_native_pointer(left.type) && !equal(text, "==") && !equal(text, "!=")) ||
-            ((left.type == BOOL || left.type == CHAR4) &&
-             (*text == '<' || *text == '>')))
-            fail("operator '%s' cannot compare %s", text, type_name(left.type));
+        require_comparison(left.type, text, emit_c_lowering_nullable(left));
         left = emit_c_lowering_temporary(ctx, left);
         right = emit_c_lowering_expect(ctx, e->right, left.type);
         if (equal(text, "==") || equal(text, "!="))
@@ -155,25 +145,16 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         Type type = is_integer_type(expected) ? expected : INTEGER;
         if (type == INTEGER && is_int64_min_magnitude(e->left->token.text))
             return (Value){"INT64_MIN", INTEGER};
-        if (type == TYPE_UINT64) {
-            errno = 0;
-            unsigned long long magnitude = strtoull(e->left->token.text, NULL, 10);
-            if (errno == ERANGE || magnitude)
-                fail("uint64 literal is out of range");
-            return (Value){"UINT64_C(0)", type};
-        }
         if (type != INTEGER) {
-            errno = 0;
-            unsigned long long magnitude = strtoull(e->left->token.text, NULL, 10);
-            int64_t minimum = emit_c_integer_min(type);
-            if (errno == ERANGE || magnitude > (uint64_t)(-minimum))
+            uint64_t magnitude;
+            if (!integer_literal_fits(e->left->token.text, type, 1, &magnitude))
                 fail("%s literal is out of range", type_name(type));
-            return (Value){emit_c_format("(-INT64_C(%llu))", magnitude), type};
+            if (type == TYPE_UINT64) return (Value){"UINT64_C(0)", type};
+            return (Value){emit_c_format("(-INT64_C(%llu))", (unsigned long long)magnitude), type};
         }
     }
     left = emit_c_lowering_lower(ctx, e->left, expected);
-    if (emit_c_lowering_nullable(left) || !is_numeric_type(left.type))
-        fail("arithmetic requires numeric operands");
+    require_arithmetic(left.type, text, emit_c_lowering_nullable(left));
     if (e->kind == NEGATE) {
         const char *code = emit_c_format(is_integer_type(left.type) ? "meo_sub(0, %s)" : "(-%s)", left.code);
         if (left.type == TYPE_UINT64)
@@ -194,7 +175,5 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
                                  code, (long long)emit_c_integer_min(left.type), (long long)emit_c_integer_max(left.type));
         return (Value){code, left.type};
     }
-    if (*text == '%')
-        fail("modulo requires integer operands");
     return (Value){emit_c_format("(%s %c %s)", left.code, *text, right.code), left.type};
 }

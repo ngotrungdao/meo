@@ -196,6 +196,16 @@ void analyze_closure(Function *lambda, StructType *callable) {
 }
 
 /* Discovery and lowering must see the same task-local capture slots. */
+Function *require_task_initializer(Expression *expression, Class *type) {
+    if (type && type->isolate && (expression->kind != LAMBDA || !expression->lambda->isolate_body))
+        fail("Isolate<T> requires an isolate initializer");
+    if (!type || !type->task_result || expression->kind != LAMBDA || !expression->lambda->task_body)
+        fail("Task<T> requires an async block and a strong or embedded owner");
+    if (type->isolate != expression->lambda->isolate_body)
+        fail("isolate and async initializers cannot be interchanged");
+    return expression->lambda;
+}
+
 StructType *analyze_task_closure(Function *body, Type result) {
     require_task_result(result, body->isolate_body);
     StructType *signature = body->closure_signature;

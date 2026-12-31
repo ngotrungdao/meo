@@ -83,7 +83,6 @@ const char *emit_c_dispatch_name(Function *root) {
 
 Value emit_c_lower_callable_call(EmitCContext *ctx, Expression *e, StructType *callable,
                                  Binding *binding) {
-    emit_c_note_callable_call(ctx, callable, e);
     Value weak_result = callable->callable_result == WEAK ?
                         emit_c_lowering_weak_result_temporary(ctx) : (Value){0};
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);

@@ -23,7 +23,8 @@ OUTPUT = {8: "1", 9: "1", 10: "1", 11: "1", 19: "7", 23: "42", 24: "42", 25: "42
           36: "1", 37: "1", 38: "1", 39: "1", 40: "A", 41: "A", 42: "true", 43: "true",
           44: "1\n5", 46: "2", 51: "1", 54: "1", 58: "42", 59: "42", 60: "7", 61: "7", 62: "3",
           63: "-128", 64: "1", 65: "1", 66: "1114111", 75: "1", 76: "42",
-          79: "0\n0", 80: "7", 82: "42", 84: "42", 85: "1", 87: "true"}
+          79: "0\n0", 80: "7", 82: "42", 84: "42", 85: "1", 87: "true",
+          91: "11\n22", 92: "-128\n127"}
 ERROR = {
     **dict.fromkeys((1, 2, 3, 4), "must initialize final"),
     5: "before initializing final", 6: "read before initialization", 7: "read before initialization",
@@ -40,13 +41,18 @@ ERROR = {
     70: "object local 'var'", 71: "object local 'var'", 72: "expected", 73: "expected", 74: "must initialize final",
     77: "static methods require", 78: "Unicode scalar", 81: "cannot match", 83: "capture",
     86: "duplicate switch", 88: "int8 literal is out of range",
+    89: "enum value methods do not accept weak access or arguments",
+    90: "embedded field 'e_item' requires new One() or null",
+    93: "int8 literal is out of range", 94: "cannot construct abstract class",
+    95: "expected weak reference to 'Item', got 'Other'", 96: "async requires a strong",
+    97: "expected non-null int64, got nullable int64",
 }
 GROUPS = {
     "finals": (*range(1, 12), *range(51, 56), 74, 75, 83, 84, 85),
     "records": (*range(12, 15), *range(56, 60), 79),
     "static": (*range(15, 23), 60, 61, 77),
     "switch": (*range(23, 28), 62, 76, 80, 81, 82, 86),
-    "checks": (*range(28, 36), 63, 64, 88),
+    "checks": (*range(28, 36), 63, 64, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97),
     "exceptions": (*range(36, 40), 65),
     "constants": (*range(40, 44), 66, 67, 68, 69, 78, 87),
     "syntax": (*range(44, 51), *range(70, 74)),
@@ -67,8 +73,8 @@ def project(root, compiler, cases):
         n = case["id"]
         if n in ERROR:
             src.write_text(PREFIX + case["source"], encoding="utf8")
-            published.reject(n, ERROR[n])
-            if n in (1, 15, 27, 31, 34, 74):
+            published.reject(n, ERROR[n], line=7 if n == 94 else None)
+            if n in (1, 15, 27, 31, 34, 74, 89, 90, 93, 94, 95, 96, 97):
                 raw = root / "main.meo"
                 raw.write_text(PREFIX.split("\n", 1)[1] + case["source"], encoding="utf8")
                 diagnostic = None
@@ -124,6 +130,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     c = args.compiler.resolve(strict=True)
     cases = json.loads(CASES.read_text(encoding="utf8"))
+    for case in cases:
+        if "fixture" in case:
+            case["source"] = (TESTS / case["fixture"]).read_text(encoding="utf8")
     assert set(OUTPUT).isdisjoint(ERROR) and set(OUTPUT) | set(ERROR) == {case["id"] for case in cases}
     with tempfile.TemporaryDirectory(prefix="phase32-") as folder:
         root = Path(folder)

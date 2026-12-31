@@ -163,12 +163,7 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     }
     Class *actual = binding->class_type;
     if (appending || indexed_creation) {
-        if (!creation || creation->next ||
-            creation->kind != NEW_OBJECT || creation->runtime_type || creation->list_type != child)
-            fail("embedded list %s expects %snew %s(...)", e->token.text,
-                 indexed_creation ? "an index and " : "", child_name);
-        if (!matches_embedded_constructor(creation, binding->class_type, child))
-            fail("embedded list %s requires a constructor for '%s'", e->token.text, child_name);
+        require_embedded_member(creation, binding->class_type, child, "list element", e->token.text);
         actual = construction_type(creation, binding->class_type, child);
     }
     if (indexing) {

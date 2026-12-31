@@ -66,9 +66,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     if (!method.ready) require_collection_arguments(e, binding->list_type, op);
     if (embedded && storing) {
         Expression *creation = key->next;
-        if (!matches_embedded_constructor(creation, map->referent, map->value_collection))
-            fail("embedded map %s expects a key and new %s(...)", e->token.text,
-                 emit_c_lowering_reference_type_name(map->referent, map->value_collection));
+        require_embedded_member(creation, map->referent, map->value_collection, "map value", e->token.text);
 
     }
     Type type = reading ? map->value : method.result;

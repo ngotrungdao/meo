@@ -148,8 +148,9 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
                 return real_value(t, x);
             }
             if (!is_integer_type(t) || strpbrk(op, ".eE")) fail("invalid final number for %s", type_name(t));
-            uint64_t n = strtoull(op, NULL, 10);
-            if (errno || (t != TYPE_UINT64 && n > INT64_MAX)) fail("final integer literal out of range");
+            uint64_t n;
+            if (!integer_literal_fits(op, t == TYPE_UINT64 ? TYPE_UINT64 : INTEGER, 0, &n))
+                fail("final integer literal out of range");
             return integer(t, n);
         }
         if ((!t || t == BOOL) && (equal(op, "true") || equal(op, "false")))
@@ -221,9 +222,9 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
         if (!t) t = has_fractional_literal(e) ? FLOAT : INTEGER;
         if (is_integer_type(t) && t != TYPE_UINT64 && e->left->kind == LITERAL &&
             e->left->token.kind == NUMBER && !strpbrk(e->left->token.text, ".eE")) {
-            errno = 0;
-            uint64_t n = strtoull(e->left->token.text, NULL, 10);
-            if (errno || n > (uint64_t)INT64_MAX+1) fail("final integer literal out of range");
+            uint64_t n;
+            if (!integer_literal_fits(e->left->token.text, INTEGER, 1, &n))
+                fail("final integer literal out of range");
             return integer(t, 0-n);
         }
         FinalValue a = evaluate(e->left, t, depth+1, live);

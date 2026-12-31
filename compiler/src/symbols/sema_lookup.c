@@ -605,9 +605,13 @@ Binding *object_binding(Expression *e) {
 Binding *checked_reference_source(Expression *e, Class *expected, int list_type) {
     Binding *source = object_binding(e);
     if (resource_borrowed(source)) fail("weak resource parameter cannot escape");
-    if (weak_source_compatible(source, expected, list_type))
+    ReferenceRelation relation = weak_reference_relation(source, expected, list_type);
+    if (relation == REFERENCE_MATCH) {
+        if (source->type == OBJECT && source->name && equal(source->name, "this"))
+            fail("constructor 'this' cannot escape");
         return source;
-    if (source->list_type == list_type && expected && source->class_type)
+    }
+    if (relation == REFERENCE_WRONG_VIEW)
         fail("expected weak reference to '%s', got '%s'", expected->name.text,
              source->class_type->name.text);
     fail("weak reference requires a matching object or embedded-list type");

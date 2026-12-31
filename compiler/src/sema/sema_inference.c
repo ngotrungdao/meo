@@ -153,13 +153,18 @@ static Class *inference_view(TypePattern *pattern, Binding *source, const TypeVi
     return NULL;
 }
 
+/* Both a nested collection and its leaf must preserve the slot role. */
+static void require_element_ownership(TypePattern *pattern, Type actual) {
+    if (pattern->ownership != actual)
+        fail("generic collection argument has incompatible element ownership");
+}
+
 static void infer_pattern(TypePattern *pattern, Type type, Class *referent,
                           TypeArgument *arguments, Expression *call) {
     if (!pattern)
         return;
     if (pattern->ownership) {
-        if (type != pattern->ownership)
-            fail("generic collection argument has incompatible element ownership");
+        require_element_ownership(pattern, type);
         type = OBJECT;
     } else if (type == WEAK || type == EMBEDDED) {
         fail("generic collection argument requires a value element");
@@ -204,8 +209,7 @@ static void infer_collection_shape(TypePattern *pattern, int tag, Class *leaf,
         if (!part)
             fail("generic collection argument has incompatible element type");
         if (member.child) {
-            if (part->ownership != member.type)
-                fail("generic collection argument has incompatible element ownership");
+            require_element_ownership(part, member.type);
             infer_collection_shape(part, member.child, member.referent, arguments, call);
         } else {
             infer_pattern(part, member.type, member.referent, arguments, call);

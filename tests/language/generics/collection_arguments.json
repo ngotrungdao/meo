@@ -1003,7 +1003,7 @@
     "id": 157,
     "source": "class Item{}\nvoid main(){List<weak Item> s_items=new List<weak Item>();s_items.replaceAt(0,null);}",
     "line": 4,
-    "error": "cannot assign null to a weak entry"
+    "error": "cannot assign null to a weak entry; use removeAt(index)"
   },
   {
     "id": 158,

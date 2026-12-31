@@ -54,6 +54,68 @@ void validate_return_ownership(Expression *value) {
     }
 }
 
+Class *check_embedded_field(Binding *binding, Expression *source) {
+    Class *leaf = binding->class_type;
+    if (is_null_literal(source)) return leaf;
+    if (leaf && leaf->task_result) {
+        if (!binding->declaring_class)
+            fail("embedded tasks require a class owner");
+        return leaf;
+    }
+    if (!matches_embedded_constructor(source, leaf, binding->list_type))
+        fail("embedded field '%s' requires new %s() or null", binding->name,
+             reference_type_name(leaf, binding->list_type));
+    return construction_type(source, leaf, binding->list_type);
+}
+
+Binding *require_resource_field(Expression *expression) {
+    if (!expression || expression->kind != FIELD)
+        fail("expected an owning NativeResource field");
+    Binding *field = resolve_field(expression);
+    if (!field->native_resource_contract.text || field->static_member || !field->declaring_class)
+        fail("expected an owning NativeResource field");
+    return field;
+}
+
+void require_transferable_field(Binding *field) {
+    if (field->resource_provider)
+        fail("cannot transfer dependent resource field '%s' out of its owner", field->name);
+}
+
+void require_release_match(Function *source, Function *destination) {
+    if (source != destination)
+        fail("NativeResource release contracts do not match");
+}
+
+/* A moved field must be independent. A call result carries its declared
+   release function, which can be unknown until specialization completes. */
+Function *transfer_release(Expression *input, const char *local_error) {
+    Function *release = NULL;
+    if (input->kind == FIELD) {
+        Binding *field = require_resource_field(input);
+        require_transferable_field(field);
+        release = field->native_resource_release;
+    } else if (input->kind == VARIABLE) {
+        Binding *local = find_local(input->token.text);
+        require_resource_transfer(local, local_error);
+        release = local->native_resource_release;
+    } else if (input->kind == CALL || input->kind == METHOD) {
+        Function *callee = input->kind == CALL ? find_function_call(input) : lookup_result_method(input);
+        if (callee) release = callee->result_release;
+    }
+    return release;
+}
+
+void check_resource_assignment(Expression *dest, Binding *binding, Expression *input) {
+    if (same_resource_place(dest, input))
+        fail("cannot transfer a NativeResource to itself");
+    Function *release = transfer_release(input, binding->native_resource_contract.text ?
+        "NativeResource field assignment requires transfer of a strong local" :
+        "NativeResource reassignment requires transfer of a strong NativeResource local");
+    if (release && binding->native_resource_release)
+        require_release_match(release, binding->native_resource_release);
+}
+
 void require_resource_transfer(const Binding *source, const char *diagnostic) {
     if (resource_borrowed(source))
         fail("cannot transfer a weak resource parameter");
@@ -68,11 +130,23 @@ void require_buffer_write(const Binding *buffer) {
 
 /* Mutable collection storage is invariant. Only ordinary class references
    can use a subtype, interface or a proven flow view. */
+ReferenceRelation weak_reference_relation(Binding *source, Class *expected, int tag) {
+    if (!source) return REFERENCE_WRONG_SHAPE;
+    if (!source->runtime_type) {
+        if (tag || source->list_type) {
+            if (same_reference_shape(source->class_type, source->list_type, expected, tag))
+                return REFERENCE_MATCH;
+        } else if (binding_assignable(source, expected)) {
+            return REFERENCE_MATCH;
+        }
+    }
+    if (source->list_type == tag && expected && source->class_type)
+        return REFERENCE_WRONG_VIEW;
+    return REFERENCE_WRONG_SHAPE;
+}
+
 int weak_source_compatible(Binding *source, Class *expected, int tag) {
-    if (source->runtime_type) return 0;
-    if (tag || source->list_type)
-        return same_reference_shape(source->class_type, source->list_type, expected, tag);
-    return binding_assignable(source, expected);
+    return weak_reference_relation(source, expected, tag) == REFERENCE_MATCH;
 }
 
 /* Automatic class copies follow ownership edges only. The existing struct

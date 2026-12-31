@@ -324,8 +324,7 @@ Function *resolve_resource_field_factory(Expression *source, Binding *field) {
     Function *release = resolve_resource_factory(&init, &opener);
     if (!opener)
         fail("NativeResource field construction requires a direct external factory call");
-    if (release != field->native_resource_release)
-        fail("NativeResource release contracts do not match");
+    require_release_match(release, field->native_resource_release);
     /* A field is the only output. No callback can re-enter Meo between
        checking the closed slot and registering the factory result. */
     if (reply_provider(opener) || callback_start(opener))
@@ -440,8 +439,7 @@ Binding *resource_argument_binding(CallArgument *bound, unsigned order) {
         fail("resource parameter requires a NativeResource local or weak parameter");
     if (parameter->resource_mode == RESOURCE_MUT && local->native_resource_const)
         fail("cannot mutably borrow a read-only resource");
-    if (local->native_resource_release != parameter->native_resource_release)
-        fail("NativeResource release contracts do not match");
+    require_release_match(local->native_resource_release, parameter->native_resource_release);
     for (unsigned j = 0; j < order; ++j) {
         Binding *other = bound[j].parameter;
         if (!other->resource_mode) continue;

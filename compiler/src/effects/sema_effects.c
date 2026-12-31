@@ -169,11 +169,14 @@ void sema_effects_leave_atomic(void) {
     --effects.atomic_depth;
 }
 
+void require_effect_region(const char *operation, int in_finally, int in_atomic, int in_static) {
+    if (in_finally) fail("%s is not allowed in finally", operation);
+    if (in_atomic)
+        fail("%s is not allowed in %s", operation, in_static ? "static initialization" : "atomic blocks");
+}
+
 void sema_effects_suspension(const char *operation) {
-    if (effects.finally_depth)
-        fail("%s is not allowed in finally", operation);
-    if (effects.atomic_depth)
-        fail("%s is not allowed in %s", operation, atomic_region());
+    require_effect_region(operation, effects.finally_depth, effects.atomic_depth, effects.static_initializer);
     if (class_initializer(effects.function))
         fail("%s is not allowed in constructors", operation);
     if (effects.function)
@@ -182,8 +185,7 @@ void sema_effects_suspension(const char *operation) {
 
 /* Unlike suspension, these effects are permitted in ordinary finalizers. */
 void sema_effects_atomic_restriction(const char *operation) {
-    if (effects.atomic_depth)
-        fail("%s is not allowed in %s", operation, atomic_region());
+    require_effect_region(operation, 0, effects.atomic_depth, effects.static_initializer);
     if (effects.function)
         current_node()->atomic_restriction = operation;
 }
@@ -342,6 +344,17 @@ void sema_effects_destroy(Class *owner, int collection, int exact) {
     }
 }
 
+/* Storing a view exposes it to callbacks. Direct calls can narrow this
+   when the resolved target has a read-only contract. */
+void expose_weak_source(Expression *value, Function *target) {
+    if (!value || value->kind != VARIABLE) return;
+    Binding *source = find_local(value->token.text);
+    if (!source || source->type != OBJECT || !source->local_owner) return;
+    source->local_owner->owner_exposed = 1;
+    if (!target || !sema_reads_only(target))
+        source->local_owner->callback_exposed = 1;
+}
+
 void sema_effects_builtin_method(Expression *expression) {
     Binding *receiver = lookup_binding(expression->left);
     if (receiver && (receiver->list_type || receiver->runtime_type)) {
@@ -374,8 +387,7 @@ void sema_effects_builtin_method(Expression *expression) {
         return;
     }
     StructType *endpoint = struct_for_type(hint(expression->left));
-    if (endpoint && endpoint->endpoint_message &&
-        equal(expression->token.text, endpoint->sender ? "send" : "receive")) {
+    if (channel_blocks(endpoint, expression->token.text)) {
         if (effects.finally_depth)
             fail("blocking channel operations are not allowed in finally");
         sema_effects_suspension(expression->token.text);
@@ -1067,7 +1079,11 @@ int sema_effects_validate(Function *function) {
     return valid_effect_statements(function ? function->body : NULL);
 }
 
+/* Discovery has sealed all generic bodies. Retain the exact same concrete
+   targets for emission and suspension analysis, even for unrestricted calls. */
 static void prepare_dispatch_targets(Function *root) {
+    DispatchCase **tail = &root->dispatch_cases;
+    *tail = NULL;
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
         Function *method = method_at_arity(class_type, root->name.text, parameter_count(root));
         if (!method || method->static_method || method->abstract_method || class_type->interface_type)
@@ -1083,6 +1099,9 @@ static void prepare_dispatch_targets(Function *root) {
         } else if (method->owner != class_type || method->virtual_root != root) {
             continue;
         }
+        *tail = allocate(sizeof **tail);
+        **tail = (DispatchCase){class_type, method, NULL};
+        tail = &(*tail)->next;
         note_dispatch_target(root, method);
     }
 }

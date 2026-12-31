@@ -39,7 +39,7 @@ Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
         return emit_c_lowering_temporary(ctx, (Value){
             emit_c_format("meo_string_byte_length(%s)", receiver.code), INTEGER});
     }
-    /* Bound arguments remain reachable during later suspension analysis. */
+    /* The synthetic receiver must preserve the source range of the original operand. */
     Expression *first = allocate(sizeof(*first));
     *first = *e->left;
     first->next = e->arguments;

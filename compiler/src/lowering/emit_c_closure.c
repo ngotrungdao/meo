@@ -70,14 +70,8 @@ static const char *lower_environment(EmitCContext *ctx, Expression *expression, 
 
 const char *emit_c_launch_task(EmitCContext *ctx, Expression *expression, Class *type,
                                const char *slot) {
-    if (type && type->isolate && (expression->kind != LAMBDA || !expression->lambda->isolate_body))
-        fail("Isolate<T> requires an isolate initializer");
-    if (!type || !type->task_result || expression->kind != LAMBDA || !expression->lambda->task_body)
-        fail("Task<T> requires an async block and a strong or embedded owner");
+    Function *body = require_task_initializer(expression, type);
     Type result = type->task_result;
-    if (type->isolate != expression->lambda->isolate_body)
-        fail("isolate and async initializers cannot be interchanged");
-    Function *body = expression->lambda;
     StructType *signature = analyze_task_closure(body, result);
     const char *owner = emit_c_format("meo_task_owner_%d", ++ctx->temporary_id);
     fprintf(ctx->output, "    MeoOwner %s;\n    MeoTaskHandle *%s = meo_new_owner(&%s, &%s_type);\n",
