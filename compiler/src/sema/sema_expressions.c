@@ -410,6 +410,7 @@ static Type expression_type(Expression *e, int exact) {
     case NEGATE:
         return exact ? expression_value_type(e->left) : hint(e->left);
     case BINARY: {
+        if (e->text_concatenation) return TEXT;
         if (e->coalesce_throw_line)
             return base_value_type(expression_type(e->left, exact));
         if (exact && equal(e->token.text, "??")) {

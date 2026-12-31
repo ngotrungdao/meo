@@ -41,14 +41,26 @@ void require_exception_value(Expression *e, Token token) {
     }
 }
 
-void check_discarded_task(Expression *e) {
-    if (e->kind == LAMBDA && e->lambda->task_body)
-        fail(e->lambda->isolate_body ? "isolate requires a strong or embedded Isolate<T> owner" :
-             "async requires a strong or embedded Task<T> owner");
+/* Read only after discovery, at the use site. Never store a promoted
+   type on a shared syntax node. Only a literal tree can take its width
+   from the destination. Typed expressions keep their resolved type. */
+static Type value_at_use(Expression *e, Type context) {
+    Type numeric = numeric_default(e);
+    Type base = base_value_type(context);
+    if (numeric && (is_float_type(base) || (is_integer_type(base) && numeric == INTEGER)))
+        return base;
+    return expression_value_type(e);
 }
 
-/* Check only resolved value positions. Contextual literals take their
-   width from the destination. Ownership and adapters have separate rules. */
+static void check_value_at_use(Expression *e, Type expected, const char *role) {
+    Type actual = value_at_use(e, expected);
+    if (!actual) return; /* Contextual callable and native adapter inputs. */
+    if (value_relation(expected, base_value_type(actual), has_nullable_storage(actual)) != VALUE_MATCH) {
+        locate(e->token);
+        require_destination_type(expected, base_value_type(actual), has_nullable_storage(actual), role);
+    }
+}
+
 void discover_destination(Expression *e, Type expected, Class *weak, const char *role) {
     discover(e, expected, weak);
     if (e && expected) check_number(e, base_value_type(expected));
@@ -62,50 +74,18 @@ void discover_destination(Expression *e, Type expected, Class *weak, const char 
         }
         return;
     }
-    /* A nullable result may reach the destination through indexing, a
-       coalescing expression or await, independently of the outer syntax. */
-    if (!role && (e->kind == INDEX || e->kind == AWAIT ||
-        (e->kind == BINARY && equal(e->token.text, "??")))) {
-        Type result = expression_value_type(e);
-        if (has_nullable_storage(result) && !has_nullable_storage(expected)) {
-            locate(e->token);
-            require_value_type(expected, base_value_type(result), 1);
-        }
-        return;
-    }
-    if (!meo_context->report && !role) return;
     if (e->kind == VARIABLE && !find_local(e->token.text)) {
         StructType *signature = struct_for_type(base_value_type(expected));
         if (signature && signature->callable_type) return;
         require_variable(NULL, e->token.text);
     }
-    if (!role && e->kind != VARIABLE && e->kind != FIELD && e->kind != LITERAL && e->kind != CALL &&
-        e->kind != METHOD) return;
     if (e->kind == FIELD && e->callable_target) return;
-    Type base = base_value_type(expected);
-    if (role && e->kind == SWITCH_EXPRESSION) return; /* each arm has its own destination */
-    if (role && e->kind == NEW_OBJECT) {
+    if (e->kind == SWITCH_EXPRESSION) return; /* Checked in each arm's scope. */
+    if (e->kind == NEW_OBJECT) {
         locate(e->token);
-        fail("%s: expected %s, got a constructor", role, type_name(expected));
+        fail("%s%sexpected %s, got a constructor", role ? role : "", role ? ": " : "", type_name(expected));
     }
-    Type actual = expression_value_type(e);
-    if (role) {
-        locate(e->token);
-        Type numeric = numeric_default(e);
-        if (numeric && (is_float_type(base) || (is_integer_type(base) && numeric == INTEGER)))
-            actual = base;
-        if (actual) require_destination_type(expected, base_value_type(actual), has_nullable_storage(actual), role);
-        return;
-    }
-    if (e->kind == LITERAL && e->token.kind == NUMBER &&
-        (is_float_type(base) || (is_integer_type(base) && !has_fractional_literal(e))))
-        actual = base;
-    if (actual == WEAK && has_nullable_storage(expected)) {
-        locate(e->token);
-        require_value_type(expected, actual, 0);
-    }
-    if (actual && actual != WEAK && actual != OBJECT)
-        require_value_type(expected, base_value_type(actual), has_nullable_storage(actual));
+    check_value_at_use(e, expected, role);
 }
 
 void discover_value(Expression *e, Type expected, Class *weak) {
@@ -172,9 +152,16 @@ void discover_binary(Expression *e, Type expected) {
     if (fallback) check_coalesce(e);
     if (!equality && !fallback) check_operand(e->left, INVALID);
     if (left) check_number(e->left, base_value_type(left));
+    /* Capture the left read before the right operand can change flow.
+       A comparison's context describes operands, never its bool result. */
+    int null_test = equality && (is_null_literal(e->left) || is_null_literal(e->right));
+    Type context = operand ? base_value_type(operand) : numeric_default(e);
+    if (!context && has_fractional_literal(e)) context = FLOAT;
+    Type lhs = fallback ? expression_storage_type(e->left) :
+               null_test ? INVALID : value_at_use(e->left, context);
     discover(e->right, operand, NULL);
     if (!equality && !fallback) check_operand(e->right, INVALID);
-    if (equality && (is_null_literal(e->left) || is_null_literal(e->right))) {
+    if (null_test) {
         Expression *other = is_null_literal(e->left) ? e->right : e->left;
         Type storage = expression_storage_type(other);
         if (!optional_slot(other, storage) && storage != WEAK && storage != EMBEDDED &&
@@ -184,31 +171,32 @@ void discover_binary(Expression *e, Type expected) {
         }
     }
     if (operand) check_number(e->right, base_value_type(operand));
-    if (comparison(e->token.text) && !is_null_literal(e->left) && !is_null_literal(e->right)) {
-        Type lhs = e->left->kind == LITERAL ? expression_value_type(e->left) : hint(e->left);
-        if (lhs) {
-            locate(e->token);
-            require_comparison(lhs, e->token.text, 0);
-            if (equality && struct_for_type(lhs)) {
-                Type rhs = hint(e->right);
-                if (rhs) require_equal_layout(lhs, rhs);
-            }
-        }
+    if (null_test) return;
+    if (fallback) {
+        if (has_nullable_storage(lhs) && !is_null_literal(e->right))
+            check_value_at_use(e->right, lhs, NULL);
+        return;
     }
-    /* Probing for concatenation earlier can specialize generic operands
-       at the default literal width before they receive their context. */
-    if (equal(e->token.text, "+") && (operand == TEXT || hint(e->left) == TEXT || hint(e->right) == TEXT))
+    if (!lhs) return;
+    Type base = base_value_type(lhs);
+    const char *op = e->token.text;
+    locate(e->token);
+    if (comparison(op)) {
+        require_comparison(base, op, !equality && has_nullable_storage(lhs));
+        if (equality && struct_for_type(base)) {
+            Type rhs = hint(e->right);
+            if (rhs) require_equal_layout(base, base_value_type(rhs));
+        }
+    } else if (equal(op, "+") && (base == TEXT || hint(e->right) == TEXT)) {
+        /* Resolve the operands before marking a concatenation. A string
+           destination alone cannot turn numeric addition into text. */
         e->text_concatenation = 1;
-    if (!fallback && !comparison(e->token.text) && !e->text_concatenation) {
-        Type lhs = hint(e->left);
-        if (lhs) {
-            locate(e->token);
-            if (equal(e->token.text, "|") || equal(e->token.text, "&") || equal(e->token.text, "^")) {
-                require_flags(lhs, e->token.text);
-                Type rhs = expression_value_type(e->right);
-                if (rhs) require_value_type(lhs, rhs, 0);
-            } else
-                require_arithmetic(lhs, e->token.text, 0);
-        }
+        require_value_type(TEXT, base, 0);
+    } else if (equal(op, "|") || equal(op, "&") || equal(op, "^")) {
+        require_flags(base, op);
+    } else {
+        require_arithmetic(base, op, 0);
     }
+    Type slot = equality ? nullable_type(base) : base;
+    check_value_at_use(e->right, slot ? slot : base, NULL);
 }

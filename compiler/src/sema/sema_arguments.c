@@ -115,9 +115,7 @@ void discover_arguments(Expression *args, Function *target, StructType *callable
             if (p->runtime_type == RT_NATIVE_VIEW)
                 fail("borrowed view requires c_reply dispatch");
     }
-    if (!args && !meo_context->report)
-        return;
-    if (target && target->external && meo_context->report) {
+    if (target && target->external) {
         discover_native_arguments(args, target);
         return;
     }
@@ -127,14 +125,14 @@ void discover_arguments(Expression *args, Function *target, StructType *callable
     }
     CallableParameter *parameter = callable ? callable->callable_parameters : NULL;
     for (Expression *arg = args; arg; arg = arg->next) {
-        if (meo_context->report && callable) require_callable_slot(callable, parameter, arg);
+        if (callable) require_callable_slot(callable, parameter, arg);
         discover_value(arg, parameter ? parameter->type : INVALID, parameter ? parameter->class_type : NULL);
         if (parameter && parameter->type == WEAK)
             check_weak_input(arg, parameter->class_type);
         if (parameter)
             parameter = parameter->next;
     }
-    if (meo_context->report && callable) require_callable_slot(callable, parameter, NULL);
+    if (callable) require_callable_slot(callable, parameter, NULL);
 }
 
 /* Direct factories have provider signatures rather than Function entries.
@@ -174,10 +172,8 @@ ReadyOp *discover_ready_factory(Statement *s) {
 }
 
 int builtin_arguments(Expression *e) {
-    if (!e->arguments && !meo_context->report && !meo_context->effect_discovery)
-        return 0;
     Type receiver_type = hint(e->left);
-    if (meo_context->report && primitive_method_result(e, receiver_type)) {
+    if (primitive_method_result(e, receiver_type)) {
         require_conversion_syntax(e);
         return 1;
     }
@@ -212,6 +208,14 @@ int builtin_arguments(Expression *e) {
         for (Expression *a = e->arguments; a; a = a->next, parameter = parameter->next)
             discover_value(a, parameter->type, NULL);
         return 1;
+    }
+    /* Literals keep an open numeric width during inference. Once no
+       conversion matches, use their concrete default for diagnostics. */
+    if (!receiver_type && (e->left->kind == LITERAL || numeric_default(e->left)))
+        receiver_type = expression_value_type(e->left);
+    if (is_primitive_scalar(receiver_type)) {
+        locate(e->token);
+        fail("%s has no method '%s'", type_name(receiver_type), e->token.text);
     }
     return discover_collection_call(e);
 }

@@ -5,6 +5,7 @@ if not __package__:
     import sys
     sys.path.append(str(next(p for p in Path(__file__).resolve().parents if p.name == "tests").parent))
 from tests import TESTS
+from tests.language.expression_cases import lifetime_cases
 
 import argparse
 import tempfile
@@ -15,7 +16,7 @@ from tests.support.allocations import audit_allocations, audit_compiler_cleanup
 
 VALID = TESTS / "language/nullable/runtime/phase30_9.meo"
 PROJECT = VALID.read_text(encoding="utf-8")
-EXPECTED = "-1\n3\n3\nlive!\ngone\n-2\n3\n4\n65\n17\n7\n10\n10"
+EXPECTED = "true\ntrue\ntrue\nmismatch\n-1\n3\n3\nlive!\ngone\n-2\n3\n4\n65\n17\n7\n10\n10"
 DECL = """alias Read = int64 Function();
 class Cell { int64 get() { return 1; } }
 class Holder { Cell e_child; Read e_fn; }
@@ -23,6 +24,8 @@ class Holder { Cell e_child; Read e_fn; }
 
 
 def invalid():
+    for _, program, error in lifetime_cases():
+        yield program, error
     for body in (
         "Cell s_cell = new Cell(); return s_cell.get;",
         "Cell s_cell = new Cell(); Read v_fn; v_fn = s_cell.get; return v_fn;",

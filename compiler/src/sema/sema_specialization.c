@@ -181,8 +181,10 @@ void discover(Expression *e, Type expected, Class *weak) {
         callable = struct_for_type(expected);
         if (e->lambda->task_body && weak && weak->task_result)
             analyze_task_closure(require_task_initializer(e, weak), weak->task_result);
-        else if (!e->lambda->task_body && callable && callable->callable_type)
+        else if (expected && !weak) {
+            callable = require_closure_context(e, expected);
             analyze_closure(e->lambda, callable);
+        }
         if (meo_context->effect_discovery) {
             if (e->lambda->task_body && weak && weak->task_result)
                 sema_effects_task(e->lambda);
@@ -233,7 +235,7 @@ void discover(Expression *e, Type expected, Class *weak) {
             return;
         }
         target = local ? find_function_call(e) : resolve_call_target(e, NULL, expected, weak, 1);
-        if (meo_context->report) target = require_function_target(e, target);
+        target = require_function_target(e, target);
         break;
     }
     case INDEX:
@@ -291,11 +293,9 @@ void discover(Expression *e, Type expected, Class *weak) {
                 if (endpoint && endpoint->sender) {
                     Expression *arg = e->arguments;
                     Type message = endpoint->endpoint_message->type;
-                    if (meo_context->report) {
-                        locate(arg->token);
-                        Binding *input = arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
-                        if (input) require_value_binding(input);
-                    }
+                    locate(arg->token);
+                    Binding *input = arg->kind == VARIABLE ? find_local(arg->token.text) : NULL;
+                    if (input) require_value_binding(input);
                     discover_value(arg, message, NULL);
                 }
                 flow_invalidate_receiver();
@@ -309,7 +309,7 @@ void discover(Expression *e, Type expected, Class *weak) {
                 return;
             }
         }
-        if (meo_context->report) locate(e->token);
+        locate(e->token);
         Type receiver_type = hint(e->left);
         if (receiver_type == TEXT || is_numeric_type(receiver_type) || receiver_type == CHAR4)
             check_operand(e->left, receiver_type);
@@ -365,9 +365,9 @@ void discover(Expression *e, Type expected, Class *weak) {
         if (!e->list_type && !e->runtime_type) {
             Class *owner = require_class(e->token);
             target = class_constructor(owner, e->arguments);
-            if (meo_context->report && !target && !owner->channel_message && !owner->task_result)
+            if (!target && !owner->channel_message && !owner->task_result)
                 require_default_constructor(e->arguments);
-        } else if (meo_context->report && e->list_type) {
+        } else if (e->list_type) {
             require_default_constructor(e->arguments);
         }
         break;
@@ -385,7 +385,10 @@ void discover(Expression *e, Type expected, Class *weak) {
     }
     case CAST:
     case TYPE_TEST: {
-        require_class(e->token);
+        Class *target_class = require_class(e->token);
+        /* A cast changes the visible class, never the source lifetime.
+           Field discovery uses this class to identify embedded children. */
+        if (e->kind == CAST) e->lifetime_class = target_class;
         discover(e->left, INVALID, NULL);
         Binding *source = checked_type_operand(e);
         if (source && e->kind == CAST) check_weak_input(e->left, source->class_type);
@@ -395,10 +398,17 @@ void discover(Expression *e, Type expected, Class *weak) {
         discover(e->left, BOOL, NULL);
         check_operand(e->left, BOOL);
         return;
-    case NEGATE:
+    case NEGATE: {
         discover(e->left, expected, NULL);
         check_operand(e->left, INVALID);
+        Type input = expression_value_type(e->left);
+        if (input) {
+            locate(e->token);
+            if (equal(e->token.text, "~")) require_flags(input, e->token.text);
+            else require_arithmetic(input, e->token.text, 0);
+        }
         return;
+    }
     case AWAIT:
         if (meo_context->effect_discovery) sema_effects_suspension("await");
         discover(e->left, INVALID, NULL);
@@ -417,7 +427,6 @@ void discover(Expression *e, Type expected, Class *weak) {
     /* Also catch temporaries, such as readRow().v_id, with no record local. */
     if (e->kind == CALL || e->kind == METHOD)
         e->lifetime_class = callable ? callable->callable_result_class : weak_result_class(target);
-    if (e->kind == CAST) e->lifetime_class = find_class(e->token);
     if (meo_context->current_class && (target || callable))
         check_class_record(target ? target->type : callable->callable_result, LIST_NONE, e->token);
     if (meo_context->effect_discovery) {
@@ -467,7 +476,7 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
         FlowRoutes nested = FLOW_NEXT;
         locate(s->token);
         if (meo_context->effect_discovery) sema_effects_set_statement(s);
-        if (s->kind == INVOKE) check_discarded_task(s->value);
+        if (s->kind == INVOKE) require_invocation(s->value);
         if (s->kind == INVOKE && builtin_yield(s->value)) {
             if (meo_context->effect_discovery) {
                 sema_effects_suspension("yield");
@@ -483,6 +492,7 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
         case OBSERVE: {
             Class *owner = NULL;
             Type type = declaration_type(s, &owner);
+            require_local_initializer(s, type);
             if (meo_context->current_class)
                 check_class_record(type, s->list_type, s->token);
             Class *actual = owner;
@@ -557,9 +567,14 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             if (s->copy_constructor) {
                 class_copy_source(s, owner);
                 if (s->copy_fallback) discover(s->copy_fallback, OBJECT, owner);
+            } else if (s->kind == OWN && owner && owner->channel_message && !s->list_type) {
+                Expression *limits = s->value->arguments;
+                require_channel_limits(limits);
+                discover_value(limits, INTEGER, NULL);
+                discover_value(limits->next, INTEGER, NULL);
             } else if (!factory_op && s->kind == OWN && s->constructor.text) {
                 Function *ctor = actual && !s->list_type ? class_constructor(actual, s->value->arguments) : NULL;
-                if (meo_context->report && !ctor && !s->runtime_type &&
+                if (!ctor && !s->runtime_type &&
                     !(owner && (owner->channel_message || owner->task_result)))
                     require_default_constructor(s->value->arguments);
                 if (meo_context->effect_discovery && ctor) {

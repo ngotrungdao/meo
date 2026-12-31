@@ -6,6 +6,7 @@ if not __package__:
     import sys
     sys.path.append(str(next(p for p in Path(__file__).resolve().parents if p.name == "tests").parent))
 from tests import TESTS
+from tests.language.expression_cases import expression_cases
 
 import argparse
 import json
@@ -60,7 +61,7 @@ GROUPS = {
 }
 
 
-def project(root, compiler, cases):
+def project(root, compiler, cases, groups):
     invoke(root, compiler, "create", "cli", "sample")
     app = root / "sample"
     src = app / "src/sample/main.meo"
@@ -85,11 +86,40 @@ def project(root, compiler, cases):
                             (diagnostic and message[0] != diagnostic) or (root / "bad.c").exists()):
                         raise RuntimeError((n, diagnostic, failed))
                     diagnostic = message[0]
+    if {"quick", "project", "checks"}.intersection(groups):
+        count = 0
+        for name, program, error in expression_cases():
+            if groups == ["quick"] and name not in ("local-comparison", "fallback", "method"):
+                continue
+            src.write_text(PREFIX + program, encoding="utf8")
+            published.reject(name, error)
+            count += 1
+        print("PASS expression matrix", count, flush=True)
     published.verify("17")
     for case in cases:
         n = case["id"]
         if n in OUTPUT:
             publish(case["source"], OUTPUT[n])
+    if "project" in groups or "checks" in groups:
+        publish("""
+class Box { int64 v_n; }
+T identity<T : value>(T v_input) { return v_input; }
+int64 take(int64 v_n) { return v_n; }
+void main() {
+    int64? v_maybe = null;
+    List<int64> s_values = new List<int64>();
+    s_values.add(identity<int64>(1 + 2));
+    Box s_box = new Box();
+    s_box.v_n = take(v_maybe ?? s_values[0]);
+    bool v_ok = !(s_box.v_n == 0);
+    Task<int64> s_job = async { return 2 + 3; };
+    int64 v_answer = await s_job;
+    print(v_ok);
+    print(s_box.v_n + v_answer);
+    int8 v_min = -128;
+    print(v_min);
+}
+""", "true\n8\n-128")
     if any(case["id"] == 61 for case in cases):
         pkg = root / "helpers"
         (pkg / "src/helpers").mkdir(parents=True)
@@ -139,6 +169,6 @@ if __name__ == "__main__":
         if args.only != ["allocations"]:
             chosen = args.only or ["project"]
             project(root, c, [case for case in cases if "project" in chosen or any(
-                case["id"] in GROUPS.get(group, ()) for group in chosen)])
+                case["id"] in GROUPS.get(group, ()) for group in chosen)], chosen)
         if not args.only or "allocations" in args.only:
             audit(root, c, cases)

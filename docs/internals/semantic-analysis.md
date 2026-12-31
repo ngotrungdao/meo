@@ -82,6 +82,39 @@ with a project that checks both profiles, rollback and recovery. Keep
 representation and runtime safety checks in lowering when the actual
 pointer, presence bit, receiver or native storage is needed.
 
+### Following an expression through analysis
+
+1. [Discovery](../../compiler/src/sema/sema_specialization.c) supplies the
+   expected type and resolves the operation. Use `hint` or `inference_hint`
+   while inferring operands. Keep unresolved input distinct from `VOID`.
+   Avoid committing a default literal width before resolving generic calls.
+2. [Expression typing](../../compiler/src/sema/sema_expressions.c) provides
+   `expression_storage_type` for the slot and `expression_value_type` for
+   the current read. [Destination checking](../../compiler/src/sema/sema_destinations.c)
+   uses `value_at_use` to contextualize numeric literal trees. A typed
+   variable retains its width. Read the left operand before the right
+   operand can change flow. Check the fallback of `??` against the slot
+   and the resulting expression against its consumer.
+3. `check_value_at_use` applies `value_relation` to the base type and
+   presence together. The diagnostic role supplies wording. Switch arms
+   are checked inside their scopes. Resolved callable references, native
+   adapters, embedded construction and weak inputs have their own checks.
+   Keep `require_invocation` and `require_channel_limits` in
+   [validation](../../compiler/src/sema/sema_validation.c).
+   Check local ownership with `require_local_initializer` before entering
+   a closure body. `require_closure_context` checks the expected callable
+   signature. Task and isolate initializers use `require_task_initializer`.
+4. Preserve origin through a cast. Record the destination class on the
+   cast before leaving discovery. Field resolution uses that class to
+   distinguish an embedded child from an independently owned weak target.
+   [Lifetime analysis](../../compiler/src/sema/sema_lifetimes.c) follows
+   the original owner through the operand and forwarding summaries.
+5. Extend the [expression cases](../../tests/language/expression_cases.py)
+   with an equivalent literal and computation. Run `phase32` for projects,
+   `phase30-9` for weak returns, `lsp-reuse` for in-memory edits and
+   `context-leaks` with `effect-diagnostics` for the check-only API.
+   Include a legal program and verify release/debug behavior after repair.
+
 ### Sealed dispatch and readiness factories
 
 Resolve generic bodies before computing dispatch cases. Keep one case per

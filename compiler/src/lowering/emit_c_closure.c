@@ -93,14 +93,8 @@ Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expect
                           const char *strong_owner_name,
                           const char **environment_out,
                           const char **owner_entry_out) {
-    StructType *callable = struct_for_type(base_value_type(expected));
+    StructType *callable = require_closure_context(expression, expected);
     emit_c_reference(ctx, expression->lambda);
-    if (expression->lambda->isolate_body)
-        fail("isolate requires a strong or embedded Isolate<T> owner");
-    if (expression->lambda->task_body)
-        fail("async requires a strong or embedded Task<T> owner");
-    if (!callable || !callable->callable_type)
-        fail("closure literal requires an expected callable type");
     const char *environment = lower_environment(ctx, expression, callable, strong_owner_name, owner_entry_out);
     if (environment_out)
         *environment_out = environment;

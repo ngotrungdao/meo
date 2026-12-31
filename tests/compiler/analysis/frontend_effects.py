@@ -6,6 +6,7 @@ if not __package__:
     import sys
     sys.path.append(str(next(p for p in Path(__file__).resolve().parents if p.name == "tests").parent))
 from tests import TESTS
+from tests.language.expression_cases import expression_cases, lifetime_cases
 
 import argparse
 import json
@@ -65,6 +66,15 @@ def main():
         observations.append(entry)
     if not observations:
         raise RuntimeError("No single-source rejection cases selected")
+    for name, program, expected in [*lifetime_cases(), *expression_cases()]:
+        directory = args.save / name
+        directory.mkdir()
+        source = directory / "main.meo"
+        source.write_text(program, encoding="utf8")
+        code, text = run([str(probe), "--check", str(source)], directory)
+        if code != 1 or expected not in text or list(directory.iterdir()) != [source]:
+            raise RuntimeError((name, program, code, text))
+        observations.append({"name": name, "expected": expected, "check_only": True})
     unreachable = args.save / "unreachable"
     unreachable.mkdir()
     source = unreachable / "unreachable.meo"

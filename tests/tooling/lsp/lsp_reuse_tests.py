@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 
+from tests.language.expression_cases import expression_cases, lifetime_cases
 from tests.tooling.lsp.lsp_feature_tests import LspClient, MAIN, HELPER, position, test_uri
 
 
@@ -101,6 +102,36 @@ def exercise(exe, root, doc, params, fail=False):
     finally:
         client.close()
     assert client.stderr.count("meo lsp: analysis call") == (2 if fail else 3), client.stderr
+
+
+def expression_diagnostics(exe, root, doc):
+    """Use the same complete programs as the check-only and project tests."""
+    client = LspClient([exe, "lsp", "--stdio"], cwd=root)
+    try:
+        client.request("initialize", {"rootUri": test_uri(root), "capabilities": {}})
+        client.send_notification("initialized", {})
+        client.send_notification("textDocument/didOpen", {
+            "textDocument": dict(doc, version=1, languageId="meo", text=MAIN)})
+        publish = "textDocument/publishDiagnostics"
+        assert not client.notification(publish)["params"]["diagnostics"]
+        cases = [*lifetime_cases(), *expression_cases()]
+        for version, (name, body, error) in enumerate(cases + [("repair", "", None)], 2):
+            text = "module lsp_features;\n" + body if error else MAIN
+            client.send_notification("textDocument/didChange", {
+                "textDocument": dict(doc, version=version), "contentChanges": [{"text": text}]})
+            result = client.notification(publish)["params"]
+            diagnostics = result["diagnostics"]
+            if result["version"] != version or bool(diagnostics) != bool(error):
+                raise RuntimeError((name, result))
+            if error and (error not in diagnostics[0]["message"] or
+                          diagnostics[0]["range"]["start"]["line"] != 1):
+                raise RuntimeError((name, error, result))
+        client.request("shutdown")
+        client.send_notification("exit")
+        assert client.wait_exit() == 0, client.stderr
+        print("PASS expression diagnostics and repair", len(cases))
+    finally:
+        client.close()
 
 
 def checkpoints(exe, root, doc, params):
@@ -205,6 +236,7 @@ def main():
             raise RuntimeError(client.stderr)
 
         if not args.baseline:
+            expression_diagnostics(exe, root, doc)
             exercise(exe, root, doc, params)
             if args.fail_key:
                 checkpoints(exe, root, doc, params)

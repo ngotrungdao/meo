@@ -327,8 +327,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     }
     StructType *owned_type = struct_for_type(s->type);
     if (owned_type && owned_type->callable_type) {
-        if (!s->value || s->value->kind != LAMBDA)
-            fail("strong callable local '%s' requires a closure literal", name);
+        require_local_initializer(s, s->type);
         emit_c_lower_lambda(ctx, s->value, s->type, name, NULL, NULL);
         bind_token(&s->token, s->type);
         meo_context->locals->closure_owner = 1;
@@ -361,9 +360,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         arguments = "";
     } else if (class_type && class_type->channel_message) {
         Expression *capacity = s->value->arguments;
-        if (!capacity || !capacity->next || capacity->next->next ||
-            capacity->argument_label || capacity->next->argument_label)
-            fail("Channel<T> requires message and byte limits");
+        require_channel_limits(capacity);
         Value count = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, capacity, INTEGER));
         Value bytes = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, capacity->next, INTEGER));
         arguments = emit_c_format("%s, %s", count.code, bytes.code);
@@ -474,16 +471,7 @@ void emit_c_statement_declare(EmitCContext *ctx, Statement *s) {
     const char *name = s->token.text;
     const char *slot = emit_c_name("meo_v_", name);
     int owns_storage = emit_c_managed_value(s->type);
-    StructType *declared_type = struct_for_type(base_value_type(s->type));
-    if (declared_type && declared_type->exception_type)
-        fail("exception values can only be bound in a catch clause");
-    if (s->value && s->value->kind == LAMBDA &&
-        (!declared_type || !declared_type->callable_type))
-        fail("closure literal requires a callable type");
-    if (s->value && s->value->kind == LAMBDA)
-        fail("capturing closure local '%s' must be declared with s_ ownership", name);
-    if (s->type == VOID)
-        fail("variable '%s' cannot have type void", name);
+    require_local_initializer(s, s->type);
     if (owns_storage) {
         const char *initial = emit_c_value_default(s->type);
         fprintf(ctx->output, "    %s %s = %s;\n", emit_c_type(s->type), slot,

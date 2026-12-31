@@ -119,9 +119,7 @@ FlowRoutes emit_c_lower_sequence(EmitCContext *ctx, Function *function, Statemen
                 emit_c_lowering_cleanup_to(ctx, boundary);
                 break;
             }
-            check_discarded_task(s->value);
-            if (s->value->kind != CALL)
-                fail("expected an assignment or function call");
+            require_invocation(s->value);
             {
                 Value value = emit_c_lowering_lower(ctx, s->value, INVALID);
                 /* The statement discards the result. Cleanup below still owns

@@ -398,6 +398,51 @@ int channel_blocks(StructType *endpoint, const char *method) {
            equal(method, endpoint->sender ? "send" : "receive");
 }
 
+void require_local_initializer(Statement *s, Type type) {
+    StructType *layout = struct_for_type(base_value_type(type));
+    int literal = s->value && s->value->kind == LAMBDA;
+    if (s->kind == OWN) {
+        if (layout && layout->callable_type && !literal)
+            fail("strong callable local '%s' requires a closure literal", s->token.text);
+        return;
+    }
+    if (type == VOID)
+        fail("variable '%s' cannot have type void", s->token.text);
+    if (layout && layout->exception_type)
+        fail("exception values can only be bound in a catch clause");
+    if (literal && (!layout || !layout->callable_type))
+        fail("closure literal requires a callable type");
+    if (literal)
+        fail("capturing closure local '%s' must be declared with s_ ownership", s->token.text);
+}
+
+static void require_non_task(Expression *e) {
+    if (e->lambda->isolate_body)
+        fail("isolate requires a strong or embedded Isolate<T> owner");
+    if (e->lambda->task_body)
+        fail("async requires a strong or embedded Task<T> owner");
+}
+
+StructType *require_closure_context(Expression *e, Type expected) {
+    require_non_task(e);
+    StructType *signature = struct_for_type(base_value_type(expected));
+    if (!signature || !signature->callable_type)
+        fail("closure literal requires an expected callable type");
+    return signature;
+}
+
+void require_invocation(Expression *e) {
+    if (e->kind == LAMBDA) require_non_task(e);
+    if (e->kind != CALL && e->kind != METHOD && e->kind != AWAIT)
+        fail("expected an assignment or function call");
+}
+
+void require_channel_limits(Expression *limits) {
+    if (!limits || !limits->next || limits->next->next ||
+        limits->argument_label || limits->next->argument_label)
+        fail("Channel<T> requires message and byte limits");
+}
+
 void require_channel_operation(Expression *call, Binding *local, StructType *endpoint) {
     const char *method = call->token.text;
     Expression *arg = call->arguments;

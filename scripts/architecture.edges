@@ -698,12 +698,7 @@ context compiler/src/symbols/sema_lookup.c find_local_declaration->locals
 
 # 11.9 diagnostic-only traversal and function visibility
 call compiler/src/sema/sema_validation.c compiler/src/core/compiler_modules.c require_function_target->require_visible
-context compiler/src/sema/sema_arguments.c discover_arguments->report
-context compiler/src/sema/sema_arguments.c builtin_arguments->effect_discovery
-context compiler/src/sema/sema_arguments.c builtin_arguments->report
-context compiler/src/sema/sema_specialization.c discover->report
 context compiler/src/sema/sema_specialization.c discover_sequence->report
-context compiler/src/sema/sema_destinations.c discover_destination->report
 
 # 11.10 receiver proof invalidation
 context compiler/src/sema/sema_flow.c flow_invalidate_receiver->current_this_live

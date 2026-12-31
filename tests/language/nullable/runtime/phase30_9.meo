@@ -38,7 +38,27 @@ Unary choose(Counter w_counter, bool v_external) {
     return v_choice;
 }
 
+weak Box forward(Box w_input) { return w_input; }
+weak Counter child(Box w_input) {
+    return (forward(w_input) as Box)?.e_child;
+}
+class Other {}
+void checkOrigin() {
+    Box s_owner = new Box();
+    s_owner.e_child = new Counter();
+    Box w_input = s_owner;
+    Counter w_child = child(w_input);
+    print(w_child != null);
+    s_owner.e_child = null;
+    print(w_child == null);
+    Other w_missing = forward(w_input) as? Other;
+    print(w_missing == null);
+    try { Other w_wrong = forward(w_input) as Other; }
+    catch (InvalidCastException v_error) { print("mismatch"); }
+}
+
 void main() {
+    checkOrigin();
     Unary w_absent;
     print(w_absent?.(tick()) ?? -1);
     Box s_box = new Box();
