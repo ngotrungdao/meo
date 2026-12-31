@@ -84,6 +84,23 @@ pointer, presence bit, receiver or native storage is needed.
 
 ### Following an expression through analysis
 
+Discovery records result ownership on resolved uses. `expression_ownership`
+in [capabilities](../../compiler/src/sema/sema_capabilities.c) joins switch
+and fallback results without evaluating them or changing inference.
+`require_callable_store` rejects fresh environments in handle storage;
+`require_argument_ownership` checks resolved argument roles and capturing
+literals after argument binding. Early named diagnostics retain their
+wording. Scoped native borrows keep their dedicated contracts.
+
+`require_native_constructor` and `require_embedded_callable_create` in
+[validation](../../compiler/src/sema/sema_validation.c) own source shapes.
+Discovery checks integer inputs and captures before lowering.
+`require_native_array` rejects incompatible native storage before header
+processing; native ABI layout, staged storage and dynamic bounds remain
+at their existing boundaries. The
+[ownership projects](../../tests/language/ownership/expressions.py) pair
+these decisions with rollback, repair and a real C provider.
+
 1. [Discovery](../../compiler/src/sema/sema_specialization.c) supplies the
    expected type and resolves the operation. Use `hint` or `inference_hint`
    while inferring operands. Keep unresolved input distinct from `VOID`.

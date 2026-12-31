@@ -20,6 +20,13 @@ The usual ownership rules still apply. Class references captured through
 
 ## Callable ownership
 
+An ordinary Meo call cannot take an inline capturing lambda. Declare an
+`s_` closure owner, copy its callable handle to a compatible `v_` or `w_`
+binding and pass that handle. This applies to each result arm of a switch.
+Named function references, capture-free literals and legal bound methods
+retain their existing argument behavior. Assignment to a callable handle
+copies an existing target; it cannot create a fresh closure environment.
+
 An optional invocation evaluates its target once. When that target is
 absent or expired, `w_fn?.(next())` skips `next()`. If the target expires
 while evaluating arguments, the argument effects remain and dispatch is

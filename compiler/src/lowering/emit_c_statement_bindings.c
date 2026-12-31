@@ -299,20 +299,12 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         return;
     }
     if (s->runtime_type == RT_NATIVE_VIEW) {
+        Binding *backing = require_native_constructor(s);
         Expression *source = s->value->arguments;
         Expression *offset = source ? source->next : NULL;
         Expression *count = offset ? offset->next : NULL;
-        if (s->runtime_constructor != RT_NATIVE_VIEW || !source || !offset || !count ||
-            count->next || source->argument_label || offset->argument_label || count->argument_label)
-            fail("NativeView constructor expects a strong buffer/resource local, offset, and count");
-        Binding *backing = source->kind == VARIABLE ? find_local(source->token.text) : NULL;
-        if (!resource_accessible(backing) &&
-            !(backing && backing->type == OBJECT && backing->runtime_type == RT_NATIVE_BUFFER))
-            fail("NativeView requires a strong NativeBuffer or NativeResource local");
         int resource = backing->runtime_type == RT_NATIVE_RESOURCE;
         int readonly = native_view_readonly(backing);
-        if (resource && !s->value->unsafe_context)
-            fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
         Value start = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, offset, INTEGER));
         Value length = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, count, INTEGER));
         const char *owner = emit_c_name("meo_owner_", name);
@@ -331,6 +323,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         emit_c_lower_lambda(ctx, s->value, s->type, name, NULL, NULL);
         bind_token(&s->token, s->type);
         meo_context->locals->closure_owner = 1;
+        meo_context->locals->local_owner = s;
         return;
     }
     if (s->runtime_type == RT_NATIVE_RESOURCE) {
@@ -365,9 +358,8 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
         Value bytes = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, capacity->next, INTEGER));
         arguments = emit_c_format("%s, %s", count.code, bytes.code);
     } else if (s->runtime_type == RT_NATIVE_BUFFER) {
+        require_native_constructor(s);
         Expression *size = s->value->arguments;
-        if (!size || size->next || size->argument_label)
-            fail("NativeBuffer constructor expects one positional size");
         arguments = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, size, INTEGER)).code;
     } else {
         if (!s->list_type && class_type)

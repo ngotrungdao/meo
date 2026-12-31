@@ -58,6 +58,79 @@ def expression_cases():
     yield ("exception-local", "exception Oops {} void main() { Oops v_e = Oops(); }",
            "exception values can only be bound in a catch clause")
     yield "return", "int64 bad() { return !false; } void main() {}", "expected int64, got bool"
+    yield from ownership_cases()
+
+
+def ownership_cases():
+    """Source rules shared by projects, API, editor and debugger consumers."""
+    model = ("alias F = int64 Function(); int64 one() { return 1; } "
+             "void take(F v_f) {} class Box { F v_f; F e_f; } ")
+    literal = "() { return v_n; }"
+    selection = "switch (v_n) { case 1 => @, default => @ }"
+    for prefix in ("v_", "w_"):
+        for form, value in (("direct", literal), ("switch", selection.replace("@", literal))):
+            yield ("owner-store-" + prefix[0] + "-" + form,
+                   model + "void main() { int64 v_n = 42; F " + prefix +
+                   "f = one; " + prefix + "f = " + value + "; }",
+                   "capturing closure requires a strong local")
+    yield ("owner-field", model + "void main() { int64 v_n = 42; Box s_b = new Box(); "
+           "s_b.v_f = " + literal + "; }", "capturing closure requires a strong local")
+    yield ("owner-optional-field", model + "void main() { int64 v_n = 42; Box s_b = new Box(); "
+           "Box w_b = s_b; w_b?.v_f = " + literal + "; }", "capturing closure requires a strong local")
+    yield ("owner-switch-local", model + "void main() { int64 v_n = 42; F v_f = " +
+           selection.replace("@", literal) + "; }", "capturing closure requires a strong local")
+    yield ("owner-switch-return", model + "F bad(int64 v_n) { return " +
+           selection.replace("@", literal) + "; } void main() {}", "capturing closures cannot be returned")
+    yield ("owner-alias-return", model + "F bad(int64 v_n) { F v_f = one; v_f = " +
+           literal + "; return v_f; } void main() {}", "capturing closure requires a strong local")
+    yield ("owner-switch-argument", model + "void main() { int64 v_n = 42; F s_f = " +
+           literal + "; take(" + selection.replace("@", "s_f") + "); }", "strong argument")
+    yield ("owner-nested-argument", model + "void main() { int64 v_n = 42; F s_f = " +
+           literal + "; F w_f = s_f; take(" + selection.replace("@", selection.replace("@", "s_f")) +
+           "); }", "strong argument")
+    yield ("owner-mixed-argument", model + "void main() { int64 v_n = 42; F s_f = " +
+           literal + "; F w_f = s_f; take(switch (v_n) { case 1 => w_f, default => s_f }); }", "strong argument")
+    yield ("owner-alias-switch-return", model + "F bad(int64 v_n) { F s_f = " + literal +
+           "; F w_f = s_f; return " + selection.replace("@", "w_f") +
+           "; } void main() {}", "expires on return")
+    for name, target, declarations in (
+            ("generic", "generic<int64>", "void generic<T : value>(F v_f) {} "),
+            ("method", "s_sink.use", "class Sink { void use(F v_f) {} } "),
+            ("constructor", "new Sink", "class Sink { constructor(F v_f) {} } "),
+            ("callable", "v_sink", "alias Sink = void Function(F); ")):
+        setup = "Sink s_sink = new Sink(); " if name == "method" else "Sink v_sink = take; " if name == "callable" else ""
+        statement = "Sink s_sink = " if name == "constructor" else ""
+        yield ("owner-inline-" + name, model + declarations + "void main() { int64 v_n = 42; " +
+               setup + statement + target + "(" + literal + "); }", "capturing closure requires a strong local")
+    yield ("owner-inline-argument", model + "void main() { int64 v_n = 42; take(" +
+           literal + "); }", "capturing closure requires a strong local")
+    yield ("owner-embedded-assignment", model + "void main() { Box s_b = new Box(); s_b.e_f = one; }",
+           "embedded callable assignment requires create")
+    for name, args in (("empty", ""), ("scalar", "1"), ("function", "one"),
+                       ("extra", literal + ", 1"), ("label", "v_arg = " + literal)):
+        yield ("embedded-create-" + name, model + "void main() { int64 v_n = 42; "
+               "Box s_b = new Box(); s_b.e_f.create(" + args + "); }",
+               "embedded callable create requires one closure literal")
+    yield ("embedded-create-generic", model + "void main() { Box s_b = new Box(); "
+           "s_b.e_f.create<int64>(() { return 1; }); }", "embedded callable create requires one closure literal")
+    for name, args, error in (("empty", "", "expects one positional size"),
+                              ("extra", "1, 2", "expects one positional size"),
+                              ("label", "v_size = 1", "expects one positional size"),
+                              ("bool", "true", "expected int64, got bool")):
+        yield "buffer-" + name, "void main() { NativeBuffer s_b = new NativeBuffer(" + args + "); }", error
+    for name, args, error in (("missing", "s_b", "constructor expects"),
+                              ("extra", "s_b, 0, 1, 2", "constructor expects"),
+                              ("source", "42, 0, 1", "requires a strong NativeBuffer"),
+                              ("offset", "s_b, false, 1", "expected int64, got bool"),
+                              ("count", "s_b, 0, true", "expected int64, got bool")):
+        yield ("view-" + name, "void main() { NativeBuffer s_b = new NativeBuffer(8); "
+               "NativeView s_v = new NativeView(" + args + "); }", error)
+    for name, setup, arg in (("scalar", "", "42"), ("null", "", "null"),
+                             ("text", "List<string> s_l = new List<string>();", "s_l"),
+                             ("weak", "List<int64> s_l = new List<int64>(); List<int64> w_l = s_l;", "w_l")):
+        yield ("native-array-" + name, 'extern "C" c_int total(c_in c_int[] v_items, c_int v_count); '
+               'void main() { ' + setup + ' unsafe { total(' + arg + ', 1); } }',
+               "array argument requires a strong List<int64> local")
 
 
 def lifetime_cases():

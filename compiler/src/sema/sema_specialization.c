@@ -154,6 +154,7 @@ static FlowRoutes discover_block(Statement *body, ReturnTarget target);
 void discover(Expression *e, Type expected, Class *weak) {
     resolve_final_read(e);
     if (!e) return;
+    e->ownership = 0;
     semantic_cursor(e);
     locate(e->token);
     if (meo_context->current_class && expected)
@@ -164,6 +165,7 @@ void discover(Expression *e, Type expected, Class *weak) {
     case VARIABLE:
         {
             Binding *reference = find_local(e->token.text);
+            e->ownership = binding_ownership(reference);
             e->lifetime_id = reference && !e->token.qualified ? reference->id : NULL;
             if (e->lifetime_id && !reference->list_type)
                 e->lifetime_class = flow_read(reference)->class_type;
@@ -305,6 +307,7 @@ void discover(Expression *e, Type expected, Class *weak) {
         if (equal(e->token.text, "create") && e->left->kind == FIELD) {
             Binding *field = resolve_field(e->left);
             if (field->callable_signature) {
+                require_embedded_callable_create(e, field);
                 discover(e->arguments, field->callable_signature->type, NULL);
                 return;
             }
@@ -350,6 +353,9 @@ void discover(Expression *e, Type expected, Class *weak) {
         callable = struct_for_type(expected);
         if (callable && callable->callable_type)
             resolve_callable_reference(e, callable, NULL);
+        Binding *result_field = e->static_access ? e->static_access :
+            base ? find_field(base, e->token.text) : NULL;
+        e->ownership = binding_ownership(result_field);
         return;
     }
     case NEW_OBJECT:
@@ -529,6 +535,13 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             if (meo_context->effect_discovery && s->kind == OBSERVE)
                 expose_weak_source(s->value, NULL);
             Binding *view_source = NULL;
+            if (s->kind == OWN && (s->runtime_type == RT_NATIVE_BUFFER ||
+                                  s->runtime_type == RT_NATIVE_VIEW)) {
+                require_native_constructor(s);
+                Expression *number = s->value->arguments;
+                if (s->runtime_type == RT_NATIVE_VIEW) number = number->next;
+                for (; number; number = number->next) discover_value(number, INTEGER, NULL);
+            }
             if (s->kind == OWN && s->runtime_type == RT_NATIVE_VIEW && s->value &&
                 s->value->arguments && s->value->arguments->kind == VARIABLE) {
                 view_source = find_local(s->value->arguments->token.text);
@@ -586,6 +599,7 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
                 discover_value(s->value, type, owner);
             else if (!factory_op)
                 discover(s->value, type, owner);
+            if (s->kind != OWN) require_callable_store(s->value);
             if (s->kind == OBSERVE && !s->list_type && !s->runtime_type)
                 check_weak_input(s->value, owner);
             Function *release = NULL;
@@ -640,6 +654,7 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
                 fail("return does not match %s", type_name(returns.type));
             }
             discover_value(s->value, returns.type, returns.referent);
+            validate_return_ownership(s->value);
             if (returns.type == WEAK) check_weak_input(s->value, returns.referent);
             check_local_return(s->value, returns.type);
             break;
@@ -663,6 +678,11 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
                 }
             }
             discover_value(s->value, binding->type, binding->class_type);
+            if (binding->callable_signature && binding->type == EMBEDDED && !is_null_literal(s->value)) {
+                locate(dest->token);
+                fail("embedded callable assignment requires create with a closure literal");
+            }
+            require_callable_store(s->value);
             if (binding->type == WEAK && !binding->list_type && !binding->runtime_type)
                 check_weak_input(s->value, binding->class_type);
             if (s->value->kind == TRANSFER && binding &&

@@ -415,6 +415,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     for (unsigned order = 0; order < count; order++) {
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
+        require_native_array(parameter, input);
         if (function->external) {
             Expression *arg = input->kind == TRANSFER ? input->left : input;
             arg->resource_argument = NULL;
@@ -521,20 +522,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             continue;
         }
         if (parameter->native_string_depth) {
-            Binding *list = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            int tag = list ? list->list_type : LIST_NONE;
-            for (int d = parameter->native_string_depth; d > 1; --d)
-                tag = nested_list(tag) && !weak_list(tag) ? nested_list_child(tag) : LIST_NONE;
-            if (!list || list->type != OBJECT || tag != value_list_type(TEXT))
-                fail("C string array requires a strong local with matching embedded List<string> dimensions");
             values[bound[order].index] = emit_c_format("meo_string_array_%d", ++ctx->temporary_id);
             continue;
         }
         if (parameter->native_struct_array) {
             Binding *list = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (!list || list->type != OBJECT || list->list_type != value_list_type(parameter->type))
-                fail("C %s array argument requires a strong List<%s> local",
-                     type_name(parameter->type), type_name(parameter->type));
             NativeBorrow *borrow = *borrows;
             while (borrow && (!borrow->array || borrow->local != list))
                 borrow = borrow->next;
@@ -615,14 +607,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
                      input->kind == VARIABLE && find_local(input->token.text) &&
                      find_local(input->token.text)->runtime_type == RT_NATIVE_BUFFER)) {
             Type element = native_array_element(parameter->type);
-            Type stored = element >= C_INT && element <= C_UINTMAX_T ?
-                          (emit_c_native_field_unsigned(element) ? TYPE_UINT64 : INTEGER) : element;
             Binding *list = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            if (!list || list->type != OBJECT || list->list_type != value_list_type(stored)) {
-                if (element == TYPE_UINT8)
-                    fail("C uint8 array argument requires a strong NativeBuffer local or strong List<uint8> local");
-                fail("C %s array argument requires a strong List<%s> local", type_name(element), type_name(stored));
-            }
             NativeBorrow *borrow = *borrows;
             while (borrow && (!borrow->array || borrow->local != list))
                 borrow = borrow->next;

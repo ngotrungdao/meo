@@ -54,6 +54,18 @@ def objdump_path(compiler):
     return shutil.which("objdump")
 
 
+def decoded_lines(tool, executable):
+    # GNU objdump's Windows narrow argv cannot reliably open a Unicode
+    # absolute path. Keep the Unicode project and use its ASCII leaf.
+    inspected = subprocess.run([str(tool), "--dwarf=decodedline", executable.name],
+                               cwd=executable.parent, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT)
+    decoded = inspected.stdout.decode("utf-8", "replace")
+    if inspected.returncode:
+        raise RuntimeError("native line table inspection failed:\n" + decoded[:2000])
+    return decoded
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
@@ -136,9 +148,7 @@ def main():
             raise RuntimeError("sidecar is missing local/parameter metadata")
         tool = objdump_path(compiler)
         if tool:
-            decoded = subprocess.run([str(tool), "--dwarf=decodedline", str(executable)],
-                                     cwd=project, stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT).stdout.decode("utf-8", "replace")
+            decoded = decoded_lines(tool, executable)
             if "main.meo" not in decoded or not re.search(r"main\.meo\s+5\s+0x", decoded):
                 raise RuntimeError("native line table has no main.meo:5 entry:\n" +
                                    decoded[:2000])
@@ -249,9 +259,7 @@ def main():
         matrix_exe = matrix_project / "build" / "debug" / (
             "m3_matrix.exe" if os.name == "nt" else "m3_matrix")
         if tool:
-            matrix_decoded = subprocess.run([str(tool), "--dwarf=decodedline", str(matrix_exe)],
-                                            cwd=matrix_project, stdout=subprocess.PIPE,
-                                            stderr=subprocess.STDOUT).stdout.decode("utf-8", "replace")
+            matrix_decoded = decoded_lines(tool, matrix_exe)
             missing_table = [line for line in target_lines
                              if not re.search(r"main\.meo\s+%d\s+0x" % line, matrix_decoded)]
             if missing_table:

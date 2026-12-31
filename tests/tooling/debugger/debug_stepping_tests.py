@@ -35,6 +35,13 @@ class StepSession:
         self.project = project
         log = project.parent / f"step-{breakpoint}.stderr.log"
         self.dap = Dap([str(compiler), "debug", "--dap"], source.parent, log)
+        try:
+            self._initialize(breakpoint)
+        except BaseException:
+            self.dap.close()
+            raise
+
+    def _initialize(self, breakpoint):
         reply = self.dap.response(self.dap.send("initialize", INITIALIZE))
         if not reply.get("success"):
             raise RuntimeError("initialize failed")
@@ -44,7 +51,7 @@ class StepSession:
         self.launch = self.dap.send("launch", {})
         self.dap.event("initialized", timeout=120)
         reply = self.dap.response(self.dap.send("setBreakpoints", {
-            "source": {"path": str(source.resolve())},
+            "source": {"path": str(self.source.resolve())},
             "breakpoints": [{"line": breakpoint}],
         }))
         points = reply.get("body", {}).get("breakpoints", [])

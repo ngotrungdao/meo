@@ -7,5 +7,7 @@ void main() {
     Transform<string> v_a = copy;
     Transform<string> v_b = s_worker.echo;
     string v_prefix = `item:${1}`;
-    print(check((string v_x) { return v_prefix + v_x; }));
+    Transform<string> s_join = (string v_x) { return v_prefix + v_x; };
+    Transform<string> w_join = s_join;
+    print(check(w_join));
 }

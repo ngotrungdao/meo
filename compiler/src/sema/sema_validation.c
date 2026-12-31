@@ -398,6 +398,43 @@ int channel_blocks(StructType *endpoint, const char *method) {
            equal(method, endpoint->sender ? "send" : "receive");
 }
 
+void require_embedded_callable_create(Expression *e, Binding *field) {
+    locate(e->token);
+    if (!field->callable_signature || field->type != EMBEDDED)
+        fail("create requires an embedded callable field");
+    Expression *closure = e->arguments;
+    if (e->type_arguments || !closure || closure->next || closure->kind != LAMBDA ||
+        closure->argument_label || e->weak_access)
+        fail("embedded callable create requires one closure literal");
+    Binding *parent = object_binding(e->left->left);
+    if (!parent || !parent->class_type || field->static_member)
+        fail("embedded callable requires a managed object parent");
+}
+
+Binding *require_native_constructor(Statement *s) {
+    locate(s->constructor);
+    Expression *source = s->value ? s->value->arguments : NULL;
+    if (s->runtime_type == RT_NATIVE_BUFFER) {
+        if (s->runtime_constructor != RT_NATIVE_BUFFER || s->list_constructor != s->list_type)
+            fail("constructor must match class 'NativeBuffer'");
+        if (!source || source->next || source->argument_label)
+            fail("NativeBuffer constructor expects one positional size");
+        return NULL;
+    }
+    Expression *offset = source ? source->next : NULL;
+    Expression *count = offset ? offset->next : NULL;
+    if (s->runtime_constructor != RT_NATIVE_VIEW || !source || !offset || !count ||
+        count->next || source->argument_label || offset->argument_label || count->argument_label)
+        fail("NativeView constructor expects a strong buffer/resource local, offset, and count");
+    Binding *backing = source->kind == VARIABLE ? find_local(source->token.text) : NULL;
+    if (!resource_accessible(backing) &&
+        !(backing && backing->type == OBJECT && backing->runtime_type == RT_NATIVE_BUFFER))
+        fail("NativeView requires a strong NativeBuffer or NativeResource local");
+    if (backing->runtime_type == RT_NATIVE_RESOURCE && !s->value->unsafe_context)
+        fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
+    return backing;
+}
+
 void require_local_initializer(Statement *s, Type type) {
     StructType *layout = struct_for_type(base_value_type(type));
     int literal = s->value && s->value->kind == LAMBDA;

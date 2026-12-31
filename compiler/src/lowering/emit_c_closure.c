@@ -109,16 +109,10 @@ Value emit_c_lower_lambda(EmitCContext *ctx, Expression *expression, Type expect
 }
 
 Value emit_c_lower_embedded_closure_create(EmitCContext *ctx, Expression *method, Binding *field) {
+    require_embedded_callable_create(method, field);
     Expression *closure = method->arguments;
-    if (!field->callable_signature || field->type != EMBEDDED)
-        fail("create requires an embedded callable field");
-    if (!closure || closure->next || closure->kind != LAMBDA ||
-        closure->argument_label)
-        fail("embedded callable create requires one closure literal");
     Expression *field_expression = method->left;
     Binding *parent = object_binding(field_expression->left);
-    if (!parent || !parent->class_type)
-        fail("embedded callable requires a managed object parent");
 
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *parent_target;

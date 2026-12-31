@@ -3,17 +3,30 @@
 /* Check the argument itself. An optional field read still names an owned
    slot. A weak result, cast or index observation has no owner to pass. */
 static void require_explicit_reference(Expression *arg) {
+    if (arg->kind == SWITCH_EXPRESSION) {
+        for (SwitchArm *arm = arg->switch_arms; arm; arm = arm->next)
+            require_explicit_reference(arm->result);
+        return;
+    }
+    if (arg->kind == BINARY && equal(arg->token.text, "??")) {
+        require_explicit_reference(arg->left);
+        require_explicit_reference(arg->right);
+        return;
+    }
     if (arg->kind != VARIABLE && arg->kind != FIELD) return;
+    /* Preserve the early, named diagnostic. Resolved result capabilities
+       below are authoritative for composed expressions and borrowed slots. */
     const char *name = arg->token.text;
     if (*name == '_') ++name;
     if ((name[0] != 's' && name[0] != 'e') || name[1] != '_') return;
     Binding *source = arg->kind == VARIABLE ? find_local(arg->token.text) : lookup_binding(arg);
-    if (source && source->type == EMBEDDED) {
+    unsigned role = binding_ownership(source);
+    if (role & EXPR_EMBEDDED) {
         locate(arg->token);
         fail("embedded argument '%s' cannot cross a Meo call boundary; use a compatible weak argument",
              arg->token.text);
     }
-    if (source && (source->type == OBJECT || source->closure_owner)) {
+    if (role & EXPR_STRONG) {
         locate(arg->token);
         if (source->runtime_type == RT_NATIVE_RESOURCE)
             fail("strong argument '%s' cannot cross a Meo call boundary; NativeResource does not support local weak aliases",
@@ -35,12 +48,52 @@ CallArgument *bind_effect_arguments(Expression *args, Function *target) {
     return bind_call_arguments(args, target, parameter_count(target));
 }
 
+void require_native_array(Binding *p, Expression *input) {
+    Type element = native_array_element(p->type);
+    if (!element && !p->native_struct_array && !p->native_string_depth) return;
+    locate(input->token);
+    if (p->native_nullable && is_null_literal(input)) return;
+    Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
+    if (element == TYPE_UINT8 && local && local->type == OBJECT &&
+        local->runtime_type == RT_NATIVE_BUFFER) return;
+    Type stored = element >= C_INT && element <= C_UINTMAX_T ?
+        (native_unsigned_integer_type(element) ? TYPE_UINT64 : INTEGER) : element;
+    int tag = p->native_struct_array ? value_list_type(p->type) : value_list_type(stored);
+    if (p->native_string_depth) {
+        int actual = local ? local->list_type : LIST_NONE;
+        for (int d = p->native_string_depth; d > 1; --d)
+            actual = nested_list(actual) && !weak_list(actual) ? nested_list_child(actual) : LIST_NONE;
+        if (!local || local->type != OBJECT || actual != value_list_type(TEXT))
+            fail("C string array requires a strong local with matching embedded List<string> dimensions");
+        return;
+    }
+    if (!local || local->type != OBJECT || local->list_type != tag) {
+        if (element == TYPE_UINT8)
+            fail("C uint8 array argument requires a strong NativeBuffer local or strong List<uint8> local");
+        fail("C %s array argument requires a strong List<%s> local",
+             type_name(p->native_struct_array ? p->type : element),
+             type_name(p->native_struct_array ? p->type : stored));
+    }
+}
+
 static void discover_native_arguments(Expression *args, Function *target) {
     unsigned count = parameter_count(target);
     CallArgument *bound = bind_native_arguments(args, target, count);
     for (unsigned i = 0; i < count; ++i) {
         Binding *p = bound[i].parameter;
         Expression *input = bound[i].input;
+        require_native_array(p, input);
+        Type array_element = native_array_element(p->type);
+        if (array_element && input->kind == VARIABLE) {
+            Binding *local = find_local(input->token.text);
+            for (unsigned j = 0; j < i; ++j) {
+                Expression *other = bound[j].input;
+                Type prior = native_array_element(bound[j].parameter->type);
+                if (prior && prior != array_element && other->kind == VARIABLE &&
+                    find_local(other->token.text) == local)
+                    fail("C array arguments borrowing the same list require identical native element types");
+            }
+        }
         if (p->type == NATIVE_BUFFER_ARG || p->type == NATIVE_CONST_BUFFER_ARG ||
             p->type == NATIVE_BYTE_ARRAY_ARG || p->type == NATIVE_CONST_BYTE_ARRAY_ARG) {
             locate(input->token);
@@ -95,6 +148,7 @@ static void discover_meo_arguments(Expression *args, Function *target) {
                 resource_argument_binding(bound, i);
         } else {
             discover_value(bound[i].input, p->type, p->class_type);
+            require_argument_ownership(bound[i].input);
             if (p->type == WEAK && !p->list_type)
                 check_weak_input(bound[i].input, p->class_type);
             if (p->type == WEAK && p->list_type)
@@ -127,6 +181,7 @@ void discover_arguments(Expression *args, Function *target, StructType *callable
     for (Expression *arg = args; arg; arg = arg->next) {
         if (callable) require_callable_slot(callable, parameter, arg);
         discover_value(arg, parameter ? parameter->type : INVALID, parameter ? parameter->class_type : NULL);
+        if (callable) require_argument_ownership(arg);
         if (parameter && parameter->type == WEAK)
             check_weak_input(arg, parameter->class_type);
         if (parameter)

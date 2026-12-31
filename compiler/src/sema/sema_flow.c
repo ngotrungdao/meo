@@ -140,6 +140,14 @@ void require_field_receiver(Expression *parent) {
    field can refer to an unrelated owner outside the returning frame. */
 int flow_local_target(Expression *value) {
     if (!value) return 0;
+    if (value->kind == SWITCH_EXPRESSION) {
+        if (!value->switch_arms) return 0;
+        for (SwitchArm *arm = value->switch_arms; arm; arm = arm->next)
+            if (!flow_local_target(arm->result)) return 0;
+        return 1;
+    }
+    if (value->kind == BINARY && equal(value->token.text, "??"))
+        return flow_local_target(value->left) && flow_local_target(value->right);
     if (value->kind == VARIABLE && !value->token.qualified) {
         Binding *b = find_local(value->token.text);
         return b && (b->owned_here || local_target(meo_context->current_flow, b->id));

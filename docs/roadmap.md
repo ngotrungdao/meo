@@ -15,6 +15,7 @@ records verification, exclusions and the original scope.
 
 | Area | Remaining work |
 | --- | --- |
+| Imported callable aliases | Fix strong closure declarations using imported non-generic callable aliases. The [Phase 41 baseline comparison](../plans/phase-41.md#known-pre-existing-parser-follow-up) reproduces the existing parser error; qualified generic alias regressions pass. |
 | Language | Evaluate declaration-time checking of unused generic bodies against constraint guarantees and existing package compatibility. Retain used-specialization checking meanwhile. |
 | Packages and CLI | Review dependency editing, graph inspection and direct Git support separately. Preserve offline reproducibility and atomic publication. Finish outstanding CLI ergonomics and editor integration. |
 | Native safety | Keep transfer, cleanup, callback and lifetime restrictions until replacements have evidence. Review new ABI shapes separately. |
@@ -23,6 +24,11 @@ records verification, exclusions and the original scope.
 | Distribution | Verify clean-machine installation and resource and memory gates on each target. Review redistribution and signing before any public publication. The current candidate remains local. |
 
 ## Recently completed
+
+[Phase 41](../plans/phase-41.md#implementation-record) enforces expression
+ownership and native validation, with live closure inspection and
+rollback/cleanup verification on Windows x64 and Linux WSL. Capturing call
+arguments require an explicit owner and handle.
 
 The [binding author](../tools/bind/README.md) now builds exclusively
 from Meo sources. [Bindgen](../tools/bindgen/README.md) generates its Unicode, sample and template data in Meo. Historical comparisons use a separately retained binary.

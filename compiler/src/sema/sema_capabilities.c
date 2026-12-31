@@ -44,8 +44,58 @@ void require_reassignable(Binding *binding) {
          binding->name, binding->declaration.line);
 }
 
+/* Composition preserves each result path's capability. Calls and indexed
+   observations have their own result contract, not their receiver's role. */
+unsigned binding_ownership(const Binding *binding) {
+    if (!binding || binding->buffer_mode || resource_borrowed(binding)) return 0;
+    if (binding->type == EMBEDDED) return EXPR_EMBEDDED;
+    if (binding->type == OBJECT || binding->closure_owner) return EXPR_STRONG;
+    return 0;
+}
+
+unsigned expression_ownership(Expression *e) {
+    if (!e) return 0;
+    if (e->kind == LAMBDA)
+        return e->lambda && (e->lambda->task_body || e->lambda->isolate_body) ? 0 : EXPR_ENVIRONMENT;
+    if (e->kind == SWITCH_EXPRESSION) {
+        unsigned roles = 0;
+        for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next)
+            roles |= expression_ownership(arm->result);
+        return roles;
+    }
+    if (e->kind == BINARY && equal(e->token.text, "??"))
+        return expression_ownership(e->left) | expression_ownership(e->right);
+    return e->ownership;
+}
+
+void require_callable_store(Expression *value) {
+    if (expression_ownership(value) & EXPR_ENVIRONMENT) {
+        locate(value->token);
+        fail("capturing closure requires a strong local or embedded callable owner");
+    }
+}
+
+void require_argument_ownership(Expression *e) {
+    if (!e) return;
+    if (e->kind == SWITCH_EXPRESSION) {
+        for (SwitchArm *arm = e->switch_arms; arm; arm = arm->next)
+            require_argument_ownership(arm->result);
+        return;
+    }
+    if (e->kind == BINARY && equal(e->token.text, "??")) {
+        require_argument_ownership(e->left);
+        require_argument_ownership(e->right);
+        return;
+    }
+    if (e->kind == LAMBDA && (!e->lambda || e->lambda->captures)) require_callable_store(e);
+    if (expression_ownership(e) & (EXPR_STRONG | EXPR_EMBEDDED)) {
+        locate(e->token);
+        fail("strong or embedded argument cannot cross a Meo call boundary; use a compatible weak argument");
+    }
+}
+
 void validate_return_ownership(Expression *value) {
-    if (value && value->kind == LAMBDA)
+    if (expression_ownership(value) & EXPR_ENVIRONMENT)
         fail("capturing closures cannot be returned");
     if (value && value->kind == VARIABLE) {
         Binding *returned = find_local(value->token.text);

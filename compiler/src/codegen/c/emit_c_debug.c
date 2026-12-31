@@ -479,6 +479,7 @@ static Binding *debug_parameter_for(Function *function, BindingId id) {
 }
 
 static MeoDebugOwnership debug_binding_ownership(Binding *binding) {
+    if (binding->closure_owner) return MEO_DEBUG_OWNERSHIP_STRONG;
     if (binding->runtime_type == RT_NATIVE_RESOURCE || binding->type == NATIVE_RESOURCE_ARG)
         return MEO_DEBUG_OWNERSHIP_NATIVE;
     if (binding->type == WEAK)
@@ -492,7 +493,7 @@ static MeoDebugOwnership debug_binding_ownership(Binding *binding) {
         binding->type == NATIVE_BUFFER_ARG || binding->type == NATIVE_CONST_BUFFER_ARG)
         return MEO_DEBUG_OWNERSHIP_NATIVE;
     StructType *st = struct_for_type(binding->type);
-    if (st && (st->native_struct || st->callable_type))
+    if (st && st->native_struct)
         return MEO_DEBUG_OWNERSHIP_UNKNOWN;
     return MEO_DEBUG_OWNERSHIP_VALUE;
 }
@@ -531,6 +532,14 @@ static void debug_fields_for(Binding *owner, const char *prefix, unsigned depth,
         fields = owner->class_type->fields;
     else {
         StructType *st = struct_for_type(storage);
+        if (st && st->callable_type && !tasks) {
+            MeoDebugField *row = &rows[(*count)++];
+            row->name = prefix ? emit_c_format("%s.target", prefix) : "target";
+            row->c_name = "target";
+            row->type = "callable target";
+            row->ownership = MEO_DEBUG_OWNERSHIP_WEAK;
+            return;
+        }
         if (st && !st->native_struct && !st->enum_type && !st->flags_type && !st->callable_type)
             fields = st->fields;
     }
@@ -574,7 +583,14 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope, Statement *la
         MeoDebugField debug_fields[128];
         size_t field_count = 0;
         size_t number = debug->binding_count + 1;
-        debug_fields_for(binding, NULL, 0, debug_fields, &field_count, ctx->debug_tasks);
+        Function *closure = binding->closure_owner && binding->local_owner &&
+            binding->local_owner->value ? binding->local_owner->value->lambda : NULL;
+        Binding visible = *binding;
+        if (closure && closure->closure_type) {
+            visible.type = OBJECT;
+            visible.class_type = closure->closure_type;
+        }
+        debug_fields_for(&visible, NULL, 0, debug_fields, &field_count, ctx->debug_tasks);
         if (ctx->debug_tasks) {
             size_t type_id = debug_task_type(debug, binding);
             size_t head = debug_task_head(debug);
@@ -595,6 +611,8 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope, Statement *la
         local.name = binding->name;
         local.c_name = parameter ? emit_c_parameter_name(parameter)
                                  : emit_c_name("meo_v_", binding->name);
+        if (closure && closure->closure_type)
+            local.c_name = emit_c_name("meo_closure_", binding->name);
         if (parameter ? parameter->exception_frame_storage : binding->exception_frame_storage)
             local.c_name = emit_c_name("meo_frame_", binding->name);
         local.type = type_text;

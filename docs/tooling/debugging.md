@@ -23,6 +23,14 @@ breakpoint on an executable line and start the Meo debug configuration.
 
 ## Adapter boundary
 
+With ownership inspection enabled (`MEO_DEBUG_OWNERSHIP=1`), a strong
+closure local exposes its environment owner and captured snapshots.
+Copied callable handles expose a `target` child that observes the closure
+environment or bound receiver weakly and reports expiry after cleanup.
+The callable binding itself remains a value. Inspection does not invoke the callback or keep
+its environment alive. Captures inside a callback are also ordinary
+read-only debugger locals; unavailable adapter data stays unavailable.
+
 The extension communicates over standard input and output using DAP.
 Run commands and diagnostic logs in a separate terminal. Debug artifacts
 live under `build/debug`, separate from the release executable. For the

@@ -2,6 +2,42 @@
   "schema": 1,
   "entries": [
     {
+      "id": "debug-closures",
+      "topics": ["tooling", "ownership"],
+      "subsystem": "Closure debugger inspection",
+      "rules": ["41.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang", "LLDB DAP"],
+      "cost": "minutes",
+      "tier": "engine",
+      "expected": "PASS live closure owner, captures, copied handles and expiry",
+      "command": ["{python}", "-B", "tests/tooling/debugger/debug_closure_tests.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "ownership-expressions",
+      "topics": ["language", "ownership", "interop"],
+      "subsystem": "Expression ownership and native validation",
+      "rules": ["41.2", "41.4", "41.5", "41.6", "41.7", "41.8"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS ownership expression projects, rejection, rollback and repair",
+      "command": ["{python}", "-B", "tests/language/ownership/expressions.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-ownership-launches",
+      "topics": ["tooling", "ownership"],
+      "subsystem": "Debugger source rejection and rollback",
+      "rules": ["41.9"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang", "LLDB DAP"],
+      "cost": "minutes",
+      "tier": "engine",
+      "expected": "PASS ownership expression projects, rejection, rollback and repair",
+      "command": ["{python}", "-B", "tests/language/ownership/expressions.py", "--compiler", "{compiler}", "--debug-launches"]
+    },
+    {
       "id": "inventory-check",
       "topics": ["tooling"],
       "subsystem": "Test infrastructure",

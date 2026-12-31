@@ -177,7 +177,9 @@ static LifetimeValue evaluate(Frame *f, Expression *e) {
         }
         return (LifetimeValue){NULL, e->callable_target};
     }
-    if (e->kind == LAMBDA) return (LifetimeValue){NULL, e->lambda};
+    /* A literal's environment is created in this frame. The callable target
+       and its owner origin are independent facts, including through joins. */
+    if (e->kind == LAMBDA) return (LifetimeValue){origin(0, NULL), e->lambda};
     if (e->kind == CAST) return evaluate(f, e->left);
     if (e->kind == FIELD) {
         LifetimeValue base = evaluate(f, e->left);
@@ -276,7 +278,7 @@ static int sequence(Frame *f, Statement *body) {
         LifetimeValue value = evaluate(f, s->value);
         switch (s->kind) {
         case OWN: {
-            Local *l = bind_slot(f, &s->token, (LifetimeValue){origin(0, NULL), NULL});
+            Local *l = bind_slot(f, &s->token, (LifetimeValue){origin(0, NULL), value.callable});
             l->owner = 1;
             evaluate(f, s->copy_fallback);
             if (s->list_type && s->list_constructor && !s->copy_constructor) {

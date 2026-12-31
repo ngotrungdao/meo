@@ -39,6 +39,8 @@ Tag both topics if a second search should find the case.
 | Subject | Current source | Command ID or driver |
 | --- | --- | --- |
 | Arguments and native pointer checks | [Ownership](language/ownership/arguments.py) | `phase36` |
+| Ownership through expressions and native construction | [Expression ownership](language/ownership/expressions.py) | `ownership-expressions` |
+| Closure owners, handles and capture inspection | [Live closure debugger](tooling/debugger/debug_closure_tests.py) | `debug-closures`, `debug-ownership-launches` |
 | [Generics, static calls, weak collections](../docs/language/generics.md) | [Collection arguments](language/generics/collection_arguments.py) | `phase34` |
 | [Nullable flow and constants](../docs/language/nullable.md) | [Promotion](language/nullable/promotion.py) | `phase33` |
 | Constructors, dispatch, patterns | [Semantic rules](language/semantic_rules.py) | `phase32` |

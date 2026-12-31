@@ -89,7 +89,10 @@ def project(root, compiler, cases, groups):
     if {"quick", "project", "checks"}.intersection(groups):
         count = 0
         for name, program, error in expression_cases():
-            if groups == ["quick"] and name not in ("local-comparison", "fallback", "method"):
+            if groups == ["quick"] and name not in (
+                    "local-comparison", "fallback", "method", "owner-store-v-direct",
+                    "owner-switch-argument", "owner-inline-argument", "embedded-create-generic",
+                    "view-offset", "native-array-scalar"):
                 continue
             src.write_text(PREFIX + program, encoding="utf8")
             published.reject(name, error)

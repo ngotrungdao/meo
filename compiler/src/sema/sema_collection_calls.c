@@ -30,6 +30,7 @@ static void discover_member(Expression *arg, CollectionMember member, int storin
                             const char *role, const char *operation) {
     if (member.type != WEAK && member.type != EMBEDDED) {
         discover_destination(arg, member.type, NULL, role);
+        if (storing) require_callable_store(arg);
         return;
     }
     discover(arg, member.type, member.referent);

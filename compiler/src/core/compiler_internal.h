@@ -346,6 +346,9 @@ typedef struct Expression {
     RuntimeType runtime_type;
     int unsafe_context;
     struct Function *callable_target;
+    /* Result capability of this resolved use, independent of its spelling.
+       Recomputed by discovery; never retained beyond the invocation. */
+    unsigned ownership;
     /* Resolved declaration identities for post-dispatch lifetime analysis. */
     const void *lifetime_id;
     struct Class *lifetime_class;
@@ -1090,6 +1093,14 @@ void require_channel_limits(Expression *limits);
 typedef struct { Function *start, *stop, *handler, *closure; } CallbackTargets;
 CallbackTargets checked_callback_targets(Statement *s);
 void require_local_initializer(Statement *s, Type type);
+enum { EXPR_STRONG = 1u, EXPR_EMBEDDED = 2u, EXPR_ENVIRONMENT = 4u };
+unsigned binding_ownership(const Binding *binding);
+unsigned expression_ownership(Expression *e);
+void require_callable_store(Expression *e);
+void require_argument_ownership(Expression *e);
+Binding *require_native_constructor(Statement *s);
+void require_embedded_callable_create(Expression *e, Binding *field);
+void require_native_array(Binding *parameter, Expression *input);
 StructType *require_closure_context(Expression *e, Type expected);
 void require_value_type(Type expected, Type actual, int optional);
 void require_conversion_syntax(Expression *e);
