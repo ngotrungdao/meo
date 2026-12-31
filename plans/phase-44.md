@@ -4,12 +4,59 @@
 
 ## Implementation progress
 
-Command-module extraction is recorded in the [layout progress](phase-44-toolchain-layout.md#implementation-progress).
+Command-module extraction is recorded in the [layout progress](../meow/plans/phase-44-toolchain-layout.md#current-repository-layout).
 VSIX packaging now fixes entry timestamps, permissions, host metadata and ordering.
 The editor asset regression checks repeated archive identity and real-project
 create/build/run behavior. This addresses the bounded archive-metadata observation,
 not compiler-binary reproducibility, delivery authenticity or overall M09 closure.
 External clearance, pristine-host and independent-user gates remain outstanding.
+
+The separate [Meo-written Meow foundation](../meow/README.md) now provides
+data-driven command discovery/help, typed external commands, target/template
+catalogues, CLI/package/C-library creation, and delegation to the existing Meo
+build pipeline. Compiler bundles are pinned and verified, locked, retained as
+active plus one rollback, and cleaned through an owned staged/journaled path.
+Non-stdlib packages now live under `meow/packages/`. The small native host adapter provides only locking
+and host identity; the compiler/runtime remain C and independent.
+
+Focused real-project and memory regressions cover Unicode paths/arguments,
+failed-build publication, C/C++ consumers, data-only additions, compiler
+tampering, promotions/rollback and zero tracked live bytes. These are bounded
+foundation tests. Project source-map debugging, Meow-aware VS Code integration,
+external project dependencies/native settings, interactive process transport,
+SDK/device/app providers and the wider maturity gates below are not complete.
+
+## Foundation verification record
+
+Windows x64: all 45 lightweight-tier entries passed, including existing CLI,
+LSP, debug-map, editor-asset, distribution and failed-publication controls.
+Meow real-project tests passed CLI/package/C-library creation, actual C and C++
+consumers, typed external commands, Unicode arguments/cwd, tamper rejection and
+bounded seed promotions/recovery. Managed/native cleanup tests report zero live
+tracked resources. The locked bootstrap self-rebuild is tested separately.
+
+The quick-tier pin check also has source-edit, added-stdlib-source, documentation
+scope and CRLF/LF controls. Compiler source freshness is normalized across Git
+checkouts; installed artifacts continue to require exact byte hashes.
+
+The first WSL run exposed DrvFS rejection of atomic no-replace directory rename
+(host error 22), confirmed against a successful native-filesystem control. Linux
+fixtures now use owned native temporary trees; persistent bootstrap caches use
+the native user cache. Meow retains strict publication and reports host error
+codes. A standalone native-probe build also exposed missing POSIX feature macros;
+those declarations are now explicit in the host adapter/probe. The unoptimized
+ASan/UBSan runtime probe exceeded its 120-second seed-copy deadline; the probe
+now builds at O1 with the same deadline, runtime validation, ledgers and sanitizers.
+
+Linux x64 through Ubuntu WSL: all 45 lightweight-tier entries, the final Meow
+project suite, ASan/UBSan managed/native cleanup suite and locked pinned
+bootstrap self-rebuild passed sequentially. Development receipts and quick-tier
+results are retained under ignored `dist/meow/`; exact host compiler identities
+are in `meow/bootstrap/compiler-pin.json`. Native clean-host Linux,
+macOS, installed Meow/editor integration, GUI/mobile/embedded, stress, live TCP,
+10.10, publication, external security clearance and independent user sessions
+remain unrun or gated as described below. Existing editor-asset tests are not an
+installed VS Code session.
 
 ## Goal and maturity claim
 
@@ -20,23 +67,30 @@ adoption. This phase closes those gaps through explicit contracts and evidence.
 
 The subsequent user-directed toolchain requirement adds data-driven project
 creation, builds and device workflows. See the completed
-[Dart/Flutter research](phase-44-toolchain-research.md) and proposed
-[toolchain contract](phase-44-toolchain.md), with a broader
-[CLI capability register](phase-44-cli-parity.md). Platform packages supply profiles,
+[Dart/Flutter research](../meow/plans/phase-44-toolchain-research.md) and proposed
+[toolchain contract](../meow/plans/phase-44-toolchain.md), with a broader
+[CLI capability register](../meow/plans/phase-44-cli-parity.md). Platform packages supply profiles,
 SDK behavior and adapters; generic commands and compiler semantics remain
 independent of specific application platforms. This extends 44.5 without
 retroactively changing the original twelve-gap audit or support claims.
-The [one-Meo contract](phase-44-toolchain.md#one-meo-product) governs adaptation:
-one `meo` frontend, project manifest/lock, package/build owners and installation
-identity. Optional app components preserve the same language and tooling rules;
-the Dart/Flutter product split is not reproduced.
-Language/compiler/runtime and CLI toolchain development remain
-[separate tracks](phase-44-toolchain.md#separate-language-and-cli-toolchain-development)
-with distinct components, work orders and tests. The single `meo` command composes
-them through reviewed contracts; provider work cannot change language rules.
-The CLI is to be [written in Meo with a qualified bootstrap compiler](phase-44-cli-bootstrap.md);
-compiler/runtime stay in C. Each integrated compiler/language update must qualify
-and promote its exact bootstrap pin while retaining a known-good rollback seed.
+The [Meo/Meow product boundary](../meow/plans/phase-44-toolchain.md#meo-and-meow-product-boundary)
+now governs this work. Meow is a separate executable and Meo-written project
+under `meow/`, with its own version and lifecycle. Existing `meo.exe` tooling
+stays under `driver/`; compiler/runtime stay in C. Meow delegates supported
+source/package/build operations to Meo rather than replacing or copying them.
+The earlier single-CLI rewrite and top-level `toolchain/` proposal are superseded.
+The [package migration](../meow/plans/phase-44-toolchain-layout.md#ownership-and-dependencies)
+will place non-stdlib packages under `meow/packages/`. The future public Meo
+project surface is CLI only; meow/packages/libraries and every other application project
+belong to Meow. Existing paths/commands remain until explicit migration qualifies.
+
+Language/compiler/runtime, Meo driver and Meow development remain
+[separate tracks](../meow/plans/phase-44-toolchain.md#separate-language-and-cli-toolchain-development).
+The [bootstrap contract](../meow/plans/phase-44-cli-bootstrap.md) requires tracked compatibility
+qualification and pin refresh when Meo changes, promoting only qualified compilers.
+Meow retains active/rollback seeds and cleans owned staging/scratch. Meo can
+integrate independently; failed Meow qualification records drift and blocks the
+applicable Meow release instead of silently promoting an invalid seed.
 
 The first qualification target is the CLI/library language and toolchain on
 Windows x64 and a specifically identified Linux x64 baseline. Test WSL separately;
@@ -272,15 +326,16 @@ crash, stale-execution or cleanup defect remains in the declared scope.
 
 ## 44.5 — Finish the offline package/developer workflow
 
-Deliver the [data-driven toolchain work packages 44.5a–h](phase-44-toolchain.md#delivery-inside-445)
-alongside the package workflow below. Preserve current CLI/lib creation, separate
+Deliver the [Meow work packages 44.5a–h](../meow/plans/phase-44-toolchain.md#delivery-inside-445)
+alongside the package workflow below. Preserve CLI creation and explicitly plan
+legacy Meo library-project migration to Meow; separate
 Meo packages from C ABI libraries, and provide versioned optional app components with
-Nuklear defaults selected through target/device profiles. Reuse one serialized
-build/publication path. Prove external registration with unchanged compiler,
+Nuklear defaults selected through target/device profiles. Delegate the existing serialized Meo
+build/publication path and keep Meow packaging transactional. Prove external registration with unchanged compiler,
 generic CLI and VS Code binaries; qualify real platforms separately.
-Cover command extensions, shared parsing/help/completion, typed settings, SDK
+Cover Meow extensions, its shared registry/help/completion, typed settings, SDK
 artifact lifecycle, test/device/app sessions and machine events through C01–C18.
-Use the [recorded folder layout](phase-44-toolchain-layout.md) for incremental
+Use the [recorded folder layout](../meow/plans/phase-44-toolchain-layout.md) for incremental
 extractions while retaining separate language and CLI development owners.
 Record later SDK and runtime-specific features explicitly; the initial desktop
 slice cannot be described as complete Flutter parity.
@@ -463,3 +518,18 @@ reproduced sequentially on Windows x64 and Linux WSL. Production implementation,
 new full regression/fault campaigns, pristine VMs, remote macOS, stress, live TCP,
 10.10, signing, publication and tester outreach were not performed in this audit.
 No new correctness or security failure is asserted solely from absent evidence.
+
+## Meow SDK/session implementation record
+
+The separate [Meow toolkit](../meow/README.md) implements the requested SDK/device
+adapter interpreter, inherited binary transport, transactional bundle outputs,
+Nuklear app scaffolding, original-source debugging and VS Code integration.
+The [toolchain record](../meow/plans/phase-44-toolchain.md#sdk-and-session-integration-implementation-record)
+describes rule owners and qualified host operations. Meo remains independent C
+compiler/runtime code; non-stdlib packages have migrated to `meow/packages/`. Bootstrap
+staging uses bounded open handles, including on macOS's default descriptor limit.
+
+This implementation record does not close unrelated maturity gates above:
+external security clearance, artifact-bound release qualification, clean-host and
+independent developer sessions still need their specified evidence. Mobile app
+build/deploy/debug and physical hardware are not qualified by SDK enumeration.

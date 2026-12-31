@@ -16,8 +16,8 @@ import tempfile
 import time
 from threading import Timer
 
-from tests.integration.graphics.sdl import toolchain
-from tests.integration.database.database_profile import measure
+from meow.tests.integration.graphics.sdl import toolchain
+from meow.tests.integration.database.database_profile import measure
 
 ROOT = TESTS.parent
 FIX = ROOT / "tests"

@@ -24,7 +24,8 @@ typedef struct {
     MeoBuildProfile profile;
     char *stage, *header, *library, *published;
     char *debug_map_path, *debug_map_temporary;
-    int library_build, committed, stage_created;
+    int library_build, committed, stage_created, source_export;
+    char *source_path, *map_in_bundle;
 } MacPackageBuild;
 
 static int prepare_package_output(PackageBuild *build) {
@@ -50,12 +51,12 @@ static int prepare_package_output(PackageBuild *build) {
             fputs("cannot allocate staged header path\n", stderr);
             return 0;
         }
-        if (asprintf(&host->library, "%s/lib%s.dylib", host->stage, build->package->manifest.name) < 0) {
+        if (asprintf(&host->library, host->source_export ? "%s/%s.c" : "%s/lib%s.dylib", host->stage, host->source_export ? "program" : build->package->manifest.name) < 0) {
             host->library = NULL;
             fputs("cannot allocate staged library path\n", stderr);
             return 0;
         }
-        if (asprintf(&host->published, "%s/%s-%s.meolib", host->directory,
+        if (asprintf(&host->published, host->source_export ? "%s/%s-%s.meoc" : "%s/%s-%s.meolib", host->directory,
                      build->package->manifest.name, host->stage + strlen(host->stage) - 6) < 0) {
             host->published = NULL;
             fputs("cannot allocate published library path\n", stderr);
@@ -82,7 +83,15 @@ static int prepare_package_output(PackageBuild *build) {
         return 0;
     }
     host->fd = -1;
-    if (host->profile == MEO_BUILD_PROFILE_DEBUG)
+    if (host->source_export && host->profile == MEO_BUILD_PROFILE_DEBUG) {
+        const char *leaf = strrchr(host->library, '/');
+        if (!leaf || asprintf(&host->source_path, "%s%s", host->published, leaf) < 0 ||
+            asprintf(&host->map_in_bundle, "%s/source.meodbg.json", host->stage) < 0) {
+            fputs("cannot prepare C artifact debug paths\n", stderr);
+            return 0;
+        }
+        build->generated_source_path = host->source_path;
+    } else if (host->profile == MEO_BUILD_PROFILE_DEBUG)
         build->generated_source_path = host->temporary;
     build->declarations = tmpfile();
     build->symbols = tmpfile();
@@ -106,7 +115,20 @@ static int finish_package_output(PackageBuild *build) {
         return 0;
     }
     if (host->library_build) {
-        if (!host->library_backend(host->temporary, host->library, host->header, &host->native))
+        if (host->source_export) {
+            if (rename(host->temporary, host->library)) {
+                fprintf(stderr, "cannot stage C artifact: %s\n", strerror(errno));
+                return 0;
+            }
+            host->created = 0;
+            if (host->map_in_bundle) {
+                if (rename(host->debug_map_temporary, host->map_in_bundle)) {
+                    fprintf(stderr, "cannot stage C artifact map: %s\n", strerror(errno));
+                    return 0;
+                }
+                host->debug_map_temporary[0] = '\0';
+            }
+        } else if (!host->library_backend(host->temporary, host->library, host->header, &host->native))
             return 0;
         mode_t mask = umask(0);
         umask(mask);
@@ -189,10 +211,8 @@ int meo_build_macos_package(int locked, int update, const char *target, unsigned
         status = 0;
         goto cleanup;
     }
-    if (plan.profile == MEO_BUILD_PROFILE_DEBUG && plan.library_build) {
-        fputs("debug profile requires an application package\n", stderr);
+    if (!meo_package_plan_artifact(&plan, package->manifest.source_artifact))
         goto cleanup;
-    }
     output_dir = plan.profile == MEO_BUILD_PROFILE_DEBUG ? package_join_utf8(build, "debug") : build;
     if (!output_dir) {
         fputs("cannot prepare debug build directory\n", stderr);
@@ -217,6 +237,7 @@ int meo_build_macos_package(int locked, int update, const char *target, unsigned
     host.library_backend = library_backend;
     host.profile = plan.profile;
     host.library_build = plan.library_build;
+    host.source_export = package->manifest.source_artifact;
     if (plan.profile == MEO_BUILD_PROFILE_DEBUG) {
         if (asprintf(&host.debug_map_path, "%s.meodbg.json", output) < 0 ||
             asprintf(&host.debug_map_temporary, "%s/.meodbg-XXXXXX.json", output_dir) < 0) {
@@ -279,6 +300,10 @@ cleanup:
         status = 1;
     }
     if (host.stage_created && !host.committed) {
+        if (host.map_in_bundle && unlink(host.map_in_bundle) && errno != ENOENT) {
+            fputs("cannot remove staged C artifact map\n", stderr);
+            status = 1;
+        }
         if (host.library && unlink(host.library) && errno != ENOENT) {
             fprintf(stderr, "cannot remove staged library: %s\n", strerror(errno));
             status = 1;
@@ -318,6 +343,8 @@ cleanup:
               "package build failed; previous executable preserved\n", stderr);
     package_free_graph(&graph);
     if (!package_free_native_paths(&paths)) status = 1;
+    free(host.source_path);
+    free(host.map_in_bundle);
     free(host.temporary);
     free(host.stage);
     free(host.header);

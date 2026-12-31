@@ -88,7 +88,7 @@ typedef struct {
     NativeValidation library_native;
     char *display;
     wchar_t stage[MAX_PATH], *header, *library, *published;
-    int committed, library_build, stage_created, stage_reserved, clang_app;
+    int committed, library_build, stage_created, stage_reserved, clang_app, source_export;
     MeoBuildProfile profile;
 } WindowsPackageBuild;
 
@@ -122,7 +122,7 @@ static int prepare_package_output(PackageBuild *build) {
         if (leaf) {
             if (meo_wide_format(leaf, length + 16, L"%ls.h", name) >= 0)
                 host->header = package_join(stage_path, leaf);
-            if (meo_wide_format(leaf, length + 16, L"%ls.dll", name) >= 0)
+            if (meo_wide_format(leaf, length + 16, host->source_export ? L"%ls.c" : L"%ls.dll", host->source_export ? L"program" : name) >= 0)
                 host->library = package_join(stage_path, leaf);
         }
         const wchar_t *stage_leaf = wcsrchr(stage_path, L'\\');
@@ -131,7 +131,7 @@ static int prepare_package_output(PackageBuild *build) {
                           malloc((length + stage_length + 10) * sizeof(*bundle)) : NULL;
         if (bundle) {
             if (meo_wide_format(bundle, length + stage_length + 10,
-                                L"%ls-%ls.meolib", name, stage_leaf + 1) >= 0)
+                                host->source_export ? L"%ls-%ls.meoc" : L"%ls-%ls.meolib", name, stage_leaf + 1) >= 0)
                 host->published = package_join(host->directory, bundle);
         }
         free(bundle);
@@ -174,7 +174,16 @@ static int prepare_package_output(PackageBuild *build) {
     }
     host->native.exe_path = host->temp_exe;
     host->native.paths = build->paths;
-    if (host->profile == MEO_BUILD_PROFILE_DEBUG && !host->library_build) {
+    if (host->profile == MEO_BUILD_PROFILE_DEBUG && host->source_export) {
+        const wchar_t *leaf = wcsrchr(host->library, L'\\');
+        wchar_t final_source[32768];
+        if (!leaf || meo_wide_format(final_source, 32768, L"%ls%ls", host->published, leaf) < 0 ||
+            !(host->generated_source_path = package_utf8(final_source))) {
+            fputs("cannot allocate C artifact debug source path\n", stderr);
+            return 0;
+        }
+        build->generated_source_path = host->generated_source_path;
+    } else if (host->profile == MEO_BUILD_PROFILE_DEBUG && !host->library_build) {
         host->generated_source_path = package_utf8(host->clang_app
                                                    ? host->clang_files.paths[0] : host->temp_c);
         if (!host->generated_source_path) {
@@ -219,6 +228,32 @@ static int finish_package_output(PackageBuild *build) {
         if (!host->display) {
             fputs("cannot display library bundle path\n", stderr);
             return 0;
+        }
+        if (host->source_export) {
+            const wchar_t *source = wcsrchr(host->library, L'\\');
+            const wchar_t *header = wcsrchr(host->header, L'\\');
+            const wchar_t *bundle = wcsrchr(host->published, L'\\');
+            const wchar_t *files[3] = {source ? source + 1 : NULL, header ? header + 1 : NULL, L"source.meodbg.json"};
+            const wchar_t *inputs[3] = {host->clang_files.paths[0], host->header, host->debug_map_temp};
+            size_t count = host->profile == MEO_BUILD_PROFILE_DEBUG ? 3 : 2;
+            wchar_t staged[32768];
+            host->clang_files.streams[0] = build->generated;
+            host->clang_files.streams[1] = build->declarations;
+            host->clang_files.streams[2] = NULL;
+            if (!source || !header || !bundle)
+                return 0;
+            for (size_t i = 0; i < count; ++i) {
+                if (meo_wide_format(staged, 32768, L"%ls\\%ls", meo_clang_stage_path(host->native.clang_stage), files[i]) < 0 ||
+                    !CopyFileW(inputs[i], staged, TRUE)) {
+                    fputs("cannot stage C artifact inputs\n", stderr);
+                    return 0;
+                }
+            }
+            if (!driver_windows_close_clang_source_files(&host->clang_files))
+                return 0;
+            int ok = meo_clang_stage_publish(host->native.clang_stage, bundle + 1, files, count);
+            host->committed = meo_clang_stage_is_published(host->native.clang_stage);
+            return ok;
         }
         if (!host->library_native.snapshots || host->library_native.clang_native) {
             FILE *generated = _wfopen(host->clang_files.paths[0], L"rb");
@@ -365,10 +400,8 @@ int meo_build_package(MeoBuildNativePackage build_native,
         status = 0;
         goto cleanup;
     }
-    if (plan.profile == MEO_BUILD_PROFILE_DEBUG && plan.library_build) {
-        fputs("debug profile requires an application package\n", stderr);
+    if (!meo_package_plan_artifact(&plan, p->manifest.source_artifact))
         goto cleanup;
-    }
     output_dir = plan.profile == MEO_BUILD_PROFILE_DEBUG ? package_join(build, L"debug") : build;
     if (!output_dir) {
         fputs("cannot prepare debug build directory\n", stderr);
@@ -386,6 +419,7 @@ int meo_build_package(MeoBuildNativePackage build_native,
         }
     }
     host.library_build = plan.library_build;
+    host.source_export = p->manifest.source_artifact;
     host.profile = plan.profile;
     name = package_wide(plan.output_name);
     if (!name || reserved_output_name(name)) {
@@ -521,6 +555,13 @@ cleanup:
     }
     if (host.library_build && host.native.clang_stage &&
         !meo_clang_stage_is_published(host.native.clang_stage)) {
+        wchar_t map_file[32768];
+        if (host.source_export && host.profile == MEO_BUILD_PROFILE_DEBUG &&
+            (meo_wide_format(map_file, 32768, L"%ls\\source.meodbg.json", meo_clang_stage_path(host.native.clang_stage)) < 0 ||
+             (!DeleteFileW(map_file) && GetLastError() != ERROR_FILE_NOT_FOUND))) {
+            fputs("cannot remove staged C artifact map\n", stderr);
+            status = 1;
+        }
         const wchar_t *paths[] = {host.header, host.library};
         wchar_t staged[32768];
         for (size_t i = 0; i < 2; ++i) {

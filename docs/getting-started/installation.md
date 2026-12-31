@@ -97,6 +97,12 @@ must copy the whole directory and keep a bundled `llvm/` sibling together with
 itself; `MEO_CLANG` still overrides that choice for source-only or custom
 toolchains.
 
+On Windows, `MEO_TOOLCHAIN_ROOT` may explicitly select an absolute installation
+directory containing `llvm/` and `mingw/`. Without it, the compiler's own directory
+remains the default. Stdlib still resolves beside the compiler. Meow uses this
+host-tool override so its bounded pinned compiler cache need not duplicate LLVM
+and the SDK for every seed; see the [Meow development guide](../../meow/README.md).
+
 Verify an installation from a checkout:
 
 ```text
@@ -132,7 +138,7 @@ workflow stages a trimmed `llvm/` and `mingw/` layout with
 `scripts/package_windows_toolchain.py` before running the build.
 The release job uses the 23.1.8-2 MSYS2 builds, including LLDB.
 The Linux job stages its apt toolchain with `scripts/package_posix_toolchain.py`.
-See [redistribution](../guides/redistribution.md) for the host requirements and notices.
+See [redistribution](../../meow/docs/guides/redistribution.md) for the host requirements and notices.
 
 ## Native C package authors
 

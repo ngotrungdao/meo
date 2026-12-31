@@ -11,9 +11,9 @@ import re
 import shutil
 import tempfile
 
-from tests.integration.graphics.sdl import ROOT, LIB, deploy
-from tests.integration.graphics.nuklear import run, FIX, DEMO
-from tests.integration.graphics.workbench import environment, run as run_ui
+from meow.tests.integration.graphics.sdl import ROOT, LIB, deploy
+from meow.tests.integration.graphics.nuklear import run, FIX, DEMO
+from meow.tests.integration.graphics.workbench import environment, run as run_ui
 
 
 def workflows(work, compiler, vendor):
@@ -21,7 +21,7 @@ def workflows(work, compiler, vendor):
     shutil.copytree(vendor / "nuklear", package)
     path = package / "src/nuklear/api.meo"
     src = path.read_text(encoding="utf8")
-    if src != (ROOT/"packages/nuklear/src/nuklear/api.meo").read_text(encoding="utf8"):
+    if src != (ROOT/"meow/packages/nuklear/src/nuklear/api.meo").read_text(encoding="utf8"):
         raise ValueError("stale package")
     header, body = src.split("public class Context")
     pattern = re.compile(r"^    \w+ ([a-z]\w+)\([^)]*\) \{", re.M)
@@ -44,9 +44,9 @@ def workflows(work, compiler, vendor):
         cases = [(DEMO,"panel OK"), (FIX/"interaction.meo","interaction OK"),
                  (FIX/"appearance.meo","appearance OK"), (FIX/"consumer.meo","checks OK")]
         if name == "workbench":
-            shutil.copyfile(ROOT/"applications/workbench/sample.txt", app/"sample.txt")
-            shutil.copyfile(ROOT/"applications/workbench/src/workbench/view.meo", main.with_name("view.meo"))
-            cases = [(TESTS / "integration/graphics/workbench"/(mode+".meo"),mode+" OK") for mode in ("replay","traversal")]
+            shutil.copyfile(ROOT/"meow/applications/workbench/sample.txt", app/"sample.txt")
+            shutil.copyfile(ROOT/"meow/applications/workbench/src/workbench/view.meo", main.with_name("view.meo"))
+            cases = [(ROOT / "meow/tests/integration/graphics/workbench"/(mode+".meo"),mode+" OK") for mode in ("replay","traversal")]
             lib=work/"sdl/sdk"/LIB
             deploy(app/"build",lib)
         for source,expected in cases:

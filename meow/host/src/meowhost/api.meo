@@ -1,0 +1,68 @@
+module meowhost;
+import std.text;
+import std.paths;
+extern "C" atomic_safe c_owned uint8 meowLockOpen(const nativebuffer v_path, int64 v_n);
+extern "C" atomic_safe c_owned uint8 meowLockShare(const nativebuffer v_path, int64 v_n);
+extern "C" atomic_safe void meowLockDrop(c_inout uint8 v_lock);
+extern "C" atomic_safe int64 meowHostText(nativebuffer v_out, int64 v_capacity);
+extern "C" atomic_safe int64 meowRunInherited(const nativebuffer v_data, int64 v_size, int64 v_count);
+extern "C" atomic_safe int64 meowRunConfigured(const nativebuffer v_data, int64 v_size, int64 v_count, const nativebuffer v_env, int64 v_envSize, int64 v_envCount);
+extern "C" atomic_safe int64 meowMakeExecutable(const nativebuffer v_path, int64 v_n);
+public void executable(string v_path) {
+    NativeBuffer s_path = new NativeBuffer(v_path.byteLength() + 1); NativeBuffer w_path = s_path;
+    int64 v_n = text.encodeUtf8(v_path, w_path, 0); s_path[v_n] = 0;
+    int64 v_error = 0;
+    unsafe { v_error = meowMakeExecutable(s_path, v_n); }
+    if (v_error != 0) { throw paths.PathError(v_path, "execute permission", v_error); }
+}
+public int64 configured(string v_exe, List<string> w_args, string v_cwd, List<string> w_environment) {
+    int64 v_size = v_exe.byteLength() + v_cwd.byteLength() + 2;
+    for (string v_arg in w_args) { v_size = v_size + v_arg.byteLength() + 1; }
+    if (v_size > 16777216) { throw paths.PathError(v_exe, "process argument limit", 0); }
+    if (v_exe.containsRune(0) || v_cwd.containsRune(0)) { throw paths.PathError(v_exe, "NUL in process path", 0); }
+    NativeBuffer s_data = new NativeBuffer(v_size); NativeBuffer w_data = s_data;
+    int64 v_at = text.encodeUtf8(v_exe, w_data, 0); s_data[v_at] = 0; v_at = v_at + 1;
+    v_at = v_at + text.encodeUtf8(v_cwd, w_data, v_at); s_data[v_at] = 0;
+    for (string v_value in w_args) {
+        if (v_value.containsRune(0)) { throw paths.PathError(v_exe, "NUL in process argument", 0); }
+        v_at = v_at + 1; v_at = v_at + text.encodeUtf8(v_value, w_data, v_at); s_data[v_at] = 0;
+    }
+    int64 v_envSize = 0;
+    for (string v_entry in w_environment) {
+        if (v_entry.containsRune(0)) { throw paths.PathError(v_exe, "NUL in environment", 0); }
+        v_envSize = v_envSize + v_entry.byteLength() + 1;
+    }
+    if (v_envSize > 1048576) { throw paths.PathError(v_exe, "process environment limit", 0); }
+    NativeBuffer s_environment = new NativeBuffer(v_envSize); NativeBuffer w_env = s_environment;
+    int64 v_envAt = 0;
+    for (string v_variable in w_environment) {
+        v_envAt = v_envAt + text.encodeUtf8(v_variable, w_env, v_envAt); s_environment[v_envAt] = 0; v_envAt = v_envAt + 1;
+    }
+    int64 v_status = 0;
+    unsafe { v_status = meowRunConfigured(s_data, v_size, w_args?.count() ?? 0, s_environment, v_envSize, w_environment?.count() ?? -1); }
+    if (v_status < 0) { throw paths.PathError(v_exe, "inherited process", 0 - v_status); }
+    return v_status;
+}
+public int64 inherited(string v_exe, List<string> w_args, string v_cwd) { return configured(v_exe, w_args, v_cwd, null); }
+public string current() {
+    NativeBuffer s_out = new NativeBuffer(256);
+    NativeBuffer w_out = s_out;
+    int64 v_n = 0;
+    unsafe { v_n = meowHostText(s_out, 256); }
+    if (v_n < 1) { throw paths.PathError("", "unsupported host", 0); }
+    return text.decodeUtf8(w_out, 0, v_n);
+}
+public class Lock {
+    NativeResource<meowLockDrop> _e_owner;
+    constructor(string v_path, bool v_shared) {
+        NativeBuffer s_name = new NativeBuffer(v_path.byteLength() + 1);
+        NativeBuffer w_name = s_name;
+        int64 v_n = text.encodeUtf8(v_path, w_name, 0);
+        s_name[v_n] = 0;
+        unsafe {
+            if (v_shared) { this._e_owner = new NativeResource(meowLockShare(s_name, v_n), meowLockDrop); }
+            else { this._e_owner = new NativeResource(meowLockOpen(s_name, v_n), meowLockDrop); }
+            if (!this._e_owner.isOpen()) { throw paths.PathError(v_path, "bootstrap cache busy or invalid lock", 0); }
+        }
+    }
+}

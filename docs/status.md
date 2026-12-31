@@ -30,6 +30,16 @@ unavailable in both ordinary and ownership inspection. The
 [Phase 43 record](../plans/phase-43.md#implementation-record) covers Windows x64,
 Linux WSL and both installed VS Code hosts.
 
+## Separate Meow toolkit
+
+[Meow](../meow/README.md) is an experimental Meo-written executable under
+`meow/`, with a byte-verified pinned compiler and bounded active/rollback cache.
+It supplies project templates, explicit local SDK registration, device operations,
+transactional bundles and binary interactive sessions. The VS Code extension
+routes Meow projects through its verified compiler while retaining Meo LSP/DAP.
+The compiler/runtime remain independent C code, and optional packages live under `meow/packages/`.
+Actual SDK/hardware and release qualification are separate from adapter metadata.
+
 ## Installation and release limits
 
 Use `meo --version` and `meo doctor` to inspect an installation. Keep the

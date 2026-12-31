@@ -13,7 +13,8 @@ INVENTORY = ROOT / "tests/test_inventory.json"
 
 
 def load_entries():
-    return json.loads(INVENTORY.read_text(encoding="utf8"))["entries"]
+    from .catalogue import load_catalogue
+    return load_catalogue(INVENTORY, ROOT)
 
 
 def select(entries, words, tier=None, ids=(), *, listing=False):

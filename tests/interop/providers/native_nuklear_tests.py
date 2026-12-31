@@ -18,10 +18,10 @@ from tests.interop.bindings.native_author_tests import require
 from tests.interop.projects.native_desktop import consumer, desktop
 from tests.interop.bindings.native_generation_tests import Project, ROOT, published, put, run, tree
 
-FIXTURE = ROOT / "tests/integration/graphics/nuklear158"
+FIXTURE = ROOT / "meow/tests/integration/graphics/nuklear158"
 
 
-from tests.integration.graphics.nuklear158.generate import FEATURES, prepare
+from meow.tests.integration.graphics.nuklear158.generate import FEATURES, prepare
 from tests.support.test_support import build_windows_executable
 
 

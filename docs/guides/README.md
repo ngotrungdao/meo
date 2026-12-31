@@ -1,20 +1,10 @@
-# Application guides
+# Meo language guides
 
-> **Status:** current · **Authority:** navigation · **Owner:** applications
+> **Status:** current · **Authority:** navigation · **Owner:** compiler team
 
 - [Migrating classes, records and package calls](migration.md)
-- [Desktop GUI](gui.md)
-- [SDL applications](sdl.md)
-- [Nuklear application workflow](nuklear.md)
-- [Mobile libraries](mobile.md)
-- [Application validation](application-validation.md)
 - [Choosing a concurrency pattern](concurrency.md)
-- [Mobile workbench](mobile-workbench.md)
-- [Nuklear rendering and storage](nuklear-rendering.md)
-- [Redistribution and notices](redistribution.md)
 - [Keeping accepted sockets local](socket-handoff.md)
-- [Desktop workbench](workbench.md)
-
----
+- [Meow application guides](../../meow/docs/guides/README.md)
 
 [Documentation index](../README.md)

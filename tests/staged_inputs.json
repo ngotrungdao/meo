@@ -13,21 +13,6 @@
   "concurrency/tasks/contention.py": [
     "concurrency/tasks/contention/main.meo"
   ],
-  "integration/graphics/nuklear.py": [
-    "integration/graphics/nuklear/lifetime.meo"
-  ],
-  "integration/graphics/sdl_performance.py": [
-    "integration/graphics/sdl/performance.meo"
-  ],
-  "integration/graphics/workbench.py": [
-    "integration/graphics/workbench/counter.meo",
-    "integration/graphics/workbench/replay.meo",
-    "integration/graphics/workbench/traversal.meo"
-  ],
-  "integration/graphics/workbench_performance.py": [
-    "integration/graphics/workbench/performance.meo",
-    "integration/graphics/workbench/reference.c"
-  ],
   "interop/abi/abi_v2_tests.py": [
     "interop/abi/abi_v2/client.c"
   ],
@@ -117,10 +102,10 @@
     "interop/providers/lvgl159/provider.c"
   ],
   "interop/providers/native_nuklear_tests.py": [
-    "integration/graphics/nuklear158/api.meo",
-    "integration/graphics/nuklear158/interrupt.meo",
-    "integration/graphics/nuklear158/main.meo",
-    "integration/graphics/nuklear158/provider.c"
+    "../meow/tests/integration/graphics/nuklear158/api.meo",
+    "../meow/tests/integration/graphics/nuklear158/interrupt.meo",
+    "../meow/tests/integration/graphics/nuklear158/main.meo",
+    "../meow/tests/integration/graphics/nuklear158/provider.c"
   ],
   "interop/providers/native_sync_tests.py": [
     "interop/replies/sync166/account.c",

@@ -1,5 +1,6 @@
 #include "package_plan.h"
 #include <string.h>
+#include <stdio.h>
 
 int meo_package_plan_init(MeoPackagePlan *plan, const MeoPackageRequest *request,
                           const char *kind, const char *name) {
@@ -16,5 +17,16 @@ int meo_package_plan_init(MeoPackagePlan *plan, const MeoPackageRequest *request
         request->disabled_features, name, !strcmp(kind, "library"),
         request->profile
     };
+    return 1;
+}
+
+int meo_package_plan_artifact(const MeoPackagePlan *plan, int source_artifact) {
+    if (!plan) {
+        return 0;
+    }
+    if (plan->profile == MEO_BUILD_PROFILE_DEBUG && plan->library_build && !source_artifact) {
+        fputs("debug profile requires an application package\n", stderr);
+        return 0;
+    }
     return 1;
 }

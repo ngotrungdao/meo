@@ -1,0 +1,38 @@
+schema = 1
+[hosts.windows-x64]
+tools = [{name="adb",path="platform-tools/adb.exe"},{name="adb-api",path="platform-tools/AdbWinApi.dll"},{name="adb-usb",path="platform-tools/AdbWinUsbApi.dll"},{name="emulator",path="emulator/emulator.exe",optional=true}]
+[hosts.linux-x64]
+tools = [{name="adb",path="platform-tools/adb"},{name="emulator",path="emulator/emulator",optional=true}]
+[hosts.macos-arm64]
+tools = [{name="adb",path="platform-tools/adb"},{name="emulator",path="emulator/emulator",optional=true}]
+[operations.devices]
+argv = ["{tool:adb}", "devices", "-l"]
+[operations.install]
+argv = ["{tool:adb}", "-s", "{device}", "install", "{artifact}"]
+[operations.uninstall]
+argv = ["{tool:adb}", "-s", "{device}", "uninstall", "{app}"]
+[operations.deploy]
+steps = [{argv=["{tool:adb}","-s","{device}","install","-r","{artifact}"]},{argv=["{tool:adb}","-s","{device}","shell","am","start","-n","{app}"]}]
+[operations.start]
+argv = ["{tool:adb}", "-s", "{device}", "shell", "am", "start", "-n", "{app}"]
+[operations.stop]
+argv = ["{tool:adb}", "-s", "{device}", "shell", "am", "force-stop", "{app}"]
+[operations.logs]
+argv = ["{tool:adb}", "-s", "{device}", "logcat"]
+stream = true
+[operations.capture]
+argv = ["{tool:adb}", "-s", "{device}", "exec-out", "screencap", "-p"]
+stream = true
+
+[operations.boot]
+argv=["{tool:emulator}","-avd","{app}","-no-snapshot-save","-no-boot-anim"]
+stream=true
+[operations.shutdown]
+argv=["{tool:adb}","-s","{device}","emu","kill"]
+
+[parameters.device]
+characters="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:-[]"
+max_bytes=1024
+[parameters.app]
+characters="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:-"
+max_bytes=1024

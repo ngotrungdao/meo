@@ -159,6 +159,7 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
     int manifest_length = 0;
     char *manifest_text = manifest_path ? read_file(manifest_path, &manifest_length) : NULL;
     MeoManifest manifest = {0};
+    char *launch_cwd = NULL;
     char *name = NULL, *debug_dir = NULL, *executable = NULL, *map_path = NULL;
     char *adapter = NULL;
     MeoDebugView *view = NULL;
@@ -222,9 +223,11 @@ int meo_linux_debug_command(int argc, char **argv, MeoLinuxDebugBuild build) {
     }
     if (mode == MEO_DEBUG_TEST)
         meo_debug_view_hide_runner(view);
+    launch_cwd = meo_manifest_debug_directory(&manifest, manifest_path, cwd);
+    if (!launch_cwd) { fputs("meo debug: cannot prepare launch cwd\n", stderr); goto cleanup; }
     MeoDebugPlan plan = {
         .program = executable,
-        .cwd = cwd,
+        .cwd = launch_cwd,
         .program_arguments = (const char *const *)(argv + first_argument),
         .program_argument_count = (size_t)argc - first_argument,
         .adapter = adapter,
@@ -363,6 +366,7 @@ cleanup:
         kill(adapter_pid, SIGTERM);
         while (waitpid(adapter_pid, NULL, 0) < 0 && errno == EINTR) {}
     }
+    free(launch_cwd);
     meo_free_manifest(&manifest);
     meo_debug_view_destroy(view);
     free(adapter);

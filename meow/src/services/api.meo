@@ -1,0 +1,352 @@
+module services;
+import std.console;
+import std.filesystem as fs;
+import std.paths;
+import std.json;
+import std.toml;
+import std.hash;
+import std.cli;
+import std.process;
+import common;
+import meowhost;
+import artifacts;
+
+
+string hostTools(toml.Document w_doc) {
+    string v_host = meowhost.current();
+    if (common.has(w_doc, "", "hosts")) {
+        common.require(common.has(w_doc, "/hosts", v_host), "SDK adapter is unavailable on this host");
+        return "/hosts/" + common.pointer(v_host) + "/tools";
+    }
+    common.require(w_doc?.stringAt("/host") == v_host, "SDK adapter host mismatch");
+    return "/tools";
+}
+string inventory(string v_id) {
+    paths.join("", v_id);
+    string v_dir = paths.workingDirectory() + "/.meow/providers";
+    common.directory(v_dir);
+    return v_dir + "/" + v_id + ".json";
+}
+string lockPath(string v_id) {
+    paths.join("", v_id);
+    string v_root = paths.workingDirectory() + "/.meow/provider-locks"; common.directory(v_root);
+    return paths.join(v_root, v_id);
+}
+public int64 sdk(List<string> w_args) {
+    common.require((w_args?.count() ?? 0) > 0, "usage: meow sdk <register|verify|remove> ...");
+    string v_action = w_args?.[0] ?? "";
+    if (v_action == "list") {
+        string v_listRoot = paths.workingDirectory() + "/.meow/providers";
+        json.Writer s_list = new json.Writer(1048576); s_list.beginObject(null); s_list.writeInteger("schema", 1); s_list.beginArray("providers");
+        if (fs.exists(v_listRoot)) {
+            List<string> s_files = new List<string>(); List<string> w_files = s_files;
+            fs.listDirectory(v_listRoot, w_files, 256, 1048576);
+            for (string v_inventoryEntry in s_files) {
+                common.require(v_inventoryEntry.endsWith(".json"), "unknown provider inventory entry");
+                s_list.writeString(null, v_inventoryEntry.trimSuffix(".json"));
+            }
+        }
+        s_list.end(); s_list.end(); console.write(s_list.snapshot() + "\n"); return 0;
+    }
+    if (v_action == "register") {
+        common.require(w_args?.count() == 4, "usage: meow sdk register <id> <sdk-root> <adapter.toml>");
+        string v_id = w_args?.[1] ?? "";
+        meowhost.Lock s_registrationLock = new meowhost.Lock(lockPath(v_id), false);
+        string v_root = paths.canonical(w_args?.[2] ?? "");
+        string v_text = fs.readText(w_args?.[3] ?? "", 1048576);
+        toml.Document s_adapter = new toml.Document(v_text, 1048576);
+        common.require(s_adapter.integerAt("/schema") == 1, "unsupported adapter schema");
+        toml.Document w_adapter = s_adapter; string v_toolsPath = hostTools(w_adapter);
+        common.require(s_adapter.count(v_toolsPath) > 0 && s_adapter.count(v_toolsPath) <= 64, "adapter tool limit");
+        json.Writer s_out = new json.Writer(2097152);
+        s_out.beginObject(null); s_out.writeInteger("schema", 1); s_out.writeString("id", v_id);
+        s_out.writeString("adapter", v_text); s_out.writeString("adapterSha256", hash.sha256(v_text));
+        s_out.writeString("host", meowhost.current()); s_out.writeString("sdkRoot", v_root); s_out.beginArray("tools");
+        Set<string> s_names = new Set<string>();
+        int64 v_i = 0; int64 v_available = 0;
+        while (v_i < s_adapter.count(v_toolsPath)) {
+            string v_item = v_toolsPath + "/" + v_i.toString();
+            string v_name = s_adapter.stringAt(v_item + "/name"); paths.join("", v_name);
+            common.require(!s_names.contains(v_name), "duplicate SDK tool"); s_names.add(v_name);
+            string v_unresolved = v_root + "/" + s_adapter.stringAt(v_item + "/path");
+            if (!fs.exists(v_unresolved) && common.has(w_adapter, v_item, "optional") && s_adapter.booleanAt(v_item + "/optional")) { v_i = v_i + 1; continue; }
+            string v_toolFile = paths.canonical(v_unresolved);
+            paths.relative(v_root, v_toolFile); paths.identity(v_toolFile);
+            s_out.beginObject(null); s_out.writeString("name", v_name); s_out.writeString("path", v_toolFile);
+            s_out.writeString("sha256", hash.fileDigest(v_toolFile, 268435456)); s_out.end(); v_available = v_available + 1;
+            v_i = v_i + 1;
+        }
+        common.require(v_available > 0, "SDK has no available pinned tools");
+        s_out.end(); s_out.end();
+        string v_registeredFile = inventory(v_id);
+        common.require(!fs.exists(v_registeredFile), "SDK registration already exists; remove it explicitly before requalification");
+        fs.saveText(v_registeredFile, s_out.snapshot());
+        console.write("Registered SDK " + v_id + "\n"); return 0;
+    }
+    common.require(w_args?.count() == 2, "usage: meow sdk <verify|remove> <id>");
+    string v_file = inventory(w_args?.[1] ?? "");
+    meowhost.Lock s_inventoryLock = new meowhost.Lock(lockPath(w_args?.[1] ?? ""), v_action == "verify");
+    json.Document s_record = new json.Document(fs.readText(v_file, 2097152), 2097152, 20000, 16);
+    json.Document w_record = s_record;
+    if (v_action == "verify") { verify(w_record); console.write("OK SDK " + (w_args?.[1] ?? "") + "\n"); return 0; }
+    common.require(v_action == "remove", "unknown SDK action");
+    common.require(s_record.integerAt(s_record.requireField(s_record.root(), "schema")) == 1, "unowned SDK inventory");
+    paths.identity(v_file); fs.removeFile(v_file); return 0;
+}
+void verify(json.Document w_record) {
+    json.Node w_root = w_record?.root();
+    common.require(w_record?.integerAt(w_record?.requireField(w_root, "schema")) == 1, "unsupported SDK inventory");
+    common.require(common.field(w_record, w_root, "host") == meowhost.current(), "SDK inventory belongs to another host");
+    string v_adapter = common.field(w_record, w_root, "adapter");
+    common.require(hash.sha256(v_adapter) == common.field(w_record, w_root, "adapterSha256"), "SDK adapter changed");
+    json.Node w_tools = w_record?.requireField(w_root, "tools");
+    int64 v_count = w_record?.count(w_tools) ?? 0;
+    common.require(v_count > 0 && v_count <= 64, "SDK tool limit");
+    int64 v_i = 0;
+    Set<string> s_paths = new Set<string>();
+    while (v_i < v_count) {
+        json.Node w_tool = w_record?.at(w_tools, v_i);
+        string v_file = common.field(w_record, w_tool, "path");
+        s_paths.add(v_file);
+        paths.relative(common.field(w_record, w_root, "sdkRoot"), v_file); paths.identity(v_file);
+        common.require(hash.fileDigest(v_file, 268435456) == common.field(w_record, w_tool, "sha256"), "SDK tool changed: " + v_file);
+        v_i = v_i + 1;
+    }
+    toml.Document s_config = new toml.Document(v_adapter, 1048576); toml.Document w_config = s_config;
+    if (common.has(w_config, "", "asset_manifest")) {
+        string v_manifest = paths.canonical(common.field(w_record, w_root, "sdkRoot") + "/" + s_config.stringAt("/asset_manifest"));
+        common.require(s_paths.contains(v_manifest), "SDK asset manifest must itself be pinned");
+        json.Document s_assets = new json.Document(fs.readText(v_manifest, 1048576), 1048576, 50000, 16);
+        json.Node w_files = s_assets.requireField(s_assets.root(), "files");
+        common.require(s_assets.count(w_files) <= 4096, "SDK asset count limit");
+        json.Node w_asset = s_assets.first(w_files); int64 v_total = 0;
+        while (w_asset != null) {
+            string v_relative = s_assets.key(w_asset);
+            string v_asset = paths.canonical(common.field(w_record, w_root, "sdkRoot") + "/" + v_relative);
+            paths.relative(common.field(w_record, w_root, "sdkRoot"), v_asset); paths.identity(v_asset);
+            v_total = v_total + fs.size(v_asset); common.require(v_total <= 536870912, "SDK asset size limit");
+            common.require(hash.fileDigest(v_asset, 268435456) == s_assets.stringAt(w_asset), "SDK asset changed: " + v_relative);
+            w_asset = s_assets.next(w_files, w_asset);
+        }
+    }
+}
+public void assets(string v_id, List<string> w_settings, Map<string,string> w_files) {
+    meowhost.Lock s_assetLock = new meowhost.Lock(lockPath(v_id), true);
+    json.Document s_record = new json.Document(fs.readText(inventory(v_id), 2097152), 2097152, 20000, 16);
+    json.Document w_record = s_record; verify(w_record); json.Node w_root = s_record.root();
+    string v_root = common.field(w_record, w_root, "sdkRoot");
+    toml.Document s_config = new toml.Document(common.field(w_record, w_root, "adapter"), 1048576);
+    w_settings?.add(v_root); w_settings?.add(s_config.stringAt("/project_manifest"));
+    json.Document s_files = new json.Document(fs.readText(v_root + "/" + s_config.stringAt("/asset_manifest"), 1048576), 1048576, 50000, 16);
+    json.Node w_object = s_files.requireField(s_files.root(), "files"); json.Node w_file = s_files.first(w_object);
+    while (w_file != null) { w_files?.[s_files.key(w_file)] = s_files.stringAt(w_file); w_file = s_files.next(w_object, w_file); }
+}
+public void projectLock(string v_project, string v_sdk, Map<string,string> w_files) {
+    json.Writer s_out = new json.Writer(1048576); s_out.beginObject(null); s_out.writeInteger("schema", 1);
+    s_out.writeString("sdk", v_sdk); s_out.writeString("host", meowhost.current()); s_out.beginObject("files");
+    for (string v_name, string v_digest in w_files) {
+        if (v_name.startsWith("vendor/")) { s_out.writeString(v_name, v_digest); }
+        else if (v_name == "LICENSE") { s_out.writeString("SDK-LICENSE", v_digest); }
+    }
+    s_out.end(); s_out.end(); fs.saveText(v_project + "/meow.lock", s_out.snapshot());
+}
+public string verifyProject(string v_project) {
+    string v_manifest = "\n[verified]\nformat = 1\n[verified.inputs]\n\"meow.toml\" = " + json.quote(hash.fileDigest(v_project + "/meow.toml", 1048576), 128) + "\n";
+    if (!fs.exists(v_project + "/meow.lock")) { return v_manifest; }
+    v_manifest = v_manifest + "\"meow.lock\" = " + json.quote(hash.fileDigest(v_project + "/meow.lock", 1048576), 128) + "\n";
+    json.Document s_lock = new json.Document(fs.readText(v_project + "/meow.lock", 1048576), 1048576, 50000, 16);
+    common.require(s_lock.integerAt(s_lock.requireField(s_lock.root(), "schema")) == 1, "unsupported Meow content lock");
+    json.Document w_lock = s_lock;
+    common.require(common.field(w_lock, s_lock.root(), "host") == meowhost.current(), "Meow SDK lock belongs to another host; qualify the matching SDK explicitly");
+    json.Node w_files = s_lock.requireField(s_lock.root(), "files");
+    common.require(s_lock.count(w_files) <= 4094, "Meow content lock limit (two entries are reserved for project metadata)");
+    json.Node w_file = s_lock.first(w_files); int64 v_total = 0;
+    while (w_file != null) {
+        string v_relative = s_lock.key(w_file); string v_path = v_project + "/" + v_relative;
+        common.require(v_relative != "meow.toml" && v_relative != "meow.lock", "content lock repeats protected project metadata");
+        paths.relative(v_project, v_path); paths.identity(v_path);
+        v_total = v_total + fs.size(v_path); common.require(v_total <= 536870912, "Meow content lock size limit");
+        common.require(hash.fileDigest(v_path, 268435456) == s_lock.stringAt(w_file), "Meow vendored SDK input changed: " + v_relative);
+        v_manifest = v_manifest + json.quote(v_relative, 4096) + " = " + json.quote(s_lock.stringAt(w_file), 128) + "\n";
+        w_file = s_lock.next(w_files, w_file);
+    }
+    return v_manifest;
+}
+string expand(string v_token, Map<string,string> w_values) {
+    string v_output = ""; string v_left = v_token;
+    while (v_left.contains("{")) {
+        int64 v_start = v_left.indexOf("{"); int64 v_end = v_left.indexOf("}");
+        common.require(v_end > v_start, "unclosed adapter placeholder");
+        string v_key = v_left.slice(v_start + 1, v_end);
+        v_output = v_output + v_left.slice(0, v_start) + (w_values?.[v_key] ?? throw common.Error("missing adapter parameter: " + v_key));
+        v_left = v_left.slice(v_end + 1, v_left.codePointCount());
+    }
+    common.require(!v_left.contains("}"), "unmatched adapter placeholder");
+    return v_output + v_left;
+}
+void parameters(toml.Document w_doc, Map<string,string> w_values) {
+    if (!common.has(w_doc, "", "parameters")) { return; }
+    int64 v_i = 0;
+    common.require((w_doc?.count("/parameters") ?? 0) <= 64, "SDK parameter limit");
+    while (v_i < (w_doc?.count("/parameters") ?? 0)) {
+        string v_key = w_doc?.keyAt("/parameters", v_i) ?? "";
+        string v_path = "/parameters/" + common.pointer(v_key);
+        if (w_values?.[v_key] == null && common.has(w_doc, v_path, "default")) { w_values?.[v_key] = w_doc?.stringAt(v_path + "/default") ?? ""; }
+        string? v_optional = w_values?.[v_key];
+        if (v_optional != null) {
+            string v_value = v_optional ?? ""; int64 v_limit = 4096;
+            if (common.has(w_doc, v_path, "max_bytes")) { v_limit = w_doc?.integerAt(v_path + "/max_bytes") ?? 0; }
+            common.require(v_limit > 0 && v_limit <= 1048576 && v_value.byteLength() <= v_limit && !v_value.containsRune(0), "SDK parameter size: " + v_key);
+            if (common.has(w_doc, v_path, "characters")) {
+                string v_chars = w_doc?.stringAt(v_path + "/characters") ?? ""; int64 v_at = 0;
+                while (v_at < v_value.codePointCount()) {
+                    common.require(v_chars.contains(v_value.slice(v_at, v_at + 1)), "invalid SDK parameter: " + v_key);
+                    v_at = v_at + 1;
+                }
+            }
+            if (common.has(w_doc, v_path, "choices")) {
+                bool v_found = false; int64 v_choice = 0;
+                while (v_choice < (w_doc?.count(v_path + "/choices") ?? 0)) {
+                    if (v_value == w_doc?.stringAt(v_path + "/choices/" + v_choice.toString())) { v_found = true; }
+                    v_choice = v_choice + 1;
+                }
+                common.require(v_found, "invalid SDK parameter choice: " + v_key);
+            }
+        }
+        v_i = v_i + 1;
+    }
+}
+public int64 invoke(string v_operation, cli.Parser w_parser, string v_compiler, string v_backend) {
+    common.require(w_parser?.size() == 0, "SDK operations accept named options only");
+    string v_id = w_parser?.value("provider", 0) ?? "";
+    json.Document s_record = new json.Document(fs.readText(inventory(v_id), 2097152), 2097152, 20000, 16);
+    json.Document w_record = s_record; verify(w_record);
+    json.Node w_root = s_record.root();
+    toml.Document s_adapter = new toml.Document(common.field(w_record, w_root, "adapter"), 1048576);
+    toml.Document w_adapter = s_adapter;
+    hostTools(w_adapter);
+    common.require(common.has(w_adapter, "/operations", v_operation), "SDK operation is unavailable: " + v_operation);
+    string v_path = "/operations/" + v_operation;
+    Map<string,string> s_values = new Map<string,string>(); Map<string,string> w_values = s_values;
+    s_values["project"] = paths.workingDirectory();
+    string? v_device = w_parser?.value("device", 0); if (v_device != null) { s_values["device"] = v_device ?? ""; }
+    string? v_app = w_parser?.value("app", 0); if (v_app != null) { s_values["app"] = v_app ?? ""; }
+    string? v_artifact = w_parser?.value("artifact", 0);
+    if (v_artifact != null) { s_values["artifact"] = paths.canonical(v_artifact ?? ""); }
+    int64 v_setIndex = 0;
+    common.require((w_parser?.count("set") ?? 0) <= 64, "SDK parameter count limit");
+    while (v_setIndex < (w_parser?.count("set") ?? 0)) {
+        string v_setting = w_parser?.value("set", v_setIndex) ?? ""; int64 v_equal = v_setting.indexOf("=");
+        common.require(v_equal > 0, "SDK --set expects name=value");
+        string v_setKey = v_setting.slice(0, v_equal);
+        common.require(!v_setKey.startsWith("tool:") && v_setKey != "project" && v_setKey != "artifact" && v_setKey != "output" && !s_values.containsKey(v_setKey), "reserved or repeated SDK parameter");
+        common.require(common.has(w_adapter, "/parameters", v_setKey), "unknown SDK parameter: " + v_setKey);
+        s_values[v_setKey] = v_setting.slice(v_equal + 1, v_setting.codePointCount()); v_setIndex = v_setIndex + 1;
+    }
+    parameters(w_adapter, w_values);
+    json.Node w_tools = s_record.requireField(w_root, "tools");
+    Set<string> s_executables = new Set<string>();
+    int64 v_i = 0;
+    while (v_i < s_record.count(w_tools)) {
+        json.Node w_tool = s_record.at(w_tools, v_i);
+        string v_file = common.field(w_record, w_tool, "path");
+        s_values["tool:" + common.field(w_record, w_tool, "name")] = v_file;
+        s_executables.add(v_file); v_i = v_i + 1;
+    }
+    Map<string,string> s_overrides = new Map<string,string>(); Map<string,string> w_overrides = s_overrides;
+    if (common.has(w_adapter, "", "environment")) {
+        int64 v_variable = 0;
+        while (v_variable < s_adapter.count("/environment")) {
+            string v_envName = s_adapter.keyAt("/environment", v_variable);
+            s_overrides[v_envName] = expand(s_adapter.stringAt("/environment/" + v_envName), w_values);
+            v_variable = v_variable + 1;
+        }
+    }
+    List<string> s_environment = new List<string>(); List<string> w_environment = s_environment;
+    common.environment(w_overrides, w_environment);
+    meowhost.Lock s_providerLock = new meowhost.Lock(lockPath(v_id), true);
+    artifacts.Publication s_publication = new artifacts.Publication(paths.workingDirectory() + "/.meow/artifacts/" + v_id, v_backend != "");
+    if (v_backend != "") { s_values["output"] = s_publication.v_output; }
+    if (v_backend != "") {
+        List<string> s_build = new List<string>(); List<string> w_build = s_build;
+        s_build.add("build");
+        if (common.has(w_adapter, v_path, "build_arguments")) {
+            int64 v_buildIndex = 0;
+            common.require(s_adapter.count(v_path + "/build_arguments") <= 32, "SDK build argument limit");
+            while (v_buildIndex < s_adapter.count(v_path + "/build_arguments")) {
+                s_build.add(expand(s_adapter.stringAt(v_path + "/build_arguments/" + v_buildIndex.toString()), w_values));
+                v_buildIndex = v_buildIndex + 1;
+            }
+        }
+        NativeBuffer s_buildInput = new NativeBuffer(0); NativeBuffer w_buildInput = s_buildInput;
+        NativeBuffer s_buildOut = new NativeBuffer(1048576); NativeBuffer w_buildOut = s_buildOut;
+        NativeBuffer s_buildErr = new NativeBuffer(1048576); NativeBuffer w_buildErr = s_buildErr;
+        process.TextCapture s_built = new process.TextCapture(); process.TextCapture w_built = s_built;
+        process.captureText(v_compiler, w_build, v_backend, w_environment, w_buildInput, w_buildOut, w_buildErr, 300000, 1048576, 1048576, w_built);
+        if (s_built.v_status != 0) { console.writeError(s_built.v_text); return s_built.v_status; }
+        s_values["artifact"] = paths.canonical(s_built.v_text.trimSpace());
+        verify(w_record);
+    }
+    bool v_steps = common.has(w_adapter, v_path, "steps");
+    common.require(!v_steps || (!common.has(w_adapter, v_path, "argv") && !common.has(w_adapter, v_path, "stream")), "SDK operation must select argv or steps");
+    int64 v_stepCount = 1;
+    if (v_steps) { v_stepCount = s_adapter.count(v_path + "/steps"); }
+    common.require(v_stepCount > 0 && v_stepCount <= 32, "SDK workflow step limit");
+    // Validate every step before starting a provider child. A bad later step
+    // must not leave an earlier install or device action partially executed.
+    bool v_hasOutput = false; int64 v_step = 0;
+    while (v_step < v_stepCount) {
+        string v_stepPath = v_path;
+        if (v_steps) { v_stepPath = v_path + "/steps/" + v_step.toString(); }
+        int64 v_count = s_adapter.count(v_stepPath + "/argv");
+        common.require(v_count > 0 && v_count <= 256, "adapter argument limit");
+        string v_executable = expand(s_adapter.stringAt(v_stepPath + "/argv/0"), w_values);
+        common.require(s_executables.contains(v_executable), "adapter executable must be a pinned SDK tool");
+        v_i = 0;
+        while (v_i < v_count) {
+            string v_argument = s_adapter.stringAt(v_stepPath + "/argv/" + v_i.toString());
+            string v_expanded = expand(v_argument, w_values);
+            common.require(v_expanded.byteLength() <= 1048576 && !v_expanded.containsRune(0), "SDK argument size or embedded NUL");
+            if (v_argument.contains("{output}")) { v_hasOutput = true; }
+            v_i = v_i + 1;
+        }
+        if (common.has(w_adapter, v_stepPath, "stream") && s_adapter.booleanAt(v_stepPath + "/stream")) {
+            common.require(v_step + 1 == v_stepCount, "only the final SDK workflow step may stream");
+            common.require((w_parser?.count("json") ?? 0) == 0, "streamed SDK operations use inherited binary stdio; --json is unavailable");
+            common.require(v_backend == "", "bundle packaging must produce one bounded terminal result");
+        }
+        v_step = v_step + 1;
+    }
+    common.require(v_backend == "" || v_hasOutput, "bundle adapter must consume the fresh {output} path");
+    NativeBuffer s_input = new NativeBuffer(0); NativeBuffer w_input = s_input;
+    NativeBuffer s_out = new NativeBuffer(1048576); NativeBuffer w_out = s_out;
+    NativeBuffer s_err = new NativeBuffer(1048576); NativeBuffer w_err = s_err;
+    process.TextCapture s_result = new process.TextCapture(); process.TextCapture w_result = s_result;
+    string v_output = ""; v_step = 0;
+    while (v_step < v_stepCount) {
+        verify(w_record);
+        string v_runPath = v_path;
+        if (v_steps) { v_runPath = v_path + "/steps/" + v_step.toString(); }
+        string v_exe = expand(s_adapter.stringAt(v_runPath + "/argv/0"), w_values);
+        List<string> s_args = new List<string>(); List<string> w_forward = s_args;
+        v_i = 1;
+        while (v_i < s_adapter.count(v_runPath + "/argv")) {
+            s_args.add(expand(s_adapter.stringAt(v_runPath + "/argv/" + v_i.toString()), w_values)); v_i = v_i + 1;
+        }
+        if (common.has(w_adapter, v_runPath, "stream") && s_adapter.booleanAt(v_runPath + "/stream")) {
+            return meowhost.configured(v_exe, w_forward, paths.workingDirectory(), w_environment);
+        }
+        process.captureText(v_exe, w_forward, paths.workingDirectory(), w_environment, w_input, w_out, w_err, 300000, 1048576, 1048576, w_result);
+        common.require(v_output.byteLength() + s_result.v_text.byteLength() <= 1048576, "SDK workflow output limit");
+        v_output = v_output + s_result.v_text;
+        if (s_result.v_status != 0) { break; }
+        v_step = v_step + 1;
+    }
+    json.Writer s_json = new json.Writer(2097152);
+    s_json.beginObject(null); s_json.writeInteger("schema", 1); s_json.writeString("requestId", paths.randomName());
+    s_json.writeString("provider", v_id); s_json.writeString("operation", v_operation);
+    if (v_backend != "" && s_result.v_status == 0) { verify(w_record); s_json.writeString("artifact", s_publication.commit()); }
+    s_json.writeInteger("completedSteps", v_step);
+    s_json.writeInteger("status", s_result.v_status); s_json.writeString("output", v_output); s_json.end();
+    console.write(s_json.snapshot() + "\n"); return s_result.v_status;
+}

@@ -1,0 +1,1872 @@
+{
+  "schema": 1,
+  "qualification": "Development checkpoint: project C artifacts, source/native rejection, SDK workflows, real projects, compiler retention and managed/native cleanup qualified on Windows x64, Ubuntu WSL x64 and experimental macOS arm64; installed VS Code acceptance on Windows/Linux; mobile app end-to-end, macOS editor and release qualification remain open",
+  "hosts": {
+    "windows-x64": {
+      "compiler_inputs": "c1a56057cc10f48dca81dc0f454358c26906b1b72f09a686f6670c44a2675eb5",
+      "id": "4fd0392a9ca4ea401b40e87da5ff77ab26759cc6c8d0fe0a2969c442f6f04170",
+      "executable": "meo.exe",
+      "cache_env": "LOCALAPPDATA",
+      "cache_suffix": "/Meow/bootstrap/windows-x64",
+      "fallback_env": "LOCALAPPDATA",
+      "fallback_suffix": "/Meow/bootstrap/windows-x64",
+      "files": [
+        {
+          "path": "meo.exe",
+          "sha256": "46360290295a1e048f561d9870e8d63916efb785c7e49e5d859dfeb90fae3d73"
+        },
+        {
+          "path": "stdlib/.meo-distribution.json",
+          "sha256": "9fbc5ed2f5103468981a51ea6abe03ef9cbbdd71ad3475fbe1ea65b08e0362e8"
+        },
+        {
+          "path": "stdlib/.meo-stdlib",
+          "sha256": "e29970312a478150bc102def4fd09b28b2711168acbb6e2f8938269b8de7bf51"
+        },
+        {
+          "path": "stdlib/address/meo.toml",
+          "sha256": "1f4a556bb1984e91436adbbb2385871d8c1dd00906cc4746b242a49e74763992"
+        },
+        {
+          "path": "stdlib/address/native/address.h",
+          "sha256": "6f713bd2700884d16ab4882729c594ae3c28b6b387b092d877ff7ab72c311c96"
+        },
+        {
+          "path": "stdlib/address/src/address/api.meo",
+          "sha256": "2e5ee8a45ccb7f6148699fc129fab29959063609c8d09ac64311abe9c53a424c"
+        },
+        {
+          "path": "stdlib/builder/meo.toml",
+          "sha256": "1b10ee0c4df2708e8951e8d08018dd8e91f0c0d197e102d59a3b95b663f3a2d6"
+        },
+        {
+          "path": "stdlib/builder/src/builder/api.meo",
+          "sha256": "dfdbc09f04c0441e45d28e0527db4dd47517b90be511a2b4c72b336ab71d5218"
+        },
+        {
+          "path": "stdlib/bytes/meo.toml",
+          "sha256": "0efdeb8d2e006981ab217f3793292a7b7bdc1af3e05307edba5e6cad3ed978e6"
+        },
+        {
+          "path": "stdlib/bytes/src/bytes/api.meo",
+          "sha256": "ab00cf2723760ec34ca33bd6df518fe5064e29180cbaeef70156ae3fe257c97d"
+        },
+        {
+          "path": "stdlib/cli/meo.toml",
+          "sha256": "9ec19d46f2fe223cf26650facb804008d0cdef1bd5d7b3af449222e491ad2425"
+        },
+        {
+          "path": "stdlib/cli/src/cli/api.meo",
+          "sha256": "a2fd809b37292807ac7dfe4b5b4a5cb31234975594890d06f5aa027e02cc8333"
+        },
+        {
+          "path": "stdlib/console/meo.toml",
+          "sha256": "2592ab3534cda4d935d8d3173128502ea620f805c454f8f9e03dc47776481752"
+        },
+        {
+          "path": "stdlib/console/native/console.h",
+          "sha256": "4519cf44585cbac3b525f052b69643c4fb589de87b89bdac1279ecf6b5dcc324"
+        },
+        {
+          "path": "stdlib/console/src/console/api.meo",
+          "sha256": "33ff74063eb206265d989c35bed982a58aae74b36caebd5e0dd0488525c7749d"
+        },
+        {
+          "path": "stdlib/console/src/console/console.meo",
+          "sha256": "828e1c8f178651a7d6b7e900dd6055f832dbad064fd16d4be00696eb1dfd25f2"
+        },
+        {
+          "path": "stdlib/default-bindings.toml",
+          "sha256": "336167e464d4ee25e7a1ae88e659d367b94006403e5971ef9903878bed3270ba"
+        },
+        {
+          "path": "stdlib/encoding/meo.toml",
+          "sha256": "9faccaf342c3a0b1652a883290d18d81f2293d1cea0a4cc49b81b53a8fd61171"
+        },
+        {
+          "path": "stdlib/encoding/src/encoding/api.meo",
+          "sha256": "58691c57f8e6f3a2b53b31d75a01bbe75c3fefbfc26b4648a4d54075713c7170"
+        },
+        {
+          "path": "stdlib/filesystem/meo.toml",
+          "sha256": "a3592fe127a48cd01f1ebcd6fa1ef015a6a07b56b2c0e24752c4df69e4885375"
+        },
+        {
+          "path": "stdlib/filesystem/native/filesystem.h",
+          "sha256": "d8ad50c474c90380643318a73b59bcea2fb1a29064fcdb69801c71202e2cd72a"
+        },
+        {
+          "path": "stdlib/filesystem/src/filesystem/api.meo",
+          "sha256": "e90bb6b9dc900b3122144d33ad5d58fa7f86f0d4ca5191bd0fa47be7b13195ac"
+        },
+        {
+          "path": "stdlib/filesystem/src/filesystem/filesystem.meo",
+          "sha256": "dc7a2667475db17ccce71ddcce574259310a488146ae2f53bc59c2e72c15ff39"
+        },
+        {
+          "path": "stdlib/format/meo.toml",
+          "sha256": "50b17f0b23cbb32bcb40ca0c8acafa20ef65661fff2e62b11d11606becb14d9a"
+        },
+        {
+          "path": "stdlib/format/native/meo_format.h",
+          "sha256": "731337cff737ea7bec650607775b54578bc661e62923891c61c8147545ca1ffb"
+        },
+        {
+          "path": "stdlib/format/src/format/api.meo",
+          "sha256": "24807fb0aac098a07da02ecf26a9a3863230e8a9774215207599e575fdc3e8eb"
+        },
+        {
+          "path": "stdlib/hash/meo.toml",
+          "sha256": "77c6f28a65031ddc0396ec11f412a900596b50cd9a019d4e4c5b56af63cff84f"
+        },
+        {
+          "path": "stdlib/hash/native/hash.h",
+          "sha256": "ee286491084942229d5a24dc019114fb94348bec9ce4c567644577257805da17"
+        },
+        {
+          "path": "stdlib/hash/src/hash/api.meo",
+          "sha256": "0fd0cfef831ab808d0961eb1bea49736924adff6e6bd3ce4183517c344920904"
+        },
+        {
+          "path": "stdlib/http/meo.toml",
+          "sha256": "7f63ed4c1206f47a74609fe63efd9b602746c055d896d55c37e3cb216e2cc296"
+        },
+        {
+          "path": "stdlib/http/src/http/api.meo",
+          "sha256": "d476ab5eab7864aaf220b120add311e4890c767bbf35bb89665fa6cee84ad59f"
+        },
+        {
+          "path": "stdlib/http/src/http/exchange.meo",
+          "sha256": "ddec80bd3eabe8167dfc5dcdbe40d9a5862cf547d495877a2f2139e7117ce919"
+        },
+        {
+          "path": "stdlib/http/src/http/response.meo",
+          "sha256": "798f8045771edd767814f04311cb35e093a32b3e88a3c4bd885bc093cf576477"
+        },
+        {
+          "path": "stdlib/http/src/http/server.meo",
+          "sha256": "62a521f00ae69d97655dc7b2a96932c801939084128396c75c2961e6b7208462"
+        },
+        {
+          "path": "stdlib/http/src/http/url.meo",
+          "sha256": "5745113ff8e03f6fe84da9842c2d6b1d7fff2efa20670c49930886055016bda7"
+        },
+        {
+          "path": "stdlib/http/src/http/websocket.meo",
+          "sha256": "939793cfd6d7c20f6ce5352a2a6b9b247f4187b7f29ca39246a273fd8f2c44cb"
+        },
+        {
+          "path": "stdlib/io/meo.toml",
+          "sha256": "5b55b52a67011c686c2d492ce8eb5e2e97a1eab0539d711f16dd79e4ad66040c"
+        },
+        {
+          "path": "stdlib/io/src/io/api.meo",
+          "sha256": "7b33df3f65d492ff4366635f558a46df469da136ef79dc11908e866a0b429cc5"
+        },
+        {
+          "path": "stdlib/json/meo.toml",
+          "sha256": "2e66db588c356d27b686047ab82cc8b8c58d405aac96baf08bc93881923fa6ea"
+        },
+        {
+          "path": "stdlib/json/src/json/api.meo",
+          "sha256": "7e55445fa8c06a82cabd6d01cf196cf06360ebe9e7f7ffe6c7cccc03ccb417dc"
+        },
+        {
+          "path": "stdlib/json/src/json/writer.meo",
+          "sha256": "6ae71692db562c567da2ac02d7f9a5cf34798bff3f9811c26b8d45a45873a25c"
+        },
+        {
+          "path": "stdlib/log/meo.toml",
+          "sha256": "67abed0e340c0739d26f1f8d537b688ee94dd592eb066047641181dbbcc6b76f"
+        },
+        {
+          "path": "stdlib/log/src/log/api.meo",
+          "sha256": "f205973f63a0073e593842ae18ef8badc589f3b454521e2889bb1e57285f0a25"
+        },
+        {
+          "path": "stdlib/math/meo.toml",
+          "sha256": "b377941db314153802f3f1d1474c3afa7f5dea8e2dc9080226ad8605fbc3535b"
+        },
+        {
+          "path": "stdlib/math/native/meo_math.h",
+          "sha256": "37c884ce7a8bc18e75be4e75176a2c8dfae3c067b37eecd12a0b86e24cdbb4ae"
+        },
+        {
+          "path": "stdlib/math/src/math/api.meo",
+          "sha256": "eea28fdcab4f89be5928033066d19b1dea185eec1ae3bcd611c147ab103833bb"
+        },
+        {
+          "path": "stdlib/native/conversions.toml",
+          "sha256": "74035824c2456f21b688488bddd867799c373deff923a410cc33172b47894e95"
+        },
+        {
+          "path": "stdlib/native/meo.toml",
+          "sha256": "9645eae4aa92585f12093523f61645ecd69794cd835d3c61292495b2a28b9dc0"
+        },
+        {
+          "path": "stdlib/native/native/stream.h",
+          "sha256": "d72b3a454c276c1e8bd6f29f10db706dd2dd37e5b2f16dc94edcf2e0e7627951"
+        },
+        {
+          "path": "stdlib/native/src/native/api.meo",
+          "sha256": "11156e9f8e5f3f65a1c76b28730c57ab9ab6b78e513422a396e51f3914dda877"
+        },
+        {
+          "path": "stdlib/native/src/native/native.meo",
+          "sha256": "8d7f3a04de37a8fef2fbfc3d931668386a6e9df3489d6b8af7f2edf8d16d36a8"
+        },
+        {
+          "path": "stdlib/net/meo.toml",
+          "sha256": "502410ef7b90e940e71bf8c612bc01416e5859acb307f3327ab4b1ead77c2feb"
+        },
+        {
+          "path": "stdlib/net/native/accept.h",
+          "sha256": "3bce91120909ec1df1348cdfa7d3c1c53f7d9b4c46b78c1373a4addb3f21a4af"
+        },
+        {
+          "path": "stdlib/net/native/address.h",
+          "sha256": "7ef72d3e00e7cbab5413acf7c62ca8f9944c9c46ff32934b7ef0359d2b7936de"
+        },
+        {
+          "path": "stdlib/net/native/common.h",
+          "sha256": "d917cf8812ebfc1d818a9ab64e0826bbe5e6cac7e6139669da082c7792f48e4b"
+        },
+        {
+          "path": "stdlib/net/native/connect.h",
+          "sha256": "cd88c23844d4f97d47a7af2d5512e8a0a33fdf2705b4d39a145a14433e23971c"
+        },
+        {
+          "path": "stdlib/net/native/datagram.h",
+          "sha256": "387facf48edbb94ee32020d4ffd22b33ee9930c69e030ca7b0c8e792785e72e8"
+        },
+        {
+          "path": "stdlib/net/native/lifetime.h",
+          "sha256": "bf5bcbcb5315930cd3c532b7037fedb018fe608b5a0e7556fdc234e0e35e6a27"
+        },
+        {
+          "path": "stdlib/net/native/linux/reactor.h",
+          "sha256": "55706dc914fdec6f7e2bff7918922c648f7743234e1c72790465f82f839ff50c"
+        },
+        {
+          "path": "stdlib/net/native/linux/socket.h",
+          "sha256": "b99429257b3e48b29b41b0a0fdc2e18ec00fae3ac826f5b0567c06fff3e09c10"
+        },
+        {
+          "path": "stdlib/net/native/listener.h",
+          "sha256": "c703147218ee6a81d091a3118392b37ed48680fac4b290ece341cd4779c4f6a0"
+        },
+        {
+          "path": "stdlib/net/native/macos/reactor.h",
+          "sha256": "c7368c75e6f48ae5ea4f4bd5d8b03996df8d0065355efe4a6937da466f4652de"
+        },
+        {
+          "path": "stdlib/net/native/macos/socket.h",
+          "sha256": "d0fbc0ce1fda276594a3a1da32329f18b319e6e736c2b503ed6e3bc6e8402fca"
+        },
+        {
+          "path": "stdlib/net/native/provider.h",
+          "sha256": "56e57a35b97a31371a85f985d70f439297d14e18759e5cb424e43c3f1caee5a2"
+        },
+        {
+          "path": "stdlib/net/native/reactor.h",
+          "sha256": "64283736309dec44e7e25e59b349e1c6e684ccc18b7dc02d96bd94f9e8d9b12a"
+        },
+        {
+          "path": "stdlib/net/native/transfer.h",
+          "sha256": "7969f5c25c2c65b33432ff8a07cad098899d481b8b2986cacbe00845d97f63e0"
+        },
+        {
+          "path": "stdlib/net/native/windows/reactor.h",
+          "sha256": "2208a0d3b38f196174b22910a1bc8f7cf75225c99868fa7c01ff09cf75d13e06"
+        },
+        {
+          "path": "stdlib/net/native/windows/socket.h",
+          "sha256": "4ff30b71efe94391c6ddd38efa199877446f806d758561ca9211bf7e5ba1d12b"
+        },
+        {
+          "path": "stdlib/net/src/net/api.meo",
+          "sha256": "7e319187101438ba51750e6538670e7ec5f42af445575a3280eab1f41f6ed513"
+        },
+        {
+          "path": "stdlib/net/src/net/net.meo",
+          "sha256": "1b98a8374a3ff1f9c49532dc35547883fe209b1d9b8bef5ec864e865958939b3"
+        },
+        {
+          "path": "stdlib/net/src/net/ready.meo",
+          "sha256": "3d63240785069bf13241567d0f093e4a6fe7ed8fbd2851451dcbea899a567281"
+        },
+        {
+          "path": "stdlib/order/meo.toml",
+          "sha256": "fdd2dcc47bc2da728a6081f6bc0318acfb6fc0382245d79476ed6ba9b56386b6"
+        },
+        {
+          "path": "stdlib/order/src/order/api.meo",
+          "sha256": "0c4f988e9f60885357d42d6d2bc6436ef1dacbb5070f38558439a202972c80dd"
+        },
+        {
+          "path": "stdlib/order/src/order/values.meo",
+          "sha256": "361be302ace7ee5f841285b53842d9f4f23a29b2c55f0c99a11f81e74ed9798c"
+        },
+        {
+          "path": "stdlib/paths/meo.toml",
+          "sha256": "a797bb2398d4e8b80c375b87b1651b05f56664a690715722fac82f4e65c898d9"
+        },
+        {
+          "path": "stdlib/paths/native/meo_paths.h",
+          "sha256": "7627cf3d3c31dcdac0188fc583aa24879b8f07d564173c88b07746a159e48904"
+        },
+        {
+          "path": "stdlib/paths/src/paths/api.meo",
+          "sha256": "7cd2c65d8a659fe8412c9be10376f5cdd6549a5b7bf3dc90b9760d9c7314f1e4"
+        },
+        {
+          "path": "stdlib/process/meo.toml",
+          "sha256": "f4bd180e910145976f73821c23b2e83992c872bb21865d8aa3232698e0228224"
+        },
+        {
+          "path": "stdlib/process/native/process.h",
+          "sha256": "15f70c3fc23db3fe2824baa515cb391ec93c1f1e59483264f62515155e3ab3d5"
+        },
+        {
+          "path": "stdlib/process/src/process/api.meo",
+          "sha256": "6d874c403c419c056c2e296841a7c0b8043ad2052179cec2489a1da315ae45e0"
+        },
+        {
+          "path": "stdlib/process/src/process/process.meo",
+          "sha256": "0b7ae1d7726f9f4e307ca64f65fd900612cb63b8a3662b4164fdc7b4f662b020"
+        },
+        {
+          "path": "stdlib/providers.toml",
+          "sha256": "a13fddf96567faa4757c87e2c0cc680f3e835ca7a78a53a394d1107aba3bf18a"
+        },
+        {
+          "path": "stdlib/random/meo.toml",
+          "sha256": "7e719506e918bd9e7ee312f72b06382a2ef7a1ffa321f3973fab6c339614a119"
+        },
+        {
+          "path": "stdlib/random/native/meo_random.h",
+          "sha256": "b3357b0382bec55cd8c1df8e8aae5fd52bf37ed32e91ac2560ca6780df2ddf61"
+        },
+        {
+          "path": "stdlib/random/src/random/api.meo",
+          "sha256": "f890119a7bab5f49809bbed8352deb13c7ebc815968a67025667d16fcf54563e"
+        },
+        {
+          "path": "stdlib/regex/meo.toml",
+          "sha256": "0b8f3ec7602a5d09c38dd299f74685c6dfcb50116cc0b5f19a8d30c0820b5ff0"
+        },
+        {
+          "path": "stdlib/regex/src/regex/api.meo",
+          "sha256": "efd50667a85c357490c906e48848f707b30dedf9505a0154137faa2d090a2bd1"
+        },
+        {
+          "path": "stdlib/regex/src/regex/classes.meo",
+          "sha256": "6fef9a92f9ea112d895b4e2711f34eae57f58dc1c8c80e2e4809359000541bbf"
+        },
+        {
+          "path": "stdlib/regex/src/regex/compiler.meo",
+          "sha256": "baa77874ebd15c627a5c7894b18f984dc12c1707686685ef9dadde6ec72f8f75"
+        },
+        {
+          "path": "stdlib/regex/src/regex/matcher.meo",
+          "sha256": "14e74e863625f0ad79c0002f4a329d7865037dadcc5bc687db57327216a41d04"
+        },
+        {
+          "path": "stdlib/regex/src/regex/parser.meo",
+          "sha256": "9793d89c1c410e6068199ab6ea5d67f4bb98388944e246836ebf4e66b16dfc27"
+        },
+        {
+          "path": "stdlib/regex/src/regex/replace.meo",
+          "sha256": "09742bb024f518dbc4d3d0585eb3e99725e8acc3066c69234e339714aa4a72a3"
+        },
+        {
+          "path": "stdlib/regex/src/regex/results.meo",
+          "sha256": "3f5029b183e7169e648ccfbef526b18c937d5027332924fbe9497676bc937237"
+        },
+        {
+          "path": "stdlib/regex/src/regex/scalars.meo",
+          "sha256": "cc88dff346d4bba2efe552f20aa3b95675a1337d76e79840356e0e18dc0163bd"
+        },
+        {
+          "path": "stdlib/regex/src/regex/unicode.meo",
+          "sha256": "cad00c81dc78428c09d2f0c507b9073bba567d70b6d5e065610888626f38c5e9"
+        },
+        {
+          "path": "stdlib/testing/meo.toml",
+          "sha256": "65f996064e185ecc6b6b460e306cc86cf487dc4d466afa421757b423eec1f6fc"
+        },
+        {
+          "path": "stdlib/testing/src/testing/api.meo",
+          "sha256": "4c4c990e70bb653d067fffb07c26d67bdcfa53867c0c17687ddd7996f27dd432"
+        },
+        {
+          "path": "stdlib/text/meo.toml",
+          "sha256": "200cdea12cc56a7f54345cb5b47661c67c541662cfd8e19393d333ae9061b0f2"
+        },
+        {
+          "path": "stdlib/text/native/floating.h",
+          "sha256": "0d65ed4da467891c700d0e6d7de1cb7a08bf0ab0181a57ec65e469002b3a17f2"
+        },
+        {
+          "path": "stdlib/text/native/integer.h",
+          "sha256": "88a7b37028f30caa73b87c8c511ec2a6f56f004512297ee1c8327bc383751eb5"
+        },
+        {
+          "path": "stdlib/text/native/join.h",
+          "sha256": "616118c7e7ca8bb4bf3a27ffc85a69f345c1640c2c58435cb8c819cfb23a369c"
+        },
+        {
+          "path": "stdlib/text/native/operations.h",
+          "sha256": "35261eea091380774b64c32f143c7cd4a30b7e5baa2e6e0e1c63434329f03125"
+        },
+        {
+          "path": "stdlib/text/native/shared.h",
+          "sha256": "6ecceeb6d17a0055b9755d443cfa140862a731a8077131fbaf51147d176830d0"
+        },
+        {
+          "path": "stdlib/text/native/template.h",
+          "sha256": "fa066917d87fd312c112026f91bd9791b71e2e1449a5f838be736e27e2e09768"
+        },
+        {
+          "path": "stdlib/text/native/unicode/combining.h",
+          "sha256": "31b90bab83897adb26cec299856662e8944c5cb99d8c9e1c035987f042912d58"
+        },
+        {
+          "path": "stdlib/text/native/unicode/locale.h",
+          "sha256": "f9b8b1e53c058f01d63a00baf1e28f75fbf0294ae07e3326a013bbcd964b355b"
+        },
+        {
+          "path": "stdlib/text/native/unicode/normalization.h",
+          "sha256": "fcf11041faf9d27a3669464ceee7252eaded79e0b8e5abeb9820cce2cf78974a"
+        },
+        {
+          "path": "stdlib/text/native/unicode/normalization_data.h",
+          "sha256": "b22a688333e0c043f1c9b5b54a7dd9ab003ae2db1f5577f9648479bf7f99fbca"
+        },
+        {
+          "path": "stdlib/text/native/unicode/output.h",
+          "sha256": "a9fd542f2a013b09042aad14a856322a442a68a89ec52db5ea78f4130b505ea8"
+        },
+        {
+          "path": "stdlib/text/native/unicode/unicode_case.h",
+          "sha256": "f29cb2746f0046b35ccbf03434e119b72f00a818b05c957b2b2675a716ea1895"
+        },
+        {
+          "path": "stdlib/text/native/unicode/unicode_case_data.h",
+          "sha256": "107719195cc5fa6bb58d5d39081b0ac4ed6cfb7e42d3cd92bf90c85fb7c69843"
+        },
+        {
+          "path": "stdlib/text/native/unicode/word_data.h",
+          "sha256": "7ea9379cf60ecc6d3ee79d0d1772f9956befb0e7fc3a167abd1751c43f45dc98"
+        },
+        {
+          "path": "stdlib/text/native/unicode/words.h",
+          "sha256": "436e56017af8fb76367525e696d123e6c7ec0087f38f25ded5a8d57f378b906e"
+        },
+        {
+          "path": "stdlib/text/native/utilities.h",
+          "sha256": "57de207ae25c7293fd8fc5b412c28e80377198c16a69ebd77c99321ebe6cd8fa"
+        },
+        {
+          "path": "stdlib/text/src/text/api.meo",
+          "sha256": "cb231249cf44fde04c6e36b84eb830ada7413e8fa30cef214c8b34dc71abfa2f"
+        },
+        {
+          "path": "stdlib/text/src/text/case.meo",
+          "sha256": "d30ee7ea6418660d0336b913a61789f24b51b2fd9a2442e53ab2301576d543be"
+        },
+        {
+          "path": "stdlib/text/src/text/format_float.meo",
+          "sha256": "8c9e10c8bbe02b554ec1b9ac41d68196ccef6956a3b8fa01acbcf03801c8eb22"
+        },
+        {
+          "path": "stdlib/text/src/text/format_integer.meo",
+          "sha256": "be14c47a9bafcfee48cfa0785bb48186dfa48830e54ee32ed0dd91b019cb70bb"
+        },
+        {
+          "path": "stdlib/text/src/text/format_scalar.meo",
+          "sha256": "018be888997d9a49aea64be65524d6209a47417de780ddc752a97c1b74a6290a"
+        },
+        {
+          "path": "stdlib/text/src/text/join.meo",
+          "sha256": "abd0e3c3e4f9beced0949ee9d65d6b6e1a7730beaa0da2346c66ea8990b5a229"
+        },
+        {
+          "path": "stdlib/text/src/text/normalization.meo",
+          "sha256": "9f57175903fd5931d3722f7e8606bf65ec341fa9dfcb646e51632e3bb2f1605b"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_float.meo",
+          "sha256": "334b1c14094426fada24a5d8fcde1182a83858bb9a9912d8c062f1f7c46da452"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_integer.meo",
+          "sha256": "cfb6325fcf4eb8e50ebb0172b3f3ea7e76e3fda470d2eb82ce805c2e33c4669a"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_scalar.meo",
+          "sha256": "90c32898a733d7b1966cdb3609751284a350fef8f97b802bcc3fbe3503769984"
+        },
+        {
+          "path": "stdlib/text/src/text/search.meo",
+          "sha256": "8aeac16b32f616f8f7d5079278cc1985b4214ea45807df8041bba421ed7e9788"
+        },
+        {
+          "path": "stdlib/text/src/text/template.meo",
+          "sha256": "40c40f99fbbc5605d8b0e600b2117bef93304745a3d21f8169272a4ce4f0882c"
+        },
+        {
+          "path": "stdlib/text/src/text/text.meo",
+          "sha256": "be6ec5eb3bb8ff7ba8b96fa7dee3e3b9c6f7a5a2b7a7c8925c2aff8dd269f277"
+        },
+        {
+          "path": "stdlib/text/src/text/tokens.meo",
+          "sha256": "d4ec8cd5ad3b743be7ff0d612241b2aaac7b4b289e0a068d454a55f0fe4ba22c"
+        },
+        {
+          "path": "stdlib/text/src/text/transform.meo",
+          "sha256": "7d1d94f10b6efa35cfb893f01d9b949c39b5bc976c0b43487d6ff0e05dbbe61a"
+        },
+        {
+          "path": "stdlib/text/src/text/trim.meo",
+          "sha256": "81ffca4e19f36cb35d29cbb74e1c6e5f076abc64fb02b69b66784d4c2fe683a0"
+        },
+        {
+          "path": "stdlib/time/meo.toml",
+          "sha256": "d2188e5fc487c1327d5e1944747b2d807ac83e93bfad1ffb6735101047cb21b3"
+        },
+        {
+          "path": "stdlib/time/native/meo_time.h",
+          "sha256": "e46b1b2fc49182f1b4efe3bc52fb512a33801486d63c348255b90893000c20e4"
+        },
+        {
+          "path": "stdlib/time/src/time/api.meo",
+          "sha256": "1e25f9556e7b74b7c8d42ca803991fbd50ef05161b2a081c6e003d7bd80af370"
+        },
+        {
+          "path": "stdlib/tls/meo.toml",
+          "sha256": "2298d38d118611f833be652551c42c35d1107f25cd7f408057c9cd3436422918"
+        },
+        {
+          "path": "stdlib/tls/native/channel.h",
+          "sha256": "1b586ca0c9cf84525231fee6075da05d75c26d8c025d06b4178a5fb61a79aebd"
+        },
+        {
+          "path": "stdlib/tls/native/common.h",
+          "sha256": "e317605a718bb1be8e556b4c52653c13d252930d0c736745fec54eb1ce06e292"
+        },
+        {
+          "path": "stdlib/tls/native/linux/provider.h",
+          "sha256": "b549be59708cde38b9d5e8bfdeb61d98193ee725560c1b044db93b9f868a5577"
+        },
+        {
+          "path": "stdlib/tls/native/macos/provider.h",
+          "sha256": "48fcf9ee7d17be9eb66f889b270f58b9e64c0efe6ad5fc25cc83fbf98c03e9b0"
+        },
+        {
+          "path": "stdlib/tls/native/windows/provider.h",
+          "sha256": "a61a1875b1ac09fd6bb02101af0ac8f4f4d6a3da45489951add53e007d3dac91"
+        },
+        {
+          "path": "stdlib/tls/src/tls/api.meo",
+          "sha256": "7108c02340b651e7700643cd7930117297f42704a15cb9cc946052c46afac437"
+        },
+        {
+          "path": "stdlib/toml/meo.toml",
+          "sha256": "d29294de2b1abc1191077d384d8952ae2158d8f0abdf0a37fc851283c0ca248f"
+        },
+        {
+          "path": "stdlib/toml/native/parser.h",
+          "sha256": "f7143aaf73c0f600df7dd388c15127c10675268281f6ce88750663400429a690"
+        },
+        {
+          "path": "stdlib/toml/native/toml.h",
+          "sha256": "083b80ca8bc4846072b212b32232c2e7a35d4fc1d71cb13e2ac9097f5151418e"
+        },
+        {
+          "path": "stdlib/toml/src/toml/api.meo",
+          "sha256": "b928356776cf746d01bac0d4eaa4cea94ddac940ed513d9d8d3d06dcdb082200"
+        },
+        {
+          "path": "stdlib/toml/src/toml/writer.meo",
+          "sha256": "1aae632c14872d4fcc7ae6cd74401928484a79adc1f10ee2e1562b2cf997f7dd"
+        },
+        {
+          "path": "stdlib/zip/meo.toml",
+          "sha256": "f87d4802c869123cb31efc4b4588ea7fc89e59ac5bc5e784f664b268c20660a2"
+        },
+        {
+          "path": "stdlib/zip/src/zip/api.meo",
+          "sha256": "7a4240e5fde4dc4806c49e38ae885bed3011c3a6c213230863533abe98671592"
+        }
+      ],
+      "toolchain_env": "MEO_TOOLCHAIN_ROOT",
+      "toolchain_files": [
+        {
+          "path": "llvm/bin/clang.exe",
+          "sha256": "d05fee2c3f79b15d998d3c3413c76aabd416ec789edff89c8f698a8be44a3970"
+        },
+        {
+          "path": "llvm/bin/ld.lld.exe",
+          "sha256": "6bfddbca74e3ce9b12fc8e631a0454620b283a53a4d75b1be34580cacec46204"
+        },
+        {
+          "path": "llvm/bin/libc++.dll",
+          "sha256": "a0f7544c848fd671657423163220de50c2cd3ade55344a30846679759a795d0e"
+        },
+        {
+          "path": "llvm/bin/libclang-cpp.dll",
+          "sha256": "4dc97058739797618bcde7f1d9da18690c2ffb668390f5856c3166bc67b83f72"
+        },
+        {
+          "path": "llvm/bin/libclang_rt.asan_dynamic-x86_64.dll",
+          "sha256": "27145e24a73b0752d1c4fb7f0005e4995711f389d4d6d4a28c53c56e41e79467"
+        },
+        {
+          "path": "llvm/bin/libffi-8.dll",
+          "sha256": "89fac759600f328e556870d65dd01bf2c6a591a5a0bf7eff224ee78a0c59e37a"
+        },
+        {
+          "path": "llvm/bin/liblldb.dll",
+          "sha256": "d7209ec387835032ef1c64b7e681459a69a2ac0860cc3f4dc2d20d8d0d0e4f3a"
+        },
+        {
+          "path": "llvm/bin/libLLVM-23.dll",
+          "sha256": "d11892bede4cbc0f78e8277b4d9f89930f1cd726f0c2b2ffa009003b446ea05d"
+        },
+        {
+          "path": "llvm/bin/libomp.dll",
+          "sha256": "ee4fa811b4c66a4bb67bc0764de3352e4f41cfb5cbc201f95b2d9979f57d633e"
+        },
+        {
+          "path": "llvm/bin/libpython3.14.dll",
+          "sha256": "470068d9db910765b915371e595da8e6d62a1e25494220d6fa18a0aa73172fa4"
+        },
+        {
+          "path": "llvm/bin/libpython3.dll",
+          "sha256": "603bc81bb549408d85a317c1a50c66a9fc8673bb3cac3190c8ba33902fd9b8ce"
+        },
+        {
+          "path": "llvm/bin/libunwind.dll",
+          "sha256": "609c7eec28fb7e53c49b6d9affd5c0332c2997824a1eb8ba064dbaf2013140c4"
+        },
+        {
+          "path": "llvm/bin/libwinpthread-1.dll",
+          "sha256": "81d1bd9bffa48b5647d2bc47febecfdc18a4788da78c2047e3b581865cb87172"
+        }
+      ]
+    },
+    "linux-x64": {
+      "compiler_inputs": "c1a56057cc10f48dca81dc0f454358c26906b1b72f09a686f6670c44a2675eb5",
+      "id": "9f4105c1e7677a5bab54a73a07f31ab12feb9866bd813ce650e1f5c6a1f93da4",
+      "executable": "meo",
+      "cache_env": "XDG_CACHE_HOME",
+      "cache_suffix": "/meow/bootstrap/linux-x64",
+      "fallback_env": "HOME",
+      "fallback_suffix": "/.cache/meow/bootstrap/linux-x64",
+      "files": [
+        {
+          "path": "meo",
+          "sha256": "27460f2b51d1cfa3c358705d0c15db465447a7f528d13cb008920b8f875cea6a"
+        },
+        {
+          "path": "stdlib/.meo-distribution.json",
+          "sha256": "27af01341320072dd01f71e7c18609075ac743b9eb1f8f17430198f4ced6ec02"
+        },
+        {
+          "path": "stdlib/.meo-stdlib",
+          "sha256": "9d23bd81315c0eb339657fe28988e6297d325fe802719cf631b9d0420a06bdb3"
+        },
+        {
+          "path": "stdlib/address/meo.toml",
+          "sha256": "1f4a556bb1984e91436adbbb2385871d8c1dd00906cc4746b242a49e74763992"
+        },
+        {
+          "path": "stdlib/address/native/address.h",
+          "sha256": "6f713bd2700884d16ab4882729c594ae3c28b6b387b092d877ff7ab72c311c96"
+        },
+        {
+          "path": "stdlib/address/src/address/api.meo",
+          "sha256": "2e5ee8a45ccb7f6148699fc129fab29959063609c8d09ac64311abe9c53a424c"
+        },
+        {
+          "path": "stdlib/builder/meo.toml",
+          "sha256": "1b10ee0c4df2708e8951e8d08018dd8e91f0c0d197e102d59a3b95b663f3a2d6"
+        },
+        {
+          "path": "stdlib/builder/src/builder/api.meo",
+          "sha256": "dfdbc09f04c0441e45d28e0527db4dd47517b90be511a2b4c72b336ab71d5218"
+        },
+        {
+          "path": "stdlib/bytes/meo.toml",
+          "sha256": "0efdeb8d2e006981ab217f3793292a7b7bdc1af3e05307edba5e6cad3ed978e6"
+        },
+        {
+          "path": "stdlib/bytes/src/bytes/api.meo",
+          "sha256": "ab00cf2723760ec34ca33bd6df518fe5064e29180cbaeef70156ae3fe257c97d"
+        },
+        {
+          "path": "stdlib/cli/meo.toml",
+          "sha256": "9ec19d46f2fe223cf26650facb804008d0cdef1bd5d7b3af449222e491ad2425"
+        },
+        {
+          "path": "stdlib/cli/src/cli/api.meo",
+          "sha256": "a2fd809b37292807ac7dfe4b5b4a5cb31234975594890d06f5aa027e02cc8333"
+        },
+        {
+          "path": "stdlib/console/meo.toml",
+          "sha256": "2592ab3534cda4d935d8d3173128502ea620f805c454f8f9e03dc47776481752"
+        },
+        {
+          "path": "stdlib/console/native/console.h",
+          "sha256": "4519cf44585cbac3b525f052b69643c4fb589de87b89bdac1279ecf6b5dcc324"
+        },
+        {
+          "path": "stdlib/console/src/console/api.meo",
+          "sha256": "33ff74063eb206265d989c35bed982a58aae74b36caebd5e0dd0488525c7749d"
+        },
+        {
+          "path": "stdlib/console/src/console/console.meo",
+          "sha256": "828e1c8f178651a7d6b7e900dd6055f832dbad064fd16d4be00696eb1dfd25f2"
+        },
+        {
+          "path": "stdlib/default-bindings.toml",
+          "sha256": "336167e464d4ee25e7a1ae88e659d367b94006403e5971ef9903878bed3270ba"
+        },
+        {
+          "path": "stdlib/encoding/meo.toml",
+          "sha256": "9faccaf342c3a0b1652a883290d18d81f2293d1cea0a4cc49b81b53a8fd61171"
+        },
+        {
+          "path": "stdlib/encoding/src/encoding/api.meo",
+          "sha256": "58691c57f8e6f3a2b53b31d75a01bbe75c3fefbfc26b4648a4d54075713c7170"
+        },
+        {
+          "path": "stdlib/filesystem/meo.toml",
+          "sha256": "a3592fe127a48cd01f1ebcd6fa1ef015a6a07b56b2c0e24752c4df69e4885375"
+        },
+        {
+          "path": "stdlib/filesystem/native/filesystem.h",
+          "sha256": "d8ad50c474c90380643318a73b59bcea2fb1a29064fcdb69801c71202e2cd72a"
+        },
+        {
+          "path": "stdlib/filesystem/src/filesystem/api.meo",
+          "sha256": "e90bb6b9dc900b3122144d33ad5d58fa7f86f0d4ca5191bd0fa47be7b13195ac"
+        },
+        {
+          "path": "stdlib/filesystem/src/filesystem/filesystem.meo",
+          "sha256": "dc7a2667475db17ccce71ddcce574259310a488146ae2f53bc59c2e72c15ff39"
+        },
+        {
+          "path": "stdlib/format/meo.toml",
+          "sha256": "50b17f0b23cbb32bcb40ca0c8acafa20ef65661fff2e62b11d11606becb14d9a"
+        },
+        {
+          "path": "stdlib/format/native/meo_format.h",
+          "sha256": "731337cff737ea7bec650607775b54578bc661e62923891c61c8147545ca1ffb"
+        },
+        {
+          "path": "stdlib/format/src/format/api.meo",
+          "sha256": "24807fb0aac098a07da02ecf26a9a3863230e8a9774215207599e575fdc3e8eb"
+        },
+        {
+          "path": "stdlib/hash/meo.toml",
+          "sha256": "77c6f28a65031ddc0396ec11f412a900596b50cd9a019d4e4c5b56af63cff84f"
+        },
+        {
+          "path": "stdlib/hash/native/hash.h",
+          "sha256": "ee286491084942229d5a24dc019114fb94348bec9ce4c567644577257805da17"
+        },
+        {
+          "path": "stdlib/hash/src/hash/api.meo",
+          "sha256": "0fd0cfef831ab808d0961eb1bea49736924adff6e6bd3ce4183517c344920904"
+        },
+        {
+          "path": "stdlib/http/meo.toml",
+          "sha256": "7f63ed4c1206f47a74609fe63efd9b602746c055d896d55c37e3cb216e2cc296"
+        },
+        {
+          "path": "stdlib/http/src/http/api.meo",
+          "sha256": "d476ab5eab7864aaf220b120add311e4890c767bbf35bb89665fa6cee84ad59f"
+        },
+        {
+          "path": "stdlib/http/src/http/exchange.meo",
+          "sha256": "ddec80bd3eabe8167dfc5dcdbe40d9a5862cf547d495877a2f2139e7117ce919"
+        },
+        {
+          "path": "stdlib/http/src/http/response.meo",
+          "sha256": "798f8045771edd767814f04311cb35e093a32b3e88a3c4bd885bc093cf576477"
+        },
+        {
+          "path": "stdlib/http/src/http/server.meo",
+          "sha256": "62a521f00ae69d97655dc7b2a96932c801939084128396c75c2961e6b7208462"
+        },
+        {
+          "path": "stdlib/http/src/http/url.meo",
+          "sha256": "5745113ff8e03f6fe84da9842c2d6b1d7fff2efa20670c49930886055016bda7"
+        },
+        {
+          "path": "stdlib/http/src/http/websocket.meo",
+          "sha256": "939793cfd6d7c20f6ce5352a2a6b9b247f4187b7f29ca39246a273fd8f2c44cb"
+        },
+        {
+          "path": "stdlib/io/meo.toml",
+          "sha256": "5b55b52a67011c686c2d492ce8eb5e2e97a1eab0539d711f16dd79e4ad66040c"
+        },
+        {
+          "path": "stdlib/io/src/io/api.meo",
+          "sha256": "7b33df3f65d492ff4366635f558a46df469da136ef79dc11908e866a0b429cc5"
+        },
+        {
+          "path": "stdlib/json/meo.toml",
+          "sha256": "2e66db588c356d27b686047ab82cc8b8c58d405aac96baf08bc93881923fa6ea"
+        },
+        {
+          "path": "stdlib/json/src/json/api.meo",
+          "sha256": "7e55445fa8c06a82cabd6d01cf196cf06360ebe9e7f7ffe6c7cccc03ccb417dc"
+        },
+        {
+          "path": "stdlib/json/src/json/writer.meo",
+          "sha256": "6ae71692db562c567da2ac02d7f9a5cf34798bff3f9811c26b8d45a45873a25c"
+        },
+        {
+          "path": "stdlib/log/meo.toml",
+          "sha256": "67abed0e340c0739d26f1f8d537b688ee94dd592eb066047641181dbbcc6b76f"
+        },
+        {
+          "path": "stdlib/log/src/log/api.meo",
+          "sha256": "f205973f63a0073e593842ae18ef8badc589f3b454521e2889bb1e57285f0a25"
+        },
+        {
+          "path": "stdlib/math/meo.toml",
+          "sha256": "b377941db314153802f3f1d1474c3afa7f5dea8e2dc9080226ad8605fbc3535b"
+        },
+        {
+          "path": "stdlib/math/native/meo_math.h",
+          "sha256": "37c884ce7a8bc18e75be4e75176a2c8dfae3c067b37eecd12a0b86e24cdbb4ae"
+        },
+        {
+          "path": "stdlib/math/src/math/api.meo",
+          "sha256": "eea28fdcab4f89be5928033066d19b1dea185eec1ae3bcd611c147ab103833bb"
+        },
+        {
+          "path": "stdlib/native/conversions.toml",
+          "sha256": "74035824c2456f21b688488bddd867799c373deff923a410cc33172b47894e95"
+        },
+        {
+          "path": "stdlib/native/meo.toml",
+          "sha256": "9645eae4aa92585f12093523f61645ecd69794cd835d3c61292495b2a28b9dc0"
+        },
+        {
+          "path": "stdlib/native/native/stream.h",
+          "sha256": "d72b3a454c276c1e8bd6f29f10db706dd2dd37e5b2f16dc94edcf2e0e7627951"
+        },
+        {
+          "path": "stdlib/native/src/native/api.meo",
+          "sha256": "11156e9f8e5f3f65a1c76b28730c57ab9ab6b78e513422a396e51f3914dda877"
+        },
+        {
+          "path": "stdlib/native/src/native/native.meo",
+          "sha256": "8d7f3a04de37a8fef2fbfc3d931668386a6e9df3489d6b8af7f2edf8d16d36a8"
+        },
+        {
+          "path": "stdlib/net/meo.toml",
+          "sha256": "502410ef7b90e940e71bf8c612bc01416e5859acb307f3327ab4b1ead77c2feb"
+        },
+        {
+          "path": "stdlib/net/native/accept.h",
+          "sha256": "3bce91120909ec1df1348cdfa7d3c1c53f7d9b4c46b78c1373a4addb3f21a4af"
+        },
+        {
+          "path": "stdlib/net/native/address.h",
+          "sha256": "7ef72d3e00e7cbab5413acf7c62ca8f9944c9c46ff32934b7ef0359d2b7936de"
+        },
+        {
+          "path": "stdlib/net/native/common.h",
+          "sha256": "d917cf8812ebfc1d818a9ab64e0826bbe5e6cac7e6139669da082c7792f48e4b"
+        },
+        {
+          "path": "stdlib/net/native/connect.h",
+          "sha256": "cd88c23844d4f97d47a7af2d5512e8a0a33fdf2705b4d39a145a14433e23971c"
+        },
+        {
+          "path": "stdlib/net/native/datagram.h",
+          "sha256": "387facf48edbb94ee32020d4ffd22b33ee9930c69e030ca7b0c8e792785e72e8"
+        },
+        {
+          "path": "stdlib/net/native/lifetime.h",
+          "sha256": "bf5bcbcb5315930cd3c532b7037fedb018fe608b5a0e7556fdc234e0e35e6a27"
+        },
+        {
+          "path": "stdlib/net/native/linux/reactor.h",
+          "sha256": "55706dc914fdec6f7e2bff7918922c648f7743234e1c72790465f82f839ff50c"
+        },
+        {
+          "path": "stdlib/net/native/linux/socket.h",
+          "sha256": "b99429257b3e48b29b41b0a0fdc2e18ec00fae3ac826f5b0567c06fff3e09c10"
+        },
+        {
+          "path": "stdlib/net/native/listener.h",
+          "sha256": "c703147218ee6a81d091a3118392b37ed48680fac4b290ece341cd4779c4f6a0"
+        },
+        {
+          "path": "stdlib/net/native/macos/reactor.h",
+          "sha256": "c7368c75e6f48ae5ea4f4bd5d8b03996df8d0065355efe4a6937da466f4652de"
+        },
+        {
+          "path": "stdlib/net/native/macos/socket.h",
+          "sha256": "d0fbc0ce1fda276594a3a1da32329f18b319e6e736c2b503ed6e3bc6e8402fca"
+        },
+        {
+          "path": "stdlib/net/native/provider.h",
+          "sha256": "56e57a35b97a31371a85f985d70f439297d14e18759e5cb424e43c3f1caee5a2"
+        },
+        {
+          "path": "stdlib/net/native/reactor.h",
+          "sha256": "64283736309dec44e7e25e59b349e1c6e684ccc18b7dc02d96bd94f9e8d9b12a"
+        },
+        {
+          "path": "stdlib/net/native/transfer.h",
+          "sha256": "7969f5c25c2c65b33432ff8a07cad098899d481b8b2986cacbe00845d97f63e0"
+        },
+        {
+          "path": "stdlib/net/native/windows/reactor.h",
+          "sha256": "2208a0d3b38f196174b22910a1bc8f7cf75225c99868fa7c01ff09cf75d13e06"
+        },
+        {
+          "path": "stdlib/net/native/windows/socket.h",
+          "sha256": "4ff30b71efe94391c6ddd38efa199877446f806d758561ca9211bf7e5ba1d12b"
+        },
+        {
+          "path": "stdlib/net/src/net/api.meo",
+          "sha256": "7e319187101438ba51750e6538670e7ec5f42af445575a3280eab1f41f6ed513"
+        },
+        {
+          "path": "stdlib/net/src/net/net.meo",
+          "sha256": "1b98a8374a3ff1f9c49532dc35547883fe209b1d9b8bef5ec864e865958939b3"
+        },
+        {
+          "path": "stdlib/net/src/net/ready.meo",
+          "sha256": "3d63240785069bf13241567d0f093e4a6fe7ed8fbd2851451dcbea899a567281"
+        },
+        {
+          "path": "stdlib/order/meo.toml",
+          "sha256": "fdd2dcc47bc2da728a6081f6bc0318acfb6fc0382245d79476ed6ba9b56386b6"
+        },
+        {
+          "path": "stdlib/order/src/order/api.meo",
+          "sha256": "0c4f988e9f60885357d42d6d2bc6436ef1dacbb5070f38558439a202972c80dd"
+        },
+        {
+          "path": "stdlib/order/src/order/values.meo",
+          "sha256": "361be302ace7ee5f841285b53842d9f4f23a29b2c55f0c99a11f81e74ed9798c"
+        },
+        {
+          "path": "stdlib/paths/meo.toml",
+          "sha256": "a797bb2398d4e8b80c375b87b1651b05f56664a690715722fac82f4e65c898d9"
+        },
+        {
+          "path": "stdlib/paths/native/meo_paths.h",
+          "sha256": "7627cf3d3c31dcdac0188fc583aa24879b8f07d564173c88b07746a159e48904"
+        },
+        {
+          "path": "stdlib/paths/src/paths/api.meo",
+          "sha256": "7cd2c65d8a659fe8412c9be10376f5cdd6549a5b7bf3dc90b9760d9c7314f1e4"
+        },
+        {
+          "path": "stdlib/process/meo.toml",
+          "sha256": "f4bd180e910145976f73821c23b2e83992c872bb21865d8aa3232698e0228224"
+        },
+        {
+          "path": "stdlib/process/native/process.h",
+          "sha256": "15f70c3fc23db3fe2824baa515cb391ec93c1f1e59483264f62515155e3ab3d5"
+        },
+        {
+          "path": "stdlib/process/src/process/api.meo",
+          "sha256": "6d874c403c419c056c2e296841a7c0b8043ad2052179cec2489a1da315ae45e0"
+        },
+        {
+          "path": "stdlib/process/src/process/process.meo",
+          "sha256": "0b7ae1d7726f9f4e307ca64f65fd900612cb63b8a3662b4164fdc7b4f662b020"
+        },
+        {
+          "path": "stdlib/providers.toml",
+          "sha256": "a13fddf96567faa4757c87e2c0cc680f3e835ca7a78a53a394d1107aba3bf18a"
+        },
+        {
+          "path": "stdlib/random/meo.toml",
+          "sha256": "7e719506e918bd9e7ee312f72b06382a2ef7a1ffa321f3973fab6c339614a119"
+        },
+        {
+          "path": "stdlib/random/native/meo_random.h",
+          "sha256": "b3357b0382bec55cd8c1df8e8aae5fd52bf37ed32e91ac2560ca6780df2ddf61"
+        },
+        {
+          "path": "stdlib/random/src/random/api.meo",
+          "sha256": "f890119a7bab5f49809bbed8352deb13c7ebc815968a67025667d16fcf54563e"
+        },
+        {
+          "path": "stdlib/regex/meo.toml",
+          "sha256": "0b8f3ec7602a5d09c38dd299f74685c6dfcb50116cc0b5f19a8d30c0820b5ff0"
+        },
+        {
+          "path": "stdlib/regex/src/regex/api.meo",
+          "sha256": "efd50667a85c357490c906e48848f707b30dedf9505a0154137faa2d090a2bd1"
+        },
+        {
+          "path": "stdlib/regex/src/regex/classes.meo",
+          "sha256": "6fef9a92f9ea112d895b4e2711f34eae57f58dc1c8c80e2e4809359000541bbf"
+        },
+        {
+          "path": "stdlib/regex/src/regex/compiler.meo",
+          "sha256": "baa77874ebd15c627a5c7894b18f984dc12c1707686685ef9dadde6ec72f8f75"
+        },
+        {
+          "path": "stdlib/regex/src/regex/matcher.meo",
+          "sha256": "14e74e863625f0ad79c0002f4a329d7865037dadcc5bc687db57327216a41d04"
+        },
+        {
+          "path": "stdlib/regex/src/regex/parser.meo",
+          "sha256": "9793d89c1c410e6068199ab6ea5d67f4bb98388944e246836ebf4e66b16dfc27"
+        },
+        {
+          "path": "stdlib/regex/src/regex/replace.meo",
+          "sha256": "09742bb024f518dbc4d3d0585eb3e99725e8acc3066c69234e339714aa4a72a3"
+        },
+        {
+          "path": "stdlib/regex/src/regex/results.meo",
+          "sha256": "3f5029b183e7169e648ccfbef526b18c937d5027332924fbe9497676bc937237"
+        },
+        {
+          "path": "stdlib/regex/src/regex/scalars.meo",
+          "sha256": "cc88dff346d4bba2efe552f20aa3b95675a1337d76e79840356e0e18dc0163bd"
+        },
+        {
+          "path": "stdlib/regex/src/regex/unicode.meo",
+          "sha256": "cad00c81dc78428c09d2f0c507b9073bba567d70b6d5e065610888626f38c5e9"
+        },
+        {
+          "path": "stdlib/testing/meo.toml",
+          "sha256": "65f996064e185ecc6b6b460e306cc86cf487dc4d466afa421757b423eec1f6fc"
+        },
+        {
+          "path": "stdlib/testing/src/testing/api.meo",
+          "sha256": "4c4c990e70bb653d067fffb07c26d67bdcfa53867c0c17687ddd7996f27dd432"
+        },
+        {
+          "path": "stdlib/text/meo.toml",
+          "sha256": "200cdea12cc56a7f54345cb5b47661c67c541662cfd8e19393d333ae9061b0f2"
+        },
+        {
+          "path": "stdlib/text/native/floating.h",
+          "sha256": "0d65ed4da467891c700d0e6d7de1cb7a08bf0ab0181a57ec65e469002b3a17f2"
+        },
+        {
+          "path": "stdlib/text/native/integer.h",
+          "sha256": "88a7b37028f30caa73b87c8c511ec2a6f56f004512297ee1c8327bc383751eb5"
+        },
+        {
+          "path": "stdlib/text/native/join.h",
+          "sha256": "616118c7e7ca8bb4bf3a27ffc85a69f345c1640c2c58435cb8c819cfb23a369c"
+        },
+        {
+          "path": "stdlib/text/native/operations.h",
+          "sha256": "35261eea091380774b64c32f143c7cd4a30b7e5baa2e6e0e1c63434329f03125"
+        },
+        {
+          "path": "stdlib/text/native/shared.h",
+          "sha256": "6ecceeb6d17a0055b9755d443cfa140862a731a8077131fbaf51147d176830d0"
+        },
+        {
+          "path": "stdlib/text/native/template.h",
+          "sha256": "fa066917d87fd312c112026f91bd9791b71e2e1449a5f838be736e27e2e09768"
+        },
+        {
+          "path": "stdlib/text/native/unicode/combining.h",
+          "sha256": "31b90bab83897adb26cec299856662e8944c5cb99d8c9e1c035987f042912d58"
+        },
+        {
+          "path": "stdlib/text/native/unicode/locale.h",
+          "sha256": "f9b8b1e53c058f01d63a00baf1e28f75fbf0294ae07e3326a013bbcd964b355b"
+        },
+        {
+          "path": "stdlib/text/native/unicode/normalization.h",
+          "sha256": "fcf11041faf9d27a3669464ceee7252eaded79e0b8e5abeb9820cce2cf78974a"
+        },
+        {
+          "path": "stdlib/text/native/unicode/normalization_data.h",
+          "sha256": "b22a688333e0c043f1c9b5b54a7dd9ab003ae2db1f5577f9648479bf7f99fbca"
+        },
+        {
+          "path": "stdlib/text/native/unicode/output.h",
+          "sha256": "a9fd542f2a013b09042aad14a856322a442a68a89ec52db5ea78f4130b505ea8"
+        },
+        {
+          "path": "stdlib/text/native/unicode/unicode_case.h",
+          "sha256": "f29cb2746f0046b35ccbf03434e119b72f00a818b05c957b2b2675a716ea1895"
+        },
+        {
+          "path": "stdlib/text/native/unicode/unicode_case_data.h",
+          "sha256": "107719195cc5fa6bb58d5d39081b0ac4ed6cfb7e42d3cd92bf90c85fb7c69843"
+        },
+        {
+          "path": "stdlib/text/native/unicode/word_data.h",
+          "sha256": "7ea9379cf60ecc6d3ee79d0d1772f9956befb0e7fc3a167abd1751c43f45dc98"
+        },
+        {
+          "path": "stdlib/text/native/unicode/words.h",
+          "sha256": "436e56017af8fb76367525e696d123e6c7ec0087f38f25ded5a8d57f378b906e"
+        },
+        {
+          "path": "stdlib/text/native/utilities.h",
+          "sha256": "57de207ae25c7293fd8fc5b412c28e80377198c16a69ebd77c99321ebe6cd8fa"
+        },
+        {
+          "path": "stdlib/text/src/text/api.meo",
+          "sha256": "cb231249cf44fde04c6e36b84eb830ada7413e8fa30cef214c8b34dc71abfa2f"
+        },
+        {
+          "path": "stdlib/text/src/text/case.meo",
+          "sha256": "d30ee7ea6418660d0336b913a61789f24b51b2fd9a2442e53ab2301576d543be"
+        },
+        {
+          "path": "stdlib/text/src/text/format_float.meo",
+          "sha256": "8c9e10c8bbe02b554ec1b9ac41d68196ccef6956a3b8fa01acbcf03801c8eb22"
+        },
+        {
+          "path": "stdlib/text/src/text/format_integer.meo",
+          "sha256": "be14c47a9bafcfee48cfa0785bb48186dfa48830e54ee32ed0dd91b019cb70bb"
+        },
+        {
+          "path": "stdlib/text/src/text/format_scalar.meo",
+          "sha256": "018be888997d9a49aea64be65524d6209a47417de780ddc752a97c1b74a6290a"
+        },
+        {
+          "path": "stdlib/text/src/text/join.meo",
+          "sha256": "abd0e3c3e4f9beced0949ee9d65d6b6e1a7730beaa0da2346c66ea8990b5a229"
+        },
+        {
+          "path": "stdlib/text/src/text/normalization.meo",
+          "sha256": "9f57175903fd5931d3722f7e8606bf65ec341fa9dfcb646e51632e3bb2f1605b"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_float.meo",
+          "sha256": "334b1c14094426fada24a5d8fcde1182a83858bb9a9912d8c062f1f7c46da452"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_integer.meo",
+          "sha256": "cfb6325fcf4eb8e50ebb0172b3f3ea7e76e3fda470d2eb82ce805c2e33c4669a"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_scalar.meo",
+          "sha256": "90c32898a733d7b1966cdb3609751284a350fef8f97b802bcc3fbe3503769984"
+        },
+        {
+          "path": "stdlib/text/src/text/search.meo",
+          "sha256": "8aeac16b32f616f8f7d5079278cc1985b4214ea45807df8041bba421ed7e9788"
+        },
+        {
+          "path": "stdlib/text/src/text/template.meo",
+          "sha256": "40c40f99fbbc5605d8b0e600b2117bef93304745a3d21f8169272a4ce4f0882c"
+        },
+        {
+          "path": "stdlib/text/src/text/text.meo",
+          "sha256": "be6ec5eb3bb8ff7ba8b96fa7dee3e3b9c6f7a5a2b7a7c8925c2aff8dd269f277"
+        },
+        {
+          "path": "stdlib/text/src/text/tokens.meo",
+          "sha256": "d4ec8cd5ad3b743be7ff0d612241b2aaac7b4b289e0a068d454a55f0fe4ba22c"
+        },
+        {
+          "path": "stdlib/text/src/text/transform.meo",
+          "sha256": "7d1d94f10b6efa35cfb893f01d9b949c39b5bc976c0b43487d6ff0e05dbbe61a"
+        },
+        {
+          "path": "stdlib/text/src/text/trim.meo",
+          "sha256": "81ffca4e19f36cb35d29cbb74e1c6e5f076abc64fb02b69b66784d4c2fe683a0"
+        },
+        {
+          "path": "stdlib/time/meo.toml",
+          "sha256": "d2188e5fc487c1327d5e1944747b2d807ac83e93bfad1ffb6735101047cb21b3"
+        },
+        {
+          "path": "stdlib/time/native/meo_time.h",
+          "sha256": "e46b1b2fc49182f1b4efe3bc52fb512a33801486d63c348255b90893000c20e4"
+        },
+        {
+          "path": "stdlib/time/src/time/api.meo",
+          "sha256": "1e25f9556e7b74b7c8d42ca803991fbd50ef05161b2a081c6e003d7bd80af370"
+        },
+        {
+          "path": "stdlib/tls/meo.toml",
+          "sha256": "2298d38d118611f833be652551c42c35d1107f25cd7f408057c9cd3436422918"
+        },
+        {
+          "path": "stdlib/tls/native/channel.h",
+          "sha256": "1b586ca0c9cf84525231fee6075da05d75c26d8c025d06b4178a5fb61a79aebd"
+        },
+        {
+          "path": "stdlib/tls/native/common.h",
+          "sha256": "e317605a718bb1be8e556b4c52653c13d252930d0c736745fec54eb1ce06e292"
+        },
+        {
+          "path": "stdlib/tls/native/linux/provider.h",
+          "sha256": "b549be59708cde38b9d5e8bfdeb61d98193ee725560c1b044db93b9f868a5577"
+        },
+        {
+          "path": "stdlib/tls/native/macos/provider.h",
+          "sha256": "48fcf9ee7d17be9eb66f889b270f58b9e64c0efe6ad5fc25cc83fbf98c03e9b0"
+        },
+        {
+          "path": "stdlib/tls/native/windows/provider.h",
+          "sha256": "a61a1875b1ac09fd6bb02101af0ac8f4f4d6a3da45489951add53e007d3dac91"
+        },
+        {
+          "path": "stdlib/tls/src/tls/api.meo",
+          "sha256": "7108c02340b651e7700643cd7930117297f42704a15cb9cc946052c46afac437"
+        },
+        {
+          "path": "stdlib/toml/meo.toml",
+          "sha256": "d29294de2b1abc1191077d384d8952ae2158d8f0abdf0a37fc851283c0ca248f"
+        },
+        {
+          "path": "stdlib/toml/native/parser.h",
+          "sha256": "f7143aaf73c0f600df7dd388c15127c10675268281f6ce88750663400429a690"
+        },
+        {
+          "path": "stdlib/toml/native/toml.h",
+          "sha256": "083b80ca8bc4846072b212b32232c2e7a35d4fc1d71cb13e2ac9097f5151418e"
+        },
+        {
+          "path": "stdlib/toml/src/toml/api.meo",
+          "sha256": "b928356776cf746d01bac0d4eaa4cea94ddac940ed513d9d8d3d06dcdb082200"
+        },
+        {
+          "path": "stdlib/toml/src/toml/writer.meo",
+          "sha256": "1aae632c14872d4fcc7ae6cd74401928484a79adc1f10ee2e1562b2cf997f7dd"
+        },
+        {
+          "path": "stdlib/zip/meo.toml",
+          "sha256": "f87d4802c869123cb31efc4b4588ea7fc89e59ac5bc5e784f664b268c20660a2"
+        },
+        {
+          "path": "stdlib/zip/src/zip/api.meo",
+          "sha256": "7a4240e5fde4dc4806c49e38ae885bed3011c3a6c213230863533abe98671592"
+        }
+      ],
+      "toolchain_env": "MEO_CLANG",
+      "toolchain_files": [
+        {
+          "path": "",
+          "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932"
+        }
+      ]
+    },
+    "macos-arm64": {
+      "compiler_inputs": "c1a56057cc10f48dca81dc0f454358c26906b1b72f09a686f6670c44a2675eb5",
+      "id": "abf8a405f18bb9b8f1b8b75abec6189b27d38e08dafcb5866bde5b1ba69832df",
+      "executable": "meo",
+      "cache_env": "XDG_CACHE_HOME",
+      "cache_suffix": "/meow/bootstrap/macos-arm64",
+      "fallback_env": "HOME",
+      "fallback_suffix": "/.cache/meow/bootstrap/macos-arm64",
+      "files": [
+        {
+          "path": "meo",
+          "sha256": "38dab6d82e6c9438508f13ec5cc7816b1389b05d8ca6ecf28ad7597447fbbde8"
+        },
+        {
+          "path": "stdlib/.meo-distribution.json",
+          "sha256": "db2a7625869c3330cf758421712fa7439082cd19cae3bb87ee2a5afac5db7149"
+        },
+        {
+          "path": "stdlib/.meo-stdlib",
+          "sha256": "9d23bd81315c0eb339657fe28988e6297d325fe802719cf631b9d0420a06bdb3"
+        },
+        {
+          "path": "stdlib/address/meo.toml",
+          "sha256": "1f4a556bb1984e91436adbbb2385871d8c1dd00906cc4746b242a49e74763992"
+        },
+        {
+          "path": "stdlib/address/native/address.h",
+          "sha256": "6f713bd2700884d16ab4882729c594ae3c28b6b387b092d877ff7ab72c311c96"
+        },
+        {
+          "path": "stdlib/address/src/address/api.meo",
+          "sha256": "2e5ee8a45ccb7f6148699fc129fab29959063609c8d09ac64311abe9c53a424c"
+        },
+        {
+          "path": "stdlib/builder/meo.toml",
+          "sha256": "1b10ee0c4df2708e8951e8d08018dd8e91f0c0d197e102d59a3b95b663f3a2d6"
+        },
+        {
+          "path": "stdlib/builder/src/builder/api.meo",
+          "sha256": "dfdbc09f04c0441e45d28e0527db4dd47517b90be511a2b4c72b336ab71d5218"
+        },
+        {
+          "path": "stdlib/bytes/meo.toml",
+          "sha256": "0efdeb8d2e006981ab217f3793292a7b7bdc1af3e05307edba5e6cad3ed978e6"
+        },
+        {
+          "path": "stdlib/bytes/src/bytes/api.meo",
+          "sha256": "ab00cf2723760ec34ca33bd6df518fe5064e29180cbaeef70156ae3fe257c97d"
+        },
+        {
+          "path": "stdlib/cli/meo.toml",
+          "sha256": "9ec19d46f2fe223cf26650facb804008d0cdef1bd5d7b3af449222e491ad2425"
+        },
+        {
+          "path": "stdlib/cli/src/cli/api.meo",
+          "sha256": "a2fd809b37292807ac7dfe4b5b4a5cb31234975594890d06f5aa027e02cc8333"
+        },
+        {
+          "path": "stdlib/console/meo.toml",
+          "sha256": "2592ab3534cda4d935d8d3173128502ea620f805c454f8f9e03dc47776481752"
+        },
+        {
+          "path": "stdlib/console/native/console.h",
+          "sha256": "4519cf44585cbac3b525f052b69643c4fb589de87b89bdac1279ecf6b5dcc324"
+        },
+        {
+          "path": "stdlib/console/src/console/api.meo",
+          "sha256": "33ff74063eb206265d989c35bed982a58aae74b36caebd5e0dd0488525c7749d"
+        },
+        {
+          "path": "stdlib/console/src/console/console.meo",
+          "sha256": "828e1c8f178651a7d6b7e900dd6055f832dbad064fd16d4be00696eb1dfd25f2"
+        },
+        {
+          "path": "stdlib/default-bindings.toml",
+          "sha256": "336167e464d4ee25e7a1ae88e659d367b94006403e5971ef9903878bed3270ba"
+        },
+        {
+          "path": "stdlib/encoding/meo.toml",
+          "sha256": "9faccaf342c3a0b1652a883290d18d81f2293d1cea0a4cc49b81b53a8fd61171"
+        },
+        {
+          "path": "stdlib/encoding/src/encoding/api.meo",
+          "sha256": "58691c57f8e6f3a2b53b31d75a01bbe75c3fefbfc26b4648a4d54075713c7170"
+        },
+        {
+          "path": "stdlib/filesystem/meo.toml",
+          "sha256": "a3592fe127a48cd01f1ebcd6fa1ef015a6a07b56b2c0e24752c4df69e4885375"
+        },
+        {
+          "path": "stdlib/filesystem/native/filesystem.h",
+          "sha256": "d8ad50c474c90380643318a73b59bcea2fb1a29064fcdb69801c71202e2cd72a"
+        },
+        {
+          "path": "stdlib/filesystem/src/filesystem/api.meo",
+          "sha256": "e90bb6b9dc900b3122144d33ad5d58fa7f86f0d4ca5191bd0fa47be7b13195ac"
+        },
+        {
+          "path": "stdlib/filesystem/src/filesystem/filesystem.meo",
+          "sha256": "dc7a2667475db17ccce71ddcce574259310a488146ae2f53bc59c2e72c15ff39"
+        },
+        {
+          "path": "stdlib/format/meo.toml",
+          "sha256": "50b17f0b23cbb32bcb40ca0c8acafa20ef65661fff2e62b11d11606becb14d9a"
+        },
+        {
+          "path": "stdlib/format/native/meo_format.h",
+          "sha256": "731337cff737ea7bec650607775b54578bc661e62923891c61c8147545ca1ffb"
+        },
+        {
+          "path": "stdlib/format/src/format/api.meo",
+          "sha256": "24807fb0aac098a07da02ecf26a9a3863230e8a9774215207599e575fdc3e8eb"
+        },
+        {
+          "path": "stdlib/hash/meo.toml",
+          "sha256": "77c6f28a65031ddc0396ec11f412a900596b50cd9a019d4e4c5b56af63cff84f"
+        },
+        {
+          "path": "stdlib/hash/native/hash.h",
+          "sha256": "ee286491084942229d5a24dc019114fb94348bec9ce4c567644577257805da17"
+        },
+        {
+          "path": "stdlib/hash/src/hash/api.meo",
+          "sha256": "0fd0cfef831ab808d0961eb1bea49736924adff6e6bd3ce4183517c344920904"
+        },
+        {
+          "path": "stdlib/http/meo.toml",
+          "sha256": "7f63ed4c1206f47a74609fe63efd9b602746c055d896d55c37e3cb216e2cc296"
+        },
+        {
+          "path": "stdlib/http/src/http/api.meo",
+          "sha256": "d476ab5eab7864aaf220b120add311e4890c767bbf35bb89665fa6cee84ad59f"
+        },
+        {
+          "path": "stdlib/http/src/http/exchange.meo",
+          "sha256": "ddec80bd3eabe8167dfc5dcdbe40d9a5862cf547d495877a2f2139e7117ce919"
+        },
+        {
+          "path": "stdlib/http/src/http/response.meo",
+          "sha256": "798f8045771edd767814f04311cb35e093a32b3e88a3c4bd885bc093cf576477"
+        },
+        {
+          "path": "stdlib/http/src/http/server.meo",
+          "sha256": "62a521f00ae69d97655dc7b2a96932c801939084128396c75c2961e6b7208462"
+        },
+        {
+          "path": "stdlib/http/src/http/url.meo",
+          "sha256": "5745113ff8e03f6fe84da9842c2d6b1d7fff2efa20670c49930886055016bda7"
+        },
+        {
+          "path": "stdlib/http/src/http/websocket.meo",
+          "sha256": "939793cfd6d7c20f6ce5352a2a6b9b247f4187b7f29ca39246a273fd8f2c44cb"
+        },
+        {
+          "path": "stdlib/io/meo.toml",
+          "sha256": "5b55b52a67011c686c2d492ce8eb5e2e97a1eab0539d711f16dd79e4ad66040c"
+        },
+        {
+          "path": "stdlib/io/src/io/api.meo",
+          "sha256": "7b33df3f65d492ff4366635f558a46df469da136ef79dc11908e866a0b429cc5"
+        },
+        {
+          "path": "stdlib/json/meo.toml",
+          "sha256": "2e66db588c356d27b686047ab82cc8b8c58d405aac96baf08bc93881923fa6ea"
+        },
+        {
+          "path": "stdlib/json/src/json/api.meo",
+          "sha256": "7e55445fa8c06a82cabd6d01cf196cf06360ebe9e7f7ffe6c7cccc03ccb417dc"
+        },
+        {
+          "path": "stdlib/json/src/json/writer.meo",
+          "sha256": "6ae71692db562c567da2ac02d7f9a5cf34798bff3f9811c26b8d45a45873a25c"
+        },
+        {
+          "path": "stdlib/log/meo.toml",
+          "sha256": "67abed0e340c0739d26f1f8d537b688ee94dd592eb066047641181dbbcc6b76f"
+        },
+        {
+          "path": "stdlib/log/src/log/api.meo",
+          "sha256": "f205973f63a0073e593842ae18ef8badc589f3b454521e2889bb1e57285f0a25"
+        },
+        {
+          "path": "stdlib/math/meo.toml",
+          "sha256": "b377941db314153802f3f1d1474c3afa7f5dea8e2dc9080226ad8605fbc3535b"
+        },
+        {
+          "path": "stdlib/math/native/meo_math.h",
+          "sha256": "37c884ce7a8bc18e75be4e75176a2c8dfae3c067b37eecd12a0b86e24cdbb4ae"
+        },
+        {
+          "path": "stdlib/math/src/math/api.meo",
+          "sha256": "eea28fdcab4f89be5928033066d19b1dea185eec1ae3bcd611c147ab103833bb"
+        },
+        {
+          "path": "stdlib/native/conversions.toml",
+          "sha256": "74035824c2456f21b688488bddd867799c373deff923a410cc33172b47894e95"
+        },
+        {
+          "path": "stdlib/native/meo.toml",
+          "sha256": "9645eae4aa92585f12093523f61645ecd69794cd835d3c61292495b2a28b9dc0"
+        },
+        {
+          "path": "stdlib/native/native/stream.h",
+          "sha256": "d72b3a454c276c1e8bd6f29f10db706dd2dd37e5b2f16dc94edcf2e0e7627951"
+        },
+        {
+          "path": "stdlib/native/src/native/api.meo",
+          "sha256": "11156e9f8e5f3f65a1c76b28730c57ab9ab6b78e513422a396e51f3914dda877"
+        },
+        {
+          "path": "stdlib/native/src/native/native.meo",
+          "sha256": "8d7f3a04de37a8fef2fbfc3d931668386a6e9df3489d6b8af7f2edf8d16d36a8"
+        },
+        {
+          "path": "stdlib/net/meo.toml",
+          "sha256": "502410ef7b90e940e71bf8c612bc01416e5859acb307f3327ab4b1ead77c2feb"
+        },
+        {
+          "path": "stdlib/net/native/accept.h",
+          "sha256": "3bce91120909ec1df1348cdfa7d3c1c53f7d9b4c46b78c1373a4addb3f21a4af"
+        },
+        {
+          "path": "stdlib/net/native/address.h",
+          "sha256": "7ef72d3e00e7cbab5413acf7c62ca8f9944c9c46ff32934b7ef0359d2b7936de"
+        },
+        {
+          "path": "stdlib/net/native/common.h",
+          "sha256": "d917cf8812ebfc1d818a9ab64e0826bbe5e6cac7e6139669da082c7792f48e4b"
+        },
+        {
+          "path": "stdlib/net/native/connect.h",
+          "sha256": "cd88c23844d4f97d47a7af2d5512e8a0a33fdf2705b4d39a145a14433e23971c"
+        },
+        {
+          "path": "stdlib/net/native/datagram.h",
+          "sha256": "387facf48edbb94ee32020d4ffd22b33ee9930c69e030ca7b0c8e792785e72e8"
+        },
+        {
+          "path": "stdlib/net/native/lifetime.h",
+          "sha256": "bf5bcbcb5315930cd3c532b7037fedb018fe608b5a0e7556fdc234e0e35e6a27"
+        },
+        {
+          "path": "stdlib/net/native/linux/reactor.h",
+          "sha256": "55706dc914fdec6f7e2bff7918922c648f7743234e1c72790465f82f839ff50c"
+        },
+        {
+          "path": "stdlib/net/native/linux/socket.h",
+          "sha256": "b99429257b3e48b29b41b0a0fdc2e18ec00fae3ac826f5b0567c06fff3e09c10"
+        },
+        {
+          "path": "stdlib/net/native/listener.h",
+          "sha256": "c703147218ee6a81d091a3118392b37ed48680fac4b290ece341cd4779c4f6a0"
+        },
+        {
+          "path": "stdlib/net/native/macos/reactor.h",
+          "sha256": "c7368c75e6f48ae5ea4f4bd5d8b03996df8d0065355efe4a6937da466f4652de"
+        },
+        {
+          "path": "stdlib/net/native/macos/socket.h",
+          "sha256": "d0fbc0ce1fda276594a3a1da32329f18b319e6e736c2b503ed6e3bc6e8402fca"
+        },
+        {
+          "path": "stdlib/net/native/provider.h",
+          "sha256": "56e57a35b97a31371a85f985d70f439297d14e18759e5cb424e43c3f1caee5a2"
+        },
+        {
+          "path": "stdlib/net/native/reactor.h",
+          "sha256": "64283736309dec44e7e25e59b349e1c6e684ccc18b7dc02d96bd94f9e8d9b12a"
+        },
+        {
+          "path": "stdlib/net/native/transfer.h",
+          "sha256": "7969f5c25c2c65b33432ff8a07cad098899d481b8b2986cacbe00845d97f63e0"
+        },
+        {
+          "path": "stdlib/net/native/windows/reactor.h",
+          "sha256": "2208a0d3b38f196174b22910a1bc8f7cf75225c99868fa7c01ff09cf75d13e06"
+        },
+        {
+          "path": "stdlib/net/native/windows/socket.h",
+          "sha256": "4ff30b71efe94391c6ddd38efa199877446f806d758561ca9211bf7e5ba1d12b"
+        },
+        {
+          "path": "stdlib/net/src/net/api.meo",
+          "sha256": "7e319187101438ba51750e6538670e7ec5f42af445575a3280eab1f41f6ed513"
+        },
+        {
+          "path": "stdlib/net/src/net/net.meo",
+          "sha256": "1b98a8374a3ff1f9c49532dc35547883fe209b1d9b8bef5ec864e865958939b3"
+        },
+        {
+          "path": "stdlib/net/src/net/ready.meo",
+          "sha256": "3d63240785069bf13241567d0f093e4a6fe7ed8fbd2851451dcbea899a567281"
+        },
+        {
+          "path": "stdlib/order/meo.toml",
+          "sha256": "fdd2dcc47bc2da728a6081f6bc0318acfb6fc0382245d79476ed6ba9b56386b6"
+        },
+        {
+          "path": "stdlib/order/src/order/api.meo",
+          "sha256": "0c4f988e9f60885357d42d6d2bc6436ef1dacbb5070f38558439a202972c80dd"
+        },
+        {
+          "path": "stdlib/order/src/order/values.meo",
+          "sha256": "361be302ace7ee5f841285b53842d9f4f23a29b2c55f0c99a11f81e74ed9798c"
+        },
+        {
+          "path": "stdlib/paths/meo.toml",
+          "sha256": "a797bb2398d4e8b80c375b87b1651b05f56664a690715722fac82f4e65c898d9"
+        },
+        {
+          "path": "stdlib/paths/native/meo_paths.h",
+          "sha256": "7627cf3d3c31dcdac0188fc583aa24879b8f07d564173c88b07746a159e48904"
+        },
+        {
+          "path": "stdlib/paths/src/paths/api.meo",
+          "sha256": "7cd2c65d8a659fe8412c9be10376f5cdd6549a5b7bf3dc90b9760d9c7314f1e4"
+        },
+        {
+          "path": "stdlib/process/meo.toml",
+          "sha256": "f4bd180e910145976f73821c23b2e83992c872bb21865d8aa3232698e0228224"
+        },
+        {
+          "path": "stdlib/process/native/process.h",
+          "sha256": "15f70c3fc23db3fe2824baa515cb391ec93c1f1e59483264f62515155e3ab3d5"
+        },
+        {
+          "path": "stdlib/process/src/process/api.meo",
+          "sha256": "6d874c403c419c056c2e296841a7c0b8043ad2052179cec2489a1da315ae45e0"
+        },
+        {
+          "path": "stdlib/process/src/process/process.meo",
+          "sha256": "0b7ae1d7726f9f4e307ca64f65fd900612cb63b8a3662b4164fdc7b4f662b020"
+        },
+        {
+          "path": "stdlib/providers.toml",
+          "sha256": "a13fddf96567faa4757c87e2c0cc680f3e835ca7a78a53a394d1107aba3bf18a"
+        },
+        {
+          "path": "stdlib/random/meo.toml",
+          "sha256": "7e719506e918bd9e7ee312f72b06382a2ef7a1ffa321f3973fab6c339614a119"
+        },
+        {
+          "path": "stdlib/random/native/meo_random.h",
+          "sha256": "b3357b0382bec55cd8c1df8e8aae5fd52bf37ed32e91ac2560ca6780df2ddf61"
+        },
+        {
+          "path": "stdlib/random/src/random/api.meo",
+          "sha256": "f890119a7bab5f49809bbed8352deb13c7ebc815968a67025667d16fcf54563e"
+        },
+        {
+          "path": "stdlib/regex/meo.toml",
+          "sha256": "0b8f3ec7602a5d09c38dd299f74685c6dfcb50116cc0b5f19a8d30c0820b5ff0"
+        },
+        {
+          "path": "stdlib/regex/src/regex/api.meo",
+          "sha256": "efd50667a85c357490c906e48848f707b30dedf9505a0154137faa2d090a2bd1"
+        },
+        {
+          "path": "stdlib/regex/src/regex/classes.meo",
+          "sha256": "6fef9a92f9ea112d895b4e2711f34eae57f58dc1c8c80e2e4809359000541bbf"
+        },
+        {
+          "path": "stdlib/regex/src/regex/compiler.meo",
+          "sha256": "baa77874ebd15c627a5c7894b18f984dc12c1707686685ef9dadde6ec72f8f75"
+        },
+        {
+          "path": "stdlib/regex/src/regex/matcher.meo",
+          "sha256": "14e74e863625f0ad79c0002f4a329d7865037dadcc5bc687db57327216a41d04"
+        },
+        {
+          "path": "stdlib/regex/src/regex/parser.meo",
+          "sha256": "9793d89c1c410e6068199ab6ea5d67f4bb98388944e246836ebf4e66b16dfc27"
+        },
+        {
+          "path": "stdlib/regex/src/regex/replace.meo",
+          "sha256": "09742bb024f518dbc4d3d0585eb3e99725e8acc3066c69234e339714aa4a72a3"
+        },
+        {
+          "path": "stdlib/regex/src/regex/results.meo",
+          "sha256": "3f5029b183e7169e648ccfbef526b18c937d5027332924fbe9497676bc937237"
+        },
+        {
+          "path": "stdlib/regex/src/regex/scalars.meo",
+          "sha256": "cc88dff346d4bba2efe552f20aa3b95675a1337d76e79840356e0e18dc0163bd"
+        },
+        {
+          "path": "stdlib/regex/src/regex/unicode.meo",
+          "sha256": "cad00c81dc78428c09d2f0c507b9073bba567d70b6d5e065610888626f38c5e9"
+        },
+        {
+          "path": "stdlib/testing/meo.toml",
+          "sha256": "65f996064e185ecc6b6b460e306cc86cf487dc4d466afa421757b423eec1f6fc"
+        },
+        {
+          "path": "stdlib/testing/src/testing/api.meo",
+          "sha256": "4c4c990e70bb653d067fffb07c26d67bdcfa53867c0c17687ddd7996f27dd432"
+        },
+        {
+          "path": "stdlib/text/meo.toml",
+          "sha256": "200cdea12cc56a7f54345cb5b47661c67c541662cfd8e19393d333ae9061b0f2"
+        },
+        {
+          "path": "stdlib/text/native/floating.h",
+          "sha256": "0d65ed4da467891c700d0e6d7de1cb7a08bf0ab0181a57ec65e469002b3a17f2"
+        },
+        {
+          "path": "stdlib/text/native/integer.h",
+          "sha256": "88a7b37028f30caa73b87c8c511ec2a6f56f004512297ee1c8327bc383751eb5"
+        },
+        {
+          "path": "stdlib/text/native/join.h",
+          "sha256": "616118c7e7ca8bb4bf3a27ffc85a69f345c1640c2c58435cb8c819cfb23a369c"
+        },
+        {
+          "path": "stdlib/text/native/operations.h",
+          "sha256": "35261eea091380774b64c32f143c7cd4a30b7e5baa2e6e0e1c63434329f03125"
+        },
+        {
+          "path": "stdlib/text/native/shared.h",
+          "sha256": "6ecceeb6d17a0055b9755d443cfa140862a731a8077131fbaf51147d176830d0"
+        },
+        {
+          "path": "stdlib/text/native/template.h",
+          "sha256": "fa066917d87fd312c112026f91bd9791b71e2e1449a5f838be736e27e2e09768"
+        },
+        {
+          "path": "stdlib/text/native/unicode/combining.h",
+          "sha256": "31b90bab83897adb26cec299856662e8944c5cb99d8c9e1c035987f042912d58"
+        },
+        {
+          "path": "stdlib/text/native/unicode/locale.h",
+          "sha256": "f9b8b1e53c058f01d63a00baf1e28f75fbf0294ae07e3326a013bbcd964b355b"
+        },
+        {
+          "path": "stdlib/text/native/unicode/normalization.h",
+          "sha256": "fcf11041faf9d27a3669464ceee7252eaded79e0b8e5abeb9820cce2cf78974a"
+        },
+        {
+          "path": "stdlib/text/native/unicode/normalization_data.h",
+          "sha256": "b22a688333e0c043f1c9b5b54a7dd9ab003ae2db1f5577f9648479bf7f99fbca"
+        },
+        {
+          "path": "stdlib/text/native/unicode/output.h",
+          "sha256": "a9fd542f2a013b09042aad14a856322a442a68a89ec52db5ea78f4130b505ea8"
+        },
+        {
+          "path": "stdlib/text/native/unicode/unicode_case.h",
+          "sha256": "f29cb2746f0046b35ccbf03434e119b72f00a818b05c957b2b2675a716ea1895"
+        },
+        {
+          "path": "stdlib/text/native/unicode/unicode_case_data.h",
+          "sha256": "107719195cc5fa6bb58d5d39081b0ac4ed6cfb7e42d3cd92bf90c85fb7c69843"
+        },
+        {
+          "path": "stdlib/text/native/unicode/word_data.h",
+          "sha256": "7ea9379cf60ecc6d3ee79d0d1772f9956befb0e7fc3a167abd1751c43f45dc98"
+        },
+        {
+          "path": "stdlib/text/native/unicode/words.h",
+          "sha256": "436e56017af8fb76367525e696d123e6c7ec0087f38f25ded5a8d57f378b906e"
+        },
+        {
+          "path": "stdlib/text/native/utilities.h",
+          "sha256": "57de207ae25c7293fd8fc5b412c28e80377198c16a69ebd77c99321ebe6cd8fa"
+        },
+        {
+          "path": "stdlib/text/src/text/api.meo",
+          "sha256": "cb231249cf44fde04c6e36b84eb830ada7413e8fa30cef214c8b34dc71abfa2f"
+        },
+        {
+          "path": "stdlib/text/src/text/case.meo",
+          "sha256": "d30ee7ea6418660d0336b913a61789f24b51b2fd9a2442e53ab2301576d543be"
+        },
+        {
+          "path": "stdlib/text/src/text/format_float.meo",
+          "sha256": "8c9e10c8bbe02b554ec1b9ac41d68196ccef6956a3b8fa01acbcf03801c8eb22"
+        },
+        {
+          "path": "stdlib/text/src/text/format_integer.meo",
+          "sha256": "be14c47a9bafcfee48cfa0785bb48186dfa48830e54ee32ed0dd91b019cb70bb"
+        },
+        {
+          "path": "stdlib/text/src/text/format_scalar.meo",
+          "sha256": "018be888997d9a49aea64be65524d6209a47417de780ddc752a97c1b74a6290a"
+        },
+        {
+          "path": "stdlib/text/src/text/join.meo",
+          "sha256": "abd0e3c3e4f9beced0949ee9d65d6b6e1a7730beaa0da2346c66ea8990b5a229"
+        },
+        {
+          "path": "stdlib/text/src/text/normalization.meo",
+          "sha256": "9f57175903fd5931d3722f7e8606bf65ec341fa9dfcb646e51632e3bb2f1605b"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_float.meo",
+          "sha256": "334b1c14094426fada24a5d8fcde1182a83858bb9a9912d8c062f1f7c46da452"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_integer.meo",
+          "sha256": "cfb6325fcf4eb8e50ebb0172b3f3ea7e76e3fda470d2eb82ce805c2e33c4669a"
+        },
+        {
+          "path": "stdlib/text/src/text/parse_scalar.meo",
+          "sha256": "90c32898a733d7b1966cdb3609751284a350fef8f97b802bcc3fbe3503769984"
+        },
+        {
+          "path": "stdlib/text/src/text/search.meo",
+          "sha256": "8aeac16b32f616f8f7d5079278cc1985b4214ea45807df8041bba421ed7e9788"
+        },
+        {
+          "path": "stdlib/text/src/text/template.meo",
+          "sha256": "40c40f99fbbc5605d8b0e600b2117bef93304745a3d21f8169272a4ce4f0882c"
+        },
+        {
+          "path": "stdlib/text/src/text/text.meo",
+          "sha256": "be6ec5eb3bb8ff7ba8b96fa7dee3e3b9c6f7a5a2b7a7c8925c2aff8dd269f277"
+        },
+        {
+          "path": "stdlib/text/src/text/tokens.meo",
+          "sha256": "d4ec8cd5ad3b743be7ff0d612241b2aaac7b4b289e0a068d454a55f0fe4ba22c"
+        },
+        {
+          "path": "stdlib/text/src/text/transform.meo",
+          "sha256": "7d1d94f10b6efa35cfb893f01d9b949c39b5bc976c0b43487d6ff0e05dbbe61a"
+        },
+        {
+          "path": "stdlib/text/src/text/trim.meo",
+          "sha256": "81ffca4e19f36cb35d29cbb74e1c6e5f076abc64fb02b69b66784d4c2fe683a0"
+        },
+        {
+          "path": "stdlib/time/meo.toml",
+          "sha256": "d2188e5fc487c1327d5e1944747b2d807ac83e93bfad1ffb6735101047cb21b3"
+        },
+        {
+          "path": "stdlib/time/native/meo_time.h",
+          "sha256": "e46b1b2fc49182f1b4efe3bc52fb512a33801486d63c348255b90893000c20e4"
+        },
+        {
+          "path": "stdlib/time/src/time/api.meo",
+          "sha256": "1e25f9556e7b74b7c8d42ca803991fbd50ef05161b2a081c6e003d7bd80af370"
+        },
+        {
+          "path": "stdlib/tls/meo.toml",
+          "sha256": "2298d38d118611f833be652551c42c35d1107f25cd7f408057c9cd3436422918"
+        },
+        {
+          "path": "stdlib/tls/native/channel.h",
+          "sha256": "1b586ca0c9cf84525231fee6075da05d75c26d8c025d06b4178a5fb61a79aebd"
+        },
+        {
+          "path": "stdlib/tls/native/common.h",
+          "sha256": "e317605a718bb1be8e556b4c52653c13d252930d0c736745fec54eb1ce06e292"
+        },
+        {
+          "path": "stdlib/tls/native/linux/provider.h",
+          "sha256": "b549be59708cde38b9d5e8bfdeb61d98193ee725560c1b044db93b9f868a5577"
+        },
+        {
+          "path": "stdlib/tls/native/macos/provider.h",
+          "sha256": "48fcf9ee7d17be9eb66f889b270f58b9e64c0efe6ad5fc25cc83fbf98c03e9b0"
+        },
+        {
+          "path": "stdlib/tls/native/windows/provider.h",
+          "sha256": "a61a1875b1ac09fd6bb02101af0ac8f4f4d6a3da45489951add53e007d3dac91"
+        },
+        {
+          "path": "stdlib/tls/src/tls/api.meo",
+          "sha256": "7108c02340b651e7700643cd7930117297f42704a15cb9cc946052c46afac437"
+        },
+        {
+          "path": "stdlib/toml/meo.toml",
+          "sha256": "d29294de2b1abc1191077d384d8952ae2158d8f0abdf0a37fc851283c0ca248f"
+        },
+        {
+          "path": "stdlib/toml/native/parser.h",
+          "sha256": "f7143aaf73c0f600df7dd388c15127c10675268281f6ce88750663400429a690"
+        },
+        {
+          "path": "stdlib/toml/native/toml.h",
+          "sha256": "083b80ca8bc4846072b212b32232c2e7a35d4fc1d71cb13e2ac9097f5151418e"
+        },
+        {
+          "path": "stdlib/toml/src/toml/api.meo",
+          "sha256": "b928356776cf746d01bac0d4eaa4cea94ddac940ed513d9d8d3d06dcdb082200"
+        },
+        {
+          "path": "stdlib/toml/src/toml/writer.meo",
+          "sha256": "1aae632c14872d4fcc7ae6cd74401928484a79adc1f10ee2e1562b2cf997f7dd"
+        },
+        {
+          "path": "stdlib/zip/meo.toml",
+          "sha256": "f87d4802c869123cb31efc4b4588ea7fc89e59ac5bc5e784f664b268c20660a2"
+        },
+        {
+          "path": "stdlib/zip/src/zip/api.meo",
+          "sha256": "7a4240e5fde4dc4806c49e38ae885bed3011c3a6c213230863533abe98671592"
+        }
+      ],
+      "toolchain_env": "MEO_CLANG",
+      "toolchain_files": [
+        {
+          "path": "",
+          "sha256": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66"
+        }
+      ]
+    }
+  }
+}

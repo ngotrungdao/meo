@@ -7,6 +7,12 @@ translates MEO source to C99; a host Clang compiles and links the generated C.
 Windows x64 is the primary verified host. Linux and macOS driver paths are
 experimental; Android and embedded targets have feasibility evidence only.
 
+## Meow application toolkit
+
+[Meow](meow/README.md) owns non-stdlib packages, application examples, SDK tooling,
+documentation, roadmap, plans and product tests under `meow/`. Meo retains its
+C compiler/runtime and standard library.
+
 ## Start here
 
 - [Documentation index](docs/README.md)

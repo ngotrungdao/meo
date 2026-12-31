@@ -40,6 +40,11 @@ int meo_lsp_analysis_has_project(const MeoLspAnalysis *analysis) {
     return analysis && analysis->project != NULL;
 }
 
+int meo_lsp_analysis_verify_inputs(MeoLspAnalysis *analysis, char *error, size_t capacity) {
+    return analysis && (!analysis->project || meo_analysis_project_check_inputs(
+        analysis->project, meo_analysis_service_context(analysis->service), error, capacity));
+}
+
 const char *meo_lsp_document_module(MeoLspAnalysis *analysis, const char *path) {
     return meo_analysis_document_module(analysis->project, path);
 }

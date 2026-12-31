@@ -1,9 +1,59 @@
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE 1
+#endif
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <limits.h>
 #include "package_build_internal.h"
+#include "../host/package_digest.h"
+
+static int verify_package_inputs(Package *package, void *context,
+    const char *(*overlay)(void *, const char *), uint64_t *budget,
+    char *error, size_t capacity) {
+    toml_datum_t inputs = package->manifest.verified_inputs;
+    if (inputs.type == TOML_UNKNOWN) return 1;
+    for (int i = 0; i < inputs.u.tab.size; ++i) {
+        const char *relative = inputs.u.tab.key[i];
+        PackagePath *joined = package_join_utf8(package->native_root, relative);
+        PackagePath *path = joined ? package_canonical(joined, 0) : NULL;
+        free(joined);
+        char digest[65];
+        int ok = path && package_inside(package->native_root, path) && package_digest_file(path, digest, budget) &&
+                 !memcmp(digest, inputs.u.tab.value[i].u.str.ptr, 64);
+        char *display = path ? package_path_to_utf8(path) : NULL;
+        if (ok && overlay) {
+            const char *text = display ? overlay(context, display) : NULL;
+            if (text) ok = package_digest_bytes(text, strlen(text), digest) && !memcmp(digest, inputs.u.tab.value[i].u.str.ptr, 64);
+        }
+        if (!ok && error && capacity)
+            snprintf(error, capacity, "%s: verified input changed, inaccessible or outside its declared root: %s", package->manifest_path, relative);
+        free(display);free(path);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+int package_verify_inputs(Graph *graph, void *context,
+    const char *(*overlay)(void *, const char *), char *error, size_t capacity) {
+    if (error && capacity) error[0] = 0;
+    uint64_t budget = 536870912;
+    unsigned count = 0;
+    for (Package *package = graph->packages; package; package = package->next) {
+        unsigned added = package->manifest.verified_inputs.type == TOML_TABLE ? (unsigned)package->manifest.verified_inputs.u.tab.size : 0;
+        if (added > 4096 - count) {
+            if (error && capacity) snprintf(error, capacity, "verified input count limit");
+            return 0;
+        }
+        count += added;
+        if (!verify_package_inputs(package, context, overlay, &budget, error, capacity)) return 0;
+    }
+    return 1;
+}
 
 typedef struct {
     const char *name;
@@ -475,6 +525,7 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
         return NULL;
     }
     p->root = root;
+    p->native_root = root;
     p->standard = !!stdlib_root;
     p->lock_id = SIZE_MAX;
     p->native_index = SIZE_MAX;
@@ -487,7 +538,7 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
     p->src = src ? package_canonical(src, 1) : NULL;
     int length = 0;
     char *text = NULL;
-    if (manifest_file && p->manifest_path && p->src) {
+    if (manifest_file && p->manifest_path && (p->src || !stdlib_root)) {
         if (!stdlib_root)
             text = package_read_file(manifest_file, &length);
         else if (package_inside(root, p->src))
@@ -505,6 +556,51 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
     free(text);
     if (!ok)
         return NULL;
+    if (p->manifest.source_directory) {
+        if (stdlib_root) {
+            fprintf(stderr, "%s: standard packages cannot redirect source_directory\n", p->manifest_path);
+            return NULL;
+        }
+        PackagePath *selected = package_join_utf8(root, p->manifest.source_directory);
+        PackagePath *canonical = selected ? package_canonical(selected, 1) : NULL;
+        free(selected);
+        if (!canonical) {
+            fprintf(stderr, "%s: cannot access package.source_directory\n", p->manifest_path);
+            return NULL;
+        }
+        free(p->src);
+        p->src = canonical;
+    }
+    if (!p->src) {
+        fprintf(stderr, "%s: cannot access package source directory\n", p->manifest_path);
+        return NULL;
+    }
+    if (p->manifest.native_directory) {
+        if (stdlib_root) {
+            fprintf(stderr, "%s: standard packages cannot redirect native_directory\n", p->manifest_path);
+            return NULL;
+        }
+        PackagePath *selected_native = package_join_utf8(root, p->manifest.native_directory);
+        PackagePath *native_root = selected_native ? package_canonical(selected_native, 1) : NULL;
+        free(selected_native);
+        if (!native_root) {
+            fprintf(stderr, "%s: cannot access package.native_directory\n", p->manifest_path);
+            return NULL;
+        }
+        p->native_root = native_root;
+    }
+    if (!p->next) g->verification_budget = 536870912;
+    unsigned verified_count = p->manifest.verified_inputs.type == TOML_TABLE ? (unsigned)p->manifest.verified_inputs.u.tab.size : 0;
+    if (verified_count > 4096 - g->verified_input_count) {
+        snprintf(g->input_error, sizeof g->input_error, "verified input count limit");
+        fputs("verified input count limit\n", stderr);
+        return NULL;
+    }
+    g->verified_input_count += verified_count;
+    if (!verify_package_inputs(p, NULL, NULL, &g->verification_budget, g->input_error, sizeof g->input_error)) {
+        fprintf(stderr, "%s\n", g->input_error);
+        return NULL;
+    }
     if (!meo_valid_module_name(p->manifest.name)) {
         fprintf(stderr, "%s: invalid package name '%s'\n", p->manifest_path, p->manifest.name);
         return NULL;
@@ -699,6 +795,7 @@ void package_free_graph(Graph *g) {
         meo_free_manifest(&p->manifest);
         free(p->manifest_path);
         free(p->src);
+        if (p->native_root != p->root) free(p->native_root);
         free(p->root);
         free(p);
     }

@@ -24,5 +24,7 @@ typedef struct {
 
 int meo_package_plan_init(MeoPackagePlan *plan, const MeoPackageRequest *request,
                           const char *kind, const char *name);
+/* One owner for artifact/profile compatibility on every host. */
+int meo_package_plan_artifact(const MeoPackagePlan *plan, int source_artifact);
 
 #endif

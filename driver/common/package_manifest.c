@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 static int known_key(const char *key, int length, const char *const *allowed) {
     for (int i = 0; allowed[i]; i++)
@@ -37,6 +38,15 @@ static int string_field(toml_datum_t table, const char *key, const char *path,
         return 0;
     }
     *value = field.u.str.ptr;
+    return 1;
+}
+
+static int directory_field(toml_datum_t table, const char *key, const char *path, const char **value) {
+    if (!string_field(table, key, path, "package", 0, 1, value)) return 0;
+    if (*value && (strpbrk(*value, "\\:") || **value == '/')) {
+        fprintf(stderr, "%s: package.%s must be a relative forward-slash path\n", path, key);
+        return 0;
+    }
     return 1;
 }
 
@@ -203,8 +213,8 @@ bad_platform:
 }
 
 int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text, int length) {
-    static const char *const root_keys[] = {"package", "dependencies", "native", NULL};
-    static const char *const package_keys[] = {"name", "kind", "version", "entry", "stdlib_revision", NULL};
+    static const char *const root_keys[] = {"package", "dependencies", "native", "verified", NULL};
+    static const char *const package_keys[] = {"name", "kind", "version", "entry", "stdlib_revision", "source_directory", "debug_directory", "native_directory", "artifact", NULL};
     static const char *const native_keys[] = {"headers", "libraries", "sources", "units", "source", "linked_symbols", "readiness", "select", "include_dirs", "defines", "platform", NULL};
     memset(manifest, 0, sizeof(*manifest));
     manifest->document = toml_parse(text, length);
@@ -224,10 +234,25 @@ int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text
         !string_field(package, "name", path, "package", 1, 1, &manifest->name) ||
         !string_field(package, "kind", path, "package", 1, 1, &manifest->kind) ||
         !string_field(package, "version", path, "package", 0, 0, &manifest->version) ||
-        !string_field(package, "entry", path, "package", 0, 1, &manifest->entry))
+        !string_field(package, "entry", path, "package", 0, 1, &manifest->entry) ||
+        !directory_field(package, "source_directory", path, &manifest->source_directory) ||
+        !directory_field(package, "debug_directory", path, &manifest->debug_directory) ||
+        !directory_field(package, "native_directory", path, &manifest->native_directory))
         goto invalid;
     if (strcmp(manifest->kind, "application") && strcmp(manifest->kind, "library")) {
         fprintf(stderr, "%s: package.kind must be application or library\n", path);
+        goto invalid;
+    }
+    const char *artifact = NULL;
+    if (!string_field(package, "artifact", path, "package", 0, 1, &artifact))
+        goto invalid;
+    if (artifact && strcmp(artifact, "native") && strcmp(artifact, "c-source")) {
+        fprintf(stderr, "%s: package.artifact must be native or c-source\n", path);
+        goto invalid;
+    }
+    manifest->source_artifact = artifact && !strcmp(artifact, "c-source");
+    if (manifest->source_artifact && strcmp(manifest->kind, "library")) {
+        fprintf(stderr, "%s: c-source artifacts require a library package\n", path);
         goto invalid;
     }
     toml_datum_t revision = toml_get(package, "stdlib_revision");
@@ -262,6 +287,28 @@ int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text
             }
             if (!meo_parse_dependency(&parsed, dependency, path, name))
                 goto invalid;
+        }
+    }
+    toml_datum_t verified = toml_get(root, "verified");
+    if (verified.type != TOML_UNKNOWN) {
+        static const char *const verified_keys[] = {"format", "inputs", NULL};
+        toml_datum_t format = toml_get(verified, "format");
+        manifest->verified_inputs = toml_get(verified, "inputs");
+        if (verified.type != TOML_TABLE || !check_keys(verified, path, "verified", verified_keys) ||
+            format.type != TOML_INT64 || format.u.int64 != 1 || manifest->verified_inputs.type != TOML_TABLE ||
+            manifest->verified_inputs.u.tab.size > 4096) {
+            fprintf(stderr, "%s: verified requires format=1 and an inputs table of at most 4096 SHA-256 entries\n", path);
+            goto invalid;
+        }
+        for (int i = 0; i < manifest->verified_inputs.u.tab.size; ++i) {
+            const char *key = manifest->verified_inputs.u.tab.key[i];
+            toml_datum_t digest = manifest->verified_inputs.u.tab.value[i];
+            if (!*key || strlen(key) != (size_t)manifest->verified_inputs.u.tab.len[i] ||
+                *key == '/' || strpbrk(key, "\\:") || digest.type != TOML_STRING ||
+                digest.u.str.len != 64 || strspn(digest.u.str.ptr, "0123456789abcdef") != 64) {
+                fprintf(stderr, "%s: verified.inputs requires relative paths and lowercase SHA-256 values\n", path);
+                goto invalid;
+            }
         }
     }
     toml_datum_t native = toml_get(root, "native");
@@ -388,4 +435,26 @@ invalid:
 void meo_free_manifest(MeoManifest *manifest) {
     toml_free(manifest->document);
     memset(manifest, 0, sizeof(*manifest));
+}
+
+char *meo_manifest_debug_directory(const MeoManifest *manifest, const char *path, const char *fallback) {
+    const char *relative = manifest->debug_directory;
+    size_t prefix = 0, length;
+    if (relative) {
+        const char *slash = strrchr(path, '/'), *backslash = strrchr(path, '\\');
+        if (backslash && (!slash || backslash > slash)) slash = backslash;
+        if (!slash) return NULL;
+        prefix = (size_t)(slash + 1 - path);
+        length = strlen(relative);
+    } else {
+        relative = fallback;
+        length = strlen(relative);
+    }
+    if (prefix > SIZE_MAX - length - 1) return NULL;
+    char *result = malloc(prefix + length + 1);
+    if (result) {
+        if (prefix) memcpy(result, path, prefix);
+        memcpy(result + prefix, relative, length + 1);
+    }
+    return result;
 }

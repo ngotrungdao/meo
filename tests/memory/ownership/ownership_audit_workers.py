@@ -12,7 +12,7 @@ import shutil
 import tempfile
 from unittest.mock import patch
 
-from tests.integration.graphics.sdl import toolchain
+from meow.tests.integration.graphics.sdl import toolchain
 from tests.support.project import invoke
 from tests.interop.resources.permanent_fields import EXPECTED, FIELDS, FIX, HERE, LIFETIME
 from tests.support.rollback import PublishedProject

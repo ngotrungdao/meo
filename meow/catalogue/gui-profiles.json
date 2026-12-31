@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "profiles": {
+    "windows-x64": {
+      "runtime_files": ["vendor/sdl/sdk/SDL3.dll"],
+      "environment": {}
+    },
+    "linux-x64": {
+      "runtime_files": [],
+      "environment": {"LD_LIBRARY_PATH": "{project}/vendor/sdl/sdk"}
+    },
+    "macos-arm64": {
+      "runtime_files": ["vendor/sdl/sdk/libSDL3.0.dylib", "vendor/sdl/sdk/libmeosdl.dylib"],
+      "environment": {}
+    }
+  }
+}

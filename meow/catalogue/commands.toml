@@ -1,0 +1,167 @@
+schema = 1
+[[commands]]
+name = "project"
+summary = "Describe the verified compiler and prepared source project as JSON"
+action = "project"
+[[commands]]
+name = "lsp"
+summary = "Serve Meo language features over inherited stdio"
+action = "lsp"
+[[commands]]
+name = "create"
+summary = "Create a Meow project from installed templates"
+action = "create"
+[[commands]]
+name = "build"
+summary = "Build through the pinned Meo package pipeline"
+action = "compiler"
+verb = "build"
+[[commands]]
+name = "run"
+summary = "Build and run through pinned Meo"
+action = "compiler"
+verb = "run"
+[[commands]]
+name = "check"
+summary = "Check through pinned Meo"
+action = "compiler"
+verb = "check"
+[[commands]]
+name = "test"
+summary = "Run Meo project tests"
+action = "compiler"
+verb = "test"
+[[commands]]
+name = "debug"
+summary = "Prepare Meo debug launch (adapter/DAP arguments required)"
+action = "compiler"
+verb = "debug"
+[[commands]]
+name = "doctor"
+summary = "Verify installed bootstrap compiler and complete pinned inputs"
+action = "doctor"
+[[commands]]
+name = "targets"
+summary = "List installed target profiles"
+action = "targets"
+
+[[commands]]
+name="sdk"
+summary="Explicit SDK registration, verification and removal"
+action="sdk"
+
+[[commands]]
+name="devices"
+summary="Pinned SDK provider: devices"
+action="service"
+operation="devices"
+
+options_from="sdk"
+[[commands]]
+name="app install"
+summary="Pinned SDK provider: install"
+action="service"
+operation="install"
+
+options_from="sdk"
+[[commands]]
+name="app uninstall"
+summary="Pinned SDK provider: uninstall"
+action="service"
+operation="uninstall"
+
+options_from="sdk"
+[[commands]]
+name="app deploy"
+summary="Install and launch through the selected SDK workflow"
+action="service"
+operation="deploy"
+options_from="sdk"
+[[commands]]
+name="app start"
+summary="Pinned SDK provider: start"
+action="service"
+operation="start"
+
+options_from="sdk"
+[[commands]]
+name="app stop"
+summary="Pinned SDK provider: stop"
+action="service"
+operation="stop"
+
+options_from="sdk"
+[[commands]]
+name="app logs"
+summary="Pinned SDK provider: logs"
+action="service"
+operation="logs"
+
+options_from="sdk"
+[[commands]]
+name="app capture"
+summary="Pinned SDK provider: capture"
+action="service"
+operation="capture"
+
+options_from="sdk"
+[[commands]]
+name="emulator start"
+summary="Pinned SDK provider: boot"
+action="service"
+operation="boot"
+
+options_from="sdk"
+[[commands]]
+name="emulator stop"
+summary="Pinned SDK provider: shutdown"
+action="service"
+operation="shutdown"
+
+options_from="sdk"
+[[commands]]
+name="bundle"
+summary="Pinned SDK provider: package"
+action="bundle"
+operation="package"
+
+options_from="sdk"
+[[commands]]
+name="emulator create"
+summary="Explicit provider emulator lifecycle: create"
+action="service"
+operation="create"
+
+options_from="sdk"
+[[commands]]
+name="emulator delete"
+summary="Explicit provider emulator lifecycle: delete"
+action="service"
+operation="delete"
+options_from="sdk"
+
+[[option_groups.sdk]]
+name="provider"
+type="string"
+required=true
+
+[[option_groups.sdk]]
+name="device"
+type="string"
+
+[[option_groups.sdk]]
+name="artifact"
+type="string"
+
+[[option_groups.sdk]]
+name="app"
+type="string"
+
+[[option_groups.sdk]]
+name="set"
+type="string"
+repeat=true
+
+[[option_groups.sdk]]
+name="json"
+type="flag"

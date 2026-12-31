@@ -185,7 +185,7 @@ def ios(device):
     log = data / "Documents/workbench.log"
     start = log.stat().st_size if log.exists() else 0
     with tempfile.TemporaryDirectory() as derived:
-        subprocess.run(["xcodebuild", "-project", ROOT / "applications/workbench/mobile/uitest/Keyboard.xcodeproj",
+        subprocess.run(["xcodebuild", "-project", ROOT / "meow/applications/workbench/mobile/uitest/Keyboard.xcodeproj",
                         "-scheme", "Keyboard", "-destination", "platform=iOS Simulator,id=" + device,
                         "-derivedDataPath", derived, "-parallel-testing-enabled", "NO", "test"], check=True, timeout=240)
     events = log.read_bytes()[start:].decode()

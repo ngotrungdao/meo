@@ -20,7 +20,7 @@ from package_windows_toolchain import LLDB_DIGESTS, LLDB_PACKAGE, NOTICES, verif
 ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"windows-x64": "zip", "linux-x64": "tar.gz", "macos-arm64": "tar.gz"}
 NOTICES_IN_TREE = {"LICENSE": "LICENSE", "notices/tomlc17/LICENSE": "third_party/tomlc17/LICENSE",
-                   "notices/REDISTRIBUTION.md": "docs/guides/redistribution.md",
+                   "notices/REDISTRIBUTION.md": "meow/docs/guides/redistribution.md",
                    "notices/tomlc17/UPSTREAM": "third_party/tomlc17/UPSTREAM"}
 
 

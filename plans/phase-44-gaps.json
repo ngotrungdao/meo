@@ -382,15 +382,15 @@
       "work": "44.9",
       "evidence": [
         {
-          "path": "applications/prepare26.py",
+          "path": "meow/applications/prepare26.py",
           "fact": "existing real-project application creation"
         },
         {
-          "path": "tests/integration/database/database_search.py",
+          "path": "meow/tests/integration/database/database_search.py",
           "fact": "existing database workflow"
         },
         {
-          "path": "tests/integration/graphics/workbench.py",
+          "path": "meow/tests/integration/graphics/workbench.py",
           "fact": "existing application integration"
         },
         {
@@ -409,21 +409,26 @@
     {
       "id": "T01",
       "origin": "subsequent user-directed Dart/Flutter research and data-driven CLI requirement; not an original audited gap",
-      "status": "proposed",
-      "owner": "shared driver planner, registered platform providers and existing compiler/LSP/DAP/editor owners",
+      "status": "foundation implemented; broader qualification incomplete",
+      "owner": "Meow maintainers own toolkit registry, bootstrap cache and project orchestration; existing Meo owners retain compiler/package/LSP/DAP/editor semantics",
       "work_package": "44.5a-h",
-      "research": "plans/phase-44-toolchain-research.md",
-      "plan": "plans/phase-44-toolchain.md",
-      "capability_register": "plans/phase-44-cli-parity.md",
-      "folder_layout": "plans/phase-44-toolchain-layout.md",
+      "research": "meow/plans/phase-44-toolchain-research.md",
+      "plan": "meow/plans/phase-44-toolchain.md",
+      "capability_register": "meow/plans/phase-44-cli-parity.md",
+      "folder_layout": "meow/plans/phase-44-toolchain-layout.md",
       "folder_layout_recorded": "2026-12-31",
-      "implementation_bootstrap": "plans/phase-44-cli-bootstrap.md",
-      "implementation_languages": "CLI toolchain in Meo under toolchain; compiler/runtime in C; narrow C driver bridge with staged retirement of duplicate legacy behavior",
-      "bootstrap_updates": "each integrated compiler/language/runtime update qualifies and promotes its exact compiler pin; failed or untested candidates cannot replace the known-good seed; retain rollback artifacts and matching CLI source identity",
+      "implementation_bootstrap": "meow/plans/phase-44-cli-bootstrap.md",
+      "implementation_languages": "Meow is a separate Meo-written executable/project under meow/; existing meo.exe driver remains authoritative; compiler/runtime stay C; supported subprocess delegation initially",
+      "bootstrap_updates": "Meo changes trigger Meow compatibility qualification and tracked pin refresh; only qualified exact builds advance Meow pin; failed candidates retain the known-good seed and record drift; product release cycles remain independent",
       "bootstrap_retention": "per host retain only the active and one rollback seed, plus at most one transient candidate; reclaim superseded rollback and invocation scratch/staging with crash recovery; never persist compiler installations in system temp",
-      "product_contract": "one meo frontend, meo.toml, meo.lock and shared package/build planner; optional application components preserve Meo language/ownership semantics and do not create a framework frontend or second package manager",
-      "development_contract": "language/compiler/runtime and CLI toolchain are separate development tracks, components, work orders and tests; existing compiler API/ABI and reviewed bridges define integration; no new compiler semantic dependency on command/provider/editor code",
-      "closure": "C01-C18 explicitly account for documented Flutter workflows and Meo user commands; shared registry/parser, templates, profiles, settings, artifacts and providers reuse one pipeline; independent command and target fixtures work without compiler, generic CLI or VS Code rebuild; deferred features and real target qualification remain explicit."
+      "product_contract": "separate Meo language toolchain and Meow application toolkit; Meow has its own commands/version/configuration and delegates Meo source dependency resolution and compile/verify/publication; no Meo manifest/schema/API changes implied",
+      "development_contract": "Meo compiler/runtime, existing Meo driver and Meow toolkit are separate development tracks; no migration of Meo LSP/DAP/package resolver into Meow; no reverse semantic dependency on Meow",
+      "later_package_migration": "later move root meow/packages/ to meow/packages/; Meo project surface CLI only, Meow owns package and non-CLI project management; update paths/locks/consumers/notices and compatibility transitions; compiler build/recovery stays independent",
+      "closure": "C01-C18 mapped to Meo or Meow owners; separate Meow registry, metadata and providers use supported Meo interfaces; independent command/target fixtures work without rebuilding Meo, Meow or VS Code; qualified pin/retention gates pass; deferred platforms and toolkit implementation remain explicit",
+      "future_project_scope": "Meo exposes only CLI projects with stdlib; Meow owns packages, reusable/C ABI libraries and all other application project types; explicitly migrate legacy commands/manifests without immediate removal or duplicating compiler semantics",
+      "implementation": "meow/README.md",
+      "verification": "meow/tests/meow_tests.py; meow/tests/memory_tests.py; quick-tier pin freshness; architecture and inventory checks",
+      "verification_scope": "Focused foundation project/memory/bootstrap checks on Windows x64 and Linux x64 through Ubuntu WSL; existing 45-entry lightweight tiers passed on both; broader C01-C18, installed Meow editor and maturity/release gates remain open"
     }
   ],
   "exclusions": [

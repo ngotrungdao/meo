@@ -11,10 +11,12 @@ function findProjectRoot(startPath) {
   } catch (_error) {
     current = path.dirname(current);
   }
+  let nearestMeo;
   for (;;) {
-    if (fs.existsSync(path.join(current, "meo.toml"))) return current;
+    if (fs.existsSync(path.join(current, "meow.toml"))) return current;
+    if (!nearestMeo && fs.existsSync(path.join(current, "meo.toml"))) nearestMeo = current;
     const parent = path.dirname(current);
-    if (parent === current) return undefined;
+    if (parent === current) return nearestMeo;
     current = parent;
   }
 }
@@ -26,6 +28,10 @@ function getCompilerPath(vscode) {
     ? configuration.get("compilerPath", "meo") : "meo";
   return typeof configured === "string" && configured.trim()
     ? configured.trim() : "meo";
+}
+
+function getProjectCommand(vscode, root) {
+  return require("./meow").executable(vscode, root, getCompilerPath(vscode));
 }
 
 function resolveCompilerPath(compiler, root) {
@@ -66,7 +72,7 @@ function activeProject(vscode) {
   }
   const folders = vscode.workspace.workspaceFolders || [];
   const projects = folders.filter(folder => folder.uri &&
-    fs.existsSync(path.join(folder.uri.fsPath, "meo.toml")));
+    (fs.existsSync(path.join(folder.uri.fsPath, "meo.toml")) || fs.existsSync(path.join(folder.uri.fsPath, "meow.toml"))));
   if (projects.length === 1) {
     return { root: projects[0].uri.fsPath, sourceFile: null };
   }
@@ -110,6 +116,7 @@ async function saveProject(vscode, root) {
 }
 
 module.exports = {
+  getProjectCommand,
   saveProject,
   programArgs,
   findProjectRoot,

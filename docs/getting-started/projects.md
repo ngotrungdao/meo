@@ -76,6 +76,20 @@ The reader supports TOML 1.0 syntax and then validates the Meo schema. The `[pac
 
 Manifest validation is strict: invalid TOML, missing required fields, unknown fields, incorrect field types, invalid package kinds, dependency-name mismatches and library application entries are errors. Diagnostics identify the manifest path and offending field where possible. Version-format rules are deferred.
 
+A library may select `artifact = "c-source"` in `[package]` instead of the
+default `"native"`. The ordinary `meo build` pipeline then publishes an immutable
+`.meoc` directory containing `program.c` and the package's public C header.
+`meo build --debug` also includes `source.meodbg.json`; generated C debug
+directives name the published C file. Package resolution, locking, verified inputs,
+diagnostics and failure cleanup use the same pipeline as native artifacts.
+This initial export requires self-contained sources: native provider headers,
+libraries and translation units are rejected. Meow recipes compile that source with the approved Clang backend and explicit
+flags, including `MEO_LIBRARY_RUNTIME`. Source export does not add
+target/runtime support or qualify a mobile application. Platform compilation,
+packaging and deployment recipes belong to Meow.
+Source artifacts require atomic publication at their final path; unsupported
+filesystem operations fail explicitly.
+
 Each dependency `path` is a nonempty string naming a package directory containing `meo.toml`, not the manifest file itself. Paths must be relative to the declaring manifest and may use `..` to reach other packages; absolute paths are rejected. A missing directory or manifest is an error. A dependency key must match the target package's declared name. Dependencies must be library packages. A package's identity is its canonical filesystem location, including resolved symbolic links. Within a build, a shared dependency at the same canonical location is built once; different locations remain distinct even if their package names match. Missing packages and dependency cycles are errors; dependency and source resolution must be deterministic.
 
 A package can import its own modules and those of its directly declared dependencies, but does not automatically gain access to transitive dependencies. Module identities are package-scoped, so different packages can each have a `helpers` module when those modules are in separate visibility scopes. If two different modules named `helpers` are visible to the same package, that collision is an error even if neither module is imported. For example, an app directly depending on two libraries that each expose `helpers` has a collision. Existing import syntax is retained.

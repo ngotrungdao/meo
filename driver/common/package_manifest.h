@@ -11,7 +11,12 @@ typedef struct MeoManifest {
     const char *version;
     int64_t stdlib_revision; /* Zero means absent. */
     const char *entry;
+    const char *source_directory;
+    const char *native_directory;
+    const char *debug_directory;
+    int source_artifact; /* Generic project C bundle, never a platform recipe. */
     toml_datum_t dependencies;
+    toml_datum_t verified_inputs;
     const char *readiness;
     toml_datum_t native_sources, native_select, native_units;
     toml_datum_t include_dirs, defines;
@@ -33,5 +38,7 @@ int meo_parse_dependency(MeoDependency *result, toml_datum_t table,
                          const char *manifest_path, const char *name);
 int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text, int length);
 void meo_free_manifest(MeoManifest *manifest);
+/* Owned UTF-8 launch cwd, relative to the manifest when explicitly selected. */
+char *meo_manifest_debug_directory(const MeoManifest *manifest, const char *path, const char *fallback);
 
 #endif

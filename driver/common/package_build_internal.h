@@ -24,6 +24,7 @@ struct ModuleDir {
 };
 struct Package {
     PackagePath *root, *src;
+    PackagePath *native_root; /* Borrows root unless explicitly redirected. */
     char *manifest_path;
     MeoManifest manifest;
     ModuleDir *modules;
@@ -52,7 +53,12 @@ typedef struct {
     toml_result_t binding_index;
     int (*preprocess)(const PackagePath *, const PackagePath *, NativeUnits, size_t, size_t, NativeMode);
     NativeMode unit_mode;
+    uint64_t verification_budget;
+    unsigned verified_input_count;
+    char input_error[512];
 } Graph;
+int package_verify_inputs(Graph *graph, void *context,
+    const char *(*overlay)(void *, const char *), char *error, size_t error_capacity);
 typedef struct {
     const PackagePath **headers, **libraries;
     size_t header_count, library_count;

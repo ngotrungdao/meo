@@ -48,7 +48,7 @@ def main():
                 else:
                     shutil.copy2(bundle / "libshared.so", folder)
                 run(clang, "-shared", "-fPIC", "-Wl,--no-undefined", "-Wl,-soname,libbridge.so",
-                    "-I", bundle, ROOT / "applications/android_consumer/bridge.c",
+                    "-I", bundle, ROOT / "meow/applications/android_consumer/bridge.c",
                     "-L", folder, "-lshared", "-o", folder / "libbridge.so", cwd=pkg)
             for library in folder.glob("*.so"):
                 data = library.read_bytes()

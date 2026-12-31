@@ -1,0 +1,6 @@
+schema = 1
+[[targets]]
+id = "host"
+summary = "Current qualified Meo host target"
+backend = "meo"
+arguments = []

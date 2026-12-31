@@ -1,0 +1,17 @@
+{
+  "integration/graphics/nuklear.py": [
+    "integration/graphics/nuklear/lifetime.meo"
+  ],
+  "integration/graphics/sdl_performance.py": [
+    "integration/graphics/sdl/performance.meo"
+  ],
+  "integration/graphics/workbench.py": [
+    "integration/graphics/workbench/counter.meo",
+    "integration/graphics/workbench/replay.meo",
+    "integration/graphics/workbench/traversal.meo"
+  ],
+  "integration/graphics/workbench_performance.py": [
+    "integration/graphics/workbench/performance.meo",
+    "integration/graphics/workbench/reference.c"
+  ]
+}

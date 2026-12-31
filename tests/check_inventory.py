@@ -7,6 +7,8 @@ from pathlib import Path, PureWindowsPath
 import re
 from string import Formatter
 import sys
+import os
+import posixpath
 
 ROOT = Path(__file__).resolve().parents[1]
 TIERS = set("quick standard engine editor hardware desktop candidate matrix fault scale platform manual".split())
@@ -111,12 +113,12 @@ def imported_inputs(root, text, label, by_name):
 def trace(root, entries):
     tests = root / "tests"
     owners = defaultdict(set)
-    assets = {p for p in tests.rglob("*") if p.is_file()
+    assets = {p for base in (tests, root / "meow/tests") for p in base.rglob("*") if p.is_file()
               and "__pycache__" not in p.parts and p.suffix != ".pyc"}
     owners[tests / "__init__.py"].add("test package")
     for e in entries:
         for arg in e["command"]:
-            if arg.startswith("tests/") and arg.endswith(".py"):
+            if arg.startswith(("tests/", "meow/tests/")) and arg.endswith(".py"):
                 owners[root / arg].add("id:" + e["id"])
     exact = {p.as_posix() for p in assets}
     for path, source in manifest_inputs(tests):
@@ -138,18 +140,25 @@ def trace(root, entries):
         owners[path].add(path.with_suffix(".py").relative_to(root).as_posix())
     sources = [p for p in assets if p.suffix in (".py", ".sh", ".ps1", ".js", ".c", ".h")]
     # Documents explain a case but cannot keep an orphaned input registered.
-    catalog = tests / "staged_inputs.json"
-    owners[catalog].add("tests/check_inventory.py")
-    staged = json.loads(catalog.read_text(encoding="utf8"))
-    for consumer, paths in staged.items():
-        if (tests / consumer).as_posix() not in exact:
-            raise ValueError(f"missing staged consumer {consumer}")
-        for path in paths:
-            if (tests / path).as_posix() not in exact:
-                raise ValueError(f"{consumer}: missing staged input {path}")
-            owners[tests / path].add("tests/" + consumer)
+    for base in (tests, root / "meow/tests"):
+        catalog = base / "staged_inputs.json"
+        if not catalog.is_file():
+            if base == tests:
+                raise ValueError("missing staged-input registry")
+            continue
+        owners[catalog].add("tests/check_inventory.py")
+        staged = json.loads(catalog.read_text(encoding="utf8"))
+        for consumer, paths in staged.items():
+            source = (base / consumer).resolve()
+            if source.as_posix() not in exact:
+                raise ValueError(f"missing staged consumer {consumer}")
+            for path in paths:
+                target = (base / path).resolve()
+                if target.as_posix() not in exact:
+                    raise ValueError(f"{consumer}: missing staged input {path}")
+                owners[target].add(source.relative_to(root).as_posix())
 
-    for folder, pattern in ((".github/workflows", "*.yml"), ("scripts", "*.py")):
+    for folder, pattern in ((".github/workflows", "*.yml"), ("scripts", "*.py"), ("meow/scripts", "*.py")):
         sources.extend((root / folder).rglob(pattern))
     # Preserve ambiguous or dynamically built paths for review. A name hit
     # alone is only a candidate consumer, never evidence for deletion.
@@ -172,7 +181,7 @@ def trace(root, entries):
             for path in imported_inputs(root, text, label, by_name):
                 if path != source:
                     owners[path].add(label)
-    return {p.relative_to(tests).as_posix(): sorted(owners[p]) for p in sorted(assets)}
+    return {os.path.relpath(p, tests).replace("\\", "/"): sorted(owners[p]) for p in sorted(assets)}
 
 
 def reconcile(routes, review):
@@ -194,7 +203,7 @@ def reconcile(routes, review):
 def verify_routes(root):
     """Check paths using the on-disk spelling even on case-insensitive hosts."""
     tests = root / "tests"
-    paths = {p.relative_to(root).as_posix() for p in tests.rglob("*")}
+    paths = {p.relative_to(root).as_posix() for base in (tests, root / "meow/tests") for p in base.rglob("*")}
     for name in sorted(paths):
         path = root / name
         if path.suffix not in {".c", ".cpp", ".h", ".m"}:
@@ -206,7 +215,7 @@ def verify_routes(root):
                 raise ValueError(f"{name}: missing relative include {include}")
     inputs = json.loads((tests / "support/inputs.json").read_text(encoding="utf8"))
     for key, path in inputs.items():
-        if Path(path).name != key or "tests/" + path not in paths:
+        if Path(path).name != key or posixpath.normpath("tests/" + path) not in paths:
             raise ValueError(f"missing or misnamed input {key} at {path}")
     for workflow in (root / ".github/workflows").glob("*.yml"):
         for path in re.findall(r"\btests/[\w./-]+\.(?:py|meo|cpp|c|h|sh|ps1)\b", workflow.read_text(encoding="utf8")):
@@ -232,12 +241,14 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     tests = ROOT / "tests"
-    entries = json.loads((tests / "test_inventory.json").read_text(encoding="utf8"))["entries"]
+    from support.catalogue import load_catalogue
+    entries = load_catalogue(tests / "test_inventory.json", ROOT)
     validate(entries, ROOT)
     verify_wrappers(tests)
     verify_routes(ROOT)
     routes = trace(ROOT, entries)
     review = json.loads((tests / "asset_review.json").read_text(encoding="utf8"))
+    review.update({"../meow/tests/" + key: value for key, value in json.loads((ROOT / "meow/tests/asset_review.json").read_text(encoding="utf8")).items()})
     if args.report:
         args.report.write_text(json.dumps(dict(commands=entries, consumers=routes, review=review),
                                           indent=2) + "\n", encoding="utf8")

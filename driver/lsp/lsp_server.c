@@ -366,8 +366,23 @@ static void invalidate(MeoLspServer *server) {
     server->next_slot = 0;
 }
 
+static int verify_current_inputs(MeoLspServer *server, char *error, size_t capacity) {
+    if (!meo_lsp_analysis_has_project(server->analysis)) return 1;
+    if (*server->project_error) {
+        snprintf(error, capacity, "%s", server->project_error);
+        return 0;
+    }
+    if (!meo_lsp_analysis_sync_overrides(server->analysis, server->documents) ||
+        !meo_lsp_analysis_verify_inputs(server->analysis, error, capacity)) {
+        invalidate(server);
+        return 0;
+    }
+    return 1;
+}
+
 static int analyze_document_snapshot(MeoLspServer *server, MeoLspDocument *doc,
                                      MeoAnalysisSnapshot **out, char *error, size_t capacity) {
+    if (!verify_current_inputs(server, error, capacity)) return 0;
     const char *module = meo_lsp_document_module(server->analysis, meo_lsp_document_path(doc));
     const char *key = module ? module : meo_lsp_document_uri(doc);
     for (size_t i = 0; i < CACHE_LIMIT; ++i) {
@@ -800,6 +815,8 @@ static int row_order(const void *left, const void *right) {
 }
 
 static int ensure_index(MeoLspServer *server, const MeoJson *id) {
+    char input_error[512] = {0};
+    if (!verify_current_inputs(server, input_error, sizeof(input_error))) return 0;
     if (server->index) return 1;
     if (*server->project_error ||
         !meo_lsp_analysis_sync_overrides(server->analysis, server->documents)) return 0;

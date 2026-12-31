@@ -4,12 +4,12 @@ const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
-const { getCompilerPath, resolveCompilerPath, findProjectRoot, saveProject } = require("./project");
+const { getCompilerPath, getProjectCommand, resolveCompilerPath, findProjectRoot, saveProject } = require("./project");
 const { makeDebugConfiguration } = require("./debug");
 
 // Only the driver writes stdout. Runner output and diagnostics stay on stderr.
 function invoke(vscode, root, args, token, onEvent, output, overlays) {
-  const compiler = resolveCompilerPath(getCompilerPath(vscode), root);
+  const compiler = resolveCompilerPath(getProjectCommand(vscode, root), root);
   if (!compiler) throw new Error("Cannot find Meo. Check meo.compilerPath.");
   return new Promise((resolve, reject) => {
     const child = spawn(compiler, ["test", "--json", ...args], { cwd: root, windowsHide: true });
@@ -181,7 +181,7 @@ function registerTests(context, vscode, channel) {
       for (const uri of sources) {
         if (uri.scheme !== "file") continue;
         const root = path.dirname(path.dirname(path.dirname(uri.fsPath)));
-        if (fs.existsSync(path.join(root, "meo.toml"))) roots.add(root);
+        if (fs.existsSync(path.join(root, "meo.toml")) || fs.existsSync(path.join(root, "meow.toml"))) roots.add(root);
       }
       const items = [];
       for (const root of roots) {
@@ -310,7 +310,7 @@ function registerTests(context, vscode, channel) {
   const debug = (request, token) => enqueue(() => execute(request, token, true));
   const runProfile = controller.createRunProfile("Run", vscode.TestRunProfileKind.Run, run, true);
   const debugProfile = controller.createRunProfile("Debug", vscode.TestRunProfileKind.Debug, debug, true);
-  const watcher = workspace.createFileSystemWatcher("**/{*.meo,meo.toml,meo.lock}");
+  const watcher = workspace.createFileSystemWatcher("**/{*.meo,meo.toml,meo.lock,meow.toml}");
   context.subscriptions.push(watcher, watcher.onDidCreate(schedule), watcher.onDidChange(schedule),
     watcher.onDidDelete(schedule), workspace.onDidGrantWorkspaceTrust(schedule),
     workspace.onDidChangeTextDocument(event => {
@@ -318,7 +318,7 @@ function registerTests(context, vscode, channel) {
     }),
     workspace.onDidCloseTextDocument(doc => { if (doc.isDirty || doc.fileName.endsWith(".meo")) schedule(); }),
     workspace.onDidChangeWorkspaceFolders(schedule),
-    workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration("meo.compilerPath")) schedule(); }),
+    workspace.onDidChangeConfiguration(event => { if ((event.affectsConfiguration("meo.compilerPath") || event.affectsConfiguration("meow.executablePath"))) schedule(); }),
     { dispose() {
       disposed = true;
       clearTimeout(timer);

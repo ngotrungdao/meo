@@ -14,12 +14,12 @@ import sys
 import tarfile
 import tempfile
 
-from tests.integration.graphics.sdl import ROOT, LIB, deploy, toolchain
-from tests.integration.graphics.nuklear import run
-from tests.integration.graphics.workbench import environment, run as run_ui
+from meow.tests.integration.graphics.sdl import ROOT, LIB, deploy, toolchain
+from meow.tests.integration.graphics.nuklear import run
+from meow.tests.integration.graphics.workbench import environment, run as run_ui
 
 FIX = ROOT / "tests/language/text/text"
-PACKAGE = ROOT / "packages/typography"
+PACKAGE = ROOT / "meow/packages/typography"
 FONTS = ("perf/fonts/Amiri-Regular.ttf", "test/api/fonts/SourceSansPro-Regular.otf",
          "test/shape/data/text-rendering-tests/fonts/NotoSansKannada-Regular.ttf")
 
@@ -76,7 +76,7 @@ def project(work, compiler, cache, pkg, vendor, prepared):
         if run_ui(app, compiler, "run", env=environment(lib)) != "caption OK":
             raise RuntimeError("shaped label")
         print("PASS shaped label via Nuklear + SDL", flush=True)
-        shutil.copyfile(ROOT / "applications/lettering/src/lettering/main.meo", main)
+        shutil.copyfile(ROOT / "meow/applications/lettering/src/lettering/main.meo", main)
         deploy(debug.parent, lib)
         args = ("SourceSansPro-Regular.otf", "Amiri-Regular.ttf", "--demo")
         run(app, compiler, "build")

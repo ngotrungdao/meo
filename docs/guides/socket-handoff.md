@@ -10,7 +10,7 @@ function to construct the stream directly in that local. Even if the
 function awaits the handler before returning, the move itself would
 change the owner.
 
-The [note service](../../applications/note_service/src/note_service/main.meo)
+The [note service](../../meow/applications/note_service/src/note_service/main.meo)
 keeps both streams in the accepting function. It closes the listener
 before draining, sends copied jobs to the database isolate and writes
 the replies through its own streams. The [audit](concurrency.md#why-the-note-service-alternates-reads)

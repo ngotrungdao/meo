@@ -24,19 +24,19 @@
   owns its requests. Collect both replies before reporting in argument
   order. Each file publishes independently when its transfer succeeds.
   The local test server waits for both requests before releasing either response.
-* [Notebook and workbench](../guides/application-validation.md). The notebook runs
+* [Notebook and workbench](../../meow/docs/guides/application-validation.md). The notebook runs
   its operation in a database isolate. The workbench sends a copied
-  [command](../../packages/notes/src/notes/api.meo) and polls for a
+  [command](../../meow/packages/notes/src/notes/api.meo) and polls for a
   snapshot. Only that isolate opens and uses the two connections. The
   display thread owns SDL and Nuklear. At most one command is outstanding.
   Closing the input lets the worker finish and return its last result
   without needing another frame.
-* [Service](../../applications/note_service/src/note_service/main.meo).
+* [Service](../../meow/applications/note_service/src/note_service/main.meo).
   The accepting task owns both streams, closes the listener before
   processing, and alternates reads in 15 ms slices. Each slot has its own
   parser. Two-entry channels connect the socket owner to one database
   isolate. A client timeout cannot roll back a committed transaction.
-* [Inference](../../applications/inference/src/inference/main.meo). Copy
+* [Inference](../../meow/applications/inference/src/inference/main.meo). Copy
   the network weights. Each isolate constructs and releases its own Genann
   model and checks 5,000 predictions against pure Meo.
 

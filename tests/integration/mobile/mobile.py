@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 ROOT = TESTS.parent
-SAMPLE = ROOT / "applications/shared_library"
+SAMPLE = ROOT / "meow/applications/shared_library"
 
 
 def run(*args, cwd, env=None, show_stderr=False):

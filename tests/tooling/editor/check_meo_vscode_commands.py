@@ -16,6 +16,11 @@ ROOT = TESTS.parent
 
 
 def node_command():
+    selected = os.environ.get("MEO_TEST_NODE")
+    if selected:
+        environment = os.environ.copy()
+        environment["ELECTRON_RUN_AS_NODE"] = "1"
+        return [str(Path(selected).resolve(strict=True))], environment
     node = shutil.which("node")
     if node:
         return [node], os.environ.copy()

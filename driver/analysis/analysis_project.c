@@ -136,8 +136,7 @@ MeoAnalysisProject *meo_analysis_project_open(const char *root_utf8,
     project->root_utf8 = package_path_to_utf8(root);
     free(root);
     if (!project->package || !project->root_utf8) {
-        if (!error || !error[0])
-            set_error(error, error_capacity, "cannot load analysis project");
+        set_error(error, error_capacity, project->graph.input_error[0] ? project->graph.input_error : "cannot load analysis project");
         meo_analysis_project_destroy(project);
         return NULL;
     }
@@ -156,6 +155,15 @@ const char *meo_analysis_project_root(const MeoAnalysisProject *project) {
     return project ? project->root_utf8 : NULL;
 }
 
+static const char *project_input_override(void *context, const char *path) {
+    return meo_analysis_override_text(context, path);
+}
+int meo_analysis_project_check_inputs(MeoAnalysisProject *project, MeoAnalysisContext *context,
+                                    char *error, size_t capacity) {
+    return project && package_verify_inputs(&project->graph, context,
+        context ? project_input_override : NULL, error, capacity);
+}
+
 static int analyze_project_sources(MeoAnalysisService *service,
                                    MeoAnalysisProject *project,
                                    const MeoSource *entry, size_t entry_count,
@@ -169,6 +177,8 @@ static int analyze_project_sources(MeoAnalysisService *service,
         set_error(error, error_capacity, "analysis project is not open");
         return 0;
     }
+    if (!meo_analysis_project_check_inputs(project, meo_analysis_service_context(service), error, error_capacity))
+        return 0;
     ProjectQuery query = {
         .project = project,
         .analysis = meo_analysis_service_context(service),

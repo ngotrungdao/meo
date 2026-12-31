@@ -1,0 +1,35 @@
+schema = 1
+host = "macos-arm64"
+[[tools]]
+name = "simctl"
+path = "usr/bin/simctl"
+[operations.devices]
+argv = ["{tool:simctl}", "list", "devices", "--json"]
+[operations.boot]
+argv = ["{tool:simctl}", "boot", "{device}"]
+[operations.shutdown]
+argv = ["{tool:simctl}", "shutdown", "{device}"]
+[operations.create]
+argv = ["{tool:simctl}", "create", "{app}", "{device}"]
+[operations.delete]
+argv = ["{tool:simctl}", "delete", "{device}"]
+[operations.install]
+argv = ["{tool:simctl}", "install", "{device}", "{artifact}"]
+[operations.uninstall]
+argv = ["{tool:simctl}", "uninstall", "{device}", "{app}"]
+[operations.deploy]
+steps = [{argv=["{tool:simctl}","install","{device}","{artifact}"]},{argv=["{tool:simctl}","launch","{device}","{app}"]}]
+[operations.start]
+argv = ["{tool:simctl}", "launch", "{device}", "{app}"]
+[operations.stop]
+argv = ["{tool:simctl}", "terminate", "{device}", "{app}"]
+[operations.logs]
+argv = ["{tool:simctl}", "spawn", "{device}", "log", "stream"]
+stream = true
+
+[parameters.device]
+characters="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:-"
+max_bytes=1024
+[parameters.app]
+characters="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:-"
+max_bytes=1024

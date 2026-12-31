@@ -74,7 +74,7 @@ of the boundary between generated calls and provider policy.
 
 ## Exercise an immediate-mode package
 
-The [canvas example](../../tests/integration/graphics/nuklear158/api.meo) wraps a fixed
+The [canvas example](../../meow/tests/integration/graphics/nuklear158/api.meo) wraps a fixed
 Nuklear v4.13.4 context. Start with the exact `nuklear.h` identified in
 the input record. The harness accepts
 a local copy and performs no downloads. Use an installed Meo toolchain.
@@ -90,11 +90,11 @@ and system Clang on macOS. Add `--sanitize` on Linux or macOS to instrument
 the separately compiled allocation probes. The test runs in a temporary
 workspace and keeps the report if requested.
 
-The [offline recipe](../../tests/integration/graphics/nuklear158/generate.py) selects
+The [offline recipe](../../meow/tests/integration/graphics/nuklear158/generate.py) selects
 the vendor signatures, feature flags and arguments that point into the
 panel. It emits narrow calls and feeds the resulting header through
 `inspect`, `review` and `generate-package`. Only the implementation unit
-includes the toolkit. The [Meo application](../../tests/integration/graphics/nuklear158/main.meo)
+includes the toolkit. The [Meo application](../../meow/tests/integration/graphics/nuklear158/main.meo)
 imports the resulting package and uses `Panel.frame`, `Panel.text` and
 `Panel.writeFrame`. The package returns a copied string and publishes
 RGB pixels after successful conversion. The demo accepts one pointer

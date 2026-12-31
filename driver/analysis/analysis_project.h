@@ -11,6 +11,8 @@ typedef struct MeoAnalysisProject MeoAnalysisProject;
 MeoAnalysisProject *meo_analysis_project_open(const char *root_utf8,
                                               char *error, size_t error_capacity);
 void meo_analysis_project_destroy(MeoAnalysisProject *project);
+int meo_analysis_project_check_inputs(MeoAnalysisProject *project, MeoAnalysisContext *context,
+                                      char *error, size_t error_capacity);
 const char *meo_analysis_project_root(const MeoAnalysisProject *project);
 const char *meo_analysis_application_name(const MeoAnalysisProject *project);
 /* The module name is borrowed until project destruction. Caller frees the runner path. */

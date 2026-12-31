@@ -77,7 +77,7 @@ def main():
     args = parser.parse_args()
     compiler = args.compiler.resolve(strict=True)
     counts = Counter()
-    for page in sorted((ROOT / "docs").rglob("*.md")):
+    for page in sorted([*(ROOT / "docs").rglob("*.md"), *(ROOT / "meow/docs").rglob("*.md")]):
         text = page.read_text(encoding="utf-8")
         for block in BLOCK.finditer(text):
             location = f"{page.relative_to(ROOT)}:{text.count(chr(10), 0, block.start()) + 1}"

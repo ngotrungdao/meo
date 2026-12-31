@@ -73,7 +73,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
     compiler = parser.parse_args().compiler.resolve()
-    src = ROOT / "applications/ios_consumer"
+    src = ROOT / "meow/applications/ios_consumer"
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
         bundle = build(compiler, work, True)
@@ -128,7 +128,7 @@ def main():
             opts = ["-target", target, "-isysroot", sdkpath, "-I", include, "-I", work]
             run("xcrun", "clang", *opts, fixtures / "memory/allocations/providers/shared_ledger.c",
                 fixtures / "integration/mobile/providers/shared_fault.c", "-o", work / "faults", cwd=folder)
-            run("xcrun", "clang", *opts, ROOT / "applications/shared_library/consumer.c",
+            run("xcrun", "clang", *opts, ROOT / "meow/applications/shared_library/consumer.c",
                 lib, "-o", work / "consumer", cwd=folder)
             wrong = subprocess.run(["xcrun", "clang", "-target", target, "-isysroot", sdkpath,
                                     "-dynamiclib", "check.o", targets[False][0] / "libshared.a",

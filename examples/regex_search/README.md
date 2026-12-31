@@ -71,6 +71,6 @@ publish no partial matches. Output device failures can still truncate a write.
 | 124 | Deadline expired |
 | 130 | Interrupted |
 
-Run the [project and allocation checks](../../tests/integration/database/database_search.py)
-from the repository root with `python -B tests/integration/database/database_search.py --compiler dist/meo.exe`.
+Run the [project and allocation checks](../../meow/tests/integration/database/database_search.py)
+from the repository root with `python -B meow/tests/integration/database/database_search.py --compiler dist/meo.exe`.
 On Linux supply the path to the installed Linux compiler.

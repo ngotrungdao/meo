@@ -1,0 +1,143 @@
+module common;
+import std.console;
+import std.filesystem as fs;
+import std.paths;
+import std.process;
+import std.text;
+import std.json;
+import std.hash;
+import std.toml;
+
+public exception Error { string v_message; }
+public void require(bool v_ok, string v_message) { if (!v_ok) { throw Error(v_message); } }
+public bool has(toml.Document w_doc, string v_parent, string v_key) {
+    int64 v_i = 0;
+    while (v_i < (w_doc?.count(v_parent) ?? 0)) {
+        if (w_doc?.keyAt(v_parent, v_i) == v_key) { return true; }
+        v_i = v_i + 1;
+    }
+    return false;
+}
+public string pointer(string v_key) { return v_key.replaceAll("~", "~0").replaceAll("/", "~1"); }
+public string nativeValue(toml.Document w_doc, string v_path, int64 v_depth) {
+    require(v_depth < 32, "native manifest depth limit");
+    string v_kind = w_doc?.kind(v_path) ?? "";
+    if (v_kind == "string") {
+        string v_value = w_doc?.stringAt(v_path) ?? "";
+        return json.quote(v_value, 1048576);
+    }
+    if (v_kind == "int64") { return (w_doc?.integerAt(v_path) ?? 0).toString(); }
+    if (v_kind == "bool") { return (w_doc?.booleanAt(v_path) ?? false).toString(); }
+    require(v_kind == "array" || v_kind == "table", "unsupported native manifest value: " + v_path);
+    string v_result = "["; if (v_kind == "table") { v_result = "{"; }
+    int64 v_i = 0;
+    while (v_i < (w_doc?.count(v_path) ?? 0)) {
+        if (v_i > 0) { v_result = v_result + ", "; }
+        string v_key = v_i.toString();
+        if (v_kind == "table") {
+            v_key = w_doc?.keyAt(v_path, v_i) ?? "";
+            string v_outputKey = v_key;
+            v_result = v_result + json.quote(v_outputKey, 1048576) + " = ";
+        }
+        v_result = v_result + nativeValue(w_doc, v_path + "/" + pointer(v_key), v_depth + 1);
+        require(v_result.byteLength() <= 1048576, "native manifest output limit");
+        v_i = v_i + 1;
+    }
+    if (v_kind == "table") { return v_result + "}"; }
+    return v_result + "]";
+}
+public void directory(string v_path) {
+    if (fs.exists(v_path)) {
+        paths.identity(v_path);
+        require(fs.kind(v_path) == fs.PathKind.Directory, "not a directory: " + v_path);
+        return;
+    }
+    string v_parent = paths.parent(v_path);
+    require(v_parent != "" && v_parent != v_path, "absolute directory path required");
+    directory(v_parent);
+    fs.createDirectory(v_path);
+}
+public void copyInput(string v_root, string v_relative, string v_target, Map<string,string> w_hashes) {
+    string v_source = v_root + "/" + v_relative; paths.relative(v_root, v_source); paths.identity(v_source);
+    require(paths.linkCount(v_source) == 1 && fs.size(v_source) <= 268435456, "SDK input limit or linked file");
+    NativeBuffer s_data = new NativeBuffer(fs.size(v_source)); NativeBuffer w_data = s_data;
+    int64 v_size = fs.readBytes(v_source, w_data); require(v_size == s_data.count(), "short SDK input read");
+    hash.Sha256 s_hash = new hash.Sha256(); s_hash.update(w_data, 0, v_size);
+    require(s_hash.finish() == w_hashes?.[v_relative], "SDK input changed while copying: " + v_relative);
+    directory(paths.parent(v_target)); require(!fs.exists(v_target), "SDK copy destination exists");
+    fs.saveBytes(v_target, w_data, v_size);
+}
+public void copyTree(string v_root, string v_relative, string v_target, Map<string,string> w_hashes) {
+    string v_source = v_root + "/" + v_relative; paths.relative(v_root, v_source); paths.identity(v_source);
+    List<string> s_items = new List<string>(); List<string> w_items = s_items;
+    paths.walk(v_source, w_items, 32, 4096, 1048576); directory(v_target);
+    for (string v_item in s_items) {
+        if (v_item.endsWith("/")) { directory(v_target + "/" + v_item.trimSuffix("/")); }
+        else { copyInput(v_root, v_relative + "/" + v_item, v_target + "/" + v_item, w_hashes); }
+    }
+}
+public string env(string v_key) {
+    List<string> s_items = new List<string>();
+    List<string> w_items = s_items;
+    process.environment(w_items, 1048576);
+    for (string v_item in s_items) {
+        if (v_item.startsWith(v_key + "=")) { return v_item.trimPrefix(v_key + "="); }
+    }
+    return "";
+}
+public void environment(Map<string,string> w_overrides, List<string> w_output) {
+    List<string> s_current = new List<string>(); List<string> w_current = s_current;
+    process.environment(w_current, 1048576);
+    for (string v_entry in s_current) {
+        int64 v_equal = v_entry.indexOf("=");
+        if (v_equal <= 0 || w_overrides?.[v_entry.slice(0, v_equal)] == null) { w_output?.add(v_entry); }
+    }
+    for (string v_key, string v_value in w_overrides) {
+        require(!v_key.toLower().startsWith("meo_"), "runtime environment cannot override Meo tool selection");
+        require(v_key != "" && !v_key.contains("=") && !v_key.containsRune(0) && !v_value.containsRune(0), "invalid environment override");
+        w_output?.add(v_key + "=" + v_value);
+    }
+}
+public string home() {
+    string v_home = env("MEOW_HOME");
+    if (v_home != "") { return paths.canonical(v_home); }
+    string v_parent = paths.parent(paths.executable());
+    int64 v_depth = 0;
+    while (v_depth < 4 && v_parent != "") {
+        if (fs.exists(v_parent + "/catalogue/commands.toml")) { return v_parent; }
+        string v_next = paths.parent(v_parent);
+        if (v_next == v_parent) { break; }
+        v_parent = v_next; v_depth = v_depth + 1;
+    }
+    throw Error("Meow assets not found beside executable; set MEOW_HOME");
+}
+public string field(json.Document w_doc, json.Node w_obj, string v_key) {
+    return w_doc?.stringAt(w_doc?.requireField(w_obj, v_key)) ?? throw Error("expired JSON document");
+}
+public bool id(string v_id) {
+    if (v_id.codePointCount() != 64) { return false; }
+    int64 v_i = 0;
+    while (v_i < 64) {
+        string v_c = v_id.slice(v_i, v_i + 1);
+        if (!"0123456789abcdef".contains(v_c)) { return false; }
+        v_i = v_i + 1;
+    }
+    return true;
+}
+int64 _run(string v_exe, List<string> w_args, string v_cwd, bool v_quiet) {
+    NativeBuffer s_input = new NativeBuffer(0);
+    NativeBuffer w_input = s_input;
+    NativeBuffer s_out = new NativeBuffer(1048576);
+    NativeBuffer w_out = s_out;
+    NativeBuffer s_err = new NativeBuffer(1048576);
+    NativeBuffer w_err = s_err;
+    process.Capture s_result = new process.Capture();
+    process.Capture w_result = s_result;
+    process.capture(v_exe, w_args, v_cwd, null, w_input, w_out, w_err, 300000, w_result);
+    if (!v_quiet) { console.writeExact(text.decodeUtf8(w_out, 0, s_result.v_stdoutBytes)); }
+    console.writeError(text.decodeUtf8(w_err, 0, s_result.v_stderrBytes));
+    return s_result.v_status;
+}
+
+public int64 run(string v_exe, List<string> w_args, string v_cwd) { return _run(v_exe, w_args, v_cwd, false); }
+public int64 runQuiet(string v_exe, List<string> w_args, string v_cwd) { return _run(v_exe, w_args, v_cwd, true); }

@@ -1,0 +1,21 @@
+schema = 1
+[[templates]]
+id = "cli"
+kind = "cli"
+backend_template = "cli"
+[[templates]]
+id = "package"
+kind = "package"
+backend_template = "lib"
+[[templates]]
+id = "c-library"
+kind = "c-library"
+backend_template = "lib"
+source_file = "templates/c-library/main.meo.tmpl"
+
+[[templates]]
+id = "app"
+kind = "app"
+backend_template = "cli"
+source_file = "templates/app/main.meo.tmpl"
+sdk = "gui"

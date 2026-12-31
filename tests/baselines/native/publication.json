@@ -717,17 +717,17 @@
       "lines": 98,
       "sha256": "5ed8f9d79083f94d9427d296fc0ab3643234c74f1cfb261745bafe3fa45a961f"
     },
-    "tests/integration/graphics/nuklear158/generate.py": {
+    "meow/tests/integration/graphics/nuklear158/generate.py": {
       "bytes": 6139,
       "lines": 111,
       "sha256": "c568f37cb948d3f01f85f437b0d1857949ee27ea309ed0bb51f1845d90f352bc"
     },
-    "tests/integration/graphics/nuklear158/provider.c": {
+    "meow/tests/integration/graphics/nuklear158/provider.c": {
       "bytes": 2970,
       "lines": 106,
       "sha256": "8a2e562c923c105fecfb56fade09ae845010bb377f6b8160898cd1d3c2f32cc6"
     },
-    "tests/integration/graphics/nuklear158/render.h": {
+    "meow/tests/integration/graphics/nuklear158/render.h": {
       "bytes": 5283,
       "lines": 125,
       "sha256": "74068ecab834c21b5d93c553358fc5c6ea66d8fd1abab482aee3609b97afdd7a"

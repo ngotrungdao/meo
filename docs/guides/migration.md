@@ -137,16 +137,16 @@ The [complete CLI example](../../tests/language/records/struct_data_tests.py)
 sends a `Row` through a channel before calling `apply`. A `List<Row>`
 field in `Cache` would be invalid, as would `List<embed Entry>` in
 `Row`. Keep `Row` out of class method signatures and bodies as well.
-The [workbench](../../applications/workbench/database.meo) follows the
+The [workbench](../../meow/applications/workbench/database.meo) follows the
 same rule when a database reply updates the view.
 
 ### Measure the cost of each snapshot
 
-The [note service](../../applications/note_service/src/note_service/main.meo)
+The [note service](../../meow/applications/note_service/src/note_service/main.meo)
 uses `readJob` to turn a completed request into a message. The
-[notes package](../../packages/notes/src/notes/api.meo) uses `perform`
+[notes package](../../meow/packages/notes/src/notes/api.meo) uses `perform`
 to read a worker-local database and return a `Snapshot`. The
-[workbench](../../applications/workbench/database.meo) uses `apply` to
+[workbench](../../meow/applications/workbench/database.meo) uses `apply` to
 update a manager from that reply. These top-level functions keep the
 database and UI objects on their respective sides of the channel.
 A method can still return the scalar or string needed to build a message.

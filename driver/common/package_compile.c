@@ -47,8 +47,21 @@ static int validate_library_native(void *context, FILE *generated, FILE *declara
 static int prepare_output(MeoSourceBuild *out, void *context) {
     PackageBuild *build = context;
     package_select_native_paths(build->graph, out);
-    if (!package_collect_native_paths(build->graph, build->package, build->paths, out->contracts) ||
-        !build->prepare(build))
+    if (!package_collect_native_paths(build->graph, build->package, build->paths, out->contracts))
+        return 0;
+    if (build->package->manifest.source_artifact) {
+        int native = build->paths->header_count || build->paths->library_count || build->paths->units.count ||
+                     build->paths->units.dir_count || build->paths->units.framework_count;
+        for (Package *package = build->graph->packages; package; package = package->next)
+            if (package->native_source && *package->native_source)
+                native = 1;
+        if (native) {
+            fprintf(stderr, "%s: package.artifact=c-source requires self-contained sources; native provider export is unavailable\n",
+                    build->package->manifest_path);
+            return 0;
+        }
+    }
+    if (!build->prepare(build))
         return 0;
     meo_link_units = package_link_units(build->paths);
     if (!build->generated || !build->declarations || !build->symbols ||

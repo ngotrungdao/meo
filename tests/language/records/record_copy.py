@@ -59,7 +59,7 @@ void main() {
 
 def measure(root, compiler):
     # Keep the original and all copies live together, without a send or receive.
-    notes = FIX.parent / "packages/notes/src/notes/api.meo"
+    notes = FIX.parent / "meow/packages/notes/src/notes/api.meo"
     snapshot = next(line for line in notes.read_text(encoding="utf-8").splitlines()
                     if line.startswith("public record Snapshot "))
     setup = snapshot + """

@@ -1,0 +1,7 @@
+[package]
+name = "meowhost"
+kind = "library"
+
+[native]
+source = "native/host.h"
+include_dirs = ["native"]

@@ -1,0 +1,4 @@
+{
+  "README.md": "Meow-owned test navigation, not an executable fixture.",
+  "run.py": "Explicit Meow test entry point using the shared runner."
+}

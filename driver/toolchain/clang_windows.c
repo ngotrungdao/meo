@@ -26,6 +26,19 @@ int meo_windows_clang_toolchain(MeoWindowsClang *toolchain, wchar_t *executable,
         return 0;
     if (!meo_windows_compiler_directory(root, capacity))
         return 0;
+    /* A relocated compiler may use an explicitly selected installed toolchain.
+       Standard packages still resolve beside the compiler itself. */
+    DWORD override_length = GetEnvironmentVariableW(L"MEO_TOOLCHAIN_ROOT", NULL, 0);
+    if (override_length) {
+        if (override_length > capacity)
+            return 0;
+        DWORD actual_length = GetEnvironmentVariableW(L"MEO_TOOLCHAIN_ROOT", root, (DWORD)capacity);
+        if (!actual_length || actual_length >= capacity)
+            return 0;
+        if (!((root[0] && root[1] == L':' && (root[2] == L'\\' || root[2] == L'/')) ||
+              (root[0] == L'\\' && root[1] == L'\\')))
+            return 0;
+    }
     if (meo_wide_format(executable, capacity, L"%ls\\llvm\\bin\\clang.exe", root) < 0 ||
         meo_wide_format(linker, capacity, L"%ls\\llvm\\bin\\ld.lld.exe", root) < 0 ||
         meo_wide_format(sysroot, capacity, L"%ls\\mingw", root) < 0)

@@ -5,9 +5,9 @@ Plans track implementation and review evidence. Use the
 [roadmap](../docs/roadmap.md) for priorities.
 
 - [Phase 44 — Qualify Meo for dependable use](phase-44.md) (implementation started; maturity and CLI work remain incomplete; qualification gates open)
-- Phase 44 companions: [Dart/Flutter research](phase-44-toolchain-research.md), [CLI capability parity](phase-44-cli-parity.md) and [data-driven toolchain contract](phase-44-toolchain.md) (proposed command/provider ecosystem)
-- [Phase 44 folder layout](phase-44-toolchain-layout.md) (proposed; recorded 2026-12-31; separate language and CLI development)
-- [Phase 44 Meo CLI and bootstrap](phase-44-cli-bootstrap.md) (proposed; C compiler/runtime, Meo toolchain and qualified compiler-pin updates)
+- Phase 44 companions: [Dart/Flutter research](../meow/plans/phase-44-toolchain-research.md), [CLI capability parity](../meow/plans/phase-44-cli-parity.md) and [Meow toolkit contract](../meow/plans/phase-44-toolchain.md) (implemented experimental commands, SDK adapters and session integration)
+- [Phase 44 folder layout](../meow/plans/phase-44-toolchain-layout.md) (implementation layout; recorded 2026-12-31; separate language and CLI development)
+- [Phase 44 Meow and bootstrap](../meow/plans/phase-44-cli-bootstrap.md) (implemented development bootstrap; separate Meow in meow/, C Meo compiler/runtime and qualified pin/cleanup rules)
 - [Phase 43 — One owner for remaining compiler rules](phase-43.md) (completed; Windows x64, Linux WSL and installed VS Code hosts)
 - [Phase 42 — Finish compiler rule ownership and editor parity](phase-42.md) (implemented with verification notes)
 - [Phase 41 — Ownership across expressions, native calls and debugging](phase-41.md) (implemented with verification notes)

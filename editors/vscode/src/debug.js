@@ -9,6 +9,7 @@ const {
   compilerAvailable,
   findProjectRoot,
   getCompilerPath,
+  getProjectCommand,
 } = require("./project");
 const { reportFailure } = require("./feedback");
 const { findLldbDap, supportsAdapter } = require("./lldb");
@@ -95,7 +96,7 @@ function registerDebug(context, vscode, channel) {
           ["Create CLI Project", "Show Output"]);
         return undefined;
       }
-      const compiler = getCompilerPath(vscode);
+      const compiler = getProjectCommand(vscode, root);
       if (!checkCompilerAndLldb(vscode, channel, compiler, root)) return undefined;
       if (!programArgs(vscode, root, config.args)) return undefined;
       return saveProject(vscode, root).then(saved =>
@@ -109,7 +110,7 @@ function registerDebug(context, vscode, channel) {
       const config = session.configuration || {};
       const root = config.projectRoot;
       if (!root) return undefined;
-      const compiler = getCompilerPath(vscode);
+      const compiler = getProjectCommand(vscode, root);
       const adapter = checkCompilerAndLldb(vscode, channel, compiler, root);
       if (!adapter) return undefined;
       if (!supportsAdapter(adapter, root)) {

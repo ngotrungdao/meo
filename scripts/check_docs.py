@@ -118,9 +118,12 @@ def inventory_errors(vocabulary, symbols, declarations, methods, contextual=()):
 
 def check(root, current=False):
     docs = root / "docs"
-    pages = set(docs.rglob("*.md"))
+    pages = set(docs.rglob("*.md")) | set((root / "meow/docs").rglob("*.md"))
     paths = pages | {root / "README.md", root / "AGENTS.md", docs / "README.md"}
+    if (root / "meow/README.md").is_file():
+        paths.add(root / "meow/README.md")
     if not current:
+        paths.update((root / "meow/plans").rglob("*.md"))
         paths.update((root / "plans").rglob("*.md"))
         for folder in ("examples", "editors", "tests/platform"):
             paths.update(p for p in (root / folder).rglob("README.md")

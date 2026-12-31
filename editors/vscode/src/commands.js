@@ -9,6 +9,7 @@ const {
   programArgs,
   compilerAvailable,
   getCompilerPath,
+  getProjectCommand,
 } = require("./project");
 const { makeDebugConfiguration } = require("./debug");
 const { reportFailure, firstDiagnosticLine } = require("./feedback");
@@ -140,7 +141,7 @@ async function projectCommand(vscode, channel, args, label, problems) {
     return false;
   }
   const root = project.root;
-  const compiler = resolveCompilerPath(getCompilerPath(vscode), root);
+  const compiler = resolveCompilerPath(getProjectCommand(vscode, root), root);
   if (!compiler) {
     reportFailure(vscode, channel, "Meo: cannot find compiler " + getCompilerPath(vscode),
       ["Open Settings", "Show Output"]);
@@ -216,7 +217,7 @@ async function debugProject(vscode, channel) {
       ["Show Output"]);
     return;
   }
-  const compiler = getCompilerPath(vscode);
+  const compiler = getProjectCommand(vscode, project.root);
   if (!compilerAvailable(compiler, project.root)) {
     reportFailure(vscode, channel,
       `Meo: cannot find compiler '${compiler}'. Install it or set meo.compilerPath.`,

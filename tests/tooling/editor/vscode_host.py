@@ -41,12 +41,27 @@ def default_code():
     return Path(found) if found else None
 
 
-def run_code(code, args, timeout=120):
+def code_command(code, args, environment=None):
+    env = (environment if environment is not None else os.environ).copy()
     if os.name == "nt" and code.suffix.lower() in (".cmd", ".bat"):
-        command = ["cmd", "/c", str(code), *args]
-    else:
-        command = [str(code), *args]
-    return subprocess.run(command, capture_output=True, text=True,
+        root = code.parent.parent
+        executable = root / "Code.exe"
+        cli = root / "resources/app/out/cli.js"
+        if not cli.is_file():
+            import re
+            match = re.search(r'%~dp0([^"\r\n]+cli\.js)', code.read_text(encoding="utf-8"))
+            if match:
+                cli = (code.parent / match.group(1)).resolve()
+        if not executable.is_file() or not cli.is_file():
+            raise RuntimeError("VS Code CLI installation is incomplete")
+        env["ELECTRON_RUN_AS_NODE"] = "1"
+        return [str(executable), str(cli), *args], env
+    return [str(code), *args], env
+
+
+def run_code(code, args, timeout=120):
+    command, env = code_command(code, args)
+    return subprocess.run(command, env=env, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout)
 
 
@@ -86,9 +101,7 @@ def install_profile(code, work, candidate):
 
 
 def run_host(code, args, env, report, timeout):
-    cmd = [str(code), *args]
-    if os.name == "nt" and code.suffix.lower() in (".cmd", ".bat"):
-        cmd = ["cmd", "/c", *cmd]
+    cmd, env = code_command(code, args, env)
     # Drain both pipes while the CLI waits for the isolated window to exit.
     host = subprocess.Popen(cmd, cwd=report.parent, env=env, start_new_session=os.name != "nt",
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,

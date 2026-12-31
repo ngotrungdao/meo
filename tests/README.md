@@ -187,3 +187,9 @@ python3 -B tests/memory/allocations/run_sanitizers.py --compiler "$work/meo" --c
    [Review entries](asset_review.json) preserve dynamic paths and unresolved
    ownership with reasons. Investigate before adding an exception and
    remove it when a reference becomes visible. Never auto-delete a case.
+
+## Meow product tests
+
+Meow-only suites, native host fixtures and their command metadata live in
+[meow/tests](../meow/tests/README.md). The root inventory includes that product
+inventory once. Compiler/runtime and cross-product application tests remain here.

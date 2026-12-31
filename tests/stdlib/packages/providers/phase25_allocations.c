@@ -24,7 +24,7 @@ int meo_valid_module_name(const char *name) {
 
 #define malloc counted_malloc
 #define free counted_free
-#include "../../../../driver/common/cli_commands.c"
+#include "../../../../driver/common/commands/cli_commands.c"
 #undef free
 #undef malloc
 

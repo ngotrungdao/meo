@@ -10,7 +10,7 @@ import re
 import shutil
 import tempfile
 
-from tests.integration.graphics.sdl import ROOT, toolchain
+from meow.tests.integration.graphics.sdl import ROOT, toolchain
 from tests.support.project import invoke as run
 
 FIX = ROOT / "tests"

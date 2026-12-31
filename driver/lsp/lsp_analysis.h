@@ -12,6 +12,7 @@ void meo_lsp_analysis_destroy(MeoLspAnalysis *analysis);
 int meo_lsp_analysis_open_project(MeoLspAnalysis *analysis, const char *root_path,
                                   char *error, size_t error_capacity);
 int meo_lsp_analysis_has_project(const MeoLspAnalysis *analysis);
+int meo_lsp_analysis_verify_inputs(MeoLspAnalysis *analysis, char *error, size_t error_capacity);
 const char *meo_lsp_document_module(MeoLspAnalysis *analysis, const char *path);
 void meo_lsp_analysis_reset_overrides(MeoLspAnalysis *analysis);
 int meo_lsp_analysis_override(MeoLspAnalysis *analysis, const char *path,

@@ -5,6 +5,7 @@ const path = require("path");
 const { JsonRpcConnection } = require("./rpc");
 const {
   getCompilerPath,
+  getProjectCommand,
   resolveCompilerPath,
   findProjectRoot,
 } = require("../project");
@@ -35,7 +36,10 @@ class LspClient {
   }
 
   async start() {
-    const rootUri = this.vscode.Uri.file(this.root).toString();
+    const meow = require("../meow");
+    const project = meow.isMeow(this.root) ? await meow.describe(this.command, this.root) : null;
+    const rootUri = this.vscode.Uri.file(project ? project.backendRoot : this.root).toString();
+    this.backendRoot = project?.backendRoot;
     this.connection = new JsonRpcConnection({
       command: this.command,
       args: ["lsp", "--stdio"],
@@ -75,7 +79,7 @@ class LspClient {
   }
 
   watchProject(dependencies = []) {
-    const roots = new Set([this.root, ...dependencies.filter(root =>
+    const roots = new Set([this.root, ...(this.backendRoot ? [this.backendRoot] : []), ...dependencies.filter(root =>
       typeof root === "string" && path.isAbsolute(root))]);
     for (const [root, watcher] of this.watchers) {
       if (!roots.has(root)) {
@@ -90,11 +94,16 @@ class LspClient {
   watchRoot(root) {
     const { workspace, RelativePattern } = this.vscode;
     if (!workspace.createFileSystemWatcher || !RelativePattern) return;
-    const pattern = new RelativePattern(root, "**/{*.meo,meo.toml,meo.lock}");
+    const pattern = new RelativePattern(root, "**/{*.meo,meo.toml,meo.lock,meow.toml,meow.lock}");
     const watcher = workspace.createFileSystemWatcher(pattern);
     this.watchers.set(root, watcher);
-    const changed = (uri, type) => {
+    const changed = async (uri, type) => {
       if (!this.initialized) return;
+      if (uri.fsPath && ["meow.toml", "meow.lock"].includes(path.basename(uri.fsPath))) {
+        try { await require("../meow").describe(this.command, this.root); }
+        catch (error) { this.channel.appendLine(error.message); return; }
+        if (!this.initialized) return;
+      }
       const key = uri.toString();
       const open = workspace.textDocuments.find(doc => doc.uri.toString() === key);
       if (type === 3 && open && open.isDirty) return;
@@ -340,7 +349,7 @@ class LspManager {
     const existing = this.clients.get(key);
     if (existing) return existing.ready;
     if (this.failed.has(key)) return undefined;
-    const configured = getCompilerPath(this.vscode);
+    const configured = getProjectCommand(this.vscode, root);
     const compiler = resolveCompilerPath(configured, root);
     if (!compiler) {
       this.failOnce(key,
@@ -592,7 +601,7 @@ function registerLsp(context, vscode, channel) {
   if (typeof vscode.workspace.onDidChangeConfiguration === "function") {
     listeners.push(vscode.workspace.onDidChangeConfiguration(event => {
       if (event && typeof event.affectsConfiguration === "function" &&
-          event.affectsConfiguration("meo.compilerPath"))
+          (event.affectsConfiguration("meo.compilerPath") || event.affectsConfiguration("meow.executablePath")))
         manager.restartAll();
     }));
   }

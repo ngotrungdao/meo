@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "tests"
 RECORD = ROOT / "tests/baselines/native"
 sys.path[:0] = [str(p) for p in (ROOT, ROOT / "scripts",
-                                  FIXTURES / "integration/graphics/nuklear158", FIXTURES / "interop/providers/lvgl159")]
+                                  ROOT / "meow/tests/integration/graphics/nuklear158", FIXTURES / "interop/providers/lvgl159")]
 from tests.interop.bindings.native_generation_tests import SQLITE, sqlite_decisions
 from native_bindings import reviewed_calls
 import generate as panel
@@ -59,7 +59,7 @@ def recipes():
     return dict(
         database=dict(version="3.55.0", files={"api.meo": SQLITE}, functions=sqlite_decisions(),
                       sha256="c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782"),
-        canvas=sample("integration/graphics/nuklear158", "4.13.4", options, ["api.meo", "provider.c", "render.h"],
+        canvas=sample(ROOT / "meow/tests/integration/graphics/nuklear158", "4.13.4", options, ["api.meo", "provider.c", "render.h"],
                       sha256=nk["input_sha256"], defines=nk["defines"], plan=calls.data,
                       declarations=header.splitlines()[:8]),
         widgets=sample("interop/providers/lvgl159", "9.6.1", tree.decisions(), ["api.meo", "provider.c", "tree.h"],

@@ -138,6 +138,7 @@ int main(int argc, char **argv) {
     libraries[0].u.str.ptr = "lib.a";
     Package package = {0};
     package.root = root;
+    package.native_root = root;
     char manifest[] = "probe";
     package.manifest_path = manifest;
     package.native_index = SIZE_MAX;

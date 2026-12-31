@@ -275,7 +275,9 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
     if (mode == MEO_DEBUG_TEST)
         meo_debug_view_hide_runner(view);
     program = driver_utf8_path(executable);
-    cwd_utf8 = driver_utf8_path(cwd);
+    char *invocation_cwd = driver_utf8_path(cwd);
+    cwd_utf8 = invocation_cwd ? meo_manifest_debug_directory(&manifest, manifest_display, invocation_cwd) : NULL;
+    free(invocation_cwd);
     adapter_utf8 = driver_utf8_path(adapter);
     size_t argument_count = (size_t)argc - first_argument;
     program_arguments = calloc(argument_count + 1, sizeof(*program_arguments));

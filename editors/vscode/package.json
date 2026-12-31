@@ -23,7 +23,9 @@
     "onCommand:meo.check",
     "onCommand:meo.test",
     "onCommand:meo.showLspLog",
-    "onCommand:meo.restartLsp"
+    "onCommand:meo.restartLsp",
+    "workspaceContains:**/meow.toml",
+    "onCommand:meow.command"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -79,6 +81,10 @@
       {
         "command": "meo.restartLsp",
         "title": "Meo: Restart Language Server"
+      },
+      {
+        "command": "meow.command",
+        "title": "Meow: Run Toolkit Command"
       }
     ],
     "configuration": {
@@ -102,6 +108,11 @@
           "description": "Program arguments passed after --.",
           "default": [],
           "scope": "resource"
+        },
+        "meow.executablePath": {
+          "type": "string",
+          "default": "meow",
+          "description": "Separate Meow executable used for Meow projects. Language semantics remain in its pinned Meo compiler."
         }
       }
     },

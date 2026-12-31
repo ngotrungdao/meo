@@ -973,3 +973,7 @@ context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->current_s
 context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->cursor_proofs
 context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->effect_discovery
 context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->semantic_observer
+
+# Shared project verification uses analysis overlays and the existing standard digest provider.
+call driver/analysis/analysis_project.c compiler/src/core/analysis.c project_input_override->meo_analysis_override_text
+include driver/host/package_digest.h stdlib/hash/native/hash.h

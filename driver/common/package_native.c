@@ -123,11 +123,11 @@ static int append_native_paths(Package *p, const char *target, toml_datum_t entr
         if (selected < 0) return 0;
         if (!selected) continue;
         PackagePath *rel = adapter_path(item, target);
-        PackagePath *candidate = rel && package_relative_path(rel) ? package_join(p->root, rel) : NULL;
+        PackagePath *candidate = rel && package_relative_path(rel) ? package_join(p->native_root, rel) : NULL;
         PackagePath *path = candidate ? package_canonical(candidate, 0) : NULL;
         free(rel);
         free(candidate);
-        if (!path || !package_inside(p->root, path)) {
+        if (!path || !package_inside(p->native_root, path)) {
             fprintf(stderr, "%s: native.%s path '%s' must name a file inside the package\n",
                     p->manifest_path, field, item);
             free(path);
@@ -654,10 +654,10 @@ static int collect_settings(Package *p, NativeUnits *units) {
     if (dirs.type != TOML_ARRAY) return 1;
     for (int i = 0; i < dirs.u.arr.size; ++i) {
         const char *item = dirs.u.arr.elem[i].u.str.ptr;
-        PackagePath *candidate = package_join_utf8(p->root, item);
+        PackagePath *candidate = package_join_utf8(p->native_root, item);
         PackagePath *dir = candidate ? package_canonical(candidate, 1) : NULL;
         free(candidate);
-        if (!dir || !package_inside(p->root, dir)) {
+        if (!dir || !package_inside(p->native_root, dir)) {
             fprintf(stderr, "%s: native.include_dirs '%s' must name a directory inside the package\n",
                     p->manifest_path, item);
             free(dir);
