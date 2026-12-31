@@ -40,6 +40,7 @@ int package_write_local_lock(FILE *file, Graph *graph, Package *root) {
         return 0;
     order_packages(root, packages, &count);
     int ok = fprintf(file, "format = 1\n") >= 0;
+    if (ok && graph->source_lock_digest[0]) ok = fprintf(file, "sources = \"%s\"\n", graph->source_lock_digest) >= 0;
     for (size_t i = 0; ok && i < count; i++) {
         Package *p = packages[i];
         ok = fprintf(file, "\n[[packages]]\nid = %llu\nname = ",
@@ -51,7 +52,8 @@ int package_write_local_lock(FILE *file, Graph *graph, Package *root) {
             Package *dep = p->deps[j];
             toml_datum_t item = toml_get(p->manifest.dependencies, dep->manifest.name);
             toml_datum_t path = toml_get(item, "path");
-            if (path.type != TOML_STRING) {
+            toml_datum_t git = toml_get(item, "git");
+            if (path.type != TOML_STRING && git.type != TOML_STRING) {
                 fputs("cannot lock an unsupported dependency\n", stderr);
                 ok = 0;
                 break;
@@ -59,8 +61,8 @@ int package_write_local_lock(FILE *file, Graph *graph, Package *root) {
             ok = fprintf(file, "\n[[edges]]\nfrom = %llu\nto = %llu\nname = ",
                          (unsigned long long)i, (unsigned long long)dep->lock_id) >= 0 &&
                  write_string(file, dep->manifest.name) &&
-                 fputs("\npath = ", file) != EOF &&
-                 write_string(file, path.u.str.ptr) && fputc('\n', file) != EOF;
+                 fputs(path.type == TOML_STRING ? "\npath = " : "\ngit = ", file) != EOF &&
+                 write_string(file, path.type == TOML_STRING ? path.u.str.ptr : git.u.str.ptr) && fputc('\n', file) != EOF;
         }
     }
     free(packages);

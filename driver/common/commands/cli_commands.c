@@ -6,12 +6,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+int meo_cli_create_kind(const char *name) {
+    if (!strcmp(name, "cli")) return MEO_CLI_CREATE_APPLICATION;
+    if (!strcmp(name, "lib")) return MEO_CLI_CREATE_LIBRARY;
+    if (!strcmp(name, "package")) return MEO_CLI_CREATE_PACKAGE;
+    return -1;
+}
+
+const char *meo_cli_create_usage(void) {
+    return "usage: meo create cli <name>\n       meo create lib <name>\n       meo create package <name>\n";
+}
+
 int meo_cli_valid_project_name(const char *name) {
     return meo_valid_module_name(name);
 }
 
 static const char *const commands[] = {
-    "create cli <name>", "create lib <name>", "run [--] [program arguments...]",
+    "create cli <name>", "create lib <name>", "create package <name>", "run [--] [program arguments...]",
+    "package <add|get|upgrade|verify|vendor|gc> [arguments...]",
     "debug --adapter-path", "debug --dap [--test module::test_name | -- program arguments...]",
     "build [--debug] [--locked] [--offline] [--no-weak-sets] [--no-weak-map-keys]",
     "update [dependency.path]", "fmt [--check|--write] file.meo", "check [path]",
@@ -78,6 +90,7 @@ static int doctor(MeoProbe probe) {
 /* A negative result delegates to the ordinary command dispatcher. */
 int meo_cli_info(int argc, const char *first, const char *second, MeoProbe probe) {
     if (argc < 2) return -1;
+    if (!strcmp(first, "package")) return -1;
     if (!strcmp(first, "help") || !strcmp(first, "--help") || !strcmp(first, "-h")) {
         if (argc <= 3) return help(argc == 3 ? second : NULL);
     } else if (argc == 3 && (!strcmp(second, "--help") || !strcmp(second, "-h"))) {
@@ -111,11 +124,15 @@ char *meo_cli_template_file(int kind, const char *name, int library) {
     if (library) {
         switch (kind) {
             case MEO_CLI_TEMPLATE_MANIFEST:
-                return format_template("[package]\nname = \"%s\"\nkind = \"library\"\n", name);
+                return format_template(library == MEO_CLI_CREATE_PACKAGE
+                    ? "[package]\nname = \"%s\"\nkind = \"package\"\n"
+                    : "[package]\nname = \"%s\"\nkind = \"library\"\n", name);
             case MEO_CLI_TEMPLATE_MAIN:
                 return format_template("module %s;\n\n/// Double a checked integer.\n/// Example: doubleValue(21)\npublic int64 doubleValue(int64 v_value) { return v_value * 2; }\n", name);
             case MEO_CLI_TEMPLATE_README:
-                return format_template("# %s\n\nRun meo test and meo run from example/ to try the public API.\n", name);
+                return format_template(library == MEO_CLI_CREATE_PACKAGE
+                    ? "# %s\n\nReusable Meo source package; no standalone DLL is produced.\nAdd a path dependency from your application. Run meo test and meo run from example/.\n"
+                    : "# %s\n\nNative shared library project (DLL on Windows). Run meo build here, or meo test and meo run from example/.\n", name);
             case MEO_CLI_TEST_FILE:
                 return format_template("module %s_test;\nimport %s { doubleValue };\npublic bool test_double() { return doubleValue(21) == 42; }\n", name);
             case MEO_CLI_EXAMPLE_MANIFEST:
@@ -150,7 +167,7 @@ char *meo_cli_template_file(int kind, const char *name, int library) {
                 "meo run\n"
                 "```\n", name);
         case MEO_CLI_TEMPLATE_GITIGNORE:
-            return format_template("build/\n", name);
+            return format_template("build/\n.meo/\n", name);
         default:
             return NULL;
     }

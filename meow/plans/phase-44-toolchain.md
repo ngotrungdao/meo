@@ -9,6 +9,8 @@ stays in C under `driver/`. See the [folder layout](phase-44-toolchain-layout.md
 and [C01–C18 capability register](phase-44-cli-parity.md).
 This remains part of [Phase 44 work package 44.5](../../plans/phase-44.md#445--finish-the-offline-packagedeveloper-workflow).
 The implementation record distinguishes delivered commands from future platform and release gates.
+The [approved outlook](outlook.md) governs framework scope, its default Nuklear
+GUI, CLI/REST application families, later microcontrollers and AI/game boundaries.
 
 ## Foundation implementation
 
@@ -59,9 +61,17 @@ C emission through Clang/LLD. The approved future public split is **Meo CLI
 projects only; Meow owns every other project type**. Existing non-CLI Meo commands
 such as `create lib` require an explicit compatibility/deprecation and project
 migration plan; this documentation update does not remove them today.
+The subsequently approved current Meo surface also includes `create package`
+for reusable source packages (`kind = "package"`), distinct from `create lib`
+native shared libraries (`kind = "library"`). Their common manifest and graph
+rules remain in Meo. See the [package acquisition research](github-packages-research.md).
 The [package migration](phase-44-toolchain-layout.md#ownership-and-dependencies) places
-non-stdlib packages in `meow/packages/`, leaving stdlib with Meo. Package management
-belongs to Meow; do not retain a parallel public Meo library/package-project UX.
+framework packages in `meow/packages/`, leaving stdlib with Meo. AI experiment
+packages live outside the framework under the [outlook](outlook.md). The approved
+[package-management plan](github-packages-research.md) gives one shared tool
+acquisition, source locking and caching, outside the compiler core. Meo exposes
+it and Meow delegates to it; Meow retains framework and SDK workflows. Any future retirement of the current Meo creation commands
+requires a separately approved compatibility and migration change.
 
 Start with exact-argument subprocess calls to existing Meo commands. Preserve
 working directory, stdio, cancellation, diagnostics and exit status. If a needed

@@ -6,7 +6,7 @@ backend_template = "cli"
 [[templates]]
 id = "package"
 kind = "package"
-backend_template = "lib"
+backend_template = "package"
 [[templates]]
 id = "c-library"
 kind = "c-library"

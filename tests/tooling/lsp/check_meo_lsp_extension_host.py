@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--code", type=Path)
     parser.add_argument("--vsix", type=Path, help="Install this exact staged extension")
     parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--shared-package-tool",type=Path,help="also qualify acquired Git packages and source-lock changes")
     args = parser.parse_args()
     compiler = args.compiler.resolve()
     code = args.code.resolve() if args.code else default_code()
@@ -95,14 +96,31 @@ def main():
         second_source.write_bytes(MAIN2.encode("utf-8"))
         second_helper.write_bytes(HELPER2.encode("utf-8"))
         dependency = work / "numbers"
-        (dependency / "src" / "numbers").mkdir(parents=True)
-        (dependency / "meo.toml").write_text(
-            '[package]\nname = "numbers"\nkind = "library"\n', encoding="utf-8")
+        subprocess.run([compiler, "create", "package", "numbers"], cwd=work, check=True)
         (dependency / "src" / "numbers" / "numbers.meo").write_text(
             "module numbers;\npublic int64 plus(int64 v_n) { return v_n + 1; }\n",
             encoding="utf-8")
         with (project / "meo.toml").open("a", encoding="utf-8") as manifest:
             manifest.write('\n[dependencies]\nnumbers = { path = "../numbers" }\n')
+        git_source = None
+        if args.shared_package_tool:
+            repository = work / "git-fixture"; repository.mkdir()
+            def git(*arguments):
+                subprocess.run(["git","-c","core.hooksPath=","-c","commit.gpgSign=false",*map(str,arguments)],cwd=repository,check=True,capture_output=True)
+            git("init","--template=");git("config","core.autocrlf","false")
+            subprocess.run([compiler,"create","package","extras"],cwd=repository,check=True)
+            git("add",".");git("-c","user.name=Meo Fixture","-c","user.email=fixture@example.invalid","commit","-m","source package");git("tag","v1")
+            config = work / "gitconfig"
+            subprocess.run(["git","config","--file",str(config),"url."+repository.as_uri()+".insteadOf","https://editor.invalid/packages"],check=True)
+            os.environ["GIT_CONFIG_GLOBAL"] = str(config)
+            os.environ["MEO_PACKAGE_TOOL"] = str(args.shared_package_tool.resolve())
+            os.environ["MEO_PACKAGE_CACHE"] = str(work/"package-cache")
+            selected = json.loads(subprocess.check_output([compiler,"package","add","extras","--git","https://editor.invalid/packages","--tag","v1","--subdir","extras","--json"],cwd=project))
+            identity = selected["sources"][0]["snapshot"]
+            git_source = project / ".meo/packages" / identity / "extras/src/extras/main.meo"
+            original = repository / "extras/src/extras/main.meo"
+            original.write_text(original.read_text().replace("* 2","* 3"),encoding="utf8")
+            git("add",".");git("-c","user.name=Meo Fixture","-c","user.email=fixture@example.invalid","commit","-m","updated source package");git("tag","-f","v1")
         subprocess.run([compiler, "update"], cwd=project, check=True)
         # Windows deletes its lock on close. POSIX locks a persistent inode.
         build = project / "build"
@@ -135,6 +153,7 @@ def main():
             "MEO_EXTENSION_HOST_REPORT": str(report),
             "MEO_SOURCE_CONTRACT_CASES": str(contracts),
         })
+        if git_source: environment["MEO_TEST_GIT_SOURCE"] = str(git_source)
         host_args = [
             *profile,
             "--extensionTestsPath", str(ROOT / "tests/vscode/lsp_extension_host_test.js"),
@@ -152,8 +171,15 @@ def main():
         print("diagnostics, definition, typed hover, multi-root and restart recovery verified")
         assert result.get('sourceContracts') == len([*factoring_cases(), *rule_owner_cases()]), result
         assert result.get('receiverAccess'), result
+        if args.shared_package_tool: assert result.get('gitPackage'), result
         retain_report(code, compiler, args.vsix, report, args.evidence)
-        shutil.rmtree(work)
+        # Git object files are read-only on Windows; this tree is owned by this test.
+        def remove_readonly(function, filename, exc):
+            if not isinstance(exc[1], PermissionError):
+                raise exc[1]
+            os.chmod(filename, 0o600)
+            function(filename)
+        shutil.rmtree(work, onerror=remove_readonly)
     except BaseException:
         print("LSP extension-host evidence retained at " + str(work), file=sys.stderr)
         raise

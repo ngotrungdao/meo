@@ -126,18 +126,20 @@ int meo_windows_info(int argc, wchar_t **argv) {
 }
 
 int driver_windows_create_command(int argc, wchar_t **argv) {
-    int library = argc >= 3 && !wcscmp(argv[2], L"lib");
+    char *type = argc >= 3 ? utf8_from_wide(argv[2]) : NULL;
+    int library = type ? meo_cli_create_kind(type) : -1;
+    free(type);
     if ((argc == 3 && !wcscmp(argv[2], L"--help")) ||
-        (argc == 4 && (library || !wcscmp(argv[2], L"cli")) && !wcscmp(argv[3], L"--help"))) {
-        fputs("usage: meo create cli <name>\n       meo create lib <name>\n", stdout);
+        (argc == 4 && (library >= 0) && !wcscmp(argv[3], L"--help"))) {
+        fputs(meo_cli_create_usage(), stdout);
         return 0;
     }
-    char *name = argc == 4 && (library || !wcscmp(argv[2], L"cli")) ? utf8_from_wide(argv[3]) : NULL;
-    if (argc != 4 || (!library && wcscmp(argv[2], L"cli")) || !name ||
+    char *name = argc == 4 && (library >= 0) ? utf8_from_wide(argv[3]) : NULL;
+    if (argc != 4 || library < 0 || !name ||
         !meo_cli_valid_project_name(name)) {
         free(name);
-        fputs("usage: meo create cli <name>\n       meo create lib <name>\n"
-              "  <name> must be a valid Meo module name\n", stderr);
+        fputs(meo_cli_create_usage(), stderr);
+        fputs("  <name> must be a valid Meo module name\n", stderr);
         return 2;
     }
     const wchar_t *directory = argv[3];
@@ -368,6 +370,76 @@ static int command_line_argument(CommandLine *line, const wchar_t *argument) {
     if (!command_line_append(line, L'"'))
         return 0;
     return 1;
+}
+
+/* Only launch mechanics here; command grammar and policy belong to the tool. */
+static BOOL WINAPI package_console_interrupt(DWORD event) {
+    return event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT;
+}
+
+int driver_windows_package_command(int argc, wchar_t **argv) {
+    wchar_t self[32768], tool[32768];
+    DWORD n = GetModuleFileNameW(NULL, self, 32768);
+    if (!n || n >= 32768) return 1;
+    DWORD selected = GetEnvironmentVariableW(L"MEO_PACKAGE_TOOL", tool, 32768);
+    if (selected >= 32768) return 1;
+    if (!selected) {
+        wcscpy(tool, self);
+        wchar_t *leaf = wcsrchr(tool, L'\\');
+        if (!leaf) return 1;
+        wcscpy(leaf + 1, L"meo-package.exe");
+        if (GetFileAttributesW(tool) == INVALID_FILE_ATTRIBUTES) {
+            wchar_t root[32768];
+            DWORD length = GetEnvironmentVariableW(L"MEO_TOOLCHAIN_ROOT", root, 32768);
+            if (length && length < 32740) {
+                swprintf(tool, 32768, L"%ls\\meo-package.exe", root);
+            }
+            if (GetFileAttributesW(tool) == INVALID_FILE_ATTRIBUTES) {
+                if (!SearchPathW(NULL, L"meo-package.exe", NULL, 32768, tool, NULL)) {
+                    fputs("shared package tool missing; install meo-package or set MEO_PACKAGE_TOOL\n", stderr);return 1;
+                }
+            }
+        }
+    }
+    if (!(tool[0] && ((tool[1] == L':' && (tool[2] == L'\\' || tool[2] == L'/')) || (tool[0] == L'\\' && tool[1] == L'\\')))) {
+        fputs("MEO_PACKAGE_TOOL must be an absolute executable path\n", stderr);return 1;
+    }
+    CommandLine line = {0};
+    const wchar_t *prefix[] = {tool, L"--compiler", self};
+    int ok = 1;
+    for (int i = 0; ok && i < 3; ++i)
+        ok = (!i || command_line_append(&line, L' ')) && command_line_argument(&line, prefix[i]);
+    for (int i = 2; ok && i < argc; ++i)
+        ok = command_line_append(&line, L' ') && command_line_argument(&line, argv[i]);
+    if (!ok) {free(line.text);return 1;}
+    STARTUPINFOW launch = {0};PROCESS_INFORMATION child = {0};launch.cb = sizeof launch;
+    HANDLE job = CreateJobObjectW(NULL, NULL);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {0};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!job || !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits) ||
+        !SetConsoleCtrlHandler(package_console_interrupt, TRUE)) {
+        fprintf(stderr, "cannot contain shared package process (Windows error %lu)\n", GetLastError());
+        if (job) CloseHandle(job);
+        free(line.text);return 1;
+    }
+    int status = 1;
+    if (!CreateProcessW(tool, line.text, NULL, NULL, TRUE, CREATE_SUSPENDED, NULL, NULL, &launch, &child)) {
+        fprintf(stderr, "cannot start shared package tool (Windows error %lu)\n", GetLastError());
+    } else if (!AssignProcessToJobObject(job, child.hProcess) || ResumeThread(child.hThread) == (DWORD)-1) {
+        fprintf(stderr, "cannot contain shared package tool (Windows error %lu)\n", GetLastError());
+        TerminateProcess(child.hProcess, 1);
+        WaitForSingleObject(child.hProcess, INFINITE);
+        CloseHandle(child.hThread);CloseHandle(child.hProcess);
+    } else {
+        DWORD result = 1;
+        if (WaitForSingleObject(child.hProcess, INFINITE) == WAIT_OBJECT_0 && GetExitCodeProcess(child.hProcess, &result)) status = (int)result;
+        CloseHandle(child.hThread);CloseHandle(child.hProcess);
+    }
+    CloseHandle(job);
+    if (!SetConsoleCtrlHandler(package_console_interrupt, FALSE)) {
+        fprintf(stderr, "cannot restore package console handler (Windows error %lu)\n", GetLastError());status = 1;
+    }
+    free(line.text);return status;
 }
 
 int driver_windows_run_command(int argc, wchar_t **argv) {

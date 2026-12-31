@@ -3,6 +3,8 @@
 > **Status:** current index · **Authority:** planning navigation · **Owner:** Meow maintainers
 
 - [Product migration](product-migration.md)
+- [Meow outlook and application scope](outlook.md)
+- [GitHub package installation research](github-packages-research.md)
 - [Toolkit implementation and contracts](phase-44-toolchain.md)
 - [Mobile application workflow](mobile-workflow.md)
 - [Folder ownership](phase-44-toolchain-layout.md)

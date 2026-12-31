@@ -164,7 +164,11 @@ Both checks built a release and debug executable, forwarded a spaced
 argument and preserved the last executable after source rejection.
 The Mac ran a project with a clean environment and home using host Xcode.
 A pristine Windows installation remains pending.
-Local projects do not require Git. Snapshot preparation uses Git. The driver rejects direct Git dependencies.
+Those clean-host checks used local dependencies and reviewed offline snapshots.
+Current [Git source acquisition](../tooling/dependencies.md#git-source-packages)
+uses a separate shared tool; the existing clean-host evidence does not qualify
+that tool or its distribution. Prepared builds still require no implicit Git
+fetch.
 
 The original Windows doctor probe required a target-prefixed header
 although the staged MinGW uses `mingw/include/stdio.h`. The corrected

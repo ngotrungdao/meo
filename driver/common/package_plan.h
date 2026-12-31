@@ -19,6 +19,7 @@ typedef struct {
     unsigned disabled_features;
     const char *output_name;
     int library_build;
+    int source_package;
     MeoBuildProfile profile;
 } MeoPackagePlan;
 

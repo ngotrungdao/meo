@@ -72,7 +72,7 @@ done:
 }
 
 int package_entry_sources(Graph *graph, Package *package, const MeoSource **files, size_t *count) {
-    if (!strcmp(package->manifest.kind, "library"))
+    if (meo_package_kind_is_dependency(package->manifest.kind))
         return package_load_module(graph, package, package->manifest.name, files, count);
     const char *entry = package->manifest.entry;
     char *default_entry = NULL, *copy = NULL, **parts = NULL;

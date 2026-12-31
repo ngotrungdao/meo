@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "qualification": "Development checkpoint: project C artifacts, source/native rejection, SDK workflows, real projects, compiler retention and managed/native cleanup qualified on Windows x64, Ubuntu WSL x64 and experimental macOS arm64; installed VS Code acceptance on Windows/Linux; mobile app end-to-end, macOS editor and release qualification remain open",
+  "qualification": "Development checkpoint: shared Meo-written Git source package tool, both Meo/Meow front ends, real project builds, dependency LSP/DAP, cancellation, rollback and allocation checks qualified on Windows x64, Linux WSL x64 and experimental macOS arm64. Installed VS Code qualified on Windows/Linux; Windows-selected sources and locks reused offline on Linux/macOS. Native package recipes, macOS editor, contained Linux native-author tests and broader mobile/clean-host/release gates remain open.",
   "hosts": {
     "windows-x64": {
-      "compiler_inputs": "c1a56057cc10f48dca81dc0f454358c26906b1b72f09a686f6670c44a2675eb5",
-      "id": "4fd0392a9ca4ea401b40e87da5ff77ab26759cc6c8d0fe0a2969c442f6f04170",
+      "compiler_inputs": "8f477fafdb6e92718a7ed8dc4f7e35380a5b816b002ad0e55987cbc3bdd6791d",
+      "id": "5da3bdf54291b0a3f6a8eaef9c80423b434e45800c8eecc46af918cafebe9ebd",
       "executable": "meo.exe",
       "cache_env": "LOCALAPPDATA",
       "cache_suffix": "/Meow/bootstrap/windows-x64",
@@ -13,11 +13,11 @@
       "files": [
         {
           "path": "meo.exe",
-          "sha256": "46360290295a1e048f561d9870e8d63916efb785c7e49e5d859dfeb90fae3d73"
+          "sha256": "c5dc8df65e9262baa0ed6b35a2014b561989e6fcddac993c067178327a232486"
         },
         {
           "path": "stdlib/.meo-distribution.json",
-          "sha256": "9fbc5ed2f5103468981a51ea6abe03ef9cbbdd71ad3475fbe1ea65b08e0362e8"
+          "sha256": "72095590010164f4530a1811548bd7ca592c025104b9c07cb252407182d97dd5"
         },
         {
           "path": "stdlib/.meo-stdlib",
@@ -313,7 +313,7 @@
         },
         {
           "path": "stdlib/paths/native/meo_paths.h",
-          "sha256": "7627cf3d3c31dcdac0188fc583aa24879b8f07d564173c88b07746a159e48904"
+          "sha256": "c39b131405d52241db549656926f103b688b6eee41e0f4003e5979655ddc6b0b"
         },
         {
           "path": "stdlib/paths/src/paths/api.meo",
@@ -657,8 +657,8 @@
       ]
     },
     "linux-x64": {
-      "compiler_inputs": "c1a56057cc10f48dca81dc0f454358c26906b1b72f09a686f6670c44a2675eb5",
-      "id": "9f4105c1e7677a5bab54a73a07f31ab12feb9866bd813ce650e1f5c6a1f93da4",
+      "compiler_inputs": "8f477fafdb6e92718a7ed8dc4f7e35380a5b816b002ad0e55987cbc3bdd6791d",
+      "id": "79c8275b315f2b63b072d7a2ca90d67227a21c8c1c82f285db00cdb3009d449b",
       "executable": "meo",
       "cache_env": "XDG_CACHE_HOME",
       "cache_suffix": "/meow/bootstrap/linux-x64",
@@ -667,11 +667,11 @@
       "files": [
         {
           "path": "meo",
-          "sha256": "27460f2b51d1cfa3c358705d0c15db465447a7f528d13cb008920b8f875cea6a"
+          "sha256": "25610629235a5c845393c8a73acfbfc5dd61e4fe5537fa1b99eff9c778d69c8e"
         },
         {
           "path": "stdlib/.meo-distribution.json",
-          "sha256": "27af01341320072dd01f71e7c18609075ac743b9eb1f8f17430198f4ced6ec02"
+          "sha256": "fad10772b5eab270ace1ee313dbde45c2da2189a748a32e6c89d598d68b47250"
         },
         {
           "path": "stdlib/.meo-stdlib",
@@ -967,7 +967,7 @@
         },
         {
           "path": "stdlib/paths/native/meo_paths.h",
-          "sha256": "7627cf3d3c31dcdac0188fc583aa24879b8f07d564173c88b07746a159e48904"
+          "sha256": "c39b131405d52241db549656926f103b688b6eee41e0f4003e5979655ddc6b0b"
         },
         {
           "path": "stdlib/paths/src/paths/api.meo",
@@ -1263,8 +1263,8 @@
       ]
     },
     "macos-arm64": {
-      "compiler_inputs": "c1a56057cc10f48dca81dc0f454358c26906b1b72f09a686f6670c44a2675eb5",
-      "id": "abf8a405f18bb9b8f1b8b75abec6189b27d38e08dafcb5866bde5b1ba69832df",
+      "compiler_inputs": "8f477fafdb6e92718a7ed8dc4f7e35380a5b816b002ad0e55987cbc3bdd6791d",
+      "id": "7660992edad6a165f12a5b3aae9857256f34ae965bd8d1c468176b0eae43ecd3",
       "executable": "meo",
       "cache_env": "XDG_CACHE_HOME",
       "cache_suffix": "/meow/bootstrap/macos-arm64",
@@ -1273,11 +1273,11 @@
       "files": [
         {
           "path": "meo",
-          "sha256": "38dab6d82e6c9438508f13ec5cc7816b1389b05d8ca6ecf28ad7597447fbbde8"
+          "sha256": "39713e569fa3e12d282cfacc9ee11aa0061c31dc63c38116546cf0e47ae95b1a"
         },
         {
           "path": "stdlib/.meo-distribution.json",
-          "sha256": "db2a7625869c3330cf758421712fa7439082cd19cae3bb87ee2a5afac5db7149"
+          "sha256": "4034987ab6dde34a207006945670479b3aa7da853741889152a2a5c571793ac2"
         },
         {
           "path": "stdlib/.meo-stdlib",
@@ -1573,7 +1573,7 @@
         },
         {
           "path": "stdlib/paths/native/meo_paths.h",
-          "sha256": "7627cf3d3c31dcdac0188fc583aa24879b8f07d564173c88b07746a159e48904"
+          "sha256": "c39b131405d52241db549656926f103b688b6eee41e0f4003e5979655ddc6b0b"
         },
         {
           "path": "stdlib/paths/src/paths/api.meo",
@@ -1864,7 +1864,7 @@
       "toolchain_files": [
         {
           "path": "",
-          "sha256": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66"
+          "sha256": "ed6f5284033aa2aae6a58427c25ba3ab119947b40365627b24e5d51a4b70a1cd"
         }
       ]
     }

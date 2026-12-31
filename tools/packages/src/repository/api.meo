@@ -1,0 +1,140 @@
+module repository;
+import support;
+import std.paths;
+import std.filesystem as fs;
+import std.process;
+import std.text;
+import std.hash;
+import std.toml;
+public class Source {
+    string v_name; string v_git; string v_tag; string v_rev; string v_subdir;
+    string v_commit; string v_id;
+    Map<string,string> e_files;
+    constructor() { this.e_files = new Map<string,string>(); }
+}
+public string request(Source w_source) {
+    return (w_source?.v_name ?? "") + "\n" + (w_source?.v_git ?? "") + "\n" + (w_source?.v_tag ?? "") + "\n" + (w_source?.v_rev ?? "") + "\n" + (w_source?.v_subdir ?? "");
+}
+public string sourceRecord(Source w_source) {
+    Map<string,string> w_files = w_source?.e_files;
+    return "\n[[sources]]\nname = " + support.quote(w_source?.v_name ?? "") + "\ngit = " + support.quote(w_source?.v_git ?? "") + "\ntag = " + support.quote(w_source?.v_tag ?? "") + "\nrev = " + support.quote(w_source?.v_rev ?? "") + "\nsubdir = " + support.quote(w_source?.v_subdir ?? "") + "\ncommit = " + support.quote(w_source?.v_commit ?? "") + "\nsnapshot = " + support.quote(w_source?.v_id ?? "") + "\n[sources.files]\n" + support.filesText(w_files);
+}
+public void read(toml.Document w_doc, string v_path, Source w_source) {
+    w_source?.v_name = w_doc?.stringAt(v_path + "/name") ?? "";
+    w_source?.v_git = w_doc?.stringAt(v_path + "/git") ?? "";
+    w_source?.v_tag = w_doc?.stringAt(v_path + "/tag") ?? "";
+    w_source?.v_rev = w_doc?.stringAt(v_path + "/rev") ?? "";
+    w_source?.v_subdir = w_doc?.stringAt(v_path + "/subdir") ?? "";
+    w_source?.v_commit = w_doc?.stringAt(v_path + "/commit") ?? "";
+    w_source?.v_id = w_doc?.stringAt(v_path + "/snapshot") ?? "";
+    Map<string,string> w_files = w_source?.e_files;
+    int64 v_i = 0;
+    while (v_i < (w_doc?.count(v_path + "/files") ?? 0)) {
+        string v_key = w_doc?.keyAt(v_path + "/files", v_i) ?? ""; support.portable(v_key);
+        w_source?.e_files?.[v_key] = w_doc?.stringAt(v_path + "/files/" + support.pointer(v_key)) ?? ""; v_i = v_i + 1;
+    }
+    support.require(w_source?.v_id == hash.sha256((w_source?.v_git ?? "") + "\n" + (w_source?.v_commit ?? "") + "\n" + support.filesText(w_files)), "invalid source lock identity");
+}
+string gitAt(string v_repository, string v_command, string v_value) {
+    List<string> s_args = new List<string>(); List<string> w_args = s_args;
+    s_args.add("-C"); s_args.add(v_repository); s_args.add(v_command); s_args.add(v_value);
+    return support.git(w_args, v_repository);
+}
+void blob(string v_repository, string v_oid, string v_path) {
+    List<string> s_args = new List<string>(); List<string> w_args = s_args;
+    s_args.add("--no-replace-objects"); s_args.add("-C"); s_args.add(v_repository); s_args.add("cat-file"); s_args.add("blob"); s_args.add(v_oid);
+    NativeBuffer s_out = new NativeBuffer(16777216); NativeBuffer w_out = s_out;
+    NativeBuffer s_err = new NativeBuffer(65536); NativeBuffer w_err = s_err;
+    process.Capture s_result = new process.Capture(); process.Capture w_result = s_result;
+    support.runBytes("git", w_args, v_repository, true, w_out, w_err, w_result);
+    support.require(s_result.v_status == 0, "cannot export committed Git blob");
+    support.directory(paths.parent(v_path)); fs.saveBytes(v_path, w_out, s_result.v_stdoutBytes);
+}
+public void fetch(Source w_source, string v_cache, bool v_pinned) {
+    support.require(w_source != null, "expired source request");
+    paths.TemporaryTree s_work = new paths.TemporaryTree(v_cache);
+    string v_bare = s_work.v_path + "/git";
+    List<string> s_args = new List<string>(); List<string> w_args = s_args;
+    string v_ref = w_source?.v_rev ?? ""; string v_advertised = "";
+    if ((w_source?.v_tag ?? "") != "") {
+        v_ref = "refs/tags/" + (w_source?.v_tag ?? "");
+        if (!v_pinned) {
+            s_args.add("ls-remote"); s_args.add("--exit-code"); s_args.add("--refs"); s_args.add("--"); s_args.add(w_source?.v_git ?? ""); s_args.add(v_ref);
+            string v_remote = support.git(w_args, s_work.v_path); s_args.clear();
+            int64 v_refTab = v_remote.indexOf("\t");
+            support.require(v_refTab == 40 || v_refTab == 64, "unsupported Git object format or ambiguous tag");
+            v_advertised = v_remote.slice(0, v_refTab);
+        }
+    }
+    if (v_pinned) { v_ref = w_source?.v_commit ?? ""; }
+    string v_object = v_ref; if (v_advertised != "") { v_object = v_advertised; }
+    string v_format = "sha1"; if (v_object.codePointCount() == 64) { v_format = "sha256"; }
+    s_args.add("init"); s_args.add("--bare"); s_args.add("--template="); s_args.add("--object-format=" + v_format); s_args.add(v_bare); support.git(w_args, s_work.v_path); s_args.clear();
+    s_args.add("-C"); s_args.add(v_bare); s_args.add("fetch"); s_args.add("--depth=1"); s_args.add("--no-tags"); s_args.add("--no-recurse-submodules"); s_args.add("--"); s_args.add(w_source?.v_git ?? ""); s_args.add(v_ref);
+    support.git(w_args, s_work.v_path); s_args.clear();
+    if (v_advertised != "") { support.require(gitAt(v_bare, "rev-parse", "FETCH_HEAD").trim() == v_advertised, "Git tag changed during acquisition; retry explicitly"); }
+    string v_commit = gitAt(v_bare, "rev-parse", "FETCH_HEAD^{commit}").trim();
+    if (!v_pinned && (w_source?.v_rev ?? "") != "") { support.require(v_commit == (w_source?.v_rev ?? "").toLower(), "revision must identify a commit, not a tag object"); }
+    if (v_pinned) { support.require(v_commit == w_source?.v_commit, "locked commit unavailable"); }
+    w_source?.v_commit = v_commit;
+    s_args.add("-C"); s_args.add(v_bare); s_args.add("ls-tree"); s_args.add("-rz"); s_args.add("--full-tree"); s_args.add(v_commit);
+    NativeBuffer s_zero = new NativeBuffer(1); NativeBuffer w_zero = s_zero; s_zero[0] = 0;
+    List<string> s_entries = new List<string>(); List<string> w_entries = s_entries; support.parts(support.git(w_args, s_work.v_path), text.decodeUtf8(w_zero, 0, 1), w_entries);
+    support.require(s_entries.count() > 0 && s_entries.count() <= 4096, "repository file count limit");
+    string v_bundle = s_work.v_path + "/bundle"; string v_repo = v_bundle + "/repo"; support.directory(v_repo);
+    Set<string> s_names = new Set<string>(); Map<string,string> s_spellings = new Map<string,string>(); Map<string,string> s_files = new Map<string,string>(); Map<string,string> w_files = s_files;
+    int64 v_total = 0;
+    for (string v_line in s_entries) {
+        int64 v_tab = v_line.indexOf("\t"); support.require(v_tab > 0 && v_line.startsWith("100644 blob "), "unsupported Git mode: symlinks, submodules and executables are not source inputs");
+        string v_name = v_line.slice(v_tab + 1, v_line.codePointCount()); support.portable(v_name);
+        string v_folded = v_name.normalizeNFD().toLower(); support.require(!s_names.contains(v_folded), "repository filename collision"); s_names.add(v_folded);
+        List<string> s_components = new List<string>(); List<string> w_components = s_components;
+        support.parts(v_name, "/", w_components); string v_prefix = "";
+        for (string v_component in s_components) {
+            if (v_prefix != "") { v_prefix = v_prefix + "/"; } v_prefix = v_prefix + v_component;
+            string v_fold = v_prefix.normalizeNFD().toUpper().toLower();
+            support.require(s_spellings[v_fold] == null || s_spellings[v_fold] == v_prefix, "repository directory case or normalization collision");
+            s_spellings[v_fold] = v_prefix;
+        }
+        string v_oid = v_line.slice(12, v_tab); string v_target = v_repo + "/" + v_name;
+        blob(v_bare, v_oid, v_target); v_total = v_total + fs.size(v_target); support.require(v_total <= 67108864, "repository byte limit");
+        if (fs.size(v_target) >= 43 && fs.size(v_target) < 1024) {
+            NativeBuffer s_head = new NativeBuffer(43); NativeBuffer w_head = s_head;
+            NativeBuffer s_prefix = new NativeBuffer(43); NativeBuffer w_prefix = s_prefix;
+            int64 v_length = text.encodeUtf8("version https://git-lfs.github.com/spec/v1", w_prefix, 0);
+            int64 v_n = fs.readAt(v_target, w_head, 0); bool v_pointer = v_n > v_length && (s_head[v_length] == 10 || s_head[v_length] == 13); int64 v_at = 0;
+            while (v_pointer && v_at < v_length) { if (s_head[v_at] != s_prefix[v_at]) { v_pointer = false; } v_at = v_at + 1; }
+            support.require(!v_pointer, "Git LFS payloads are not supported");
+        }
+        s_files[v_name] = support.fileHash(v_target);
+    }
+    string v_id = hash.sha256((w_source?.v_git ?? "") + "\n" + v_commit + "\n" + support.filesText(w_files));
+    if (v_pinned) {
+        support.require(v_id == w_source?.v_id, "locked snapshot differs"); Map<string,string> w_locked = w_source?.e_files;
+        support.verify(v_repo, w_locked);
+    } else {
+        w_source?.v_id = v_id;
+        for (string v_file, string v_digest in s_files) { w_source?.e_files?.[v_file] = v_digest; }
+    }
+    fs.writeText(v_bundle + "/receipt.toml", "format = 1\nowner = \"meo-package-v1\"\ngit = " + support.quote(w_source?.v_git ?? "") + "\ncommit = " + support.quote(v_commit) + "\nsnapshot = " + support.quote(v_id) + "\n[files]\n" + support.filesText(w_files));
+    if (!fs.exists(v_cache + "/" + v_id)) { fs.rename(v_bundle, v_cache + "/" + v_id); }
+    Map<string,string> w_selected = w_source?.e_files; support.verify(v_cache + "/" + v_id + "/repo", w_selected);
+}
+public void materialize(Source w_source, string v_cache, string v_root, bool v_offline) {
+    string v_id = w_source?.v_id ?? ""; support.require(v_id.codePointCount() == 64, "invalid snapshot identity");
+    Map<string,string> w_files = w_source?.e_files;
+    string v_local = v_root + "/.meo/packages/" + v_id;
+    if (fs.exists(v_local)) { support.verify(v_local, w_files); return; }
+    if (!fs.exists(v_cache + "/" + v_id) && fs.exists(v_root + "/vendor/packages/" + v_id)) {
+        support.directory(v_root + "/.meo/packages");
+        paths.TemporaryTree s_vendor = new paths.TemporaryTree(v_root + "/.meo/packages");
+        support.copy(v_root + "/vendor/packages/" + v_id, s_vendor.v_path + "/repo", w_files);
+        fs.rename(s_vendor.v_path + "/repo", v_local); return;
+    }
+    if (!fs.exists(v_cache + "/" + v_id)) { support.require(!v_offline, "missing cached package; run package get online"); fetch(w_source, v_cache, true); }
+    support.verify(v_cache + "/" + v_id + "/repo", w_files);
+    support.directory(v_root + "/.meo/packages");
+    paths.TemporaryTree s_work = new paths.TemporaryTree(v_root + "/.meo/packages");
+    support.copy(v_cache + "/" + v_id + "/repo", s_work.v_path + "/repo", w_files);
+    fs.rename(s_work.v_path + "/repo", v_local);
+}

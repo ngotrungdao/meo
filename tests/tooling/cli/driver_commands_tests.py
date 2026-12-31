@@ -75,7 +75,7 @@ def main():
         project = root / "cli_app"
         expected = {
             "meo.toml": '[package]\nname = "cli_app"\nkind = "application"\n',
-            ".gitignore": "build/\n",
+            ".gitignore": "build/\n.meo/\n",
         }
         for relative, content in expected.items():
             if (project / relative).read_text(encoding="utf-8") != content:
@@ -180,6 +180,59 @@ def main():
             raise RuntimeError("failed debug build was not reported")
         if hashlib.sha256(debug.read_bytes()).hexdigest() != debug_hash:
             raise RuntimeError("failed debug build replaced the previous debug executable")
+
+        # Source packages are dependencies, not standalone shared-library artifacts.
+        run(["create", "cli", "consumer"], expect=(0, "Created consumer\nNext: cd consumer && meo run\n", ""))
+        consumer = root / "consumer"
+        parent_before = (consumer / "meo.toml").read_bytes()
+        status, _, stderr = run(["create", "package", "helpers"], cwd=consumer)
+        if status or stderr:
+            raise RuntimeError(f"create package failed: {stderr}")
+        package = consumer / "helpers"
+        manifest = package / "meo.toml"
+        original = manifest.read_text(encoding="utf-8")
+        if 'kind = "package"' not in original or (consumer / "meo.toml").read_bytes() != parent_before:
+            raise RuntimeError("source package kind or unchanged parent manifest contract failed")
+        for arguments in (["create", "package", "--help"], ["help", "create"]):
+            status, stdout, stderr = run(arguments)
+            if status or stderr or "meo create package <name>" not in stdout:
+                raise RuntimeError("package help is missing")
+        status, _, _ = run(["create", "package", "helpers"], cwd=consumer)
+        if not status or manifest.read_text(encoding="utf-8") != original:
+            raise RuntimeError("create package overwrote an existing destination")
+        for bad in ("bad-name", "../escape"):
+            if run(["create", "package", bad], cwd=consumer)[0] != 2:
+                raise RuntimeError("invalid package name was accepted")
+        require_output(["build"], package, 1, "has no standalone artifact", "source package standalone build")
+        if list((package / "build").glob("*.dll")) or list((package / "build").glob("*.so")):
+            raise RuntimeError("source package produced a shared library")
+        manifest.write_text(original + 'artifact = "native"\n', encoding="utf-8")
+        require_output(["check"], package, 1, "cannot select a standalone artifact", "source package artifact rejection")
+        manifest.write_text(original + 'entry = "src/helpers/main.meo"\n', encoding="utf-8")
+        require_output(["check"], package, 1, "package.entry", "source package entry rejection")
+        manifest.write_text(original, encoding="utf-8")
+        run(["check"], cwd=package, expect=(0, "", ""))
+        status, _, stderr = run(["test"], cwd=package / "example")
+        if status or stderr:
+            raise RuntimeError(f"source package example tests failed: {stderr}")
+        (consumer / "meo.toml").write_text(parent_before.decode() + '\n[dependencies]\nhelpers = { path = "helpers" }\n', encoding="utf-8")
+        (consumer / "src/consumer/main.meo").write_text(
+            "module consumer;\nimport helpers { doubleValue };\nimport std.console { print };\n"
+            "void main() { print(doubleValue(21)); }\n", encoding="utf-8")
+        run(["run"], cwd=consumer, expect=(0, "42\n", ""))
+        status, _, stderr = run(["build", "--debug"], cwd=consumer)
+        if status or stderr:
+            raise RuntimeError(f"source package debug consumer failed: {stderr}")
+        # Existing native-library creation and output remain available.
+        status, _, stderr = run(["create", "lib", "native_lib"])
+        if status or stderr or 'kind = "library"' not in (root / "native_lib/meo.toml").read_text():
+            raise RuntimeError("create lib no longer creates a native library")
+        status, _, stderr = run(["build"], cwd=root / "native_lib")
+        if status or stderr:
+            raise RuntimeError(f"native library build failed: {stderr}")
+        suffix = ".dll" if os.name == "nt" else ".dylib" if sys.platform == "darwin" else ".so"
+        if not list((root / "native_lib/build").rglob("*" + suffix)):
+            raise RuntimeError("create lib did not produce a native shared library")
 
         library = root / "lib_app"
         (library / "src" / "lib_app").mkdir(parents=True)

@@ -11,17 +11,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def compiler_inputs():
-    digest = hashlib.sha256()
-    inputs = []
-    for name in ('compiler', 'runtime', 'stdlib', 'driver'):
-        inputs.extend(p for p in (ROOT/name).rglob('*') if p.is_file() and p.suffix in {'.c', '.h', '.inc', '.meo', '.toml', '.json'})
-    inputs.extend(ROOT/'scripts'/name for name in ('build.py', 'compiler_sources.py', 'embed_basic.py'))
-    for path in sorted(inputs,key=lambda p:p.relative_to(ROOT).as_posix()):
-        digest.update(path.relative_to(ROOT).as_posix().encode() + b'\0')
-        # Source identity must survive Git's Windows CRLF checkout conversion.
-        # Installed compiler and stdlib identities below still hash exact bytes.
-        digest.update(hashlib.sha256(path.read_bytes().replace(b'\r\n',b'\n')).digest())
-    return digest.hexdigest()
+    # Compatibility API; the shared fingerprint owner serves all tools.
+    import sys
+    sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"scripts"))
+    from compiler_fingerprint import fingerprint
+    return fingerprint(ROOT)
 
 
 def record(root, host, toolchain_root=None):

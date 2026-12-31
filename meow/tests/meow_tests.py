@@ -100,6 +100,10 @@ def main():
         run(meow, ['create', 'package', 'utility'])
         assert (work / 'utility/meow.toml').is_file()
         run(meow, ['check'], work / 'utility')
+        assert 'kind = "package"' in (work / 'utility/.meow/backend/meo.toml').read_text()
+        run(meow, ['build'], work / 'utility')
+        for suffix in ('.dll', '.so', '.dylib'):
+            assert not list((work / 'utility').rglob('*' + suffix))
         run(meow, ['create', 'cli', 'owned'], ok=False)
 
         run(meow, ['create', 'c-library', 'calc'])

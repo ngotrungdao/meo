@@ -45,7 +45,8 @@ public string prepare(string v_root) {
     common.require(fs.readText(v_backend + "/.meow-project", 64) == "meow-project-v1\n", "unowned backend directory");
     if (!fs.exists(v_backend + "/src")) { fs.createDirectory(v_backend + "/src"); }
     string v_meoKind = "application";
-    if (v_kind == "package" || v_kind == "c-library") { v_meoKind = "library"; }
+    if (v_kind == "package") { v_meoKind = "package"; }
+    if (v_kind == "c-library") { v_meoKind = "library"; }
     string v_manifest = "[package]\nname = " + json.quote(v_name, 4096) + "\nkind = " + json.quote(v_meoKind, 128) + "\nsource_directory = \"../../src\"\nnative_directory = \"../..\"\ndebug_directory = \"../..\"\n";
     if (common.has(w_config, "/project", "artifact")) { v_manifest = v_manifest + "artifact = " + json.quote(s_config.stringAt("/project/artifact"), 128) + "\n"; }
     if (common.has(w_config, "/project", "entry")) { v_manifest = v_manifest + "entry = " + json.quote(s_config.stringAt("/project/entry"), 4096) + "\n"; }
@@ -57,7 +58,12 @@ public string prepare(string v_root) {
             int64 v_dep = 0;
             while (v_dep < s_config.count("/dependencies")) {
                 string v_alias = s_config.keyAt("/dependencies", v_dep);
-                string v_path = s_config.stringAt("/dependencies/" + v_alias + "/path");
+                string v_entry = "/dependencies/" + common.pointer(v_alias);
+                if (common.has(w_config, v_entry, "git")) {
+                    v_manifest = v_manifest + json.quote(v_alias, 4096) + " = " + common.nativeValue(w_config, v_entry, 0) + "\n";
+                    v_dep = v_dep + 1; continue;
+                }
+                string v_path = s_config.stringAt(v_entry + "/path");
                 common.require(!v_path.startsWith("/") && !v_path.containsAny("\\:"), "dependency paths must be relative forward-slash paths");
                 v_manifest = v_manifest + json.quote(v_alias, 4096) + " = { path = " + json.quote("../../" + v_path, 4096) + " }\n";
                 v_dep = v_dep + 1;
@@ -73,6 +79,12 @@ public string prepare(string v_root) {
             v_manifest = v_manifest + json.quote(v_nativeKey, 4096) + " = " + common.nativeValue(w_config, "/native/" + common.pointer(v_nativeKey), 0) + "\n";
             v_nativeIndex = v_nativeIndex + 1;
         }
+    }
+    if (fs.exists(v_root + "/meo.sources.lock")) {
+        string v_sources = fs.readText(v_root + "/meo.sources.lock", 16777216);
+        common.require(v_sources.startsWith("format = 1\nbase = \".\"\n"), "unsupported package source lock");
+        string v_projection = v_sources.replaceAll("base = \".\"\n", "base = \"../..\"\n");
+        if (!fs.exists(v_backend + "/meo.sources.lock") || fs.readText(v_backend + "/meo.sources.lock", 16777216) != v_projection) { fs.saveText(v_backend + "/meo.sources.lock", v_projection); }
     }
     v_manifest = v_manifest + v_verified;
     if (!fs.exists(v_backend + "/meo.toml") || fs.readText(v_backend + "/meo.toml", 1048576) != v_manifest) { fs.saveText(v_backend + "/meo.toml", v_manifest); }
@@ -109,7 +121,7 @@ public int64 create(string v_compiler, List<string> w_args) {
     if (v_sdk != "") { services.assets(v_sdk, w_sdkSettings, w_sdkFiles); }
     paths.TemporaryTree s_work = new paths.TemporaryTree(v_root);
     List<string> s_args = new List<string>(); List<string> w_create = s_args;
-    common.require(v_backendTemplate == "cli" || v_backendTemplate == "lib", "template requires an unavailable backend provider");
+    common.require(v_backendTemplate == "cli" || v_backendTemplate == "lib" || v_backendTemplate == "package", "template requires an unavailable backend provider");
     s_args.add("create"); s_args.add(v_backendTemplate);
     s_args.add(v_name);
     int64 v_status = common.runQuiet(v_compiler, w_create, s_work.v_path);
@@ -136,7 +148,7 @@ public int64 create(string v_compiler, List<string> w_args) {
         int64 v_checkStatus = common.runQuiet(v_compiler, w_check, v_checked);
         if (v_checkStatus != 0) { return v_checkStatus; }
     }
-    fs.writeText(v_project + "/.gitignore", ".meow/\nbuild/\n");
+    fs.writeText(v_project + "/.gitignore", ".meow/\n.meo/\nbuild/\n");
     fs.writeText(v_project + "/README.md", "# " + v_name + "\n\nCreated by Meow. Run meow check, meow build, or meow run.\n");
     fs.rename(v_project, v_root + "/" + v_name);
     console.write("Created Meow project " + v_name + "\n");

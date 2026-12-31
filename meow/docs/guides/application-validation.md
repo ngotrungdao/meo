@@ -7,6 +7,9 @@ The [search CLI](../../../examples/regex_search/README.md) and
 cancellation and network transfers. The next five projects use ordinary
 Meo packages with no compiler, ownership, ABI or standard library changes.
 The desktop targets are Windows x64, Linux x64 and experimental macOS arm64.
+The numerical/inference projects are ordinary AI CLI experiments, outside
+Meow's framework scope; their packages live in
+[the experiment tree](../../../experiments/cli/ai/README.md).
 
 ## Build the examples
 
@@ -14,8 +17,10 @@ Start with an [installed compiler](../../../docs/getting-started/installation.md
 [workbench packages](workbench.md#build-and-launch) or use the `vendor`
 directory from a freshly created [0.4.0 GUI starter](gui.md).
 Set aside a fresh working directory for each run. The
-[offline builder](../../packages/prepare_data.py) verifies the SHA-256
-pins before compiling SQLite and staging Genann source and its zlib license.
+[SQLite offline builder](../../packages/prepare_data.py) verifies its SHA-256
+pin and needs no AI input. The optional
+[AI experiment builder](../../../experiments/cli/ai/prepare_data.py) reuses it
+and stages pinned Genann source and its license for the legacy mixed regression.
 
 | Input | Local filename | SHA-256 |
 | --- | --- | --- |
@@ -28,12 +33,13 @@ the installed LLVM tools and MinGW sysroot. Rebuild native packages
 separately on each host.
 
 ```text
-python -B meow/packages/prepare_data.py --compiler dist/meo.exe --sqlite dist/sqlite-amalgamation-3550000.zip --genann dist/genann.tar.gz dist/data
+python -B meow/packages/prepare_data.py --compiler dist/meo.exe --sqlite dist/sqlite-amalgamation-3550000.zip dist/data
+python -B experiments/cli/ai/prepare_data.py --compiler dist/meo.exe --sqlite dist/sqlite-amalgamation-3550000.zip --genann dist/genann.tar.gz dist/ai-data
 python -B meow/applications/prepare26.py --compiler dist/meo.exe --data dist/data notebook dist/apps
 python -B meow/applications/prepare26.py --compiler dist/meo.exe --data dist/data --gui meow/applications/workbench/vendor workbench dist/apps
 python -B meow/applications/prepare26.py --compiler dist/meo.exe --data dist/data note_service dist/apps
 python -B meow/applications/prepare26.py --compiler dist/meo.exe numerical dist/apps
-python -B meow/applications/prepare26.py --compiler dist/meo.exe --data dist/data inference dist/apps
+python -B meow/applications/prepare26.py --compiler dist/meo.exe --data dist/ai-data inference dist/apps
 ```
 
 [Preparation](../../applications/prepare26.py) invokes `meo create cli`
@@ -91,10 +97,10 @@ commit can lose the response. Retrying a POST can insert a second row.
 
 ## Inference contract
 
-The [Meo implementation](../../packages/dense/src/dense/api.meo) loads
+The [Meo implementation](../../../experiments/cli/ai/packages/dense/src/dense/api.meo) loads
 nine finite, bounded weights from a comma-separated file of at most 1,024
 bytes. Each row is bias, first coefficient, second coefficient. Two hidden
-ReLU units feed one linear output. The [native adapter](../../packages/genann/native/model.c)
+ReLU units feed one linear output. The [native adapter](../../../experiments/cli/ai/packages/genann/native/model.c)
 negates the three biases to match Genann's convention. It copies the output
 scalar before the next call. Cancellation takes effect between predictions.
 The model owns mutable scratch space and must stay with one caller.
@@ -106,7 +112,7 @@ The model owns mutable scratch space and must stay with one caller.
 ## Verification and findings
 
 ```text
-python -B meow/tests/integration/database/database_data.py --compiler dist/meo.exe --data dist/data --gui meow/applications/workbench/vendor
+python -B meow/tests/integration/database/database_data.py --compiler dist/meo.exe --data dist/ai-data --gui meow/applications/workbench/vendor
 ```
 
 The [regression](../../tests/integration/database/database_data.py) builds release and

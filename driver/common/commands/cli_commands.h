@@ -16,6 +16,10 @@ enum {
     MEO_CLI_TEMPLATE_COUNT
 };
 
+enum { MEO_CLI_CREATE_APPLICATION = 0, MEO_CLI_CREATE_LIBRARY = 1, MEO_CLI_CREATE_PACKAGE = 2 };
+int meo_cli_create_kind(const char *name);
+const char *meo_cli_create_usage(void);
+
 int meo_cli_valid_project_name(const char *name);
 typedef int (*MeoProbe)(const char *path, int search);
 int meo_cli_info(int argc, const char *first, const char *second, MeoProbe probe);

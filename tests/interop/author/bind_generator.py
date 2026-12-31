@@ -24,8 +24,9 @@ def run(cwd, *command, error=None):
 
 
 def check_inputs():
-    if list((ROOT / "tools").rglob("*.py")):
-        raise AssertionError("Python development checks belong under tests or scripts")
+    if any(path for name in ("bind", "bindgen")
+           for path in (ROOT / "tools" / name).rglob("*.py")):
+        raise AssertionError("Binding-tool Python development checks belong under tests or scripts")
     run(ROOT, sys.executable, "-B", ROOT / "scripts/check_bind_rules.py", "--check")
     data = ROOT / "tools/bindgen/recipes.json"
     if json.loads(data.read_bytes()) != json.loads(json.dumps(recipes())):

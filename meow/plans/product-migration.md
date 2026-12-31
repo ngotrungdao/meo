@@ -4,6 +4,10 @@
 
 Approved 2026-12-31: make Meow an independent product inside the Meo repository.
 
+Subsequent [product outlook](outlook.md): the AI packages `dense` and `genann`
+were moved intact to `experiments/cli/ai/packages/`. The eight-package migration
+and its verification below remain a historical record of that migration.
+
 | Owner | Paths |
 | --- | --- |
 | Meow | `meow/packages/`, `meow/applications/`, `meow/docs/`, `meow/plans/`, `meow/scripts/`, `meow/tests/`, CLI source, SDK metadata and bootstrap policy |

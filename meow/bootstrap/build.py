@@ -39,38 +39,18 @@ def main():
     parser.add_argument('--cache',type=Path)
     a=parser.parse_args()
     compiler=a.compiler.resolve(strict=True)
+    base=compiler.parent
     pin=json.loads((ROOT/'meow/bootstrap/compiler-pin.json').read_text(encoding='utf-8'),object_pairs_hook=unique)
     host='windows-x64' if os.name=='nt' else 'macos-arm64' if platform.system()=='Darwin' and platform.machine()=='arm64' else 'linux-x64'
     if pin.get('schema')!=1 or host not in pin.get('hosts',{}):raise ValueError('no qualified seed for this host')
     spec=pin['hosts'][host]
     if spec.get('compiler_inputs')!=compiler_inputs():
         raise ValueError('Meo inputs changed: qualify and refresh the Meow compiler pin before bootstrapping')
-    if compiler.name!=spec['executable']:raise ValueError('selected compiler name differs from pin')
-    base=compiler.parent
-    identity=spec['executable']+'\n'
-    seen=set()
-    for item in spec['files']:
-        name=item['path'];part=Path(name)
-        if part.is_absolute() or '..' in part.parts or name in seen:raise ValueError('invalid seed file path')
-        seen.add(name)
-        file=base/part
-        if file.is_symlink() or not file.resolve(strict=True).is_relative_to(base):raise ValueError('seed path escape')
-        digest=file_digest(file)
-        if digest!=item['sha256']:raise ValueError('seed mismatch: '+name)
-        identity+=name+'\t'+digest+'\n'
-    if hashlib.sha256(identity.encode()).hexdigest()!=spec['id']:raise ValueError('seed identity mismatch')
-    env=os.environ.copy()
-    if spec['toolchain_env']=='MEO_TOOLCHAIN_ROOT':
-        env['MEO_TOOLCHAIN_ROOT']=str((a.toolchain_root or Path(env.get('MEO_TOOLCHAIN_ROOT',base))).resolve(strict=True))
-    else:
-        env['MEO_CLANG']=str((a.clang or Path(env.get('MEO_CLANG') or shutil.which('clang') or '/usr/bin/clang')).resolve(strict=True))
-    if a.cache:env['MEOW_CACHE']=str(a.cache.resolve())
-    env['MEOW_HOME']=str(ROOT/'meow')
-    for item in spec['toolchain_files']:
-        path=Path(env[spec['toolchain_env']])
-        if item['path']:path=path/item['path']
-        digest=file_digest(path)
-        if digest!=item['sha256']:raise ValueError('toolchain mismatch: '+str(path))
+    sys.path.insert(0,str(ROOT/"scripts"))
+    from bootstrap_seed import verify_seed
+    env=verify_seed(compiler,spec,a.toolchain_root,a.clang)
+    if a.cache:env["MEOW_CACHE"]=str(a.cache.resolve())
+    env["MEOW_HOME"]=str(ROOT/"meow")
     subprocess.run([compiler,'build','--locked','--offline'],cwd=ROOT/'meow',env=env,check=True)
     meow=ROOT/'meow/build'/('meow.exe' if os.name=='nt' else 'meow')
     subprocess.run([meow,'bootstrap','install',base],cwd=ROOT/'meow',env=env,check=True)

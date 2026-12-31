@@ -2,6 +2,18 @@
   "schema": 1,
   "entries": [
     {
+      "id": "meow-sqlite-preparation",
+      "topics": ["tooling", "integration"],
+      "subsystem": "Framework SQLite preparation without AI dependencies",
+      "rules": ["44.5"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["installed Meo and Clang", "pinned SQLite amalgamation archive at dist/sqlite-amalgamation-3550000.zip"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS SQLite-only preparation and real notebook CLI build/run without AI dependencies",
+      "command": ["{python}", "-B", "meow/tests/package_scope_tests.py", "--compiler", "{compiler}", "--sqlite", "{root}/dist/sqlite-amalgamation-3550000.zip"]
+    },
+    {
       "id": "meow-pin-inputs",
       "topics": ["tooling", "compiler"],
       "subsystem": "Meow pinned compiler source-input freshness",

@@ -80,7 +80,8 @@ stays under `driver/`; compiler/runtime stay in C. Meow delegates supported
 source/package/build operations to Meo rather than replacing or copying them.
 The earlier single-CLI rewrite and top-level `toolchain/` proposal are superseded.
 The [package migration](../meow/plans/phase-44-toolchain-layout.md#ownership-and-dependencies)
-will place non-stdlib packages under `meow/packages/`. The future public Meo
+places framework packages under `meow/packages/`; AI CLI experiment packages stay
+outside the framework under the [Meow outlook](../meow/plans/outlook.md). The future public Meo
 project surface is CLI only; meow/packages/libraries and every other application project
 belong to Meow. Existing paths/commands remain until explicit migration qualifies.
 
@@ -526,7 +527,8 @@ adapter interpreter, inherited binary transport, transactional bundle outputs,
 Nuklear app scaffolding, original-source debugging and VS Code integration.
 The [toolchain record](../meow/plans/phase-44-toolchain.md#sdk-and-session-integration-implementation-record)
 describes rule owners and qualified host operations. Meo remains independent C
-compiler/runtime code; non-stdlib packages have migrated to `meow/packages/`. Bootstrap
+compiler/runtime code; framework packages have migrated to `meow/packages/`, with
+AI CLI experiment packages outside that tree. Bootstrap
 staging uses bounded open handles, including on macOS's default descriptor limit.
 
 This implementation record does not close unrelated maturity gates above:

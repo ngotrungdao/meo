@@ -9,10 +9,16 @@ runtime, package planner, atomic build publication, LSP and DAP remain independe
 Non-stdlib packages and application examples live in `packages/` and `applications/`.
 Meo retains `stdlib/`; the CLI uses only its declared dependencies.
 
+Meow's [outlook](plans/outlook.md) defines an application framework for CLI,
+Nuklear desktop/mobile and REST server applications, with microcontrollers later.
+AI experiments remain ordinary CLI applications outside the framework package
+tree. Game-engine development belongs to outside developers.
+
 ## Product navigation
 
 - [Documentation index](docs/README.md)
 - [Roadmap](docs/roadmap.md)
+- [Product outlook](plans/outlook.md)
 - [Plans](plans/README.md)
 - [Application packages](packages)
 - [Application examples](applications)
@@ -53,6 +59,9 @@ meow create cli hello
 
 Inside `hello`, run `meow check`, `meow build`, and `meow run -- <arguments>`.
 `create package` makes a source package; its build currently checks the source.
+`meow package` delegates acquisition, locks and caching to the
+[shared Meo package tool](../tools/packages/README.md), using the same arguments
+as `meo package`.
 `create c-library` makes a C ABI library, built through the existing Meo library
 pipeline. Real C and C++ consumers are exercised by the project regression.
 Public projects use `meow.toml`; owned `.meow/backend` projects delegate compilation

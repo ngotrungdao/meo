@@ -91,7 +91,7 @@ static int finish_stream(FILE **stream, const char *name) {
 int package_run_build(PackageBuild *build) {
     MeoSourceBuild source = {0};
     source.entry_package = build->package;
-    source.emit_only = !strcmp(build->package->manifest.kind, "library");
+    source.emit_only = meo_package_kind_is_dependency(build->package->manifest.kind);
     source.library_mode = source.emit_only;
     source.allow_non_entry_main = build->allow_non_entry_main;
     source.disabled_features = build->disabled_features;
@@ -130,7 +130,7 @@ int package_run_build(PackageBuild *build) {
     }
     source.sources = sources;
     source.count = count;
-    source.emit_only = !strcmp(build->package->manifest.kind, "library");
+    source.emit_only = meo_package_kind_is_dependency(build->package->manifest.kind);
     ok = compiler_generate_source_build(&source, package_resolve_module, package_load_module,
                                         build->graph);
     free(combined);

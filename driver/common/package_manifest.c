@@ -4,6 +4,10 @@
 #include <string.h>
 #include <stdlib.h>
 
+int meo_package_kind_is_dependency(const char *kind) {
+    return kind && (!strcmp(kind, "library") || !strcmp(kind, "package"));
+}
+
 static int known_key(const char *key, int length, const char *const *allowed) {
     for (int i = 0; allowed[i]; i++)
         if (strlen(allowed[i]) == (size_t)length && memcmp(key, allowed[i], (size_t)length) == 0)
@@ -239,8 +243,8 @@ int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text
         !directory_field(package, "debug_directory", path, &manifest->debug_directory) ||
         !directory_field(package, "native_directory", path, &manifest->native_directory))
         goto invalid;
-    if (strcmp(manifest->kind, "application") && strcmp(manifest->kind, "library")) {
-        fprintf(stderr, "%s: package.kind must be application or library\n", path);
+    if (strcmp(manifest->kind, "application") && !meo_package_kind_is_dependency(manifest->kind)) {
+        fprintf(stderr, "%s: package.kind must be application, library or package\n", path);
         goto invalid;
     }
     const char *artifact = NULL;
@@ -248,6 +252,10 @@ int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text
         goto invalid;
     if (artifact && strcmp(artifact, "native") && strcmp(artifact, "c-source")) {
         fprintf(stderr, "%s: package.artifact must be native or c-source\n", path);
+        goto invalid;
+    }
+    if (artifact && !strcmp(manifest->kind, "package")) {
+        fprintf(stderr, "%s: source packages cannot select a standalone artifact\n", path);
         goto invalid;
     }
     manifest->source_artifact = artifact && !strcmp(artifact, "c-source");
@@ -263,8 +271,8 @@ int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text
         }
         manifest->stdlib_revision = revision.u.int64;
     }
-    if (manifest->entry && !strcmp(manifest->kind, "library")) {
-        fprintf(stderr, "%s: package.entry is not allowed for libraries\n", path);
+    if (manifest->entry && meo_package_kind_is_dependency(manifest->kind)) {
+        fprintf(stderr, "%s: package.entry is not allowed for libraries or source packages\n", path);
         goto invalid;
     }
     manifest->dependencies = toml_get(root, "dependencies");

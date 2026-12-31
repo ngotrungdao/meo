@@ -2,11 +2,11 @@
 
 > **Status:** current · **Authority:** tutorial · **Owner:** onboarding
 
-## Write a library and try the consumer
+## Write a source package and try the consumer
 
 ```text
 cd ..
-meo create lib arithmetic
+meo create package arithmetic
 cd arithmetic/example
 meo test
 meo run
@@ -41,11 +41,23 @@ Rebuild from source. There is no recursive workspace clean command.
 
 ### Package manifests
 
-Packages add a local-only layer over the directory-module and import rules above. Each package has a `meo.toml` manifest and a required `src` directory at its root. A library may have an empty `src`; an application still requires its selected entry file. A package explicitly declares whether it is an application or a library.
+`meo create package <name>` creates a reusable source package (`kind = "package"`).
+It has no standalone binary artifact: build a consuming application instead,
+or run `meo test` and `meo run` inside its generated `example/` application.
+`meo check` works directly on the source package. Inside an existing CLI project,
+create the package and explicitly add its relative path under `[dependencies]`;
+creation does not edit the parent manifest.
 
-For platform-specific application and shared library support see the [platform matrix](../internals/platforms.md) and [C export requirements](../interop/c-export.md). Direct Git dependencies are unsupported.
+`meo create lib <name>` creates a native shared-library project
+(`kind = "library"`), producing a DLL on Windows and the corresponding shared
+library on other supported hosts. Existing library path dependencies remain
+compatible. Source packages cannot declare an application entry or an artifact.
 
-For local-only applications, `meo update` can create or refresh a `meo.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `meo build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. Targeted updates and Git dependency fetching are not yet implemented.
+Packages add a local-only layer over the directory-module and import rules above. Each package has a `meo.toml` manifest and a required `src` directory at its root. A library may have an empty `src`; an application still requires its selected entry file. A package explicitly declares whether it is an application, source package or native library.
+
+For platform-specific application and shared library support see the [platform matrix](../internals/platforms.md) and [C export requirements](../interop/c-export.md). Git dependencies require explicit [shared-tool acquisition](../tooling/dependencies.md#git-source-packages); builds never fetch them.
+
+For local-only applications, `meo update` can create or refresh a `meo.lock` graph. If one exists, builds reject dependency-graph changes until it is updated; local source edits do not make it stale. `meo build --locked` requires a current lockfile, and `--offline` is accepted for local-only builds. The legacy graph-update command does not select remote revisions. Use the [shared package tool](../tooling/dependencies.md#git-source-packages) for Git acquisition and targeted source updates.
 
 Package names follow Meo module-identifier rules, including supported Unicode identifiers. Package and module names are case-sensitive; module declarations must match directory names exactly. The build tool reports an error if the host filesystem cannot represent or distinguish required names, including case-insensitive path conflicts, or if a required directory or output name is invalid.
 
@@ -72,7 +84,7 @@ geometry = { path = "../geometry" }
 
 An application defaults to `src/<package-name>/main.meo` and can override its entry with a `.meo` file directly inside one of its own `src/<module>/` directories. An override must be relative to the declaring manifest; absolute paths are rejected. A library declares `kind = "library"` and has no application entry. The optional version is release metadata and does not participate in dependency matching. Installed standard library packages must declare the positive integer `package.stdlib_revision`. Applications omit it. See [compiler compatibility](../stdlib/packages.md).
 
-The reader supports TOML 1.0 syntax and then validates the Meo schema. The `[package]` table is required, with required string fields `name` and `kind`; `version` and application `entry` are optional strings. The `[dependencies]` table is optional; each dependency entry requires a `path` string. Equivalent TOML table forms are accepted.
+The reader supports TOML 1.0 syntax and then validates the Meo schema. The `[package]` table is required, with required string fields `name` and `kind` (`application`, `package` or `library`); `version` and application `entry` are optional strings. The `[dependencies]` table is optional; each dependency entry requires a `path` string. Equivalent TOML table forms are accepted.
 
 Manifest validation is strict: invalid TOML, missing required fields, unknown fields, incorrect field types, invalid package kinds, dependency-name mismatches and library application entries are errors. Diagnostics identify the manifest path and offending field where possible. Version-format rules are deferred.
 
@@ -90,7 +102,7 @@ packaging and deployment recipes belong to Meow.
 Source artifacts require atomic publication at their final path; unsupported
 filesystem operations fail explicitly.
 
-Each dependency `path` is a nonempty string naming a package directory containing `meo.toml`, not the manifest file itself. Paths must be relative to the declaring manifest and may use `..` to reach other packages; absolute paths are rejected. A missing directory or manifest is an error. A dependency key must match the target package's declared name. Dependencies must be library packages. A package's identity is its canonical filesystem location, including resolved symbolic links. Within a build, a shared dependency at the same canonical location is built once; different locations remain distinct even if their package names match. Missing packages and dependency cycles are errors; dependency and source resolution must be deterministic.
+Each dependency `path` is a nonempty string naming a package directory containing `meo.toml`, not the manifest file itself. Paths must be relative to the declaring manifest and may use `..` to reach other packages; absolute paths are rejected. A missing directory or manifest is an error. A dependency key must match the target package's declared name. Dependencies must be source packages or compatible library packages. A package's identity is its canonical filesystem location, including resolved symbolic links. Within a build, a shared dependency at the same canonical location is built once; different locations remain distinct even if their package names match. Missing packages and dependency cycles are errors; dependency and source resolution must be deterministic.
 
 A package can import its own modules and those of its directly declared dependencies, but does not automatically gain access to transitive dependencies. Module identities are package-scoped, so different packages can each have a `helpers` module when those modules are in separate visibility scopes. If two different modules named `helpers` are visible to the same package, that collision is an error even if neither module is imported. For example, an app directly depending on two libraries that each expose `helpers` has a collision. Existing import syntax is retained.
 

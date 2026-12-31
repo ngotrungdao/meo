@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "id": "shared-packages",
+      "topics": [
+        "tooling",
+        "integration"
+      ],
+      "subsystem": "shared package tool",
+      "rules": [
+        "developer entry commands",
+        "44.5"
+      ],
+      "targets": [
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "prerequisites": [
+        "installed Meo and Clang",
+        "Git"
+      ],
+      "cost": "minutes",
+      "tier": "quick",
+      "expected": "PASS real CLI Git package acquisition, locks, offline builds and shared input verification",
+      "command": [
+        "{python}",
+        "-B",
+        "tools/packages/tests/packages_tests.py",
+        "--compiler",
+        "{compiler}"
+      ]
+    },
+    {
+      "id": "shared-package-debug",
+      "topics": [
+        "tooling",
+        "integration"
+      ],
+      "subsystem": "shared package tool",
+      "rules": [
+        "developer entry commands",
+        "44.5"
+      ],
+      "targets": [
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "prerequisites": [
+        "installed Meo and Clang",
+        "Git",
+        "LLDB DAP"
+      ],
+      "cost": "minutes",
+      "tier": "engine",
+      "expected": "PASS real CLI Git package acquisition, locks, offline builds and shared input verification",
+      "command": [
+        "{python}",
+        "-B",
+        "tools/packages/tests/packages_tests.py",
+        "--compiler",
+        "{compiler}",
+        "--debug",
+        "--cancel"
+      ]
+    },
+    {
+      "id": "shared-package-meow",
+      "topics": [
+        "tooling",
+        "integration"
+      ],
+      "subsystem": "shared package tool",
+      "rules": [
+        "developer entry commands",
+        "44.5"
+      ],
+      "targets": [
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "prerequisites": [
+        "installed Meo and Clang",
+        "Git",
+        "Meow source and native host adapter"
+      ],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS real CLI Git package acquisition, locks, offline builds and shared input verification",
+      "command": [
+        "{python}",
+        "-B",
+        "tools/packages/tests/packages_tests.py",
+        "--compiler",
+        "{compiler}",
+        "--meow"
+      ]
+    },
+    {
+      "id": "shared-package-memory",
+      "topics": [
+        "tooling",
+        "memory"
+      ],
+      "subsystem": "shared package ownership",
+      "rules": [
+        "managed cleanup",
+        "44.5"
+      ],
+      "targets": [
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "prerequisites": [
+        "installed Meo and Clang",
+        "native allocation probe"
+      ],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS zero live bytes on success, rejection and allocation denial",
+      "command": [
+        "{python}",
+        "-B",
+        "tools/packages/tests/memory_tests.py",
+        "--compiler",
+        "{compiler}"
+      ]
+    },
+    {
+      "id": "shared-package-journal-limit",
+      "topics": [
+        "tooling",
+        "memory"
+      ],
+      "subsystem": "shared package transaction bounds",
+      "rules": [
+        "atomic project preservation",
+        "44.5"
+      ],
+      "targets": [
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "prerequisites": [
+        "installed Meo and Clang"
+      ],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS combined recovery budget rejection preserves real CLI project and retry",
+      "command": [
+        "{python}",
+        "-B",
+        "tools/packages/tests/journal_limit_tests.py",
+        "--compiler",
+        "{compiler}"
+      ]
+    }
+  ]
+}

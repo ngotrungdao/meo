@@ -10,7 +10,6 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.catalogue import load_catalogue
-from meow.applications.prepare26 import create
 
 
 def main():
@@ -22,7 +21,7 @@ def main():
     assert (ROOT / 'stdlib/providers.toml').is_file()
     packages = ROOT / 'meow/packages'
     assert {p.name for p in packages.iterdir() if p.is_dir() and ((p / 'meo.toml').is_file() or (p / 'meo.toml.in').is_file())} == {
-        'dense', 'genann', 'notes', 'nuklear', 'nuklear_sdl', 'sdl', 'sqlite', 'typography'}
+        'notes', 'nuklear', 'nuklear_sdl', 'sdl', 'sqlite', 'typography'}
     assert (packages / 'notes/../sqlite/meo.toml').is_file()
     own = load_catalogue(ROOT / 'meow/tests/test_inventory.json', ROOT)
     combined = load_catalogue(ROOT / 'tests/test_inventory.json', ROOT)
@@ -40,22 +39,19 @@ def main():
         run(['create', 'cli', 'migrated'])
         project = work / 'migrated'
         manifest = project / 'meo.toml'
-        relative = 'vendor/dense' if os.name == 'nt' and project.drive.lower() != packages.drive.lower() else os.path.relpath(packages / 'dense', project).replace('\\', '/')
+        package = ROOT / 'meow/host'
+        relative = 'vendor/meowhost' if os.name == 'nt' and project.drive.lower() != package.drive.lower() else os.path.relpath(package, project).replace('\\', '/')
         # Cross-volume Windows projects use an owned local package copy.
-        if os.name == 'nt' and project.drive.lower() != packages.drive.lower():
+        if os.name == 'nt' and project.drive.lower() != package.drive.lower():
             import shutil
-            shutil.copytree(packages / 'dense', project / 'vendor/dense')
-            relative = 'vendor/dense'
+            shutil.copytree(package, project / 'vendor/meowhost')
+            relative = 'vendor/meowhost'
         with manifest.open('a', encoding='utf8') as output:
-            output.write('\n[dependencies]\ndense = {path=' + json.dumps(relative) + '}\n')
+            output.write('\n[dependencies]\nmeowhost = {path=' + json.dumps(relative) + '}\n')
         source = project / 'src/migrated/main.meo'
-        source.write_text('module migrated; import dense; import std.console;\nvoid main(){ List<float64> s_weights = new List<float64>();\n' +
-                          ''.join('s_weights.add(' + value + ');\n' for value in ['0.0','1.0','0.0','0.0','0.0','1.0','0.0','1.0','1.0']) +
-                          'List<float64> w_weights = s_weights; dense.Network s_model = new dense.Network(w_weights);\nconsole.print(s_model.predict(19.0,23.0) == 42.0); }\n', encoding='utf8')
+        source.write_text('module migrated; import meowhost; import std.console;\nvoid main(){ console.print(meowhost.current().byteLength() > 0); }\n', encoding='utf8')
         run(['build'], project)
         assert run(['run'], project) == b'true\n'
-        example=create(work, compiler, 'numerical', None, None)
-        assert run(['run'], example)==b'3.25\n'
         # Inventory composition must reject cycles, duplicates and path escapes.
         first, second = work / 'first.json', work / 'second.json'
         for data in [

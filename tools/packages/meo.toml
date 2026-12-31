@@ -1,0 +1,7 @@
+[package]
+name = "meopackage"
+kind = "application"
+entry = "src/pkg/main.meo"
+
+[dependencies]
+packagehost = { path = "host" }

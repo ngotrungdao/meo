@@ -1,0 +1,17 @@
+format = 1
+
+[[packages]]
+id = 0
+name = "meopackage"
+kind = "application"
+
+[[edges]]
+from = 0
+to = 1
+name = "packagehost"
+path = "host"
+
+[[packages]]
+id = 1
+name = "packagehost"
+kind = "library"

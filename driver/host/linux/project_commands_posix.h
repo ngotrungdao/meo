@@ -7,6 +7,7 @@
 typedef int (*MeoPosixPackageBuild)(void);
 
 int meo_posix_probe(const char *, int);
+int meo_posix_package_command(int argc, char **argv);
 int meo_posix_create_command(int argc, char **argv);
 int meo_posix_run_command(int argc, char **argv, MeoPosixPackageBuild build);
 

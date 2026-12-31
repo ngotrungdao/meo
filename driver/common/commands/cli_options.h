@@ -71,6 +71,7 @@ typedef enum {
     MEO_CLI_COMMAND_BUILD,
     MEO_CLI_COMMAND_UPDATE,
     MEO_CLI_COMMAND_CREATE,
+    MEO_CLI_COMMAND_PACKAGE,
     MEO_CLI_COMMAND_RUN,
     MEO_CLI_COMMAND_DEBUG,
     MEO_CLI_COMMAND_CHECK,
@@ -84,6 +85,8 @@ static inline MeoCliCommand meo_cli_command_utf8(const char *argument) {
         return MEO_CLI_COMMAND_BUILD;
     if (argument && !strcmp(argument, "update"))
         return MEO_CLI_COMMAND_UPDATE;
+    if (argument && !strcmp(argument, "package"))
+        return MEO_CLI_COMMAND_PACKAGE;
     if (argument && !strcmp(argument, "create"))
         return MEO_CLI_COMMAND_CREATE;
     if (argument && !strcmp(argument, "run"))
@@ -107,6 +110,8 @@ static inline MeoCliCommand meo_cli_command_wide(const wchar_t *argument) {
         return MEO_CLI_COMMAND_BUILD;
     if (argument && !wcscmp(argument, L"update"))
         return MEO_CLI_COMMAND_UPDATE;
+    if (argument && !wcscmp(argument, L"package"))
+        return MEO_CLI_COMMAND_PACKAGE;
     if (argument && !wcscmp(argument, L"create"))
         return MEO_CLI_COMMAND_CREATE;
     if (argument && !wcscmp(argument, L"run"))

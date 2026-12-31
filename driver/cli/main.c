@@ -83,7 +83,9 @@ int main(void) {
         LocalFree(argv);
         return status;
     }
-    if (command == MEO_CLI_COMMAND_CREATE) {
+    if (command == MEO_CLI_COMMAND_PACKAGE) {
+        status = driver_windows_package_command(argc, argv);
+    } else if (command == MEO_CLI_COMMAND_CREATE) {
         status = driver_windows_create_command(argc, argv);
     } else if (command == MEO_CLI_COMMAND_RUN) {
         status = driver_windows_run_command(argc, argv);

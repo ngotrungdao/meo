@@ -12,7 +12,7 @@ not establish support on another.
 
 | Area | Current behavior | Boundary |
 | --- | --- | --- |
-| [Projects](getting-started/projects.md) | CLI and library projects, local packages and standard imports | [Offline snapshots](tooling/dependencies.md) are separate from direct Git dependencies, which the driver rejects. |
+| [Projects](getting-started/projects.md) | CLI, source-package and native-library projects, local packages and standard imports | The [shared package tool](tooling/dependencies.md#git-source-packages) explicitly acquires Git source packages; builds and analysis only consume prepared local inputs. |
 | [Ownership](memory/ownership.md) | Deterministic single-owner trees and weak views | A weak view cannot become an owner. |
 | [Classes](language/classes.md) | Inheritance, interfaces, construction and explicit copying | Ordinary struct declarations are rejected. Use [records](language/records.md) at eligible boundaries. |
 | [Values](language/nullable.md) | Nullable storage, flow-sensitive reads and checked conversions | A presence proof can be invalidated. |

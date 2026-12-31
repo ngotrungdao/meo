@@ -173,10 +173,25 @@ async function run() {
     report.hover = hoverText.slice(0, 500);
     stage("hover-ok", { hover: report.hover });
 
-    const tokens = await vscode.commands.executeCommand("vscode.provideDocumentSemanticTokens", mainDocument.uri);
+    // VS Code may cancel presentation queries while its renderer refreshes.
+    // Only that explicit cancellation is transient; backend errors fail immediately.
+    async function presentationQuery(command, ...args) {
+      for (let attempt = 0; ; attempt++) {
+        try { return await vscode.commands.executeCommand(command, ...args); }
+        catch (error) {
+          if (error?.name !== "Canceled" || attempt === 4) throw error;
+          report.presentationCancellations ??= {};
+          report.presentationCancellations[command] = (report.presentationCancellations[command] || 0) + 1;
+          await delay(100);
+        }
+      }
+    }
+    stage("semantic-tokens-query");
+    const tokens = await presentationQuery("vscode.provideDocumentSemanticTokens", mainDocument.uri);
     assert.ok(tokens?.data?.length >= 5, "missing semantic tokens");
     const entire = () => new vscode.Range(mainDocument.positionAt(0), mainDocument.positionAt(mainDocument.getText().length));
-    const hints = await vscode.commands.executeCommand("vscode.executeInlayHintProvider", mainDocument.uri, entire());
+    stage("inlay-hints-query");
+    const hints = await presentationQuery("vscode.executeInlayHintProvider", mainDocument.uri, entire());
     assert.ok(hints.some(h => h.label === ": int64"), JSON.stringify(hints));
     async function restoreEdit(document, original, label) {
       assert.notStrictEqual(document.getText(), original, label + " did not change the document");
@@ -380,6 +395,41 @@ async function run() {
     assert.strictEqual(vscode.languages.getDiagnostics(secondDocument.uri).length, 0);
     fs.writeFileSync(numbers, exported);
     await waitForDiagnostics(mainDocument.uri, ds => !ds.length, 20000, "external repair");
+    if (process.env.MEO_TEST_GIT_SOURCE) {
+      const gitSource = process.env.MEO_TEST_GIT_SOURCE;
+      const gitOriginal = fs.readFileSync(gitSource);
+      const prior = mainDocument.getText();
+      const gitText = prior.replace("module lsp_editor;", "module lsp_editor;\nimport extras { doubleValue };").replace("plus(2)", "doubleValue(2)");
+      const replaceGitText = async text => {
+        const change = new vscode.WorkspaceEdit();
+        change.replace(mainDocument.uri, new vscode.Range(new vscode.Position(0, 0), mainDocument.positionAt(mainDocument.getText().length)), text);
+        assert.ok(await vscode.workspace.applyEdit(change));await mainDocument.save();
+      };
+      await replaceGitText(gitText);
+      await waitForDiagnostics(mainDocument.uri, ds => !ds.length, 20000, "Git package import");
+      const gitDefinition = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", mainDocument.uri, positionAt(gitText, "doubleValue(2)"));
+      assert.strictEqual(gitDefinition[0].uri.fsPath.toLowerCase(), gitSource.toLowerCase());
+      fs.appendFileSync(gitSource, "\n");
+      await waitForDiagnostics(mainDocument.uri, ds => ds.some(d => /changed|verified/.test(d.message)), 20000, "locked package tamper");
+      fs.writeFileSync(gitSource, gitOriginal);
+      await waitForDiagnostics(mainDocument.uri, ds => !ds.length, 20000, "locked package repair");
+      const { execFileSync } = require("child_process");
+      execFileSync(compiler, ["package", "upgrade", "extras"], { cwd: project, windowsHide: true, timeout: 120000 });
+      const status = JSON.parse(execFileSync(compiler, ["package", "verify", "--json"], { cwd: project, windowsHide: true, timeout: 120000, encoding: "utf8" }));
+      const selected = status.sources.find(source => source.name === "extras");
+      const nextSource = path.join(project, ".meo", "packages", selected.snapshot, "extras", "src", "extras", "main.meo");
+      assert.notStrictEqual(nextSource.toLowerCase(), gitSource.toLowerCase());
+      let refreshed = false;const deadline = Date.now() + 30000;
+      while (Date.now() < deadline) {
+        const locations = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", mainDocument.uri, positionAt(gitText, "doubleValue(2)"));
+        if (locations?.[0]?.uri.fsPath.toLowerCase() === nextSource.toLowerCase()) { refreshed = true;break; }
+        await delay(150);
+      }
+      assert.ok(refreshed, "source-lock change retained the old package graph");
+      await replaceGitText(prior);
+      await waitForDiagnostics(mainDocument.uri, ds => !ds.length, 20000, "Git package restoration");
+      report.gitPackage = true;
+    }
     stage("refresh-ok");
     const compilerDirectory = path.dirname(compiler);
     const alternateCompiler = compilerDirectory + path.sep + ".." + path.sep +

@@ -280,8 +280,25 @@ static int fmt_command(int argc, const char *first, const char *second) {
     return check_utf8(file, NULL, argc == 3 ? "" : first);
 }
 
+/* Manifest grammar remains in the shared driver, including requests not yet
+   materialized. Package acquisition tools use this without compiling sources. */
+static int check_manifest_only(const char *display) {
+    PackagePath *path = package_path_from_utf8(display);
+    int length = 0;
+    char *text = path ? package_read_file(path, &length) : NULL;
+    MeoManifest manifest = {0};
+    int ok = text && meo_parse_manifest(&manifest, display, text, length);
+    if (!text) fprintf(stderr, "%s: cannot read manifest\n", display);
+    meo_free_manifest(&manifest); free(text); free(path);
+    return ok ? 0 : 1;
+}
+
 #ifdef _WIN32
 int meo_check_command_wide(int argc, wchar_t **argv) {
+    if (argc == 4 && !wcscmp(argv[2], L"--manifest-only")) {
+        char *path = package_utf8(argv[3]);
+        int status = path ? check_manifest_only(path) : 1; free(path); return status;
+    }
     if (meo_cli_command_wide(argv[1]) == MEO_CLI_COMMAND_FMT) {
         char *first = argc > 2 ? package_utf8(argv[2]) : NULL;
         char *second = argc > 3 ? package_utf8(argv[3]) : NULL;
@@ -319,6 +336,7 @@ int meo_check_command_wide(int argc, wchar_t **argv) {
 }
 #else
 int meo_check_command(int argc, char **argv) {
+    if (argc == 4 && !strcmp(argv[2], "--manifest-only")) return check_manifest_only(argv[3]);
     if (meo_cli_command_utf8(argv[1]) == MEO_CLI_COMMAND_FMT)
         return fmt_command(argc, argc > 2 ? argv[2] : NULL, argc > 3 ? argv[3] : NULL);
     if (argc > 2 &&

@@ -110,15 +110,21 @@ def imported_inputs(root, text, label, by_name):
                 yield candidates[0]
 
 
+def test_roots(root):
+    return (root/"tests",root/"meow/tests",root/"tools/packages/tests")
+
 def trace(root, entries):
     tests = root / "tests"
     owners = defaultdict(set)
-    assets = {p for base in (tests, root / "meow/tests") for p in base.rglob("*") if p.is_file()
+    assets = {p for base in test_roots(root) for p in base.rglob("*") if p.is_file()
               and "__pycache__" not in p.parts and p.suffix != ".pyc"}
     owners[tests / "__init__.py"].add("test package")
+    for base in test_roots(root):
+        if base != tests and (base/"run.py").is_file(): owners[base/"run.py"].add("product inventory entry")
+    prefixes=tuple(base.relative_to(root).as_posix()+"/" for base in test_roots(root))
     for e in entries:
         for arg in e["command"]:
-            if arg.startswith(("tests/", "meow/tests/")) and arg.endswith(".py"):
+            if arg.startswith(prefixes) and arg.endswith(".py"):
                 owners[root / arg].add("id:" + e["id"])
     exact = {p.as_posix() for p in assets}
     for path, source in manifest_inputs(tests):
@@ -140,7 +146,7 @@ def trace(root, entries):
         owners[path].add(path.with_suffix(".py").relative_to(root).as_posix())
     sources = [p for p in assets if p.suffix in (".py", ".sh", ".ps1", ".js", ".c", ".h")]
     # Documents explain a case but cannot keep an orphaned input registered.
-    for base in (tests, root / "meow/tests"):
+    for base in test_roots(root):
         catalog = base / "staged_inputs.json"
         if not catalog.is_file():
             if base == tests:
@@ -203,7 +209,7 @@ def reconcile(routes, review):
 def verify_routes(root):
     """Check paths using the on-disk spelling even on case-insensitive hosts."""
     tests = root / "tests"
-    paths = {p.relative_to(root).as_posix() for base in (tests, root / "meow/tests") for p in base.rglob("*")}
+    paths = {p.relative_to(root).as_posix() for base in test_roots(root) for p in base.rglob("*")}
     for name in sorted(paths):
         path = root / name
         if path.suffix not in {".c", ".cpp", ".h", ".m"}:

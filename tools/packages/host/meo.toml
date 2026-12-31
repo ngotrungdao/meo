@@ -1,0 +1,6 @@
+[package]
+name = "packagehost"
+kind = "library"
+
+[native]
+source = "native/lock.h"

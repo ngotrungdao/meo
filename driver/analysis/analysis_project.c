@@ -243,7 +243,7 @@ int meo_analysis_service_analyze_project(MeoAnalysisService *service,
     }
     return analyze_project_sources(service, project, entry, entry_count,
                                    snapshot_out, error, error_capacity, 0,
-                                   !strcmp(project->package->manifest.kind, "library"));
+                                   meo_package_kind_is_dependency(project->package->manifest.kind));
 }
 
 int meo_analysis_project_analyze_sources(MeoAnalysisService *service,
@@ -398,7 +398,7 @@ void meo_analysis_cursor(MeoAnalysisContext *context, MeoCursorQuery *query) {
 /* Compare sorted package sources, including closed files and directory changes
    that have not yet reached the watcher. Overrides are compared separately. */
 int meo_analysis_same_sources(MeoAnalysisProject *indexed, MeoAnalysisProject *fresh) {
-    if (!indexed || !fresh) return 0;
+    if (!indexed || !fresh || strcmp(indexed->graph.source_lock_digest, fresh->graph.source_lock_digest)) return 0;
     ModuleDir *a = indexed->package->modules, *b = fresh->package->modules;
     for (; a && b; a = a->next, b = b->next) {
         const MeoSource *files = NULL;

@@ -43,7 +43,19 @@ struct Package {
 };
 typedef enum { MEO_INLINE_ADAPTER, MEO_UNIT_IR, MEO_UNIT_DEBUG_IR, MEO_UNIT_LIBRARY_IR } NativeMode;
 int package_preprocess_native(const PackagePath *, const PackagePath *, NativeUnits, size_t, size_t, NativeMode);
+typedef struct MaterializedSource {
+    PackagePath *root;
+    toml_datum_t files;
+    struct MaterializedSource *next;
+} MaterializedSource;
+
 typedef struct {
+    PackagePath *project_root, *source_base;
+    toml_result_t source_lock;
+    char *source_lock_path;
+    char source_lock_digest[65], source_lock_disk_digest[65];
+    MaterializedSource *materialized;
+    int package_transaction_update;
     Package *packages;
     const char *target;
     Package **providers;

@@ -1,4 +1,4 @@
-"""Stage external SQLite and Genann packages from verified offline archives."""
+"""Stage SQLite from a verified offline archive; no AI dependency is required."""
 import argparse
 import hashlib
 import io
@@ -7,14 +7,11 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
 SQLITE = "c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782"
-GENANN = "3e233ec5ec7cfdaa521ce274ae153d7761fce8a11b2995509c10a2ad410faf5e"
-COMMIT = "8dcd1db031c53176cffcbe4a7530ce040bb59b1d"
 
 
 def checked(path, pin):
@@ -24,24 +21,19 @@ def checked(path, pin):
     return io.BytesIO(data)
 
 
-def stage(compiler, sqlite, genann, dest):
+def stage(compiler, sqlite, dest):
     if dest.exists() or dest.is_symlink():
         raise FileExistsError(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         scratch = Path(tmp).resolve()
         packages = scratch / "vendor"
-        for name in ("sqlite", "genann"):
-            shutil.copytree(ROOT / name, packages / name)
+        shutil.copytree(ROOT / "sqlite", packages / "sqlite")
         sql = packages / "sqlite"
         with zipfile.ZipFile(checked(sqlite, SQLITE)) as archive:
             for name in ("sqlite3.h", "sqlite3.c"):
                 target = sql / "native" / name if name.endswith(".h") else scratch / name
                 target.write_bytes(archive.read("sqlite-amalgamation-3550000/" + name))
-        with tarfile.open(fileobj=checked(genann, GENANN), mode="r:gz") as archive:
-            for name in ("genann.h", "genann.c", "LICENSE"):
-                with archive.extractfile(f"genann-{COMMIT}/{name}") as f:
-                    (packages / "genann/native" / name).write_bytes(f.read())
         cc, ar = ["/usr/bin/clang", "-fPIC"], "/usr/bin/ar"
         if os.name == "nt":
             base = compiler.resolve().parent
@@ -69,8 +61,8 @@ def stage(compiler, sqlite, genann, dest):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    for option in ("compiler", "sqlite", "genann"):
+    for option in ("compiler", "sqlite"):
         p.add_argument("--" + option, type=Path, required=True)
     p.add_argument("destination", type=Path)
     a = p.parse_args()
-    stage(a.compiler, a.sqlite, a.genann, a.destination)
+    stage(a.compiler, a.sqlite, a.destination)

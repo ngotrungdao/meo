@@ -2,6 +2,18 @@
   "schema": 1,
   "entries": [
     {
+      "id": "ai-cli-experiment",
+      "topics": ["tooling", "integration"],
+      "subsystem": "Optional AI packages consumed by an ordinary CLI application",
+      "rules": ["44.5"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["source checkout", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "manual",
+      "expected": "PASS AI packages remain optional and a real CLI experiment builds/runs",
+      "command": ["{python}", "-B", "experiments/cli/ai/tests.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "weak-collection-switches",
       "topics": ["language", "collections"],
       "subsystem": "Shared weak-collection feature policy",
@@ -2462,5 +2474,5 @@
       ]
     }
   ],
-  "includes": ["../meow/tests/test_inventory.json"]
+  "includes": ["../meow/tests/test_inventory.json", "../tools/packages/tests/test_inventory.json"]
 }

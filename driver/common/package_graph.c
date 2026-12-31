@@ -38,12 +38,17 @@ static int verify_package_inputs(Package *package, void *context,
     return 1;
 }
 
+#include "package_materialized.h"
+
 int package_verify_inputs(Graph *graph, void *context,
     const char *(*overlay)(void *, const char *), char *error, size_t capacity) {
     if (error && capacity) error[0] = 0;
     uint64_t budget = 536870912;
     unsigned count = 0;
     for (Package *package = graph->packages; package; package = package->next) {
+        if (!graph->package_transaction_update && !package->next && package_pending_transaction(package->native_root)) {
+            if (error && capacity) snprintf(error, capacity, "%s: package transaction pending; run meo package get", package->manifest_path);return 0;
+        }
         unsigned added = package->manifest.verified_inputs.type == TOML_TABLE ? (unsigned)package->manifest.verified_inputs.u.tab.size : 0;
         if (added > 4096 - count) {
             if (error && capacity) snprintf(error, capacity, "verified input count limit");
@@ -52,7 +57,7 @@ int package_verify_inputs(Graph *graph, void *context,
         count += added;
         if (!verify_package_inputs(package, context, overlay, &budget, error, capacity)) return 0;
     }
-    return 1;
+    return materialized_verify(graph, context, overlay, error, capacity);
 }
 
 typedef struct {
@@ -137,7 +142,7 @@ static int compare_sources(const void *a, const void *b) {
 
 int package_load_module(void *context, const void *owner, const char *name,
                         const MeoSource **files, size_t *count) {
-    (void)context;
+    Graph *graph = context;
     const Package *p = owner;
     ModuleDir *m = find_module_dir(p, name);
     if (!m) return 0;
@@ -147,7 +152,7 @@ int package_load_module(void *context, const void *owner, const char *name,
         for (size_t i = 0; i < m->count; ++i) {
             loaded[i].path = package_path_to_utf8(m->paths[i]);
             loaded[i].text = package_read_inside(p->src, m->paths[i], NULL);
-            if (!loaded[i].path || !loaded[i].text) {
+            if (!loaded[i].path || !loaded[i].text || !materialized_text(graph, m->paths[i], loaded[i].text)) {
                 fprintf(stderr, "%s: source in module %s is inaccessible or escapes src\n",
                         p->manifest_path, name);
                 free_module_files(loaded, i + 1);
@@ -524,6 +529,7 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
         fputs("out of memory loading package\n", stderr);
         return NULL;
     }
+    if (!g->project_root && !stdlib_root) g->project_root = package_canonical(root, 1);
     p->root = root;
     p->native_root = root;
     p->standard = !!stdlib_root;
@@ -544,16 +550,17 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
         else if (package_inside(root, p->src))
             text = package_read_inside(root, manifest_file, &length);
     }
-    free(manifest_file);
     free(src);
     if (!text) {
+        free(manifest_file);
         fprintf(stderr, "%s: %s\n", p->manifest_path ? p->manifest_path : "<package>",
                 stdlib_root ? "standard package requires a local manifest and src directory" :
                               "cannot read manifest or access src directory");
         return NULL;
     }
-    int ok = meo_parse_manifest(&p->manifest, p->manifest_path, text, length);
-    free(text);
+    int ok = materialized_text(g, manifest_file, text);
+    if (ok) ok = meo_parse_manifest(&p->manifest, p->manifest_path, text, length);
+    free(text); free(manifest_file);
     if (!ok)
         return NULL;
     if (p->manifest.source_directory) {
@@ -588,6 +595,11 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
             return NULL;
         }
         p->native_root = native_root;
+    }
+    if (!materialized_confinement(g, root, p->src, p->manifest_path) ||
+        !materialized_confinement(g, root, p->native_root, p->manifest_path)) return NULL;
+    if (!p->next && !g->package_transaction_update && package_pending_transaction(p->native_root)) {
+        fprintf(stderr, "%s: package transaction pending; run meo package get to recover\n", p->manifest_path);return NULL;
     }
     if (!p->next) g->verification_budget = 536870912;
     unsigned verified_count = p->manifest.verified_inputs.type == TOML_TABLE ? (unsigned)p->manifest.verified_inputs.u.tab.size : 0;
@@ -650,19 +662,23 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
                 free(sorted);
                 return NULL;
             }
+            PackagePath *dep_path = NULL;
             if (spec.git) {
-                fprintf(stderr, "%s: Git dependencies are not yet supported\n", p->manifest_path);
-                free(sorted);
-                return NULL;
+                dep_path = materialized_dependency(g, &spec, sorted[i].name, p->manifest_path);
+                if (!dep_path) {free(sorted);return NULL;}
+            } else {
+                PackagePath *rel = package_path_from_utf8(spec.path);
+                dep_path = rel && package_relative_path(rel) ? package_join(root, rel) : NULL;
+                free(rel);
             }
-            PackagePath *rel = package_path_from_utf8(spec.path);
-            PackagePath *dep_path = rel && package_relative_path(rel) ? package_join(root, rel) : NULL;
-            free(rel);
             if (!dep_path) {
                 fprintf(stderr, "%s: dependency %s must have a relative path\n",
                         p->manifest_path, sorted[i].name);
                 free(sorted);
                 return NULL;
+            }
+            if (!spec.git && !materialized_confinement(g, root, dep_path, p->manifest_path)) {
+                free(dep_path);free(sorted);return NULL;
             }
             Package *dep = package_load(g, dep_path, stdlib_root);
             free(dep_path);
@@ -671,8 +687,8 @@ static Package *package_load(Graph *g, const PackagePath *path, const PackagePat
                 return NULL;
             }
             if (strcmp(sorted[i].name, dep->manifest.name) ||
-                strcmp(dep->manifest.kind, "library")) {
-                fprintf(stderr, "%s: dependency %s must match a library package name\n",
+                !meo_package_kind_is_dependency(dep->manifest.kind)) {
+                fprintf(stderr, "%s: dependency %s must match a library or source package name\n",
                         p->manifest_path, sorted[i].name);
                 free(sorted);
                 return NULL;
@@ -710,6 +726,7 @@ int package_check_collisions(Graph *g) {
 
 Package *package_prepare_build(Graph *graph, const PackagePath *root, int update,
                                int targeted_update, int locked) {
+    graph->package_transaction_update = update;
     Package *package = package_load(graph, root, NULL);
     if (!package)
         return NULL;
@@ -768,6 +785,15 @@ int package_load_source(void *context, const void *owner, const char *module, co
 }
 
 void package_free_graph(Graph *g) {
+    while (g->materialized) {
+        MaterializedSource *source = g->materialized; g->materialized = source->next;
+        free(source->root);free(source);
+    }
+    toml_free(g->source_lock);
+    g->source_lock = (toml_result_t){0};
+    free(g->source_lock_path);g->source_lock_path = NULL;
+    free(g->project_root);g->project_root = NULL;
+    free(g->source_base);g->source_base = NULL;
     if (g->binding_index.ok) {
         toml_free(g->binding_index);
         g->binding_index = (toml_result_t){0};

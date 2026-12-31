@@ -15,6 +15,8 @@ stdlib/                     # Meo standard library only
 driver/                     # Meo CLI, package pipeline, LSP and DAP
 scripts/                    # Core/shared build, release and native author tools
 tools/bind/                 # Shared language/native binding author tool
+tools/packages/             # Shared Meo-written package manager, bootstrap and owned tests
+experiments/cli/ai/          # Optional AI CLI experiments and their packages
 docs/                       # Meo language and compiler handbook
 plans/                      # Meo language/maturity plans
 tests/                      # Meo conformance and shared integration/harnesses
@@ -42,8 +44,10 @@ meow/
 
 ## Ownership and dependencies
 
-The eight former root packages (`dense`, `genann`, `notes`, `nuklear`,
-`nuklear_sdl`, `sdl`, `sqlite`, `typography`) live under `meow/packages/`.
+The framework packages `notes`, `nuklear`, `nuklear_sdl`, `sdl`, `sqlite` and
+`typography` live under `meow/packages/`. The AI packages `dense` and `genann`
+now live under `experiments/cli/ai/packages/`, as ordinary CLI experiments under
+the [approved outlook](outlook.md).
 Package names and sibling references stay stable. Their presence does not make
 all packages CLI dependencies. There is no root package mirror or compatibility
 symlink. New root-relative consumers use `meow/packages/`.

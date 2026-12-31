@@ -120,6 +120,8 @@ def check(root, current=False):
     docs = root / "docs"
     pages = set(docs.rglob("*.md")) | set((root / "meow/docs").rglob("*.md"))
     paths = pages | {root / "README.md", root / "AGENTS.md", docs / "README.md"}
+    if (root / "tools/packages/README.md").is_file():
+        paths.add(root / "tools/packages/README.md")
     if (root / "meow/README.md").is_file():
         paths.add(root / "meow/README.md")
     if not current:

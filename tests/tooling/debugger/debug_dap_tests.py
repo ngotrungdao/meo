@@ -22,13 +22,13 @@ SOURCE = """module m4_probe;
 
 import std.process as process;
 import std.filesystem as fs;
-
+import helpers { doubleValue };
 void main() {
     string v_arg = process.argumentAt(0) ?? "missing";
     NativeBuffer s_bytes = new NativeBuffer(4); NativeBuffer w_bytes = s_bytes;
     try {
         int64 v_count = fs.readAt("launch_marker.txt", w_bytes, 0);
-        if (process.argumentCount() == 2 && v_arg == "alpha beta" && v_count == 4) {
+        if (process.argumentCount() == 2 && v_arg == "alpha beta" && v_count == doubleValue(2)) {
             process.setExitCode(7);
         } else {
             process.setExitCode(11);
@@ -64,6 +64,9 @@ def main():
     try:
         run([str(compiler), "create", "cli", "m4_probe"], work)
         project = work / "m4_probe"
+        run([str(compiler), "create", "package", "helpers"], project)
+        with (project / "meo.toml").open("a", encoding="utf-8") as manifest:
+            manifest.write('\n[dependencies]\nhelpers = { path = "helpers" }\n')
         caller = project / "src" / "m4_probe"
         source = caller / "main.meo"
         source.write_text(SOURCE, encoding="utf-8")

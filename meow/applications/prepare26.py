@@ -26,7 +26,9 @@ def create(work, compiler, name, data, gui):
             for pkg in ("sqlite", "notes"):
                 stream.write(f'\n{pkg} = {{ path = "vendor/{pkg}" }}\n')
     for pkg in PROJECTS[name]:
-        if pkg in ("notes", "dense"):
+        if pkg == "dense":
+            base = ROOT / "experiments/cli/ai/packages"
+        elif pkg == "notes":
             base = ROOT / "meow/packages"
         elif pkg in ("sqlite", "genann"):
             base = data

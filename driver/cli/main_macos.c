@@ -1076,6 +1076,8 @@ int main(int argc, char **argv) {
     MeoCliCommand command = argc > 1 ? meo_cli_command_utf8(argv[1]) : MEO_CLI_COMMAND_COMPILE;
     int info = meo_cli_info(argc, argc > 1 ? argv[1] : "", argc > 2 ? argv[2] : "", meo_posix_probe);
     if (info >= 0) return info;
+    if (command == MEO_CLI_COMMAND_PACKAGE)
+        return meo_posix_package_command(argc, argv);
     if (command == MEO_CLI_COMMAND_CREATE)
         return meo_posix_create_command(argc, argv);
     if (command == MEO_CLI_COMMAND_RUN)

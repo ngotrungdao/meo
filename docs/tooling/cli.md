@@ -10,7 +10,9 @@ Use `meo --help` or `meo help build` to see the installed command surface.
 | Check the installation | `meo doctor` |
 | Display the compiler and library revision | `meo --version` |
 | Create a project | `meo create cli hello` |
-| Create a library with an example | `meo create lib helpers` |
+| Create a reusable source package with an example | `meo create package helpers` |
+| Create a native shared library (DLL on Windows) | `meo create lib native_api` |
+| Manage source dependencies through the shared tool | `meo package <operation>` (see [dependencies](dependencies.md)) |
 | Check source or a project | `meo check [path]` |
 | Build a release or debug image | `meo build` or `meo build --debug` |
 | Run with program arguments | `meo run -- Ada` |
@@ -25,6 +27,8 @@ The driver keeps a previous successful build when a later build fails.
 ## Publication and failure
 
 Use `meo check [path]` for analysis without publishing an executable.
+`meo check --manifest-only <manifest>` validates package grammar without loading
+its source graph; the shared package tool uses that same driver-owned validation.
 `meo build` publishes on success. A failed rebuild preserves the previous
 executable. `meo run` rebuilds first and returns failure without launching
 that stale executable. See [driver tests](../../tests/tooling/cli/driver_commands_tests.py).

@@ -37,6 +37,8 @@ typedef struct MeoDependency {
 int meo_parse_dependency(MeoDependency *result, toml_datum_t table,
                          const char *manifest_path, const char *name);
 int meo_parse_manifest(MeoManifest *manifest, const char *path, const char *text, int length);
+/* One classification for source dependencies and native library projects. */
+int meo_package_kind_is_dependency(const char *kind);
 void meo_free_manifest(MeoManifest *manifest);
 /* Owned UTF-8 launch cwd, relative to the manifest when explicitly selected. */
 char *meo_manifest_debug_directory(const MeoManifest *manifest, const char *path, const char *fallback);

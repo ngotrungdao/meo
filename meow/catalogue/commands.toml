@@ -165,3 +165,8 @@ repeat=true
 [[option_groups.sdk]]
 name="json"
 type="flag"
+
+[[commands]]
+name = "package"
+summary = "Manage dependencies through the shared Meo package tool"
+action = "package"

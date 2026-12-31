@@ -308,7 +308,7 @@ static int meoTreeEmpty(WCHAR *path, size_t end, unsigned depth) {
         if (end + length + 2 > 32768) { if (!first) first = ERROR_FILENAME_EXCED_RANGE; continue; }
         path[end] = L'\\';
         memcpy(path + end + 1, item.cFileName, (length + 1)*sizeof(WCHAR));
-        HANDLE file = CreateFileW(path, DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        HANDLE file = CreateFileW(path, DELETE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
             NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
         int error = 0;
         if (file == INVALID_HANDLE_VALUE) error = (int)GetLastError();
@@ -319,6 +319,20 @@ static int meoTreeEmpty(WCHAR *path, size_t end, unsigned depth) {
             else if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
                 error = meoTreeEmpty(path, end + length + 1, depth + 1);
             else if (info.nNumberOfLinks != 1) error = ERROR_INVALID_DATA;
+            /* Trusted children of this exclusively owned scratch tree can be
+               read-only (for example Git objects). Clear that flag on the
+               verified handle; never follow a link or modify a foreign path. */
+            if (!error && (info.dwFileAttributes & FILE_ATTRIBUTE_READONLY)) {
+                FILE_BASIC_INFO attributes;
+                if (!GetFileInformationByHandleEx(file, FileBasicInfo, &attributes, sizeof attributes))
+                    error = (int)GetLastError();
+                else {
+                    attributes.FileAttributes &= ~FILE_ATTRIBUTE_READONLY;
+                    if (!attributes.FileAttributes) attributes.FileAttributes = FILE_ATTRIBUTE_NORMAL;
+                    if (!SetFileInformationByHandle(file, FileBasicInfo, &attributes, sizeof attributes))
+                        error = (int)GetLastError();
+                }
+            }
             FILE_DISPOSITION_INFO remove = {TRUE};
             if (!error && !SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof remove))
                 error = (int)GetLastError();

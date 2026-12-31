@@ -62,7 +62,7 @@ int package_discover_modules(Package *p) {
 }
 
 int package_entry_sources(Graph *g, Package *p, const MeoSource **entry_files, size_t *entry_count) {
-    if (!strcmp(p->manifest.kind, "library"))
+    if (meo_package_kind_is_dependency(p->manifest.kind))
         return package_load_module(g, p, p->manifest.name, entry_files, entry_count);
     wchar_t *src = package_join(p->root, L"src");
     wchar_t *rel = p->manifest.entry ? package_wide(p->manifest.entry) : NULL;

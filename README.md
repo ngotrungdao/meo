@@ -9,7 +9,7 @@ experimental; Android and embedded targets have feasibility evidence only.
 
 ## Meow application toolkit
 
-[Meow](meow/README.md) owns non-stdlib packages, application examples, SDK tooling,
+[Meow](meow/README.md) owns framework packages, application examples, SDK tooling,
 documentation, roadmap, plans and product tests under `meow/`. Meo retains its
 C compiler/runtime and standard library.
 

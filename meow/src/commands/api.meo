@@ -167,6 +167,7 @@ public bool commandHelp(string v_home, List<string> w_tokens) {
     s_catalogue.scan(w_tokens, w_entry);
     common.require(s_entry.v_words > 0, "unknown help command");
     toml.Document w_doc = s_catalogue.doc(s_entry.v_scope);
+    if (w_doc?.stringAt(s_entry.v_path + "/action") == "package") { return false; }
     if (w_doc?.stringAt(s_entry.v_path + "/action") == "provider" || w_doc?.stringAt(s_entry.v_path + "/action") == "service" || w_doc?.stringAt(s_entry.v_path + "/action") == "bundle") {
         List<string> s_help = new List<string>(); List<string> w_help = s_help; s_help.add("--help");
         options(w_doc, s_entry.v_path, s_entry.v_name, w_help);
@@ -239,6 +240,12 @@ public int64 execute(string v_home, bootstrap.Store w_store, string v_command, L
     if (v_action == "doctor") {
         string v_compiler = w_store?.compiler() ?? "";
         console.write("OK pinned compiler " + v_compiler + "\n"); return 0;
+    }
+    if (v_action == "package") {
+        if (fs.exists(paths.workingDirectory() + "/meow.toml")) { string v_prepared = projects.prepareLocked(paths.workingDirectory()); }
+        List<string> s_package = new List<string>(); List<string> w_package = s_package;
+        s_package.add("package"); for (string v_packageArg in s_remaining) { s_package.add(v_packageArg); }
+        return meowhost.inherited(w_store?.compiler() ?? "", w_package, paths.workingDirectory());
     }
     if (v_action == "compiler") {
         string v_verb = w_doc?.stringAt(v_selected + "/verb") ?? "";

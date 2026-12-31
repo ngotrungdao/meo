@@ -310,7 +310,7 @@ function registerTests(context, vscode, channel) {
   const debug = (request, token) => enqueue(() => execute(request, token, true));
   const runProfile = controller.createRunProfile("Run", vscode.TestRunProfileKind.Run, run, true);
   const debugProfile = controller.createRunProfile("Debug", vscode.TestRunProfileKind.Debug, debug, true);
-  const watcher = workspace.createFileSystemWatcher("**/{*.meo,meo.toml,meo.lock,meow.toml}");
+  const watcher = workspace.createFileSystemWatcher("**/{*.meo,meo.toml,meo.lock,meo.sources.lock,meow.toml}");
   context.subscriptions.push(watcher, watcher.onDidCreate(schedule), watcher.onDidChange(schedule),
     watcher.onDidDelete(schedule), workspace.onDidGrantWorkspaceTrust(schedule),
     workspace.onDidChangeTextDocument(event => {

@@ -18,6 +18,9 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 static char *join_path(const char *a, const char *b) {
     size_t a_len = strlen(a), b_len = strlen(b);
@@ -90,15 +93,15 @@ int meo_posix_probe(const char *path, int search) {
 }
 
 int meo_posix_create_command(int argc, char **argv) {
-    int library = argc >= 3 && !strcmp(argv[2], "lib");
+    int library = argc >= 3 ? meo_cli_create_kind(argv[2]) : -1;
     if ((argc == 3 && !strcmp(argv[2], "--help")) ||
-        (argc == 4 && (library || !strcmp(argv[2], "cli")) && !strcmp(argv[3], "--help"))) {
-        fputs("usage: meo create cli <name>\n       meo create lib <name>\n", stdout);
+        (argc == 4 && (library >= 0) && !strcmp(argv[3], "--help"))) {
+        fputs(meo_cli_create_usage(), stdout);
         return 0;
     }
-    if (argc != 4 || (!library && strcmp(argv[2], "cli")) || !meo_cli_valid_project_name(argv[3])) {
-        fputs("usage: meo create cli <name>\n       meo create lib <name>\n"
-              "  <name> must be a valid Meo module name\n", stderr);
+    if (argc != 4 || library < 0 || !meo_cli_valid_project_name(argv[3])) {
+        fputs(meo_cli_create_usage(), stderr);
+        fputs("  <name> must be a valid Meo module name\n", stderr);
         return 2;
     }
     const char *name = argv[3];
@@ -367,4 +370,36 @@ cleanup:
     free(root);
     free(cwd);
     return status;
+}
+
+int meo_posix_package_command(int argc, char **argv) {
+    /* Discovery is host mechanism. The shared tool owns all command parsing. */
+    char *self = NULL;
+#ifdef __APPLE__
+    uint32_t size = 0; _NSGetExecutablePath(NULL, &size);
+    char *buffer = malloc(size);
+    if (buffer && !_NSGetExecutablePath(buffer, &size)) self = realpath(buffer, NULL);
+    free(buffer);
+#else
+    self = realpath("/proc/self/exe", NULL);
+#endif
+    if (!self) {fputs("cannot locate compiler for shared package tool\n", stderr);return 1;}
+    const char *override = getenv("MEO_PACKAGE_TOOL");
+    char *tool = NULL;
+    if (override && *override) {
+        if (*override != '/') {free(self);fputs("MEO_PACKAGE_TOOL must be absolute\n", stderr);return 1;}
+        tool = strdup(override);
+    } else {
+        char *parent = strdup(self), *slash = parent ? strrchr(parent, '/') : NULL;
+        if (slash) {*slash = 0;tool = join_path(parent, "meo-package");}
+        free(parent);
+        if (tool && access(tool, X_OK)) {free(tool);tool = strdup("meo-package");}
+    }
+    char **arguments = calloc((size_t)argc + 3, sizeof(*arguments));
+    if (!tool || !arguments) {free(self);free(tool);free(arguments);return 1;}
+    arguments[0] = tool;arguments[1] = "--compiler";arguments[2] = self;
+    for (int i = 2; i < argc; ++i) arguments[i+1] = argv[i];
+    execvp(tool, arguments);
+    fprintf(stderr, "cannot start shared package tool: %s; install meo-package or set MEO_PACKAGE_TOOL\n", strerror(errno));
+    free(self);free(tool);free(arguments);return 1;
 }

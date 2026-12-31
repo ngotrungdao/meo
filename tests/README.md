@@ -53,6 +53,7 @@ Tag both topics if a second search should find the case.
 | [Class and record separation](../docs/language/records.md) | [Class projects](language/records/struct_data_tests.py) | class-only |
 | Runtime and memory | [Runtime cases](runtime/cases/runtime_cases.json), [allocation audits](support/allocations.py) | async-smoke, context-leaks |
 | Compiler diagnostics | [Rejections](language/diagnostics/rejection_cases.json) | [Rejection driver](language/diagnostics/run_rejection_tests.py) |
+| Shared Git package acquisition, locks and tool ownership | [Shared package tests](../tools/packages/tests/packages_tests.py) | shared-packages, shared-package-debug, shared-package-meow, shared-package-memory |
 | [Tooling and packages](../docs/tooling/cli.md) | [Driver](tooling/cli/driver_commands_tests.py), [standard library](stdlib/packages/installed_packages_tests.py) | driver-commands, phase20-foundations |
 
 Use the inventory topics for remaining integration, platform, tooling,

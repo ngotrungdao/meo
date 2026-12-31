@@ -94,12 +94,13 @@ class LspClient {
   watchRoot(root) {
     const { workspace, RelativePattern } = this.vscode;
     if (!workspace.createFileSystemWatcher || !RelativePattern) return;
-    const pattern = new RelativePattern(root, "**/{*.meo,meo.toml,meo.lock,meow.toml,meow.lock}");
+    const pattern = new RelativePattern(root, "**/{*.meo,meo.toml,meo.lock,meo.sources.lock,package-transaction.toml,meow.toml,meow.lock}");
     const watcher = workspace.createFileSystemWatcher(pattern);
     this.watchers.set(root, watcher);
     const changed = async (uri, type) => {
       if (!this.initialized) return;
-      if (uri.fsPath && ["meow.toml", "meow.lock"].includes(path.basename(uri.fsPath))) {
+      if (uri.fsPath && (["meow.toml", "meow.lock"].includes(path.basename(uri.fsPath)) ||
+          (this.backendRoot && path.basename(uri.fsPath) === "meo.sources.lock" && !path.relative(this.root, path.dirname(uri.fsPath))))) {
         try { await require("../meow").describe(this.command, this.root); }
         catch (error) { this.channel.appendLine(error.message); return; }
         if (!this.initialized) return;

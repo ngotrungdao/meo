@@ -3,9 +3,33 @@
 > **Status:** current · **Authority:** command reference · **Owner:** developer tools
 
 Start with a local path dependency in [a project manifest](../getting-started/projects.md).
-The driver rejects direct Git dependencies. The snapshot tool can prepare
-reviewed source from a local Git checkout. An offline build needs all
-referenced packages and tools available locally.
+Use `meo create package <name>` for a reusable source package. Add its relative
+path to the consuming project's `[dependencies]`; creation leaves that manifest
+unchanged. `meo create lib <name>` instead creates a native shared-library
+project (DLL on Windows). Existing library dependencies remain compatible.
+Git requests are acquired explicitly through the [shared package tool](../../tools/packages/README.md),
+used by both Meo and Meow. The driver validates prepared local sources and never
+downloads dependencies during builds or analysis. The older snapshot tool can
+still prepare reviewed source from a local Git checkout. An offline build needs
+all referenced packages and tools available locally.
+
+## Git source packages
+
+```text
+meo package add helpers --git <https-or-ssh-repository> --tag v1.0.0 --subdir packages/helpers
+meo package get --locked --offline
+meo run
+```
+
+Use `meow package` with the same arguments in a Meow project. Source packages use
+`kind = "package"`; native provider recipes remain outside this initial Git
+provider. Commit `meo.sources.lock` with the manifest. Meo's existing
+`meo.lock` is the derived build graph; Meow's `meow.lock` retains SDK-content
+ownership. `package upgrade <name>` explicitly re-resolves a Git request,
+while `get` reuses locked commits. The tool also supplies `verify`, `vendor`,
+`gc`, local-path addition and schema-1 `--json` output.
+Ignore generated `.meo/` inputs in existing projects. Builds, LSP and DAP
+reject missing or altered prepared sources rather than fetching replacements.
 
 ## Reviewed package catalogue and offline builds
 
