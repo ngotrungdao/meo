@@ -39,7 +39,9 @@ Type parser_current_type(Parser *p) {
     Type type = type_of(p->token.text);
     if (type)
         return type;
-    StructType *structure = p->token.kind == NAME ? find_struct(p->token) : NULL;
+    Token name = p->token;
+    if (!name.qualified) name.qualified = selective_module(p->unit, name.text);
+    StructType *structure = name.kind == NAME ? find_struct(name) : NULL;
     return structure && (structure->enum_type || structure->callable_type) ? structure->type : 0;
 }
 
@@ -216,6 +218,8 @@ Type parser_type(Parser *p) {
     }
     StructType *structure = struct_for_type(base_value_type(type));
     if (structure) {
+        if (!use.qualified) use.qualified = selective_module(p->unit, use.text);
+        if (use.qualified) structure->external_use = use;
         structure->value_use = use;
         if (structure->native_opaque)
             fail("opaque C struct '%s' cannot be used as a value or collection element", structure->name.text);

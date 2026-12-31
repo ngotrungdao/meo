@@ -483,6 +483,34 @@ async function run() {
     await replaceSecond(secondMainText);
     await vscode.window.showTextDocument(secondDocument);
     stage("commands-ok");
+    const contractFile = process.env.MEO_SOURCE_CONTRACT_CASES;
+    if (contractFile) {
+      const cases = JSON.parse(fs.readFileSync(contractFile, "utf8"));
+      await vscode.window.showTextDocument(secondDocument);
+      assert.ok(await vscode.commands.executeCommand("meo.build"));
+      const previousImage = fs.readFileSync(binary);
+      for (const item of cases) {
+        await replaceSecond(secondMainText);
+        assert.ok(await vscode.commands.executeCommand("meo.check"));
+        await waitForDiagnostics(secondDocument.uri, d => !d.length, 10000, item.name + " clean baseline");
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(secondDocument.uri, new vscode.Range(0, 0, secondDocument.lineCount, 0), item.source);
+        assert.ok(await vscode.workspace.applyEdit(edit));
+        assert.ok(secondDocument.isDirty, "source-contract feedback must precede saving");
+        await waitForDiagnostics(secondDocument.uri, d => d.some(row =>
+          row.message.includes(item.error) && row.range.start.line === 1), 10000, item.name);
+        stage("source-contract-diagnostic", { sourceContract: item.name });
+        assert.ok(await secondDocument.save());
+        assert.strictEqual(await vscode.commands.executeCommand("meo.check"), false, item.name);
+        assert.strictEqual(await vscode.commands.executeCommand("meo.build"), false, item.name);
+        assert.ok(fs.readFileSync(binary).equals(previousImage), item.name + " replaced prior image");
+      }
+      await replaceSecond(secondMainText);
+      assert.ok(await vscode.commands.executeCommand("meo.check"));
+      await waitForDiagnostics(secondDocument.uri, d => !d.length, 10000, "source-contract repair");
+      report.sourceContracts = cases.length;
+      stage("source-contracts-ok");
+    }
     async function until(predicate, label) {
       for (let attempt = 0; attempt < 100; attempt++) {
         if (predicate()) return;

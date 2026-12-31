@@ -318,9 +318,9 @@ static int generate_source(void *data) {
     context->effect_discovery = 0;
     seal_specializations();
     sema_effects_check();
+    sema_check_resource_flows();
     if (context->report) {
         if (context->report->count) return 0;
-        sema_check_resource_flows();
         return request->capture ? request->capture(request->capture_context) : 1;
     }
     if (request->program_dump) return sema_program_dump(request->program_dump, build.sources[0].path);

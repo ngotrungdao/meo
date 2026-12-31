@@ -124,6 +124,12 @@ Binding *require_resource_field(Expression *expression) {
     Binding *field = resolve_field(expression);
     if (!field->native_resource_contract.text || field->static_member || !field->declaring_class)
         fail("expected an owning NativeResource field");
+    if (!expression->weak_access) {
+        Expression *base = expression->left;
+        Binding *receiver = object_binding(base);
+        if (base->kind != VARIABLE || receiver->type != OBJECT || !receiver->class_type)
+            fail("NativeResource field move requires a strong local class receiver");
+    }
     return field;
 }
 

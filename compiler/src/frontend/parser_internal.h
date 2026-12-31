@@ -11,6 +11,7 @@ static inline SourceRange consumed(Parser *p, SourceRange first) {
 
 enum { COALESCE_PRECEDENCE = 1, PREFIX_PRECEDENCE = 11 };
 int infix_precedence(const char *spelling);
+int advance_header(Parser *p);
 const char *identifier_end(const char *start);
 
 /* Ordinary non-owner bindings cannot store runtime owners. Resource fields
@@ -100,6 +101,7 @@ void parser_callable_alias(Parser *p, int exported);
 Function *parser_external(Parser *p);
 int parser_portable_c_name(const char *name);
 void parser_headers(Parser *p);
+void parser_predeclare_callables(Parser parser);
 void parser_declarations(Parser *p);
 int parser_enum_backing(Parser *p);
 uint64_t parser_enum_member_value(Parser *p, int backing, int has_previous, uint64_t previous);

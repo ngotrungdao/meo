@@ -392,9 +392,6 @@ void emit_program(MeoSourceBuild *build) {
     for (Function *function = meo_context->functions; function; function = function->next)
         if (function->generic_origin && function->virtual_root == function)
             record_dispatch(ctx, function);
-    /* All virtual targets are known before resource flow and reachability. */
-    for (EmitBody *b = functions_start; b; b = b->next)
-        if (b->resource_body) check_resource_flow(b->function, b->resource_body, sema_resource_targets);
     build->uses_symbol = uses_native_symbol;
     const char *late_source = select_functions(ctx, build);
     build->needs_native = needs_native_paths;

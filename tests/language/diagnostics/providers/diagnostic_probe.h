@@ -71,6 +71,14 @@ static int check_diagnostics(void) {
                 b.entries[0].primary.end == strlen(partial));
     VERIFY_DIAG(diagnosed("void main() { int64 v_a = ; /*", &b, 2));
     VERIFY_DIAG(!strcmp(b.entries[1].message, "unterminated block comment"));
+    VERIFY_DIAG(diagnosed("alias F = int64 Function(); void main() { int64 v_a = ; /*", &b, 2));
+    VERIFY_DIAG(!strcmp(b.entries[0].message, "expected an identifier, got ';'") &&
+                !strcmp(b.entries[1].message, "unterminated block comment"));
+    const char *runtime = "void main(){string v_雪=\"😀\";NativeBuffer s_b=new NativeBuffer(8);s_b.resize(true);}";
+    VERIFY_DIAG(diagnosed(runtime, &b, 1));
+    VERIFY_DIAG(b.entries[0].id && b.entries[0].primary.begin == (size_t)(strstr(runtime, "true") - runtime) &&
+                b.entries[0].primary.end == b.entries[0].primary.begin + 4);
+    VERIFY_DIAG(!strcmp(b.entries[0].message, "expected int64, got bool"));
     VERIFY_DIAG(diagnosed("void f() {} void f() {} void main() {}", &b, 1));
     VERIFY_DIAG(b.entries[0].primary.begin == 17 && b.entries[0].declaration.begin == 5);
     const char *generic = "T keep<T : value>(T v_x) { return (v_x; } void main() { keep(1); }";

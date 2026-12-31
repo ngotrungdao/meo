@@ -61,6 +61,7 @@ Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
 typedef struct TemplatePart {
     const char *start, *end;
     Value value;
+    Function *formatter;
     int null_literal;
     struct TemplatePart *next;
 } TemplatePart;
@@ -99,10 +100,10 @@ static TemplatePart **prepare_template(EmitCContext *ctx, TemplatePart **tail, E
         return append_text(tail, start, end);
     } else {
         Value value = emit_c_lowering_lower(ctx, e, INVALID);
-        if (value.type == VOID || value.type == EMBEDDED || (value.type == WEAK && !emit_c_is_null(e)))
-            fail("cannot print %s", type_name(value.type));
+        require_template_value(e, value.type);
         *tail = allocate(sizeof(**tail));
         (*tail)->null_literal = emit_c_is_null(e);
+        (*tail)->formatter = e->template_formatter;
         if (!(*tail)->null_literal)
             (*tail)->value = value.type == TEXT ? value : emit_c_lowering_temporary(ctx, value);
         return &(*tail)->next;
@@ -118,9 +119,7 @@ static void emit_sink_call(EmitCContext *ctx, Value output, Function *target, co
 
 static void template_operation(EmitCContext *ctx, Value result, Token site,
                                const char *role, const char *input) {
-    site.text = role;
-    Function *target = compiler_default_binding(VOID, site);
-    if (!target) fail("missing template operation '%s'", role);
+    Function *target = resolve_template_operation(site, role);
     if (!input) {
         emit_sink_call(ctx, result, target, NULL);
         return;
@@ -159,10 +158,7 @@ Value emit_c_lower_template(EmitCContext *ctx, Expression *e) {
         if (value.type == TEXT) {
             template_operation(ctx, result, e->token, "text", value.code);
         } else {
-            Token method = e->token;
-            method.text = "toString";
-            Function *target = is_primitive_scalar(value.type) ? compiler_default_binding(value.type, method) : NULL;
-            emit_c_append_value(ctx, result, value, target);
+            emit_c_append_value(ctx, result, value, part->formatter);
         }
         if (value.present) fputs("    }\n", ctx->output);
     }

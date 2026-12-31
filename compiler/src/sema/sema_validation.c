@@ -199,13 +199,65 @@ void require_local_write(Binding *binding) {
 
 void require_field_write(Expression *dest, Binding *binding) {
     if (!dest->final_init) reject_final(binding);
-    if (!binding->static_member && !binding->declaring_class) require_mutable_path(dest->left);
+    if (binding->native_resource_contract.text) require_resource_field(dest);
+    if (!binding->static_member && !binding->declaring_class) {
+        require_mutable_path(dest->left);
+        require_struct_place(dest->left, 1);
+    }
     require_reassignable(binding);
     if (!binding->native_resource_contract.text && !binding->static_member && !binding->declaring_class) {
         StructType *structure = struct_for_type(hint(dest->left));
         if (structure && structure->exception_type)
             fail("exception fields are immutable");
     }
+}
+
+/* Addressability is a source property. Producing the actual address belongs
+   to lowering, including static initialization and receiver revalidation. */
+void require_struct_place(Expression *place, int receiver) {
+    if (receiver) {
+        Binding *binding = place->kind == VARIABLE ? find_local(place->token.text) :
+                           place->kind == FIELD ? resolve_field(place) : NULL;
+        if (binding && has_nullable_storage(binding->type) &&
+            !(place->kind == VARIABLE && flow_read_type(binding) != binding->type))
+            fail("use a fallback before accessing a field of a nullable struct");
+    }
+    if (place->kind == VARIABLE) return;
+    if (place->kind != FIELD || place->weak_access)
+        fail("struct field assignment requires a mutable local or a field reached without '?.'");
+    Binding *field = resolve_field(place);
+    if (!field->static_member && !field->declaring_class)
+        require_struct_place(place->left, 1);
+}
+
+Class *require_constructor_identity(Statement *s) {
+    Class *expected = s->runtime_type ? NULL : reference_class(s->class_name, s->list_type);
+    Class *actual = s->runtime_type ? NULL : reference_class(s->constructor, s->list_constructor);
+    locate(s->constructor);
+    if (!s->list_type && !s->runtime_type) require_concrete(actual);
+    if (s->runtime_constructor != s->runtime_type || s->list_constructor != s->list_type ||
+        (!s->runtime_type && (s->list_type ? actual != expected : !is_subclass(actual, expected))))
+        fail("constructor must match %s '%s'", s->list_type ? "list type" : "class",
+             s->runtime_type ? reference_traits(0, s->runtime_type).name :
+             reference_type_name(expected, s->list_type));
+    return actual;
+}
+
+void require_template_value(Expression *value, Type type) {
+    if (is_null_literal(value)) return;
+    locate(value->token);
+    if (type == VOID || type == EMBEDDED || type == WEAK)
+        fail("cannot print %s", type_name(type));
+    if (type != TEXT && !is_primitive_scalar(type))
+        fail("cannot interpolate %s", type_name(type));
+}
+
+Function *resolve_template_operation(Token site, const char *role) {
+    site.text = role;
+    locate(site);
+    Function *target = compiler_default_binding(VOID, site);
+    if (!target) fail("missing template operation '%s'", role);
+    return target;
 }
 
 /* Index updates have their own operation contract. Local and field
@@ -313,6 +365,64 @@ void require_bounded_copy(Expression *e, const char *name) {
         fail("%s.copyUtf8Z requires an unsafe block", name);
     if (!e->arguments || e->arguments->next || e->arguments->argument_label)
         fail("%s.copyUtf8Z expects one positional bound", name);
+}
+
+/* The result query and discovery share operation shape. Typed argument
+   discovery happens only in the semantic walk, never in speculative hints. */
+void require_runtime_arguments(Expression *e, Binding *receiver, BuiltinMethod *method) {
+    locate(e->token);
+    const char *name = e->token.text;
+    unsigned count = 0;
+    for (Expression *a = e->arguments; a; a = a->next) ++count;
+    if (receiver->runtime_type == RT_NATIVE_BUFFER) {
+        if (equal(name, "runAsync")) return; /* Dedicated adapter contract. */
+        method->arity = e->conversion == NATIVE_BUFFER_READ ? 2 :
+                        e->conversion == NATIVE_BUFFER_WRITE ? 3 : equal(name, "resize") ? 1 : 0;
+        for (unsigned i = 0; i < method->arity; ++i)
+            method->arguments[i] = i == 0 && e->conversion == NATIVE_BUFFER_WRITE ? TEXT : INTEGER;
+        if (count != method->arity) {
+            if (equal(name, "resize")) fail("NativeBuffer.resize expects one positional size");
+            if (e->conversion == NATIVE_BUFFER_READ) fail("NativeBuffer.readUtf8 expects offset and length");
+            if (e->conversion == NATIVE_BUFFER_WRITE) fail("NativeBuffer.writeUtf8 expects text, source offset, and buffer offset");
+            fail("NativeBuffer supports only count(), resize(), and indexed byte access");
+        }
+    } else if (receiver->runtime_type == RT_NATIVE_VIEW) {
+        if (count) fail("NativeView supports only count() and indexed byte access");
+    } else if (receiver->runtime_type == RT_NATIVE_CALLBACK) {
+        if (e->kind != METHOD || e->weak_access || e->type_arguments ||
+            e->left->kind != VARIABLE || receiver->type != OBJECT)
+            fail("%s requires a direct call on a strong NativeCallback local", name);
+        if (count) fail("%s expects no arguments", name);
+    } else if (receiver->runtime_type == RT_NATIVE_RESOURCE) {
+        if (equal(name, "waitReady")) return;
+        if (e->conversion == NATIVE_BOUNDED_COPY) {
+            require_bounded_copy(e, "NativeResource");
+            method->arity = 1;
+            method->arguments[0] = INTEGER;
+        } else {
+            if (count) fail("NativeResource supports only isOpen(), close(), copyUtf8Z() and waitReady()");
+            if (equal(name, "close") && resource_borrowed(receiver))
+                fail("cannot close a weak resource parameter");
+        }
+    } else if (ready_owner(receiver->runtime_type)) {
+        if (e->kind != METHOD || e->weak_access || e->left->kind != VARIABLE || receiver->type != OBJECT)
+            fail("%s requires a direct call on a strong local", name);
+        if (method->result == INVALID) {
+            if (e->ready_initializer == method->ready) return;
+            fail("%s requires a strong local initializer", name);
+        }
+        if (method->operation == RUNTIME_METHOD) {
+            if (count) fail("%s expects no arguments", name);
+        } else {
+            if (count < 3) fail("%s expects a buffer, offset, length and optional timeout", name);
+            if (count > 4) fail("%s expects at most one positional timeout", name);
+            Expression *first = e->arguments;
+            Binding *buffer = first->kind == VARIABLE ? find_local(first->token.text) : NULL;
+            if (!buffer || buffer->type != OBJECT || buffer->runtime_type != RT_NATIVE_BUFFER)
+                fail("%s requires a strong NativeBuffer local", name);
+            if (method->writes_buffer) require_buffer_write(buffer);
+        }
+    }
 }
 
 void require_conversion_syntax(Expression *e) {
@@ -451,6 +561,18 @@ void require_local_initializer(Statement *s, Type type) {
         fail("closure literal requires a callable type");
     if (literal)
         fail("capturing closure local '%s' must be declared with s_ ownership", s->token.text);
+}
+
+void require_callback_constructor(Statement *s) {
+    locate(s->token);
+    Expression *first = s->value->arguments;
+    Expression *second = first ? first->next : NULL;
+    Expression *third = second ? second->next : NULL;
+    if (!s->value->unsafe_context)
+        fail("NativeCallback construction requires an unsafe block");
+    if (s->runtime_constructor != RT_NATIVE_CALLBACK || !third || third->next ||
+        first->argument_label || second->argument_label || third->argument_label)
+        fail("NativeCallback constructor expects start, stop and handler functions");
 }
 
 static void require_non_task(Expression *e) {

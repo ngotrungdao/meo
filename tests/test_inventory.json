@@ -2,6 +2,30 @@
   "schema": 1,
   "entries": [
     {
+      "id": "factoring-rules",
+      "topics": ["language", "ownership", "interop"],
+      "subsystem": "Shared source contracts and imported callable aliases",
+      "rules": ["42.1", "42.2", "42.3", "42.4", "42.6"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang"],
+      "cost": "minutes",
+      "tier": "manual",
+      "expected": "PASS factoring source rules, profiles, rollback and repair",
+      "command": ["{python}", "-B", "tests/language/ownership/factoring.py", "--compiler", "{compiler}"]
+    },
+    {
+      "id": "debug-factoring",
+      "topics": ["tooling", "ownership"],
+      "subsystem": "Source-contract debugger rejection and imported alias repair",
+      "rules": ["42.7"],
+      "targets": ["Windows", "Linux"],
+      "prerequisites": ["Python 3.9+", "source checkout", "installed Meo and Clang", "LLDB DAP"],
+      "cost": "minutes",
+      "tier": "engine",
+      "expected": "PASS factoring source rules, profiles, rollback and repair",
+      "command": ["{python}", "-B", "tests/language/ownership/factoring.py", "--compiler", "{compiler}", "--debug-launches"]
+    },
+    {
       "id": "debug-closures",
       "topics": ["tooling", "ownership"],
       "subsystem": "Closure debugger inspection",

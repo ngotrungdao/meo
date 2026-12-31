@@ -101,6 +101,20 @@ at their existing boundaries. The
 [ownership projects](../../tests/language/ownership/expressions.py) pair
 these decisions with rollback, repair and a real C provider.
 
+| Source decision | Shared owner and retained lowering work |
+| --- | --- |
+| Constructor identity | `require_constructor_identity` checks class, collection and runtime identities; dedicated factories retain their contracts. |
+| Record destinations | `require_struct_place` checks addressability alongside shared write/finality gates. Lowering computes addresses and revalidates optional writes. |
+| Runtime methods | `require_runtime_arguments` supplies shape and expected types; discovery uses `discover_value`. Worker, wait and readiness adapters use their dedicated resolvers in every mode. |
+| Native inputs | `plan_native_arguments` checks scalar, array, pointer-slot, resource, transfer and output compatibility. Lowering owns staging, dynamic aliases, acquisition and copyback. |
+| Templates | `require_template_value` and discovery validate operands and resolve formatters before effect sealing. The writer consumes the resolved formatter. Grammar recovery and generic token scanning stay separate. |
+| Resource flow | One pass runs after dispatch/effect sealing, before check completion or emission. Analysis supplies owner/class facts and rechecks cursor proofs after later specializations. |
+
+Native plan records contain semantic sources/types, not C addresses. Rebuild
+them for each binding traversal; never cache local bindings on reusable
+syntax. The [factoring projects](../../tests/language/ownership/factoring.py)
+cover these contracts, callable imports, publication rollback and editor repair.
+
 1. [Discovery](../../compiler/src/sema/sema_specialization.c) supplies the
    expected type and resolves the operation. Use `hint` or `inference_hint`
    while inferring operands. Keep unresolved input distinct from `VOID`.

@@ -92,7 +92,8 @@ def project(root, compiler, cases, groups):
             if groups == ["quick"] and name not in (
                     "local-comparison", "fallback", "method", "owner-store-v-direct",
                     "owner-switch-argument", "owner-inline-argument", "embedded-create-generic",
-                    "view-offset", "native-array-scalar"):
+                    "view-offset", "native-array-scalar", "runtime-resize-type", "native-slot-value",
+                    "native-output-role", "template-weak", "constructor-list-identity", "record-result-place"):
                 continue
             src.write_text(PREFIX + program, encoding="utf8")
             published.reject(name, error)

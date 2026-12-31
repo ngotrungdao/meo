@@ -122,7 +122,7 @@ static BuiltinMethod runtime_result(Type result) {
 
 /* Resolve names before inference. Argument staging and lifetime checks
    remain specific to the operation. */
-static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) {
+static BuiltinMethod runtime_method_result(Expression *e, Binding *receiver) {
     const char *name = e->token.text;
     switch (receiver->runtime_type) {
     case RT_NATIVE_BUFFER: {
@@ -170,6 +170,12 @@ static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) 
     locate(e->token);
     fail("unknown %s method '%s'", runtime_traits(receiver->runtime_type).name, name);
     return runtime_result(INVALID);
+}
+
+static BuiltinMethod runtime_method_signature(Expression *e, Binding *receiver) {
+    BuiltinMethod method = runtime_method_result(e, receiver);
+    require_runtime_arguments(e, receiver, &method);
+    return method;
 }
 
 /* A method's availability and result are independent of how C stages

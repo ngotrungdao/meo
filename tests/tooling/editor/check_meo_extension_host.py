@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 
-from tests.tooling.editor.vscode_host import default_code, install_profile, run_host
+from tests.tooling.editor.vscode_host import default_code, install_profile, run_host, retain_report
 
 ROOT = TESTS.parent
 SOURCE = """module editor_host;
@@ -70,6 +70,7 @@ def main():
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--code", type=Path)
     parser.add_argument("--vsix", type=Path, help="Install this exact staged extension")
+    parser.add_argument("--evidence", type=Path)
     args = parser.parse_args()
     compiler = args.compiler.resolve()
     code = args.code.resolve() if args.code else default_code()
@@ -88,6 +89,9 @@ def main():
         roots = "".join(f"    Badge s_pad{i} = new Badge({i});\n"
                         f"    Badge w_pad{i} = s_pad{i};\n" for i in range(34))
         program = SOURCE.replace("    outer:", roots + "    outer:")
+        program = program.replace('module editor_host;',
+                                  'module editor_host;\nimport std.filesystem as fs;', 1).replace(
+            'void main() {', 'void main() {\n    fs.writeText("launched.txt", "phase42");', 1)
         source.write_text(program, encoding="utf-8")
         tests = project / "src/editor_host_test/main.meo"
         tests.parent.mkdir()
@@ -129,6 +133,8 @@ public bool test_false() { return false; }
         print("PASS Meo VS Code extension-host acceptance")
         print("stopped on Meo source frame at editor_host.touch:" + str(breakpoint_line))
         print("continued and terminated the debug session")
+        assert result.get('sourceContracts') == 2, result
+        retain_report(code, compiler, args.vsix, report, args.evidence)
         shutil.rmtree(work)
     except BaseException:
         print("extension-host evidence retained at " + str(work),

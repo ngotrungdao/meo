@@ -125,6 +125,16 @@ Token *parser_final(Parser *p) {
     return site;
 }
 
+static void callable_initializer(Parser *p, Statement *node) {
+    if (parser_has_prefix(node->token.text, 's')) node->kind = OWN;
+    else if (parser_has_prefix(node->token.text, 'v') || parser_has_prefix(node->token.text, 'w'))
+        node->kind = DECLARE;
+    else fail("callable local '%s' requires s_, v_, or w_ ownership", node->token.text);
+    if (take(p, "=")) node->value = parse_expression(p, 1, 0);
+    if (node->kind == OWN && !node->value)
+        fail("strong callable local '%s' requires a closure initializer", node->token.text);
+}
+
 static void parse_object_local(Parser *p, Statement *node) {
     const char *name;
     int channel = equal(p->token.text, "Channel");
@@ -136,6 +146,13 @@ static void parse_object_local(Parser *p, Statement *node) {
     int optional = take(p, "?");
     node->token = parser_name(p, 0);
     name = node->token.text;
+    StructType *callable = !node->runtime_type && !node->list_type ? find_struct(node->class_name) : NULL;
+    if (callable && callable->callable_type) {
+        require_visible(node->class_name, callable->exported);
+        node->type = optional ? parser_nullable_named_struct(node->class_name) : callable->type;
+        callable_initializer(p, node);
+        return;
+    }
     if (channel && !parser_has_prefix(name, 's'))
         fail("Channel<T> requires a strong local owner");
     if (endpoint && !parser_has_prefix(name, 'v'))
@@ -385,19 +402,7 @@ Statement *parser_statement(Parser *p, int depth) {
             StructType *declared = struct_for_type(node->type);
             if (declared && declared->callable_type) {
                 node->token = parser_name(p, 0);
-                if (parser_has_prefix(node->token.text, 's'))
-                    node->kind = OWN;
-                else if (parser_has_prefix(node->token.text, 'v') ||
-                         parser_has_prefix(node->token.text, 'w'))
-                    node->kind = DECLARE;
-                else
-                    fail("callable local '%s' requires s_, v_, or w_ ownership",
-                         node->token.text);
-                if (take(p, "="))
-                    node->value = parse_expression(p, 1, 0);
-                if (node->kind == OWN && !node->value)
-                    fail("strong callable local '%s' requires a closure initializer",
-                         node->token.text);
+                callable_initializer(p, node);
             } else {
                 node->kind = DECLARE;
                 node->token = parser_name(p, 1);

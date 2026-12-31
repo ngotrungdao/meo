@@ -1,0 +1,1036 @@
+{
+  "schema": 1,
+  "authority": "audit evidence, not new language rules",
+  "source_commit": "3ec2b093",
+  "compilers": {
+    "windows": {
+      "path": "C:\\myFiles\\Projects\\newlang\\dist\\meo.exe",
+      "sha256": "4731329f1b4c9e8df4ed615ca3508c62a93c0a06e52c81ff0f27ac5a6906692d"
+    },
+    "linux": {
+      "path": "/home/dngo10/meo-phase41/install/meo",
+      "sha256": "ba4c32d1b9b1f65989e1559ccdf118e43d85f6a4d70b74bd6c301a543724c75d"
+    }
+  },
+  "project": {
+    "create": [
+      "create",
+      "cli",
+      "audit"
+    ],
+    "native_source": "provider.h",
+    "header": "#include <stdint.h>\nstruct Record {int64_t n;};\nstatic void pair(const int *a,const long *b){}\nstatic void slots(int **a){}\nstatic void alias_slots(int **a,long **b){}\nstatic void owned(int **a){}\n"
+  },
+  "cases": [
+    {
+      "id": "valid-buffer",
+      "classification": "control",
+      "source": "module audit;\nvoid main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize(4);s_b.writeUtf8(\"a\",0,0);string v_s=s_b.readUtf8(0,1);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "debug": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "run": {
+            "status": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "debug": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "run": {
+            "status": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "buffer-resize-arity",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nvoid main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize();}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer.resize expects one positional size"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer.resize expects one positional size"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer.resize expects one positional size"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer.resize expects one positional size"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "buffer-resize-bool",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nvoid main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize(true);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: expected int64, got bool"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: expected int64, got bool"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: expected int64, got bool"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: expected int64, got bool"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "buffer-count-args",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nvoid main(){NativeBuffer s_b=new NativeBuffer(8);s_b.count(1);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer supports only count(), resize(), and indexed byte access"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer supports only count(), resize(), and indexed byte access"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer supports only count(), resize(), and indexed byte access"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer supports only count(), resize(), and indexed byte access"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "view-count-args",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nvoid main(){NativeBuffer s_b=new NativeBuffer(8);NativeView s_v=new NativeView(s_b,0,8);s_v.count(1);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: NativeView supports only count() and indexed byte access"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: NativeView supports only count() and indexed byte access"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: NativeView supports only count() and indexed byte access"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: NativeView supports only count() and indexed byte access"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "buffer-read-arity",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nvoid main(){NativeBuffer s_b=new NativeBuffer(8);s_b.readUtf8(0);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer.readUtf8 expects offset and length"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer.readUtf8 expects offset and length"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer.readUtf8 expects offset and length"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: NativeBuffer.readUtf8 expects offset and length"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "buffer-write-type",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nvoid main(){NativeBuffer s_b=new NativeBuffer(8);s_b.writeUtf8(42,0,0);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: expected string, got int64"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: expected string, got int64"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: expected string, got int64"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: expected string, got int64"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "buffer-generic",
+      "classification": "control",
+      "source": "module audit;\nvoid main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize<int64>(4);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 1,
+            "first_diagnostic": "2: method 'resize' is not generic"
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: method 'resize' is not generic"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: method 'resize' is not generic"
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 1,
+            "first_diagnostic": "2: method 'resize' is not generic"
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: method 'resize' is not generic"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: method 'resize' is not generic"
+          }
+        }
+      }
+    },
+    {
+      "id": "native-scalar-alias",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nextern \"C\" void pair(c_in c_int v_a,c_in c_long v_b);void main(){int64 v_n=0;unsafe{pair(v_n,v_n);}}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer arguments borrowing the same local require identical native pointee types"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer arguments borrowing the same local require identical native pointee types"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer arguments borrowing the same local require identical native pointee types"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer arguments borrowing the same local require identical native pointee types"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "native-slot-value",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nextern \"C\" void slots(c_inout c_ptr c_int v_a);void main(){int64 v_n=0;unsafe{slots(v_n);}}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer-to-pointer argument requires a matching NativePtr or NativeConstPtr local"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer-to-pointer argument requires a matching NativePtr or NativeConstPtr local"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer-to-pointer argument requires a matching NativePtr or NativeConstPtr local"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer-to-pointer argument requires a matching NativePtr or NativeConstPtr local"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "native-slot-alias",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nextern \"C\" void alias_slots(c_inout c_ptr c_int v_a,c_inout c_ptr c_long v_b);void main(){NativePtr v_p=null;unsafe{alias_slots(v_p,v_p);}}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer-to-pointer aliases require identical native pointee types and constness"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer-to-pointer aliases require identical native pointee types and constness"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer-to-pointer aliases require identical native pointee types and constness"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: C pointer-to-pointer aliases require identical native pointee types and constness"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "native-owned-output",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nextern \"C\" void owned(c_owned_out c_int v_a);void main(){int64 v_n=0;unsafe{owned(v_n);}}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: owned output requires a strong NativeResource local"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: owned output requires a strong NativeResource local"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: owned output requires a strong NativeResource local"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: owned output requires a strong NativeResource local"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "template-weak",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nclass Item {} void main(){Item s_i=new Item();Item w_i=s_i;string v_s=`${w_i}`;}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: cannot print weak reference"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: cannot print weak reference"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: cannot print weak reference"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: cannot print weak reference"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "template-struct",
+      "classification": "control",
+      "source": "module audit;\nstruct Pair {int64 v_n;} void main(){Pair v_p=Pair(1);string v_s=`${v_p}`;}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          }
+        }
+      }
+    },
+    {
+      "id": "template-void",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nvoid noop(){} void main(){string v_s=`${noop()}`;}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: cannot print void"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: cannot print void"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: cannot print void"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: cannot print void"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "struct-temporary-write",
+      "classification": "control",
+      "source": "module audit;\nstruct Pair {int64 v_n;} Pair get(){return Pair(1);} void main(){get().v_n=2;}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: ordinary structs have been removed. Declare a class and choose explicit ownership"
+          }
+        }
+      }
+    },
+    {
+      "id": "valid-template",
+      "classification": "control",
+      "source": "module audit;\nimport std.console {print};void main(){print(`answer ${42}`);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "debug": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "run": {
+            "status": 0,
+            "stdout": "answer 42\n",
+            "stderr": ""
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "debug": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "run": {
+            "status": 0,
+            "stdout": "answer 42\n",
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "list-constructor-mismatch",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nvoid main(){List<int64> s_l=new List<string>();}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: constructor must match list type 'List<int64>'"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: constructor must match list type 'List<int64>'"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: constructor must match list type 'List<int64>'"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: constructor must match list type 'List<int64>'"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "list-constructor-arity",
+      "classification": "control",
+      "source": "module audit;\nvoid main(){List<int64> s_l=new List<int64>(1);}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 1,
+            "first_diagnostic": "2: this constructor expects no arguments"
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: this constructor expects no arguments"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: this constructor expects no arguments"
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 1,
+            "first_diagnostic": "2: this constructor expects no arguments"
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: this constructor expects no arguments"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: this constructor expects no arguments"
+          }
+        }
+      }
+    },
+    {
+      "id": "native-record-temporary-write",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nextern \"C\" struct Record {int64 v_n as \"n\";} Record get(){return Record(1);} void main(){get().v_n=2;}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: struct field assignment requires a mutable local or a field reached without '?.'"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: struct field assignment requires a mutable local or a field reached without '?.'"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: struct field assignment requires a mutable local or a field reached without '?.'"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: struct field assignment requires a mutable local or a field reached without '?.'"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "template-native-record",
+      "classification": "confirmed-layering-gap",
+      "source": "module audit;\nextern \"C\" struct Record {int64 v_n as \"n\";} void main(){Record v_r=Record(1);string v_s=`${v_r}`;}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: cannot interpolate Record"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: cannot interpolate Record"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 1,
+            "first_diagnostic": "2: cannot interpolate Record"
+          },
+          "debug": {
+            "status": 1,
+            "first_diagnostic": "2: cannot interpolate Record"
+          },
+          "editor": {
+            "lsp_diagnostics": [],
+            "dap_status": 1,
+            "dap_stdout": "",
+            "rollback": true,
+            "no_launch_marker": true
+          }
+        }
+      }
+    },
+    {
+      "id": "valid-native-borrows",
+      "classification": "control",
+      "source": "module audit;\nextern \"C\" void pair(c_in c_int v_a,c_in c_long v_b);extern \"C\" void slots(c_inout c_ptr c_int v_p);void main(){int64 v_a=1;int64 v_b=2;NativePtr v_p=null;unsafe{pair(v_a,v_b);slots(v_p);}}\n",
+      "observed": {
+        "windows": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "debug": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "run": {
+            "status": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        },
+        "linux": {
+          "check": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "release": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "debug": {
+            "status": 0,
+            "first_diagnostic": ""
+          },
+          "run": {
+            "status": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        }
+      }
+    }
+  ]
+}

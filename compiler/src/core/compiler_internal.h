@@ -109,6 +109,7 @@ typedef struct {
     SourceFile *file;
     const char *base;
     size_t base_offset, previous_end;
+    void *lexical_boundary; /* Transient header lookahead; never suppresses allocation failures. */
 } Parser;
 typedef int Type;
 enum {
@@ -329,6 +330,9 @@ typedef struct Expression {
     const char *argument_label;
     const Token *argument_label_token;
     const char *interpolation_end;
+    int template_literal;
+    struct Function *template_formatter;
+    ReadyOp *ready_initializer;
     SwitchArm *switch_arms;
     TypeArgument *type_arguments;
     struct Function *specialization;
@@ -981,7 +985,12 @@ typedef struct {
     Type result;
     int writes_buffer;
     ReadyOp *ready;
+    unsigned arity;
+    Type arguments[3];
 } BuiltinMethod;
+
+void require_runtime_arguments(Expression *call, Binding *receiver, BuiltinMethod *method);
+void require_callback_constructor(Statement *statement);
 
 ReferenceKind check_builtin_index(Expression *e, Binding *receiver, int write);
 BuiltinMethod resolve_builtin_method(Expression *e, Binding *receiver);
@@ -1029,6 +1038,11 @@ typedef struct {
     Expression *input;
     Binding *parameter;
     unsigned index;
+    /* Invocation-local semantic plan, rebuilt from the current binding scope.
+       No C addresses or temporaries; never cache bindings across traversals. */
+    Binding *native_source;
+    Type native_element;
+    int native_nullable;
 } CallArgument;
 
 void require_buffer_write(const Binding *buffer);
@@ -1048,6 +1062,7 @@ typedef struct {
 BufferWorkerCall resolve_buffer_worker(Expression *call, Binding *binding);
 Function *resolve_resource_wait(Expression *call, Binding *binding, int indirect);
 CallArgument *bind_native_arguments(Expression *argument, Function *function, unsigned count);
+CallArgument *plan_native_arguments(Expression *argument, Function *function, unsigned count);
 CallArgument *bind_call_arguments(Expression *argument, Function *function, unsigned count);
 static inline int is_null_literal(Expression *e) {
     return e->kind == LITERAL && equal(e->token.text, "null");
@@ -1057,6 +1072,10 @@ void require_conditional_target(const Binding *binding);
 void require_variable(const Binding *binding, const char *name);
 Binding *assignment_local(Statement *s);
 void require_mutable_path(Expression *dest);
+void require_struct_place(Expression *place, int receiver);
+Class *require_constructor_identity(Statement *statement);
+void require_template_value(Expression *value, Type type);
+Function *resolve_template_operation(Token site, const char *role);
 void require_local_write(Binding *binding);
 void require_field_write(Expression *dest, Binding *binding);
 typedef enum {

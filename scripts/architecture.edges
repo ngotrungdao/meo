@@ -37,8 +37,6 @@ call compiler/src/codegen/c/emit_c_runtime.c compiler/src/core/compiler_modules.
 call compiler/src/sema/sema_arguments.c compiler/src/core/compiler_modules.c callback_function->require_visible
 call compiler/src/lowering/emit_c_statement_bindings.c compiler/src/core/compiler_modules.c emit_c_statement_own->ready_owner
 call compiler/src/lowering/emit_c_statement_jumps.c compiler/src/core/compiler_modules.c emit_c_throw->token_module
-call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c emit_c_lower_template->compiler_default_binding
-call compiler/src/lowering/emit_c_strings.c compiler/src/core/compiler_modules.c template_operation->compiler_default_binding
 call compiler/src/sema/sema_switch.c compiler/src/core/compiler_modules.c validate_switch->require_visible
 call compiler/src/core/compiler.c compiler/src/codegen/c/emit_c.c generate_source->emit_program
 call compiler/src/core/compiler_internal.h compiler/src/core/compiler_modules.c declaration_name->token_module
@@ -199,9 +197,9 @@ call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c b
 call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c expression_type->require_visible
 call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c expression_type->resolve_native_conversion
 call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c resolve_default_call->compiler_default_binding
-call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_signature->ready_operation
-call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_signature->resolve_native_conversion
-call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_signature->runtime_traits
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_result->ready_operation
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_result->resolve_native_conversion
+call compiler/src/sema/sema_expressions.c compiler/src/core/compiler_modules.c runtime_method_result->runtime_traits
 call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c deferred_input->require_visible
 call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c infer_callable_input->require_visible
 call compiler/src/sema/sema_inference.c compiler/src/core/compiler_modules.c resolve_call_target->require_visible
@@ -698,7 +696,6 @@ context compiler/src/symbols/sema_lookup.c find_local_declaration->locals
 
 # 11.9 diagnostic-only traversal and function visibility
 call compiler/src/sema/sema_validation.c compiler/src/core/compiler_modules.c require_function_target->require_visible
-context compiler/src/sema/sema_specialization.c discover_sequence->report
 
 # 11.10 receiver proof invalidation
 context compiler/src/sema/sema_flow.c flow_invalidate_receiver->current_this_live
@@ -713,8 +710,6 @@ context compiler/src/codegen/c/emit_c_struct.c emit_c_class_copies->classes
 context compiler/src/codegen/c/emit_c_struct.c emit_c_struct_collection_copies->classes
 context compiler/src/effects/sema_effects.c enqueue_embedded->classes
 context compiler/src/effects/sema_effects.c prepare_dispatch_targets->classes
-context compiler/src/effects/sema_effects.c sema_effects_builtin_method->report
-context compiler/src/effects/sema_effects.c sema_effects_call->report
 context compiler/src/effects/sema_effects.c sema_effects_check->classes
 context compiler/src/effects/sema_effects.c sema_effects_check->functions
 context compiler/src/effects/sema_effects.c sema_effects_reset->effect_state
@@ -932,7 +927,19 @@ call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c rep
 context compiler/src/sema/sema_specialization.c discover_sequence->semantic_function
 context compiler/src/sema/sema_iteration.c cursor_allocation_only->cursor_proofs
 context compiler/src/sema/sema_iteration.c cursor_allocation_only->effect_discovery
-context compiler/src/sema/sema_iteration.c cursor_allocation_only->report
+
+# Phase 42: declaration categories use canonical type/import identity.
+call compiler/src/frontend/parser_headers.c compiler/src/types/sema_types.c parser_predeclare_callables->intern_struct
+call compiler/src/frontend/parser_statements.c compiler/src/core/compiler_modules.c parse_object_local->require_visible
+call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_object_local->find_struct
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_current_type->selective_module
+call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parser_type->selective_module
+# A predeclaration scan produces no reference observations; restore the borrowed observer.
+context compiler/src/core/compiler_modules.c compiler_load_modules->semantic_observer
+# Template contracts and runtime-owner eligibility belong to shared semantics.
+call compiler/src/sema/sema_specialization.c compiler/src/core/compiler_modules.c discover->compiler_default_binding
+call compiler/src/sema/sema_validation.c compiler/src/core/compiler_modules.c require_runtime_arguments->ready_owner
+call compiler/src/sema/sema_validation.c compiler/src/core/compiler_modules.c resolve_template_operation->compiler_default_binding
 context compiler/src/sema/sema_iteration.c cursor_allocation_only->semantic_function
 context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->current_class
 context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->current_struct

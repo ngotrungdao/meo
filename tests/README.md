@@ -40,6 +40,7 @@ Tag both topics if a second search should find the case.
 | --- | --- | --- |
 | Arguments and native pointer checks | [Ownership](language/ownership/arguments.py) | `phase36` |
 | Ownership through expressions and native construction | [Expression ownership](language/ownership/expressions.py) | `ownership-expressions` |
+| Shared runtime/native rules, templates and callable imports | [Factoring contracts](language/ownership/factoring.py) | `factoring-rules`, `debug-factoring` |
 | Closure owners, handles and capture inspection | [Live closure debugger](tooling/debugger/debug_closure_tests.py) | `debug-closures`, `debug-ownership-launches` |
 | [Generics, static calls, weak collections](../docs/language/generics.md) | [Collection arguments](language/generics/collection_arguments.py) | `phase34` |
 | [Nullable flow and constants](../docs/language/nullable.md) | [Promotion](language/nullable/promotion.py) | `phase33` |

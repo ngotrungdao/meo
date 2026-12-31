@@ -872,6 +872,11 @@ SourceUnit *compiler_load_modules(const MeoSource *sources, size_t count,
         for (size_t i = 0; i < file_count; i++)
             parse_source(files[i], module, 1, owner, &queue);
     }
+    SemanticObserver *observer = meo_context->semantic_observer;
+    meo_context->semantic_observer = NULL;
+    for (PendingSource *item = queue.head; item; item = item->next)
+        parser_predeclare_callables(item->parser);
+    meo_context->semantic_observer = observer;
     for (PendingSource *item = queue.head; item; item = item->next) {
         locate(item->parser.token);
         parser_declarations(&item->parser);

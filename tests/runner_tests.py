@@ -38,7 +38,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(ids, ["context-leaks", "resolved-program"])
 
     def test_inventory(self):
-        row = self.entries[0]
+        row = next(entry for entry in self.entries if entry["tier"] == "quick")
         with self.assertRaises(ValueError):
             validate([row, row], ROOT)
         for change in [dict(command=["tests/no-such-script.py"]),

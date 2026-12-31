@@ -390,17 +390,10 @@ Value emit_c_value_argument(EmitCContext *ctx, Binding *parameter, Expression *i
     return emit_c_lowering_temporary(ctx, (Value){storage, parameter->type});
 }
 
-/* Matching extern declarations in different modules denote one C symbol.
-   A second declaration cannot turn an owner's destructor into a borrow. */
-static int calls_resource_release(Function *fn, Binding *resource) {
-    Function *release = resource->native_resource_release;
-    return release && equal(native_symbol(fn), native_symbol(release));
-}
-
 const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argument, Function *function,
                                             const char *arguments, NativeBorrow **borrows, const char *factory_parent) {
     unsigned count = parameter_count(function);
-    CallArgument *bound = bind_native_arguments(argument, function, count);
+    CallArgument *bound = plan_native_arguments(argument, function, count);
     if (function->external) emit_c_note_native(ctx, function);
     else emit_c_reference(ctx, function);
     const char **values = allocate(count * sizeof(*values));
@@ -415,7 +408,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     for (unsigned order = 0; order < count; order++) {
         Binding *parameter = bound[order].parameter;
         Expression *input = bound[order].input;
-        require_native_array(parameter, input);
         if (function->external) {
             Expression *arg = input->kind == TRANSFER ? input->left : input;
             arg->resource_argument = NULL;
@@ -429,28 +421,13 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
         if (parameter->native_take_policy) {
             Expression *owner = input->left;
             Binding *local = resource_argument(ctx, owner);
-            if (local) require_transferable_field(local);
-            require_resource_transfer(local, "transfer requires a strong NativeResource local");
-            if (local->native_resource_pointee != parameter->type ||
-                local->native_resource_const != (parameter->native_pointer == 1))
-                fail("transfer requires identical native pointee type and constness");
             resources[bound[order].index] = local;
             values[bound[order].index] = emit_c_format("meo_native_transfer_arg_%d", ++ctx->temporary_id);
             continue;
         }
-        if (input->kind == TRANSFER)
-            fail("transfer is only supported for a native transfer parameter");
         if (parameter->native_owned_out) {
             Binding *local = resource_argument(ctx, input);
-            if (resource_borrowed(local)) fail("cannot replace a weak resource parameter");
-            if (!resource_owner(local))
-                fail("owned output requires a strong NativeResource local");
-            if (calls_resource_release(function, local))
-                fail("NativeResource release function cannot acquire its owned resource");
             emit_c_note_native(ctx, local->native_resource_release);
-            if (local->native_resource_pointee != parameter->type ||
-                local->native_resource_const != (parameter->native_erased_pointer == 2))
-                fail("owned output requires identical native pointee type and constness");
             NativeBorrow *borrow = allocate(sizeof(*borrow));
             borrow->local = local;
             borrow->type = parameter->type;
@@ -475,18 +452,9 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
                 continue;
             }
             Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            Type expected = parameter->native_erased_pointer == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
-            if (!local || local->exception_value ||
-                (local->type != expected &&
-                 !(parameter->native_pointer == 1 && expected == NATIVE_CONST_PTR &&
-                   local->type == NATIVE_PTR)))
-                fail("C pointer-to-pointer argument requires a matching NativePtr or NativeConstPtr local");
             NativeBorrow *borrow = *borrows;
             while (borrow && (borrow->array || borrow->local != local))
                 borrow = borrow->next;
-            if (borrow && (!borrow->erased_pointer || borrow->type != parameter->type ||
-                           borrow->erased_pointer != parameter->native_erased_pointer))
-                fail("C pointer-to-pointer aliases require identical native pointee types and constness");
             if (!borrow) {
                 borrow = allocate(sizeof(*borrow));
                 borrow->local = local;
@@ -557,25 +525,11 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             }
             Binding *local = resource_argument(ctx, input);
             if (resource_accessible(local)) {
-                if (calls_resource_release(function, local))
-                    fail("NativeResource release function cannot borrow its owned resource");
-                if (local->native_resource_pointee != parameter->type)
-                    fail("NativeResource C pointer argument requires an identical native pointee type");
-                if (local->native_resource_const && parameter->native_pointer == 2)
-                    fail("const NativeResource cannot be passed to mutable C pointer");
                 resources[bound[order].index] = local;
                 values[bound[order].index] = emit_c_format("meo_native_resource_arg_%d", ++ctx->temporary_id);
                 continue;
             }
-            int nullable_local = validate_native_local(parameter, local, input->token);
-            for (unsigned previous = 0; previous < order; ++previous) {
-                Binding *other = bound[previous].parameter;
-                Expression *other_input = bound[previous].input;
-                if (other->native_pointer && other_input->kind == VARIABLE &&
-                    find_local(other_input->token.text) == local &&
-                    other->type != parameter->type)
-                    fail("C pointer arguments borrowing the same local require identical native pointee types");
-            }
+            int nullable_local = bound[order].native_nullable;
             /* Nullable values always use call-scoped storage: C cannot
                alter the presence bit, and invalid char4 never enters Meo. */
             if (nullable_local || staged_borrow(parameter->type)) {
@@ -602,17 +556,15 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             } else
                 values[bound[order].index] = emit_c_format("&%s", emit_c_name("meo_v_", local->name));
             continue;
-        } else if (native_array_element(parameter->type) &&
-                   !(native_array_element(parameter->type) == TYPE_UINT8 &&
+        } else if (bound[order].native_element &&
+                   !(bound[order].native_element == TYPE_UINT8 &&
                      input->kind == VARIABLE && find_local(input->token.text) &&
                      find_local(input->token.text)->runtime_type == RT_NATIVE_BUFFER)) {
-            Type element = native_array_element(parameter->type);
+            Type element = bound[order].native_element;
             Binding *list = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
             NativeBorrow *borrow = *borrows;
             while (borrow && (!borrow->array || borrow->local != list))
                 borrow = borrow->next;
-            if (borrow && borrow->type != element)
-                fail("C array arguments borrowing the same list require identical native element types");
             if (!borrow) {
                 borrow = allocate(sizeof(*borrow));
                 borrow->local = list;
@@ -663,12 +615,6 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             continue;
         } else if (parameter->type == NATIVE_RESOURCE_ARG) {
             Binding *resource = resource_argument(ctx, input);
-            if (!resource_accessible(resource))
-                fail("nativeresource argument requires a strong NativeResource local");
-            if (resource->native_resource_const)
-                fail("const NativeResource cannot be passed as mutable nativeresource");
-            if (calls_resource_release(function, resource))
-                fail("NativeResource release function cannot borrow its owned resource");
             resources[bound[order].index] = resource;
             values[bound[order].index] = emit_c_format("meo_native_resource_arg_%d", ++ctx->temporary_id);
             continue;
@@ -723,10 +669,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
             value = emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s(%s)", checked, source.code),
                                                             parameter->type});
         } else {
-            input->readonly_argument = parameter->type == WEAK && input->kind == VARIABLE &&
-                                       sema_reads_only(function);
             value = emit_c_value_argument(ctx, parameter, input);
-            input->readonly_argument = 0;
         }
         values[bound[order].index] = value.code;
     }

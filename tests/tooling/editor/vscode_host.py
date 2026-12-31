@@ -4,6 +4,7 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parents[2]
 
 import json
+import hashlib
 import os
 import shutil
 import signal
@@ -12,6 +13,23 @@ import sys
 import zipfile
 
 ROOT = TESTS.parent
+
+
+def retain_report(code, compiler, vsix, report, destination):
+    """Keep installed-host receipts without retaining the disposable profile."""
+    if destination is None:
+        return
+    destination = destination.resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(report, destination / report.name)
+    version = run_code(code, ['--version'])
+    if version.returncode:
+        raise RuntimeError('cannot record VS Code version: ' + version.stderr)
+    identity = dict(code=str(code), version=version.stdout.strip(),
+                    compiler_sha256=hashlib.sha256(compiler.read_bytes()).hexdigest())
+    if vsix and vsix.is_file():
+        identity['vsix_sha256'] = hashlib.sha256(vsix.read_bytes()).hexdigest()
+    (destination / 'identity.json').write_text(json.dumps(identity, indent=2) + '\n', encoding='utf8')
 
 
 def default_code():

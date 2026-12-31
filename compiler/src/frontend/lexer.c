@@ -2,6 +2,14 @@
 #include "identifier_digits.h"
 #include <ctype.h>
 #include <string.h>
+#include <setjmp.h>
+
+/* Header lookahead defers lexical errors to ordinary parsing. Fatal arena
+   failures still unwind through the compiler boundary. */
+#define lex_fail(p, ...) do { \
+    if ((p)->lexical_boundary) longjmp(*(jmp_buf *)(p)->lexical_boundary, 1); \
+    fail(__VA_ARGS__); \
+} while (0)
 
 static const char *slice(const char *start, size_t length) {
     char *copy = allocate(length + 1);
@@ -103,13 +111,13 @@ static unsigned digit_value(unsigned char c) {
 }
 
 static const char *digits(Parser *p, const char *s, unsigned base) {
-    if (digit_value(*s) >= base) fail("expected a base-%u digit", base);
+    if (digit_value(*s) >= base) lex_fail(p, "expected a base-%u digit", base);
     do {
         ++s;
         if (*s == '_') {
             if (digit_value(s[1]) >= base) {
                 locate((Token){.line = p->line, .path = p->path, .range = spelling(p, s, s + 1)});
-                fail("numeric separator must be between base-%u digits", base);
+                lex_fail(p, "numeric separator must be between base-%u digits", base);
             }
             ++s;
         }
@@ -118,7 +126,7 @@ static const char *digits(Parser *p, const char *s, unsigned base) {
 }
 
 // Keep the file range intact. All numeric consumers use decimal text.
-static const char *number_text(const char *s, const char *end) {
+static const char *number_text(Parser *p, const char *s, const char *end) {
     if (*s == '0' && end - s >= 3 && strchr("xXbB", s[1])) {
         unsigned base = s[1] == 'x' || s[1] == 'X' ? 16 : 2;
         uint64_t value = 0;
@@ -126,7 +134,7 @@ static const char *number_text(const char *s, const char *end) {
             if (*s == '_') continue;
             unsigned digit = digit_value(*s);
             if (value > (UINT64_MAX - digit) / base)
-                fail("integer literal exceeds uint64 range");
+                lex_fail(p, "integer literal exceeds uint64 range");
             value = value * base + digit;
         }
         char text[21];
@@ -148,50 +156,50 @@ static const char *scan_literal(Parser *p, const char *s, Kind *kind) {
         if (*s == '0' && s[1] && strchr("xXbB", s[1])) {
             unsigned base = s[1] == 'x' || s[1] == 'X' ? 16 : 2;
             s = digits(p, s + 2, base);
-            if (isalnum((unsigned char)*s) || *s == '.') fail("invalid base-%u integer literal", base);
+            if (isalnum((unsigned char)*s) || *s == '.') lex_fail(p, "invalid base-%u integer literal", base);
             return s;
         }
         s = digits(p, s, 10);
         if (*s == '.') {
             ++s;
-            if (!isdigit((unsigned char)*s)) fail("expected a digit after the decimal point");
+            if (!isdigit((unsigned char)*s)) lex_fail(p, "expected a digit after the decimal point");
             s = digits(p, s, 10);
         }
         if (*s == 'e' || *s == 'E') {
             ++s;
             if (*s == '+' || *s == '-') ++s;
-            if (!isdigit((unsigned char)*s)) fail("expected an exponent");
+            if (!isdigit((unsigned char)*s)) lex_fail(p, "expected an exponent");
             s = digits(p, s, 10);
         }
     } else if (*s == '\'') {
         *kind = CHARACTER;
         s++;
         if (!*s || *s == '\n' || *s == '\r' || *s == '\'')
-            fail("character literal must contain exactly one Unicode scalar");
+            lex_fail(p, "character literal must contain exactly one Unicode scalar");
         if (*s == '\\') {
             s++;
             if (!*s || !strchr("nrt\\'", *s))
-                fail("invalid character escape");
+                lex_fail(p, "invalid character escape");
             s++;
         } else {
             /* The source registry already checked the complete scalar. */
             s += scalar_width((unsigned char)*s);
         }
         if (*s != '\'')
-            fail("character literal must contain exactly one Unicode scalar");
+            lex_fail(p, "character literal must contain exactly one Unicode scalar");
         s++;
     } else {
         char quote = *s++;
         *kind = quote == '"' ? STRING : TEMPLATE;
         while (*s && *s != quote) {
             if (quote == '"' && *s == '\n')
-                fail("unterminated string");
+                lex_fail(p, "unterminated string");
             if (*s == '\\' && s[1])
                 s++;
             p->line += *s++ == '\n';
         }
         if (!*s)
-            fail("unterminated string");
+            lex_fail(p, "unterminated string");
         s++;
     }
     return s;
@@ -222,7 +230,7 @@ void advance(Parser *p) {
             start = s;
             const char *end = strstr(s + 2, "*/");
             if (!end)
-                fail("unterminated block comment");
+                lex_fail(p, "unterminated block comment");
             while (s < end)
                 p->line += *s++ == '\n';
             s += 2;
@@ -239,7 +247,7 @@ void advance(Parser *p) {
     } else if ((unsigned char)*s >= 128) {
         size_t width = scalar_width((unsigned char)*s);
         locate((Token){.line = p->line, .path = p->path, .range = spelling(p, s, s + width)});
-        fail("identifier cannot begin with a decimal digit");
+        lex_fail(p, "identifier cannot begin with a decimal digit");
         return;
     } else if (isdigit((unsigned char)*s) || *s == '\'' || *s == '"' || *s == 96) {
         s = scan_literal(p, s, &kind);
@@ -247,11 +255,26 @@ void advance(Parser *p) {
         kind = SYMBOL;
         Operator op = punctuation(s);
         if (!op.width)
-            fail("unexpected source byte 0x%02x", (unsigned char)*s);
+            lex_fail(p, "unexpected source byte 0x%02x", (unsigned char)*s);
         s += op.width;
     }
-    p->token = (Token){kind, kind == NUMBER ? number_text(start, s) : slice(start, (size_t)(s - start)), meo_context->line, p->path, p->unit};
+    p->token = (Token){kind, kind == NUMBER ? number_text(p, start, s) : slice(start, (size_t)(s - start)), meo_context->line, p->path, p->unit};
     p->token.range = spelling(p, start, s);
     p->rest = s;
     locate(p->token);
+}
+
+/* The parser copy may be abandoned after a lexical error. Never collect a
+   diagnostic or retain this stack checkpoint in the real parser. */
+int advance_header(Parser *p) {
+    jmp_buf boundary;
+    void *previous = p->lexical_boundary;
+    p->lexical_boundary = &boundary;
+    if (setjmp(boundary)) {
+        p->lexical_boundary = previous;
+        return 0;
+    }
+    advance(p);
+    p->lexical_boundary = previous;
+    return 1;
 }

@@ -8,13 +8,15 @@ if not __package__:
 from tests import TESTS
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 
-from tests.tooling.editor.vscode_host import default_code, install_profile, run_host
+from tests.tooling.editor.vscode_host import default_code, install_profile, run_host, retain_report
+from tests.language.expression_cases import factoring_cases
 
 
 ROOT = TESTS.parent
@@ -61,6 +63,7 @@ def main():
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--code", type=Path)
     parser.add_argument("--vsix", type=Path, help="Install this exact staged extension")
+    parser.add_argument("--evidence", type=Path)
     args = parser.parse_args()
     compiler = args.compiler.resolve()
     code = args.code.resolve() if args.code else default_code()
@@ -117,6 +120,10 @@ def main():
             encoding="utf-8")
         profile = install_profile(code, work, args.vsix)
         report = work / "lsp-extension-host-report.json"
+        contracts = work / "source-contracts.json"
+        contracts.write_text(json.dumps([
+            dict(name=name, source="module lsp_editor;\n" + body + "\n", error=error)
+            for name, body, error in factoring_cases()]), encoding="utf8")
         environment = os.environ.copy()
         environment.update({
             "MEO_TEST_COMPILER": str(compiler),
@@ -126,6 +133,7 @@ def main():
             "MEO_TEST_MAIN2": str(second_source),
             "MEO_TEST_HELPER2": str(second_helper),
             "MEO_EXTENSION_HOST_REPORT": str(report),
+            "MEO_SOURCE_CONTRACT_CASES": str(contracts),
         })
         host_args = [
             *profile,
@@ -142,6 +150,8 @@ def main():
             print("PASS native Undo for formatting, import fix and three renames")
         print("PASS Meo VS Code LSP extension-host acceptance")
         print("diagnostics, definition, typed hover, multi-root and restart recovery verified")
+        assert result.get('sourceContracts') == len(list(factoring_cases())), result
+        retain_report(code, compiler, args.vsix, report, args.evidence)
         shutil.rmtree(work)
     except BaseException:
         print("LSP extension-host evidence retained at " + str(work), file=sys.stderr)

@@ -76,14 +76,41 @@ void require_native_array(Binding *p, Expression *input) {
     }
 }
 
-static void discover_native_arguments(Expression *args, Function *target) {
-    unsigned count = parameter_count(target);
+/* Normalize an owning field's contract without evaluating its receiver or
+   manufacturing C storage. Lowering stages that field separately. */
+static Binding *native_source(Expression *input) {
+    if (input->kind == VARIABLE) return find_local(input->token.text);
+    if (input->kind != FIELD) return NULL;
+    Binding *field = resolve_field(input);
+    if (!field->native_resource_contract.text) return NULL;
+    require_resource_field(input);
+    Binding *source = allocate(sizeof(*source));
+    *source = *field;
+    source->type = OBJECT;
+    return source;
+}
+
+/* Matching extern declarations in different modules denote one C symbol. */
+static int native_releases(Function *function, Binding *source) {
+    return source && source->native_resource_release &&
+           equal(native_symbol(function), native_symbol(source->native_resource_release));
+}
+
+CallArgument *plan_native_arguments(Expression *args, Function *target, unsigned count) {
     CallArgument *bound = bind_native_arguments(args, target, count);
     for (unsigned i = 0; i < count; ++i) {
         Binding *p = bound[i].parameter;
         Expression *input = bound[i].input;
+        locate(input->token);
+        Expression *place = input->kind == TRANSFER ? input->left : input;
+        Binding *source = bound[i].native_source = place->kind == VARIABLE ? find_local(place->token.text) :
+            (p->native_pointer || p->resource_mode || p->type == NATIVE_RESOURCE_ARG) ? native_source(place) : NULL;
+        if (p->resource_mode) {
+            bound[i].native_source = resource_argument_binding(bound, i);
+            continue;
+        }
         require_native_array(p, input);
-        Type array_element = native_array_element(p->type);
+        Type array_element = bound[i].native_element = native_array_element(p->type);
         if (array_element && input->kind == VARIABLE) {
             Binding *local = find_local(input->token.text);
             for (unsigned j = 0; j < i; ++j) {
@@ -93,6 +120,51 @@ static void discover_native_arguments(Expression *args, Function *target) {
                     find_local(other->token.text) == local)
                     fail("C array arguments borrowing the same list require identical native element types");
             }
+        }
+        if (p->native_take_policy) {
+            if (source) require_transferable_field(source);
+            require_resource_transfer(source, "transfer requires a strong NativeResource local");
+            if (source->native_resource_pointee != p->type ||
+                source->native_resource_const != (p->native_pointer == 1))
+                fail("transfer requires identical native pointee type and constness");
+            continue;
+        }
+        if (input->kind == TRANSFER)
+            fail("transfer is only supported for a native transfer parameter");
+        if (p->native_owned_out) {
+            if (resource_borrowed(source)) fail("cannot replace a weak resource parameter");
+            if (!resource_owner(source)) fail("owned output requires a strong NativeResource local");
+            if (native_releases(target, source))
+                fail("NativeResource release function cannot acquire its owned resource");
+            if (source->native_resource_pointee != p->type ||
+                source->native_resource_const != (p->native_erased_pointer == 2))
+                fail("owned output requires identical native pointee type and constness");
+            continue;
+        }
+        if (p->native_nullable && is_null_literal(input)) continue;
+        if (p->native_erased_pointer && p->native_pointer) {
+            Type expected = p->native_erased_pointer == 2 ? NATIVE_CONST_PTR : NATIVE_PTR;
+            if (!source || source->exception_value ||
+                (source->type != expected && !(p->native_pointer == 1 &&
+                 expected == NATIVE_CONST_PTR && source->type == NATIVE_PTR)))
+                fail("C pointer-to-pointer argument requires a matching NativePtr or NativeConstPtr local");
+            for (unsigned j = 0; j < i; ++j) {
+                Binding *prior = bound[j].parameter;
+                if (bound[j].native_source == source && prior->native_pointer &&
+                    (!prior->native_erased_pointer || prior->type != p->type ||
+                     prior->native_erased_pointer != p->native_erased_pointer))
+                    fail("C pointer-to-pointer aliases require identical native pointee types and constness");
+            }
+            continue;
+        }
+        if (p->type == NATIVE_RESOURCE_ARG) {
+            if (!resource_accessible(source))
+                fail("nativeresource argument requires a strong NativeResource local");
+            if (source->native_resource_const)
+                fail("const NativeResource cannot be passed as mutable nativeresource");
+            if (native_releases(target, source))
+                fail("NativeResource release function cannot borrow its owned resource");
+            continue;
         }
         if (p->type == NATIVE_BUFFER_ARG || p->type == NATIVE_CONST_BUFFER_ARG ||
             p->type == NATIVE_BYTE_ARRAY_ARG || p->type == NATIVE_CONST_BYTE_ARRAY_ARG) {
@@ -104,16 +176,41 @@ static void discover_native_arguments(Expression *args, Function *target) {
         if (p->native_pointer && !p->native_struct_array && !p->native_erased_pointer &&
             !p->native_string_depth && !p->native_take_policy && !p->native_owned_out &&
             !native_array_element(p->type) && !(p->native_nullable && is_null_literal(input))) {
-            Binding *local = input->kind == VARIABLE ? find_local(input->token.text) : NULL;
-            int handle_field = input->kind == FIELD && resolve_field(input)->native_resource_contract.text;
-            if (!handle_field && !resource_accessible(local))
-                validate_native_local(p, local, input->token);
+            if (resource_accessible(source)) {
+                if (native_releases(target, source))
+                    fail("NativeResource release function cannot borrow its owned resource");
+                if (source->native_resource_pointee != p->type)
+                    fail("NativeResource C pointer argument requires an identical native pointee type");
+                if (source->native_resource_const && p->native_pointer == 2)
+                    fail("const NativeResource cannot be passed to mutable C pointer");
+            } else {
+                bound[i].native_nullable = validate_native_local(p, source, input->token);
+                for (unsigned j = 0; j < i; ++j)
+                    if (bound[j].native_source == source && bound[j].parameter->native_pointer &&
+                        bound[j].parameter->type != p->type)
+                        fail("C pointer arguments borrowing the same local require identical native pointee types");
+            }
         }
+    }
+    return bound;
+}
+
+static void discover_native_arguments(Expression *args, Function *target) {
+    unsigned count = parameter_count(target);
+    CallArgument *bound = plan_native_arguments(args, target, count);
+    for (unsigned i = 0; i < count; ++i) {
+        Binding *p = bound[i].parameter;
+        Expression *input = bound[i].input;
         /* Only ordinary scalar inputs have a Meo value expectation.
            Pointer slots, scoped borrows and callbacks use native adapters. */
         Type expected = INVALID;
-        if (!p->native_pointer && !p->native_erased_pointer && !p->native_struct_array) {
-            if (is_primitive_scalar(p->type))
+        if (p->native_erased_pointer && !p->native_pointer) {
+            expected = p->native_erased_pointer == 2 && hint(input) != NATIVE_PTR ? NATIVE_CONST_PTR : NATIVE_PTR;
+        } else if (!p->native_pointer && !p->native_struct_array && !p->native_string_depth &&
+                   !native_array_element(p->type)) {
+            if (p->type == CSTRING) expected = TEXT;
+            else if (is_primitive_scalar(p->type) || p->type == TEXT || is_native_pointer(p->type) ||
+                     (struct_for_type(p->type) && struct_for_type(p->type)->native_struct))
                 expected = p->type;
             else if (p->type >= C_INT && p->type <= C_UINTMAX_T) {
                 expected = INTEGER;
@@ -133,6 +230,8 @@ static void discover_meo_arguments(Expression *args, Function *target) {
     CallArgument *bound = bind_call_arguments(args, target, count);
     for (unsigned i = 0; i < count; ++i) {
         Binding *p = bound[i].parameter;
+        bound[i].input->readonly_argument = p->type == WEAK && bound[i].input->kind == VARIABLE &&
+                                            sema_reads_only(target);
         if (meo_context->effect_discovery && p->type == WEAK)
             expose_weak_source(bound[i].input, target);
         if (p->type == OBJECT && p->runtime_type == RT_NATIVE_BUFFER) {
@@ -218,15 +317,44 @@ ReadyOp *discover_ready_factory(Statement *s) {
         arg = arg->next;
     }
     if (arg && ready_waits(op)) {
-        if (!source) discover_value(arg, INTEGER, NULL);
+        discover_value(arg, INTEGER, NULL);
         arg = arg->next;
     }
     if (arg) fail("too many arguments for %s", op->name);
     s->ready_factory = op;
+    e->ready_initializer = op;
     return op;
 }
 
+static int discover_runtime_call(Expression *e) {
+    Binding *receiver = lookup_binding(e->left);
+    if (!receiver || !receiver->runtime_type) return 0;
+    BuiltinMethod method = resolve_builtin_method(e, receiver);
+    if (e->ready_initializer && e->ready_initializer == method.ready) return 1;
+    if (receiver->runtime_type == RT_NATIVE_BUFFER && equal(e->token.text, "runAsync")) {
+        BufferWorkerCall worker = resolve_buffer_worker(e, receiver);
+        discover(e->arguments, INVALID, NULL);
+        for (Expression *a = e->arguments->next; a != worker.timeout; a = a->next)
+            discover(a, INVALID, NULL);
+        discover_value(worker.timeout, INTEGER, NULL);
+    } else if (receiver->runtime_type == RT_NATIVE_RESOURCE && equal(e->token.text, "waitReady")) {
+        resolve_resource_wait(e, receiver, e->left->kind == FIELD);
+        discover(e->arguments, INVALID, NULL);
+        discover_value(e->arguments->next, INTEGER, NULL);
+    } else if (method.ready && method.operation == RUNTIME_WAIT) {
+        discover(e->arguments, INVALID, NULL);
+        for (Expression *a = e->arguments->next; a; a = a->next)
+            discover_value(a, INTEGER, NULL);
+    } else {
+        unsigned index = 0;
+        for (Expression *a = e->arguments; a; a = a->next)
+            discover_value(a, method.arguments[index++], NULL);
+    }
+    return 1;
+}
+
 int builtin_arguments(Expression *e) {
+    if (discover_runtime_call(e)) return 1;
     Type receiver_type = hint(e->left);
     if (primitive_method_result(e, receiver_type)) {
         require_conversion_syntax(e);
@@ -253,7 +381,7 @@ int builtin_arguments(Expression *e) {
                                      "NativeResource" : type_name(receiver_type));
             }
             for (Expression *a = e->arguments; a; a = a->next)
-                discover(a, op == NATIVE_BUFFER_WRITE && a == e->arguments ? TEXT : INTEGER, NULL);
+                discover_value(a, op == NATIVE_BUFFER_WRITE && a == e->arguments ? TEXT : INTEGER, NULL);
             return 1;
         }
     }
@@ -286,14 +414,10 @@ static Function *callback_function(Expression *argument, unsigned arity) {
 }
 
 CallbackTargets checked_callback_targets(Statement *s) {
+    require_callback_constructor(s);
     Expression *first = s->value->arguments;
     Expression *second = first ? first->next : NULL;
     Expression *third = second ? second->next : NULL;
-    if (!s->value->unsafe_context)
-        fail("NativeCallback construction requires an unsafe block");
-    if (s->runtime_constructor != RT_NATIVE_CALLBACK || !third || third->next ||
-        first->argument_label || second->argument_label || third->argument_label)
-        fail("NativeCallback constructor expects start, stop and handler functions");
     Function *start = callback_function(first, 3);
     Function *stop = callback_function(second, 1);
     Function *handler = callback_function(third, 1);

@@ -418,7 +418,7 @@ static int check_cursor(Class *cursor, int check_errors) {
 int cursor_allocation_only(Class *cursor) {
     if (!cursor->cursor_effect)
         cursor->cursor_effect = check_cursor(cursor, 1) ? 1 : -1;
-    if (cursor->cursor_effect > 0 && meo_context->report && meo_context->effect_discovery &&
+    if (cursor->cursor_effect > 0 && meo_context->effect_discovery &&
         meo_context->semantic_function) {
         CursorProof *head = meo_context->cursor_proofs;
         Function *fn = meo_context->semantic_function;

@@ -7,11 +7,12 @@ if not __package__:
 from tests import TESTS
 
 import argparse
+import os
 import shutil
 import tempfile
 
 from tests.stdlib.packages.package_independence_tests import package, run
-from tests.support.test_support import run_command, sweep_utf8_allocations
+from tests.support.test_support import build_windows_executable, run_command, sweep_utf8_allocations
 
 
 API = """
@@ -87,17 +88,23 @@ void main() { if (p.version() != 7) { throw Wrong(); } }""", ["writer"], "applic
     source, output, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     emit = [compiler, "--emit-c", "--c-header", root / "api.h", source, output]
 
+    def compile_probe(sources, flags):
+        if os.name == 'nt':
+            build_windows_executable(compiler, exe, [*sources, '-lm'], root, extra_flags=flags)
+        else:
+            run(root, cc, '-std=c99', *flags, *sources, '-lm', '-o', exe)
+
     def compile_case(body):
         source.write_text(API.replace("public ", "") + body, encoding="utf-8")
         run(root, *emit)
         flags = ["-fsanitize=address", "-g"] if sanitize else []
-        run(root, cc, "-std=c99", "-O2", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",
-            "-DMEO_EXAMPLE_NATIVE_PROBE", *flags, "allocation_probe.c", "-lm", "-o", exe)
+        compile_probe(['allocation_probe.c'], ['-O2', '-DMEO_RUNTIME_VALIDATE', '-DMEO_COUNT_ATTEMPTS',
+                                               '-DMEO_EXAMPLE_NATIVE_PROBE', *flags])
 
     compile_case(CLIENT.replace("p.", ""))
     run(root, exe, expected="")
     sweep_utf8_allocations(exe, root, "managed output and scratch")
-    run(root, cc, "-std=c99", "-Werror", "program.c", "linked.c", "-lm", "-o", exe)
+    compile_probe(['program.c', 'linked.c'], ['-Werror'])
     run(root, exe, expected="")
     compile_case('''exception Wrong {}
 exception Failed {}

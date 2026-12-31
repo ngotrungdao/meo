@@ -1,5 +1,36 @@
 #include "parser_internal.h"
 
+/* Bind only a declaration's category before any file's bodies are parsed.
+   Signatures, visibility diagnostics and duplicate checks still belong to
+   the declaration pass. Tokens inside bodies or strings are never headers. */
+void parser_predeclare_callables(Parser parser) {
+    if (!equal(parser.token.text, "alias") && !strstr(parser.rest, "alias")) return;
+    unsigned depth = 0;
+    while (parser.token.kind != END) {
+        if (!depth) {
+            Parser probe = parser;
+            int exported = equal(probe.token.text, "public");
+            if (exported && !advance_header(&probe)) return;
+            if (equal(probe.token.text, "alias")) {
+                if (!advance_header(&probe)) return;
+                if (probe.token.kind != NAME) return;
+                Token name = probe.token;
+                if (!advance_header(&probe)) return;
+                if (equal(probe.token.text, "=")) {
+                    StructType *type = intern_struct(name);
+                    if (!type->defined && !type->callable_type) {
+                        type->callable_type = type->managed = 1;
+                        type->exported = exported;
+                    }
+                }
+            }
+        }
+        if (equal(parser.token.text, "{")) ++depth;
+        else if (equal(parser.token.text, "}") && depth) --depth;
+        if (!advance_header(&parser)) return;
+    }
+}
+
 static void check_import_binding(SourceUnit *unit, Token binding) {
     if (imported_module(unit, binding.text) || selective_module(unit, binding.text)) {
         locate(binding);

@@ -214,8 +214,6 @@ void emit_c_stream_map_call(EmitCContext *ctx, Expression *e, BuiltinMethod meth
 }
 
 static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod resolved) {
-    if (e->kind != METHOD || e->weak_access || e->left->kind != VARIABLE || binding->type != OBJECT)
-        fail("%s requires a direct call on a strong local", e->token.text);
     const char *receiver = emit_c_name("meo_v_", binding->name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
     const char *method = e->token.text;
@@ -223,16 +221,11 @@ static Value ready_method(EmitCContext *ctx, Expression *e, Binding *binding, Bu
     int close = resolved.result == VOID;
     if (op && op->symbol) emit_c_use_helper(ctx, &token_module(binding->class_name)->ready_uses, op->symbol);
     const char *call = NULL;
-    if (resolved.result == INVALID)
-        fail("%s requires a strong local initializer", method);
     if (resolved.operation == RUNTIME_METHOD) {
-        if (e->arguments) fail("%s expects no arguments", method);
         call = close ? emit_c_format("meo_ready_close(%s)", receiver) :
                        emit_c_format("meo_ready_query(%s, %s)", receiver, op->symbol);
     } else {
         Expression *first = e->arguments;
-        if (!first || !first->next || !first->next->next)
-            fail("%s expects a buffer, offset, length and optional timeout", method);
         BufferRange range = buffer_range(ctx, first, method, resolved.writes_buffer);
         const char *timeout = ready_timeout(ctx, e, first->next->next->next);
         call = emit_c_format("meo_ready_transfer(%s, %s, %s, %s, %s, %s, %d)", receiver,
@@ -269,13 +262,9 @@ Value emit_c_runtime_index(EmitCContext *ctx, Expression *e, Binding *binding, E
 }
 
 Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, BuiltinMethod resolved) {
+    require_runtime_arguments(e, binding, &resolved);
     if (binding->runtime_type == RT_NATIVE_CALLBACK) {
         const char *method = e->token.text;
-        if (e->kind != METHOD || e->weak_access || e->type_arguments ||
-            e->left->kind != VARIABLE || binding->type != OBJECT)
-            fail("%s requires a direct call on a strong NativeCallback local", method);
-        if (e->arguments)
-            fail("%s expects no arguments", method);
         const char *owner = emit_c_name("meo_v_", binding->name);
         if (equal(method, "close")) {
             emit_c_note_native(ctx, binding->native_resource_release);
@@ -291,7 +280,6 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
     if (ready_owner(binding->runtime_type))
         return ready_method(ctx, e, binding, resolved);
     if (binding->runtime_type == RT_NATIVE_VIEW) {
-        if (e->arguments) fail("NativeView supports only count() and indexed byte access");
         const char *view = emit_c_name("meo_v_", binding->name);
         return (Value){emit_c_format("(int64_t)%s->length", view), INTEGER};
     }
@@ -345,8 +333,6 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             flow_invalidate_receiver();
             return emit_c_lowering_text_temporary(ctx, emit_c_format("%s.text", result), present);
         }
-        if (e->arguments || (!equal(e->token.text, "isOpen") && !equal(e->token.text, "close")))
-            fail("NativeResource supports only isOpen(), close(), copyUtf8Z() and waitReady()");
         if (equal(e->token.text, "isOpen") && resource_borrowed(binding))
             return emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
                 emit_c_format("(MeoMaybeBool){%s != NULL, %s && %s->handle != NULL}",
@@ -355,7 +341,6 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             return (Value){slot ? emit_c_format("(%s && %s->handle != NULL)", slot, resource) :
                                   emit_c_format("(%s->handle != NULL)", resource), BOOL};
         emit_c_note_native(ctx, binding->native_resource_release);
-        if (resource_borrowed(binding)) fail("cannot close a weak resource parameter");
         if (binding->native_resource_release->parameters->native_release_nonzero)
             return emit_c_unpack_storage(emit_c_lowering_temporary(ctx, (Value){
                 slot ? emit_c_format("(%s ? meo_native_resource_close_status(%s) : (MeoMaybeInt64){0})", slot, resource) :
@@ -374,10 +359,6 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
         if (read || e->conversion == NATIVE_BUFFER_WRITE) {
             Expression *first = e->arguments;
             Expression *start = read ? first : first ? first->next : NULL;
-            if (!start || !start->next || start->next->next || first->argument_label ||
-                start->argument_label || start->next->argument_label)
-                fail(read ? "NativeBuffer.readUtf8 expects offset and length" :
-                            "NativeBuffer.writeUtf8 expects text, source offset, and buffer offset");
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             const char *args = buffer;
             if (!read) {
@@ -397,14 +378,10 @@ Value emit_c_runtime_method(EmitCContext *ctx, Expression *e, Binding *binding, 
             return emit_c_lowering_temporary(ctx, (Value){emit_c_format("%s.count", result), INTEGER});
         }
         if (equal(e->token.text, "resize")) {
-            if (!e->arguments || e->arguments->next)
-                fail("NativeBuffer.resize expects one positional size");
             Value size = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->arguments, INTEGER));
             fprintf(ctx->output, "    meo_native_buffer_resize(%s, %s);\n", buffer, size.code);
             return (Value){"(void)0", VOID};
         }
-        if (!equal(e->token.text, "count") || e->arguments)
-            fail("NativeBuffer supports only count(), resize(), and indexed byte access");
         return (Value){emit_c_format("(int64_t)%s->length", buffer), INTEGER};
     }
     fail("invalid built-in receiver type");

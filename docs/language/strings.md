@@ -91,6 +91,13 @@ Strings use JavaScript-style backtick templates with `${...}` interpolation:
 
 The interpolation expression is enclosed by `${` and `}`.
 
+Substitutions accept strings, numeric values, Boolean values and `char4`,
+including nullable values. An absent value or the literal `null` appends
+`null`. Object handles, callable values, records, native pointers and void
+expressions cannot be interpolated directly. Convert an eligible value
+explicitly before substituting it. The compiler checks each substitution
+during analysis, including editor diagnostics, before generating C.
+
 ---
 
 [Language reference](README.md) · [Documentation index](../README.md)

@@ -179,6 +179,50 @@ void discover(Expression *e, Type expected, Class *weak) {
         else if (e->type_arguments && !e->specialization && !e->token.generic_type)
             fail("explicit type arguments require a generic function reference or call");
         return;
+    case LITERAL:
+        if (e->token.kind == TEMPLATE) {
+            Function *start = resolve_template_operation(e->token, "start");
+            Function *finish = resolve_template_operation(e->token, "finish");
+            if (meo_context->effect_discovery) {
+                sema_effects_native(start);
+                sema_effects_native(finish);
+            }
+            if (e->template_literal) {
+                Function *literal = resolve_template_operation(e->token, "literal");
+                if (meo_context->effect_discovery) sema_effects_native(literal);
+            }
+            for (Expression *a = e->arguments; a; a = a->next) {
+                a->template_formatter = NULL;
+                discover_value(a, INVALID, NULL);
+                Type storage = expression_value_type(a);
+                Type type = base_value_type(storage);
+                require_template_value(a, type);
+                if (is_null_literal(a) || has_nullable_storage(storage) ||
+                    has_nullable_storage(expression_storage_type(a))) {
+                    Function *null = resolve_template_operation(a->token, "null");
+                    if (meo_context->effect_discovery) sema_effects_native(null);
+                }
+                if (is_null_literal(a)) continue;
+                if (a->kind == LITERAL && a->token.kind == STRING) {
+                    if (strlen(a->token.text) > 2) {
+                        Function *literal = resolve_template_operation(a->token, "literal");
+                        if (meo_context->effect_discovery) sema_effects_native(literal);
+                    }
+                    continue;
+                }
+                if (type == TEXT) {
+                    a->template_formatter = resolve_template_operation(a->token, "text");
+                } else {
+                    Token formatter = a->token;
+                    formatter.text = "toString";
+                    a->template_formatter = compiler_default_binding(type, formatter);
+                    if (!a->template_formatter) fail("missing scalar formatter for %s", type_name(type));
+                }
+                if (meo_context->effect_discovery) sema_effects_native(a->template_formatter);
+            }
+            return;
+        }
+        break;
     case LAMBDA: {
         callable = struct_for_type(expected);
         if (e->lambda->task_body && weak && weak->task_result)
@@ -502,6 +546,11 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             if (meo_context->current_class)
                 check_class_record(type, s->list_type, s->token);
             Class *actual = owner;
+            if (s->kind == OWN && s->constructor.text && !s->copy_constructor &&
+                !(struct_for_type(type) && struct_for_type(type)->callable_type) &&
+                s->runtime_type != RT_NATIVE_VIEW && s->runtime_type != RT_NATIVE_RESOURCE &&
+                s->runtime_type != RT_NATIVE_CALLBACK && !ready_owner(s->runtime_type))
+                actual = require_constructor_identity(s);
             if (s->kind == OWN && owner && s->constructor.text) {
                 if (!s->list_type && !s->runtime_type) {
                     actual = require_class(s->constructor);
@@ -514,19 +563,16 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             }
             if (meo_context->effect_discovery && s->kind == OWN && owner && !s->list_type) {
                 s->resource_class = actual;
-                if (meo_context->report) {
-                    /* Analysis has no lowering pass to record every alias.
-                       Prove field stability before using an initial closed state. */
-                    s->owner_exposed = 1;
-                    if (actual == owner && !owner->constructor && !owner->base) s->local_class = owner;
-                }
+                /* A source proof, shared by check and emission. Prove field
+                   stability before relying on a newly allocated closed slot. */
+                s->owner_exposed = 1;
+                if (actual == owner && !owner->constructor && !owner->base) s->local_class = owner;
             }
             if (s->kind == OBSERVE && s->list_type &&
                 s->value && s->value->kind == VARIABLE)
                 checked_reference_source(s->value, owner, s->list_type);
             ReadyOp *factory_op = NULL;
-            if ((meo_context->effect_discovery || meo_context->report) &&
-                s->kind == OWN && ready_owner(s->runtime_type)) {
+            if (s->kind == OWN && ready_owner(s->runtime_type)) {
                 ReadyOp *op = discover_ready_factory(s);
                 if (ready_waits(op) && meo_context->effect_discovery)
                     sema_effects_suspension(op->name);
@@ -545,17 +591,10 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             if (s->kind == OWN && s->runtime_type == RT_NATIVE_VIEW && s->value &&
                 s->value->arguments && s->value->arguments->kind == VARIABLE) {
                 view_source = find_local(s->value->arguments->token.text);
-                if (view_source && view_source->runtime_type == RT_NATIVE_RESOURCE && !s->value->unsafe_context) {
-                    locate(s->constructor);
-                    fail("NativeView of NativeResource requires an unsafe block and a native extent/lifetime contract");
-                }
             }
             Function *callback_stop = NULL;
             if (s->kind == OWN && s->runtime_type == RT_NATIVE_CALLBACK && s->value) {
-                if (!s->value->unsafe_context) {
-                    locate(s->token);
-                    fail("NativeCallback construction requires an unsafe block");
-                }
+                require_callback_constructor(s);
                 Expression *event = s->value->arguments;
                 for (int i = 0; i < 2 && event; ++i) event = event->next;
                 Binding *listener = event && event->kind == VARIABLE && !event->token.qualified &&
@@ -857,8 +896,7 @@ static void visit_function(Function *function) {
     set_specialization_context(previous);
 }
 
-/* Emitting builds already validate the expanded loops during lowering.
-   Analysis must also revisit a body if a late dispatch target invalidated
+/* Both consumers must revisit a body if a late dispatch target invalidated
    a cursor proof. Keep effect edges and editor notifications single-shot. */
 static void recheck_cursor_proofs(void) {
     CursorProof *p = meo_context->cursor_proofs;

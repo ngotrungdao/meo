@@ -59,6 +59,39 @@ def expression_cases():
            "exception values can only be bound in a catch clause")
     yield "return", "int64 bad() { return !false; } void main() {}", "expected int64, got bool"
     yield from ownership_cases()
+    yield from factoring_cases()
+
+
+def factoring_cases():
+    """Phase 42 source rules, shared by API, projects, LSP and DAP."""
+    for name, body, error in (
+        ('runtime-resize-arity', 'void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize();}', 'NativeBuffer.resize expects one positional size'),
+        ('runtime-resize-type', 'void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize(true);}', 'expected int64, got bool'),
+        ('runtime-count-arity', 'void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.count(1);}', 'NativeBuffer supports only count()'),
+        ('runtime-view-arity', 'void main(){NativeBuffer s_b=new NativeBuffer(8);NativeView s_v=new NativeView(s_b,0,8);s_v.count(1);}', 'NativeView supports only count()'),
+        ('runtime-read-arity', 'void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.readUtf8(0);}', 'NativeBuffer.readUtf8 expects offset and length'),
+        ('runtime-write-type', 'void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.writeUtf8(42,0,0);}', 'expected string, got int64'),
+        ('native-scalar-alias', 'extern "C" void pair(c_in c_int v_a,c_in c_long v_b);void main(){int64 v_n=0;unsafe{pair(v_n,v_n);}}', 'C pointer arguments borrowing the same local require identical native pointee types'),
+        ('native-slot-value', 'extern "C" void slots(c_inout c_ptr c_int v_a);void main(){int64 v_n=0;unsafe{slots(v_n);}}', 'C pointer-to-pointer argument requires a matching NativePtr'),
+        ('native-slot-alias', 'extern "C" void alias_slots(c_inout c_ptr c_int v_a,c_inout c_ptr c_long v_b);void main(){NativePtr v_p=null;unsafe{alias_slots(v_p,v_p);}}', 'C pointer-to-pointer aliases require identical native pointee types'),
+        ('native-output-role', 'extern "C" void owned(c_owned_out c_int v_a);void main(){int64 v_n=0;unsafe{owned(v_n);}}', 'owned output requires a strong NativeResource local'),
+        ('template-weak', 'class Item {} void main(){Item s_i=new Item();Item w_i=s_i;string v_s=`${w_i}`;}', 'cannot print weak reference'),
+        ('template-void', 'void noop(){} void main(){string v_s=`${noop()}`;}', 'cannot print void'),
+        ('constructor-list-identity', 'void main(){List<int64> s_l=new List<string>();}', "constructor must match list type 'List<int64>'"),
+        ('record-result-place', 'extern "C" struct Record {int64 v_n as "n";} Record get(){return Record(1);} void main(){get().v_n=2;}', 'struct field assignment requires a mutable local'),
+        ('template-native-record', 'extern "C" struct Record {int64 v_n as "n";} void main(){Record v_r=Record(1);string v_s=`${v_r}`;}', 'cannot interpolate Record'),
+        ('runtime-read-type', 'bool wrong(){return true;} void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.readUtf8(0,wrong());}', 'expected int64, got bool'),
+        ('native-opaque-value', 'extern "C" void plain(NativePtr v_p);void main(){unsafe{plain(42);}}', 'expected NativePtr, got int64'),
+        ('native-erased-value', 'extern "C" void plain(c_ptr c_int v_p);void main(){unsafe{plain(42);}}', 'expected NativePtr, got int64'),
+        ('native-string-value', 'extern "C" void plain(cstring v_s);void main(){unsafe{plain(true);}}', 'expected string, got bool'),
+        ('native-utf8-value', 'extern "C" void plain(c_in string v_s);void main(){unsafe{plain(true);}}', 'expected string, got bool'),
+        ('ready-factory-timeout', 'import std.net; void main(){net.TcpListener s_l=net.listen("127.0.0.1",0);net.TcpStream s_p=s_l.acceptAsync(true);}', 'expected int64, got bool'),
+        ('ready-factory-owner', 'import std.net; void main(){net.TcpListener s_l=net.listen("127.0.0.1",0);s_l.acceptAsync(1);}', 'requires a strong local initializer'),
+        ('native-field-place', 'extern "C" void drop(c_inout uint8 v_p);extern "C" void use(c_in uint8 v_p);class Child {NativeResource<drop> e_r;} class Holder {static Child s_child=new Child();} void main(){unsafe{use(Holder.s_child.e_r);}}', 'NativeResource field move requires a strong local class receiver'),
+        ('native-worker-reference', 'extern "C" int64 staged_step(c_inout uint8 v_bytes,int64 v_length);void main(){NativeBuffer s_b=new NativeBuffer(2);unsafe{s_b.runAsync(staged_step<int64>,0);}}', 'explicit type arguments require a generic function reference or call'),
+        ('alias-diagnostic-order', 'alias F = int64 Function();void main(){int64 v_n=; /*', "expected an identifier, got ';'"),
+    ):
+        yield name, body, error
 
 
 def ownership_cases():

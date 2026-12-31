@@ -222,7 +222,7 @@ static Call *record_call(const char *name) {
 
 void sema_effects_call(Expression *result, Function *function, CallArgument *arguments) {
     if (function->external) {
-        if (result && function->external_owned_result && meo_context->report) {
+        if (result && function->external_owned_result) {
             Statement *site = effects.statement;
             int local = site && site->kind == OWN && site->runtime_type == RT_NATIVE_RESOURCE;
             int field = site && site->kind == ASSIGN && site->destination->kind == FIELD &&
@@ -370,8 +370,7 @@ void sema_effects_builtin_method(Expression *expression) {
                 sema_effects_native(receiver->native_resource_release);
             else if (equal(expression->token.text, "waitReady") &&
                      expression->arguments && expression->arguments->kind == VARIABLE) {
-                Function *adapter = meo_context->report && receiver->native_resource_release ?
-                    resolve_resource_wait(expression, receiver, 0) : find_function(expression->arguments->token);
+                Function *adapter = resolve_resource_wait(expression, receiver, expression->left->kind == FIELD);
                 if (adapter) sema_effects_native(adapter);
             }
         } else if (receiver->runtime_type == RT_NATIVE_CALLBACK &&
@@ -380,8 +379,7 @@ void sema_effects_builtin_method(Expression *expression) {
         } else if (receiver->runtime_type == RT_NATIVE_BUFFER &&
                    equal(expression->token.text, "runAsync") &&
                    expression->arguments && expression->arguments->kind == VARIABLE) {
-            Function *adapter = meo_context->report ? resolve_buffer_worker(expression, receiver).function :
-                                find_function(expression->arguments->token);
+            Function *adapter = resolve_buffer_worker(expression, receiver).function;
             if (adapter) sema_effects_native(adapter);
         }
         return;
@@ -477,8 +475,8 @@ int sema_resource_targets(Expression *e, Expression *arg, Function *indirect,
     return 1;
 }
 
-/* Diagnostic queries never lower bodies. Use the same dispatch facts and
-   ownership analysis as emission, once all specializations are known. */
+/* One source ownership pass for all consumers, after dispatch is sealed and
+   before any C storage is selected. */
 void sema_check_resource_flows(void) {
     for (EffectVisited *v = effects.visited; v; v = v->next) {
         Statement *body = v->function->body;

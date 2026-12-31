@@ -38,12 +38,14 @@ void parser_arguments(Parser *p, Expression *call, int depth) {
 
 static void parse_interpolations(Parser *p, Expression *expression) {
     const char *cursor = expression->token.text + 1;
+    const char *start = cursor;
     const char *end = cursor + strlen(cursor) - 1;
     Expression **tail = &expression->arguments;
     while (cursor < end) {
         if (*cursor == '\\' && cursor + 1 < end) {
             cursor += 2;
         } else if (cursor[0] == '$' && cursor[1] == '{') {
+            if (cursor != start) expression->template_literal = 1;
             Parser embedded = *p;
             if (++embedded.interpolation_depth > 256)
                 fail("interpolation nesting limit exceeded");
@@ -61,10 +63,12 @@ static void parse_interpolations(Parser *p, Expression *expression) {
             (*tail)->interpolation_end = embedded.rest;
             tail = &(*tail)->next;
             cursor = embedded.rest;
+            start = cursor;
         } else {
             cursor++;
         }
     }
+    if (cursor != start) expression->template_literal = 1;
     locate(p->token);
 }
 

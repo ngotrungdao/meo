@@ -4,6 +4,7 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const vscode = require("vscode");
+const { spawnSync } = require("child_process");
 
 
 function waitFor(register, predicate, timeout, label) {
@@ -102,6 +103,56 @@ async function run() {
       ? vscode.window.activeTextEditor.document.uri.fsPath : null;
     report.compilerPath = vscode.workspace.getConfiguration("meo")
       .get("compilerPath");
+
+    // Publish both profiles, then exercise failure through VS Code's actual
+    // debug adapter factory. The ordinary session below is the repair run.
+    const originalProgram = document.getText();
+    assert.ok(await vscode.commands.executeCommand("meo.build"));
+    const debugBuild = spawnSync(compiler, ["build", "--debug"],
+      { cwd: project, windowsHide: true, encoding: "utf8" });
+    assert.strictEqual(debugBuild.status, 0, debugBuild.stderr);
+    const executable = process.platform === "win32" ? "editor_host.exe" : "editor_host";
+    const preserved = [path.join(project, "build", executable),
+      path.join(project, "build", "debug", executable),
+      path.join(project, "build", "debug", "editor_host.meodbg.json")]
+      .map(file => [file, fs.readFileSync(file)]);
+    const marker = path.join(project, "launched.txt");
+    for (const body of ["void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize();}",
+      "class Item {} void main(){Item s_i=new Item();Item w_i=s_i;string v_s=`${w_i}`;}"]) {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0),
+        "module editor_host;\n" + body + "\n");
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      assert.ok(await document.save());
+      const targetStops = [];
+      const rejectTracker = vscode.debug.registerDebugAdapterTrackerFactory("meo", {
+        createDebugAdapterTracker() { return {
+          onDidSendMessage(message) { if (message.event === "stopped") targetStops.push(message); },
+        }; },
+      });
+      try {
+        try {
+          await vscode.debug.startDebugging(undefined, {type: "meo", request: "launch",
+            name: "Meo invalid source", projectRoot: project, sourceFile: source, cwd: project});
+        } catch (error) {
+          (report.invalidLaunchErrors ||= []).push(String(error));
+        }
+        for (let attempt = 0; vscode.debug.activeDebugSession?.type === "meo" && attempt < 100; attempt++)
+          await new Promise(resolve => setTimeout(resolve, 100));
+        assert.notStrictEqual(vscode.debug.activeDebugSession?.type, "meo");
+        assert.strictEqual(targetStops.length, 0, "invalid source reached a target stop");
+        assert.ok(!fs.existsSync(marker), "invalid source executed the prior image");
+        for (const [file, bytes] of preserved)
+          assert.ok(fs.readFileSync(file).equals(bytes), "invalid launch replaced " + file);
+      } finally { rejectTracker.dispose(); }
+    }
+    const repair = new vscode.WorkspaceEdit();
+    repair.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0),
+      originalProgram + "\n// Phase 42 repaired source\n");
+    assert.ok(await vscode.workspace.applyEdit(repair));
+    assert.ok(await document.save());
+    report.sourceContracts = 2;
+    stage("invalid-launches-preserved-and-repaired");
 
     const breakpoint = new vscode.SourceBreakpoint(
       new vscode.Location(vscode.Uri.file(source),

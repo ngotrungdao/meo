@@ -27,6 +27,10 @@ Named function references, capture-free literals and legal bound methods
 retain their existing argument behavior. Assignment to a callable handle
 copies an existing target; it cannot create a fresh closure environment.
 
+Selective and qualified imports of a callable alias follow the same owner,
+handle and lifetime rules as a local alias. Declaration order does not turn
+an imported callable owner into a class constructor.
+
 An optional invocation evaluates its target once. When that target is
 absent or expired, `w_fn?.(next())` skips `next()`. If the target expires
 while evaluating arguments, the argument effects remain and dispatch is

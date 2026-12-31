@@ -106,8 +106,6 @@ Binding *emit_c_resource_field(EmitCContext *ctx, Expression *expression,
         }
         *parent = emit_c_format("meo_weak_target(%s)", held);
     } else {
-        if (base->kind != VARIABLE || receiver->type != OBJECT || !receiver->class_type)
-            fail("NativeResource field move requires a strong local class receiver");
         *parent = emit_c_name("meo_v_", receiver->name);
     }
     /* Looking up a field borrows its slot. Only construction and destruction use the release. */
@@ -333,13 +331,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     Class *class_type = s->runtime_type ? NULL : reference_class(s->class_name, s->list_type);
     const char *type_name;
     const char *owner_name;
-    Class *actual = s->runtime_type ? NULL : reference_class(s->constructor, s->list_constructor);
-    if (!s->list_type && !s->runtime_type) require_concrete(actual);
-    if (s->runtime_constructor != s->runtime_type || s->list_constructor != s->list_type ||
-        (!s->runtime_type && (s->list_type ? actual != class_type : !is_subclass(actual, class_type))))
-        fail("constructor must match %s '%s'", s->list_type ? "list type" : "class",
-             s->runtime_type ? reference_traits(0, s->runtime_type).name :
-             emit_c_lowering_reference_type_name(class_type, s->list_type));
+    Class *actual = require_constructor_identity(s);
     type_name = nested_list(s->list_type) || class_type ? emit_c_child_symbol(class_type, s->list_type) : NULL;
     owner_name = emit_c_name("meo_owner_", name);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -415,10 +407,7 @@ void emit_c_statement_own(EmitCContext *ctx, Statement *s) {
     }
     bind_declaration(s, OBJECT, class_type);
     if (!s->list_type && class_type) {
-        s->resource_class = actual;
         meo_context->locals->local_owner = s;
-        if (actual == class_type && !actual->constructor && !actual->base)
-            s->local_class = class_type;
     }
     if (class_type && class_type->channel_message)
         fprintf(ctx->output, "    meo_channel_init(%s, %s);\n", emit_c_name("meo_v_", name), arguments);

@@ -15,7 +15,6 @@ records verification, exclusions and the original scope.
 
 | Area | Remaining work |
 | --- | --- |
-| Imported callable aliases | Fix strong closure declarations using imported non-generic callable aliases. The [Phase 41 baseline comparison](../plans/phase-41.md#known-pre-existing-parser-follow-up) reproduces the existing parser error; qualified generic alias regressions pass. |
 | Language | Evaluate declaration-time checking of unused generic bodies against constraint guarantees and existing package compatibility. Retain used-specialization checking meanwhile. |
 | Packages and CLI | Review dependency editing, graph inspection and direct Git support separately. Preserve offline reproducibility and atomic publication. Finish outstanding CLI ergonomics and editor integration. |
 | Native safety | Keep transfer, cleanup, callback and lifetime restrictions until replacements have evidence. Review new ABI shapes separately. |
@@ -24,6 +23,13 @@ records verification, exclusions and the original scope.
 | Distribution | Verify clean-machine installation and resource and memory gates on each target. Review redistribution and signing before any public publication. The current candidate remains local. |
 
 ## Recently completed
+
+[Phase 42](../plans/phase-42.md#implementation-record) shares constructor,
+writable-place, runtime method, native argument and interpolation checks,
+and runs source resource flow before analysis or emission completes.
+Imported non-generic callable aliases now follow local alias ownership
+rules. Windows x64 and Linux WSL verification includes the actual installed
+VS Code LSP and debugger suites, rollback, cleanup and performance evidence.
 
 [Phase 41](../plans/phase-41.md#implementation-record) enforces expression
 ownership and native validation, with live closure inspection and

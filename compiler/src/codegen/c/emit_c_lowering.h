@@ -11,7 +11,6 @@ typedef struct EmitReference {
 
 typedef struct EmitBody {
     Function *function;
-    Statement *resource_body;
     long begin, end;
     unsigned features;
     struct EmitBody *next;
