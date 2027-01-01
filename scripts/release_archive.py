@@ -256,7 +256,7 @@ def archive_record(path, *, author_sha256=None):
                 if not any(size and name.startswith("llvm/licenses/" + package)
                            for name, size in sizes.items()):
                     raise RuntimeError("missing Linux toolchain notice: " + package)
-        elif any(name not in {binary, author, "release.json", *NOTICES_IN_TREE}
+        elif any(name not in {binary, author, "meo-package", "release.json", *NOTICES_IN_TREE}
                  and not name.startswith(("stdlib/", "llvm/", "meow/")) for name in sizes):
             raise RuntimeError("unexpected macOS archive path")
         if target == "macos-arm64" and any(name.startswith("llvm/sysroot/") for name in sizes):
