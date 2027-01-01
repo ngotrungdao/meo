@@ -170,7 +170,8 @@ class Toolchain {
         if (v_system == "macos") {
             List<string> s_sdkArgs = new List<string>();
             s_sdkArgs.add("--sdk"); s_sdkArgs.add("macosx"); s_sdkArgs.add("--show-sdk-path");
-            v_sdkPath = captureText("/usr/bin/xcrun", s_sdkArgs, v_root, "").trim();
+            List<string> w_sdkArgs = s_sdkArgs;
+            v_sdkPath = captureText("/usr/bin/xcrun", w_sdkArgs, v_root, "").trim();
         }
         this.v_sdk = v_sdkPath;
         this.v_platform = v_system + "-" + v_arch;

@@ -466,7 +466,7 @@ def package_macos(install, clang_argument, lld_argument,
 case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
 PATH="$dir:${PATH:-/usr/bin:/bin}"
 export PATH
-sdk=$(xcrun --sdk macosx --show-sdk-path) || exit $?
+sdk=$(/usr/bin/xcrun --sdk macosx --show-sdk-path) || exit $?
 exec "$dir/clang.real" -isysroot "$sdk" --ld-path="$dir/ld64.lld" "$@"
 """)
     write_wrapper(binary_dir / "lldb-dap", """#!/bin/sh
