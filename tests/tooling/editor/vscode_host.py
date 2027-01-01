@@ -101,7 +101,15 @@ def install_profile(code, work, candidate):
 
 
 def run_host(code, args, env, report, timeout):
-    cmd, env = code_command(code, ["--verbose", *args], env)
+    if sys.platform == "darwin":
+        # Own the isolated application process directly on macOS. The CLI
+        # wait marker tracks a window, while extension tests exit Electron.
+        executable = code.resolve().parents[3] / "MacOS" / "Electron"
+        env = env.copy()
+        env.pop("ELECTRON_RUN_AS_NODE", None)
+        cmd = [str(executable), "--verbose", *[a for a in args if a != "--wait"]]
+    else:
+        cmd, env = code_command(code, ["--verbose", *args], env)
     # Drain both pipes while the CLI waits for the isolated window to exit.
     host = subprocess.Popen(cmd, cwd=report.parent, env=env, start_new_session=os.name != "nt",
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -116,8 +124,9 @@ def run_host(code, args, env, report, timeout):
                 os.killpg(host.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-        host.wait(timeout=10)
-        raise
+        out, err = host.communicate(timeout=10)
+        evidence = report.read_text(encoding="utf8") if report.is_file() else "no report"
+        raise RuntimeError(f"VS Code timed out: {evidence}\n{out[-6000:]}\n{err[-3000:]}")
     result = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
     if host.returncode or not result.get("ok"):
         raise RuntimeError(f"VS Code exited {host.returncode}: {json.dumps(result, indent=2)}\n{out}{err}")
