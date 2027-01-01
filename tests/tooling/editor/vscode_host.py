@@ -10,9 +10,16 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 ROOT = TESTS.parent
+
+
+def editor_workspace(prefix):
+    # Darwin's Unix socket limit includes the profile path and socket name.
+    base = "/private/tmp" if sys.platform == "darwin" else None
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=base)).resolve()
 
 
 def retain_report(code, compiler, vsix, report, destination):

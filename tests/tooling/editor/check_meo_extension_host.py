@@ -12,7 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
+from tests.tooling.editor.vscode_host import editor_workspace
 
 
 from tests.tooling.editor.vscode_host import default_code, install_profile, run_host, retain_report
@@ -80,7 +80,7 @@ def main():
         print("Meo extension-host test requires the VS Code CLI",
               file=sys.stderr)
         return 2
-    work = Path(tempfile.mkdtemp(prefix="meo-vscode-host-"))
+    work = editor_workspace("meo-vscode-host-")
     try:
         result = subprocess.run([str(compiler), "create", "cli", "editor_host"],
                                 cwd=work, capture_output=True, text=True)

@@ -13,7 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
+from tests.tooling.editor.vscode_host import editor_workspace
 
 from tests.tooling.editor.vscode_host import default_code, install_profile, run_host, retain_report
 from tests.language.expression_cases import factoring_cases, rule_owner_cases
@@ -72,7 +72,7 @@ def main():
         print("Meo LSP extension-host test requires the VS Code CLI", file=sys.stderr)
         return 2
     # macOS /var is an alias. Use the same physical path as Node's module cache.
-    work = Path(tempfile.mkdtemp(prefix="meo-vscode-café-")).resolve()
+    work = editor_workspace("meo-vscode-café-")
     try:
         result = subprocess.run([str(compiler), "create", "cli", "lsp_editor"],
                                 cwd=work, capture_output=True, text=True)
