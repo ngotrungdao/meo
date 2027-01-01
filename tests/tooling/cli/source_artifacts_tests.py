@@ -48,8 +48,8 @@ def main():
             assert not any(bundle.glob('*.dll')) and not any(bundle.glob('*.so')) and not any(bundle.glob('*.dylib'))
             if debug:
                 mapping=json.loads((bundle/'source.meodbg.json').read_text())
-                serialized=json.dumps(mapping).replace('\\\\','/')
-                assert str(source).replace('\\','/') in serialized,mapping.keys()
+                paths = [Path(item["path"]) for item in mapping["sources"]]
+                assert any(path.is_file() and path.samefile(source) for path in paths), paths
                 generated=units[0].read_text(encoding='utf8')
                 assert str(units[0]).replace('\\','/') in generated,'debug directives name a temporary generated file'
             consumer=root/'consumer.c'

@@ -96,7 +96,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/cache@v4
+        id: windows-tools
+        with:
+          path: |
+            dist/llvm
+            dist/mingw
+          key: windows-x64-tools-v1-${{ hashFiles('.github/workflows/ci.yml', 'scripts/package_windows_toolchain.py') }}
       - uses: msys2/setup-msys2@v2
+        if: steps.windows-tools.outputs.cache-hit != 'true'
         id: msys2
         with:
           msystem: MINGW64
@@ -109,6 +117,7 @@ jobs:
             mingw-w64-x86_64-compiler-rt=23.1.8-2
             mingw-w64-x86_64-gcc
       - name: Stage pinned MSYS2 toolchain layout
+        if: steps.windows-tools.outputs.cache-hit != 'true'
         shell: pwsh
         env:
           MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}

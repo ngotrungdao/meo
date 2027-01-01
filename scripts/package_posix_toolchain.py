@@ -459,7 +459,7 @@ def package_macos(install, clang_argument, lld_argument,
         if path.is_file() and not path.is_symlink():
             kind = subprocess.run(["file", "-b", str(path)], check=True,
                                   capture_output=True, text=True).stdout
-            if "Mach-O" in kind:
+            if path.suffix != ".a" and "Mach-O" in kind and "archive" not in kind:
                 subprocess.run([codesign, "--force", "--sign", "-", str(path)],
                                check=True, capture_output=True, text=True)
     write_wrapper(binary_dir / "clang", """#!/bin/sh

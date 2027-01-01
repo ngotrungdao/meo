@@ -89,7 +89,8 @@ def main():
     out, probe, units = prepare_probes()
     check_reuse(out, probe, units)
     probe("source_build_probe", [ROOT / "driver/common/source_build.c"])
-    probe("package_compile_probe", [ROOT / "driver/common/package_manifest.c"])
+    probe("package_compile_probe", [ROOT / "driver/common/package_manifest.c",
+                                    ROOT / "third_party/tomlc17/tomlc17.c"])
     probe("generic_pattern_probe", [SRC / "core" / "compiler.c", *units])
     probe("analysis_probe", units)
     analysis_log = (out / "analysis_probe.log").read_text(encoding="utf8")
