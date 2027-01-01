@@ -90,9 +90,12 @@ def main():
             if Path(located.stdout.decode().strip()) != adapter:
                 raise RuntimeError("versioned Linux adapter discovery failed")
         if sys.platform == "darwin" and not os.getenv("MEO_LLDB_DAP"):
-            expected = run(["/usr/bin/xcrun", "--find", "lldb-dap"], caller)
-            if expected.stdout.strip() != selected.stdout.strip():
-                raise RuntimeError("active Xcode adapter was not selected")
+            expected = compiler.parent / "llvm/bin/lldb-dap"
+            if not expected.is_file():
+                located = run(["/usr/bin/xcrun", "--find", "lldb-dap"], caller)
+                expected = Path(located.stdout.decode().strip())
+            if not expected.samefile(adapter):
+                raise RuntimeError(f"expected {expected}, selected {adapter}")
         command = [str(compiler), "debug", "--dap", "--", "alpha beta", "--second"]
         log_path = work / "lldb-dap.stderr.log"
         dap = Dap(command, caller, log_path)
