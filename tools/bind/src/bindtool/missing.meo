@@ -8,7 +8,7 @@ import std.json;
 
 string dependencyLabel(string v_root,string v_file,List<embed Option> w_files,bool v_macro) {
     for (Option w_path in w_files) {
-        if ((w_path?.v_key ?? throw ReviewError("expired Option")).startsWith("@install/") || (w_path?.v_key ?? throw ReviewError("expired Option")).startsWith("/")) { continue; }
+        if (isSystemInput((w_path?.v_key ?? throw ReviewError("expired Option")))) { continue; }
         if (paths.canonical(v_root + "/" + (w_path?.v_key ?? throw ReviewError("expired Option"))) == v_file) {
             if (v_macro) { return "private macro in " + (w_path?.v_key ?? throw ReviewError("expired Option")); }
             return "private dependency " + (w_path?.v_key ?? throw ReviewError("expired Option"));

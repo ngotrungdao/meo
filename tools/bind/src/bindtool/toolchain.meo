@@ -8,6 +8,10 @@ import std.paths;
 import std.process;
 import std.text;
 
+bool isSystemInput(string v_key) {
+    return v_key.startsWith("@install/") || v_key.startsWith("@sdk/") || v_key.startsWith("/");
+}
+
 string captureText(string v_tool, List<string> w_args, string v_root, string v_stdin) {
     NativeBuffer s_stdout = new NativeBuffer(16384);
     NativeBuffer w_ref_stdout = s_stdout;

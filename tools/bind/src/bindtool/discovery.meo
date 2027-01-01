@@ -321,7 +321,7 @@ string inspectUsing(string v_root, string v_compiler, string v_entry, string? v_
     for (Option w_input in s_tool.e_inputs) {
         if (v_skip > 0) { v_skip = v_skip - 1; continue; }
         string v_access = "private";
-        if ((w_input?.v_key ?? throw ReviewError("expired Option")).startsWith("@install/") || (w_input?.v_key ?? throw ReviewError("expired Option")).startsWith("/")) { v_access = "system"; }
+        if (isSystemInput((w_input?.v_key ?? throw ReviewError("expired Option")))) { v_access = "system"; }
         else {
             string v_full = paths.canonical(s_tool.v_root + "/" + (w_input?.v_key ?? throw ReviewError("expired Option")));
             if (v_full == v_path) { v_access = "public"; }

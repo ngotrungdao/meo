@@ -104,7 +104,7 @@ string shipment(Toolchain w_tool, string v_config, string v_dir, string v_versio
     Set<string> s_seen = new Set<string>();
     for (Option w_input in w_tool?.e_inputs) {
         string v_name = (w_input?.v_key ?? throw ReviewError("expired Option"));
-        if (v_name.startsWith("@install/") || v_name.startsWith("/")) { continue; }
+        if (isSystemInput(v_name)) { continue; }
         if (!v_name.contains("/") || !s_pkgs.contains(v_name.slice(0,v_name.indexOf("/")))) {
             throw ReviewError(v_name + ": outside delivered packages");
         }

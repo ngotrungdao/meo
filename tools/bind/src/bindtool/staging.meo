@@ -78,7 +78,7 @@ void copyPackageInputs(paths.Workspace w_work,Map<string,int64> w_dirs,json.Docu
         w_originals?.add(new ImageFile(v_config,paths.identity(v_config),textField(w_doc,w_plan,"configuration")));
     } else { keyList(w_doc,w_inputs,w_keys); }
     for (string v_key in s_keys) {
-        if (v_key.startsWith("@install/") || v_key.startsWith("/") || v_key.contains(":")) { continue; }
+        if (isSystemInput(v_key) || v_key.contains(":")) { continue; }
         string v_source = deliveryLocal(v_root,v_key,false);
         string v_name = "workspace/"+v_key;
         if (!v_delivery) {
