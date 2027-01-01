@@ -37,7 +37,7 @@ def main():
             return result.stdout.replace(b'\r\n', b'\n')
 
         run(['create', 'cli', 'migrated'])
-        project = work / 'migrated'
+        project = (work / 'migrated').resolve(strict=True)
         manifest = project / 'meo.toml'
         package = ROOT / 'meow/host'
         relative = 'vendor/meowhost' if os.name == 'nt' and project.drive.lower() != package.drive.lower() else os.path.relpath(package, project).replace('\\', '/')
