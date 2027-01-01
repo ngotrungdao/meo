@@ -18,7 +18,7 @@
       "topics": ["tooling", "compiler"],
       "subsystem": "Meow pinned compiler source-input freshness",
       "rules": ["44.5"],
-      "targets": ["Windows", "Linux"],
+      "targets": ["Windows", "Linux", "macOS"],
       "prerequisites": ["Python 3.9+", "source checkout"],
       "cost": "seconds",
       "tier": "quick",
