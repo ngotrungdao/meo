@@ -350,14 +350,14 @@ def main():
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
         compiler = root / ("meo.exe" if os.name == "nt" else "meo")
-        compiler_app = work / "compiler-smoke"
+        compiler_app = work / "compiler_smoke"
         subprocess.run([compiler, "create", "cli", compiler_app.name], cwd=work,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
         subprocess.run([compiler, "package", "verify"], cwd=compiler_app,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
-        app = work / "meow-smoke"
+        app = work / "meow_smoke"
         subprocess.run([meow, "create", "cli", app.name], cwd=work,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
