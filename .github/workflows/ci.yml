@@ -35,7 +35,20 @@ jobs:
             --output "$RUNNER_TEMP/meo-install/meo"
       - name: Verify versioned distribution
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
+      - name: Stage Linux toolchain and refresh the candidate Meow pin
+        run: |
+          python3 scripts/package_posix_toolchain.py --platform linux \
+            --install "$RUNNER_TEMP/meo-install" \
+            --clang /usr/bin/clang --lld /usr/bin/ld.lld --gcc /usr/bin/gcc
+          python3 tests/distribution/release/check_bundled_toolchain.py \
+            --compiler "$RUNNER_TEMP/meo-install/meo"
+          python3 meow/scripts/meow_pin.py \
+            --compiler-directory "$RUNNER_TEMP/meo-install" --host linux-x64 \
+            --clang "$RUNNER_TEMP/meo-install/llvm/bin/clang" \
+            --output "$RUNNER_TEMP/meow-pin.json"
       - name: Run quick tier
+        env:
+          MEOW_PIN: ${{ runner.temp }}/meow-pin.json
         run: |
           python3 tests/run.py \
             --compiler "$RUNNER_TEMP/meo-install/meo" \
@@ -44,22 +57,17 @@ jobs:
         run: python3 tests/compiler/analysis/frontend_context.py --save "$RUNNER_TEMP/analysis-context"
       - name: Check documentation
         run: python3 scripts/check_docs.py
-      - name: Bundle Clang toolchain and package artifact
-        run: |
-          python3 scripts/package_posix_toolchain.py --platform linux \
-            --install "$RUNNER_TEMP/meo-install" \
-            --clang /usr/bin/clang --lld /usr/bin/ld.lld --gcc /usr/bin/gcc
-          python3 tests/distribution/release/check_bundled_toolchain.py \
-            --compiler "$RUNNER_TEMP/meo-install/meo"
       - name: Build locked Meo author tool
         id: build_author
         run: python3 scripts/build_bind.py --output "$RUNNER_TEMP/meo-install/meo-bind"
       - name: Stage versioned linux-x64 archive
         run: |
-          python3 tools/packages/bootstrap.py --compiler "$RUNNER_TEMP/meo-install/meo" --pin meow/bootstrap/compiler-pin.json --output "$RUNNER_TEMP/meo-install/meo-package"
-          python3 meow/bootstrap/build.py --compiler "$RUNNER_TEMP/meo-install/meo" --toolchain-root "$RUNNER_TEMP/meo-install" --cache "$RUNNER_TEMP/meow-cache"
+          python3 tools/packages/bootstrap.py --compiler "$RUNNER_TEMP/meo-install/meo" --pin "$RUNNER_TEMP/meow-pin.json" --output "$RUNNER_TEMP/meo-install/meo-package"
+          python3 meow/bootstrap/build.py --compiler "$RUNNER_TEMP/meo-install/meo" --toolchain-root "$RUNNER_TEMP/meo-install" --cache "$RUNNER_TEMP/meow-cache" --pin "$RUNNER_TEMP/meow-pin.json"
           mkdir -p "$RUNNER_TEMP/meo-install/meow"
           cp meow/build/meow "$RUNNER_TEMP/meo-install/meow/meow"
+          mkdir -p "$RUNNER_TEMP/meo-install/meow/bootstrap"
+          cp "$RUNNER_TEMP/meow-pin.json" "$RUNNER_TEMP/meo-install/meow/bootstrap/compiler-pin.json"
           python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
@@ -118,7 +126,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify versioned distribution
         run: python scripts\distribution.py --verify dist --source-root .
+      - name: Refresh the Windows Meow compiler pin
+        run: python meow/scripts/meow_pin.py --compiler-directory dist --host windows-x64 --toolchain-root dist --output "$env:RUNNER_TEMP\meow-pin.json"
       - name: Run quick tier
+        env:
+          MEOW_PIN: ${{ runner.temp }}\meow-pin.json
         run: |
           python tests/run.py `
             --compiler "$PWD\dist\meo.exe" `
@@ -137,12 +149,14 @@ jobs:
         run: python scripts/build_bind.py
       - name: Stage versioned windows-x64 archive
         run: |
-          python tools/packages/bootstrap.py --compiler dist/meo.exe --pin meow/bootstrap/compiler-pin.json --output dist/meo-package.exe
+          python tools/packages/bootstrap.py --compiler dist/meo.exe --pin "$env:RUNNER_TEMP\meow-pin.json" --output dist/meo-package.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python meow/bootstrap/build.py --compiler dist/meo.exe --toolchain-root dist --cache "$env:RUNNER_TEMP\meow-cache"
+          python meow/bootstrap/build.py --compiler dist/meo.exe --toolchain-root dist --cache "$env:RUNNER_TEMP\meow-cache" --pin "$env:RUNNER_TEMP\meow-pin.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Path dist\meow -Force | Out-Null
           Copy-Item meow\build\meow.exe dist\meow\meow.exe -Force
+          New-Item -ItemType Directory -Path dist\meow\bootstrap -Force | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\meow-pin.json" dist\meow\bootstrap\compiler-pin.json -Force
           python scripts/release_archive.py --install dist --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
@@ -169,16 +183,7 @@ jobs:
             --output "$RUNNER_TEMP/meo-install/meo"
       - name: Verify versioned distribution
         run: python3 scripts/distribution.py --verify "$RUNNER_TEMP/meo-install" --source-root .
-      - name: Run quick tier
-        run: |
-          python3 tests/run.py \
-            --compiler "$RUNNER_TEMP/meo-install/meo" \
-            --cc /usr/bin/clang
-      - name: Run analysis probes
-        run: python3 tests/compiler/analysis/frontend_context.py --save "$RUNNER_TEMP/analysis-context"
-      - name: Check documentation
-        run: python3 scripts/check_docs.py
-      - name: Bundle Clang toolchain and package artifact
+      - name: Bundle LLVM tools and refresh the candidate Meow pin
         run: |
           brew install llvm lld lldb
           python3 scripts/package_posix_toolchain.py --platform macos \
@@ -190,15 +195,32 @@ jobs:
             --lldb-root "$(brew --prefix lldb)"
           python3 tests/distribution/release/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
+          python3 meow/scripts/meow_pin.py \
+            --compiler-directory "$RUNNER_TEMP/meo-install" --host macos-arm64 \
+            --clang "$RUNNER_TEMP/meo-install/llvm/bin/clang" \
+            --output "$RUNNER_TEMP/meow-pin.json"
+      - name: Run quick tier
+        env:
+          MEOW_PIN: ${{ runner.temp }}/meow-pin.json
+        run: |
+          python3 tests/run.py \
+            --compiler "$RUNNER_TEMP/meo-install/meo" \
+            --cc /usr/bin/clang
+      - name: Run analysis probes
+        run: python3 tests/compiler/analysis/frontend_context.py --save "$RUNNER_TEMP/analysis-context"
+      - name: Check documentation
+        run: python3 scripts/check_docs.py
       - name: Build locked Meo author tool
         id: build_author
         run: python3 scripts/build_bind.py --output "$RUNNER_TEMP/meo-install/meo-bind"
       - name: Stage versioned macos-arm64 archive
         run: |
-          python3 tools/packages/bootstrap.py --compiler "$RUNNER_TEMP/meo-install/meo" --pin meow/bootstrap/compiler-pin.json --output "$RUNNER_TEMP/meo-install/meo-package"
-          python3 meow/bootstrap/build.py --compiler "$RUNNER_TEMP/meo-install/meo" --toolchain-root "$RUNNER_TEMP/meo-install" --cache "$RUNNER_TEMP/meow-cache"
+          python3 tools/packages/bootstrap.py --compiler "$RUNNER_TEMP/meo-install/meo" --pin "$RUNNER_TEMP/meow-pin.json" --output "$RUNNER_TEMP/meo-install/meo-package"
+          python3 meow/bootstrap/build.py --compiler "$RUNNER_TEMP/meo-install/meo" --toolchain-root "$RUNNER_TEMP/meo-install" --cache "$RUNNER_TEMP/meow-cache" --pin "$RUNNER_TEMP/meow-pin.json"
           mkdir -p "$RUNNER_TEMP/meo-install/meow"
           cp meow/build/meow "$RUNNER_TEMP/meo-install/meow/meow"
+          mkdir -p "$RUNNER_TEMP/meo-install/meow/bootstrap"
+          cp "$RUNNER_TEMP/meow-pin.json" "$RUNNER_TEMP/meo-install/meow/bootstrap/compiler-pin.json"
           python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:

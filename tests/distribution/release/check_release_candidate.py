@@ -29,7 +29,7 @@ from tests.interop.projects.native_project_tests import check_installed_native
 
 def clean_env(adapter):
     env = {k: v for k, v in os.environ.items()
-           if not k.upper().startswith(("MEO_", "LLVM", "CLANG", "LLDB", "CPATH",
+           if not k.upper().startswith(("MEO_", "MEOW_", "LLVM", "CLANG", "LLDB", "CPATH",
                                         "LIBRARY_PATH", "C_INCLUDE_PATH", "SDKROOT"))}
     if adapter:
         env["MEO_LLDB_DAP"] = str(adapter.resolve(strict=True))
@@ -339,6 +339,8 @@ def main():
         adapter = packaged_adapter if packaged_adapter.is_file() else args.lldb_dap
         env = clean_env(None)
         env["MEO_TOOLCHAIN_ROOT"] = str(root)
+        if os.name != "nt":
+            env["MEO_CLANG"] = str(root / "llvm/bin/clang")
         meow = root / "meow" / ("meow.exe" if os.name == "nt" else "meow")
         subprocess.run([meow, "--help"], cwd=work, env=env, check=True,
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)

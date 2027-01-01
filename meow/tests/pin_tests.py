@@ -1,5 +1,6 @@
 """Check source-pin freshness and checkout-normalization negative controls."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,8 +11,9 @@ import meow_pin
 
 
 def main():
+    pin = Path(os.environ.get("MEOW_PIN", ROOT / 'meow/bootstrap/compiler-pin.json'))
     subprocess.run([sys.executable, ROOT / 'meow/scripts/meow_pin.py', '--check-pin',
-                    ROOT / 'meow/bootstrap/compiler-pin.json'], check=True)
+                    pin], check=True)
     original = meow_pin.ROOT
     try:
         with tempfile.TemporaryDirectory(prefix='meow-pin-controls-') as tmp:

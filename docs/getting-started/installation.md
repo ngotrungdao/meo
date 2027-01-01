@@ -27,7 +27,9 @@ working installation.
 
 Add the extracted root and its `meow/` directory to `PATH` to use both
 commands. Before using Meow, run `meow bootstrap install <extracted-root>`
-once to set up its pinned compiler cache. Then use `meow create cli hello`;
+once to set up its pinned compiler cache. On Linux and macOS, set `MEO_CLANG`
+to `<extracted-root>/llvm/bin/clang`; Windows uses `MEO_TOOLCHAIN_ROOT` for
+the extracted root. Then use `meow create cli hello`;
 the [Meow guide](../../meow/README.md) covers its application workflows.
 
 ### Offline archive checks

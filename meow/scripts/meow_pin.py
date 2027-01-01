@@ -18,7 +18,7 @@ def compiler_inputs():
     return fingerprint(ROOT)
 
 
-def record(root, host, toolchain_root=None):
+def record(root, host, toolchain_root=None, clang=None):
     exe = 'meo.exe' if host.startswith('windows-') else 'meo'
     paths = [root / exe, *sorted((root / 'stdlib').rglob('*'))]
     files = []
@@ -42,7 +42,7 @@ def record(root, host, toolchain_root=None):
     else:
         import os
         import shutil
-        executable = Path(os.environ.get('MEO_CLANG') or shutil.which('clang') or '/usr/bin/clang').resolve(strict=True)
+        executable = Path(clang or os.environ.get('MEO_CLANG') or shutil.which('clang') or '/usr/bin/clang').resolve(strict=True)
         tools.append({'path': '', 'sha256': hashlib.sha256(executable.read_bytes()).hexdigest()})
     identity = exe + '\n' + ''.join(f["path"] + '\t' + f["sha256"] + '\n' for f in files)
     windows = host.startswith('windows-')
@@ -58,9 +58,12 @@ def record(root, host, toolchain_root=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler-directory', type=Path)
-    parser.add_argument('--host')
+    parser.add_argument('--host', choices=('windows-x64', 'linux-x64', 'macos-arm64'))
     parser.add_argument('--output', type=Path)
     parser.add_argument('--check-pin', type=Path)
+    parser.add_argument('--toolchain-root', type=Path)
+    parser.add_argument('--clang', type=Path,
+                        help='explicit staged Clang wrapper for POSIX release candidates')
     args = parser.parse_args()
     if args.check_pin:
         pin = json.loads(args.check_pin.read_text(encoding='utf-8'))
@@ -72,9 +75,17 @@ def main():
     if not args.compiler_directory or not args.host or not args.output:
         parser.error('--compiler-directory, --host and --output are required for a candidate record')
     root = args.compiler_directory.resolve(strict=True)
-    data = record(root, args.host)
+    base_pin = json.loads((ROOT / 'meow/bootstrap/compiler-pin.json').read_text(encoding='utf-8'))
+    fingerprint = compiler_inputs()
+    base_pin['qualification'] = ('Host-specific candidate seed generated from the selected compiler and toolchain; '
+                                 'release qualification is recorded by the Actions candidate workflow.')
+    base_pin['hosts'] = {args.host: record(
+        root, args.host,
+        args.toolchain_root.resolve(strict=True) if args.toolchain_root else None,
+        args.clang.resolve(strict=True) if args.clang else None)}
+    base_pin['hosts'][args.host]['compiler_inputs'] = fingerprint
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+    args.output.write_text(json.dumps(base_pin, indent=2) + '\n', encoding='utf-8')
 
 
 if __name__ == '__main__':

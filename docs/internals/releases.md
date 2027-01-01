@@ -41,6 +41,9 @@ explicitly recorded exclusion.
 
 Each archive includes `release.json` with the host, version, compiler and
 library set digest and a digest covering every payload file and link.
+Each Meow bundle carries a host-qualified pin generated from that archive's
+compiler, standard library and selected Clang toolchain. The installed Meow
+bootstrap cache therefore matches the compiler shipped beside it.
 The verifier also checks the source notices, installed standard library,
 toolchain files and Windows LLDB pins. Each native run uses a fresh tree
 outside the checkout. The CLI smoke removes developer tools from PATH,

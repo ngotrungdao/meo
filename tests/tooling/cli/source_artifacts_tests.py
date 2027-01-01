@@ -66,7 +66,9 @@ def main():
             previous={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in bundle.iterdir()}
             before=source.read_text();source.write_text('module calc; export "C" int64 add(){return missing();}',encoding='utf8')
             failed=run([compiler,'build',*(['--debug'] if debug else [])],project,False)
-            assert b'missing' in failed.stderr and str(source).encode() in failed.stderr,failed.stderr
+            diagnostic_path, separator, detail = failed.stderr.partition(b':1:')
+            assert (separator and b'missing' in detail and
+                    os.path.samefile(Path(diagnostic_path.decode('utf-8')), source)), failed.stderr
             assert previous=={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in bundle.iterdir()}
             source.write_text(before,encoding='utf8')
         manifest.write_text('[package]\nname="calc"\nkind="application"\nartifact="c-source"\n',encoding='utf8')

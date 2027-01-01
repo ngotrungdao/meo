@@ -18,6 +18,8 @@ from package_windows_toolchain import LLDB_DIGESTS, LLDB_PACKAGE, NOTICES, verif
 
 ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"windows-x64": "zip", "linux-x64": "zip", "macos-arm64": "zip"}
+sys.path.insert(0, str(ROOT / "scripts"))
+from compiler_fingerprint import fingerprint
 NOTICES_IN_TREE = {"LICENSE": "LICENSE", "notices/tomlc17/LICENSE": "third_party/tomlc17/LICENSE",
                    "notices/REDISTRIBUTION.md": "meow/docs/guides/redistribution.md",
                    "notices/tomlc17/UPSTREAM": "third_party/tomlc17/UPSTREAM"}
@@ -79,7 +81,7 @@ def payload(install, target):
         for path in sorted(source.rglob("*")):
             if path.is_symlink() or path.is_file():
                 yield "meow/" + path.relative_to(ROOT / "meow").as_posix(), path
-    yield "meow/bootstrap/compiler-pin.json", ROOT / "meow/bootstrap/compiler-pin.json"
+    yield "meow/bootstrap/compiler-pin.json", install / "meow/bootstrap/compiler-pin.json"
     for name, relative in NOTICES_IN_TREE.items():
         yield name, ROOT / relative
     folders = ["stdlib", "llvm"]
@@ -194,7 +196,8 @@ def archive_record(path, *, author_sha256=None):
             hashes[name] = link_record(name, link)
             return
         digest = hashlib.sha256()
-        if name in ("release.json", manifest, "llvm/toolchain.json"):
+        if name in ("release.json", manifest, "llvm/toolchain.json",
+                    "meow/bootstrap/compiler-pin.json"):
             data = stream.read()
             metadata[name] = json.loads(data)
             digest.update(data)
@@ -303,8 +306,31 @@ def archive_record(path, *, author_sha256=None):
                     for item in source_root.rglob("*") if item.is_file() and not item.is_symlink()}
         if any(hashes.get(name) != digest for name, digest in expected.items()):
             raise RuntimeError("Meow source assets differ: " + folder)
-    if hashes.get("meow/bootstrap/compiler-pin.json") != file_digest(ROOT / "meow/bootstrap/compiler-pin.json"):
-        raise RuntimeError("Meow compiler pin differs from tagged source")
+    pin = metadata["meow/bootstrap/compiler-pin.json"]
+    source_fingerprint = fingerprint(ROOT)
+    if (pin.get("schema") != 1 or set(pin.get("hosts", {})) != {target} or
+            any(spec.get("compiler_inputs") != source_fingerprint
+                for spec in pin["hosts"].values())):
+        raise RuntimeError("Meow compiler pin is stale for tagged Meo inputs")
+    spec = pin["hosts"].get(target)
+    if not spec or spec.get("executable") != binary:
+        raise RuntimeError("Meow pin has no seed for this archive host")
+    identity = spec["executable"] + "\n"
+    for item in spec["files"]:
+        name = item["path"]
+        if hashes.get(name) != item["sha256"]:
+            raise RuntimeError("Meow compiler seed differs from archive: " + name)
+        identity += name + "\t" + item["sha256"] + "\n"
+    if hashlib.sha256(identity.encode()).hexdigest() != spec["id"]:
+        raise RuntimeError("Meow compiler pin identity is invalid")
+    if spec["toolchain_env"] == "MEO_TOOLCHAIN_ROOT":
+        for item in spec["toolchain_files"]:
+            if hashes.get(item["path"]) != item["sha256"]:
+                raise RuntimeError("Meow compiler toolchain differs from archive: " + item["path"])
+    else:
+        tools = spec["toolchain_files"]
+        if len(tools) != 1 or tools[0]["path"] != "" or hashes.get("llvm/bin/clang") != tools[0]["sha256"]:
+            raise RuntimeError("Meow Clang toolchain pin differs from archive")
     expected_meow = {"meow/" + item.relative_to(ROOT / "meow").as_posix()
                      for folder in ("catalogue", "templates", "adapters", "packages")
                      for item in (ROOT / "meow" / folder).rglob("*")

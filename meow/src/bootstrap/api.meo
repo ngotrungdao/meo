@@ -95,7 +95,9 @@ public class Store {
 
     constructor(string v_home, bool v_readOnly) {
         this.v_readOnly = v_readOnly;
-        this._e_pin = new json.Document(fs.readText(v_home + "/bootstrap/compiler-pin.json", 16777216), 16777216, 100000, 16);
+        string v_pinPath = common.env("MEOW_PIN");
+        if (v_pinPath == "") { v_pinPath = v_home + "/bootstrap/compiler-pin.json"; }
+        this._e_pin = new json.Document(fs.readText(v_pinPath, 16777216), 16777216, 100000, 16);
         json.Document w_pin = this._e_pin;
         json.Node w_root = w_pin?.root();
         common.require(w_pin?.integerAt(w_pin?.requireField(w_root, "schema")) == 1, "unsupported compiler pin schema");

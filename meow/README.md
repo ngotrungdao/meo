@@ -25,20 +25,24 @@ tree. Game-engine development belongs to outside developers.
 - [Tests and verification](tests/README.md)
 - [Meo language handbook](../docs/README.md)
 
-## Build from the pinned compiler
+## Build with a host-qualified compiler pin
 
-From the repository root, with the installed Meo matching the checked-in pin:
+From the repository root, first build Meo and stage its matching host
+toolchain. Generate a temporary pin from those exact compiler, stdlib and
+toolchain files, then pass it to the coordinator:
 
 ```text
-python meow/scripts/meow_pin.py --check-pin meow/bootstrap/compiler-pin.json
-python meow/bootstrap/build.py --compiler dist/meo.exe --toolchain-root dist
+python meow/scripts/meow_pin.py --compiler-directory dist --host windows-x64 --toolchain-root dist --output meow/build/compiler-pin.json
+python meow/bootstrap/build.py --compiler dist/meo.exe --toolchain-root dist --pin meow/build/compiler-pin.json
 ```
 
-On Linux, select the qualified native compiler with `--compiler` and Clang with
-`--clang`. The coordinator verifies the compiler, complete stdlib and selected
-external tool executables, builds Meow, installs the seed through Meow, runs
-doctor, and rebuilds Meow using its cached compiler. It writes a development
-receipt under ignored `meow/build/`. It neither downloads nor publishes a compiler.
+For Linux or macOS, use that host name and pass the staged Clang wrapper with
+`--clang <install>/llvm/bin/clang`; pass the resulting pin to `build.py` the
+same way. The coordinator verifies the compiler, complete stdlib and selected
+toolchain files, builds Meow, installs the seed through Meow, runs doctor, and
+rebuilds Meow using its cached compiler. It writes a development receipt under
+ignored `meow/build/`. Release workflows generate the platform pin from their
+qualified build and put it beside the packaged Meow executable.
 
 Set `MEO_TOOLCHAIN_ROOT` to the absolute installed toolchain directory on Windows;
 set `MEO_CLANG` to the pinned absolute Clang executable on Linux. These tools stay
