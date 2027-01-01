@@ -1,15 +1,14 @@
 """Stage a host candidate once and verify its complete file inventory."""
 import argparse
 import hashlib
-import io
 import json
 import os
 from pathlib import Path, PurePosixPath
 import platform
 import re
+import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import zipfile
 
@@ -18,7 +17,7 @@ from package_vscode_extension import read_package
 from package_windows_toolchain import LLDB_DIGESTS, LLDB_PACKAGE, NOTICES, verify_toolchain
 
 ROOT = Path(__file__).resolve().parents[1]
-HOSTS = {"windows-x64": "zip", "linux-x64": "tar.gz", "macos-arm64": "tar.gz"}
+HOSTS = {"windows-x64": "zip", "linux-x64": "zip", "macos-arm64": "zip"}
 NOTICES_IN_TREE = {"LICENSE": "LICENSE", "notices/tomlc17/LICENSE": "third_party/tomlc17/LICENSE",
                    "notices/REDISTRIBUTION.md": "meow/docs/guides/redistribution.md",
                    "notices/tomlc17/UPSTREAM": "third_party/tomlc17/UPSTREAM"}
@@ -68,14 +67,22 @@ def payload(install, target):
     windows = target == "windows-x64"
     binary = "meo.exe" if windows else "meo"
     yield binary, install / binary
+    package_tool = "meo-package.exe" if windows else "meo-package"
+    yield package_tool, install / package_tool
+    meow = "meow.exe" if windows else "meow"
+    yield "meow/" + meow, install / "meow" / meow
     author = "meo-bind.exe" if windows else "meo-bind"
     if (install / author).is_file():
         yield author, install / author
+    for folder in ("catalogue", "templates", "adapters", "packages"):
+        source = ROOT / "meow" / folder
+        for path in sorted(source.rglob("*")):
+            if path.is_symlink() or path.is_file():
+                yield "meow/" + path.relative_to(ROOT / "meow").as_posix(), path
+    yield "meow/bootstrap/compiler-pin.json", ROOT / "meow/bootstrap/compiler-pin.json"
     for name, relative in NOTICES_IN_TREE.items():
         yield name, ROOT / relative
-    folders = ["stdlib"]
-    if target != "macos-arm64":
-        folders.append("llvm")
+    folders = ["stdlib", "llvm"]
     if windows:
         folders.append("mingw")
     for folder in folders:
@@ -136,8 +143,7 @@ def package(install, output, *, author_sha256=None, revision=None):
         raise FileExistsError(f"candidate already staged: {output}")
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         staged = Path(temp) / output.name
-        writer = (zipfile.ZipFile(staged, "x", zipfile.ZIP_DEFLATED) if windows else
-                  tarfile.open(staged, "w:gz", compresslevel=6))
+        writer = zipfile.ZipFile(staged, "x", zipfile.ZIP_DEFLATED)
         hashes = {}
         with writer:
             for name, path in payload(install, target):
@@ -145,22 +151,19 @@ def package(install, output, *, author_sha256=None, revision=None):
                 if path.is_symlink():
                     if windows:
                         raise RuntimeError("unexpected Windows link " + name)
-                    hashes[name] = link_record(name, os.readlink(path))
+                    link = os.readlink(path)
+                    hashes[name] = link_record(name, link)
+                    info = zipfile.ZipInfo(name)
+                    info.create_system = 3
+                    info.external_attr = (stat.S_IFLNK | 0o777) << 16
+                    writer.writestr(info, link.encode("utf-8"))
                 else:
                     hashes[name] = file_digest(path)
-                if windows:
                     writer.write(path, name)
-                else:
-                    writer.add(path, name, recursive=False)
             record = {"version": read_package()["version"], "host": target, "revision": revision,
                       "set_sha256": verified["set_sha256"], "payload_sha256": set_digest(hashes)}
             data = (json.dumps(record, sort_keys=True) + "\n").encode()
-            if windows:
-                writer.writestr("release.json", data)
-            else:
-                header = tarfile.TarInfo("release.json")
-                header.size = len(data)
-                writer.addfile(header, io.BytesIO(data))
+            writer.writestr("release.json", data)
         result = archive_record(staged, author_sha256=author_sha256)
         staged.replace(output)
     print(json.dumps(result, indent=2), flush=True)
@@ -172,7 +175,7 @@ def archive_record(path, *, author_sha256=None):
         raise RuntimeError("unknown archive version or host: " + path.name)
     windows = target == "windows-x64"
     binary = "meo.exe" if windows else "meo"
-    hashes, metadata, sizes = {}, {}, {}
+    hashes, metadata, sizes, modes = {}, {}, {}, {}
     manifest = "stdlib/" + MANIFEST
 
     author = "meo-bind.exe" if windows else "meo-bind"
@@ -201,11 +204,25 @@ def archive_record(path, *, author_sha256=None):
         if name != "release.json":
             hashes[name] = digest.hexdigest()
 
-    if windows:
-        with zipfile.ZipFile(path) as archive:
-            for entry in archive.infolist():
+    with zipfile.ZipFile(path) as archive:
+        for entry in archive.infolist():
+            mode = entry.external_attr >> 16
+            kind = stat.S_IFMT(mode)
+            if entry.is_dir():
+                continue
+            if kind == stat.S_IFLNK:
+                if windows:
+                    raise RuntimeError("unexpected Windows link " + entry.filename)
+                link = archive.read(entry).decode("utf-8")
+                modes[entry.filename] = mode
+                consume(entry.filename, 0, None, link)
+            elif kind not in (0, stat.S_IFREG):
+                raise RuntimeError("unsupported ZIP entry: " + entry.filename)
+            else:
                 with archive.open(entry) as data:
+                    modes[entry.filename] = mode
                     consume(entry.filename, entry.file_size, data)
+    if windows:
         tools = metadata["llvm/toolchain.json"]
         if tools["profile"] != "full" or tools["lldb_package"] != LLDB_PACKAGE:
             raise RuntimeError("wrong Windows debugger profile")
@@ -219,16 +236,14 @@ def archive_record(path, *, author_sha256=None):
             if not any(sizes[k] for k in sizes if k.startswith("llvm/licenses/" + name + "/")):
                 raise RuntimeError("missing Windows notice: " + name)
     else:
-        with tarfile.open(path, "r|gz") as archive:
-            for member in archive:
-                if member.issym():
-                    consume(member.name, 0, None, member.linkname)
-                elif member.isfile():
-                    if member.name in (binary, author) and not member.mode & 0o111:
-                        raise RuntimeError("archived tool is not executable: " + member.name)
-                    consume(member.name, member.size, archive.extractfile(member))
-                else:
-                    raise RuntimeError("unsupported archive entry: " + member.name)
+        if target in ("linux-x64", "macos-arm64"):
+            for name in ("llvm/bin/clang", "llvm/bin/clang.real", "llvm/bin/lldb-dap",
+                         "llvm/bin/lldb-server", "llvm/TOOLCHAIN.txt"):
+                if not sizes.get(name):
+                    raise RuntimeError("missing bundled tool " + name)
+            linker = "llvm/bin/ld64.lld" if target == "macos-arm64" else "llvm/bin/ld.lld"
+            if not sizes.get(linker):
+                raise RuntimeError("missing bundled tool " + linker)
         if target == "linux-x64":
             for name in ("llvm/bin/clang", "llvm/bin/clang.real", "llvm/bin/ld.lld", "llvm/TOOLCHAIN.txt"):
                 if not sizes.get(name):
@@ -239,10 +254,10 @@ def archive_record(path, *, author_sha256=None):
                            for name, size in sizes.items()):
                     raise RuntimeError("missing Linux toolchain notice: " + package)
         elif any(name not in {binary, author, "release.json", *NOTICES_IN_TREE}
-                 and not name.startswith("stdlib/") for name in sizes):
-            raise RuntimeError("the Mac archive requires a host toolchain, no bundled SDK")
-        if any(PurePosixPath(name).name.startswith("lldb-dap") for name in sizes):
-            raise RuntimeError("expected host LLDB")
+                 and not name.startswith(("stdlib/", "llvm/", "meow/")) for name in sizes):
+            raise RuntimeError("unexpected macOS archive path")
+        if target == "macos-arm64" and any(name.startswith("llvm/sysroot/") for name in sizes):
+            raise RuntimeError("Apple SDK files must not be redistributed")
     unicode_file = "stdlib/regex/src/regex/unicode.meo"
     if hashes.get(unicode_file) != file_digest(ROOT / unicode_file):
         raise RuntimeError("missing or changed Unicode property data and license")
@@ -272,10 +287,46 @@ def archive_record(path, *, author_sha256=None):
     if metadata["release.json"] != {"version": version, "host": target, "revision": revision,
                                     "set_sha256": info["set_sha256"], "payload_sha256": set_digest(hashes)}:
         raise RuntimeError("archive contents, version or host differ from release manifest")
+    meow = "meow/meow.exe" if windows else "meow/meow"
+    if meow not in sizes:
+        raise RuntimeError("Meow executable missing from host archive")
+    package_tool = "meo-package.exe" if windows else "meo-package"
+    if package_tool not in sizes:
+        raise RuntimeError("shared package tool missing from host archive")
+    with (zipfile.ZipFile(path).open(meow) as stream):
+        meow_sha256 = verify_author(stream, target)
+    with (zipfile.ZipFile(path).open(package_tool) as stream):
+        package_tool_sha256 = verify_author(stream, target)
+    for folder in ("catalogue", "templates", "adapters", "packages"):
+        source_root = ROOT / "meow" / folder
+        expected = {"meow/" + item.relative_to(ROOT / "meow").as_posix(): file_digest(item)
+                    for item in source_root.rglob("*") if item.is_file() and not item.is_symlink()}
+        if any(hashes.get(name) != digest for name, digest in expected.items()):
+            raise RuntimeError("Meow source assets differ: " + folder)
+    if hashes.get("meow/bootstrap/compiler-pin.json") != file_digest(ROOT / "meow/bootstrap/compiler-pin.json"):
+        raise RuntimeError("Meow compiler pin differs from tagged source")
+    expected_meow = {"meow/" + item.relative_to(ROOT / "meow").as_posix()
+                     for folder in ("catalogue", "templates", "adapters", "packages")
+                     for item in (ROOT / "meow" / folder).rglob("*")
+                     if item.is_file()}
+    expected_meow.update((meow, "meow/bootstrap/compiler-pin.json"))
+    actual_meow = {name for name in sizes if name.startswith("meow/")}
+    if actual_meow != expected_meow:
+        raise RuntimeError("Meow archive asset set differs from the selected release inputs")
+    if not windows:
+        executable_names = {binary, author, package_tool, meow,
+                            "llvm/bin/clang", "llvm/bin/clang.real",
+                            "llvm/bin/lldb-dap", "llvm/bin/lldb-server",
+                            "llvm/bin/ld.lld", "llvm/bin/ld64.lld"}
+        for name in executable_names.intersection(sizes):
+            if not modes.get(name, 0) & 0o111:
+                raise RuntimeError("archived tool is not executable: " + name)
     return {"file": path.name, "installed_bytes": sum(sizes.values()), "revision": revision,
             "author_sha256": hashes.get(author),
             "compressed_bytes": path.stat().st_size, "sha256": file_digest(path),
-            "compiler_sha256": hashes[binary], "stdlib_revision": info["stdlib_revision"],
+            "compiler_sha256": hashes[binary], "meow_sha256": meow_sha256,
+            "package_tool_sha256": package_tool_sha256,
+            "stdlib_revision": info["stdlib_revision"],
             "set_sha256": info["set_sha256"], "payload_sha256": set_digest(hashes)}
 
 

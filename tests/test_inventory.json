@@ -18,7 +18,7 @@
       "topics": ["language", "collections"],
       "subsystem": "Shared weak-collection feature policy",
       "rules": ["43.2"],
-      "targets": ["Windows", "Linux"],
+      "targets": ["Windows", "Linux", "macOS"],
       "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
       "cost": "seconds",
       "tier": "manual",

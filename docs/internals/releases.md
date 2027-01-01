@@ -68,12 +68,13 @@ VSIX version do not match.
 
 The `Release` workflow builds and verifies all three host platforms, packages:
 
-- `meo-<version>-linux-x64.tar.gz` — Linux x64 compiler, `stdlib/`, and the
-  bundled `llvm/` Clang/LLD toolchain with its include/library sysroot;
-- `meo-<version>-windows-x64.zip` — Windows x64 compiler, `stdlib/`, and the
-  bundled `llvm/` and `mingw/` toolchain including LLDB DAP and notices;
-- `meo-<version>-macos-arm64.tar.gz` — macOS arm64 compiler, `stdlib/`, and
-  the bundled `llvm/` Apple Clang toolchain with the macOS SDK;
+- `meo-<version>-linux-x64.zip` — Linux x64 Meo, Meow and shared package
+  command, `stdlib/`, and the bundled Clang/LLD/LLDB toolchain with its
+  include/library sysroot;
+- `meo-<version>-windows-x64.zip` — Windows x64 Meo, Meow and shared package
+  command, `stdlib/`, and the bundled Clang/LLD/LLDB and MinGW toolchain;
+- `meo-<version>-macos-arm64.zip` — macOS arm64 Meo, Meow and shared package
+  command, `stdlib/`, and bundled open-source Clang/LLD/LLDB tools;
 - `meo-<version>.vsix` — VS Code extension;
 - `artifacts.json`, `LICENSE` and `SHA256SUMS`.
 
@@ -86,12 +87,12 @@ versions and hashes. Re-running a tag uses `--clobber` on GitHub.
 
 The release workflow publishes only GitHub release assets. It does not publish
 to the Visual Studio Marketplace, code-sign binaries or create installers.
-All three host archives contain the native toolchain required by the current
-self-contained installation contract. The Windows archive uses the same
-trimmed Clang/LLD/MinGW layout as the CI artifact. The Linux bundle targets Ubuntu-like x86_64 glibc hosts and its
-generated programs still use the host dynamic loader; the macOS bundle
-contains Apple's Xcode Clang and macOS SDK from the runner, so review the
-applicable Xcode/SDK redistribution terms before publishing a public release.
+The macOS archive excludes Apple's SDK and debugserver. Building and debugging
+there requires Xcode Command Line Tools; its wrapper selects the host SDK with
+`xcrun`, and LLDB uses Apple's system debugserver. This keeps the archive
+within Apple's redistribution terms while bundling the open-source LLVM tools.
+Linux targets Ubuntu-like x86_64 glibc hosts; generated programs still use the
+host dynamic loader. The VSIX is built in the Linux job.
 
 ## Local checks before opening a PR
 
@@ -140,8 +141,8 @@ The Linux compiler launcher requires `/bin/sh`. Older glibc, other
 distributions, macOS Intel, physical devices and mobile releases were
 outside this matrix.
 
-Mac projects use Xcode directly. The [optional author setup](../getting-started/installation.md#native-authoring-on-macos)
-needs Python and about 1.2 GiB extra here. Native inspection rejected a
+The earlier local Mac candidate used Xcode directly. That archived
+qualification record describes the previous packaging design. Native inspection rejected a
 missing installation-local Clang, then rejected a linked SDK outside the
 review boundary. Staging Xcode locally preserved containment and passed
 constant discovery, verification and project consumption. Reconfiguration

@@ -22,7 +22,7 @@ def check_assets(folder, version, revision):
     vsix = folder / f"meo-{version}.vsix"
     verify_vsix(vsix)
     records = [archive_record(folder / f"meo-{version}-{suffix}") for suffix in
-               ("windows-x64.zip", "linux-x64.tar.gz", "macos-arm64.tar.gz")]
+               ("windows-x64.zip", "linux-x64.zip", "macos-arm64.zip")]
     if any(item["revision"] != revision or not item["author_sha256"] for item in records):
         raise RuntimeError("missing author or incorrect source revision in host archive")
     report = {"release": version, "revision": revision,

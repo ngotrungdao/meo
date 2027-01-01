@@ -122,6 +122,7 @@ class Toolchain {
     final string v_clang;
     final string v_platform;
     final string v_os;
+    final string v_sdk;
     List<embed Option> e_inputs;
     List<embed Option> e_thin;
     List<embed Option> e_packages;
@@ -165,6 +166,13 @@ class Toolchain {
         if (paths.extension(v_binary) == ".exe") { v_system = "windows"; }
         else if (v_machine.contains("darwin")) { v_system = "macos"; }
         this.v_os = v_system;
+        string v_sdkPath = "";
+        if (v_system == "macos") {
+            List<string> s_sdkArgs = new List<string>();
+            s_sdkArgs.add("--sdk"); s_sdkArgs.add("macosx"); s_sdkArgs.add("--show-sdk-path");
+            v_sdkPath = captureText("/usr/bin/xcrun", s_sdkArgs, v_root, "").trim();
+        }
+        this.v_sdk = v_sdkPath;
         this.v_platform = v_system + "-" + v_arch;
     }
 
@@ -177,7 +185,9 @@ class Toolchain {
         string v_home = paths.parent(this?.v_compiler ?? "");
         string v_dir = this?.v_root ?? "";
         string v_key = "";
-        if (belowRoot(v_home + "/llvm", v_real) || belowRoot(v_home + "/mingw", v_real)) {
+        if ((this?.v_sdk ?? "") != "" && belowRoot(this?.v_sdk ?? "", v_real)) {
+            v_key = "@sdk/" + paths.relative(this?.v_sdk ?? "", v_real);
+        } else if (belowRoot(v_home + "/llvm", v_real) || belowRoot(v_home + "/mingw", v_real)) {
             v_key = "@install/" + paths.relative(v_home, v_real);
         } else if (belowRoot(v_dir, v_real)) { v_key = paths.relative(v_dir, v_real); }
         else if (belowRoot(v_home, v_real)) { v_key = "@install/" + paths.relative(v_home, v_real); }

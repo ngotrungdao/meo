@@ -10,9 +10,9 @@ import argparse
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 import zipfile
@@ -41,7 +41,7 @@ def clean_env(adapter):
 def native_dependencies(root):
     if sys.platform.startswith("linux"):
         lib = root / "llvm/lib"
-        for name in ("clang.real", "ld.lld"):
+        for name in ("clang.real", "ld.lld", "lldb-dap.real", "lldb-server"):
             result = subprocess.check_output(["ldd", root / "llvm/bin" / name],
                                              env=dict(os.environ, LD_LIBRARY_PATH=str(lib)),
                                              text=True)
@@ -55,16 +55,17 @@ def native_dependencies(root):
                     raise RuntimeError("unbundled Linux dependency: " + line)
         print("PASS Linux Clang/LLD non-system dependencies resolved inside archive")
     elif sys.platform == "darwin":
-        if (root / "llvm").exists():
-            raise RuntimeError("unexpected bundled Apple tools")
-        for tool in (root / "meo", root / "meo-bind"):
+        for tool in (root / "meo", root / "meo-bind", root / "llvm/bin/clang.real",
+                     root / "llvm/bin/ld64.lld", root / "llvm/bin/lldb-dap.real",
+                     root / "llvm/bin/lldb-server"):
             output = subprocess.check_output(["/usr/bin/otool", "-L", tool], text=True)
             for line in output.splitlines()[1:]:
                 dependency = line.strip().split(" (", 1)[0]
                 if dependency.startswith(("/usr/lib/", "/System/")):
                     continue
-                raise RuntimeError("unexpected Mac dependency: " + dependency)
-        print("PASS host Xcode profile without redistributed Apple tools")
+                if not dependency.startswith(("@rpath/", "@loader_path/", "@executable_path/")):
+                    raise RuntimeError("non-relocatable Mac dependency: " + dependency)
+        print("PASS relocatable open-source Mac LLVM tools; host SDK remains external")
 
 
 def isolated_project(compiler, work, env):
@@ -202,21 +203,14 @@ def check_mingw(compiler, work, env):
 
 
 def check_mac_author(compiler, work, env):
-    # Ordinary projects above use system Clang. Native inspection requires
-    # an explicit installation-local toolchain chosen by the author.
+    # The bundle owns LLVM and LLDB; only Apple's SDK remains a host prerequisite.
     root = compiler.parent
-    setup = [sys.executable, "-B", ROOT / "scripts/package_posix_toolchain.py",
-             "--platform", "macos", "--local-author", "--install", root]
-    subprocess.run(setup, env=env, cwd=work, check=True, timeout=60)
-    launcher = root / "llvm/bin/clang"
-    sdk = root / "llvm/sysroot/MacOSX.sdk"
-    original = file_digest(launcher), sdk.resolve(strict=True)
-    result = subprocess.run(setup, env=env, cwd=work, capture_output=True, timeout=60)
-    if not result.returncode or original != (file_digest(launcher), sdk.resolve(strict=True)):
-        raise RuntimeError("author setup replaced an existing installation")
+    for name in ("llvm/bin/clang", "llvm/bin/ld64.lld", "llvm/bin/lldb-dap"):
+        if not (root / name).is_file():
+            raise RuntimeError("missing bundled Mac tool: " + name)
     subprocess.run([sys.executable, "-B", ROOT / "tests/stdlib/packages/installed_packages_tests.py",
                     "--compiler", compiler, "inspect"], cwd=work, env=env, check=True)
-    print("PASS host Xcode author setup, repeat rejection and constants project")
+    print("PASS bundled Mac compiler, LLDB and native package inspection with host SDK")
 
 
 def check_shutdown(root):
@@ -240,6 +234,55 @@ def check_shutdown(root):
     raise RuntimeError("candidate process still running: " + str(left))
 
 
+def extract_zip(archive, root):
+    """Extract the verified ZIP without following an archived link while writing files."""
+    with zipfile.ZipFile(archive) as source:
+        links = []
+        seen = set()
+        for entry in source.infolist():
+            name = entry.filename.rstrip("/")
+            if not name:
+                continue
+            if name in seen:
+                raise RuntimeError("duplicate ZIP entry: " + name)
+            seen.add(name)
+            parts = Path(name).parts
+            if Path(name).is_absolute() or ".." in parts or "\\" in name or ":" in name:
+                raise RuntimeError("invalid ZIP path: " + name)
+            mode = entry.external_attr >> 16
+            if stat.S_IFMT(mode) == stat.S_IFLNK:
+                links.append(entry)
+                continue
+            if stat.S_IFMT(mode) not in (0, stat.S_IFREG) and not entry.is_dir():
+                raise RuntimeError("unsupported ZIP object: " + name)
+            destination = root.joinpath(*parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if destination.parent.resolve() != root and root not in destination.parent.resolve().parents:
+                raise RuntimeError("ZIP path escaped extraction root: " + name)
+            if entry.is_dir():
+                destination.mkdir(exist_ok=True)
+                continue
+            with source.open(entry) as incoming, destination.open("xb") as outgoing:
+                shutil.copyfileobj(incoming, outgoing)
+            if mode:
+                destination.chmod(mode & 0o777)
+        for entry in links:
+            name = entry.filename
+            destination = root.joinpath(*Path(name).parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if destination.parent.resolve() != root and root not in destination.parent.resolve().parents:
+                raise RuntimeError("ZIP link parent escaped extraction root: " + name)
+            target = source.read(entry).decode("utf-8")
+            if target.startswith(("/", "\\")) or "\\" in target or ":" in target:
+                raise RuntimeError("invalid ZIP link: " + name)
+            depth = len(Path(name).parts) - 1
+            for part in target.split("/"):
+                depth += -1 if part == ".." else 1
+                if depth < 0:
+                    raise RuntimeError("ZIP link escaped extraction root: " + name)
+            destination.symlink_to(target)
+
+
 def suite(tier, compiler, work, env, code, vsix):
     entries = [row for row in load_entries() if row["tier"] == tier]
     if not entries:
@@ -248,8 +291,10 @@ def suite(tier, compiler, work, env, code, vsix):
     if tier == "engine":
         selected = subprocess.check_output([compiler, "debug", "--adapter-path"], env=env,
                                            cwd=work, text=True).strip()
-        if os.name == "nt" and Path(selected) != compiler.parent / "llvm/bin/lldb-dap.exe":
-            raise RuntimeError("unexpected Windows adapter " + selected)
+        bundled = compiler.parent / "llvm/bin" / (
+            "lldb-dap.exe" if os.name == "nt" else "lldb-dap")
+        if Path(selected).resolve() != bundled.resolve():
+            raise RuntimeError("installed debugger discovery did not select bundled LLDB: " + selected)
         values["lldb"] = selected
     for row in entries:
         args = [arg.format(**values) for arg in row["command"]]
@@ -278,7 +323,7 @@ def main():
         parser.error("--editor requires both --vsix and --code")
     vsix = args.vsix.resolve(strict=True) if args.vsix else None
     code = args.code.resolve(strict=True) if args.code else None
-    env = clean_env(args.lldb_dap)
+    env = None
     if args.locked_mac:
         env["MEO_TEST_LOCKED_MAC"] = "1"
     if vsix:
@@ -289,18 +334,42 @@ def main():
         work = Path(directory).resolve()
         root = work / "install"
         root.mkdir()
+        extract_zip(archive, root)
+        packaged_adapter = root / "llvm/bin" / ("lldb-dap.exe" if os.name == "nt" else "lldb-dap")
+        adapter = packaged_adapter if packaged_adapter.is_file() else args.lldb_dap
+        env = clean_env(None)
+        env["MEO_TOOLCHAIN_ROOT"] = str(root)
+        meow = root / "meow" / ("meow.exe" if os.name == "nt" else "meow")
+        subprocess.run([meow, "--help"], cwd=work, env=env, check=True,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        meow_env = dict(env, MEOW_CACHE=str(work / "meow-cache"),
+                        MEO_TOOLCHAIN_ROOT=str(root))
+        subprocess.run([meow, "bootstrap", "install", str(root)], cwd=work,
+                       env=meow_env, check=True, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL)
+        compiler = root / ("meo.exe" if os.name == "nt" else "meo")
+        compiler_app = work / "compiler-smoke"
+        subprocess.run([compiler, "create", "cli", compiler_app.name], cwd=work,
+                       env=meow_env, check=True, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL)
+        subprocess.run([compiler, "package", "verify"], cwd=compiler_app,
+                       env=meow_env, check=True, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL)
+        app = work / "meow-smoke"
+        subprocess.run([meow, "create", "cli", app.name], cwd=work,
+                       env=meow_env, check=True, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL)
+        subprocess.run([meow, "package", "verify"], cwd=app, env=meow_env,
+                       check=True, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL)
+        subprocess.run([meow, "build"], cwd=app, env=meow_env, check=True,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        output = subprocess.check_output([meow, "run"],
+                                         cwd=app, env=meow_env, timeout=60)
+        if output.strip() != b"Hello, world!":
+            raise RuntimeError("packaged Meow project smoke returned unexpected output")
         if os.name == "nt":
-            with zipfile.ZipFile(archive) as src:
-                src.extractall(root)
             verify_toolchain(root)
-        elif sys.platform == "darwin":
-            # Exercise the native installation path. Apple's Python 3.9
-            # predates the tarfile data filter. archive_record has already
-            # rejected special files, duplicate paths and external links.
-            subprocess.run(["/usr/bin/tar", "-xzf", archive, "-C", root], check=True)
-        else:
-            with tarfile.open(archive) as src:
-                src.extractall(root, filter="data")
         compiler = root / ("meo.exe" if os.name == "nt" else "meo")
         verify_install(root, ROOT)
         native_dependencies(root)

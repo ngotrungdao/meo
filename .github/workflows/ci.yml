@@ -27,7 +27,7 @@ jobs:
       - name: Install Clang, LLD and GCC probe compiler
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld gcc
+          sudo apt-get install -y clang lld lldb gcc
       - name: Build compiler
         run: |
           mkdir -p "$RUNNER_TEMP/meo-install"
@@ -55,11 +55,16 @@ jobs:
         id: build_author
         run: python3 scripts/build_bind.py --output "$RUNNER_TEMP/meo-install/meo-bind"
       - name: Stage versioned linux-x64 archive
-        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
+        run: |
+          python3 tools/packages/bootstrap.py --compiler "$RUNNER_TEMP/meo-install/meo" --pin meow/bootstrap/compiler-pin.json --output "$RUNNER_TEMP/meo-install/meo-package"
+          python3 meow/bootstrap/build.py --compiler "$RUNNER_TEMP/meo-install/meo" --toolchain-root "$RUNNER_TEMP/meo-install" --cache "$RUNNER_TEMP/meow-cache"
+          mkdir -p "$RUNNER_TEMP/meo-install/meow"
+          cp meow/build/meow "$RUNNER_TEMP/meo-install/meow/meow"
+          python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
           name: meo-linux-x64
-          path: release/*.tar.gz
+          path: release/*.zip
           if-no-files-found: error
           retention-days: 1
 
@@ -89,11 +94,11 @@ jobs:
           msystem: MINGW64
           update: true
           install: >-
-            mingw-w64-x86_64-clang=23.1.8-1
-            mingw-w64-x86_64-lld=23.1.8-1
+            mingw-w64-x86_64-clang=23.1.8-2
+            mingw-w64-x86_64-lld=23.1.8-2
             mingw-w64-x86_64-lldb=23.1.8-2
-            mingw-w64-x86_64-llvm-tools=23.1.8-1
-            mingw-w64-x86_64-compiler-rt=23.1.8-1
+            mingw-w64-x86_64-llvm-tools=23.1.8-2
+            mingw-w64-x86_64-compiler-rt=23.1.8-2
             mingw-w64-x86_64-gcc
       - name: Stage pinned MSYS2 toolchain layout
         shell: pwsh
@@ -131,7 +136,14 @@ jobs:
         shell: pwsh
         run: python scripts/build_bind.py
       - name: Stage versioned windows-x64 archive
-        run: python scripts/release_archive.py --install dist --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
+        run: |
+          python tools/packages/bootstrap.py --compiler dist/meo.exe --pin meow/bootstrap/compiler-pin.json --output dist/meo-package.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python meow/bootstrap/build.py --compiler dist/meo.exe --toolchain-root dist --cache "$env:RUNNER_TEMP\meow-cache"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path dist\meow -Force | Out-Null
+          Copy-Item meow\build\meow.exe dist\meow\meow.exe -Force
+          python scripts/release_archive.py --install dist --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
           name: meo-windows-x64
@@ -168,20 +180,30 @@ jobs:
         run: python3 scripts/check_docs.py
       - name: Bundle Clang toolchain and package artifact
         run: |
+          brew install llvm lld lldb
           python3 scripts/package_posix_toolchain.py --platform macos \
             --install "$RUNNER_TEMP/meo-install" \
-            --clang "$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)"
+            --clang "$(brew --prefix llvm)/bin/clang" \
+            --lld "$(brew --prefix lld)/bin/ld64.lld" \
+            --lldb-dap "$(brew --prefix lldb)/bin/lldb-dap" \
+            --lldb-server "$(brew --prefix lldb)/bin/lldb-server" \
+            --lldb-root "$(brew --prefix lldb)"
           python3 tests/distribution/release/check_bundled_toolchain.py \
             --compiler "$RUNNER_TEMP/meo-install/meo"
       - name: Build locked Meo author tool
         id: build_author
         run: python3 scripts/build_bind.py --output "$RUNNER_TEMP/meo-install/meo-bind"
       - name: Stage versioned macos-arm64 archive
-        run: python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
+        run: |
+          python3 tools/packages/bootstrap.py --compiler "$RUNNER_TEMP/meo-install/meo" --pin meow/bootstrap/compiler-pin.json --output "$RUNNER_TEMP/meo-install/meo-package"
+          python3 meow/bootstrap/build.py --compiler "$RUNNER_TEMP/meo-install/meo" --toolchain-root "$RUNNER_TEMP/meo-install" --cache "$RUNNER_TEMP/meow-cache"
+          mkdir -p "$RUNNER_TEMP/meo-install/meow"
+          cp meow/build/meow "$RUNNER_TEMP/meo-install/meow/meow"
+          python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
           name: meo-macos-arm64
-          path: release/*.tar.gz
+          path: release/*.zip
           if-no-files-found: error
           retention-days: 1
 

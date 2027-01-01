@@ -39,7 +39,8 @@ The build captures Clang, LLD, LLVM dependencies, Clang resource files,
 glibc startup and runtime files, Linux userspace headers and GCC support
 files. See llvm/TOOLCHAIN.txt and llvm/licenses for the host package
 records. The host supplies the system loader, libc, libm, OpenSSL 3
-(libssl.so.3 and its dependencies), trusted roots and LLDB DAP.
+(libssl.so.3 and its dependencies), trusted roots and kernel interfaces. LLDB
+DAP, lldb-server and their non-system shared dependencies are bundled.
 Record the exact matching source packages, licenses, build recipes,
 modifications and any required source delivery for the actual binary set.
 Review the [GPL](https://www.gnu.org/licenses/gpl-3.0.en.html) and
@@ -48,15 +49,14 @@ The copyright files alone do not complete this review.
 
 ## Experimental macOS arm64
 
-Ship Meo, meo-bind, stdlib and notices only. The user supplies Xcode,
-Apple Clang, macOS SDK and LLDB under the applicable
-[Apple agreements](https://developer.apple.com/support/terms/).
-The host supplies Network.framework, Security and CoreFoundation.
-Do not include Apple binaries or SDK files from a developer installation.
-A system framework can load its own system curl image.
-The optional native author setup stages a local toolchain from Xcode.
-Keep that copy on the developer's Mac. Release packaging excludes it.
-
+Ship Meo, Meow, the shared package command, stdlib, open-source LLVM Clang,
+LLD, LLDB DAP/server and their non-system runtime dependencies. The user
+supplies Xcode Command Line Tools for the macOS SDK and Apple's system
+debugserver under the applicable [Apple agreements](https://developer.apple.com/support/terms/).
+The Clang wrapper selects the host SDK with `xcrun`. The host also supplies
+Network.framework, Security and CoreFoundation. Do not include Apple binaries,
+SDK files or debugserver from a developer installation. A system framework
+can load its own system curl image.
 ## Separate examples
 
 The core installation omits SDL3, Nuklear, HarfBuzz, SheenBidi, utf8proc,

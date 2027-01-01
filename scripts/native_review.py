@@ -91,6 +91,11 @@ class Review:
             self.flags += ["--target=x86_64-w64-windows-gnu", "--sysroot=" + str(self.home / "mingw")]
         self.target = self.clang("-dumpmachine").strip()
         self.os = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
+        self.sdk = None
+        if self.os == "macos":
+            self.sdk = Path(subprocess.run(
+                ["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"],
+                check=True, capture_output=True, text=True).stdout.strip()).resolve(strict=True)
         arch = self.target.split("-")[0]
         self.platform = self.os + "-" + ("arm64" if arch == "aarch64" else arch)
         self.inputs = {}
@@ -116,6 +121,8 @@ class Review:
             key = file.relative_to(self.root).as_posix()
         elif file.is_relative_to(self.home):
             key = "@install/" + file.relative_to(self.home).as_posix()
+        elif self.sdk and file.is_relative_to(self.sdk):
+            key = "@sdk/" + file.relative_to(self.sdk).as_posix()
         elif self.os != "windows" and file.is_relative_to(Path("/usr")):
             key = str(file)
         else:
@@ -184,7 +191,7 @@ class Review:
                         for n in names) or len(set(names)) != len(names)):
                 raise ValueError("invalid native.platform.macos.frameworks")
             if self.os == "macos":
-                sdk = self.home / "llvm/sysroot/MacOSX.sdk/System/Library/Frameworks"
+                sdk = self.sdk / "System/Library/Frameworks"
                 for name in names:
                     self.record(sdk / (name + ".framework") / (name + ".tbd"))
         return flags

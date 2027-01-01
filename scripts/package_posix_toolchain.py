@@ -26,6 +26,18 @@ def resolve_executable(value):
     return path
 
 
+def resolve_debugger_tool(value, explicit):
+    if explicit:
+        return resolve_executable(explicit)
+    candidates = [value]
+    candidates.extend(value + "-" + str(version) for version in range(25, 17, -1))
+    for name in candidates:
+        found = shutil.which(name)
+        if found:
+            return resolve_executable(found)
+    raise RuntimeError(f"cannot find executable '{value}'")
+
+
 ARTIFACT_UNSAFE = set(':"<>|*?\r\n')
 
 
@@ -129,48 +141,18 @@ def copy_gcc_runtime(source, destination):
                 shutil.copy2(entry, target)
 
 
-def copy_macos_sdk(source, destination):
-    """Copy SDK headers, libraries and frameworks, omitting docs and illegal names."""
-    if destination.exists():
-        shutil.rmtree(destination)
-    skip_dirs = {"share", "man", "doc", "docs"}
-    for root, dirs, files in os.walk(source, followlinks=False):
-        relative = Path(root).relative_to(source)
-        dirs[:] = [name for name in dirs
-                   if artifact_name_ok(name) and name not in skip_dirs]
-        target_root = destination / relative
-        target_root.mkdir(parents=True, exist_ok=True)
-        # os.walk reports framework Headers and Versions/Current in dirs
-        # even with followlinks disabled. Preserve local links without
-        # traversing them or capturing paths into the developer's SDK.
-        for name in dirs[:]:
-            entry = Path(root) / name
-            if entry.is_symlink():
-                dirs.remove(name)
-                link = os.readlink(entry)
-                if not os.path.isabs(link) and entry.resolve().is_relative_to(source):
-                    (target_root / name).symlink_to(link, target_is_directory=True)
-        for name in files:
-            if not artifact_name_ok(name):
-                continue
-            entry = Path(root) / name
-            target = target_root / name
-            if entry.is_symlink():
-                target.symlink_to(os.readlink(entry))
-            elif entry.is_file():
-                shutil.copy2(entry, target)
-
-
 def write_wrapper(path, content):
     path.write_bytes(content.encode("utf-8"))
     path.chmod(0o755)
 
 
 def collect_ldd_dependencies(binaries, destination):
-    """Copy non-glibc runtime libraries so clang/LLD run without SDK packages."""
+    """Copy the recursive non-glibc runtime closure for the selected tools."""
     seen = {}
     skipped = {"libc.so.6", "libm.so.6"}
-    for binary in binaries:
+    pending = list(binaries)
+    while pending:
+        binary = pending.pop()
         output = subprocess.run(["ldd", str(binary)], check=True,
                                 capture_output=True, text=True).stdout
         for line in output.splitlines():
@@ -194,6 +176,7 @@ def collect_ldd_dependencies(binaries, destination):
                 continue
             seen[name] = source
             shutil.copy2(source, destination / name)
+            pending.append(source)
     return list(seen.values())
 
 
@@ -218,38 +201,125 @@ def copy_linux_notices(llvm, tools):
             shutil.copyfile(source, notices / (package + ".txt"))
 
 
-def collect_macos_dependencies(binaries, search_dirs, destination):
-    """Copy non-system dylibs referenced by bundled Xcode tools."""
-    queue = list(binaries)
-    copied = set()
+def macos_rpaths(binary):
+    output = subprocess.run(["otool", "-l", str(binary)], check=True,
+                            capture_output=True, text=True).stdout.splitlines()
+    result = []
+    for index, line in enumerate(output):
+        if line.strip() != "cmd LC_RPATH":
+            continue
+        for value in output[index + 1:index + 5]:
+            stripped = value.strip()
+            if stripped.startswith("path "):
+                value = stripped.split(" ", 2)[1]
+                if value.startswith("@loader_path/"):
+                    value = str(binary.parent / value.removeprefix("@loader_path/"))
+                elif value.startswith("@executable_path/"):
+                    value = str(binary.parent / value.removeprefix("@executable_path/"))
+                if value.startswith("/"):
+                    result.append(Path(value))
+                break
+    return result
+
+
+def macos_dependency_source(dependency, binary, search_dirs):
+    suffix = Path(dependency).name
+    candidates = []
+    if dependency.startswith("/"):
+        parts = Path(dependency).parts
+        framework = next((index for index, part in enumerate(parts)
+                          if part.endswith(".framework")), None)
+        if framework is not None:
+            suffix = str(Path(*parts[framework:]))
+        candidates.append(Path(dependency))
+    elif dependency.startswith("@loader_path/"):
+        suffix = dependency.removeprefix("@loader_path/")
+        candidates.append(binary.parent / suffix)
+    elif dependency.startswith("@executable_path/"):
+        suffix = dependency.removeprefix("@executable_path/")
+        candidates.append(binary.parent / suffix)
+    elif dependency.startswith("@rpath/"):
+        suffix = dependency.removeprefix("@rpath/")
+        for directory in (*macos_rpaths(binary), *search_dirs):
+            candidates.extend((directory / suffix, directory / Path(suffix).name))
+    else:
+        candidates.extend(directory / Path(dependency).name for directory in search_dirs)
+    return next((candidate.resolve() for candidate in candidates if candidate.is_file()), None), suffix
+
+
+def collect_macos_dependencies(binaries, search_dirs, destination, install_name_tool):
+    """Copy and relocate only the non-system dylibs required by staged LLVM tools."""
+    queue = [(item[0], item[1]) if isinstance(item, tuple) else (item, item)
+             for item in binaries]
+    copied = {}
+    processed = set()
+    llvm = destination.parent
     while queue:
-        binary = queue.pop()
-        output = subprocess.run(["otool", "-L", str(binary)], check=True,
+        source_binary, staged_binary = queue.pop()
+        staged_key = str(staged_binary)
+        if staged_key in processed:
+            continue
+        processed.add(staged_key)
+        output = subprocess.run(["otool", "-L", str(source_binary)], check=True,
                                 capture_output=True, text=True).stdout
+        rpath = "@loader_path/" + os.path.relpath(destination, staged_binary.parent)
+        subprocess.run([install_name_tool, "-add_rpath", rpath, str(staged_binary)],
+                       capture_output=True, check=False)
         for line in output.splitlines()[1:]:
             dependency = line.strip().split(" (", 1)[0]
             if not dependency or dependency.startswith(("/usr/lib/", "/System/")):
                 continue
-            name = Path(dependency).name
-            if name in copied:
-                continue
-            candidates = [Path(dependency)] if dependency.startswith("/") else []
-            candidates.extend(directory / name for directory in search_dirs)
-            source = next((candidate for candidate in candidates
-                           if candidate.is_file()), None)
+            source, relative = macos_dependency_source(dependency, source_binary, search_dirs)
             if source is None:
-                raise RuntimeError(
-                    f"cannot resolve macOS tool dependency '{dependency}'")
-            target = destination / name
-            shutil.copy2(source, target)
-            copied.add(name)
-            queue.append(target)
+                raise RuntimeError(f"cannot resolve macOS tool dependency '{dependency}'")
+            framework = next((part for part in Path(relative).parts if part.endswith(".framework")), None)
+            if framework:
+                framework_source = next((parent for parent in (source, *source.parents)
+                                         if parent.name == framework), None)
+                if framework_source is None:
+                    raise RuntimeError("cannot resolve framework dependency " + dependency)
+                framework_relative = Path(*Path(relative).parts[:Path(relative).parts.index(framework) + 1])
+                target_root = destination / framework_relative
+                source_key = str(framework_source)
+                if str(framework_relative) not in copied:
+                    if target_root.exists():
+                        shutil.rmtree(target_root)
+                    shutil.copytree(framework_source, target_root, symlinks=True)
+                    copied[str(framework_relative)] = target_root
+                    binary_target = target_root / Path(relative).relative_to(framework_relative)
+                    queue.append((source, binary_target))
+                target = copied[str(framework_relative)] / Path(relative).relative_to(framework_relative)
+            else:
+                relative_path = Path(relative).name
+                target = destination / relative_path
+                source_key = str(relative_path)
+                if source_key not in copied:
+                    if source.is_symlink():
+                        target.symlink_to(os.readlink(source))
+                    else:
+                        shutil.copy2(source, target)
+                copied[source_key] = target
+                queue.append((source, target))
+            staged_relative = target.relative_to(destination).as_posix()
+            replacement = "@rpath/" + staged_relative
+            subprocess.run([install_name_tool, "-change", dependency, replacement,
+                            str(staged_binary)], check=True, capture_output=True, text=True)
+            if target.is_file() and not target.is_symlink():
+                target_rpath = "@loader_path/" + os.path.relpath(destination, target.parent)
+                subprocess.run([install_name_tool, "-add_rpath", target_rpath, str(target)],
+                               capture_output=True, check=False)
+                if target.suffix == ".dylib" or ".framework/" in target.as_posix():
+                    subprocess.run([install_name_tool, "-id", replacement, str(target)],
+                                   capture_output=True, check=False)
 
 
-def package_linux(install, clang_argument, lld_argument, gcc_argument):
+def package_linux(install, clang_argument, lld_argument, gcc_argument,
+                  lldb_dap_argument=None, lldb_server_argument=None):
     clang = resolve_executable(clang_argument or "clang")
     lld = resolve_executable(lld_argument or "ld.lld")
     gcc = resolve_executable(gcc_argument or "gcc")
+    lldb_dap = resolve_debugger_tool("lldb-dap", lldb_dap_argument)
+    lldb_server = resolve_debugger_tool("lldb-server", lldb_server_argument)
     llvm_root = clang.parent.parent
     resource_dir = llvm_root / "lib" / "clang"
     if not resource_dir.is_dir():
@@ -263,9 +333,11 @@ def package_linux(install, clang_argument, lld_argument, gcc_argument):
     library_dir.mkdir(parents=True)
     shutil.copy2(clang, binary_dir / "clang.real")
     shutil.copy2(lld, binary_dir / "ld.lld")
+    shutil.copy2(lldb_dap, binary_dir / "lldb-dap.real")
+    shutil.copy2(lldb_server, binary_dir / "lldb-server")
     copy_tree(resource_dir, library_dir / "clang")
-    shared = collect_ldd_dependencies((clang, lld), library_dir)
-    copy_linux_notices(llvm, [clang, lld, gcc, *shared])
+    shared = collect_ldd_dependencies((clang, lld, lldb_dap, lldb_server), library_dir)
+    copy_linux_notices(llvm, [clang, lld, lldb_dap, lldb_server, gcc, *shared])
     write_wrapper(binary_dir / "clang", """#!/bin/sh
 case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
 root=$(CDPATH= cd -- "$dir/.." && pwd)
@@ -307,6 +379,14 @@ if [ "$link" = yes ]; then
 fi
 exec "$dir/clang.real" --sysroot="$root/sysroot" --gcc-toolchain="$root/sysroot/usr" "$@"
 """)
+    write_wrapper(binary_dir / "lldb-dap", """#!/bin/sh
+case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
+root=$(CDPATH= cd -- "$dir/.." && pwd)
+export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PATH="$dir${PATH:+:$PATH}"
+export LLDB_DEBUGSERVER_PATH="$dir/lldb-server"
+exec "$dir/lldb-dap.real" "$@"
+""")
     sysroot = llvm / "sysroot"
     # Host include trees may also contain unrelated third-party SDKs.
     for package in ("libc6-dev", "linux-libc-dev"):
@@ -326,19 +406,16 @@ exec "$dir/clang.real" --sysroot="$root/sysroot" --gcc-toolchain="$root/sysroot/
         shutil.copy2(loader.resolve(), destination)
     # Keep the compiler's standalone build path available for future re-staging.
     (llvm / "TOOLCHAIN.txt").write_text(
-        f"linux clang={clang}\nlld={lld}\ngcc={gcc}\n", encoding="utf-8")
+        f"linux clang={clang}\nlld={lld}\nlldb-dap={lldb_dap}\nlldb-server={lldb_server}\ngcc={gcc}\n", encoding="utf-8")
 
 
-def package_macos(install, clang_argument, sdk_argument):
+def package_macos(install, clang_argument, lld_argument,
+                  lldb_dap_argument, lldb_server_argument, lldb_root_argument):
     clang = resolve_executable(clang_argument or "clang")
-    sdk = Path(sdk_argument) if sdk_argument else None
-    if sdk is None:
-        found = subprocess.run(["xcrun", "--show-sdk-path"], check=True,
-                               capture_output=True, text=True).stdout.strip()
-        sdk = Path(found)
-    sdk = sdk.resolve()
-    if not sdk.is_dir():
-        raise RuntimeError(f"macOS SDK is missing: {sdk}")
+    lld = resolve_executable(lld_argument or "ld64.lld")
+    lldb_dap = resolve_debugger_tool("lldb-dap", lldb_dap_argument)
+    lldb_server = resolve_debugger_tool("lldb-server", lldb_server_argument)
+    lldb_root = Path(lldb_root_argument).resolve() if lldb_root_argument else lldb_dap.parent.parent
     llvm_root = clang.parent.parent
     resource_dir = llvm_root / "lib" / "clang"
     if not resource_dir.is_dir():
@@ -351,59 +428,58 @@ def package_macos(install, clang_argument, sdk_argument):
     binary_dir.mkdir(parents=True)
     library_dir.mkdir(parents=True)
     shutil.copy2(clang, binary_dir / "clang.real")
+    shutil.copy2(lld, binary_dir / "ld64.lld")
+    shutil.copy2(lldb_dap, binary_dir / "lldb-dap.real")
+    shutil.copy2(lldb_server, binary_dir / "lldb-server")
     copy_tree(resource_dir, library_dir / "clang")
-    lto = llvm_root / "lib" / "libLTO.dylib"
-    if lto.is_file():
-        shutil.copy2(lto, library_dir / "libLTO.dylib")
-    tools = [binary_dir / "clang.real"]
-    for tool in ("ld", "dsymutil", "lipo", "ar", "ranlib", "install_name_tool"):
-        found = subprocess.run(["xcrun", "--find", tool],
-                               capture_output=True, text=True)
-        if found.returncode == 0:
-            source = Path(found.stdout.strip())
-            if source.is_file():
-                target = binary_dir / tool
-                shutil.copy2(source, target)
-                tools.append(target)
-    collect_macos_dependencies(
-        tools, (llvm_root / "lib", Path("/Library/Developer/CommandLineTools/usr/lib")),
-        library_dir)
-    copy_macos_sdk(sdk, llvm / "sysroot" / "MacOSX.sdk")
-    for notice in (llvm_root / "LICENSE.txt", sdk / "SDKSettings.json"):
-        if notice.is_file():
-            (llvm / "licenses").mkdir(exist_ok=True)
-            shutil.copyfile(notice, llvm / "licenses" / notice.name)
+    tools = (binary_dir / "clang.real", binary_dir / "ld64.lld",
+             binary_dir / "lldb-dap.real", binary_dir / "lldb-server")
+    lldb_lib = lldb_root / "lib"
+    support = lldb_lib / "lldb"
+    if support.is_dir():
+        copy_tree(support, library_dir / "lldb")
+    install_name_tool = shutil.which("install_name_tool")
+    if not install_name_tool:
+        raise RuntimeError("Xcode Command Line Tools are required for Mach-O relocation")
+    collect_macos_dependencies(tuple(zip((clang, lld, lldb_dap, lldb_server), tools)),
+                               (llvm_root / "lib", lldb_lib,
+                               Path(lldb_root_argument).resolve() if lldb_root_argument else lldb_root,
+                               llvm_root, lldb_root), library_dir, install_name_tool)
+    for root in (llvm_root, lldb_root):
+        for notice in (root / "LICENSE.txt", root / "LICENSE.TXT", root / "LICENSE"):
+            if notice.is_file():
+                (llvm / "licenses").mkdir(exist_ok=True)
+                shutil.copyfile(notice, llvm / "licenses" / (root.name + "-" + notice.name))
+    # Relocation changes Mach-O load commands, so re-sign the copied LLVM
+    # executables and libraries with an ad-hoc signature for local execution.
+    codesign = shutil.which("codesign")
+    if not codesign:
+        raise RuntimeError("Xcode Command Line Tools are required for ad-hoc signing")
+    for path in llvm.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            kind = subprocess.run(["file", "-b", str(path)], check=True,
+                                  capture_output=True, text=True).stdout
+            if "Mach-O" in kind:
+                subprocess.run([codesign, "--force", "--sign", "-", str(path)],
+                               check=True, capture_output=True, text=True)
     write_wrapper(binary_dir / "clang", """#!/bin/sh
 case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
-root=$(CDPATH= cd -- "$dir/.." && pwd)
 PATH="$dir:${PATH:-/usr/bin:/bin}"
 export PATH
-exec "$dir/clang.real" -isysroot "$root/sysroot/MacOSX.sdk" "$@"
+sdk=$(xcrun --sdk macosx --show-sdk-path) || exit $?
+exec "$dir/clang.real" -isysroot "$sdk" --ld-path="$dir/ld64.lld" "$@"
+""")
+    write_wrapper(binary_dir / "lldb-dap", """#!/bin/sh
+case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
+root=$(CDPATH= cd -- "$dir/.." && pwd)
+export DYLD_LIBRARY_PATH="$root/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+export DYLD_FALLBACK_LIBRARY_PATH="$root/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+export PATH="$dir${PATH:+:$PATH}"
+exec "$dir/lldb-dap.real" "$@"
 """)
     (llvm / "TOOLCHAIN.txt").write_text(
-        f"macos clang={clang}\nsdk={sdk}\n", encoding="utf-8")
-
-
-def configure_macos_author(install):
-    """Opt-in, local Xcode installation for meo-bind's contained input review."""
-    if sys.platform != "darwin" or os.uname().machine != "arm64":
-        raise RuntimeError("requires macOS arm64")
-    for item in ("release.json", "meo-bind", "stdlib/.meo-distribution.json"):
-        if not (install / item).is_file():
-            raise RuntimeError("expected an extracted Meo candidate")
-    target = install / "llvm"
-    if os.path.lexists(target):
-        raise FileExistsError("refusing to replace " + str(target))
-    def xcode(*args):
-        return subprocess.check_output(["/usr/bin/xcrun", "--sdk", "macosx", *args],
-                                       text=True).strip()
-    with tempfile.TemporaryDirectory(dir=install, prefix=".author-") as folder:
-        stage = Path(folder)
-        package_macos(stage, xcode("--find", "clang"), xcode("--show-sdk-path"))
-        subprocess.run([stage / "llvm/bin/clang", "--version"], check=True)
-        if os.path.lexists(target):
-            raise FileExistsError("refusing to replace " + str(target))
-        (stage / "llvm").rename(target)
+        f"macos clang={clang}\nlld={lld}\nlldb-dap={lldb_dap}\nlldb-server={lldb_server}\nmacOS SDK: Xcode Command Line Tools required; not redistributed\n",
+        encoding="utf-8")
 
 
 def main():
@@ -413,24 +489,22 @@ def main():
     parser.add_argument("--clang")
     parser.add_argument("--lld")
     parser.add_argument("--gcc")
-    parser.add_argument("--sdk")
-    parser.add_argument("--local-author", action="store_true",
-                        help="configure a fresh Mac candidate with local Xcode for native review")
+    parser.add_argument("--lldb-dap")
+    parser.add_argument("--lldb-server")
+    parser.add_argument("--lldb-root")
     args = parser.parse_args()
     install = args.install.resolve()
     if not (install / "meo").is_file() or not (install / "stdlib").is_dir():
         raise RuntimeError(f"installation is incomplete: {install}")
-    if args.local_author:
-        if args.platform != "macos" or any((args.clang, args.sdk, args.gcc, args.lld)):
-            parser.error("--local-author uses the selected Xcode on macOS only")
-        configure_macos_author(install)
-    elif args.platform == "linux":
-        package_linux(install, args.clang, args.lld, args.gcc)
+    if args.platform == "linux":
+        package_linux(install, args.clang, args.lld, args.gcc,
+                      args.lldb_dap, args.lldb_server)
     else:
         if sys.platform != "darwin":
             print("warning: staging macOS toolchain metadata on a non-macOS host",
                   file=sys.stderr)
-        package_macos(install, args.clang, args.sdk)
+        package_macos(install, args.clang, args.lld,
+                      args.lldb_dap, args.lldb_server, args.lldb_root)
     print(f"PASS staged bundled {args.platform} Clang toolchain in {install}")
 
 

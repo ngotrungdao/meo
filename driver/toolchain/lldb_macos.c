@@ -12,6 +12,8 @@ int meo_macos_lldb_dap_find(char **result) {
     const char *override = getenv("MEO_LLDB_DAP");
     if (override && *override)
         return meo_posix_lldb_dap_find(result);
+    if (meo_posix_lldb_dap_find(result))
+        return 1;
     FILE *pipe = popen("/usr/bin/xcrun --find lldb-dap 2>/dev/null", "r");
     if (!pipe)
         return meo_posix_lldb_dap_find(result);

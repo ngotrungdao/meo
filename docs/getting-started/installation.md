@@ -12,8 +12,8 @@ matching compiler, go straight to [your first project](first-program.md).
 Use the archive for your host, the matching VSIX and `SHA256SUMS` from
 one build. Compare both file hashes with that list using `Get-FileHash`,
 `sha256sum` or `shasum -a 256`. Keep your previous installation until you
-have tried the new one. Extract the ZIP on Windows or use `tar -xzf` on
-Linux or macOS to preserve executable permissions and links.
+have tried the new one. Extract the platform ZIP. Preserve executable
+permissions and symbolic links on Linux and macOS.
 
 Run the extracted compiler by absolute path. Check `meo --version` and
 `meo doctor`, then follow the [first project guide](first-program.md).
@@ -24,6 +24,11 @@ in VS Code, set `meo.compilerPath` to that compiler and open the project.
 To roll back, restore the previous path and reinstall its matching VSIX.
 Keep the directories separate so an incomplete extraction cannot replace a
 working installation.
+
+Add the extracted root and its `meow/` directory to `PATH` to use both
+commands. Before using Meow, run `meow bootstrap install <extracted-root>`
+once to set up its pinned compiler cache. Then use `meow create cli hello`;
+the [Meow guide](../../meow/README.md) covers its application workflows.
 
 ### Offline archive checks
 
@@ -56,22 +61,12 @@ external compiler, debugger, Python, Git or libcurl.
 sh release_minimal_linux.sh /absolute/path/to/meo-install
 ```
 
-### Native authoring on macOS
+### macOS requirements
 
-Ordinary projects can use the host Xcode installation directly.
-For `meo-bind inspect`, verify the companion script in the local candidate
-against `SHA256SUMS`, then run it once on a fresh extraction.
-
-```sh
-python3 package_posix_toolchain.py --platform macos --local-author --install "/path/to/extracted Meo"
-```
-
-This optional step uses Python 3.9+ and the active Xcode to stage local
-tools, headers and SDK files for contained input review. Allow about 1.2 GiB
-extra with Xcode 27.2. It refuses to replace an existing `llvm` directory.
-Keep `MEO_CLANG` unset for native review. After an Xcode change, configure
-a fresh extraction and verify native inputs again. Keep the configured
-directory local to that Mac.
+The archive includes open-source Clang, LLD and LLDB. Install Xcode Command
+Line Tools separately to provide Apple's macOS SDK and system debugserver.
+The archive's Clang wrapper selects the SDK through `xcrun`; LLDB uses the
+host debugserver for local debugging. Apple SDK files are not redistributed.
 
 ## Keep the installed pieces together
 
@@ -85,10 +80,10 @@ A Meo installation consists of:
   library hashes;
 - `release.json` and notices in versioned release archives. The manifest
   identifies the host and version and covers the payload with a digest.
-- a bundled `llvm/` toolchain on Windows and Linux. Windows also has `mingw/`.
-  Linux bundles Clang/LLD, resource files and an x86_64 sysroot. The Mac
-  archive uses Xcode installed on the host. Source-only builds may omit `llvm/` and use
-  the host Clang instead.
+- a bundled `llvm/` toolchain on all three hosts. It includes Clang, LLD and
+  LLDB DAP/server; Windows also has `mingw/`, and Linux has an x86_64 sysroot.
+  macOS uses the host Xcode Command Line Tools SDK and debugserver. Source-only
+  builds may omit `llvm/` and use the host Clang instead.
 
 Do not move only the compiler away from its sibling `stdlib`. The compiler
 finds the standard library relative to the executable; a copied installation
@@ -129,10 +124,8 @@ python scripts/distribution.py --verify <install-directory> --source-root .
   NDK substitute.
 
 The CI Windows job provisions its toolchain explicitly with
-`msys2/setup-msys2@v2` and pins `mingw-w64-x86_64-clang=23.1.8-1`,
-`mingw-w64-x86_64-lld=23.1.8-1`, `mingw-w64-x86_64-llvm-tools=23.1.8-1` and
-`mingw-w64-x86_64-compiler-rt=23.1.8-1` plus GCC libraries. The Windows
-full installation also pins `mingw-w64-x86_64-lldb=23.1.8-2`. See
+`msys2/setup-msys2@v2` and pins Clang, LLD, LLVM tools, compiler-rt and LLDB
+to MSYS2 revision `23.1.8-2`, plus GCC libraries. See
 [driver-regression.yml](../../.github/workflows/driver-regression.yml). The
 workflow stages a trimmed `llvm/` and `mingw/` layout with
 `scripts/package_windows_toolchain.py` before running the build.
@@ -269,8 +262,8 @@ upgrading or rolling back. See the [Swift example](../interop/apple-providers.md
 
 For the separate [window test](../interop/apple-providers.md#window-provider-lifecycle),
 use an unlocked graphical test session. The hardware suite requires a
-Metal device. Xcode supplies the Mac debugger adapter separately from
-the bundled C tools.
+Metal device. Xcode supplies the macOS SDK and system debugserver used by
+the bundled LLDB DAP adapter.
 
 ## Debugger prerequisites
 
@@ -279,15 +272,11 @@ selected LLDB DAP executable. This query does not build or run the project.
 Set `MEO_LLDB_DAP` to an executable path to override discovery. A missing
 override stops the command. Remove the setting to restore automatic lookup.
 
-- **Windows x64** ships LLDB in the full archive under `llvm/bin` with its
-  DLLs, server and `llvm/licenses` notices. The CLI also checks beside
-  `meo.exe` and on `PATH`. For a build without bundled debugging tools,
-  pass `--compiler-only` to `scripts/package_windows_toolchain.py`.
-- **Linux x64** requires a host LLDB package for debugging. In each `PATH`
-  directory the CLI checks `lldb-dap` and then `lldb-dap-23` through
-  `lldb-dap-18` in descending order. Use a build compatible with your Clang.
-- **Experimental macOS arm64** uses `xcrun --find lldb-dap` from active
-  Xcode, then checks `PATH`. Enable developer debugging permissions as needed.
+- **Windows x64, Linux x64 and macOS arm64** include LLDB DAP and lldb-server.
+  Meo selects the adapter beside the installed compiler by default. `PATH`
+  lookup remains available for source builds, and `MEO_LLDB_DAP` explicitly
+  overrides discovery. On macOS, install Xcode Command Line Tools for the
+  SDK and system debugserver. Enable developer debugging permissions as needed.
 
 Check that `--no-lldbinit --help` identifies the selected LLDB DAP adapter. Missing
 DLLs or an incompatible executable can prevent launch even if the path

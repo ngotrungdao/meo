@@ -6,6 +6,11 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#else
+#include <limits.h>
+#endif
 
 static int executable(const char *path) {
     struct stat info;
@@ -25,6 +30,39 @@ static char *join_path(const char *directory, const char *name) {
     return path;
 }
 
+static char *installed_lldb_dap(void) {
+    char *executable_path = NULL;
+#if defined(__APPLE__)
+    uint32_t capacity = 0;
+    _NSGetExecutablePath(NULL, &capacity);
+    if (capacity) {
+        char *buffer = malloc(capacity);
+        if (buffer && !_NSGetExecutablePath(buffer, &capacity))
+            executable_path = realpath(buffer, NULL);
+        free(buffer);
+    }
+#else
+    executable_path = realpath("/proc/self/exe", NULL);
+#endif
+    if (!executable_path)
+        return NULL;
+    char *slash = strrchr(executable_path, '/');
+    if (!slash) {
+        free(executable_path);
+        return NULL;
+    }
+    *slash = '\0';
+    char *candidate = join_path(executable_path, "llvm/bin/lldb-dap");
+    free(executable_path);
+    if (!candidate || !executable(candidate)) {
+        free(candidate);
+        return NULL;
+    }
+    char *resolved = realpath(candidate, NULL);
+    free(candidate);
+    return resolved;
+}
+
 int meo_posix_lldb_dap_find(char **result) {
     if (!result)
         return 0;
@@ -36,6 +74,9 @@ int meo_posix_lldb_dap_find(char **result) {
         *result = realpath(override, NULL);
         return *result != NULL;
     }
+    *result = installed_lldb_dap();
+    if (*result)
+        return 1;
     const char *path = getenv("PATH");
     if (!path || !*path)
         return 0;

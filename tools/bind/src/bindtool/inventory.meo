@@ -75,8 +75,8 @@ void settings(Toolchain w_tool, toml.Document w_doc, string v_dir, List<string> 
             if (!identifier(v_framework) || s_seen.contains(v_framework)) { throw ReviewError("invalid SDK framework"); }
             s_seen.add(v_framework);
             if (w_tool?.v_os == "macos") {
-                w_tool?.trackFile(paths.parent(w_tool?.v_compiler ?? "") +
-                    "/llvm/sysroot/MacOSX.sdk/System/Library/Frameworks/" + v_framework + ".framework/" + v_framework + ".tbd");
+                w_tool?.trackFile((w_tool?.v_sdk ?? "") +
+                    "/System/Library/Frameworks/" + v_framework + ".framework/" + v_framework + ".tbd");
             }
         }
     }
