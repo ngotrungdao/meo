@@ -101,7 +101,7 @@ def install_profile(code, work, candidate):
 
 
 def run_host(code, args, env, report, timeout):
-    cmd, env = code_command(code, args, env)
+    cmd, env = code_command(code, ["--verbose", *args], env)
     # Drain both pipes while the CLI waits for the isolated window to exit.
     host = subprocess.Popen(cmd, cwd=report.parent, env=env, start_new_session=os.name != "nt",
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,

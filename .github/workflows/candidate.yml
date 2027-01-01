@@ -77,7 +77,7 @@ jobs:
       - name: Run both installed editor hosts under Xvfb
         if: runner.os == 'Linux'
         run: |
-          curl -fsSL --retry 2 https://update.code.visualstudio.com/latest/linux-x64/stable -o "$RUNNER_TEMP/code.tar.gz"
-          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/code.tar.gz"
+          curl -fsSL --retry 2 https://update.code.visualstudio.com/latest/linux-deb-x64/stable -o "$RUNNER_TEMP/code.deb"
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$RUNNER_TEMP/code.deb"
           xvfb-run -a python3 tests/distribution/release/check_release_candidate.py --archive "$ARCHIVE" --vsix "$VSIX" \
-            --editor --code "$RUNNER_TEMP/VSCode-linux-x64/bin/code"
+            --editor --code /usr/bin/code

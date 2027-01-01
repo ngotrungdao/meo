@@ -206,6 +206,8 @@ def check_mingw(compiler, work, env):
 
 
 def check_mac_author(compiler, work, env):
+    env = env.copy()
+    env.pop("MEO_CLANG", None)
     # The bundle owns LLVM and LLDB; only Apple's SDK remains a host prerequisite.
     root = compiler.parent
     for name in ("llvm/bin/clang", "llvm/bin/ld64.lld", "llvm/bin/lldb-dap"):

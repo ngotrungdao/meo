@@ -156,7 +156,7 @@ def main():
     compiler = args.compiler.resolve()
     os.environ['MEO_DEBUG_OWNERSHIP'] = '1'
     with evidence_directory(prefix='meo-closure-debug-') as tmp:
-        root = Path(tmp)
+        root = Path(tmp).resolve(strict=True)
         invoke(root, compiler, 'create', 'cli', 'closure_probe')
         project = root / 'closure_probe'
         source = project / 'src/closure_probe/main.meo'
