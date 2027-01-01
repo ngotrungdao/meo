@@ -296,10 +296,11 @@ def archive_record(path, *, author_sha256=None):
     package_tool = "meo-package.exe" if windows else "meo-package"
     if package_tool not in sizes:
         raise RuntimeError("shared package tool missing from host archive")
-    with (zipfile.ZipFile(path).open(meow) as stream):
-        meow_sha256 = verify_author(stream, target)
-    with (zipfile.ZipFile(path).open(package_tool) as stream):
-        package_tool_sha256 = verify_author(stream, target)
+    with zipfile.ZipFile(path) as archive:
+        with archive.open(meow) as stream:
+            meow_sha256 = verify_author(stream, target, hashes[meow])
+        with archive.open(package_tool) as stream:
+            package_tool_sha256 = verify_author(stream, target, hashes[package_tool])
     for folder in ("catalogue", "templates", "adapters", "packages"):
         source_root = ROOT / "meow" / folder
         expected = {"meow/" + item.relative_to(ROOT / "meow").as_posix(): file_digest(item)

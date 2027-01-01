@@ -58,7 +58,8 @@ class Runner(unittest.TestCase):
             flag = root / "should not run"
             values = dict(python=sys.executable, scratch=str(root / "scratch"), flag=str(flag))
             def job(key, code):
-                return dict(self.entries[0], id=key, command=["{python}", "-c", code, "{flag}"])
+                return dict(self.entries[0], id=key, targets=["Windows", "Linux", "macOS"],
+                            command=["{python}", "-c", code, "{flag}"])
             jobs = [job("first", "import os,sys;print(os.getcwd(),sys.argv[1]);sys.exit(7)"),
                     job("later", "import pathlib,sys;pathlib.Path(sys.argv[1]).touch()")]
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
