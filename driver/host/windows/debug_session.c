@@ -52,6 +52,18 @@ static DWORD WINAPI pump_thread(LPVOID parameter) {
     return 0;
 }
 
+static char *resolve_source(const char *path) {
+    wchar_t *input = wide_from_utf8(path);
+    if (!input) return NULL;
+    DWORD size = GetLongPathNameW(input, NULL, 0);
+    wchar_t *expanded = size ? calloc(size, sizeof(*expanded)) : NULL;
+    DWORD written = expanded ? GetLongPathNameW(input, expanded, size) : 0;
+    char *result = written && written < size ? driver_utf8_path(expanded) : NULL;
+    free(expanded);
+    free(input);
+    return result;
+}
+
 static wchar_t *join_wide(const wchar_t *a, const wchar_t *b) {
     size_t a_len = wcslen(a), b_len = wcslen(b);
     if (a_len > SIZE_MAX / sizeof(wchar_t) - b_len - 3)
@@ -272,6 +284,7 @@ int meo_windows_debug_command(int argc, wchar_t **argv, MeoWindowsDebugBuild bui
         goto cleanup;
     }
     free(map_utf8);
+    meo_debug_view_set_resolver(view, resolve_source);
     if (mode == MEO_DEBUG_TEST)
         meo_debug_view_hide_runner(view);
     program = driver_utf8_path(executable);
