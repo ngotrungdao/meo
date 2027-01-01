@@ -104,7 +104,10 @@ def run_host(code, args, env, report, timeout):
     if sys.platform == "darwin":
         # Own the isolated application process directly on macOS. The CLI
         # wait marker tracks a window, while extension tests exit Electron.
-        executable = code.resolve().parents[3] / "MacOS" / "Electron"
+        import plistlib
+        contents = code.resolve().parents[3]
+        with (contents / "Info.plist").open("rb") as stream:
+            executable = contents / "MacOS" / plistlib.load(stream)["CFBundleExecutable"]
         env = env.copy()
         env.pop("ELECTRON_RUN_AS_NODE", None)
         cmd = [str(executable), "--verbose", *[a for a in args if a != "--wait"]]
