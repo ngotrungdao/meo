@@ -98,7 +98,14 @@ public void environment(Map<string,string> w_overrides, List<string> w_output) {
         w_output?.add(v_key + "=" + v_value);
     }
 }
+public string installation() {
+    string v_dir = paths.parent(paths.executable());
+    string v_root = paths.parent(v_dir);
+    if (paths.name(v_dir) == "meow" && fs.exists(v_root + "/release.json")) { return v_root; }
+    return "";
+}
 public string home() {
+    if (installation() != "") { return paths.parent(paths.executable()); }
     string v_home = env("MEOW_HOME");
     if (v_home != "") { return paths.canonical(v_home); }
     string v_parent = paths.parent(paths.executable());

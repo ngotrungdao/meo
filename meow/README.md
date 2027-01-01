@@ -14,6 +14,15 @@ Nuklear desktop/mobile and REST server applications, with microcontrollers later
 AI experiments remain ordinary CLI applications outside the framework package
 tree. Game-engine development belongs to outside developers.
 
+## Installed Meow
+
+Extract the complete platform ZIP and run the executable under `meow/`.
+Use `meow create cli hello`, then `cd hello`, `meow build` and `meow run`.
+Meow verifies the compiler, stdlib and pinned tools in the distribution
+directly. No bootstrap, private compiler copy or environment settings are
+needed. `meow doctor` shows the compiler path. Replace the whole installation
+to upgrade or roll back. The compiler cache below is for source development.
+
 ## Product navigation
 
 - [Documentation index](docs/README.md)
@@ -44,7 +53,7 @@ rebuilds Meow using its cached compiler. It writes a development receipt under
 ignored `meow/build/`. Release workflows generate the platform pin from their
 qualified build and put it beside the packaged Meow executable.
 
-Set `MEO_TOOLCHAIN_ROOT` to the absolute installed toolchain directory on Windows;
+For source development, set `MEO_TOOLCHAIN_ROOT` to the absolute installed toolchain directory on Windows;
 set `MEO_CLANG` to the pinned absolute Clang executable on Linux. These tools stay
 outside compiler seed copies. Compiler/stdlib and listed tool hashes are checked
 before delegation. This development pin is input identity, not publisher

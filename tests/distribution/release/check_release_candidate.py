@@ -349,13 +349,23 @@ def main():
         meow = root / "meow" / ("meow.exe" if os.name == "nt" else "meow")
         subprocess.run([meow, "--help"], cwd=work, env=env, check=True,
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-        meow_env = dict(env, MEOW_CACHE=str(work / "meow-cache"),
-                        PATH=os.pathsep.join([str(root), env["PATH"]]),
-                        MEO_TOOLCHAIN_ROOT=str(root))
-        subprocess.run([meow, "bootstrap", "install", str(root)], cwd=work,
-                       env=meow_env, check=True, stdin=subprocess.DEVNULL,
-                       stdout=subprocess.DEVNULL)
+        meow_env = clean_env(None)
         compiler = root / ("meo.exe" if os.name == "nt" else "meo")
+        doctor = subprocess.check_output([meow, "doctor"], cwd=work, env=meow_env, text=True)
+        if doctor.strip() != "OK pinned compiler " + compiler.resolve().as_posix():
+            raise RuntimeError("unexpected installed compiler: " + doctor)
+        status = json.loads(subprocess.check_output([meow, "bootstrap", "status"], cwd=work, env=meow_env))
+        if status["cache"] or status["rollback"] or status["active"] != status["pin"]:
+            raise RuntimeError("installed Meow must use its own pin directly")
+        saved = compiler.with_suffix(".saved")
+        compiler.rename(saved)
+        try:
+            compiler.write_bytes(b"mismatched compiler")
+            rejected = subprocess.run([meow, "doctor"], cwd=work, env=meow_env, capture_output=True)
+            if not rejected.returncode or b"compiler pin mismatch" not in rejected.stderr:
+                raise RuntimeError(rejected)
+        finally:
+            saved.replace(compiler)
         compiler_app = work / "compiler_smoke"
         subprocess.run([compiler, "create", "cli", compiler_app.name], cwd=work,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
@@ -380,6 +390,7 @@ def main():
                                          cwd=app, env=meow_env, timeout=60)
         if output.strip() != b"Hello, world!":
             raise RuntimeError("packaged Meow project smoke returned unexpected output")
+        print("PASS installed Meow without bootstrap, cache or toolchain overrides")
         if os.name == "nt":
             verify_toolchain(root)
         compiler = root / ("meo.exe" if os.name == "nt" else "meo")

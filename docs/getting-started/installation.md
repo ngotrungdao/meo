@@ -25,12 +25,13 @@ To roll back, restore the previous path and reinstall its matching VSIX.
 Keep the directories separate so an incomplete extraction cannot replace a
 working installation.
 
-Add the extracted root and its `meow/` directory to `PATH` to use both
-commands. Before using Meow, run `meow bootstrap install <extracted-root>`
-once to set up its pinned compiler cache. On Linux and macOS, set `MEO_CLANG`
-to `<extracted-root>/llvm/bin/clang`; Windows uses `MEO_TOOLCHAIN_ROOT` for
-the extracted root. Then use `meow create cli hello`;
-the [Meow guide](../../meow/README.md) covers its application workflows.
+Run the executable in the extracted `meow/` directory directly, or add that
+directory and the extracted root to `PATH` for convenience. Installed Meow
+checks its pin and uses the bundled compiler, stdlib and tools in place.
+No bootstrap command or toolchain environment variables are required.
+Run `meow create cli hello`, then `cd hello`, `meow build` and `meow run`.
+Update or roll back the entire distribution together.
+The [Meow guide](../../meow/README.md) covers application workflows.
 
 ### Offline archive checks
 
