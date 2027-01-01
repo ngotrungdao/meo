@@ -354,6 +354,8 @@ def main():
         subprocess.run([compiler, "create", "cli", compiler_app.name], cwd=work,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
+        subprocess.run([compiler, "package", "get"], cwd=compiler_app,
+                       env=meow_env, check=True, stdin=subprocess.DEVNULL)
         subprocess.run([compiler, "package", "verify"], cwd=compiler_app,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
@@ -361,6 +363,8 @@ def main():
         subprocess.run([meow, "create", "cli", app.name], cwd=work,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
+        subprocess.run([meow, "package", "get"], cwd=app, env=meow_env,
+                       check=True, stdin=subprocess.DEVNULL)
         subprocess.run([meow, "package", "verify"], cwd=app, env=meow_env,
                        check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
