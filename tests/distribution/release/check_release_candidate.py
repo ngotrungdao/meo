@@ -161,8 +161,11 @@ def isolated_project(compiler, work, env):
     original.rename(moved)
     try:
         active = moved / compiler.name
+        relocated = dict(isolated, MEO_TOOLCHAIN_ROOT=str(moved))
+        if isolated.get("MEO_CLANG") == str(original / "llvm/bin/clang"):
+            relocated["MEO_CLANG"] = str(moved / "llvm/bin/clang")
         result = subprocess.run([active, "run", "--", "upgraded"], cwd=project,
-                                env=isolated, capture_output=True, timeout=150)
+                                env=relocated, capture_output=True, timeout=150)
         if result.returncode or result.stdout.splitlines() != [b"42", b"upgraded"] or b"ALARM" in result.stderr:
             raise RuntimeError(result)
     finally:
@@ -345,6 +348,7 @@ def main():
         subprocess.run([meow, "--help"], cwd=work, env=env, check=True,
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
         meow_env = dict(env, MEOW_CACHE=str(work / "meow-cache"),
+                        PATH=os.pathsep.join([str(root), env["PATH"]]),
                         MEO_TOOLCHAIN_ROOT=str(root))
         subprocess.run([meow, "bootstrap", "install", str(root)], cwd=work,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
