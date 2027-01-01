@@ -467,6 +467,11 @@ case "$0" in */*) dir=${0%/*};; *) dir=.;; esac
 PATH="$dir:${PATH:-/usr/bin:/bin}"
 export PATH
 sdk=$(/usr/bin/xcrun --sdk macosx --show-sdk-path) || exit $?
+for arg do
+  case "$arg" in
+    -c|-S|-E|-M|-MM|-fsyntax-only) exec "$dir/clang.real" -isysroot "$sdk" "$@" ;;
+  esac
+done
 exec "$dir/clang.real" -isysroot "$sdk" --ld-path="$dir/ld64.lld" "$@"
 """)
     write_wrapper(binary_dir / "lldb-dap", """#!/bin/sh
