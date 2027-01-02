@@ -104,6 +104,11 @@ def main():
         assert not any(re.search(rule["match"], "★" + word) for rule in keywords), word
     for word in ("value", "object", "do"):
         assert not any(re.fullmatch(rule["match"], word) for rule in keywords), word
+    identifier = re.compile(syntax["repository"]["identifiers"]["patterns"][0]["match"])
+    for word in ("đôi_mắt", "★count", "́mark", "x٣", "𐐀"):
+        assert identifier.fullmatch(word), word
+    for word in ("٣x", "０x", "𝟡test", "1abc"):
+        assert not identifier.fullmatch(word), word
     number = re.compile(syntax["repository"]["numbers"]["patterns"][0]["match"])
     for literal in ("0xFe_ED", "0B1_0", "0_001", "1_2.0_5e-0_2"):
         if not number.fullmatch(literal):

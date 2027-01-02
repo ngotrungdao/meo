@@ -19,7 +19,7 @@ defines the target for implementation, migration and regression tests.
 
 ### Compatibility evidence
 
-* D1 supersedes the contextual spelling of `final` only. Preserve its
+* D1 changes the name policy for `final` and the other reserved keywords. Preserve its
   value-only semantics and all write checks. Update the working guide and
   variables handbook during implementation. Split the [final-value tests](../tests/language/variables/final_tests.py)
   into reserved-name rejections for `int64 final()` and renamed positive

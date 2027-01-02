@@ -29,6 +29,14 @@ direct nonrecursive callers in scanned C functions against each contract
 and checks the grammar generator for vocabulary macros. A call edge alone cannot
 prove operand identity, diagnostic order or cleanup.
 
+The [frontend vocabulary](../../compiler/src/frontend/lexer_vocabulary.h)
+feeds keyword reservation, operator scanning and generated editor scopes.
+The [syntax project](../../tests/language/syntax/syntax_contract.py)
+checks reserved names, separator errors, cast spacing, unsupported operators
+and publication rollback. The [identifier scanner](../../compiler/src/frontend/source_identifier.h)
+is shared with read-only debugger evaluation. Rename also validates the trial
+program in its original scope.
+
 - [Lifetimes](../../compiler/src/sema/sema_lifetimes.c) decides which scalar
   adapters can forward borrowed strings. Native argument emission and wrapper
   generation use the same proof.

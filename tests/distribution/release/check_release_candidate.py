@@ -430,7 +430,7 @@ def main():
         if sys.platform == "darwin":
             check_mac_author(compiler, work, env)
         verify_install(root, ROOT)
-        for probe in ("lsp_protocol_tests.py", "lsp_reuse_tests.py"):
+        for probe in ("lsp_protocol_tests.py", "lsp_reuse_tests.py", "lsp_rename_tests.py"):
             subprocess.run([sys.executable, "-B", TESTS / "tooling/lsp" / probe, "--compiler", compiler],
                            env=env, cwd=work, check=True)
         if args.engine:

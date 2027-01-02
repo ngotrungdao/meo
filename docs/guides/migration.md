@@ -2,6 +2,24 @@
 
 > **Status:** current · **Authority:** usage guide · **Owner:** applications
 
+## Phase 51 migration
+
+[Keywords and separators](../language/lexical.md#keywords-and-separators)
+apply to every Meo source, including generated bindings and project templates.
+
+| Earlier source | Change |
+| --- | --- |
+| `int64 final()` or `T copy<T : value>(T input)` | Rename the function and its references, for example to `finalResult` or `duplicateItem`. Keep the `final` modifier and `new Type.copy(...)`. |
+| `import geometry { Point, };` | Remove the last comma to get `import geometry { Point };`. Do the same for multiline lists. |
+| `subject as ? Entry` | Write `subject as? Entry`. Move any intervening comment outside the operator. |
+
+Rename a reserved module together with its directory, imports and package
+references. Coordinate exported name changes with downstream callers and
+regenerate C headers and bindings. Preserve external symbol spellings where
+the binding uses an explicit alias. Avoid global string replacement.
+Identifiers named `value` and `object` and existing Unicode spellings remain valid.
+Run `meo check`, then build and run the project's tests.
+
 ## Phase 48 migration
 
 Read the [target rules](../language/nullable.md#phase-48-contract) before

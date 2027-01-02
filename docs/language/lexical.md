@@ -34,7 +34,7 @@ Whitespace and comments after a comma do not count as another item.
 
 Block comments end at the first `*/` and do not nest.
 
-The samples currently use these comment forms:
+These forms are accepted:
 
 ```meo
 // single-line comment
@@ -70,6 +70,12 @@ void main() {
 Simple statements end with a required semicolon (`;`). This includes variable declarations, assignments, return statements, and standalone function calls. The closing brace of a function declaration ends the declaration.
 
 ## Unsupported syntax
+
+For example, `n += 1;` reports `arithmetic compound assignment is unsupported`.
+For a simple local write `n = n + 1;` instead. Preserve single evaluation
+when rewriting an indexed or computed destination. Octal literals such as
+`0o7` are unsupported. Use `7` for the same value.
+See the [Phase 51 migration guide](../guides/migration.md#phase-51-migration).
 
 | Unsupported form | Supported alternative |
 |---|---|

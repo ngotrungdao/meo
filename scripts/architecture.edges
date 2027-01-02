@@ -686,6 +686,8 @@ call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_n
 call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_native_field_write->fatal_error
 call compiler/src/frontend/generic_instances.c compiler/src/core/compiler.c specialization->fatal_error
 call compiler/src/frontend/generic_instances.c compiler/src/core/compiler.c specialize_generic->fatal_error
+call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler.c adjacent_arguments->syntax_error
+call compiler/src/frontend/parser_expressions.c compiler/src/types/sema_types.c adjacent_arguments->type_of
 call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler.c parse_expression->syntax_error
 call compiler/src/frontend/parser_internal.h compiler/src/core/compiler.c require->syntax_error
 call compiler/src/frontend/parser_internal.h compiler/src/core/compiler.c take->syntax_error

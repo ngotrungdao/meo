@@ -44,6 +44,10 @@ def cases():
         yield old, new, "trailing comma"
     yield "20;", "0o7;", "octal integer literals"
     yield "20;", "1 << 2;", "bit shifts"
+    yield "20;", "1 >> 2;", "bit shifts"
+    yield "20;", "id <int64>(1);", "must touch"
+    yield "20;", "id /* comment */ <int64>(1);", "must touch"
+    yield "int64 object = 0;", "own Unary f = (int64 n) => n;", "braced body"
     yield "switch (value)", "object += 1; switch (value)", "compound assignment"
 
 

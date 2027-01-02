@@ -53,8 +53,14 @@ def render():
         "match": r"\\.",
     }
     embedded = {"include": "#embedded-expression"}
-    # The lexer permits non-ASCII symbols as well as letters in identifiers.
-    label = r"(?:[a-zA-Z_]|[^\x00-\x7f])(?:[a-zA-Z_0-9]|[^\x00-\x7f])*"
+    # Match the compiler's pinned Unicode version rather than the editor host's.
+    digits = VOCABULARY.with_name("identifier_digits.h").read_text(encoding="utf-8")
+    starts = [int(n, 16) for n in re.findall(r"0x[0-9a-fA-F]+", digits)]
+    if not starts:
+        raise ValueError("missing Unicode decimal blocks")
+    excluded = "".join(chr(n) + "-" + chr(n + 9) for n in starts)
+    identifier = (r"(?:[a-zA-Z_]|[^\x00-\x7f" + excluded +
+                  r"])(?:[a-zA-Z_0-9]|[^\x00-\x7f])*")
     grammar = {
         "name": "Meo",
         "scopeName": "source.meo",
@@ -114,8 +120,8 @@ def render():
             "loop-labels": {
                 "patterns": [
                     {"name": "entity.name.label.meo",
-                     "match": label + r"(?=\s*:\s*(?:while|for)\b)"},
-                    {"match": r"\b(break|continue)\s+(" + label + r")(?=\s*;)",
+                     "match": identifier + r"(?=\s*:\s*(?:while|for)\b)"},
+                    {"match": r"\b(break|continue)\s+(" + identifier + r")(?=\s*;)",
                      "captures": {"1": {"name": "keyword.control.meo"},
                                   "2": {"name": "entity.name.label.meo"}}},
                 ]
@@ -163,7 +169,7 @@ def render():
             "identifiers": {
                 "patterns": [
                     {"name": "variable.other.meo",
-                     "match": r"[A-Za-z_][A-Za-z0-9_]*"},
+                     "match": identifier},
                 ]
             },
             "embedded-expression": {

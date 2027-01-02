@@ -69,8 +69,18 @@ static void parse_interpolations(Parser *p, Expression *expression) {
     locate(p->token);
 }
 
-static int adjacent_arguments(const Parser *p) {
-    return *p->rest == '<';
+static int adjacent_arguments(Parser *p, Token name) {
+    if (!equal(p->token.text, "<")) return 0;
+    if (name.range.end == p->token.range.begin) return 1;
+    /* An ordinary name may be a comparison operand. Only diagnose a
+       complete call shape starting with a reserved scalar type. */
+    Parser probe = *p;
+    advance(&probe);
+    int scalar = type_of(probe.token.text) != INVALID;
+    locate(p->token);
+    if (scalar && parser_starts_type_arguments(p))
+        syntax_error(p->token, "explicit type arguments must touch the name before '<'");
+    return 0;
 }
 
 static int literal_token(Token t) {
@@ -95,7 +105,7 @@ int parser_starts_lambda(Parser *p) {
         }
     }
     locate(p->token);
-    return equal(probe.token.text, "{");
+    return equal(probe.token.text, "{") || equal(probe.token.text, "=>");
 }
 
 static Function *parse_lambda(Parser *p, int task) {
@@ -169,7 +179,6 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             parse_interpolations(p, expression);
         advance(p);
     } else {
-        int adjacent_type_arguments = adjacent_arguments(p);
         if (take(p, "super")) {
             if (!equal(p->token.text, "?.")) fail("base method calls require super?.method(...)");
             expression->base_call = 1;
@@ -179,6 +188,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             expression->token.qualified = selective_module(p->unit, expression->token.text);
         }
         expression->kind = VARIABLE;
+        int adjacent_type_arguments = adjacent_arguments(p, expression->token);
         if (adjacent_type_arguments && parser_starts_generic_type_receiver(p))
             expression->token = parser_generic_suffix(p, expression->token);
         else if (adjacent_type_arguments && parser_starts_type_arguments(p))
@@ -233,8 +243,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             } else {
                 if (!field->weak_access)
                     require(p, ".");
-                int adjacent_type_arguments = adjacent_arguments(p);
                 field->token = parser_symbol(p);
+                int adjacent_type_arguments = adjacent_arguments(p, field->token);
                 Module *module = NULL;
                 /* A qualified member cannot start another file-level import lookup. */
                 if (!field->weak_access && expression->kind == VARIABLE && !expression->token.qualified)
@@ -276,7 +286,8 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             expression = field;
         }
         expression->range = consumed(p, range);
-        if (equal(p->token.text, "<") && *p->rest == '<')
+        if ((equal(p->token.text, "<") && *p->rest == '<') ||
+            (equal(p->token.text, ">") && *p->rest == '>'))
             syntax_error(p->token, "bit shifts are unsupported");
         if (p->token.text[0] && !p->token.text[1] && strchr("+-*/%", *p->token.text) && *p->rest == '=')
             syntax_error(p->token, "arithmetic compound assignment is unsupported");
