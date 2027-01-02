@@ -42,7 +42,7 @@ int64 touch(int64 inputValue) {
     NativePtr mut = null;
     NativeConstPtr constValue = null;
     int64 balance = 41;
-    try { balance = 42; } finally { balance = balance + 0; }
+    try { balance = (0o25 << 1) & 0xFF; } finally { balance = balance + 0; }
     outer: while (true) {
         while (true) {
             break outer;

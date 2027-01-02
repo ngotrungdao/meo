@@ -34,7 +34,7 @@ name use the [collection index](collections.md#built-in-method-index).
 - `string` — [Text and interpolation](strings.md)
 - `?` `null` `??` `??=` `?.` `?.[` `?.(` — [Optional values, fallback and guarded access](nullable.md)
 - `&` — [Explicit weak projection](variables.md) in prefix position and [bitwise AND](operators.md) between operands
-- `==` `!=` `<=` `>=` `<` `>` `+` `-` `*` `/` `%` `&&` `||` `!` `^` `~` `=` `|` — [Comparison, arithmetic, logic, flags and assignment](operators.md)
+- `<<` `>>` `==` `!=` `<=` `>=` `<` `>` `+` `-` `*` `/` `%` `&&` `||` `!` `^` `~` `=` `|` — [Shifts, masks, comparison, arithmetic, logic, flags and assignment](operators.md)
 - `{` `}` `(` `)` `,` `;` `:` — [Blocks, grouping, separators and terminators](lexical.md)
 - `[` `]` — [Subscripts](iteration.md#indexing-syntax)
 - `.` — [Member access and calls](functions.md)

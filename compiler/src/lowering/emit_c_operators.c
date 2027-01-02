@@ -15,17 +15,22 @@ static int is_int64_min_magnitude(const char *text) {
 Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     const char *text = e->token.text;
     Value left, right;
-    if (equal(text, "~") || equal(text, "|") || equal(text, "&") || equal(text, "^")) {
-        Type type = hint(e->left);
-        StructType *flags = require_flags(type, text);
+    if (bit_operator(text)) {
+        Type type = hint(e);
+        if (!type) type = expected ? expected : INTEGER;
+        BitLayout layout = bit_layout(type, text);
         left = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, type));
-        if (equal(text, "~"))
-            return (Value){emit_c_format("((%s)((~(uint64_t)%s) & %s))",
-                                  emit_c_type(type), left.code,
-                                  emit_c_enum_integer_literal(flags, flags->flags_mask)), type};
-        right = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->right, type));
-        return (Value){emit_c_format("((%s)(%s %s %s))", emit_c_type(type), left.code,
-                              text, right.code), type};
+        const char *rhs = "0";
+        if (e->kind == BINARY) {
+            right = shift_operator(text) ? emit_c_lowering_lower(ctx, e->right, INVALID)
+                                         : emit_c_lowering_expect(ctx, e->right, type);
+            rhs = emit_c_lowering_temporary(ctx, right).code;
+        }
+        const char *bits = emit_c_format("meo_bit_operation('%c', (uint64_t)%s, (uint64_t)%s, %u, %d, UINT64_C(%llu))",
+                                         *text, left.code, rhs, layout.width, layout.sign,
+                                         (unsigned long long)layout.mask);
+        if (layout.sign) bits = emit_c_format("meo_signed_bits(%s)", bits);
+        return (Value){emit_c_format("((%s)%s)", emit_c_type(type), bits), type};
     }
     if (equal(text, "??")) {
         left = emit_c_lowering_lower(ctx, e->left, expected);
@@ -166,7 +171,8 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
     right = emit_c_lowering_expect(ctx, e->right, left.type);
     if (is_integer_type(left.type)) {
         const char *helper = *text == '+' ? "add" : *text == '-' ? "sub" :
-                             *text == '*' ? "mul" : *text == '/' ? "div" : "mod";
+                             *text == '*' ? "mul" : *text == '/' ? "div" : *text == '%' ? "mod" : NULL;
+        if (!helper) fail("internal error: unknown integer operator");
         const char *code = emit_c_format(left.type == TYPE_UINT64 ? "meo_u64_%s(%s, %s)" : "meo_%s(%s, %s)", helper, left.code, right.code);
         if (left.type != INTEGER && left.type != TYPE_UINT64)
             code = emit_c_format("meo_integer_checked(%s, INT64_C(%lld), INT64_C(%lld))",

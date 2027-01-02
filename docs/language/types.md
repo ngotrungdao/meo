@@ -39,7 +39,7 @@ add its C ABI mapping.
 | Boolean | Lowercase `true` and `false` |
 | Null | Lowercase `null` where the type permits null |
 | Character | Single quotes around exactly one valid Unicode scalar after escape processing, as in `'a'`, `'ế'`, and `'\n'`. The type is `char4`. |
-| Integer | Decimal `00023`, hexadecimal `0xFF` or binary `0b1010`. Leading decimal zeros never imply octal. |
+| Integer | Decimal `00023`, hexadecimal `0xFF`, binary `0b1010` or octal `0o755` (also `0O755`, digits 0–7 with the usual separators). Leading decimal zeros never imply octal. |
 | Floating point | Decimal fractions and scientific notation, as in `3.14`, `1.0`, and `1e-3`. A decimal point requires digits on both sides. |
 
 The supported character escapes are `\n`, `\r`, `\t`, `\\`, and `\'`. A
@@ -55,8 +55,8 @@ host conversion routine reports a range error for a subnormal result. Overflow
 and nonzero literals that underflow to zero are compile-time errors; exact zero
 literals are accepted.
 
-Integer magnitudes may use `0x` or `0X` for hexadecimal and `0b` or
-`0B` for binary. Require at least one digit in that base. Hexadecimal
+Integer magnitudes may use `0x` or `0X` for hexadecimal, `0b` or
+`0B` for binary and `0o` or `0O` for octal. Require at least one digit in that base. Hexadecimal
 letters are case insensitive. Prefixed magnitudes must fit uint64 before
 contextual conversion. A minus sign remains a separate unary operator.
 For example, `int8 min = -0x80;` is valid and `int8 badValue = 0x80;`

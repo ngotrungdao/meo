@@ -32,7 +32,7 @@ void main() {
 HELPER = """module lsp_editor;
 
 int64 add(int64 aValue) {
-    return aValue + 1;
+    return aValue + ((0o2 >> 1) & 1);
 }
 """
 MAIN2 = """module lsp_editor;

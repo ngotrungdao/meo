@@ -27,13 +27,15 @@ CASES = (
     ("flags F { all } void main() {}", "conflicts with a built-in member"),
     ("flags F { A } flags G { A } void main() { F xValue = F.A | G.A; }", "expected F, got G"),
     ("flags F { A } void main() { F xValue = F.A | 1; }", "expected F, got int64"),
-    ("import std.console { print }; void main() { print(1 | 2); }", "requires flags operands"),
-    ("import std.console { print }; void main() { print(~1); }", "requires flags operands"),
+    ("import std.console { print }; void main() { print(true | false); }", "requires flags operands"),
+    ("import std.console { print }; void main() { print(~true); }", "requires flags operands"),
     ("flags F { A } void main() { F xValue = F.A + F.A; }", "arithmetic requires numeric operands"),
     ("flags F { A } void main() { F xValue = 1; }", "expected F, got int64"),
     ("import std.console { print }; flags F { A } void main() { print(F.A.has()); }", "expects one positional flags argument"),
     ("import std.console { print }; flags F { A } flags G { A } void main() { print(F.A.has(G.A)); }", "expected F, got G"),
-    ("import std.console { print }; flags F { A } void main() { F? xValue; print(~xValue); }", "expected non-null F"),
+    ("import std.console { print }; flags F { A } void main() { F? xValue; print(~xValue); }", "nullable value types were removed"),
+    ("import std.console { print }; flags F { A } class Box { F bits = F.A; } "
+     "void main() { weak Box view; print(~view?.bits); }", "expected non-null F"),
     ("import std.console { print }; flags F { A } void main() { print(F.A.name()); }", "flags values do not support name()"),
     ("import std.console { print }; flags F { A, B } void main() { F xValue = F.A; switch (xValue) { case F.A: print(1); case F.B: print(2); } }",
      "flags switch requires a default arm"),
@@ -64,7 +66,7 @@ def main():
             raise RuntimeError(f"Wide flags fixture failed to compile: {text}")
         suffix = ".exe" if os.name == "nt" else ""
         status, text = run_command([root / ("main" + suffix)], root)
-        if status != 1 or "does not fit int64" not in text:
+        if status != 1 or "ConversionError" not in text:
             raise RuntimeError(f"Wide flags conversion was not rejected: {text}")
 
         app = root / "app"

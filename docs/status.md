@@ -2,6 +2,10 @@
 
 > **Status:** current · **Authority:** implementation status · **Owner:** project
 
+[Phase 52](../plans/phase-52.md) adds integer masks, shifts and octal
+literals in the source checkout. Host qualification is in progress.
+The existing development pin still targets Phase 51.
+
 [Phase 51](../plans/phase-51.md#verification-record) updates the three-host
 development pin with stdlib 73. Windows x64, Linux x64 and experimental
 macOS arm64 passed the installed CLI, Meow, LSP, debugger and VS Code

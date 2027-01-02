@@ -932,7 +932,7 @@ static int primitive_local_type(const char *type) {
     return 0;
 }
 
-static int enum_literal_number(const char *text, long long *number) {
+static int debug_literal_number(const char *text, long long *number) {
     while (*text == ' ')
         ++text;
     if (*text == '\'') {
@@ -953,7 +953,9 @@ static int enum_literal_number(const char *text, long long *number) {
             *number = strtoll(text, &end, 8);
             return end != text && *end == '\'';
         }
-        *number = *text == '0' ? 0 : (unsigned char)*text;
+        const char *escapes = "abfnrtv";
+        const char *escape = *text ? strchr(escapes, *text) : NULL;
+        *number = escape ? "\a\b\f\n\r\t\v"[escape - escapes] : (unsigned char)*text;
         return *text && text[1] == '\'';
     }
     char *end = NULL;
@@ -1096,7 +1098,13 @@ static void present_value(MeoDebugView *view, MeoJson *value, const char *key,
         display = "<unavailable>";
     else if (!strcmp(type, "bool"))
         display = child_is_true(text) ? "true" : "false";
-    else if (enumeration && enum_literal_number(text, &number)) {
+    else if ((!strcmp(type, "int8") || !strcmp(type, "uint8")) &&
+             *text == '\'' && debug_literal_number(text, &number)) {
+        /* LLDB renders C byte types as character literals. */
+        if (!strcmp(type, "int8") && number > INT8_MAX) number -= UINT8_MAX + 1;
+        snprintf(buffer, sizeof(buffer), "%lld", number);
+        display = buffer;
+    } else if (enumeration && debug_literal_number(text, &number)) {
         snprintf(buffer, sizeof(buffer), "%s(%lld)", type, number);
         display = buffer;
     } else if (!primitive_local_type(type)) {

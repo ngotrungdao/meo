@@ -418,7 +418,7 @@ static Type expression_type(Expression *e, int exact) {
         if (comparison(e->token.text) || short_circuit(e))
             return BOOL;
         Type left = hint(e->left);
-        Type operand = left ? left : hint(e->right);
+        Type operand = left || shift_operator(e->token.text) ? left : hint(e->right);
         if (exact && !operand)
             return has_fractional_literal(e) ? FLOAT : INTEGER;
         return operand;

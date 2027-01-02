@@ -6,6 +6,22 @@
 
 ## Operators
 
+All eight fixed-width integers support bitwise AND `&`, OR `|`, XOR `^` and
+complement `~`. Typed mask operands must have the same integer type.
+Complement flips every bit within that width. [Flags](types.md) retain
+their declared-bit mask. Prefix `&` remains weak projection.
+
+Contiguous `<<` and `>>` shift integers only. The left operand determines
+the result type and width. Left shift discards outgoing bits and fills
+with zeros. Right shift copies the sign bit for signed types and fills
+with zeros otherwise. For a uint32 color, `(color >> 8) & 0xFF` extracts
+the green byte from RGB. There is no `>>>`, `<<=` or `>>=`.
+
+The count may have any integer type and must be nonnegative and less
+than the left width. Invalid constant counts fail compilation even in
+skipped branches. Dynamic counts fault with cleanup only when executed.
+For example, shifting a uint8 by 8 is invalid. Counts never wrap.
+
 The arithmetic operators are:
 
 ```text
@@ -27,6 +43,7 @@ the default grouping. Each row has one precedence level.
 | Prefix `-`, `!`, `~`, `&`, `await`, `transfer` | Right to left |
 | `*`, `/`, `%` | Left to right |
 | `+`, `-` | Left to right |
+| `<<`, `>>` | Left to right |
 | `<`, `<=`, `>`, `>=`, `is`, `as`, `as?` | Left to right |
 | `==`, `!=` | Left to right |
 | `&` | Left to right |

@@ -455,7 +455,7 @@ void discover(Expression *e, Type expected, Class *weak) {
         Type input = expression_value_type(e->left);
         if (input) {
             locate(e->token);
-            if (equal(e->token.text, "~")) require_flags(input, e->token.text);
+            if (equal(e->token.text, "~")) bit_layout(input, e->token.text);
             else require_arithmetic(input, e->token.text, 0);
         }
         return;

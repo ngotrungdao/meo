@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VOCABULARY = ROOT / "compiler/src/frontend/lexer_vocabulary.h"
 GRAMMAR = ROOT / "editors/vscode/syntaxes/meo.tmLanguage.json"
 CATEGORIES = ("CONTROL", "DECLARATION", "MODIFIER", "LITERALS",
-              "OPERATOR_WORDS", "TYPES", "OPERATORS", "PUNCTUATION")
+              "OPERATOR_WORDS", "TYPES", "MASKS", "COMPARISONS", "SHIFTS", "OPERATORS", "PUNCTUATION")
 
 
 def vocabulary():
@@ -28,7 +28,16 @@ def vocabulary():
         if not words:
             raise ValueError("empty vocabulary category " + category)
         result[category] = words
+    for family in ("MASKS", "COMPARISONS", "SHIFTS"):
+        result["OPERATORS"].extend(result.pop(family))
     return result
+
+
+def radix_pattern():
+    text = VOCABULARY.read_text(encoding="utf-8")
+    return "|".join(
+        f"0[{prefix}][{digits}](?:_?[{digits}])*"
+        for prefix, digits in re.findall(r'X\("(\w+)", \d+, "([^"]+)"\)', text))
 
 
 def word_pattern(words):
@@ -122,7 +131,7 @@ def render():
             "numbers": {
                 "patterns": [
                     {"name": "constant.numeric.meo",
-                     "match": r"\b(?:0[xX][0-9a-fA-F](?:_?[0-9a-fA-F])*|0[bB][01](?:_?[01])*|[0-9](?:_?[0-9])*(?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9](?:_?[0-9])*)?)\b"},
+                     "match": r"\b(?:" + radix_pattern() + r"|[0-9](?:_?[0-9])*(?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9](?:_?[0-9])*)?)\b"},
                 ]
             },
             "loop-labels": {

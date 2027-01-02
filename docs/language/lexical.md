@@ -73,8 +73,7 @@ Simple statements end with a required semicolon (`;`). This includes variable de
 
 For example, `n += 1;` reports `arithmetic compound assignment is unsupported`.
 For a simple local write `n = n + 1;` instead. Preserve single evaluation
-when rewriting an indexed or computed destination. Octal literals such as
-`0o7` are unsupported. Use `7` for the same value.
+when rewriting an indexed or computed destination. See [integer literals](types.md) for octal notation.
 See the [Phase 51 migration guide](../guides/migration.md#phase-51-migration).
 
 | Unsupported form | Supported alternative |
@@ -87,7 +86,7 @@ See the [Phase 51 migration guide](../guides/migration.md#phase-51-migration).
 | Multiple keys in one index operation | Pass one key per index operation. |
 | Switch guards and collection patterns | Test conditions or inspect collection elements in ordinary control flow. |
 
-Bit shifts such as `<<` are also unsupported. See the [operator table](operators.md#operators)
+See the [operator table](operators.md#operators)
 for the complete set of expression operators.
 
 ---

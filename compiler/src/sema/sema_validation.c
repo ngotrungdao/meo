@@ -454,10 +454,13 @@ void require_arithmetic(Type type, const char *op, int optional) {
     if (*op == '%' && !is_integer_type(type)) fail("modulo requires integer operands");
 }
 
-StructType *require_flags(Type type, const char *op) {
+BitLayout bit_layout(Type type, const char *op) {
+    if (is_integer_type(type)) return integer_layout(type);
+    if (shift_operator(op)) fail("operator '%s' requires integer operands", op);
     StructType *flags = struct_for_type(type);
-    if (!flags || !flags->flags_type) fail("operator '%s' requires flags operands", op);
-    return flags;
+    if (!flags || !flags->flags_type)
+        fail("operator '%s' requires flags operands or matching integers", op);
+    return (BitLayout){64, 0, flags->flags_mask};
 }
 
 void require_destination_type(Type expected, Type actual, int optional, const char *role) {

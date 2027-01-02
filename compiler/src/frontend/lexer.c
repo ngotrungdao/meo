@@ -47,8 +47,18 @@ static Operator punctuation(const char *s) {
     return best;
 }
 
+const char *infix_shift(Parser *p) {
+#define PAIR(word, level) if (p->token.text[0] == word[0] && !p->token.text[1] && *p->rest == word[1]) return word;
+    MEO_VOCABULARY_SHIFTS(PAIR)
+#undef PAIR
+    return NULL;
+}
+
 int infix_precedence(const char *s) {
     if (equal(s, "as") || equal(s, "is")) return 8;
+#define POWER(word, power) if (equal(s, word)) return power;
+    MEO_VOCABULARY_SHIFTS(POWER)
+#undef POWER
     return punctuation(s).level;
 }
 
@@ -75,9 +85,8 @@ static const char *digits(Parser *p, const char *s, unsigned base) {
 }
 
 // Keep the file range intact. All numeric consumers use decimal text.
-static const char *number_text(Parser *p, const char *s, const char *end) {
-    if (*s == '0' && end - s >= 3 && strchr("xXbB", s[1])) {
-        unsigned base = s[1] == 'x' || s[1] == 'X' ? 16 : 2;
+static const char *number_text(Parser *p, const char *s, const char *end, unsigned base) {
+    if (base) {
         uint64_t value = 0;
         for (s += 2; s < end; ++s) {
             if (*s == '_') continue;
@@ -99,13 +108,16 @@ static const char *number_text(Parser *p, const char *s, const char *end) {
     return out;
 }
 
-static const char *scan_literal(Parser *p, const char *s, Kind *kind) {
+static const char *scan_literal(Parser *p, const char *s, Kind *kind, unsigned *radix) {
     if (isdigit((unsigned char)*s)) {
-        if (*s == '0' && (s[1] == 'o' || s[1] == 'O'))
-            lex_fail(p, "octal integer literals are unsupported");
         *kind = NUMBER;
-        if (*s == '0' && s[1] && strchr("xXbB", s[1])) {
-            unsigned base = s[1] == 'x' || s[1] == 'X' ? 16 : 2;
+        if (*s == '0' && s[1]) {
+#define RADIX(prefix, base, chars) if (strchr(prefix, s[1])) *radix = base;
+            MEO_RADICES(RADIX)
+#undef RADIX
+        }
+        if (*radix) {
+            unsigned base = *radix;
             s = digits(p, s + 2, base);
             if (isalnum((unsigned char)*s) || *s == '.') lex_fail(p, "invalid base-%u integer literal", base);
             return s;
@@ -190,6 +202,7 @@ void advance(Parser *p) {
             break;
         }
     }
+    unsigned radix = 0;
     start = s;
     if (!*s) {
         kind = END;
@@ -201,7 +214,7 @@ void advance(Parser *p) {
         lex_fail(p, "identifier cannot begin with a decimal digit");
         return;
     } else if (isdigit((unsigned char)*s) || *s == '\'' || *s == '"' || *s == 96) {
-        s = scan_literal(p, s, &kind);
+        s = scan_literal(p, s, &kind, &radix);
     } else {
         kind = SYMBOL;
         Operator op = punctuation(s);
@@ -209,7 +222,7 @@ void advance(Parser *p) {
             lex_fail(p, "unexpected source byte 0x%02x", (unsigned char)*s);
         s += op.width;
     }
-    p->token = (Token){kind, kind == NUMBER ? number_text(p, start, s) : slice(start, (size_t)(s - start)), meo_context->line, p->path, p->unit};
+    p->token = (Token){kind, kind == NUMBER ? number_text(p, start, s, radix) : slice(start, (size_t)(s - start)), meo_context->line, p->path, p->unit};
     p->token.range = spelling(p, start, s);
     p->rest = s;
     locate(p->token);

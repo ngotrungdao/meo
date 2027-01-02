@@ -980,3 +980,4 @@ context compiler/src/sema/sema_specialization.c recheck_cursor_proofs->semantic_
 # Shared project verification uses analysis overlays and the existing standard digest provider.
 call driver/analysis/analysis_project.c compiler/src/core/analysis.c project_input_override->meo_analysis_override_text
 include driver/host/package_digest.h stdlib/hash/native/hash.h
+include compiler/src/symbols/sema_lookup.c compiler/src/frontend/lexer_vocabulary.h

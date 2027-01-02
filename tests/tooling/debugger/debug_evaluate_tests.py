@@ -123,6 +123,8 @@ int64 inspect(int64 aValue, int64 bValue) {
     }
     bool okValue = aValue < bValue;
     Color color = Color.Green;
+    int8 signedBits = -3 >> aValue;
+    uint8 octalBits = (0o17 << bValue) & 0xFF;
     int64 sumValue = aValue + bValue;
     unsafe { checkpoint(); }
     int64 checkedValue = sumValue;
@@ -276,6 +278,8 @@ def main():
                 }))["body"]["variables"]
                 names = {child["name"] for child in children}
                 assert "status" in names and ("value" in names) == (name == "delivery1"), children
+            expect_value(dap, frame, "signedBits", "-2", "int8")
+            expect_value(dap, frame, "octalBits", "60", "uint8")
             expect_value(dap, frame, "delivery1.value.pairValue.yValue", "12", "int64")
             for name in ("missed", "closedResult"):
                 expect_rejected(dap, frame, name + ".value", "payload unavailable")
@@ -310,7 +314,7 @@ def main():
             expect_value(dap, frame, "color", "Color(2)", "Color")
             expect_value(dap, frame, "pairValue.yValue", "12", "int64")
             expect_rejected(dap, frame, "aValue + 1", "field paths")
-            for bad in ("*aValue", "&aValue", "pairValue->xValue", "aValue = 2", "aValue++", "v_" + "a" * 512):
+            for bad in ("aValue << 1", "*aValue", "&aValue", "pairValue->xValue", "aValue = 2", "aValue++", "v_" + "a" * 512):
                 expect_rejected(dap, frame, bad, "field paths")
             for bad in ("boxValue.missing.yValue", "boxValue.pairValue.yValue()", "boxValue.pairValue.yValue.extra"):
                 expect_rejected(dap, frame, bad, "unavailable")

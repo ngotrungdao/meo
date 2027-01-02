@@ -40,7 +40,8 @@ int64 size(final int64 blocks) {
 - Module declarations require compile-time values. The evaluator accepts
   typed literals, other module finals, checked numeric operations, finite
   floating results, numeric conversions, Boolean logic, comparisons,
-  enum members, flag operations and positional value records whose fields
+  [integer masks and shifts](operators.md), enum members, flag operations
+  and positional value records whose fields
   are recursively eligible. Runtime calls, cycles, arbitrary constructors
   and owned or weak object graphs are excluded. Ordinary visibility,
   qualified aliases and selective imports apply. A module value cannot be
@@ -63,6 +64,7 @@ int64 size(final int64 blocks) {
 | Operation | Module final | Local final or ordinary expression |
 | --- | --- | --- |
 | Checked numeric and `char4` conversion | Fold at compile time, diagnose invalid values | Checked at execution |
+| Integer shifts | Fold with the left width | Reject invalid constant counts at compile time. Check dynamic counts on execution. |
 | Checked attempt such as `tryToChar4()` | Excluded | Requires a fallback on conversion failure |
 | Boolean equality and numeric comparisons | Fold compatible operands | Same operand rules |
 | Enum `==` and `!=` | Same enum type only | Same enum type only |

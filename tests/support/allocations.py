@@ -87,12 +87,17 @@ def audit_compiler_cleanup(root, c, valid, *rejections):
     print(report.stdout.strip(), flush=True)
 
 
-def audit_allocations(root, c, source, expected, *, sweep=True):
+def allocation_probe(root, c, source):
     invoke(root, c, "--emit-c", source, "program.c")
     probe = root / ("tracked" + c.suffix)
     invoke(root, *toolchain(c), "-std=c99", "-DMEO_RUNTIME_VALIDATE",
            "-DMEO_COUNT_ATTEMPTS", "-DMEO_REPORT_LIVE_BYTES", "-I", root,
            FIX / "memory/allocations/providers/allocation_probe.c", "-lm", "-o", probe)
+    return probe
+
+
+def audit_allocations(root, c, source, expected, *, sweep=True):
+    probe = allocation_probe(root, c, source)
     stats = ledger(probe, root, expected, ["count"])
     if not sweep:
         print("PASS runtime allocation ledger", stats, flush=True)

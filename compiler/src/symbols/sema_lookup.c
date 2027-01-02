@@ -1,5 +1,6 @@
 #include "../sema/sema_internal.h"
 #include <string.h>
+#include "../frontend/lexer_vocabulary.h"
 
 
 /* Generated closures have their own receiver, but inherit lexical access. */
@@ -231,9 +232,22 @@ void restore_scope(SemanticScope outer) {
     meo_context->semantic_function = outer.semantic_function;
 }
 
-int comparison(const char *operator) {
-    return strchr("=!<>", *operator) != NULL;
+#define MATCH_OPERATOR(word, level) if (equal(op, word)) return 1;
+int comparison(const char *op) {
+    MEO_VOCABULARY_COMPARISONS(MATCH_OPERATOR)
+    return 0;
 }
+
+int shift_operator(const char *op) {
+    MEO_VOCABULARY_SHIFTS(MATCH_OPERATOR)
+    return 0;
+}
+
+int bit_operator(const char *op) {
+    MEO_VOCABULARY_MASKS(MATCH_OPERATOR)
+    return shift_operator(op);
+}
+#undef MATCH_OPERATOR
 
 /* Functions are appended during parsing, default binding and specialization.
    Track the next link, not a snapshot of its value. Keep declaration order

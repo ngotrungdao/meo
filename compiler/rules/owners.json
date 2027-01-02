@@ -3,6 +3,142 @@
   "authority": "Each decision references one implementation contract. Consumers include indirect users. Direct callers are exhaustive for scanned nonrecursive C calls.",
   "rules": [
     {
+      "audit_group": "bits-bit_layout",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "bit_layout",
+          "facts": "Integer width, sign and declared flag masks for legal bit operands.",
+          "owner": "bit_layout"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "discover_binary"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover"
+        },
+        {
+          "file": "compiler/src/sema/sema_finals.c",
+          "symbol": "evaluate"
+        },
+        {
+          "file": "compiler/src/sema/sema_finals.c",
+          "symbol": "check_shift_count"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "symbol": "emit_c_lower_operator"
+        }
+      ],
+      "tests": [
+        "tests/language/syntax/integer_bits.py"
+      ]
+    },
+    {
+      "audit_group": "bits-check_shift_count",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "check_shift_count",
+          "facts": "Constant count eligibility and rejection before control-flow pruning.",
+          "owner": "check_shift_count"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "discover_binary"
+        }
+      ],
+      "tests": [
+        "tests/language/syntax/integer_bits.py"
+      ]
+    },
+    {
+      "audit_group": "bits-bit_operator",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "bit_operator",
+          "facts": "Exact membership in the integer mask and shift operator families.",
+          "owner": "bit_operator"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_inference.c",
+          "symbol": "numeric_default"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "discover_binary"
+        },
+        {
+          "file": "compiler/src/sema/sema_finals.c",
+          "symbol": "evaluate"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "symbol": "emit_c_lower_operator"
+        }
+      ],
+      "tests": [
+        "tests/language/syntax/integer_bits.py"
+      ]
+    },
+    {
+      "audit_group": "bits-shift_operator",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "shift_operator",
+          "facts": "Independent count operand and left-directed integer result.",
+          "owner": "shift_operator"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "symbol": "bit_operator"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "bit_layout"
+        },
+        {
+          "file": "compiler/src/sema/sema_destinations.c",
+          "symbol": "discover_binary"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "expression_type"
+        },
+        {
+          "file": "compiler/src/sema/sema_inference.c",
+          "symbol": "numeric_default"
+        },
+        {
+          "file": "compiler/src/effects/sema_program.c",
+          "symbol": "program_expression_type"
+        },
+        {
+          "file": "compiler/src/sema/sema_finals.c",
+          "symbol": "evaluate"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_operators.c",
+          "symbol": "emit_c_lower_operator"
+        }
+      ],
+      "tests": [
+        "tests/language/syntax/integer_bits.py"
+      ]
+    },
+    {
       "audit_group": "receive-proof",
       "classification": "shared-owner",
       "decisions": [
@@ -2785,6 +2921,48 @@
     }
   ],
   "contracts": {
+    "bit_layout": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_destinations.c#discover_binary",
+        "compiler/src/sema/sema_specialization.c#discover",
+        "compiler/src/sema/sema_finals.c#evaluate",
+        "compiler/src/sema/sema_finals.c#check_shift_count",
+        "compiler/src/lowering/emit_c_operators.c#emit_c_lower_operator"
+      ]
+    },
+    "check_shift_count": {
+      "file": "compiler/src/sema/sema_finals.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_destinations.c#discover_binary"
+      ]
+    },
+    "bit_operator": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/sema/sema_inference.c#numeric_default",
+        "compiler/src/sema/sema_destinations.c#discover_binary",
+        "compiler/src/sema/sema_finals.c#evaluate",
+        "compiler/src/lowering/emit_c_operators.c#emit_c_lower_operator"
+      ]
+    },
+    "shift_operator": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/symbols/sema_lookup.c#bit_operator",
+        "compiler/src/sema/sema_validation.c#bit_layout",
+        "compiler/src/sema/sema_destinations.c#discover_binary",
+        "compiler/src/sema/sema_expressions.c#expression_type",
+        "compiler/src/sema/sema_inference.c#numeric_default",
+        "compiler/src/effects/sema_program.c#program_expression_type",
+        "compiler/src/sema/sema_finals.c#evaluate",
+        "compiler/src/lowering/emit_c_operators.c#emit_c_lower_operator"
+      ]
+    },
     "MEO_DEBUG_SCALARS": {
       "file": "compiler/src/debug/scalar_facts.h",
       "stage": "debug",

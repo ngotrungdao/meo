@@ -111,12 +111,15 @@ def main():
     for word in ("٣x", "０x", "𝟡test", "1abc"):
         assert not identifier.fullmatch(word), word
     number = re.compile(syntax["repository"]["numbers"]["patterns"][0]["match"])
-    for literal in ("0xFe_ED", "0B1_0", "0_001", "1_2.0_5e-0_2"):
+    for literal in ("0o7_55", "0O0", "0xFe_ED", "0B1_0", "0_001", "1_2.0_5e-0_2"):
         if not number.fullmatch(literal):
             raise RuntimeError("missing numeric token " + literal)
-    for bad in ("0x", "0b2", "1__0", "1_.0", "0x_1", "1e_2"):
+    for bad in ("0o", "0o8", "0O_7", "0x", "0b2", "1__0", "1_.0", "0x_1", "1e_2"):
         if number.fullmatch(bad):
             raise RuntimeError("malformed numeric token " + bad)
+    operators = syntax["repository"]["operators"]["patterns"]
+    for shift in ("<<", ">>"):
+        assert any(re.fullmatch(rule["match"], shift) for rule in operators)
     for name in ("comments", "strings", "numbers", "keywords", "operators",
                  "punctuation", "embedded-expression"):
         if name not in syntax.get("repository", {}):

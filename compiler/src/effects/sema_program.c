@@ -175,6 +175,7 @@ static Type program_expression_type(Expression *expression) {
             equal(expression->token.text, "||") || equal(expression->token.text, "??"))
             return BOOL;
         Type left = program_expression_type(expression->left);
+        if (shift_operator(expression->token.text)) return left;
         Type right = program_expression_type(expression->right);
         if (left == FLOAT || right == FLOAT) return FLOAT;
         return left != INVALID ? left : right;

@@ -2,6 +2,18 @@
   "schema": 1,
   "entries": [
     {
+      "id": "integer-bits",
+      "topics": ["language", "compiler"],
+      "subsystem": "Fixed-width integer operators and octal literals",
+      "rules": ["52.3"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS integer masks, shifts, octal, rollback and dynamic fault",
+      "command": ["{python}", "-B", "tests/language/syntax/integer_bits.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "syntax-consistency",
       "topics": ["language", "compiler"],
       "subsystem": "Reserved names, separators, cast adjacency and Unicode",

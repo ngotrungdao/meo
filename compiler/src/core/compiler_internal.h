@@ -196,11 +196,20 @@ static inline int is_native_pointer(Type type) {
 static inline int is_integer_type(Type type) {
     return type >= INTEGER && type <= TYPE_UINT64;
 }
-/* Magnitudes for nonnegative integer literals, indexed by integer Type. */
+typedef struct { unsigned width; int sign; uint64_t mask; } BitLayout;
+static inline BitLayout integer_layout(Type type) {
+    static const BitLayout layouts[] = {
+        [INTEGER] = {64, 1, UINT64_MAX},
+        [TYPE_INT8] = {8, 1, UINT8_MAX}, [TYPE_UINT8] = {8, 0, UINT8_MAX},
+        [TYPE_INT16] = {16, 1, UINT16_MAX}, [TYPE_UINT16] = {16, 0, UINT16_MAX},
+        [TYPE_INT32] = {32, 1, UINT32_MAX}, [TYPE_UINT32] = {32, 0, UINT32_MAX},
+        [TYPE_UINT64] = {64, 0, UINT64_MAX}
+    };
+    return layouts[type];
+}
 static inline uint64_t integer_maximum(Type type) {
-    static const uint64_t limits[] = {INT64_MAX, INT8_MAX, INT16_MAX, INT32_MAX,
-                                      UINT8_MAX, UINT16_MAX, UINT32_MAX, UINT64_MAX};
-    return limits[type - INTEGER];
+    BitLayout layout = integer_layout(type);
+    return layout.mask >> layout.sign;
 }
 static inline int is_float_type(Type type) {
     return type == FLOAT || type == FLOAT32;
@@ -1170,7 +1179,10 @@ Function *require_task_initializer(Expression *expression, Class *owner);
 void require_comparison(Type type, const char *op, int optional);
 void require_arithmetic(Type type, const char *op, int optional);
 void require_equal_layout(Type left, Type right);
-StructType *require_flags(Type type, const char *op);
+int shift_operator(const char *op);
+int bit_operator(const char *op);
+BitLayout bit_layout(Type type, const char *op);
+void check_shift_count(Expression *e, Type type);
 typedef struct {
     Binding *binding;
     Expression *source;

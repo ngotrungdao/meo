@@ -21,7 +21,7 @@ void main() {
     // Unicode ☃ and { in comments
     /* comment
        } keep indentation */
-    int64 café = 42;
+    int64 café = (0O2_5 << 1) & 0xFF;
     string textValue2 = `first
    second {x}`;
     print(`🌍 ${café}`);

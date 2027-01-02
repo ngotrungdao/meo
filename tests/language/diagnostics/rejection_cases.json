@@ -81,7 +81,7 @@
         "reject_syntax_switch_guard": "expected ':', got 'if'",
         "reject_syntax_switch_list": "expected an identifier, got '['",
         "reject_syntax_index_multi": "expected ']', got ','",
-        "reject_syntax_shift": "bit shifts are unsupported",
+        "reject_syntax_shift": "invalid shift count",
         "reject_syntax_variadic": "expected an identifier, got '.'",
         "reject_syntax_type_overload": "duplicate function 'f' with 1 parameters",
         "reject_syntax_method_overload": "duplicate method 'f'",

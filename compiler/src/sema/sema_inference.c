@@ -65,7 +65,8 @@ Type numeric_default(Expression *input) {
         return has_fractional_literal(input) ? FLOAT : INTEGER;
     if (input->kind == BINARY) {
         const char *op = input->token.text;
-        if (!(equal(op, "+") || equal(op, "-") || equal(op, "*") || equal(op, "/") || equal(op, "%")))
+        if (shift_operator(op)) return numeric_default(input->left);
+        if (!bit_operator(op) && !(equal(op, "+") || equal(op, "-") || equal(op, "*") || equal(op, "/") || equal(op, "%")))
             return INVALID;
         Type left = numeric_default(input->left), right = numeric_default(input->right);
         if (left && right)

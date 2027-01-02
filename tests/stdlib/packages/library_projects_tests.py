@@ -56,11 +56,11 @@ def abi(compiler, root):
     (app / "meo.toml").write_text("[package]\nname='exports'\nkind='library'\n")
     src = (HERE / "interop/abi/abi_v2/exports.meo").read_text(encoding="utf8")
     headers = []
-    for number in ("42", "0x2_a"):
+    for number in ("42", "0x2_a", "0o5_2", "0O52"):
         (folder / "lib.meo").write_text(src + '\nexport "C" int64 answer() { return ' + number + '; }\n')
         bundle = Path(command(app, compiler, "build").decode())
         headers.append((bundle / "exports.h").read_bytes())
-    require(headers[0] == headers[1] and b"answer" in headers[0], "ABI header mismatch")
+    require(len(set(headers)) == 1 and b"answer" in headers[0], "ABI header mismatch")
     print("PASS ABI v2 export fixture with equivalent literal spellings", flush=True)
 
 
@@ -84,7 +84,8 @@ def projects(compiler, root):
         ("class Box {}\nvoid main() {\n own List<embed Box> items = new List<embed Box>();\n items[0] = new Box();\n}", "embedded list elements cannot be assigned", "items"),
         ("class Box { int64 xValue; }\nalias Read = int64 Function();\nvoid main() {\n own Box xOwner = new Box();\n own Read callOwner = () { return xOwner.xValue; };\n}", "closure cannot capture strong owner", "xOwner"),
     ]
-    for literal, hint in (("0x", "digit"), ("0b12", "base-2"), ("1__0", "separator"),
+    for literal, hint in (("0x", "digit"), ("0b12", "base-2"), ("0o78", "base-8"),
+                          ("0O_7", "digit"), ("0o400", "uint8"), ("1__0", "separator"),
                           ("12_", "separator"), ("0x_1", "digit"), ("1.2_e3", "separator"),
                           ("1e_9", "exponent"), ("0x10000000000000000", "uint64"),
                           ("0x100", "uint8")):

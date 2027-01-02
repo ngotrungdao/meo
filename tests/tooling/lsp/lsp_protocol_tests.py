@@ -42,6 +42,7 @@ def main():
         project = root / "lsp_core"
         source = project / "src" / "lsp_core" / "main.meo"
         original = source.read_text(encoding="utf-8")
+        original += "\nuint8 bits(uint64 n) { return (0o7 << n) & 0xFF; }\n"
         uri = test_uri(source)
         root_uri = test_uri(project)
 
@@ -67,8 +68,14 @@ def main():
         client.send_notification("initialized", {})
 
         client.send_notification("textDocument/didOpen", {
-            "textDocument": {"uri": uri, "languageId": "meo", "version": 1,
-                             "text": original},
+            "textDocument": {"uri": uri, "languageId": "meo", "version": 0,
+                             "text": original.replace("0o7 << n", "0o7 << 8")},
+        })
+        invalid = client.notification("textDocument/publishDiagnostics",
+                                      lambda m: m["params"].get("uri") == uri)
+        assert "invalid shift count" in invalid["params"]["diagnostics"][0]["message"], invalid
+        client.send_notification("textDocument/didChange", {
+            "textDocument": {"uri": uri, "version": 1}, "contentChanges": [{"text": original}],
         })
         opened = client.notification(
             "textDocument/publishDiagnostics",

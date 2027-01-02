@@ -175,8 +175,9 @@ void discover_binary(Expression *e, Type expected) {
         flow_restore(saved);
         return;
     }
+    int shift = shift_operator(e->token.text);
     Type operand = inference_hint(e->left);
-    if (!operand)
+    if (!operand && !shift)
         operand = inference_hint(e->right);
     if (!operand && !comparison(e->token.text))
         operand = expected;
@@ -199,6 +200,16 @@ void discover_binary(Expression *e, Type expected) {
     if (!context && has_fractional_literal(e)) context = FLOAT;
     Type lhs = fallback ? expression_storage_type(e->left) :
                null_test ? INVALID : value_at_use(e->left, context);
+    if (shift) {
+        discover(e->right, INVALID, NULL);
+        check_operand(e->right, INVALID);
+        locate(e->token);
+        if (lhs) bit_layout(lhs, e->token.text);
+        Type count = expression_value_type(e->right);
+        if (count) bit_layout(count, e->token.text);
+        if (lhs) check_shift_count(e, lhs);
+        return;
+    }
     discover(e->right, operand, NULL);
     if (!fallback && !(equality && is_null_literal(e->right))) check_operand(e->right, INVALID);
     if (null_test) {
@@ -232,8 +243,8 @@ void discover_binary(Expression *e, Type expected) {
            destination alone cannot turn numeric addition into text. */
         e->text_concatenation = 1;
         require_value_type(TEXT, base, 0);
-    } else if (equal(op, "|") || equal(op, "&") || equal(op, "^")) {
-        require_flags(base, op);
+    } else if (bit_operator(op)) {
+        bit_layout(base, op);
     } else {
         require_arithmetic(base, op, 0);
     }

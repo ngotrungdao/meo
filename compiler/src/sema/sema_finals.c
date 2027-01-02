@@ -1,4 +1,5 @@
 #include "sema_internal.h"
+#include "core/bit_result.h"
 #include <errno.h>
 #include <math.h>
 #include <stdlib.h>
@@ -231,12 +232,20 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
         if (is_float_type(t)) return real_value(t, -a.real);
         if (is_integer_type(t)) return arithmetic(t, '-', 0, live ? a.bits : 0);
     }
-    if (record && record->flags_type && (equal(op,"~") || equal(op,"|") || equal(op,"&") || equal(op,"^")) &&
-        (e->kind == NEGATE || e->kind == BINARY)) {
-        uint64_t x = evaluate(e->left, t, depth+1, live).bits;
-        if (*op == '~') return integer(t, ~x & record->flags_mask);
-        uint64_t y = evaluate(e->right, t, depth+1, live).bits;
-        return integer(t, *op == '|' ? x|y : *op == '&' ? x&y : x^y);
+    if ((e->kind == NEGATE || e->kind == BINARY) && bit_operator(op)) {
+        FinalValue x = evaluate(e->left, t, depth+1, live);
+        BitLayout layout = bit_layout(x.type, op);
+        int shift = shift_operator(op);
+        uint64_t y = 0, result;
+        if (e->kind == BINARY) {
+            FinalValue rhs = evaluate(e->right, shift ? INVALID : x.type, depth+1, live || shift);
+            if (shift) bit_layout(rhs.type, op);
+            y = rhs.bits;
+        }
+        locate(e->token);
+        if (!fixed_width_bit_result(*op, x.bits, y, layout.width, layout.sign, layout.mask, &result))
+            fail("invalid shift count for %s", type_name(x.type));
+        return integer(x.type, result);
     }
     if (e->kind == BINARY) {
         if (short_circuit(e) && (!t || t == BOOL)) {
@@ -296,6 +305,27 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
     }
     fail("module final requires a compile-time expression");
     return (FinalValue){0};
+}
+
+/* Reuse the module evaluator only for compile-time numeric operands.
+   Never execute a call or inspect the current value of a local. */
+static int constant_count(Expression *e) {
+    if (e->final_read) return 1;
+    if (e->kind == LITERAL) return e->token.kind == NUMBER;
+    if (e->kind == NEGATE) return constant_count(e->left);
+    if (e->kind == METHOD && !strncmp(e->token.text, "to", 2))
+        return constant_count(e->left);
+    return e->kind == BINARY && constant_count(e->left) && constant_count(e->right);
+}
+
+void check_shift_count(Expression *e, Type type) {
+    if (!constant_count(e->right)) return;
+    BitLayout layout = bit_layout(type, e->token.text);
+    FinalValue count = evaluate(e->right, INVALID, 0, 1);
+    uint64_t unused;
+    locate(e->token);
+    if (!fixed_width_bit_result(*e->token.text, 0, count.bits, layout.width, layout.sign, layout.mask, &unused))
+        fail("invalid shift count for %s", type_name(type));
 }
 
 void validate_module_finals(void) {

@@ -54,10 +54,20 @@
     X("Receiver") X("ReceiveResult") X("Sender") X("Set") X("string") X("Task") \
     X("uint8") X("uint16") X("uint32") X("uint64") X("void")
 
+#define MEO_RADICES(X) X("xX", 16, "0-9a-fA-F") X("bB", 2, "01") X("oO", 8, "0-7")
+
+#define MEO_VOCABULARY_SHIFTS(X) X("<<", 9) X(">>", 9)
+
+#define MEO_VOCABULARY_COMPARISONS(X) \
+    X("==", 7) X("!=", 7) X("<=", 8) X(">=", 8) X("<", 8) X(">", 8)
+
+#define MEO_VOCABULARY_MASKS(X) X("|", 4) X("&", 6) X("^", 5) X("~", 0)
+
 #define MEO_VOCABULARY_OPERATORS(X) \
-    X("?""?=", 0) X("??", COALESCE_PRECEDENCE) X("?.", 0) X("=>", 0) X("==", 7) X("!=", 7) X("<=", 8) X(">=", 8) \
-    X("||", 2) X("&&", 3) X("+", 9) X("-", 9) X("*", 10) X("/", 10) X("%", 10) X("<", 8) X(">", 8) \
-    X("|", 4) X("&", 6) X("^", 5) X("=", 0) X("!", 0) X("~", 0) X("?", 0)
+    MEO_VOCABULARY_COMPARISONS(X) MEO_VOCABULARY_MASKS(X) \
+    X("?""?=", 0) X("??", COALESCE_PRECEDENCE) X("?.", 0) X("=>", 0) \
+    X("||", 2) X("&&", 3) X("+", 10) X("-", 10) X("*", 11) X("/", 11) X("%", 11) \
+    X("=", 0) X("!", 0) X("?", 0)
 
 #define MEO_VOCABULARY_PUNCTUATION(X) \
     X("{", 0) X("}", 0) X("[", 0) X("]", 0) X("(", 0) X(")", 0) X(",", 0) X(";", 0) X(".", 0) X(":", 0)

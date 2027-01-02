@@ -286,12 +286,10 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             expression = field;
         }
         expression->range = consumed(p, range);
-        if ((equal(p->token.text, "<") && *p->rest == '<') ||
-            (equal(p->token.text, ">") && *p->rest == '>'))
-            syntax_error(p->token, "bit shifts are unsupported");
+        const char *shift = infix_shift(p);
         if (p->token.text[0] && !p->token.text[1] && strchr("+-*/%", *p->token.text) && *p->rest == '=')
             syntax_error(p->token, "arithmetic compound assignment is unsupported");
-        int level = infix_precedence(p->token.text);
+        int level = infix_precedence(shift ? shift : p->token.text);
         if (level < minimum)
             break;
         if (operators++ == 256)
@@ -302,6 +300,11 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
         int type_test = equal(p->token.text, "is");
         binary->kind = cast ? CAST : type_test ? TYPE_TEST : BINARY;
         binary->token = p->token;
+        if (shift) {
+            binary->token.text = shift;
+            binary->token.range.end = ++p->token.range.end;
+            ++p->rest;
+        }
         advance(p);
         if (cast || type_test) {
             Token location = binary->token;

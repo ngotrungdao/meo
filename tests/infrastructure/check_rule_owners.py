@@ -166,6 +166,17 @@ def check_syntax(files):
     lexer = files[frontend + 'lexer.c']
     for category in ('OPERATORS', 'PUNCTUATION'):
         assert 'MEO_VOCABULARY_' + category + '(MATCH)' in lexer, 'punctuation owner'
+    lookup = files['compiler/src/symbols/sema_lookup.c']
+    for family in ('COMPARISONS', 'MASKS', 'SHIFTS'):
+        assert f'MEO_VOCABULARY_{family}(MATCH_OPERATOR)' in lookup, family
+    assert 'strchr("=!<>' not in lookup, 'prefix comparison'
+    assert 'MEO_RADICES(RADIX)' in lexer and '"xXbB' not in lexer, 'radix override'
+    dest = files['compiler/src/sema/sema_destinations.c']
+    assert 'if (!operand && !shift)' in dest, 'count influences left type'
+    writer = files['compiler/src/lowering/emit_c_operators.c']
+    assert not re.search(r'require_flags|flags_type|flags_mask|(?:count|rhs)\s*&\s*\d+', writer), 'bit policy in writer'
+    assert 'meo_bit_operation(' in writer and 'meo_signed_bits(' in writer
+    assert 'fixed_width_bit_result(' in files['compiler/src/sema/sema_finals.c']
     evaluator = files['driver/debug/debug_evaluate.c']
     assert evaluator.count('meo_identifier_end(') == 2 and 'evaluate_identifier_start' not in evaluator, 'watch scanner'
     rename = files['driver/lsp/lsp_rename.c']
@@ -239,6 +250,11 @@ def main():
     registry = json.loads((ROOT / 'compiler/rules/owners.json').read_text(encoding='utf8'))
     inspect(files, registry)
     for path, old, new in (
+        ('compiler/src/symbols/sema_lookup.c', 'return shift_operator(op);', 'return strchr("=!<>", *op) || shift_operator(op);'),
+        ('compiler/src/frontend/lexer.c', 'MEO_RADICES(RADIX)', 'MEO_RADICES(RADIX) if (strchr("xXbB", *s)) return s;'),
+        ('compiler/src/sema/sema_destinations.c', 'if (!operand && !shift)', 'if (!operand)'),
+        ('compiler/src/lowering/emit_c_operators.c', 'if (bit_operator(text))', 'require_flags(type, text); if (bit_operator(text))'),
+        ('compiler/src/lowering/emit_c_operators.c', 'if (bit_operator(text))', 'count = count & 63; if (bit_operator(text))'),
         ('compiler/src/frontend/parser_names.c', 'return type_of(name)', 'return equal(name, "try") || type_of(name)'),
         ('driver/lsp/lsp_rename.c', '!meo_valid_module_name(name)', '!meo_valid_module_name(name) || !strcmp(name, "final")'),
         ('driver/debug/debug_evaluate.c', 'meo_identifier_end(cursor)', 'private_scan(cursor)'),

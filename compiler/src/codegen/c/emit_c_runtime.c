@@ -62,6 +62,7 @@ void emit_c_runtime_after_types(FILE *output, unsigned features) {
         fputs(meo_native_conversions, output);
     }
     fputs(meo_runtime, output);
+    fputs(meo_bits, output);
     fputs(meo_host_startup, output);
     if (meo_context->map_types)
         fputs(meo_map_runtime, output);

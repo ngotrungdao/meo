@@ -9,7 +9,8 @@ static inline SourceRange consumed(Parser *p, SourceRange first) {
     return first;
 }
 
-enum { COALESCE_PRECEDENCE = 1, PREFIX_PRECEDENCE = 11 };
+enum { COALESCE_PRECEDENCE = 1, PREFIX_PRECEDENCE = 12 };
+const char *infix_shift(Parser *p);
 int infix_precedence(const char *spelling);
 int advance_header(Parser *p);
 const char *identifier_end(const char *start);

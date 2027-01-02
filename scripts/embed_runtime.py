@@ -63,6 +63,9 @@ def render(folder):
         if not name.isidentifier():
             raise ValueError(f"invalid runtime array name: {name}")
         text = path.read_text(encoding="utf-8")
+        if path.name == "01_meo_bits.inc":
+            kernel = (ROOT / "compiler/src/core/bit_result.h").read_text(encoding="utf-8")
+            text = text.replace('#include "core/bit_result.h"', kernel.removeprefix("#pragma once\n"))
         lines.append(f"static const char {name}[] =")
         pieces = text.splitlines(keepends=True)
         if not pieces:
