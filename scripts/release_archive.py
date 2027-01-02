@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HOSTS = {"windows-x64": "zip", "linux-x64": "zip", "macos-arm64": "zip"}
 sys.path.insert(0, str(ROOT / "scripts"))
 from compiler_fingerprint import fingerprint
+PIN = "bootstrap/compiler-pin.json"
+MEOW_ASSETS = ("catalogue", "templates", "adapters", "packages")
 NOTICES_IN_TREE = {"LICENSE": "LICENSE", "notices/tomlc17/LICENSE": "third_party/tomlc17/LICENSE",
                    "notices/REDISTRIBUTION.md": "meow/docs/guides/redistribution.md",
                    "notices/tomlc17/UPSTREAM": "third_party/tomlc17/UPSTREAM"}
@@ -44,7 +46,7 @@ def host():
 
 
 def filename(target):
-    return "meo-{}-{}.{}".format(read_package()["version"], target, HOSTS[target])
+    return "meow-{}-{}.{}".format(read_package()["version"], target, HOSTS[target])
 
 
 def checked_name(name):
@@ -72,16 +74,15 @@ def payload(install, target):
     package_tool = "meo-package.exe" if windows else "meo-package"
     yield package_tool, install / package_tool
     meow = "meow.exe" if windows else "meow"
-    yield "meow/" + meow, install / "meow" / meow
+    yield meow, install / meow
     author = "meo-bind.exe" if windows else "meo-bind"
-    if (install / author).is_file():
-        yield author, install / author
-    for folder in ("catalogue", "templates", "adapters", "packages"):
+    yield author, install / author
+    for folder in MEOW_ASSETS:
         source = ROOT / "meow" / folder
         for path in sorted(source.rglob("*")):
             if path.is_symlink() or path.is_file():
-                yield "meow/" + path.relative_to(ROOT / "meow").as_posix(), path
-    yield "meow/bootstrap/compiler-pin.json", install / "meow/bootstrap/compiler-pin.json"
+                yield path.relative_to(ROOT / "meow").as_posix(), path
+    yield PIN, install / PIN
     for name, relative in NOTICES_IN_TREE.items():
         yield name, ROOT / relative
     folders = ["stdlib", "llvm"]
@@ -197,7 +198,7 @@ def archive_record(path, *, author_sha256=None):
             return
         digest = hashlib.sha256()
         if name in ("release.json", manifest, "llvm/toolchain.json",
-                    "meow/bootstrap/compiler-pin.json"):
+                    PIN):
             data = stream.read()
             metadata[name] = json.loads(data)
             digest.update(data)
@@ -256,9 +257,6 @@ def archive_record(path, *, author_sha256=None):
                 if not any(size and name.startswith("llvm/licenses/" + package)
                            for name, size in sizes.items()):
                     raise RuntimeError("missing Linux toolchain notice: " + package)
-        elif any(name not in {binary, author, "meo-package", "release.json", *NOTICES_IN_TREE}
-                 and not name.startswith(("stdlib/", "llvm/", "meow/")) for name in sizes):
-            raise RuntimeError("unexpected macOS archive path")
         if target == "macos-arm64" and any(name.startswith("llvm/sysroot/") for name in sizes):
             raise RuntimeError("Apple SDK files must not be redistributed")
     unicode_file = "stdlib/regex/src/regex/unicode.meo"
@@ -290,7 +288,7 @@ def archive_record(path, *, author_sha256=None):
     if metadata["release.json"] != {"version": version, "host": target, "revision": revision,
                                     "set_sha256": info["set_sha256"], "payload_sha256": set_digest(hashes)}:
         raise RuntimeError("archive contents, version or host differ from release manifest")
-    meow = "meow/meow.exe" if windows else "meow/meow"
+    meow = "meow.exe" if windows else "meow"
     if meow not in sizes:
         raise RuntimeError("Meow executable missing from host archive")
     package_tool = "meo-package.exe" if windows else "meo-package"
@@ -301,13 +299,13 @@ def archive_record(path, *, author_sha256=None):
             meow_sha256 = verify_author(stream, target, hashes[meow])
         with archive.open(package_tool) as stream:
             package_tool_sha256 = verify_author(stream, target, hashes[package_tool])
-    for folder in ("catalogue", "templates", "adapters", "packages"):
+    for folder in MEOW_ASSETS:
         source_root = ROOT / "meow" / folder
-        expected = {"meow/" + item.relative_to(ROOT / "meow").as_posix(): file_digest(item)
+        expected = {item.relative_to(ROOT / "meow").as_posix(): file_digest(item)
                     for item in source_root.rglob("*") if item.is_file() and not item.is_symlink()}
         if any(hashes.get(name) != digest for name, digest in expected.items()):
             raise RuntimeError("Meow source assets differ: " + folder)
-    pin = metadata["meow/bootstrap/compiler-pin.json"]
+    pin = metadata[PIN]
     source_fingerprint = fingerprint(ROOT)
     if (pin.get("schema") != 1 or set(pin.get("hosts", {})) != {target} or
             any(spec.get("compiler_inputs") != source_fingerprint
@@ -332,14 +330,18 @@ def archive_record(path, *, author_sha256=None):
         tools = spec["toolchain_files"]
         if len(tools) != 1 or tools[0]["path"] != "" or hashes.get("llvm/bin/clang") != tools[0]["sha256"]:
             raise RuntimeError("Meow Clang toolchain pin differs from archive")
-    expected_meow = {"meow/" + item.relative_to(ROOT / "meow").as_posix()
-                     for folder in ("catalogue", "templates", "adapters", "packages")
+    expected_meow = {item.relative_to(ROOT / "meow").as_posix()
+                     for folder in MEOW_ASSETS
                      for item in (ROOT / "meow" / folder).rglob("*")
                      if item.is_file()}
-    expected_meow.update((meow, "meow/bootstrap/compiler-pin.json"))
-    actual_meow = {name for name in sizes if name.startswith("meow/")}
-    if actual_meow != expected_meow:
-        raise RuntimeError("Meow archive asset set differs from the selected release inputs")
+    expected_meow.update((meow, PIN))
+    # Validate the complete flat payload. No nested Meow installation or
+    # extra executable may shadow a command in the extracted PATH directory.
+    required = {binary, author, package_tool, "release.json", *NOTICES_IN_TREE, *expected_meow}
+    trees = ("stdlib/", "llvm/") + (("mingw/",) if windows else ())
+    actual = {name for name in sizes if not name.startswith(trees)}
+    if actual != required:
+        raise RuntimeError("unexpected release layout: " + repr(sorted(actual ^ required)))
     if not windows:
         executable_names = {binary, author, package_tool, meow,
                             "llvm/bin/clang", "llvm/bin/clang.real",

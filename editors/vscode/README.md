@@ -163,11 +163,12 @@ and `--write` to replace a single file.
 Use the compiler archive for your host and the matching `meo-0.1.0.vsix`
 from the same release. Check their SHA-256 digests against `SHA256SUMS`.
 Extract into a fresh directory and install the VSIX with **Extensions →
-Install from VSIX**. Set `meo.compilerPath` to the extracted `meo` or
-`meo.exe`. Run `meo debug --adapter-path` from that installation.
-Windows full packages include LLDB DAP. Linux needs a compatible host
-`lldb-dap` and experimental macOS uses Xcode. A graphical session is
-required for the editor checks.
+Install from VSIX**. Add the extraction root to PATH and restart VS Code.
+The default `meo.compilerPath` and `meow.executablePath` resolve both
+commands from this directory. Override either setting for a development
+build. Run `meo debug --adapter-path` to verify the bundled LLDB adapter.
+macOS also requires Xcode Command Line Tools. Editor checks require a
+graphical session.
 
 Create a CLI project, open its folder and add a helper file. Try Go to
 Definition, completion, Rename Symbol and Format Document. Check and build

@@ -93,7 +93,7 @@
         "meo.compilerPath": {
           "type": "string",
           "default": "meo",
-          "description": "Path to the meo compiler executable."
+          "description": "Defaults to meo on PATH. Add the extracted Meow folder to PATH for both tools, or set a compiler path here."
         },
         "meo.debugTasks": {
           "type": "boolean",
@@ -112,7 +112,7 @@
         "meow.executablePath": {
           "type": "string",
           "default": "meow",
-          "description": "Separate Meow executable used for Meow projects. Language semantics remain in its pinned Meo compiler."
+          "description": "Defaults to meow on the same PATH as meo. Override this for a separate Meow development build."
         }
       }
     },

@@ -38,6 +38,34 @@ def clean_env(adapter):
     return env
 
 
+def single_path(root, work):
+    """Use the platform command search from outside both checkout and install."""
+    env = clean_env(None)
+    system = Path(env["SystemRoot"]) / "System32" if os.name == "nt" else None
+    env["PATH"] = os.pathsep.join([str(root), str(system) if system else os.defpath])
+    for name, option, marker in (
+        ("meo", "--version", b"meo"),
+        ("meow", "--version", b"meow"),
+        ("meo-package", "--help", b"shared meo package tool"),
+        ("meo-bind", "--help", b"generate-package"),
+    ):
+        expected = root / (name + (".exe" if system else ""))
+        resolved = shutil.which(name, path=env["PATH"])
+        if not resolved or not expected.samefile(resolved):
+            raise RuntimeError(f"{name} resolved outside the extracted installation: {resolved}")
+        # Windows CreateProcess uses the parent PATH. A fresh command shell
+        # searches the child PATH. Only fixed command names and flags enter it.
+        argv = [name, option]
+        if system:
+            argv = [system / "cmd.exe", "/d", "/c", *argv]
+        output = subprocess.check_output(argv, cwd=work, env=env, timeout=30,
+                                         stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        if marker not in output.lower():
+            raise RuntimeError(f"unexpected {name} response: {output!r}")
+        print(f"PASS single PATH: {name} {option}", flush=True)
+    return env
+
+
 def native_dependencies(root):
     if sys.platform.startswith("linux"):
         lib = root / "llvm/lib"
@@ -328,9 +356,6 @@ def main():
         parser.error("--editor requires both --vsix and --code")
     vsix = args.vsix.resolve(strict=True) if args.vsix else None
     code = args.code.resolve(strict=True) if args.code else None
-    env = None
-    if args.locked_mac:
-        env["MEO_TEST_LOCKED_MAC"] = "1"
     if vsix:
         verify_vsix(vsix)
     record = archive_record(archive)
@@ -343,13 +368,15 @@ def main():
         packaged_adapter = root / "llvm/bin" / ("lldb-dap.exe" if os.name == "nt" else "lldb-dap")
         adapter = packaged_adapter if packaged_adapter.is_file() else args.lldb_dap
         env = clean_env(None)
+        if args.locked_mac:
+            env["MEO_TEST_LOCKED_MAC"] = "1"
         env["MEO_TOOLCHAIN_ROOT"] = str(root)
         if os.name != "nt":
             env["MEO_CLANG"] = str(root / "llvm/bin/clang")
-        meow = root / "meow" / ("meow.exe" if os.name == "nt" else "meow")
+        meow = root / ("meow.exe" if os.name == "nt" else "meow")
         subprocess.run([meow, "--help"], cwd=work, env=env, check=True,
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-        meow_env = clean_env(None)
+        meow_env = single_path(root, work)
         compiler = root / ("meo.exe" if os.name == "nt" else "meo")
         doctor = subprocess.check_output([meow, "doctor"], cwd=work, env=meow_env, text=True)
         if doctor.strip() != "OK pinned compiler " + compiler.resolve().as_posix():
@@ -375,6 +402,9 @@ def main():
         subprocess.run([compiler, "package", "verify"], cwd=compiler_app,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL)
+        hello = subprocess.check_output([compiler, "run"], cwd=compiler_app, env=meow_env, timeout=60)
+        if hello.strip() != b"Hello, world!":
+            raise RuntimeError("packaged compiler project smoke returned unexpected output")
         app = work / "meow_smoke"
         subprocess.run([meow, "create", "cli", app.name], cwd=work,
                        env=meow_env, check=True, stdin=subprocess.DEVNULL,

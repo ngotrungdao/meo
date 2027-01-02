@@ -303,7 +303,7 @@ To verify a packaged build from a checkout, use Python 3.12 and the matching
 sources. For example, in PowerShell with the four staged files in `release`:
 
 ```powershell
-python tests/distribution/release/check_release_candidate.py --archive release/meo-0.1.0-windows-x64.zip --vsix release/meo-0.1.0.vsix --engine --editor --code "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
+python tests/distribution/release/check_release_candidate.py --archive release/meow-0.1.0-windows-x64.zip --vsix release/meo-0.1.0.vsix --engine --editor --code "$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd"
 ```
 
 For Linux or macOS, substitute the host tarball and an absolute path to

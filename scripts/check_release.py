@@ -8,7 +8,7 @@ from pathlib import Path
 
 from distribution import file_digest
 from package_vscode_extension import verify as verify_vsix
-from release_archive import archive_record, tagged_revision
+from release_archive import HOSTS, archive_record, filename, tagged_revision
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,8 +21,7 @@ def check_assets(folder, version, revision):
     revision = head
     vsix = folder / f"meo-{version}.vsix"
     verify_vsix(vsix)
-    records = [archive_record(folder / f"meo-{version}-{suffix}") for suffix in
-               ("windows-x64.zip", "linux-x64.zip", "macos-arm64.zip")]
+    records = [archive_record(folder / filename(target)) for target in HOSTS]
     if any(item["revision"] != revision or not item["author_sha256"] for item in records):
         raise RuntimeError("missing author or incorrect source revision in host archive")
     report = {"release": version, "revision": revision,

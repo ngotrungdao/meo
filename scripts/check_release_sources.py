@@ -7,7 +7,6 @@ import lzma
 from pathlib import Path
 import re
 import subprocess
-import tarfile
 import zipfile
 
 
@@ -133,8 +132,8 @@ def verify(root, assets):
     for name in ("artifacts.json", "windows-packages.json", "linux-packages.tsv"):
         require((root / name).read_bytes() == (assets / name).read_bytes(), name)
     release = json.loads((root / "artifacts.json").read_bytes())
-    hosts = {"meo-0.1.0-" + suffix for suffix in
-             ("windows-x64.zip", "linux-x64.tar.gz", "macos-arm64.tar.gz")}
+    hosts = {"meow-0.1.0-" + suffix for suffix in
+             ("windows-x64.zip", "linux-x64.zip", "macos-arm64.zip")}
     require(release["release"] == "0.1.0" and len(release["archives"]) == 3 and
             {row["file"] for row in release["archives"]} == hosts and
             all(row["revision"] == release["revision"] for row in release["archives"]),
@@ -142,11 +141,11 @@ def verify(root, assets):
     for record in release["archives"]:
         name = record["file"]
         require(Path(name).name == name and digest(assets / name) == record["sha256"], name)
-    with zipfile.ZipFile(assets / "meo-0.1.0-windows-x64.zip") as z:
+    with zipfile.ZipFile(assets / "meow-0.1.0-windows-x64.zip") as z:
         check_windows(root, json.loads((root / "windows-packages.json").read_bytes()),
                       {item.filename for item in z.infolist() if item.file_size})
-    with tarfile.open(assets / "meo-0.1.0-linux-x64.tar.gz", "r|gz") as t:
-        notices = {item.name for item in t if item.isfile() and item.size}
+    with zipfile.ZipFile(assets / "meow-0.1.0-linux-x64.zip") as z:
+        notices = {item.filename for item in z.infolist() if item.file_size}
     with (root / "linux-packages.tsv").open(encoding="utf8") as stream:
         check_linux(root, list(csv.DictReader(stream, delimiter="\t")), notices)
 

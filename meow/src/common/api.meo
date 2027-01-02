@@ -100,12 +100,12 @@ public void environment(weak Map<string,string> overridesView, weak List<string>
 }
 public string installation() {
     string dir = paths.parent(paths.executable());
-    string rootPath = paths.parent(dir);
-    if (paths.name(dir) == "meow" && fs.exists(rootPath + "/release.json")) { return rootPath; }
+    if (fs.exists(dir + "/release.json")) { return dir; }
     return "";
 }
 public string home() {
-    if (installation() != "") { return paths.parent(paths.executable()); }
+    string installed = installation();
+    if (installed != "") { return installed; }
     string home = env("MEOW_HOME");
     if (home != "") { return paths.canonical(home); }
     string parent = paths.parent(paths.executable());

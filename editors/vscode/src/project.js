@@ -34,21 +34,29 @@ function getProjectCommand(vscode, root) {
   return require("./meow").executable(vscode, root, getCompilerPath(vscode));
 }
 
+function executableFile(candidate) {
+  try {
+    if (!fs.statSync(candidate).isFile()) return false;
+    fs.accessSync(candidate, fs.constants.X_OK);
+    return true;
+  } catch { return false; }
+}
+
 function resolveCompilerPath(compiler, root) {
   if (compiler.includes("/") || compiler.includes("\\")) {
     const candidate = path.isAbsolute(compiler)
       ? compiler : path.resolve(root || process.cwd(), compiler);
-    return fs.existsSync(candidate) ? candidate : undefined;
+    return executableFile(candidate) ? candidate : undefined;
   }
   for (const directory of (process.env.PATH || "").split(path.delimiter)) {
     if (!directory) continue;
     const direct = path.join(directory, compiler);
-    if (fs.existsSync(direct)) return direct;
+    if (executableFile(direct)) return direct;
     if (process.platform === "win32" && !path.extname(compiler)) {
       for (const suffix of (process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM")
         .split(";").filter(Boolean)) {
         const candidate = path.join(directory, compiler + suffix);
-        if (fs.existsSync(candidate)) return candidate;
+        if (executableFile(candidate)) return candidate;
       }
     }
   }

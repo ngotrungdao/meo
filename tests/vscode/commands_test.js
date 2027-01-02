@@ -137,6 +137,21 @@ async function main() {
   }
   const compiler = path.resolve(process.argv[index + 1]);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "meo-phase2-"));
+  const { resolveCompilerPath } = require("../../editors/vscode/src/project");
+  const originalPath = process.env.PATH;
+  const install = path.join(work, "Meow install");
+  fs.mkdirSync(install);
+  fs.mkdirSync(path.join(work, "meow")); // A directory must not shadow a command.
+  try {
+    process.env.PATH = [work, install].join(path.delimiter);
+    for (const name of ["meo", "meow"]) {
+      const file = path.join(install, name + (process.platform === "win32" ? ".exe" : ""));
+      fs.writeFileSync(file, "", { mode: 0o755 });
+      assert.strictEqual(fs.realpathSync(resolveCompilerPath(name, work)), fs.realpathSync(file));
+    }
+  } finally {
+    process.env.PATH = originalPath;
+  }
   const fake = fakeVscode(compiler, work);
   const context = { subscriptions: [] };
   extension.activate(context, fake.vscode);

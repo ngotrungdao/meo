@@ -10,9 +10,16 @@ import std.hash;
 import std.native;
 import std.time;
 import std.json;
+void showHelp() {
+    console.write("Shared Meo package tool, protocol 1\nmeo package add <name> --git <https-or-ssh-repository> --tag <tag>|--rev <full-commit> [--subdir <directory>]\nmeo package add <name> --path <relative-directory>\nmeo package get [--locked] [--offline]\nmeo package upgrade <name>\nmeo package verify|vendor|gc\nAll operations accept --json (protocol/schema 1).\n");
+}
 void main() {
     try {
         own process.InterruptScope interruptsOwner = new process.InterruptScope();
+        if (process.argumentCount() == 1 && (process.argumentAt(0) == "--help" || process.argumentAt(0) == "-h")) {
+            showHelp();
+            return;
+        }
         support.require(process.argumentCount() >= 2 && process.argumentAt(0) == "--compiler", "shared package protocol 1 requires --compiler <path>");
         string compiler = paths.canonical(process.argumentOr(1, ""));
         string operation = process.argumentOr(2, "help");
@@ -23,7 +30,7 @@ void main() {
             if (token == "--help" || token == "-h") { help = true; }
             helpIndex = helpIndex + 1;
         }
-        if (help) { console.write("Shared Meo package tool, protocol 1\nmeo package add <name> --git <https-or-ssh-repository> --tag <tag>|--rev <full-commit> [--subdir <directory>]\nmeo package add <name> --path <relative-directory>\nmeo package get [--locked] [--offline]\nmeo package upgrade <name>\nmeo package verify|vendor|gc\nAll operations accept --json (protocol/schema 1).\n"); return; }
+        if (help) { showHelp(); return; }
         support.require(operation == "add" || operation == "get" || operation == "upgrade" || operation == "verify" || operation == "vendor" || operation == "gc", "unknown package operation");
         string name = ""; string url = ""; string tag = ""; string rev = ""; string subdir = ""; string local = "";
         bool locked = false; bool offline = false; bool jsonValue = false; int64 i = 3;

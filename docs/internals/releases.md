@@ -71,15 +71,22 @@ VSIX version do not match.
 
 The `Release` workflow builds and verifies all three host platforms, packages:
 
-- `meo-<version>-linux-x64.zip` — Linux x64 Meo, Meow and shared package
+- `meow-<version>-linux-x64.zip` — Linux x64 Meo, Meow and shared package
   command, `stdlib/`, and the bundled Clang/LLD/LLDB toolchain with its
   include/library sysroot;
-- `meo-<version>-windows-x64.zip` — Windows x64 Meo, Meow and shared package
+- `meow-<version>-windows-x64.zip` — Windows x64 Meo, Meow and shared package
   command, `stdlib/`, and the bundled Clang/LLD/LLDB and MinGW toolchain;
-- `meo-<version>-macos-arm64.zip` — macOS arm64 Meo, Meow and shared package
+- `meow-<version>-macos-arm64.zip` — macOS arm64 Meo, Meow and shared package
   command, `stdlib/`, and bundled open-source Clang/LLD/LLDB tools;
 - `meo-<version>.vsix` — VS Code extension;
 - `artifacts.json`, `LICENSE` and `SHA256SUMS`.
+
+The ZIP root contains `meo`, `meow`, `meo-package` and `meo-bind`, with
+`.exe` suffixes on Windows. The installed workflow extracts each ZIP and
+checks all four by command name from outside the installation with one
+added PATH directory. Meow reads `bootstrap/compiler-pin.json` beside its
+assets and verifies the sibling compiler. The repository keeps its separate
+`meow/` source tree.
 
 Linux and macOS also run `tests/distribution/release/check_bundled_toolchain.py` on the
 staged toolchain. Both CI and release use `scripts/release_archive.py` and

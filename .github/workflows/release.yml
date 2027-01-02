@@ -65,14 +65,13 @@ jobs:
           export MEO_CLANG="$RUNNER_TEMP/meo-install/llvm/bin/clang"
           python3 tools/packages/bootstrap.py --compiler "$RUNNER_TEMP/meo-install/meo" --pin "$RUNNER_TEMP/meow-pin.json" --output "$RUNNER_TEMP/meo-install/meo-package"
           python3 meow/bootstrap/build.py --compiler "$RUNNER_TEMP/meo-install/meo" --toolchain-root "$RUNNER_TEMP/meo-install" --cache "$RUNNER_TEMP/meow-cache" --pin "$RUNNER_TEMP/meow-pin.json"
-          mkdir -p "$RUNNER_TEMP/meo-install/meow"
-          cp meow/build/meow "$RUNNER_TEMP/meo-install/meow/meow"
-          mkdir -p "$RUNNER_TEMP/meo-install/meow/bootstrap"
-          cp "$RUNNER_TEMP/meow-pin.json" "$RUNNER_TEMP/meo-install/meow/bootstrap/compiler-pin.json"
+          cp meow/build/meow "$RUNNER_TEMP/meo-install/meow"
+          mkdir -p "$RUNNER_TEMP/meo-install/bootstrap"
+          cp "$RUNNER_TEMP/meow-pin.json" "$RUNNER_TEMP/meo-install/bootstrap/compiler-pin.json"
           python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --tagged --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: meo-linux-x64
+          name: meow-linux-x64
           path: release/*.zip
           if-no-files-found: error
           retention-days: 7
@@ -156,14 +155,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python meow/bootstrap/build.py --compiler dist/meo.exe --toolchain-root dist --cache "$env:RUNNER_TEMP\meow-cache" --pin "$env:RUNNER_TEMP\meow-pin.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Path dist\meow -Force | Out-Null
-          Copy-Item meow\build\meow.exe dist\meow\meow.exe -Force
-          New-Item -ItemType Directory -Path dist\meow\bootstrap -Force | Out-Null
-          Copy-Item "$env:RUNNER_TEMP\meow-pin.json" dist\meow\bootstrap\compiler-pin.json -Force
+          Copy-Item meow\build\meow.exe dist\meow.exe -Force
+          New-Item -ItemType Directory -Path dist\bootstrap -Force | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\meow-pin.json" dist\bootstrap\compiler-pin.json -Force
           python scripts/release_archive.py --install dist --output release --tagged --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: meo-windows-x64
+          name: meow-windows-x64
           path: release/*.zip
           if-no-files-found: error
           retention-days: 7
@@ -222,14 +220,13 @@ jobs:
           export MEO_CLANG="$RUNNER_TEMP/meo-install/llvm/bin/clang"
           python3 tools/packages/bootstrap.py --compiler "$RUNNER_TEMP/meo-install/meo" --pin "$RUNNER_TEMP/meow-pin.json" --output "$RUNNER_TEMP/meo-install/meo-package"
           python3 meow/bootstrap/build.py --compiler "$RUNNER_TEMP/meo-install/meo" --toolchain-root "$RUNNER_TEMP/meo-install" --cache "$RUNNER_TEMP/meow-cache" --pin "$RUNNER_TEMP/meow-pin.json"
-          mkdir -p "$RUNNER_TEMP/meo-install/meow"
-          cp meow/build/meow "$RUNNER_TEMP/meo-install/meow/meow"
-          mkdir -p "$RUNNER_TEMP/meo-install/meow/bootstrap"
-          cp "$RUNNER_TEMP/meow-pin.json" "$RUNNER_TEMP/meo-install/meow/bootstrap/compiler-pin.json"
+          cp meow/build/meow "$RUNNER_TEMP/meo-install/meow"
+          mkdir -p "$RUNNER_TEMP/meo-install/bootstrap"
+          cp "$RUNNER_TEMP/meow-pin.json" "$RUNNER_TEMP/meo-install/bootstrap/compiler-pin.json"
           python scripts/release_archive.py --install "$RUNNER_TEMP/meo-install" --output release --tagged --author-sha256 "${{ steps.build_author.outputs.author_sha256 }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: meo-macos-arm64
+          name: meow-macos-arm64
           path: release/*.zip
           if-no-files-found: error
           retention-days: 7
@@ -253,15 +250,15 @@ jobs:
         run: python3 scripts/check_release.py --tag "${{ github.ref_name }}"
       - uses: actions/download-artifact@v4
         with:
-          name: meo-linux-x64
+          name: meow-linux-x64
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
-          name: meo-windows-x64
+          name: meow-windows-x64
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
-          name: meo-macos-arm64
+          name: meow-macos-arm64
           path: release-assets
       - uses: actions/download-artifact@v4
         with:

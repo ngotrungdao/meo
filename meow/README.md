@@ -18,7 +18,10 @@ tree. Game-engine development belongs to outside developers.
 
 ## Installed Meow
 
-Extract the complete platform ZIP and run the executable under `meow/`.
+Extract the complete platform ZIP into a folder such as `C:\meow` or
+`/opt/meow` and add that folder to PATH. The four executables share this
+directory. The framework assets and `bootstrap/compiler-pin.json` are
+installed alongside `meow`.
 Use `meow create cli hello`, then `cd hello`, `meow build` and `meow run`.
 Meow verifies the compiler, stdlib and pinned tools in the distribution
 directly. No bootstrap, private compiler copy or environment settings are
@@ -179,7 +182,7 @@ pipeline; no copied source tree or second semantic/build/debug implementation ex
 
 ## VS Code and verification
 
-Set `meow.executablePath` independently of `meo.compilerPath`. Meow projects route
+Both tools use PATH by default. For source builds, set `meow.executablePath` independently of `meo.compilerPath`. Meow projects route
 build/run/test/debug and LSP through Meow to its verified compiler. The extension
 uses Meow command discovery for its toolkit picker, retains Meo's language server
 and DAP, and watches both project manifests and locks. SDK component files belong
