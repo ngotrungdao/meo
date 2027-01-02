@@ -60,7 +60,7 @@ class exactly at runtime. A mismatch throws `InvalidCastException` at the
 copy site. Neither mismatches nor allocation failures select the fallback.
 
 Use `noncopyable class` to prohibit structural copying, including the
-weak-source form with a fallback. This contextual modifier follows
+weak-source form with a fallback. This reserved modifier follows
 `public` when present and can appear on either side of `abstract`.
 The restriction applies to every generic specialization, every subclass
 and any class that embeds such an object directly or transitively.
@@ -201,7 +201,7 @@ its arguments and runs the selected constructor only for a missing target.
 ## Implementation and failure behavior
 
 The parser recognizes the `.copy` qualifier while preserving qualified
-constructors, including an imported module or class named `copy`. For a weak
+constructors such as `new models.Car.copy(source)`. The keyword `copy` cannot name a class or module. For a weak
 source it also parses the required `?? new SameClass(...)` fallback. Semantic
 discovery validates the source, destination, class shape, weak fallback and
 recursive field eligibility in both build and check-only paths. The C backend

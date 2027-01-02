@@ -2,6 +2,18 @@
   "schema": 1,
   "entries": [
     {
+      "id": "syntax-consistency",
+      "topics": ["language", "compiler"],
+      "subsystem": "Reserved names, separators, cast adjacency and Unicode",
+      "rules": ["51.4"],
+      "targets": ["Windows", "Linux", "macOS"],
+      "prerequisites": ["Python 3.9+", "installed Meo and Clang"],
+      "cost": "seconds",
+      "tier": "quick",
+      "expected": "PASS reserved names, Unicode, separators, casts, switch, diagnostics and rollback",
+      "command": ["{python}", "-B", "tests/language/syntax/phase51.py", "--compiler", "{compiler}"]
+    },
+    {
       "id": "ai-cli-experiment",
       "topics": ["tooling", "integration"],
       "subsystem": "Optional AI packages consumed by an ordinary CLI application",

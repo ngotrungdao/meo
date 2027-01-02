@@ -82,7 +82,7 @@ void release(struct Record *p) {
     for (int i = 0; i < 8; ++i) if (native_live[i] == p) {
         if (release_context) {
             int64_t value = 123;
-            if (meo_p5_alias_value(release_context, &value) != MEO_LIBRARY_REENTRANT ||
+            if (meo_p9_aliasCase_value(release_context, &value) != MEO_LIBRARY_REENTRANT ||
                 value != 123) abort();
         }
         native_live[i] = NULL; ++releases; free(p); return;
@@ -156,9 +156,9 @@ static int expected_failure(MeoLibraryContext *context, int failure, int status,
     if (result != 12345678) return 0;
     if (failure == 1)
         return attempts == 1 && !opens && !calls && status == MEO_LIBRARY_FAILED &&
-               meo_p5_alias_value(context, &value) == MEO_LIBRARY_OK && value == 7;
+               meo_p9_aliasCase_value(context, &value) == MEO_LIBRARY_OK && value == 7;
     return status == MEO_LIBRARY_FATAL &&
-           meo_p5_alias_value(context, &value) == MEO_LIBRARY_FAILED && value == 99;
+           meo_p9_aliasCase_value(context, &value) == MEO_LIBRARY_FAILED && value == 99;
 }
 
 int main(int argc, char **argv) {
@@ -171,21 +171,21 @@ int main(int argc, char **argv) {
             MeoLibraryContext *context = NULL;
             int64_t result = 12345678, value = 99;
             fail_at = 0;
-            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 1;
+            if (meo_p9_aliasCase_context_create(&context) != MEO_LIBRARY_OK) return 1;
             attempts = opens = releases = calls = ledger_count = 0;
             fail_at = failure;
-            int status = meo_p5_alias_exercise(context, mode, &result);
+            int status = meo_p9_aliasCase_exercise(context, mode, &result);
             fail_at = 0;
             if (opens != releases || native_any() || !ledger_exact(opens)) return 2;
             int reached = mode ? calls && (failure == 0 || attempts < failure) : status == MEO_LIBRARY_OK;
             if (status == MEO_LIBRARY_OK) {
                 if (mode || result != 42 ||
-                    meo_p5_alias_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 3;
+                    meo_p9_aliasCase_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 3;
             } else {
                 if (!expected_failure(context, failure, status, result)) return 4;
             }
             if (reached && (opens != (mode == 1 ? 3 : 2) || calls != 1)) return 5;
-            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 6;
+            if (meo_p9_aliasCase_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 6;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 7;
@@ -196,10 +196,10 @@ int main(int argc, char **argv) {
             MeoLibraryContext *context = NULL;
             int64_t result = 12345678;
             fail_at = 0;
-            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 8;
+            if (meo_p9_aliasCase_context_create(&context) != MEO_LIBRARY_OK) return 8;
             attempts = opens = releases = calls = ledger_count = 0;
             fail_at = failure;
-            int status = meo_p5_alias_wide_exercise(context, mode, &result);
+            int status = meo_p9_aliasCase_wide_exercise(context, mode, &result);
             fail_at = 0;
             /* The simulated result guard must fail only after native entry,
                and every acquired handle must be freed exactly once. */
@@ -207,7 +207,7 @@ int main(int argc, char **argv) {
             if (!expected_failure(context, failure, status, result)) return 10;
             int reached = calls && (failure == 0 || attempts < failure);
             if (reached && (calls != 1 || opens != mode + 1)) return 11;
-            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 12;
+            if (meo_p9_aliasCase_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 12;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 13;
@@ -218,10 +218,10 @@ int main(int argc, char **argv) {
             MeoLibraryContext *context = NULL;
             int64_t result = 12345678;
             fail_at = 0;
-            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 14;
+            if (meo_p9_aliasCase_context_create(&context) != MEO_LIBRARY_OK) return 14;
             attempts = opens = releases = calls = ledger_count = stage_allocations = stage_frees = 0;
             fail_at = failure;
-            int status = meo_p5_alias_pointer_exercise(context, &result);
+            int status = meo_p9_aliasCase_pointer_exercise(context, &result);
             fail_at = 0;
             if (!expected_failure(context, failure, status, result)) return 15;
             if (opens != releases || opens > 1 || native_any() || !ledger_exact(opens) ||
@@ -229,7 +229,7 @@ int main(int argc, char **argv) {
             int reached = calls && (failure == 0 || attempts < failure);
             if (reached && (calls != 1 || opens != 1 || releases != 1 ||
                             stage_allocations != 1 || stage_frees != 1)) return 17;
-            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live ||
+            if (meo_p9_aliasCase_context_destroy(context) != MEO_LIBRARY_OK || runtime_live ||
                 releases != opens || staged || stage_allocations != stage_frees) return 18;
             if (failure && reached) { completed = 1; break; }
         }
@@ -241,11 +241,11 @@ int main(int argc, char **argv) {
             MeoLibraryContext *context = NULL;
             int64_t result = 12345678, value = 99;
             fail_at = 0;
-            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 21;
+            if (meo_p9_aliasCase_context_create(&context) != MEO_LIBRARY_OK) return 21;
             attempts = opens = releases = calls = ledger_count = 0;
             fail_at = failure;
             release_context = context;
-            int status = meo_p5_alias_owned_exercise(context, mode, &result);
+            int status = meo_p9_aliasCase_owned_exercise(context, mode, &result);
             release_context = NULL;
             fail_at = 0;
             if (opens != releases || native_any() || !ledger_exact(opens)) return 22;
@@ -254,16 +254,16 @@ int main(int argc, char **argv) {
                 status != (mode == 7 ? MEO_LIBRARY_EXCEPTION : MEO_LIBRARY_OK)) return 36;
             if (status == MEO_LIBRARY_OK) {
                 if (mode >= 3 || result != -7 ||
-                    meo_p5_alias_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 23;
+                    meo_p9_aliasCase_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 23;
             } else if (status == MEO_LIBRARY_EXCEPTION) {
                 if (mode != 7 || result != 12345678 ||
-                    meo_p5_alias_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 24;
+                    meo_p9_aliasCase_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 24;
             } else {
                 if (!expected_failure(context, failure, status, result)) return 25;
             }
             if (reached && (calls != 1 || opens !=
                            (mode == 1 ? 1 : mode == 3 || mode == 4 || mode == 6 || mode == 8 ? 2 : 3))) return 26;
-            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 27;
+            if (meo_p9_aliasCase_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 27;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 28;
@@ -277,24 +277,24 @@ int main(int argc, char **argv) {
             MeoLibraryContext *context = NULL;
             int64_t result = 12345678, value = 99;
             fail_at = 0;
-            if (meo_p5_alias_context_create(&context) != MEO_LIBRARY_OK) return 29;
+            if (meo_p9_aliasCase_context_create(&context) != MEO_LIBRARY_OK) return 29;
             attempts = opens = releases = calls = ledger_count = 0;
             fail_at = failure;
             release_context = context;
-            int status = meo_p5_alias_triple_exercise(context, mode, &result);
+            int status = meo_p9_aliasCase_triple_exercise(context, mode, &result);
             release_context = NULL;
             fail_at = 0;
             if (opens != releases || native_any() || !ledger_exact(opens)) return 30;
             int reached = calls && (failure == 0 || attempts < failure);
             if (status == MEO_LIBRARY_OK) {
                 if ((mode != 3 && mode != 8) || result != (mode == 3 ? -9 : 42) ||
-                    meo_p5_alias_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 31;
+                    meo_p9_aliasCase_value(context, &value) != MEO_LIBRARY_OK || value != 7) return 31;
             } else if (!expected_failure(context, failure, status, result)) {
                 return 32;
             }
             if (reached && (calls != 1 || !ledger_exact(triple_opens[mode]) ||
                             ((mode == 3 || mode == 8) != (status == MEO_LIBRARY_OK)))) return 33;
-            if (meo_p5_alias_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 34;
+            if (meo_p9_aliasCase_context_destroy(context) != MEO_LIBRARY_OK || runtime_live) return 34;
             if (failure && reached) { completed = 1; break; }
         }
         if (!completed) return 35;

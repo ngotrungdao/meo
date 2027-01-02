@@ -4,8 +4,8 @@
 
 static int package;
 static const MeoSource source = {
-    "alias/main.meo",
-    "module alias; "
+    "aliasCase/main.meo",
+    "module aliasCase; "
     "extern \"C\" struct Leaf { char4 chValue as \"ch\"; } "
     "extern \"C\" struct Record { Leaf leaf as \"leaf\"; } "
     "extern \"C\" struct WideBox { c_uintmax_t wideValue as \"wide\"; } "
@@ -62,7 +62,7 @@ static const void *resolve(void *context, const void *requester, const char *nam
 static int load(void *context, const void *owner, const char *name,
                 const MeoSource **sources, size_t *count) {
     (void)context;
-    if (owner != &package || strcmp(name, "alias")) return 0;
+    if (owner != &package || strcmp(name, "aliasCase")) return 0;
     *sources = &source; *count = 1;
     return 1;
 }

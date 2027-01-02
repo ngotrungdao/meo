@@ -156,7 +156,29 @@ def check_selection(bodies):
     assert re.findall(r'\bvisit\s*\(\s*(\w+)', roots) == ['method', 'function'], 'dispatch root coverage'
 
 
+def check_syntax(files):
+    frontend = 'compiler/src/frontend/'
+    names = files[frontend + 'parser_names.c']
+    reserved = names.split('static int reserved_name(', 1)[1].split('\n}', 1)[0]
+    categories = set(vocabulary()) - {'OPERATORS', 'PUNCTUATION'}
+    assert set(re.findall(r'MEO_VOCABULARY_(\w+)\(RESERVED\)', reserved)) == categories, 'keyword categories'
+    assert '"' not in reserved, 'independent keyword list'
+    lexer = files[frontend + 'lexer.c']
+    for category in ('OPERATORS', 'PUNCTUATION'):
+        assert 'MEO_VOCABULARY_' + category + '(MATCH)' in lexer, 'punctuation owner'
+    evaluator = files['driver/debug/debug_evaluate.c']
+    assert evaluator.count('meo_identifier_end(') == 2 and 'evaluate_identifier_start' not in evaluator, 'watch scanner'
+    rename = files['driver/lsp/lsp_rename.c']
+    assert 'meo_valid_module_name(name)' in rename, 'rename validator'
+    assert not re.search(r'(?:strcmp|equal)\(name,\s*"(?:try|final|own|weak|embed)"', rename), 'rename override'
+    for path, source in files.items():
+        if path.startswith(frontend) and path.endswith('.c'):
+            assert not re.search(r'equal\([^,]+,\s*","\)\s*\)\s*advance\(', source), 'comma bypass'
+    assert 'trailing comma is not allowed' in files[frontend + 'parser_internal.h'], 'comma owner'
+
+
 def inspect(files, registry):
+    check_syntax(files)
     assert registry['schema'] == 2
     bodies = {path: scan(text) for path, text in files.items()}
     audited = {row['audit_group'] for row in registry['rules'] if row['audit_group'].startswith('D')}
@@ -216,6 +238,18 @@ def main():
              if p.suffix in ('.c', '.h')}
     registry = json.loads((ROOT / 'compiler/rules/owners.json').read_text(encoding='utf8'))
     inspect(files, registry)
+    for path, old, new in (
+        ('compiler/src/frontend/parser_names.c', 'return type_of(name)', 'return equal(name, "try") || type_of(name)'),
+        ('driver/lsp/lsp_rename.c', '!meo_valid_module_name(name)', '!meo_valid_module_name(name) || !strcmp(name, "final")'),
+        ('driver/debug/debug_evaluate.c', 'meo_identifier_end(cursor)', 'private_scan(cursor)'),
+        ('compiler/src/frontend/parser_expressions.c', 'if (!take(&probe, ","))', 'if (equal(probe.token.text, ",")) advance(&probe); if (!take(&probe, ","))'),
+    ):
+        assert old in files[path], old
+        try:
+            check_syntax({**files, path: files[path].replace(old, new)})
+        except AssertionError:
+            continue
+        raise AssertionError('syntax override escaped: ' + path)
     path = 'compiler/src/sema/sema_collection_calls.c'
     for operand in ('other', 'destination'):
         marker = f'require_argument_ownership({operand});'

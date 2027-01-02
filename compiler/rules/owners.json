@@ -2196,8 +2196,15 @@
           "owner": "MEO_VOCABULARY_PUNCTUATION"
         }
       ],
-      "consumers": [],
+      "consumers": [
+        {"file": "compiler/src/frontend/parser_names.c", "symbol": "reserved_name"},
+        {"file": "compiler/src/frontend/lexer.c", "symbol": "punctuation"},
+        {"file": "driver/lsp/lsp_rename.c", "symbol": "meo_lsp_rename"}
+      ],
       "tests": [
+        "tests/language/syntax/phase51.py",
+        "tests/tooling/lsp/lsp_rename_tests.py",
+        "tests/tooling/debugger/debug_evaluate_tests.py",
         "tests/tooling/editor/check_meo_editor.py"
       ]
     },

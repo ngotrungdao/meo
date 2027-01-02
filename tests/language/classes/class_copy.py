@@ -387,10 +387,10 @@ def main():
             run([args.probe.resolve(), "--check", src], folder, status)
         print("PASS check-only cleanup")
 
-    # A module-qualified class literally named copy must remain constructible.
-    for module, body in [("models", "module models; public class copy {} public class Car {}"),
+    # Qualified constructors and the reserved copy qualifier can coexist.
+    for module, body in [("models", "module models; public class Original {} public class Car {}"),
                          ("app", """module app; import models; void main() {
-    own models.copy old = new models.copy();
+    own models.Original old = new models.Original();
     own models.Car aOwner = new models.Car();
     weak models.Car aView = &aOwner;
     own models.Car bOwner = new models.Car.copy(aView) ?? new models.Car();

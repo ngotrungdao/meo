@@ -24,7 +24,7 @@ def vocabulary():
         )
         if not match:
             raise ValueError("missing vocabulary category " + category)
-        words = re.findall(r'X\("((?:\\.|[^"\\])*)"\)', match.group(1))
+        words = re.findall(r'X\("([^"]+)"(?:, \w+)?\)', match.group(1).replace('""', ''))
         if not words:
             raise ValueError("empty vocabulary category " + category)
         result[category] = words
@@ -34,7 +34,9 @@ def vocabulary():
 def word_pattern(words):
     alternatives = "|".join(re.escape(word) for word in
                             sorted(words, key=lambda item: (-len(item), item)))
-    return r"\b(?:" + alternatives + r")\b"
+    # Meo includes non-ASCII symbols, so regex word boundaries split legal names.
+    part = r"(?:[a-zA-Z_0-9]|[^\x00-\x7f])"
+    return r"(?<!" + part + ")(?:" + alternatives + ")(?!" + part + ")"
 
 
 def token_pattern(tokens):

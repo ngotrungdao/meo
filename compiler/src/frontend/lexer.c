@@ -1,5 +1,6 @@
 #include "parser_internal.h"
 #include "source_identifier.h"
+#include "lexer_vocabulary.h"
 #include <ctype.h>
 #include <string.h>
 #include <setjmp.h>
@@ -35,22 +36,15 @@ static SourceRange spelling(Parser *p, const char *start, const char *end) {
 typedef struct { int width, level; } Operator;
 
 static Operator punctuation(const char *s) {
-    switch (*s) {
-    case '?':
-        if (s[1] == '?') return s[2] == '=' ? (Operator){3, 0} : (Operator){2, COALESCE_PRECEDENCE};
-        return (Operator){s[1] == '.' ? 2 : 1, 0};
-    case '=': case '!':
-        if (s[1] == '=') return (Operator){2, 7};
-        return (Operator){*s == '=' && s[1] == '>' ? 2 : 1, 0};
-    case '<': case '>': return (Operator){s[1] == '=' ? 2 : 1, 8};
-    case '|': return s[1] == '|' ? (Operator){2, 2} : (Operator){1, 4};
-    case '&': return s[1] == '&' ? (Operator){2, 3} : (Operator){1, 6};
-    case '^': return (Operator){1, 5};
-    case '+': case '-': return (Operator){1, 9};
-    case '*': case '/': case '%': return (Operator){1, 10};
-    case ':': return (Operator){1, 0};
-    default: return (Operator){*s && strchr("{}[](),;.~", *s), 0};
-    }
+    /* Match the longest spelling regardless of table order. */
+    Operator best = {0, 0};
+#define MATCH(word, power) \
+    if (word[0] == *s && (int)sizeof(word) - 1 > best.width && \
+        !strncmp(s, word, sizeof(word) - 1)) best = (Operator){sizeof(word) - 1, power};
+    MEO_VOCABULARY_OPERATORS(MATCH)
+    MEO_VOCABULARY_PUNCTUATION(MATCH)
+#undef MATCH
+    return best;
 }
 
 int infix_precedence(const char *s) {

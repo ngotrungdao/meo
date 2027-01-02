@@ -35,9 +35,9 @@ def check_flow_depth(compiler, scratch):
         body = guard
         for _ in range(70):
             body = f"if (choose) {{ {body} }} else {{ {guard} }}"
-        source.write_text("import std.console { print }; T copy<T : value>(T inputValue) { return inputValue; } "
+        source.write_text("import std.console { print }; T duplicateItem<T : value>(T inputValue) { return inputValue; } "
                           "class Text { string valueData; } string check(weak Text xValue, bool choose) { " + body +
-                          " return copy(xValue?.valueData ?? \"empty\"); } void main() { print(check(null, false)); }")
+                          " return duplicateItem(xValue?.valueData ?? \"empty\"); } void main() { print(check(null, false)); }")
         status, text = run_command(command, root)
         if status:
             raise RuntimeError(f"Nested guard inference failed: {text}")

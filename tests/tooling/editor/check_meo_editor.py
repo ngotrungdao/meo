@@ -99,6 +99,11 @@ def main():
     assert not any((match := re.match(rule["match"], 'export "C" struct Point')) and
                    match.group(0).endswith("struct") for rule in keywords)
     assert not any(re.match(rule["match"], "struct Point") for rule in keywords)
+    for word in ("final", "own", "embed", "weak", "alias", "try", "copy"):
+        assert any(re.fullmatch(rule["match"], word) for rule in keywords), word
+        assert not any(re.search(rule["match"], "★" + word) for rule in keywords), word
+    for word in ("value", "object", "do"):
+        assert not any(re.fullmatch(rule["match"], word) for rule in keywords), word
     number = re.compile(syntax["repository"]["numbers"]["patterns"][0]["match"])
     for literal in ("0xFe_ED", "0B1_0", "0_001", "1_2.0_5e-0_2"):
         if not number.fullmatch(literal):

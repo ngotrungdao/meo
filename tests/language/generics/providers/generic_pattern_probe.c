@@ -11,7 +11,7 @@ static int check(int condition, const char *description) {
 static int check_patterns(void) {
     const char *source =
         "module app; import other; "
-        "class Node {} class weak {} interface Mark<T : value> {} "
+        "class Node {} class WeakItem {} interface Mark<T : value> {} "
         "interface Readable {} class Parent {} class Child extends Parent implements Readable {} "
         "interface GenericReader<X : object> {} "
         "class GenericParent<X : object> {} "
@@ -78,7 +78,7 @@ static int check_patterns(void) {
         "void dependentDifferent<A : Mark<int64>, B : value>() {} "
         "} "
         "T optional<T : value>(T itemValue) { return itemValue; } "
-        "T named<T : value>(weak itemView, T itemValue) { return itemValue; } "
+        "T named<T : value>(WeakItem itemView, T itemValue) { return itemValue; } "
         "void main() { own Owner<Node> ownerData = new Owner<Node>(); "
         "own Compare<Node> compareOwner = new Compare<Node>(); "
         "own Holder<int64> holder = new Holder<int64>(); "
@@ -239,8 +239,8 @@ static int check_patterns(void) {
     Token named = {NAME, "named", 1, unit.path, &unit};
     signature = generic_signature(named);
     pattern = signature ? signature->function.parameters->type_pattern : NULL;
-    if (!check(pattern && !pattern->ownership && !strcmp(pattern->name.text, "weak"),
-               "ordinary type named weak"))
+    if (!check(pattern && !pattern->ownership && !strcmp(pattern->name.text, "WeakItem"),
+               "ordinary type without a role"))
         return 1;
     Function *required = find_method(owner, "apply");
     if (!check(generic_method_signature_matches(required, find_method(compare, "apply")),

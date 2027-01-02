@@ -50,13 +50,13 @@ string roundTrip<T : value>(T itemValue) {
 void main() { if (roundTrip(1) != "é") { throw Wrong(); } }
 """
 
-POINTER = """string copy<T : value>(T itemValue) {
+POINTER = """string duplicateItem<T : value>(T itemValue) {
     NativeConstPtr ptr = null;
     unsafe {
         return ptr.copyUtf8Z(1);
     }
 }
-void main() { copy(1); }
+void main() { duplicateItem(1); }
 """
 
 

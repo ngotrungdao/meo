@@ -64,7 +64,7 @@ void unsubscribe(void *);
                 iteration_error = "explicit iterates clause"
             for i, (operation, error) in enumerate([
                 ("", None),
-                ("int64 indexed = itemOwner[0];", index_error),
+                ("int64 indexedValue = itemOwner[0];", index_error),
                 ("itemOwner[0] = 1;", index_error),
                 ("itemOwner.add(1);", method_error),
                 ("for (int64 itemValue in itemOwner) {}", iteration_error),

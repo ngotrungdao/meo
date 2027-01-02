@@ -32,6 +32,10 @@ class Handbook(unittest.TestCase):
             return list(inventory_errors(header, words, table, rows))
 
         self.assertEqual(errors(), [])
+        self.assertIn("switch arrow must link to control flow",
+                      errors(symbols.replace("(control-flow.md)", "(closures.md)")))
+        self.assertIn("unsupported do loop in symbol index",
+                      errors(symbols + "\n- `do` [test](control-flow.md)"))
         self.assertIn("missing symbol added", errors(header=vocab + ' X("added")'))
         self.assertIn("missing symbol class", errors(symbols.replace("`class`", "")))
         self.assertIn("duplicate symbol class", errors(symbols + "\n- `class` [test](classes.md)"))

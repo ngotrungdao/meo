@@ -73,11 +73,9 @@ def markdown_link_refs(path):
 
 def inventory_errors(vocabulary, symbols, declarations, methods, contextual=()):
     """Check lookup coverage against compiler data, without parsing Meo."""
-    required = set(re.findall(r'X\("([^"]+)"\)', vocabulary))
+    required = set(re.findall(r'X\("([^"]+)"(?:, \w+)?\)', vocabulary.replace('""', '')))
     required.update(contextual)
-    required.update("final ?.[ ?.( as? own weak embed iterates indexed noncopyable c_inout".split())
-    required.update("c_take_" + x for x in
-                    "always if_true if_false if_zero if_nonzero if_eq if_ne if_null if_nonnull".split())
+    required.update(("?.[", "?.(", "as?"))
     seen = set()
     for line in symbols.splitlines():
         if not line.startswith("- "):
@@ -85,6 +83,10 @@ def inventory_errors(vocabulary, symbols, declarations, methods, contextual=()):
         if not LINK.search(line):
             yield "unlinked symbol row " + line
         for spelling in re.findall(r"`([^`]+)`", line):
+            if spelling == "=>" and "(control-flow.md)" not in line:
+                yield "switch arrow must link to control flow"
+            if spelling == "do":
+                yield "unsupported do loop in symbol index"
             if spelling in seen:
                 yield "duplicate symbol " + spelling
             seen.add(spelling)
