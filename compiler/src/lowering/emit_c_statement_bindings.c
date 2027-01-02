@@ -52,8 +52,8 @@ Function *emit_c_resource_callee(Expression *call) {
 
 void emit_c_resource_call(EmitCContext *ctx, Expression *call, Function *function,
                           Function *release, const char *owner) {
-    if (!function || !function->native_result_release.text ||
-        function->external || call->type_arguments)
+    require_resource_callee(function);
+    if (function->external || call->type_arguments)
         fail("NativeResource transfer requires an internal resource-returning function");
     require_release_match(emit_c_resource_contract(ctx, function->result_release), release);
     const char *boundary = emit_c_lowering_cleanup_mark(ctx);
@@ -251,8 +251,7 @@ static void emit_resource_local(EmitCContext *ctx, Statement *s) {
                 parent, slot, owner);
     } else if (input->kind == CALL || input->kind == METHOD) {
         Function *function = emit_c_resource_callee(input);
-        if (!function || !function->native_result_release.text)
-            fail("NativeResource transfer requires an internal resource-returning function");
+        require_resource_callee(function);
         closer = emit_c_resource_contract(ctx, function->result_release);
         emit_c_resource_owner(ctx, closer, owner, resource);
         emit_c_resource_call(ctx, input, function, closer, owner);

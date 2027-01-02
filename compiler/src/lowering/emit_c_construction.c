@@ -398,7 +398,7 @@ const char *emit_c_lowering_native_arguments(EmitCContext *ctx, Expression *argu
     const char **values = allocate(count * sizeof(*values));
     Binding **resources = allocate(count * sizeof(*resources));
     int *transfers = allocate(count * sizeof(*transfers));
-    int forward_views = !function->external && emit_c_forwards_string_views(function);
+    int forward_views = !function->external && forwards_string_views(function);
     for (unsigned i = 0; i < count; ++i) {
         Binding *p = bound[i].parameter;
         resources[bound[i].index] = NULL;

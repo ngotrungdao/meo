@@ -9,13 +9,9 @@ void check_number(Expression *e, Type type) {
     const char *text = number->token.text;
     locate(e->token);
     if (is_float_type(type)) {
-        double value;
-        if (!float_literal_fits(text, type, &value))
-            fail("%s literal is out of range", type_name(type));
+        checked_float_literal(text, type);
     } else if (is_integer_type(type) && !has_fractional_literal(number)) {
-        uint64_t magnitude;
-        if (!integer_literal_fits(text, type, negative, &magnitude))
-            fail("%s literal is out of range", type_name(type));
+        checked_integer_literal(text, type, negative);
     }
 }
 

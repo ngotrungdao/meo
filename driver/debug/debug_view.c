@@ -1141,17 +1141,19 @@ static int translate_variables(MeoDebugView *view, MeoJson *root, int *locals, D
         return 0;
     *locals = 1;
     int delivered = 0;
-    const MeoDebugLocal *delivery = view->selected.local;
-    if (!view->selected.parent && meo_debug_receive_local(delivery) && delivery->field_count >= 2) {
+    const char *status = NULL;
+    const MeoDebugField *delivery = view->selected.parent ? NULL :
+        meo_debug_delivery(view->selected.local, &status);
+    if (delivery && status) {
         for (size_t i = 0; i < variables->u.array.count; ++i) {
             MeoJson *item = variables->u.array.items[i];
-            if (!strcmp(string_member(item, "name"), delivery->fields[0].c_name)) {
+            if (!strcmp(string_member(item, "name"), status)) {
                 const char *s = string_member(item, "value");
-                delivered = s[0] && !s[1] && meo_debug_received((unsigned)(s[0] - '0'));
+                delivered = meo_debug_delivery_received(s);
                 break;
             }
         }
-    } else delivery = NULL;
+    }
     size_t native_count = variables->u.array.count;
     for (size_t i = 0; i < variables->u.array.count;) {
         MeoJson *value = variables->u.array.items[i];
@@ -1170,7 +1172,7 @@ static int translate_variables(MeoDebugView *view, MeoJson *root, int *locals, D
         } else {
             for (size_t j = 0; j < h.local->field_count; ++j) {
                 const MeoDebugField *f = &h.local->fields[j];
-                if (delivery && j == 1 && !delivered) continue;
+                if (delivery == f && !delivered) continue;
                 if (!strcmp(f->c_name, raw) && (name = direct_child(h.parent, f))) {
                     h.parent = f;
                     break;
@@ -1439,7 +1441,7 @@ static int translate_evaluate_response(MeoDebugView *view, MeoJson *root, unsign
             int list_check = pending.checking_parent == MEO_DEBUG_CHECK_LIST;
             int receive_check = pending.checking_parent == MEO_DEBUG_CHECK_RECEIVE;
             int scalar_check = list_check || receive_check;
-            if (receive_check && (!text[0] || text[1] || !meo_debug_received((unsigned)(text[0] - '0'))))
+            if (receive_check && !meo_debug_delivery_received(text))
                 fail_read(root, "ReceiveResult payload unavailable.");
             else if (list_check && strcmp(text, "1"))
                 fail_read(root, !strcmp(text, "0") ? "List index out of bounds or invalid storage." :

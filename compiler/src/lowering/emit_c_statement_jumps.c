@@ -47,7 +47,7 @@ void emit_c_throw(EmitCContext *ctx, Expression *payload, const char *path, int 
     const char *site = emit_c_format("%s, %d", emit_c_quoted_source_path(path), line);
     Function *fn = ctx->current_function;
     Module *module = fn ? token_module(fn->name) : NULL;
-    if (emit_c_has_call_site(fn)) {
+    if (default_throw_wrapper(fn)) {
         fputs("    if (meo_call_path) meo_function_exception.function = NULL;\n", ctx->output);
         site = emit_c_format("meo_call_path ? meo_call_path : %s, meo_call_path ? meo_call_line : %d",
                              emit_c_quoted_source_path(path), line);

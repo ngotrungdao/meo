@@ -207,10 +207,7 @@ static void parse_object_local(Parser *p, Statement *node, char role) {
     }
     SourceRange initializer = p->token.range;
     require(p, "new");
-    if (equal(p->token.text, "Isolate"))
-        fail("Isolate<T> requires an isolate initializer");
-    if (equal(p->token.text, "Task"))
-        fail("Task<T> requires an async initializer");
+    parser_require_constructible_name(p);
     /* An imported module named like a class still wins in new M.copy(...).
        Allow new M.Type.copy(...) through the normal qualified name path. */
     Parser probe = *p;

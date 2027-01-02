@@ -261,15 +261,11 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
             return emit_c_lower_template(ctx, e);
         if (is_float_type(expected) || strpbrk(text, ".eE")) {
             Type type = expected == FLOAT32 ? FLOAT32 : FLOAT;
-            double number;
-            if (!float_literal_fits(text, type, &number))
-                fail("%s literal is out of range", type_name(type));
+            double number = checked_float_literal(text, type);
             return (Value){emit_c_format(type == FLOAT32 ? "%.9ef" : "%.17e", number), type};
         } else {
             Type type = is_integer_type(expected) ? expected : INTEGER;
-            uint64_t number;
-            if (!integer_literal_fits(text, type, 0, &number))
-                fail("%s literal is out of range", type_name(type));
+            uint64_t number = checked_integer_literal(text, type, 0);
             return (Value){emit_c_format(type == TYPE_UINT64 ? "UINT64_C(%llu)" : "INT64_C(%llu)",
                                          (unsigned long long)number), type};
         }

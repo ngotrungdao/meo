@@ -398,3 +398,125 @@ void check_return_lifetime(Function *function) {
     ReturnLifetime *summary = summarize(function, 0);
     if (summary && summary->expired) expired_return(summary->expired, function->type);
 }
+
+/* Wrapper shape is used for trace attribution and borrow analysis only.
+   A package method always retains its open failure set in flow analysis. */
+int default_throw_wrapper(Function *fn) {
+    Module *module = fn && fn->name.unit ? token_module(fn->name) : NULL;
+    Statement *body = fn ? fn->body : NULL;
+    return module && module->default_provider && fn->exported && !fn->owner &&
+        !fn->struct_owner && fn->parameters && !fn->parameters->next &&
+        fn->parameters->type == TEXT && body && !body->next && body->kind == RETURN &&
+        body->value && body->value->coalesce_throw_line;
+}
+
+/* A single string argument can stay borrowed through a scalar adapter
+   when every statement is a local initializer, guard or return. Exclude
+   stores, captures, control transfers and calls with unproved effects. */
+static int scalar_adapter_expression(Expression *expr, const char *parameter) {
+    for (; expr; expr = expr->next) {
+        if (expr->kind == VARIABLE && equal(expr->token.text, parameter)) return 0;
+        if (expr->kind == LITERAL && expr->token.kind == TEMPLATE) return 0;
+        if (expr->kind == CALL && find_struct(expr->token)) {
+            if (!scalar_adapter_expression(expr->arguments, parameter)) return 0;
+            continue;
+        }
+        if (expr->kind != VARIABLE && expr->kind != LITERAL &&
+            expr->kind != BINARY && expr->kind != METHOD) return 0;
+        if (!scalar_adapter_expression(expr->left, parameter) ||
+            !scalar_adapter_expression(expr->right, parameter) ||
+            !scalar_adapter_expression(expr->arguments, parameter)) return 0;
+    }
+    return 1;
+}
+
+static int scalar_adapter(Function *fn) {
+    Binding *p = fn->parameters;
+    if (!p || p->next || p->type != TEXT || fn->owner || fn->struct_owner ||
+        fn->closure_invoke || fn->task_body || !fn->body) return 0;
+    Statement *first = fn->body;
+    if (default_throw_wrapper(fn)) {
+        Expression *call = first->value->left, *error = first->value->right;
+        if (!error || error->kind != CALL || error->arguments || !call ||
+            call->kind != CALL || !call->arguments || call->arguments->next ||
+            call->arguments->kind != VARIABLE || !equal(call->arguments->token.text, p->name))
+            return 0;
+        Function *target = find_function(call->token);
+        return target && has_nullable_storage(target->type) && target->body &&
+            target->body->kind == DECLARE && scalar_adapter(target);
+    }
+    if (first->kind != DECLARE || first->type != TYPE_UINT8 || !first->value ||
+        first->value->kind != LITERAL || first->value->token.kind == TEMPLATE) return 0;
+    /* Both adapter forms consume the string in the first native call.
+       A result record may stage the scalar outside the unsafe block. */
+    Statement *block = first->next;
+    int staged = block && block->kind == DECLARE && !block->value;
+    if (staged) block = block->next;
+    if (!block || block->kind != BLOCK || !block->unsafe_block) return 0;
+    Statement *value = block->body;
+    if (!value || !value->value || value->value->kind != CALL) return 0;
+    if (staged) {
+        if (value->kind != ASSIGN || value->next || value->assign_if_absent ||
+            !value->destination || value->destination->kind != VARIABLE ||
+            !equal(value->destination->token.text, first->next->token.text) ||
+            equal(value->destination->token.text, p->name)) return 0;
+    } else if (value->kind != DECLARE || block->next) return 0;
+    Function *native = find_function(value->value->token);
+    Expression *arg = value->value->arguments;
+    if (!native || !native->external || !native->atomic_safe || !native->parameters ||
+        native->parameters->type != TEXT || !arg || arg->kind != VARIABLE ||
+        !equal(arg->token.text, p->name) || !arg->next || arg->next->next ||
+        arg->next->kind != VARIABLE || !equal(arg->next->token.text, first->token.text))
+        return 0;
+    Statement *guard = staged ? block->next : value->next;
+    if (staged) {
+        if (guard && guard->kind == DECLARE) {
+            if (!scalar_adapter_expression(guard->value, p->name)) return 0;
+            guard = guard->next;
+        }
+        if (guard && guard->kind == IF) {
+            Statement *write = guard->body;
+            if (guard->alternative || !write || write->next || write->kind != ASSIGN ||
+                !write->destination || write->destination->kind != VARIABLE ||
+                !equal(write->destination->token.text, first->token.text) ||
+                !scalar_adapter_expression(guard->value, p->name) ||
+                !scalar_adapter_expression(write->value, p->name)) return 0;
+            guard = guard->next;
+        }
+        return guard && guard->kind == RETURN && !guard->next &&
+               scalar_adapter_expression(guard->value, p->name);
+    }
+    return guard && guard->kind == IF && !guard->alternative && guard->body &&
+        !guard->body->next && (guard->body->kind == RETURN || guard->body->kind == THROW) && guard->next &&
+        guard->next->kind == RETURN && !guard->next->next &&
+        scalar_adapter_expression(guard->value, p->name) &&
+        scalar_adapter_expression(guard->body->value, p->name) &&
+        scalar_adapter_expression(guard->next->value, p->name);
+}
+
+/* A single synchronous forwarder cannot assign, retain or release its
+   parameters. The caller owns every string until the native call returns. */
+int forwards_string_views(Function *function) {
+    if (scalar_adapter(function)) return 1;
+    Statement *block = function->body;
+    if (!block || block->next || block->kind != BLOCK || !block->unsafe_block ||
+        function->owner || function->struct_owner || function->task_body ||
+        function->closure_invoke || !function->parameters) return 0;
+    Statement *ret = block->body;
+    if (!ret || ret->next || ret->kind != RETURN || !ret->value ||
+        ret->value->kind != CALL || ret->value->type_arguments) return 0;
+    Function *target = find_function(ret->value->token);
+    if (!target || !target->external || !target->atomic_safe) return 0;
+    Expression *arg = ret->value->arguments;
+    Binding *native = target->parameters;
+    if (function->parameters->type != TEXT) return 0;
+    for (Binding *p = function->parameters; p; p = p->next) {
+        if ((p->type != TEXT && p->type != INTEGER) || !native ||
+            native->type != p->type || native->native_pointer || native->native_erased_pointer || !arg ||
+            arg->kind != VARIABLE || arg->argument_label ||
+            !equal(p->name, arg->token.text)) return 0;
+        arg = arg->next;
+        native = native->next;
+    }
+    return !arg && !native;
+}

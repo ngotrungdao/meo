@@ -194,15 +194,6 @@ static void named_signature(FILE *output, Function *function, const char *name, 
 
 /* A default method that forwards a nullable result with ?? throw reports
    the method token. Keep the ordinary entry point for function values. */
-int emit_c_has_call_site(Function *fn) {
-    Module *module = fn && fn->name.unit ? token_module(fn->name) : NULL;
-    Statement *body = fn ? fn->body : NULL;
-    return module && module->default_provider && fn->exported && !fn->owner &&
-        !fn->struct_owner && fn->parameters && !fn->parameters->next &&
-        fn->parameters->type == TEXT && body && !body->next && body->kind == RETURN &&
-        body->value && body->value->coalesce_throw_line;
-}
-
 void emit_c_site_signature(FILE *output, Function *function) {
     fprintf(output, "MEO_INTERNAL %s %s_at(MeoString %s, const char *meo_call_path, int meo_call_line)",
             emit_c_type(function->type), emit_c_function_name(function),

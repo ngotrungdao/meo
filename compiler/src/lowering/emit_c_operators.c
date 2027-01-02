@@ -146,9 +146,7 @@ Value emit_c_lower_operator(EmitCContext *ctx, Expression *e, Type expected) {
         if (type == INTEGER && is_int64_min_magnitude(e->left->token.text))
             return (Value){"INT64_MIN", INTEGER};
         if (type != INTEGER) {
-            uint64_t magnitude;
-            if (!integer_literal_fits(e->left->token.text, type, 1, &magnitude))
-                fail("%s literal is out of range", type_name(type));
+            uint64_t magnitude = checked_integer_literal(e->left->token.text, type, 1);
             if (type == TYPE_UINT64) return (Value){"UINT64_C(0)", type};
             return (Value){emit_c_format("(-INT64_C(%llu))", (unsigned long long)magnitude), type};
         }

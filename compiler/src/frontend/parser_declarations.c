@@ -56,8 +56,7 @@ void parser_function_parameters(Parser *p, Function *function) {
                 fail("const requires scoped native access");
             if (resource) {
                 Binding *b = *parameter;
-                if (!function_resource_eligible(function) || function->type == INVALID)
-                    fail("resource parameters require an internal function or concrete class method");
+                require_resource_parameter(function, 1);
                 b->resource_mode = readonly ? RESOURCE_READ : RESOURCE_MUT;
                 *p = mode;
                 require(p, "<");
@@ -156,8 +155,7 @@ static Function *function_header(Parser *p, Class *owner, int constructor, int c
         require(p, "constructor");
     } else {
         if (take_runtime(p, RT_NATIVE_RESOURCE)) {
-            if (!function_resource_eligible(function))
-                fail("NativeResource returns require an internal top-level function or concrete class method");
+            require_resource_result(function);
             function->type = OBJECT;
             require(p, "<");
             function->native_result_release = parser_named_type(p);

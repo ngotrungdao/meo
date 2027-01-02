@@ -56,10 +56,19 @@ static int generated_name(const char *s, size_t n) {
     return 1;
 }
 
-int meo_debug_receive_local(const MeoDebugLocal *local) {
-    return local && local->type &&
+int meo_debug_delivery_received(const char *value) {
+    return value && value[0] && !value[1] && meo_debug_received((unsigned)(value[0] - '0'));
+}
+
+const MeoDebugField *meo_debug_delivery(const MeoDebugLocal *local, const char **status) {
+    if (local && local->type && local->fields && local->field_count >= 2 &&
         (!strncmp(local->type, MEO_DEBUG_RECEIVE_PREFIX, sizeof(MEO_DEBUG_RECEIVE_PREFIX)-1) ||
-         !strncmp(local->type, "<ReceiveResult:", sizeof("<ReceiveResult:")-1));
+         !strncmp(local->type, "<ReceiveResult:", sizeof("<ReceiveResult:")-1))) {
+        *status = local->fields[0].c_name;
+        return &local->fields[1];
+    }
+    *status = NULL;
+    return NULL;
 }
 
 int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uint64_t offset,
@@ -198,9 +207,9 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uin
         }
         if (!field || !field->c_name)
             goto unavailable;
-        if (meo_debug_receive_local(local) && field == local->fields + 1 &&
+        const char *status;
+        if (field == meo_debug_delivery(local, &status) &&
             pointer_count++ == checked) {
-            const char *status = local->fields[0].c_name;
             if (!status || !generated_name(status, strlen(status)) ||
                 snprintf(parent, sizeof(parent), "%s.%s", path, status) >= (int)sizeof(parent))
                 goto unavailable;

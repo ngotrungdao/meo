@@ -48,7 +48,7 @@ Value emit_c_lower_string_method(EmitCContext *ctx, Expression *e) {
     const char *arguments = emit_c_lowering_arguments(ctx, e, first, target, "");
     emit_c_reference(ctx, target);
     const char *name = emit_c_function_name(target);
-    const char *call = emit_c_has_call_site(target)
+    const char *call = default_throw_wrapper(target)
         ? emit_c_format("%s_at(%s, %s, %d)", name, arguments,
                         emit_c_quoted_source_path(e->token.path), e->token.line)
         : emit_c_format("%s(%s)", name, arguments);
@@ -131,8 +131,8 @@ static void template_operation(EmitCContext *ctx, Value result, Token site,
 }
 
 void emit_c_append_value(EmitCContext *ctx, Value result, Value value, Function *target) {
-    if (!is_primitive_scalar(value.type)) fail("cannot interpolate %s", type_name(value.type));
-    if (!target) fail("missing scalar formatter for %s", type_name(value.type));
+    require_interpolatable_scalar(value.type);
+    require_scalar_formatter(value.type, target);
     emit_sink_call(ctx, result, target, value.code);
 }
 

@@ -19,6 +19,7 @@ static const char *stage_resource_result(EmitCContext *ctx, Expression *call, Fu
 void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     Expression *destination = s->destination;
     Binding *binding;
+    AssignmentTarget write = {0};
     const char *slot;
     const char *held = NULL;
     const char *target = NULL;
@@ -39,7 +40,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             emit_c_lowering_stored_list(ctx, destination, receiver, s->value, index);
         return;
     } else if (destination->kind == FIELD) {
-        binding = checked_assignment_target(s);
+        write = checked_assignment_target(s);
+        binding = write.binding;
         if (binding->native_resource_contract.text) {
             slot = NULL; /* Resource assignments stage their own receiver below. */
         } else if (binding->static_member) {
@@ -61,7 +63,8 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
             slot = emit_c_lowering_field_code(destination, receiver);
         }
     } else {
-        binding = checked_assignment_target(s);
+        write = checked_assignment_target(s);
+        binding = write.binding;
         if (resource_owner(binding) &&
             s->value->kind == TRANSFER) {
             Expression *input = s->value->left;
@@ -158,7 +161,7 @@ void emit_c_assignment(EmitCContext *ctx, Statement *s) {
     if (binding->type == EMBEDDED) {
         Expression *source = s->value;
         const char *boundary = emit_c_lowering_cleanup_mark(ctx);
-        Class *class_type = check_embedded_field(binding, source);
+        Class *class_type = checked_child_source(write);
         if (class_type && class_type->task_result && !emit_c_is_null(source)) {
             if (held)
                 fprintf(ctx->output, "    MeoObject *%s = meo_weak_target(%s);\n", target, held);

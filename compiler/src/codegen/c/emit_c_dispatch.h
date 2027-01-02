@@ -8,7 +8,6 @@ typedef struct InterfaceCast InterfaceCast;
 int emit_c_is_entry(Function *function);
 const char *emit_c_entry_return(void);
 const char *emit_c_parameter_name(Binding *parameter);
-int emit_c_has_call_site(Function *function);
 void emit_c_site_signature(FILE *output, Function *function);
 void emit_c_signature(FILE *output, Function *function);
 void emit_c_validation_declaration(FILE *output, Function *function);

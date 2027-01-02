@@ -49,7 +49,6 @@ static inline void emit_c_use_helper(EmitCContext *ctx, NativeUse **uses, const 
     *uses = use;
 }
 
-int emit_c_forwards_string_views(Function *function);
 void emit_c_reference(EmitCContext *ctx, Function *target);
 void emit_c_edge(Function *caller, Function *target);
 

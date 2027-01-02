@@ -74,7 +74,7 @@ const ResolvedDefaultCall *resolve_default_call(Expression *call, Type receiver)
     Function *declaration = intrinsic ? NULL : compiler_default_binding(receiver, method);
     if (!intrinsic && !declaration) {
         locate(method);
-        if (receiver != TEXT) fail("missing scalar formatter for %s", type_name(receiver));
+        if (receiver != TEXT) require_scalar_formatter(receiver, declaration);
         fail("unknown string method '%s'", method.text);
     }
     if (receiver != TEXT && !call->type_arguments) {

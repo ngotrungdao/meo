@@ -714,7 +714,7 @@ void emit_program(MeoSourceBuild *build) {
     for (Function *function = meo_context->functions; function; function = function->next) {
         if (!function->reachable || function->abstract_method)
             continue;
-        if (emit_c_has_call_site(function)) {
+        if (default_throw_wrapper(function)) {
             emit_c_site_signature(ctx->output, function);
             fputs(";\n", ctx->output);
         }

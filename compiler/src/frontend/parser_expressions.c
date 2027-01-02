@@ -152,10 +152,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     } else if (take(p, "new")) {
         expression->kind = NEW_OBJECT;
         expression->unsafe_context = p->unsafe_depth != 0;
-        if (equal(p->token.text, "Isolate"))
-            fail("Isolate<T> requires an isolate initializer");
-        if (equal(p->token.text, "Task"))
-            fail("Task<T> requires an async initializer");
+        parser_require_constructible_name(p);
         expression->token = parser_object_type(p, &expression->list_type, &expression->runtime_type);
         require(p, "(");
         parser_arguments(p, expression, depth);

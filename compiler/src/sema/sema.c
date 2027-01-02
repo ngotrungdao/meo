@@ -457,9 +457,7 @@ void validate_parameters(Function *function) {
     if (function->generic_template)
         return;
     int unsupported_borrow = !function_borrow_eligible(function);
-    int unsupported_resource = !function_resource_eligible(function);
-    if (function->native_result_release.text && unsupported_resource)
-        fail("NativeResource returns require an internal top-level function or concrete class method");
+    if (function->native_result_release.text) require_resource_result(function);
     if (function->native_result_release.text)
         function->result_release = resolve_resource_release(function->native_result_release, RESOURCE_NAMED, NULL);
     if (function->type == WEAK)
@@ -474,8 +472,7 @@ void validate_parameters(Function *function) {
     for (Binding *parameter = function->parameters; parameter; parameter = parameter->next) {
         if (parameter->buffer_mode && unsupported_borrow)
             fail("buffer parameters require an internal function or concrete method");
-        if (parameter->resource_mode && unsupported_resource)
-            fail("resource parameters require an internal function or concrete class method");
+        if (parameter->resource_mode) require_resource_parameter(function, 0);
         resolve_parameter(function, parameter);
         StructType *parameter_type = struct_for_type(base_value_type(parameter->type));
         if (parameter_type && parameter_type->native_opaque &&

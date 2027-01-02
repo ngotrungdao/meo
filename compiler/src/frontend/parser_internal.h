@@ -49,6 +49,13 @@ Type parser_type(Parser *p);
 Type parser_receive_result(Parser *p);
 void parser_check_value_suffix(Parser *p);
 Token contextual_constructor(Token name, Token destination);
+static inline void parser_require_constructible_name(Parser *p) {
+    if (equal(p->token.text, "Isolate"))
+        fail("Isolate<T> requires an isolate initializer");
+    if (equal(p->token.text, "Task"))
+        fail("Task<T> requires an async initializer");
+}
+
 Token parser_object_type(Parser *p, int *list_type, RuntimeType *runtime);
 Token parser_weak_result(Parser *p, Class **class_type);
 Token parser_collection_referent(Parser *p);

@@ -425,10 +425,21 @@
         {
           "id": "D08.policy",
           "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "function_resource_eligible"
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_resource_parameter"
           },
-          "facts": "Known function signature flags; unresolved parser return type remains a separate grammar restriction."
+          "facts": "Validate the resource parameter at header and resolved declaration stages.",
+          "stage": "resource",
+          "required_calls": [
+            {
+              "file": "compiler/src/frontend/parser_declarations.c",
+              "symbol": "parser_function_parameters"
+            },
+            {
+              "file": "compiler/src/sema/sema.c",
+              "symbol": "validate_parameters"
+            }
+          ]
         }
       ],
       "consumers": [
@@ -443,7 +454,8 @@
       ],
       "tests": [
         "tests/language/ownership/factoring.py",
-        "tests/compiler/analysis/frontend_effects.py"
+        "tests/compiler/analysis/frontend_effects.py",
+        "tests/interop/resources/transfer.py"
       ]
     },
     {
@@ -480,10 +492,25 @@
         {
           "id": "D10.policy",
           "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "function_resource_eligible"
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_resource_result"
           },
-          "facts": "Resource signature eligibility from known function flags, at declaration and resolved signature stages, including the C-export prohibition."
+          "facts": "Check declaration eligibility for results with native release obligations.",
+          "stage": "resource",
+          "required_calls": [
+            {
+              "file": "compiler/src/frontend/parser_declarations.c",
+              "symbol": "function_header"
+            },
+            {
+              "file": "compiler/src/lowering/emit_c_functions.c",
+              "symbol": "lower_body"
+            },
+            {
+              "file": "compiler/src/sema/sema.c",
+              "symbol": "validate_parameters"
+            }
+          ]
         }
       ],
       "consumers": [
@@ -492,13 +519,18 @@
           "symbol": "function_header"
         },
         {
+          "file": "compiler/src/lowering/emit_c_functions.c",
+          "symbol": "lower_body"
+        },
+        {
           "file": "compiler/src/sema/sema.c",
           "symbol": "validate_parameters"
         }
       ],
       "tests": [
         "tests/language/ownership/factoring.py",
-        "tests/compiler/analysis/frontend_effects.py"
+        "tests/compiler/analysis/frontend_effects.py",
+        "tests/interop/resources/transfer.py"
       ]
     },
     {
@@ -643,7 +675,7 @@
             "file": "compiler/src/lowering/emit_c_strings.c",
             "symbol": "emit_c_lower_string_method"
           },
-          "facts": "Template expression parsing and generic signature token observation are different grammar jobs with separate recursion budgets; neither can consume the other parser state."
+          "facts": "Stage the string method receiver and call its resolved default implementation with the correct throw location."
         }
       ],
       "consumers": [
@@ -1240,42 +1272,53 @@
         {
           "id": "D33.1",
           "owner": {
-            "file": "compiler/src/lowering/emit_c_expressions.c",
-            "symbol": "emit_c_lowering_lower"
+            "file": "compiler/src/types/sema_types.c",
+            "symbol": "checked_integer_literal"
           },
-          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
+          "facts": "Check signed magnitude against contextual width and return the validated magnitude.",
+          "observations": [
+            "D33.1",
+            "D33.3",
+            "D33.4"
+          ],
+          "stage": "literal",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_expressions.c",
+              "symbol": "emit_c_lowering_lower"
+            },
+            {
+              "file": "compiler/src/lowering/emit_c_operators.c",
+              "symbol": "emit_c_lower_operator"
+            },
+            {
+              "file": "compiler/src/sema/sema_destinations.c",
+              "symbol": "check_number"
+            }
+          ]
         },
         {
           "id": "D33.2",
           "owner": {
-            "file": "compiler/src/lowering/emit_c_expressions.c",
-            "symbol": "emit_c_lowering_lower"
+            "file": "compiler/src/types/sema_types.c",
+            "symbol": "checked_float_literal"
           },
-          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
-        },
-        {
-          "id": "D33.3",
-          "owner": {
-            "file": "compiler/src/lowering/emit_c_operators.c",
-            "symbol": "emit_c_lower_operator"
-          },
-          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
-        },
-        {
-          "id": "D33.4",
-          "owner": {
-            "file": "compiler/src/sema/sema_destinations.c",
-            "symbol": "check_number"
-          },
-          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
-        },
-        {
-          "id": "D33.5",
-          "owner": {
-            "file": "compiler/src/sema/sema_destinations.c",
-            "symbol": "check_number"
-          },
-          "facts": "Semantic literals and C representation both call integer_literal_fits/float_literal_fits. Contextual literal width and final C literal spelling are different stages."
+          "facts": "Check floating range and return the converted literal for the contextual type.",
+          "observations": [
+            "D33.2",
+            "D33.5"
+          ],
+          "stage": "literal",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_expressions.c",
+              "symbol": "emit_c_lowering_lower"
+            },
+            {
+              "file": "compiler/src/sema/sema_destinations.c",
+              "symbol": "check_number"
+            }
+          ]
         }
       ],
       "consumers": [
@@ -1804,10 +1847,21 @@
         {
           "id": "D49.1",
           "owner": {
-            "file": "compiler/src/lowering/emit_c_strings.c",
-            "symbol": "emit_c_append_value"
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_interpolatable_scalar"
           },
-          "facts": "require_template_value admits strings and primitive scalars at the source boundary; emit_c_append_value is specifically the scalar sink adapter after string/null staging."
+          "facts": "Admit only formatter-supported scalars after string handling.",
+          "stage": "format",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_strings.c",
+              "symbol": "emit_c_append_value"
+            },
+            {
+              "file": "compiler/src/sema/sema_validation.c",
+              "symbol": "require_template_value"
+            }
+          ]
         },
         {
           "id": "D49.2",
@@ -1840,10 +1894,25 @@
         {
           "id": "D50.1",
           "owner": {
-            "file": "compiler/src/lowering/emit_c_strings.c",
-            "symbol": "emit_c_append_value"
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_scalar_formatter"
           },
-          "facts": "compiler_default_binding resolves a formatter declaration. Discovery stores it, while generated sink emission requires that resolved helper. Missing-provider resolution and missing resolved target are distinct failures."
+          "facts": "Require a resolved formatter for the selected scalar before use.",
+          "stage": "format",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_strings.c",
+              "symbol": "emit_c_append_value"
+            },
+            {
+              "file": "compiler/src/sema/sema_expressions.c",
+              "symbol": "resolve_default_call"
+            },
+            {
+              "file": "compiler/src/sema/sema_specialization.c",
+              "symbol": "discover"
+            }
+          ]
         },
         {
           "id": "D50.2",
@@ -2592,6 +2661,402 @@
       "consumers": [],
       "tests": [
         "tests/tooling/editor/check_meo_editor.py"
+      ]
+    },
+    {
+      "audit_group": "checked_assignment_target",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "checked_assignment_target",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "checked_assignment_target"
+          },
+          "facts": "Resolve the binding and check write permission and child clearance before inspecting the source.",
+          "stage": "write",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_assignment.c",
+              "symbol": "emit_c_assignment"
+            },
+            {
+              "file": "compiler/src/sema/sema_specialization.c",
+              "symbol": "discover_sequence"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_assignment.c",
+          "symbol": "emit_c_assignment"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover_sequence"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/initialized_children.py"
+      ]
+    },
+    {
+      "audit_group": "checked_child_source",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "checked_child_source",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "checked_child_source"
+          },
+          "facts": "Validate construction against the admitted embedded destination and return its concrete leaf.",
+          "stage": "write",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_assignment.c",
+              "symbol": "emit_c_assignment"
+            },
+            {
+              "file": "compiler/src/sema/sema_specialization.c",
+              "symbol": "discover_sequence"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_assignment.c",
+          "symbol": "emit_c_assignment"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover_sequence"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/initialized_children.py"
+      ]
+    },
+    {
+      "audit_group": "require_resource_callee",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "require_resource_callee",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_resource_callee"
+          },
+          "facts": "Require a resolved callee with a release contract before staging a resource owner.",
+          "stage": "resource",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_statement_bindings.c",
+              "symbol": "emit_c_resource_call"
+            },
+            {
+              "file": "compiler/src/lowering/emit_c_statement_bindings.c",
+              "symbol": "emit_resource_local"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_statement_bindings.c",
+          "symbol": "emit_c_resource_call"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_bindings.c",
+          "symbol": "emit_resource_local"
+        }
+      ],
+      "tests": [
+        "tests/interop/resources/transfer.py"
+      ]
+    },
+    {
+      "audit_group": "default_throw_wrapper",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "default_throw_wrapper",
+          "owner": {
+            "file": "compiler/src/sema/sema_lifetimes.c",
+            "symbol": "default_throw_wrapper"
+          },
+          "facts": "Identify a default library wrapper that preserves the caller location across a throw.",
+          "stage": "lifetime",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_functions.c",
+              "symbol": "lower_body"
+            },
+            {
+              "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+              "symbol": "emit_c_throw"
+            },
+            {
+              "file": "compiler/src/lowering/emit_c_strings.c",
+              "symbol": "emit_c_lower_string_method"
+            },
+            {
+              "file": "compiler/src/sema/sema_lifetimes.c",
+              "symbol": "scalar_adapter"
+            },
+            {
+              "file": "compiler/src/codegen/c/emit_c.c",
+              "symbol": "emit_program"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_functions.c",
+          "symbol": "lower_body"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_statement_jumps.c",
+          "symbol": "emit_c_throw"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_strings.c",
+          "symbol": "emit_c_lower_string_method"
+        },
+        {
+          "file": "compiler/src/sema/sema_lifetimes.c",
+          "symbol": "scalar_adapter"
+        },
+        {
+          "file": "compiler/src/codegen/c/emit_c.c",
+          "symbol": "emit_program"
+        }
+      ],
+      "tests": [
+        "tests/runtime/cases/run_runtime_cases.py"
+      ]
+    },
+    {
+      "audit_group": "forwards_string_views",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "forwards_string_views",
+          "owner": {
+            "file": "compiler/src/sema/sema_lifetimes.c",
+            "symbol": "forwards_string_views"
+          },
+          "facts": "Prove that a scalar adapter only forwards borrowed string arguments within the call.",
+          "stage": "lifetime",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_construction.c",
+              "symbol": "emit_c_lowering_native_arguments"
+            },
+            {
+              "file": "compiler/src/lowering/emit_c_functions.c",
+              "symbol": "lower_body"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_construction.c",
+          "symbol": "emit_c_lowering_native_arguments"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_functions.c",
+          "symbol": "lower_body"
+        }
+      ],
+      "tests": [
+        "tests/runtime/cases/run_runtime_cases.py"
+      ]
+    },
+    {
+      "audit_group": "parser_require_constructible_name",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "parser_require_constructible_name",
+          "owner": {
+            "file": "compiler/src/frontend/parser_internal.h",
+            "symbol": "parser_require_constructible_name"
+          },
+          "facts": "Reject Task and Isolate names after new before ordinary object parsing.",
+          "stage": "parse",
+          "required_calls": [
+            {
+              "file": "compiler/src/frontend/parser_expressions.c",
+              "symbol": "parse_expression"
+            },
+            {
+              "file": "compiler/src/frontend/parser_statements.c",
+              "symbol": "parse_object_local"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_expressions.c",
+          "symbol": "parse_expression"
+        },
+        {
+          "file": "compiler/src/frontend/parser_statements.c",
+          "symbol": "parse_object_local"
+        }
+      ],
+      "tests": [
+        "tests/language/diagnostics/run_rejection_tests.py"
+      ]
+    },
+    {
+      "audit_group": "meo_debug_delivery",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "meo_debug_delivery",
+          "owner": {
+            "file": "driver/debug/debug_evaluate.c",
+            "symbol": "meo_debug_delivery"
+          },
+          "facts": "Decode a mapped receive local into its status field name and gated payload field.",
+          "stage": "debug",
+          "required_calls": [
+            {
+              "file": "driver/debug/debug_evaluate.c",
+              "symbol": "meo_debug_evaluate_prepare"
+            },
+            {
+              "file": "driver/debug/debug_view.c",
+              "symbol": "translate_variables"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "driver/debug/debug_evaluate.c",
+          "symbol": "meo_debug_evaluate_prepare"
+        },
+        {
+          "file": "driver/debug/debug_view.c",
+          "symbol": "translate_variables"
+        }
+      ],
+      "tests": [
+        "tests/tooling/debugger/debug_evaluate_tests.py"
+      ]
+    },
+    {
+      "audit_group": "meo_debug_delivery_received",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "meo_debug_delivery_received",
+          "owner": {
+            "file": "driver/debug/debug_evaluate.c",
+            "symbol": "meo_debug_delivery_received"
+          },
+          "facts": "Decode debugger scalar text using the runtime delivery status vocabulary.",
+          "stage": "debug",
+          "required_calls": [
+            {
+              "file": "driver/debug/debug_view.c",
+              "symbol": "translate_variables"
+            },
+            {
+              "file": "driver/debug/debug_view.c",
+              "symbol": "translate_evaluate_response"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "driver/debug/debug_view.c",
+          "symbol": "translate_variables"
+        },
+        {
+          "file": "driver/debug/debug_view.c",
+          "symbol": "translate_evaluate_response"
+        }
+      ],
+      "tests": [
+        "tests/tooling/debugger/debug_evaluate_tests.py"
+      ]
+    },
+    {
+      "audit_group": "editable_symbol",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "editable_symbol",
+          "owner": {
+            "file": "driver/lsp/lsp_rename.c",
+            "symbol": "editable_symbol"
+          },
+          "facts": "Apply editor target exclusions and use the frontend identifier predicate.",
+          "stage": "rename",
+          "required_calls": [
+            {
+              "file": "driver/lsp/lsp_rename.c",
+              "symbol": "meo_lsp_rename"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "driver/lsp/lsp_rename.c",
+          "symbol": "meo_lsp_rename"
+        }
+      ],
+      "tests": [
+        "tests/tooling/lsp/lsp_rename_tests.py"
+      ]
+    },
+    {
+      "audit_group": "require_struct_value",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "require_struct_value",
+          "owner": {
+            "file": "compiler/src/lowering/emit_c_fields.c",
+            "symbol": "require_struct_value"
+          },
+          "facts": "Require a present lowered struct temporary before addressing its fields.",
+          "stage": "representation",
+          "required_calls": [
+            {
+              "file": "compiler/src/lowering/emit_c_fields.c",
+              "symbol": "emit_c_lower_field"
+            },
+            {
+              "file": "compiler/src/lowering/emit_c_fields.c",
+              "symbol": "emit_c_native_element"
+            }
+          ]
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_fields.c",
+          "symbol": "emit_c_lower_field"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_fields.c",
+          "symbol": "emit_c_native_element"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py"
       ]
     }
   ]

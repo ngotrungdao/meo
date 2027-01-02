@@ -345,3 +345,17 @@ EnumMember *find_enum_member(StructType *enumeration, const char *name) {
             return member;
     return NULL;
 }
+
+uint64_t checked_integer_literal(const char *text, Type type, int negative) {
+    uint64_t magnitude;
+    if (!integer_literal_fits(text, type, negative, &magnitude))
+        fail("%s literal is out of range", type_name(type));
+    return magnitude;
+}
+
+double checked_float_literal(const char *text, Type type) {
+    double number;
+    if (!float_literal_fits(text, type, &number))
+        fail("%s literal is out of range", type_name(type));
+    return number;
+}

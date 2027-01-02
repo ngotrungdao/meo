@@ -13,6 +13,15 @@ records verification, exclusions and the original scope.
 
 ## Open work and approval gates
 
+### Phase 49 — Compiler rule consolidation
+
+[Phase 49](../plans/phase-49.md#verification-record) consolidated checked
+writes, lifetime proofs, resource checks, literals, formatting and debugger
+delivery decoding without changing the Phase 48 language contract. The
+[initial inventory](../plans/phase-49-audit.md) records the starting evidence.
+The ownership checker verifies declared adapters and reviews new lowering
+diagnostics. Semantic equivalence still needs project tests and review.
+
 ### Phase 48 — Explicit absence and initialized children
 
 [Phase 48](../plans/phase-48.md) removes nullable value declarations,

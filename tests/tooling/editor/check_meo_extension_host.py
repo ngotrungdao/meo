@@ -26,7 +26,7 @@ class Badge {
     int64 numberValue;
     constructor(int64 codeValue) { this.numberValue = codeValue; }
 }
-class BadgeCase { embed List<embed Badge> badges; }
+class BadgeCase { embed List<embed Badge> badges = new List<embed Badge>(); }
 int64 touch(int64 inputValue) {
     string labelValue = "雪";
     own Sample sample = new Sample(inputValue);

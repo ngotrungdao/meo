@@ -9,6 +9,12 @@ typedef struct {
     const char *name;
 } RenamePlan;
 
+static int editable_symbol(const SearchRow *target, int label) {
+    if (!target || !strcmp(target->kind, "external")) return 0;
+    if (!label && !strcmp(target->name, "main") && strcmp(target->kind, "module_alias")) return 0;
+    return meo_valid_module_name(target->name);
+}
+
 static size_t prefix_size(const char *name) {
     return name[0] == '_';
 }
@@ -151,9 +157,7 @@ MeoJson *meo_lsp_rename(WorkspaceIndex *index, MeoLspAnalysis *trial,
     const SearchRow *target = selected(index, meo_lsp_document_path(doc), offset);
     *error = "No unambiguous editable symbol at this position.";
     int label = target && !strcmp(target->kind, "loop_label");
-    if (!target || !strcmp(target->kind, "external") ||
-        (!label && !strcmp(target->name, "main") && strcmp(target->kind, "module_alias")) ||
-        !meo_valid_module_name(target->name)) return NULL;
+    if (!editable_symbol(target, label)) return NULL;
 
     /* A dry run also catches references with no editable source token. */
     size_t prefix = label ? 0 : prefix_size(target->name);

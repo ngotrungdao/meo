@@ -46,6 +46,8 @@ def main():
         print("Meo VS Code command tests require Node or VS Code Electron",
               file=sys.stderr)
         return 2
+    subprocess.run([*command, str(Path(__file__).with_name("provider_delegation.js"))],
+                   cwd=ROOT, env=environment, check=True)
     command = command + [str(ROOT / "tests/vscode/commands_test.js"),
                          "--compiler", str(args.compiler.resolve())]
     result = subprocess.run(command, cwd=ROOT, env=environment,

@@ -381,8 +381,16 @@ void require_template_value(Expression *value, Type type) {
     locate(value->token);
     if (type == VOID || type == EMBEDDED || type == WEAK)
         fail("cannot print %s", type_name(type));
-    if (type != TEXT && !is_primitive_scalar(type))
-        fail("cannot interpolate %s", type_name(type));
+    if (type != TEXT) require_interpolatable_scalar(type);
+}
+
+void require_interpolatable_scalar(Type type) {
+    if (!is_primitive_scalar(type)) fail("cannot interpolate %s", type_name(type));
+}
+
+Function *require_scalar_formatter(Type type, Function *target) {
+    if (!target) fail("missing scalar formatter for %s", type_name(type));
+    return target;
 }
 
 Function *resolve_template_operation(Token site, const char *role) {
@@ -395,7 +403,7 @@ Function *resolve_template_operation(Token site, const char *role) {
 
 /* Index updates have their own operation contract. Local and field
    assignments share this gate across analysis and storage lowering. */
-Binding *checked_assignment_target(Statement *s) {
+AssignmentTarget checked_assignment_target(Statement *s) {
     Expression *dest = s->destination;
     Binding *binding;
     if (dest->kind == FIELD) {
@@ -411,7 +419,9 @@ Binding *checked_assignment_target(Statement *s) {
             require_local_write(binding);
     }
     if (s->assign_if_absent) require_conditional_target(binding);
-    return binding;
+    return (AssignmentTarget){binding, s->value,
+        binding->type == EMBEDDED && !binding->runtime_type &&
+        !binding->callable_signature && (binding->class_type || binding->list_type)};
 }
 
 /* These checks receive the effective operand type. Presence comparisons
@@ -840,4 +850,22 @@ void require_collection_arguments(Expression *e, int tag, BuiltinOperation op) {
     if ((op == COLLECTION_INSERT || op == COLLECTION_REPLACE) &&
         (!args || !args->next || args->next->next))
         fail("%s expects an index and a value as positional arguments", e->token.text);
+}
+
+/* Only a checked target may reach construction. Required children
+   rejected null before RHS discovery. Record slots retain their own rules. */
+Class *checked_child_source(AssignmentTarget target) {
+    Binding *binding = target.binding;
+    Expression *source = target.source;
+    Class *leaf = binding->class_type;
+    if (is_null_literal(source)) return leaf;
+    if (leaf && leaf->task_result) {
+        if (!binding->declaring_class)
+            fail("embedded tasks require a class owner");
+        return leaf;
+    }
+    if (!matches_embedded_constructor(source, leaf, binding->list_type))
+        fail("embedded field '%s' requires new %s()", binding->name,
+             reference_type_name(leaf, binding->list_type));
+    return construction_type(source, leaf, binding->list_type);
 }

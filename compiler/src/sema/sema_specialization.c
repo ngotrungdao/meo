@@ -210,8 +210,7 @@ void discover(Expression *e, Type expected, Class *weak) {
                 } else {
                     Token formatter = a->token;
                     formatter.text = "toString";
-                    a->template_formatter = compiler_default_binding(type, formatter);
-                    if (!a->template_formatter) fail("missing scalar formatter for %s", type_name(type));
+                    a->template_formatter = require_scalar_formatter(type, compiler_default_binding(type, formatter));
                 }
                 if (meo_context->effect_discovery) sema_effects_native(a->template_formatter);
             }
@@ -719,7 +718,8 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             }
             discover(dest, INVALID, NULL);
             if (dest->final_read) fail("cannot assign to module final");
-            Binding *binding = checked_assignment_target(s);
+            AssignmentTarget write = checked_assignment_target(s);
+            Binding *binding = write.binding;
             if (binding && binding->native_resource_contract.text && s->value->kind == NEW_OBJECT &&
                 s->value->runtime_type == RT_NATIVE_RESOURCE) {
                 Function *opener = resolve_resource_field_factory(s->value, binding);
@@ -741,12 +741,11 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             if (s->value->kind == TRANSFER && binding &&
                 (resource_owner(binding) || binding->native_resource_contract.text))
                 check_resource_assignment(dest, binding, s->value->left);
-            if (binding->type == EMBEDDED && !binding->runtime_type &&
-                !binding->callable_signature && (binding->class_type || binding->list_type)) {
+            if (write.resolve_child) {
                 /* Generic substitution can leave the diagnostic cursor on
                    the concrete type declaration. Report the write site. */
                 locate(dest->token);
-                check_embedded_field(binding, s->value);
+                checked_child_source(write);
             }
             if (binding && binding->type == EMBEDDED) {
                 if (meo_context->effect_discovery && !binding->runtime_type)

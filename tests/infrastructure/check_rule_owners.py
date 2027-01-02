@@ -1,5 +1,6 @@
 """Check concrete rule owners, consumer adapters and disposable negative controls."""
 from pathlib import Path
+import copy
 import json
 import re
 import sys
@@ -24,10 +25,31 @@ RETAINED = {
         'emit_c_prepare_closure': 'Missing resolved lambda is an invalid internal input',
     },
     'compiler/src/core/analysis.c': {},
+    **{'compiler/src/lowering/emit_c_' + file + '.c': dict.fromkeys(names.split(), reason)
+       for file, names, reason in [
+           ('callable', 'emit_c_callable_wrappers emit_c_lower_callable_call', 'Direct-only wrapper and weak result representation'),
+           ('collections', 'emit_c_lowering_collection_operation', 'Resolved list dispatch, index and embedded construction'),
+           ('exceptions', 'emit_c_lower_try', 'Resolved catch type'),
+           ('expressions', 'lower_cast emit_c_lowering_lower', 'Cast adapter and destination-specific expression forms'),
+           ('fields', 'emit_c_lowering_strong_collection_receiver require_struct_value', 'Collection storage and temporary presence'),
+           ('functions', 'lower_function', 'Temporary output measurement'),
+           ('list_stored', 'emit_c_lowering_stored_list', 'String list operation target'),
+           ('operators', 'emit_c_lower_operator', 'Presence operand for fallback and comparison'),
+           ('statement_bindings', 'emit_c_resource_callee emit_c_resource_call emit_c_lower_reply', 'Receiver, specialized transfer and verified reply'),
+           ('statement_jumps', 'emit_c_statement_loop_jump', 'Resolved loop target'),
+           ('strings', 'emit_c_conversion_result prepare_template', 'Conversion adapter and recursion limit'),
+           ('switch', 'emit_c_switch_subject emit_c_switch_expression', 'Typed subject and result storage'),
+       ]},
     'compiler/src/lowering/emit_c_suspension.c': {},
 }
 
 ADAPTERS = [
+    # D35.1 and D35.2 describe distinct loads. Neither decides presence.
+    ('compiler/src/lowering/emit_c_fields.c', 'emit_c_lower_field', 'require_struct_value', r'emit_c_lowering_nullable'),
+    ('compiler/src/lowering/emit_c_fields.c', 'emit_c_native_element', 'require_struct_value', r'emit_c_lowering_nullable'),
+    ('compiler/src/sema/sema_flow.c', 'raise_proofs', 'throw_errors', None),
+    ('compiler/src/sema/sema_capabilities.c', 'require_resource_result', 'function_resource_eligible', None),
+    ('compiler/src/sema/sema_capabilities.c', 'require_resource_parameter', 'function_resource_eligible', None),
     ('compiler/src/core/analysis.c', 'cursor_members', 'receive_member_available', None),
     ('compiler/src/sema/sema_specialization.c', 'discover', 'require_received', None),
     ('compiler/src/sema/sema_arguments.c', 'require_explicit_reference', 'require_argument_role', r'EXPR_STRONG|EXPR_EMBEDDED'),
@@ -58,6 +80,7 @@ def inspect(files, registry):
     audited = {row['audit_group'] for row in registry['rules'] if row['audit_group'].startswith('D')}
     assert audited == {'D%02d' % n for n in range(1, 63)}, 'unclassified audit group'
     ids = set()
+    staged_owners = set()
     for row in registry['rules']:
         assert row['classification'] in {'shared-owner', 'shared-kernel-or-distinct-facts'}, row
         for decision in row['decisions']:
@@ -69,12 +92,37 @@ def inspect(files, registry):
             else:
                 assert owner['symbol'] in bodies.get(owner['file'], {}), ('missing owner', owner)
             assert len(decision['facts']) > 30, ('missing fact-stage contract', decision)
+            assert ('stage' in decision) == ('required_calls' in decision), ('incomplete adapter contract', decision)
+            if 'stage' in decision:
+                assert decision['stage'] in {'write', 'resource', 'lifetime', 'format', 'literal',
+                                              'parse', 'debug', 'rename', 'representation'}, decision
+                key = (owner['file'], owner['symbol'])
+                assert key not in staged_owners, ('duplicate staged owner', key)
+                staged_owners.add(key)
+                assert decision['required_calls'], decision
+                for caller in decision['required_calls']:
+                    assert caller in row['consumers'], ('undeclared consumer', caller)
+                    body = bodies.get(caller['file'], {}).get(caller['symbol'], '')
+                    assert re.search(r'\b' + re.escape(owner['symbol']) + r'\s*\(', body), ('missing direct call', caller, owner)
+        for caller in row['consumers']:
+            assert caller['symbol'] in bodies.get(caller['file'], {}), ('missing consumer', caller)
+        assert row['tests'], row['audit_group']
         for test in row['tests']:
             assert (ROOT / test).is_file(), ('missing regression', test)
     body = bodies['compiler/src/sema/sema_collection_calls.c']['discover_set_arguments']
     for operand in ('other', 'destination'):
         assert f'require_argument_ownership({operand});' in body, ('missing Set operand', operand)
-    for path, allowed in RETAINED.items():
+    assert re.search(r'other\s*=\s*e->arguments,\s*\*destination\s*=\s*other->next', body), 'swapped Set operands'
+    delivery = bodies['driver/debug/debug_evaluate.c']['meo_debug_delivery']
+    assert '*status = local->fields[0].c_name' in delivery and 'return &local->fields[1]' in delivery, 'receive mapping'
+    for path in bodies:
+        if path.startswith('compiler/src/lowering/') and path.endswith('.c'):
+            allowed = RETAINED.get(path, {})
+            assert set(allowed) <= bodies[path].keys(), ('stale lowering review', path)
+        elif path in RETAINED:
+            allowed = RETAINED[path]
+        else:
+            continue
         for name, body in bodies[path].items():
             if re.search(r'\bfail\s*\(', body):
                 assert name in allowed, ('unclassified consumer decision', path, name)
@@ -93,7 +141,7 @@ def inspect(files, registry):
 
 def main():
     files = {p.relative_to(ROOT).as_posix(): p.read_text(encoding='utf8')
-             for tree in ('compiler/src', 'driver/lsp', 'driver/debug') for p in (ROOT / tree).rglob('*')
+             for tree in ('compiler/src', 'compiler/include', 'driver/lsp', 'driver/debug', 'driver/analysis') for p in (ROOT / tree).rglob('*')
              if p.suffix in ('.c', '.h')}
     registry = json.loads((ROOT / 'compiler/rules/owners.json').read_text(encoding='utf8'))
     inspect(files, registry)
@@ -135,6 +183,44 @@ def main():
         assert 'unclassified consumer decision' in str(error), error
     else:
         raise AssertionError('unclassified decision mutation escaped')
+    for path, before, after, reason in (
+        ('compiler/src/sema/sema_collection_calls.c', 'other = e->arguments, *destination = other->next',
+         'destination = e->arguments, *other = destination->next', 'swapped Set operands'),
+        ('compiler/src/sema/sema_flow.c', 'throw_errors(a, p, s->value, errors);', '', 'missing owner adapter'),
+        ('compiler/src/sema/sema_capabilities.c', 'if (!function_resource_eligible(function))',
+         'if (function->external)', 'missing owner adapter'),
+        ('compiler/src/core/analysis.c', 'receive_member_available(', 'editor_filter(', 'missing owner adapter'),
+        ('driver/debug/debug_evaluate.c', 'return &local->fields[1]', 'return &local->fields[0]', 'receive mapping'),
+    ):
+        assert before in files[path], before
+        changed = dict(files)
+        changed[path] = files[path].replace(before, after)
+        try:
+            inspect(changed, registry)
+        except AssertionError as error:
+            assert reason in str(error), error
+        else:
+            raise AssertionError('adapter mutation escaped: ' + path)
+    for field, value, reason in (
+        ('owner', 'missing_rule_owner', 'missing owner'),
+        ('owner', 'meo_debug_delivery_received', 'missing direct call'),
+        ('consumer', 'obsolete_consumer', 'missing consumer'),
+        ('id', 'receive-proof', 'duplicate decision identity'),
+    ):
+        altered = copy.deepcopy(registry)
+        row = next(r for r in altered['rules'] if r['audit_group'] == 'meo_debug_delivery')
+        if field == 'consumer':
+            row['consumers'].append(dict(row['consumers'][0], symbol=value))
+        elif field == 'id':
+            row['decisions'][0]['id'] = value
+        else:
+            row['decisions'][0]['owner']['symbol'] = value
+        try:
+            inspect(files, altered)
+        except AssertionError as error:
+            assert reason in str(error), error
+        else:
+            raise AssertionError('registry mutation escaped: ' + value)
     print('PASS rule ownership registry and negative controls', len(registry['rules']))
 
 

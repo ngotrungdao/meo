@@ -49,6 +49,11 @@ const char *emit_c_lowering_callable_field_code(Expression *e, const char *recei
                   receiver, emit_c_name("meo_callback_", field->name));
 }
 
+static void require_struct_value(Value value) {
+    if (emit_c_lowering_nullable(value))
+        fail("use a fallback before accessing a field of a nullable struct result");
+}
+
 Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
     if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
         StructType *enumeration = find_struct(e->left->token);
@@ -106,8 +111,7 @@ Value emit_c_lower_field(EmitCContext *ctx, Expression *e) {
                 return (Value){emit_c_lowering_struct_place(ctx, e, 0), field->type};
         }
         Value parent = emit_c_lowering_lower(ctx, e->left, INVALID);
-        if (emit_c_lowering_nullable(parent))
-            fail("use a fallback before accessing a field of a nullable struct result");
+        require_struct_value(parent);
         const char *code = emit_c_format("(%s).%s", parent.code, emit_c_field_name(field));
         if (field->native_field_type >= C_INT && field->native_field_type <= C_UINTMAX_T)
             code = emit_c_native_field_read(field->native_field_type, code);
@@ -187,8 +191,7 @@ const char *emit_c_native_element(EmitCContext *ctx, Expression *index, Binding 
         base = emit_c_lowering_struct_place(ctx, record, 1);
     } else {
         Value value = emit_c_lowering_lower(ctx, record, INVALID);
-        if (emit_c_lowering_nullable(value))
-            fail("use a fallback before accessing a field of a nullable struct result");
+        require_struct_value(value);
         base = value.code;
     }
     Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, index->right, INTEGER));

@@ -180,20 +180,6 @@ void validate_return_ownership(Expression *value) {
     }
 }
 
-Class *check_embedded_field(Binding *binding, Expression *source) {
-    Class *leaf = binding->class_type;
-    if (is_null_literal(source)) return leaf;
-    if (leaf && leaf->task_result) {
-        if (!binding->declaring_class)
-            fail("embedded tasks require a class owner");
-        return leaf;
-    }
-    if (!matches_embedded_constructor(source, leaf, binding->list_type))
-        fail("embedded field '%s' requires new %s()", binding->name,
-             reference_type_name(leaf, binding->list_type));
-    return construction_type(source, leaf, binding->list_type);
-}
-
 Binding *require_resource_field(Expression *expression) {
     if (!expression || expression->kind != FIELD)
         fail("expected an owning NativeResource field");
@@ -627,4 +613,19 @@ int validate_export_collection(int tag, int mutable) {
         fail("C array annotations require a List<T> parameter with a value element type or an embedded collection of supported values");
         return 0;
     }
+}
+
+void require_resource_callee(Function *function) {
+    if (!function || !function->native_result_release.text)
+        fail("NativeResource transfer requires an internal resource-returning function");
+}
+
+void require_resource_result(Function *function) {
+    if (!function_resource_eligible(function))
+        fail("NativeResource returns require an internal top-level function or concrete class method");
+}
+
+void require_resource_parameter(Function *function, int parsing) {
+    if (!function_resource_eligible(function) || (parsing && function->type == INVALID))
+        fail("resource parameters require an internal function or concrete class method");
 }

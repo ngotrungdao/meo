@@ -22,6 +22,24 @@ between check and build warrants a review of specialization and lowering.
 
 ## Rule and test map
 
+The [decision registry](../../compiler/rules/owners.json) identifies rule
+owners and consumers. For entries with `required_calls`, the
+[checker](../../tests/infrastructure/check_rule_owners.py) verifies that
+each listed adapter directly invokes its owner. A call edge alone cannot
+prove operand identity, diagnostic order or cleanup.
+
+- [Lifetimes](../../compiler/src/sema/sema_lifetimes.c) decides which scalar
+  adapters can forward borrowed strings. Native argument emission and wrapper
+  generation use the same proof.
+- [Literal checks](../../compiler/src/types/sema_types.c) return the checked
+  magnitude or floating value to both analysis and C emission.
+- [Resource checks](../../compiler/src/sema/sema_capabilities.c) distinguish
+  header, resolved signature and call-site release requirements.
+- [Debugger evaluation](../../driver/debug/debug_evaluate.c) decodes mapped
+  receive fields and delivery status for both watches and variable expansion.
+  Compiler flow proof remains separate from observed runtime state.
+
+
 Start with the failing source expression. Compare analysis and lowering
 before changing a rule. The following names are search targets.
 
@@ -277,30 +295,20 @@ inside that branch.
 
 ## Nullable value promotion
 
-7.6.4 records a presence proof against a nullable local or parameter's
-declaration ID. The success edge of `!= null` and the failure edge of
-`== null` prove presence, including reversed comparisons. A join requires
-presence on every reachable incoming edge. Tests of mutable fields,
-collection elements and weak handles never supply this proof.
+The [Phase 48 contract](../language/nullable.md#phase-48-contract) removed
+source-declared nullable values. Earlier versions tracked declaration-level
+promotion for nullable locals. Internal optional results still carry a
+presence bit. Guarded projections and lookup results must preserve that bit
+until the program consumes absence. A weak handle can expire independently
+of any previous successful read.
 
-[Semantic reads](../../compiler/src/sema/sema_expressions.c) expose the
-payload type to generic inference. [Lowering](../../compiler/src/lowering/emit_c_expressions.c)
-keeps the optional representation and the original presence bit for null
-comparisons and `??`. Managed reads still use ordinary copy and cleanup.
-The declaration,
-capture contract and native pointer rules stay unchanged.
-
-A direct store replaces the old proof on successful commit. A proven
-present source establishes presence for a stable local or parameter.
-An absent or possibly absent source clears the fact. A failed evaluation
-does not commit the store. Conditional assignment evaluates its
-fallback once on absence and [rechecks the destination](../../compiler/src/lowering/emit_c_assignment.c)
-before committing. A non-null fallback proves presence for the remainder
-of the block until a write. A possibly absent fallback supplies no proof.
-Facts about block-local declarations expire at scope exit. A skipped loop,
-switch arm or interrupted try body cannot promote a later read.
-[Managed copy tests](../../tests/language/nullable/runtime/nullable_managed_flow.meo) cover
-nested strings, weak handles, interrupted fallback and discarded copies.
+[Assignment admission](../../compiler/src/sema/sema_validation.c) resolves
+the destination and checks write permission before source discovery.
+Discovery and lowering both consume the binding and source for this write.
+The child check resolves construction only after the destination has passed.
+A failed replacement must leave the previous child intact.
+[Project regressions](../../tests/language/ownership/initialized_children.py)
+exercise replacement, weak expiry and guarded collection access.
 
 ## Branch merging and guard clauses
 

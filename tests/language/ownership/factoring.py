@@ -178,7 +178,12 @@ def main():
         prefix = 'module factoring;\n'
         prior = PublishedProject.publish(app, compiler, source, prefix + good, OUTPUT)
         saved = {p: p.read_bytes() for p in (app / 'build').rglob('*') if p.is_file()}
-        cases = [*factoring_cases(), *rule_owner_cases()]
+        cases = [*factoring_cases(), *rule_owner_cases(),
+                 ('range-int8', 'void main() { int8 number = 128; }', 'int8 literal is out of range'),
+                 ('range-int8-negative', 'void main() { int8 number = -129; }', 'int8 literal is out of range'),
+                 ('clear-child', 'class Leaf {} class Parent { embed Leaf leaf = new Leaf(); } '
+                  'void main() { own Parent parent = new Parent(); parent.leaf = null; }',
+                  "embedded field 'leaf' cannot be cleared")]
         for name, body, expected in cases:
             source.write_text(prefix + body, encoding='utf8')
             prior.reject(name, expected)

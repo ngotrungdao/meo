@@ -2,7 +2,7 @@ call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler.
 # Reviewed at 55811e5. See docs/internals/compiler.md. No wildcards.
 # Phase 43: parser adapters reuse resolved source policy; LSP shares only
 # the AST-free argument-slot kernel, without compiler invocation pointers.
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_function_parameters->function_resource_eligible
+call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_capabilities.c parser_function_parameters->require_resource_parameter
 call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_validation.c resolve_loop_names->require_jump_scope
 include driver/lsp/lsp_cursor.c compiler/src/types/argument_slots.h
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->require_nonopaque_field
@@ -18,7 +18,7 @@ call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_capabiliti
 context compiler/src/sema/sema_specialization.c discover->resource_result_use
 call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_validation.c parse_try->require_catch_type
 call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_validation.c parser_statement->require_nonexception_local
-call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c function_header->function_resource_eligible
+call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_capabilities.c function_header->require_resource_result
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_function_parameters->require_weak_collection_feature
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->require_generic_pointer_free
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_check_disabled_collection->weak_collection_disabled
@@ -46,7 +46,7 @@ call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c receiv
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_ready_local->token_module
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c emit_c_runtime_method->ready_owner
 call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler_modules.c ready_method->token_module
-call compiler/src/codegen/c/emit_c_dispatch.c compiler/src/core/compiler_modules.c emit_c_has_call_site->token_module
+call compiler/src/sema/sema_lifetimes.c compiler/src/core/compiler_modules.c default_throw_wrapper->token_module
 call compiler/src/lowering/emit_c_expressions.c compiler/src/core/compiler_modules.c emit_c_lowering_lower->ready_operation
 call compiler/src/lowering/emit_c_expressions.c compiler/src/core/compiler_modules.c emit_c_lowering_lower->require_visible
 call compiler/src/lowering/emit_c_expressions.c compiler/src/core/compiler_modules.c emit_c_lowering_lower->runtime_traits
@@ -776,6 +776,7 @@ call driver/common/package_compile.c compiler/src/core/compiler.c package_run_bu
 call driver/common/package_graph.c compiler/src/core/compiler_modules.c load_catalog->standard_feature_gate
 call driver/common/package_graph.c compiler/src/frontend/parser_names.c package_load->meo_valid_module_name
 call driver/lsp/lsp_rename.c compiler/src/frontend/parser_names.c meo_lsp_rename->meo_valid_module_name
+call driver/lsp/lsp_rename.c compiler/src/frontend/parser_names.c editable_symbol->meo_valid_module_name
 call driver/common/source_build.c compiler/src/core/compiler.c driver_run_source_build->compiler_generate_source_build
 call driver/host/linux/package_linux_sources.c compiler/src/frontend/parser_names.c package_entry_sources->meo_valid_module_name
 call driver/host/windows/package_sources.c compiler/src/frontend/parser_names.c package_entry_sources->meo_valid_module_name
