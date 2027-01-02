@@ -1,7 +1,7 @@
 [package]
 name = "text"
 kind = "library"
-stdlib_revision = 73
+stdlib_revision = 74
 
 [native]
 sources = ["native/shared.h", "native/operations.h", "native/integer.h", "native/floating.h", "native/utilities.h", "native/template.h", "native/join.h",

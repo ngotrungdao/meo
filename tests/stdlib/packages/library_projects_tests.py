@@ -74,7 +74,7 @@ def projects(compiler, root):
     run_both(compiler, app, b"wave-ok")
     saved = (app / "build" / ("usage" + compiler.suffix)).read_bytes()
     formatted = command(app, compiler, "fmt", path)
-    for token in (b"0b1010_0101", b"0XFFFF_FFFF_FFFF_FFFF", b"1_2.5_0e+0_1", b"0_012"):
+    for token in (b"0b1010_0101", b"0XFFFF_FFFF_FFFF_FFFF", b"1_2.5_0e+0_1", b"0_012", b"0o1_6"):
         require(token in formatted, token)
     cases = [
         ("T twice<T : numeric>(T xValue) { return xValue + xValue; }\nvoid main() {\n string s = twice(\"x\");\n}", "got string at 'twice'", "twice"),

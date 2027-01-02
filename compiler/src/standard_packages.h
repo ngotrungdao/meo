@@ -4,7 +4,7 @@
 #include <string.h>
 
 /* Bump together with every installed manifest on an incompatible change. */
-#define MEO_STDLIB_REVISION 73
+#define MEO_STDLIB_REVISION 74
 
 /* Internal resolver result for an ordinary import that resolves to a
    catalog entry through a declared standard-library dependency. Route it

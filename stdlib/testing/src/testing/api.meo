@@ -32,9 +32,11 @@ public void equalStrings(weak List<string> expectedView, weak List<string> actua
     equal(nValue, actualView?.count() ?? throw AssertionError("missing actual list"));
     int64 iValue = 0;
     while (iValue < nValue) {
-        if (expectedView?.[iValue] != actualView?.[iValue]) {
-            throw AssertionError("index " + iValue.toString() + ": expected [" + (expectedView?.[iValue] ?? "") +
-                "], got [" + (actualView?.[iValue] ?? "") + "]");
+        string expectedItem = expectedView?.[iValue] ?? throw AssertionError("missing expected list");
+        string actualItem = actualView?.[iValue] ?? throw AssertionError("missing actual list");
+        if (expectedItem != actualItem) {
+            throw AssertionError("index " + iValue.toString() + ": expected [" + expectedItem +
+                "], got [" + actualItem + "]");
         }
         iValue = iValue + 1;
     }

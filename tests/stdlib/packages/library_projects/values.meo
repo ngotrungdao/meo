@@ -67,7 +67,7 @@ void construction() {
     testing.equal(3, traceOwner[2]);
     own Map<string, int64> valuesOwner = new Map<string, int64>();
     valuesOwner.insert("key", 1);
-    if (valuesOwner["key"] == null) { valuesOwner.insert("key", 2); }
+    if (!valuesOwner.containsKey("key")) { valuesOwner.insert("key", 2); }
     testing.equal(1, valuesOwner["key"] ?? -1);
 }
 
@@ -84,7 +84,7 @@ void main() {
     own List<int64> valuesOwner = new List<int64>();
     weak List<int64> values = &valuesOwner;
     valuesOwner.add(0B1_0);
-    valuesOwner.add(0xE);
+    valuesOwner.add(0o1_6);
     testing.equal(16, reduce(values, 0));
     own List<float64> floats = new List<float64>();
     weak List<float64> floatsView = &floats;
@@ -104,6 +104,7 @@ void main() {
     own Results resultOwner = new Results(rowsView, false);
     collect(rowsView, rowsView, false);
     testing.equal(7, rowsOwner.count());
+    testing.equalStrings(rowsView, rowsView);
     testing.equalText(resultOwner.rows?.[2] ?? "", rowsOwner[6]);
     weak Owner expiredView;
     { own Owner local = new Owner(); expiredView = &local; }

@@ -102,7 +102,7 @@ separate project, scheduler and socket ownership checks. The full counted alloca
 longer regression checks outside the quick tier.
 
 For the [unsafe transfer rule](../interop/native-resources.md#explicit-resource-transfers),
-use a compiler with revision 73 of the standard library. The CLI test checks
+use a compiler with revision 74 of the standard library. The CLI test checks
 the same invalid programs through `meo check`, `meo build` and `--emit-c`.
 It runs the previous executable after rejection and rebuilds the repaired
 source. The [owner tests](../../tests/interop/providers/native_owner_returns_tests.py)

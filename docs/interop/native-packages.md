@@ -170,7 +170,7 @@ The following is the [shipped console manifest](../../stdlib/console/meo.toml).
 [package]
 name = "console"
 kind = "library"
-stdlib_revision = 73
+stdlib_revision = 74
 
 [native]
 select = {}

@@ -1,4 +1,4 @@
 [package]
 name = "cli"
 kind = "library"
-stdlib_revision = 73
+stdlib_revision = 74
