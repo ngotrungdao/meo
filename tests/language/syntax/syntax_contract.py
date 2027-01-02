@@ -26,7 +26,7 @@ void main() {
 
 def cases():
     for word in ("final", "alias", "own", "weak", "embed", "try", "catch",
-                 "throw", "finally", "rethrow", "exception", "copy", "noncopyable"):
+                 "throw", "finally", "rethrow", "exception", "copy", "noncopyable", "borrow", "c_reply"):
         yield "int64 do(", "int64 " + word + "(", "expected an identifier"
     for gap in (" ", "\t", "\r\n", "/* gap */", "// gap\n"):
         yield "as?", "as" + gap + "?", "write 'as?'"

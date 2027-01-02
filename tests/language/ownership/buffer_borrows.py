@@ -143,15 +143,15 @@ def invalid():
 
 
 def project(root, c):
-    invoke(root, c, "create", "cli", "borrow")
-    app = root / "borrow"
+    invoke(root, c, "create", "cli", "borrowtest")
+    app = root / "borrowtest"
     entries = app / "entries"
     entries.mkdir()
     for name in ("alpha", "beta"):
         (entries / name).write_bytes(b"")
-    src = app / "src/borrow/main.meo"
-    exe = app / "build" / ("borrow" + c.suffix)
-    src.write_text("module borrow;\n" + FILES, encoding="utf-8")
+    src = app / "src/borrowtest/main.meo"
+    exe = app / "build" / ("borrowtest" + c.suffix)
+    src.write_text("module borrowtest;\n" + FILES, encoding="utf-8")
     invoke(app, c, "check")
     invoke(app, c, "build")
     invoke(app, c, "build", "--debug")
@@ -162,7 +162,7 @@ def project(root, c):
             raise RuntimeError(p)
     published = PublishedProject(app, c, exe)
     for i, (program, message) in enumerate(invalid(), 1):
-        src.write_text("module borrow;\n" + program, encoding="utf-8")
+        src.write_text("module borrowtest;\n" + program, encoding="utf-8")
         published.reject(i, message)
     published.verify(expected)
     print("PASS scoped borrows, directory staging and rollback", i, flush=True)

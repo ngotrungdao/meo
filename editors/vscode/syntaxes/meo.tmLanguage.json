@@ -167,7 +167,7 @@
         },
         {
           "name": "storage.modifier.meo",
-          "match": "(?<!(?:[a-zA-Z_0-9]|[^\\x00-\\x7f]))(?:c_owned_out_if_nonnull|c_owned_out_if_nonzero|c_owned_out_if_false|c_release_if_nonzero|c_unsigned_long_long|c_owned_out_if_null|c_owned_out_if_true|c_owned_out_if_zero|c_owned_out_if_eq|c_owned_out_if_ne|c_take_if_nonnull|c_take_if_nonzero|c_callback_int64|c_unsigned_short|c_callback_done|c_take_if_false|c_unsigned_char|c_unsigned_long|c_take_if_null|c_take_if_true|c_take_if_zero|c_unsigned_int|c_array_inout|c_reply_int64|c_signed_char|c_take_always|c_take_if_eq|c_take_if_ne|atomic_safe|c_array_out|c_long_long|c_owned_out|c_ptrdiff_t|c_uintmax_t|c_uintptr_t|noncopyable|c_intmax_t|c_intptr_t|dependsOn|protected|c_borrow|c_size_t|iterable|iterates|required|c_array|c_inout|c_owned|c_short|indexed|atomic|c_char|c_long|limits|public|c_int|c_ptr|const|final|c_in|own)(?!(?:[a-zA-Z_0-9]|[^\\x00-\\x7f]))"
+          "match": "(?<!(?:[a-zA-Z_0-9]|[^\\x00-\\x7f]))(?:c_owned_out_if_nonnull|c_owned_out_if_nonzero|c_owned_out_if_false|c_release_if_nonzero|c_unsigned_long_long|c_owned_out_if_null|c_owned_out_if_true|c_owned_out_if_zero|c_owned_out_if_eq|c_owned_out_if_ne|c_take_if_nonnull|c_take_if_nonzero|c_callback_int64|c_unsigned_short|c_callback_done|c_take_if_false|c_unsigned_char|c_unsigned_long|c_take_if_null|c_take_if_true|c_take_if_zero|c_unsigned_int|c_array_inout|c_reply_int64|c_signed_char|c_take_always|c_take_if_eq|c_take_if_ne|atomic_safe|c_array_out|c_long_long|c_owned_out|c_ptrdiff_t|c_uintmax_t|c_uintptr_t|noncopyable|c_intmax_t|c_intptr_t|dependsOn|protected|c_borrow|c_size_t|iterable|iterates|required|c_array|c_inout|c_owned|c_short|indexed|atomic|borrow|c_char|c_long|limits|public|c_int|c_ptr|const|final|c_in|own)(?!(?:[a-zA-Z_0-9]|[^\\x00-\\x7f]))"
         },
         {
           "name": "constant.language.meo",
@@ -179,7 +179,7 @@
         },
         {
           "name": "support.type.builtin.meo",
-          "match": "(?<!(?:[a-zA-Z_0-9]|[^\\x00-\\x7f]))(?:nativeresource|ReceiveResult|nativebuffer|Receiver|Channel|Isolate|cstring|float32|float64|Sender|string|uint16|uint32|uint64|char4|int16|int32|int64|uint8|List|Task|bool|int8|void|Map|Set)(?!(?:[a-zA-Z_0-9]|[^\\x00-\\x7f]))"
+          "match": "(?<!(?:[a-zA-Z_0-9]|[^\\x00-\\x7f]))(?:nativeresource|ReceiveResult|nativebuffer|Receiver|Channel|Isolate|c_reply|cstring|float32|float64|Sender|string|uint16|uint32|uint64|char4|int16|int32|int64|uint8|List|Task|bool|int8|void|Map|Set)(?!(?:[a-zA-Z_0-9]|[^\\x00-\\x7f]))"
         }
       ]
     },

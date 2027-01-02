@@ -16,9 +16,8 @@ void parser_arguments(Parser *p, Expression *call, int depth) {
                     label = p->token.text;
                     /* Diagnostics use the label span even without an IDE observer. */
                     label_token = allocate(sizeof(*label_token));
-                    *label_token = p->token;
-                    *p = next;
-                    advance(p);
+                    *label_token = parser_symbol(p);
+                    require(p, "=");
                 } else {
                     locate(p->token);
                 }

@@ -39,7 +39,7 @@
     X("c_array_out") X("c_in") X("c_inout") \
     X("c_ptr") X("c_owned") X("c_borrow") \
     X("c_owned_out") X("c_reply_int64") X("limits") \
-    X("dependsOn")
+    X("dependsOn") X("borrow")
 
 #define MEO_VOCABULARY_LITERALS(X) \
     X("false") X("null") X("true")
@@ -48,7 +48,7 @@
     X("as") X("in") X("is")
 
 #define MEO_VOCABULARY_TYPES(X) \
-    X("bool") X("Channel") X("char4") X("cstring") X("float32") \
+    X("bool") X("c_reply") X("Channel") X("char4") X("cstring") X("float32") \
     X("float64") X("int8") X("int16") X("int32") X("int64") \
     X("Isolate") X("List") X("Map") X("nativebuffer") X("nativeresource") \
     X("Receiver") X("ReceiveResult") X("Sender") X("Set") X("string") X("Task") \

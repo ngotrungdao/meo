@@ -23,18 +23,12 @@ static int starts_owner(Parser *p) {
     return valid && lookahead.token.kind == NAME;
 }
 
-/* A modifier is contextual: a type or a call named own still parses normally. */
+/* Ownership modifiers are reserved in declaration position. */
 char parser_role(Parser *p) {
     char role = equal(p->token.text, "own") ? 's' :
                 equal(p->token.text, "weak") ? 'w' :
                 equal(p->token.text, "embed") ? 'e' : 0;
-    if (!role) return 0;
-    Parser probe = *p;
-    advance(&probe);
-    int declaration = parser_skip_type(&probe) && probe.token.kind == NAME;
-    locate(p->token);
-    if (!declaration) return 0;
-    advance(p);
+    if (role) advance(p);
     return role;
 }
 

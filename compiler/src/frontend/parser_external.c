@@ -210,30 +210,14 @@ static Type reply_scalar(Parser *p) {
     return type;
 }
 
-/* Keep weak and copy contextual. A native record named weak can still
-   appear before an ordinary value parameter, or alone in a reply slot. */
-static int reply_modifier(Parser *p, const char *word, int provider) {
-    if (!equal(p->token.text, word)) return 0;
-    Parser probe = *p;
-    advance(&probe);
-    if (probe.token.kind != NAME) return 0;
-    if (provider) {
-        Parser after = probe;
-        advance(&after);
-        if (after.token.kind != NAME && !equal(after.token.text, ".") && !equal(after.token.text, "<")) return 0;
-    }
-    *p = probe;
-    return 1;
-}
-
 static Binding *reply_slot(Parser *p, int output) {
     Binding *slot = allocate(sizeof(*slot));
     slot->declaration = p->token;
-    if (!output && reply_modifier(p, "borrow", 0)) {
+    if (!output && take(p, "borrow")) {
         require(p, "bytes");
         slot->type = OBJECT;
         slot->runtime_type = RT_NATIVE_VIEW;
-    } else if (reply_modifier(p, "copy", 0)) {
+    } else if (take(p, "copy")) {
         if (take(p, "string")) slot->type = TEXT;
         else {
             if (!parser_starts_collection(p))
@@ -242,7 +226,7 @@ static Binding *reply_slot(Parser *p, int output) {
             slot->class_name = parser_object_type(p, &slot->list_type, &slot->runtime_type);
             /* Eligibility is checked after all record declarations resolve. */
         }
-    } else if (!output && reply_modifier(p, "weak", 0)) {
+    } else if (!output && take(p, "weak")) {
         slot->type = WEAK;
         slot->class_name = parser_named_type(p);
     } else if (p->token.kind == NAME && !type_of(p->token.text)) {
@@ -265,17 +249,13 @@ static unsigned reply_limit(Parser *p, unsigned maximum) {
     return (unsigned)n;
 }
 
-/* Keep c_reply contextual so an existing C record with this name still works. */
 static int parse_reply_parameter(Parser *p, Binding *parameter) {
     SourceRange start = p->token.range;
     if (take(p, "c_reply_int64")) {
         parameter->reply_input = parameter->reply_output = INTEGER;
     } else {
-        if (!equal(p->token.text, "c_reply")) return 0;
-        Parser probe = *p;
-        advance(&probe);
-        if (!take(&probe, "<")) return 0;
-        *p = probe;
+        if (!take(p, "c_reply")) return 0;
+        require(p, "<");
         if (take(p, "(")) {
             Binding **tail = &parameter->reply_inputs;
             unsigned count = 0;
@@ -626,7 +606,7 @@ Function *parser_external(Parser *p) {
                     }
                     (*parameter)->native_nullable = take(p, "?");
                 }
-            } else if (!(*parameter)->type && reply_modifier(p, "weak", 1)) {
+            } else if (!(*parameter)->type && take(p, "weak")) {
                 (*parameter)->type = WEAK;
                 if (parser_starts_collection(p)) {
                     (*parameter)->class_name = parser_object_type(p, &(*parameter)->list_type,

@@ -53,7 +53,7 @@ name use the [collection index](collections.md#built-in-method-index).
 - `c_intmax_t` `c_uintmax_t` `c_size_t` `c_ptrdiff_t` `c_intptr_t` `c_uintptr_t` — [C size and address types](../interop/native-types.md)
 - `nativebuffer` `c_out` — [Buffers and scoped access](../interop/native-views.md)
 - `c_array` `c_array_inout` `c_array_out` — [Export arrays](../interop/c-export.md)
-- `c_callback_done` `c_callback_int64` `c_reply_int64` `limits` — [Callback protocol](../interop/callbacks.md)
+- `c_callback_done` `c_callback_int64` `c_reply` `c_reply_int64` `borrow` `limits` — [Callback protocol](../interop/callbacks.md)
 - `c_owned_out` `c_owned_out_if_true` `c_owned_out_if_false` `c_owned_out_if_zero` `c_owned_out_if_nonzero` `c_owned_out_if_eq` `c_owned_out_if_ne` `c_owned_out_if_null` `c_owned_out_if_nonnull` — [Output slots](../interop/native-results.md#owned-native-output-slots)
 - `dependsOn` `c_release_if_nonzero` `nativeresource` `transfer` — [Handle ownership](../interop/native-resources.md)
 - `c_take_always` `c_take_if_true` `c_take_if_false` `c_take_if_zero` `c_take_if_nonzero` `c_take_if_eq` `c_take_if_ne` `c_take_if_null` `c_take_if_nonnull` — [Consumption by raw return](../interop/native-results.md#conditional-native-ownership-transfer-pilot)

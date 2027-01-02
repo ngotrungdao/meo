@@ -11,7 +11,7 @@
       "cost": "seconds",
       "tier": "quick",
       "expected": "PASS reserved names, Unicode, separators, casts, switch, diagnostics and rollback",
-      "command": ["{python}", "-B", "tests/language/syntax/phase51.py", "--compiler", "{compiler}"]
+      "command": ["{python}", "-B", "tests/language/syntax/syntax_contract.py", "--compiler", "{compiler}"]
     },
     {
       "id": "ai-cli-experiment",
