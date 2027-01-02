@@ -32,15 +32,16 @@ static int check_diagnostics(void) {
     /* No C stream exists in this entry point. Assert the first source
        diagnostic and a clean next invocation for every migrated rule. */
     const char *invalid[][2] = {
-        {"enum Mode { A, B } void main() { Mode v_mode = Mode.A; v_mode.name(1); }",
+        {"enum Mode { A, B } void main() { Mode modeValue = Mode.A; modeValue.name(1); }",
          "enum value methods do not accept weak access or arguments"},
-        {"class One {} class Two {} class Box { One e_item; } "
-         "void main() { Box s_box = new Box(); s_box.e_item = new Two(); }",
-         "embedded field 'e_item' requires new One() or null"},
-        {"void take(int8 v_x) {} void main() { take(-129); }", "int8 literal is out of range"},
+        {"class One {} class Two {} class Box { embed One itemChild = new One(); } "
+         "void main() { own Box boxOwner = new Box(); boxOwner.itemChild = new Two(); }",
+         "embedded field 'itemChild' requires new One()"},
+        {"void take(int8 xValue) {} void main() { take(-129); }", "int8 literal is out of range"},
         {"void main() { yield(1, 2); }", "yield expects at most one positional delay"},
         {"int64 read() { return; } void main() {}", "return does not match int64"},
-        {"void main() { int64? v_n = null; int64 v_x = v_n; }", "expected non-null int64"},
+        {"void main() { int64? nValue = null; int64 xValue = nValue; }", "nullable value types were removed"},
+        {"void main() { own Map<int64,int64> m = new Map<int64,int64>(); int64 x = m[0]; }", "expected non-null int64"},
     };
     for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
         VERIFY_DIAG(diagnosed(invalid[i][0], &a, 1));
@@ -48,7 +49,7 @@ static int check_diagnostics(void) {
         VERIFY_DIAG(a.entries[0].primary.source_id && a.entries[0].primary.end > a.entries[0].primary.begin);
         VERIFY_DIAG(diagnosed("void main() {}", &a, 0));
     }
-    char text[] = "void main() {\r\n int64 v_a = ;\n /* ; */ int64 v_b = ;\n}";
+    char text[] = "void main() {\r\n int64 aValue = ;\n /* ; */ int64 bValue = ;\n}";
     VERIFY_DIAG(diagnosed(text, &a, 2) && diagnosed(text, &b, 2));
     VERIFY_DIAG(!memcmp(&a, &b, sizeof a));
     for (size_t i = 0; i < 2; ++i) {
@@ -65,23 +66,23 @@ static int check_diagnostics(void) {
     VERIFY_DIAG(!strcmp(a.entries[0].message, "expected an identifier, got ';'"));
     VERIFY_DIAG(diagnosed("void main() { { return (1; return (2; } }", &b, 2));
     VERIFY_DIAG(b.entries[0].id != a.entries[0].id);
-    const char *partial = "void main() { int64 v_a = ";
+    const char *partial = "void main() { int64 aValue = ";
     VERIFY_DIAG(diagnosed(partial, &b, 1));
     VERIFY_DIAG(b.entries[0].primary.begin == strlen(partial) &&
                 b.entries[0].primary.end == strlen(partial));
-    VERIFY_DIAG(diagnosed("void main() { int64 v_a = ; /*", &b, 2));
+    VERIFY_DIAG(diagnosed("void main() { int64 aValue = ; /*", &b, 2));
     VERIFY_DIAG(!strcmp(b.entries[1].message, "unterminated block comment"));
-    VERIFY_DIAG(diagnosed("alias F = int64 Function(); void main() { int64 v_a = ; /*", &b, 2));
+    VERIFY_DIAG(diagnosed("alias F = int64 Function(); void main() { int64 aValue = ; /*", &b, 2));
     VERIFY_DIAG(!strcmp(b.entries[0].message, "expected an identifier, got ';'") &&
                 !strcmp(b.entries[1].message, "unterminated block comment"));
-    const char *runtime = "void main(){string v_雪=\"😀\";NativeBuffer s_b=new NativeBuffer(8);s_b.resize(true);}";
+    const char *runtime = "void main(){string 雪=\"😀\";own NativeBuffer bOwner=new NativeBuffer(8);bOwner.resize(true);}";
     VERIFY_DIAG(diagnosed(runtime, &b, 1));
     VERIFY_DIAG(b.entries[0].id && b.entries[0].primary.begin == (size_t)(strstr(runtime, "true") - runtime) &&
                 b.entries[0].primary.end == b.entries[0].primary.begin + 4);
     VERIFY_DIAG(!strcmp(b.entries[0].message, "expected int64, got bool"));
     VERIFY_DIAG(diagnosed("void f() {} void f() {} void main() {}", &b, 1));
     VERIFY_DIAG(b.entries[0].primary.begin == 17 && b.entries[0].declaration.begin == 5);
-    const char *generic = "T keep<T : value>(T v_x) { return (v_x; } void main() { keep(1); }";
+    const char *generic = "T keep<T : value>(T xValue) { return (xValue; } void main() { keep(1); }";
     VERIFY_DIAG(diagnosed(generic, &b, 1));
     VERIFY_DIAG(b.entries[0].declaration.begin == 2 &&
                 b.entries[0].origin.begin == (size_t)(strstr(generic, "keep(1)") - generic));

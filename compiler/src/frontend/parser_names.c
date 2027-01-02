@@ -41,14 +41,10 @@ static int reserved_name(const char *name) {
         equal(name, "c_owned_out_if_eq") || equal(name, "c_owned_out_if_ne");
 }
 
-static int bare_owner_prefix(const char *name) {
-    return equal(name, "s_") || equal(name, "w_") || equal(name, "e_");
-}
-
 int meo_valid_module_name(const char *name) {
     if (!name || !*name || !valid_utf8((const unsigned char *)name) || *identifier_end(name))
         return 0;
-    return !reserved_name(name) && !bare_owner_prefix(name);
+    return !reserved_name(name);
 }
 
 /* References can resolve to native symbols, which retain their C spelling. */
@@ -58,18 +54,5 @@ Token parser_symbol(Parser *p) {
     if (token.kind != NAME || reserved_name(name))
         syntax_error(p->token, "expected an identifier, got '%s'", name);
     advance(p);
-    return token;
-}
-
-Token parser_name(Parser *p, int primitive) {
-    Token token = parser_symbol(p);
-    if (bare_owner_prefix(token.text)) {
-        locate(token);
-        fail("ownership prefix '%s' requires a name", token.text);
-    }
-    if (primitive && !parser_has_prefix(token.text, 'v')) {
-        locate(token);
-        fail("value name '%s' requires v_ or _v_", token.text);
-    }
     return token;
 }

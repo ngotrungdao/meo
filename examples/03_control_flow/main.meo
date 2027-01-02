@@ -1,27 +1,27 @@
 import std.console { print };
 void main() {
-    int64 v_số_bánh_kẹo = 50;
-    int64 v_lượng_người = 33;
+    int64 số_bánh_kẹo = 50;
+    int64 lượng_người = 33;
 
-    if (v_lượng_người <= 0) {
+    if (lượng_người <= 0) {
         print("Cần ít nhất một người.");
-    } else if (v_số_bánh_kẹo < v_lượng_người) {
+    } else if (số_bánh_kẹo < lượng_người) {
         print("Mỗi người nhận tối đa một chiếc.");
     } else {
-        int64 v_mỗi_người = v_số_bánh_kẹo / v_lượng_người;
-        int64 v_còn_lại = v_số_bánh_kẹo % v_lượng_người;
-        print(`Mỗi người nhận ${v_mỗi_người} chiếc, còn lại ${v_còn_lại} chiếc.`);
+        int64 mỗi_người = số_bánh_kẹo / lượng_người;
+        int64 còn_lại = số_bánh_kẹo % lượng_người;
+        print(`Mỗi người nhận ${mỗi_người} chiếc, còn lại ${còn_lại} chiếc.`);
     }
 
-    int64 v_i = 0;
-    while (v_i < 5) {
-        v_i = v_i + 1;
-        if (v_i == 2) {
+    int64 i = 0;
+    while (i < 5) {
+        i = i + 1;
+        if (i == 2) {
             continue;
         }
-        if (v_i == 4) {
+        if (i == 4) {
             break;
         }
-        print(v_i);
+        print(i);
     }
 }

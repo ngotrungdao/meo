@@ -1,13 +1,13 @@
 import std.console { print };
 class Report {
-    string line<T : value>(string v_label, T v_value) {
-        return `${v_label}: ${v_value}`;
+    string line<T : value>(string label, T valueValue) {
+        return `${label}: ${valueValue}`;
     }
 }
 
 void main() {
-    Report s_report = new Report();
-    print(s_report.line("Item", "tea"));
-    print(s_report.line("Quantity", 3));
-    print(s_report.line<bool>("Paid", true));
+    own Report report = new Report();
+    print(report.line("Item", "tea"));
+    print(report.line("Quantity", 3));
+    print(report.line<bool>("Paid", true));
 }

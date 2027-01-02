@@ -1,49 +1,49 @@
 import std.console { print }; class Note {}
 
 exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 exception StackLimit {
-    int64 v_depth;
+    int64 depthValue;
 }
 
 extern "C" void meo_probe_suspend();
 extern "C" int64 meo_probe_stack_low();
 
-void grow_stack(int64 v_depth) {
-    Note s_note = new Note();
+void grow_stack(int64 depthValue) {
+    own Note noteOwner = new Note();
     unsafe {
         if (meo_probe_stack_low() != 0) {
-            throw StackLimit(v_depth);
+            throw StackLimit(depthValue);
         }
     }
-    grow_stack(v_depth + 1);
+    grow_stack(depthValue + 1);
 }
 
 void main() {
-    Note w_observed;
+    weak Note observed;
     try {
-        Note s_note = new Note();
-        w_observed = s_note;
-        string v_text = "retained";
+        own Note noteOwner = new Note();
+        observed = &noteOwner;
+        string textValue2 = "retained";
         unsafe {
             meo_probe_suspend();
         }
-        print(v_text);
-        print(w_observed != null);
+        print(textValue2);
+        print(observed != null);
         throw Failure(37);
-    } catch (Failure v_error) {
-        print(v_error.v_code);
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue);
     } finally {
         print("runtime finally");
     }
-    print(w_observed == null);
+    print(observed == null);
     try {
         grow_stack(0);
-    } catch (StackLimit v_limit) {
+    } catch (StackLimit limitValue) {
         print("limit caught");
-        print(v_limit.v_depth > 32);
+        print(limitValue.depthValue > 32);
     } finally {
         print("limit finally");
     }

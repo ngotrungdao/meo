@@ -10,73 +10,73 @@ import std.text;
 
 // paths.walk rejects links and keeps each directory before its children.
 // Hash the bytes we parse, and recheck the root and receipt after the walk.
-void releaseContents(string v_root,Receipt w_receipt) {
-    List<string> s_names = new List<string>();
-    List<string> w_names = s_names;
-    paths.walk(v_root,w_names,64,65534,v_documentLimit);
-    Set<string> s_seen = new Set<string>();
-    int64 v_i = 0;
-    for (string v_item in s_names) {
+void releaseContents(string rootValue,weak Receipt receiptView) {
+    own List<string> namesOwner = new List<string>();
+    weak List<string> namesView = &namesOwner;
+    paths.walk(rootValue,namesView,64,65534,documentLimit);
+    own Set<string> seenOwner = new Set<string>();
+    int64 iValue = 0;
+    for (string itemValue in namesOwner) {
         process.checkpoint();
-        v_i = v_i+1;
-        string v_name = v_item.trimSuffix("/");
-        string v_key = portableName(v_name);
-        obligation(!s_seen.contains(v_key),v_name + ": release path collision");
-        s_seen.add(v_key);
-        if (v_item.endsWith("/")) {
-            if (v_i == s_names.count() || !s_names[v_i].startsWith(v_item)) { w_receipt?.e_empty?.add(v_name); }
-        } else if (v_name != "receipt.json") {
-            string v_path = v_root + "/" + v_name;
-            obligation(paths.relative(v_root,v_path) == v_name && paths.linkCount(v_path) == 1,"invalid release file");
-            string v_id = paths.identity(v_path);
-            string v_sum = hash.fileDigest(v_path,v_documentLimit);
-            obligation(paths.identity(v_path) == v_id,v_name + ": changed during verification");
-            w_receipt?.e_files?.add(new ReceiptFile(v_name,v_sum));
+        iValue = iValue+1;
+        string nameValue = itemValue.trimSuffix("/");
+        string keyValue = portableName(nameValue);
+        obligation(!seenOwner.contains(keyValue),nameValue + ": release path collision");
+        seenOwner.add(keyValue);
+        if (itemValue.endsWith("/")) {
+            if (iValue == namesOwner.count() || !namesOwner[iValue].startsWith(itemValue)) { receiptView?.emptyChild?.add(nameValue); }
+        } else if (nameValue != "receipt.json") {
+            string pathValue = rootValue + "/" + nameValue;
+            obligation(paths.relative(rootValue,pathValue) == nameValue && paths.linkCount(pathValue) == 1,"invalid release file");
+            string idValue = paths.identity(pathValue);
+            string sumValue = hash.fileDigest(pathValue,documentLimit);
+            obligation(paths.identity(pathValue) == idValue,nameValue + ": changed during verification");
+            receiptView?.filesChild?.add(new ReceiptFile(nameValue,sumValue));
         }
     }
-    List<string> w_view_empty = w_receipt?.e_empty;
-    order.sortStrings(w_view_empty);
+    weak List<string> view_empty = receiptView?.emptyChild;
+    order.sortStrings(view_empty);
 }
 
-void verifyReleaseImage(string v_image,string v_digest,Toolchain w_tool) {
-    string v_root = paths.canonical(v_image);
-    string v_id = paths.identity(v_root);
-    string v_path = checkedFile(v_root,"receipt.json");
-    string v_failure = "release receipt does not match the trusted SHA-256";
-    obligation(hash.fileDigest(v_path,v_documentLimit) == v_digest,v_failure);
-    string v_bytes = filesystem.readText(v_path,v_documentLimit);
-    obligation(hash.sha256(v_bytes) == v_digest,v_failure);
-    json.Document s_receipt = new json.Document(v_bytes,v_documentLimit,v_documentLimit,100);
-    json.Document w_ref_receipt = s_receipt;
-    json.Node w_top = s_receipt.root();
-    string v_target = w_tool?.v_target ?? throw ReviewError("expired toolchain");
-    string v_platform = w_tool?.v_platform ?? throw ReviewError("expired toolchain");
-    obligation(property(w_ref_receipt,w_top,"format") == "meo-native-release-1" &&
-        property(w_ref_receipt,w_top,"target") == v_target &&
-        property(w_ref_receipt,field(w_ref_receipt,w_top,"configuration"),"platform") == v_platform,"incompatible release target");
-    Receipt s_current = new Receipt(v_platform,v_target);
-    Receipt w_current = s_current;
-    releaseContents(v_root,w_current);
-    json.Node w_files = field(w_ref_receipt,w_top,"files");
-    List<string> s_names = new List<string>();
-    List<string> w_names = s_names;
-    keyList(w_ref_receipt,w_files,w_names);
-    Set<string> s_seen = new Set<string>();
-    string v_drift = ": release file missing, added or changed";
-    for (ReceiptFile w_entry in s_current.e_files) {
-        obligation(part(w_ref_receipt,w_files,(w_entry?.v_name ?? throw ReviewError("expired ReceiptFile"))) == quoted((w_entry?.v_digest ?? throw ReviewError("expired ReceiptFile"))),(w_entry?.v_name ?? throw ReviewError("expired ReceiptFile"))+v_drift);
-        s_seen.add((w_entry?.v_name ?? throw ReviewError("expired ReceiptFile")));
+void verifyReleaseImage(string imageValue,string digestValue,weak Toolchain toolView) {
+    string rootValue = paths.canonical(imageValue);
+    string idValue = paths.identity(rootValue);
+    string pathValue = checkedFile(rootValue,"receipt.json");
+    string failureValue = "release receipt does not match the trusted SHA-256";
+    obligation(hash.fileDigest(pathValue,documentLimit) == digestValue,failureValue);
+    string bytesValue = filesystem.readText(pathValue,documentLimit);
+    obligation(hash.sha256(bytesValue) == digestValue,failureValue);
+    own json.Document receiptOwner = new json.Document(bytesValue,documentLimit,documentLimit,100);
+    weak json.Document ref_receipt = &receiptOwner;
+    weak json.Node topView = receiptOwner.root();
+    string targetValue = toolView?.targetValue ?? throw ReviewError("expired toolchain");
+    string platformValue = toolView?.platformValue ?? throw ReviewError("expired toolchain");
+    obligation(property(ref_receipt,topView,"format") == "meo-native-release-1" &&
+        property(ref_receipt,topView,"target") == targetValue &&
+        property(ref_receipt,field(ref_receipt,topView,"configuration"),"platform") == platformValue,"incompatible release target");
+    own Receipt currentOwner = new Receipt(platformValue,targetValue);
+    weak Receipt currentView = &currentOwner;
+    releaseContents(rootValue,currentView);
+    weak json.Node filesView = field(ref_receipt,topView,"files");
+    own List<string> namesOwner = new List<string>();
+    weak List<string> namesView = &namesOwner;
+    keyList(ref_receipt,filesView,namesView);
+    own Set<string> seenOwner = new Set<string>();
+    string drift = ": release file missing, added or changed";
+    for (weak ReceiptFile entryView in currentOwner.filesChild) {
+        obligation(part(ref_receipt,filesView,(entryView?.nameValue ?? throw ReviewError("expired ReceiptFile"))) == quoted((entryView?.digestValue ?? throw ReviewError("expired ReceiptFile"))),(entryView?.nameValue ?? throw ReviewError("expired ReceiptFile"))+drift);
+        seenOwner.add((entryView?.nameValue ?? throw ReviewError("expired ReceiptFile")));
     }
-    for (string v_expected in s_names) { obligation(s_seen.contains(v_expected),v_expected+v_drift); }
-    List<string> s_empty = new List<string>();
-    for (string v_dir in s_current.e_empty) { s_empty.add(quoted(v_dir)); }
-    obligation(part(w_ref_receipt,w_top,"empty") == "["+s_empty.join(",")+"]","release directory changed");
-    obligation(paths.identity(v_root) == v_id && hash.fileDigest(checkedFile(v_root,"receipt.json"),v_documentLimit) == v_digest,v_failure);
+    for (string expectedValue in namesOwner) { obligation(seenOwner.contains(expectedValue),expectedValue+drift); }
+    own List<string> emptyOwner = new List<string>();
+    for (string dir in currentOwner.emptyChild) { emptyOwner.add(quoted(dir)); }
+    obligation(part(ref_receipt,topView,"empty") == "["+emptyOwner.join(",")+"]","release directory changed");
+    obligation(paths.identity(rootValue) == idValue && hash.fileDigest(checkedFile(rootValue,"receipt.json"),documentLimit) == digestValue,failureValue);
 }
 
-void releaseCommand(Command w_cmd,string v_root) {
-    string v_digest = w_cmd?.get("digest") ?? throw ReviewError("missing field digest");
-    Toolchain s_tool = new Toolchain(v_root,w_cmd?.v_compiler ?? "");
-    Toolchain w_ref_tool = s_tool;
-    verifyReleaseImage(w_cmd?.e_args?.[0] ?? "",v_digest,w_ref_tool);
+void releaseCommand(weak Command cmd,string rootValue) {
+    string digestValue = cmd?.get("digest")?.valueData ?? throw ReviewError("missing field digest");
+    own Toolchain toolOwner = new Toolchain(rootValue,cmd?.compilerValue ?? "");
+    weak Toolchain ref_tool = &toolOwner;
+    verifyReleaseImage(cmd?.argsChild?.[0] ?? "",digestValue,ref_tool);
 }

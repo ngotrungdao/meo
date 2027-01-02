@@ -3,15 +3,15 @@ import generic_library as lib;
 import generic_library { copy_value, Pair };
 
 void main() {
-    int64 v_number = copy_value(17);
-    print(v_number == 17);
+    int64 numberValue = copy_value(17);
+    print(numberValue == 17);
     print(`${lib.copy_value("text")}` == "text");
-    lib.Note w_note;
-    print(lib.expired(w_note));
+    weak lib.Note noteView;
+    print(lib.expired(noteView));
     print(lib.expired<lib.Note>(null));
-    print(lib.project(w_note, 7) == 7);
-    Pair<int64> s_pair = new lib.Pair<int64>(29);
-    Pair<int64> w_pair = s_pair;
-    int64 v_result = lib.unpack(w_pair, 0);
-    print(v_result == 29);
+    print(lib.project(noteView, 7) == 7);
+    own Pair<int64> pairOwner = new lib.Pair<int64>(29);
+    weak Pair<int64> pairView = &pairOwner;
+    int64 resultValue = lib.unpack(pairView, 0);
+    print(resultValue == 29);
 }

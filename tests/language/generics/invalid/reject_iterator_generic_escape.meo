@@ -1,2 +1,2 @@
-weak S inspect<T : value, S : iterable<T>>(S w_source) { return w_source; }
+weak S inspect<T : value, S : iterable<T>>(weak S sourceView) { return sourceView; }
 void main() {}

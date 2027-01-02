@@ -82,14 +82,14 @@ def main():
         original_bytes = original.read_bytes()
         run_clients(root, objects, original, env, platform)
         check_versions(root, cc, original, env, platform)
-        changed = baseline.replace("return v_a + v_b;", "return v_a + v_b + 1;")
+        changed = baseline.replace("return aValue + bValue;", "return aValue + bValue + 1;")
         if changed == baseline:
             raise RuntimeError("Behavior negative control did not change the source")
         run_clients(root, objects, build(changed), env, platform, negative=True)
         exercise_additive_binary_upgrade(
             root, objects, original,
-            lambda: build(baseline + '\nexport "C" int64 additive(int64 v_value) '
-                          '{ return v_value + 77; }\n'),
+            lambda: build(baseline + '\nexport "C" int64 additive(int64 valueData) '
+                          '{ return valueData + 77; }\n'),
             env, platform, exports(original), "meo_p7_exports_additive", exports)
         if original.read_bytes() != original_bytes:
             raise RuntimeError("Original build changed during validation")

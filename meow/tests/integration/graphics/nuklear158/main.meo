@@ -3,40 +3,40 @@ import std.console { print, readLine };
 import std.process { argumentAt };
 import canvas as ui;
 
-int64 demo(bool v_desktop) {
-    ui.Panel s_panel = new ui.Panel();
-    int64 v_count = 0;
-    if (s_panel.frame(5, 5, false, 0, v_count) != 0 || s_panel.text() != "") { return -1; }
-    v_count = v_count + s_panel.frame(90, 55, true, 0, v_count);
-    v_count = v_count + s_panel.frame(90, 55, false, 0, v_count);
-    if (v_count != 1) { return -2; }
-    s_panel.frame(60, 100, true, 0, v_count);
-    s_panel.frame(60, 100, false, 0, v_count);
-    s_panel.frame(60, 100, false, 97, v_count);
-    s_panel.frame(60, 100, false, 233, v_count);
-    string v_saved = s_panel.text();
-    if (v_saved.byteLength() != 3 || v_saved != "aé") { return -3; }
-    s_panel.minimize(true);
-    if (s_panel.frame(60, 100, false, 0, v_count) != -1) { return -4; }
-    s_panel.minimize(false);
-    if (s_panel.frame(60, 100, false, 0, v_count) != 0 || s_panel.text() != v_saved) { return -5; }
-    s_panel.writeFrame();
-    if (v_desktop && readLine() != "displayed") { return -10; }
-    s_panel.frame(60, 100, true, 0, v_count);
-    s_panel.frame(60, 100, false, 0, v_count);
-    int64 v_i = 0;
-    while (v_i < 11) {
-        s_panel.frame(60, 100, false, 97, v_count);
-        v_i = v_i + 1;
+int64 demo(bool desktopValue) {
+    own ui.Panel panelOwner = new ui.Panel();
+    int64 countValue = 0;
+    if (panelOwner.frame(5, 5, false, 0, countValue) != 0 || panelOwner.text() != "") { return -1; }
+    countValue = countValue + panelOwner.frame(90, 55, true, 0, countValue);
+    countValue = countValue + panelOwner.frame(90, 55, false, 0, countValue);
+    if (countValue != 1) { return -2; }
+    panelOwner.frame(60, 100, true, 0, countValue);
+    panelOwner.frame(60, 100, false, 0, countValue);
+    panelOwner.frame(60, 100, false, 97, countValue);
+    panelOwner.frame(60, 100, false, 233, countValue);
+    string savedValue = panelOwner.text();
+    if (savedValue.byteLength() != 3 || savedValue != "aé") { return -3; }
+    panelOwner.minimize(true);
+    if (panelOwner.frame(60, 100, false, 0, countValue) != -1) { return -4; }
+    panelOwner.minimize(false);
+    if (panelOwner.frame(60, 100, false, 0, countValue) != 0 || panelOwner.text() != savedValue) { return -5; }
+    panelOwner.writeFrame();
+    if (desktopValue && readLine() != "displayed") { return -10; }
+    panelOwner.frame(60, 100, true, 0, countValue);
+    panelOwner.frame(60, 100, false, 0, countValue);
+    int64 iValue = 0;
+    while (iValue < 11) {
+        panelOwner.frame(60, 100, false, 97, countValue);
+        iValue = iValue + 1;
     }
-    if (s_panel.text().byteLength() != 14) { return -6; }
-    try { s_panel.frame(60, 100, false, 233, v_count); return -7; }
-    catch (ui.FrameError v_error) {}
-    s_panel.frame(60, 100, false, 97, v_count);
-    if (s_panel.text().byteLength() != 15 || v_saved != "aé") { return -8; }
-    try { s_panel.frame(60, 100, false, 55296, v_count); return -9; }
-    catch (ui.FrameError v_invalid) {}
-    return v_count;
+    if (panelOwner.text().byteLength() != 14) { return -6; }
+    try { panelOwner.frame(60, 100, false, 233, countValue); return -7; }
+    catch (ui.FrameError errorValue) {}
+    panelOwner.frame(60, 100, false, 97, countValue);
+    if (panelOwner.text().byteLength() != 15 || savedValue != "aé") { return -8; }
+    try { panelOwner.frame(60, 100, false, 55296, countValue); return -9; }
+    catch (ui.FrameError invalidValue) {}
+    return countValue;
 }
 
 void main() { print(demo(argumentAt(0) == "desktop")); }

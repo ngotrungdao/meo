@@ -2,11 +2,13 @@
 
 > **Status:** current · **Authority:** concurrency rules · **Owner:** concurrency
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — A fallback remains subject to suspension and unsafe checks even if it is rarely reached. The earlier examples below describe the Phase 47 baseline.
+
 ## Virtual dispatch
 
 A non-yielding base implementation can have an override that yields.
 An ordinary call outside restricted contexts may reach that override.
-Inside `atomic`, even `w_base?.work()` fails analysis if a possible target
+Inside `atomic`, even `baseView?.work()` fails analysis if a possible target
 suspends or its effects are unknown. The base body alone cannot establish
 safety. Compare the [paired dispatch tests](../../tests/language/semantic_rules.json)
 and [class rules](../language/classes.md).
@@ -19,8 +21,8 @@ task in the same isolate cannot run between these two updates.
 
 ```meo
 atomic {
-    s_account.v_balance = s_account.v_balance - v_amount;
-    s_account.v_count = s_account.v_count + 1;
+    account.balance = account.balance - amount;
+    account.countValue = account.countValue + 1;
 }
 ```
 
@@ -45,7 +47,7 @@ Native functions require an explicit unsafe promise on each declaration.
 ```meo
 // requires: matching C header and native provider
 import std.console { print };
-extern "C" atomic_safe int64 atomic_increment(int64 v_value);
+extern "C" atomic_safe int64 atomic_increment(int64 valueData);
 void main() {
     atomic {
         unsafe { print(atomic_increment(41)); }

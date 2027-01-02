@@ -1,10 +1,16 @@
 module app;
 import std.console as io;
 
+string readOr(string fallback) {
+    io.LineResult line = io.readLineAsync();
+    if (line.available) { return line.value; }
+    return fallback;
+}
+
 void main() {
     {
-        Task<void> s_pending = async {
-            try { io.write(io.readLineAsync() ?? "EOF"); }
+        own Task<void> pending = async {
+            try { io.write(readOr("EOF")); }
             finally { io.write("cancelled"); }
         };
         yield(120);

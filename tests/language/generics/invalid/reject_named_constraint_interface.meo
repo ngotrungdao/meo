@@ -1,7 +1,7 @@
 import std.console { print }; interface Reader { int64 read(); }
 class Other {}
-bool accept<T : Reader>(T w_item) { return w_item == null; }
+bool accept<T : Reader>(weak T itemView) { return itemView == null; }
 void main() {
-    Other s_other = new Other();
-    print(accept<Other>(s_other));
+    own Other otherOwner = new Other();
+    print(accept<Other>(otherOwner));
 }

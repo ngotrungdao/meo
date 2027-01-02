@@ -1,10 +1,10 @@
 module multiple_constraint_app; import std.console { print };
 import generic_named_bound_lib as lib;
-string describe<T : lib.Base & lib.Reader>(T w_item) {
-    return w_item?.read() ?? "expired";
+string describe<T : lib.Base & lib.Reader>(weak T itemView) {
+    return itemView?.read() ?? "expired";
 }
 void main() {
-    lib.Item s_item = new lib.Item();
-    lib.Item w_ref_item = s_item;
-    print(describe(w_ref_item));
+    own lib.Item itemOwner = new lib.Item();
+    weak lib.Item ref_item = &itemOwner;
+    print(describe(ref_item));
 }

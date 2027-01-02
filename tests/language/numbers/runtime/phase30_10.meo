@@ -7,61 +7,69 @@ enum Signed : int64 { Minus = -1, Zero = 0, Max = 9223372036854775807 }
 enum Unsigned : uint64 { Low = 0, Max = 18446744073709551615 }
 class Item {}
 exception Wrong {}
-void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+exception Missing {}
+void check(bool okValue) { if (!okValue) { throw Wrong(); } }
 void main() {
-    uint64 v_all = 18446744073709551615;
-    uint64 v_high = 9223372036854775808;
-    Wide v_bits = Wide.High | Wide.Low;
-    check(Wide.High.bits() == v_high);
-    check(v_bits.toUInt64() == v_high + 1);
-    check(v_bits.tryToUInt64() == v_high + 1);
-    check(v_bits.tryToInt64() == null);
-    check(Wide.Low.tryToInt64() == 1);
-    check(Wide.fromUInt64(v_high + 1) == v_bits);
-    check(Wide.tryFromUInt64(v_high) == Wide.High);
-    check(Wide.tryFromUInt64(v_all) == null);
-    check(Tiny.tryFromUInt64(257) == null);
+    uint64 allValue = 18446744073709551615;
+    uint64 high = 9223372036854775808;
+    Wide bitsValue = Wide.High | Wide.Low;
+    check(Wide.High.bits() == high);
+    check(bitsValue.toUInt64() == high + 1);
+    check((bitsValue.tryToUInt64() ?? throw Wrong()) == high + 1);
+    try { int64 bad2 = bitsValue.tryToInt64() ?? throw Missing(); throw Wrong(); }
+    catch (Missing absent2) {}
+    check((Wide.Low.tryToInt64() ?? throw Wrong()) == 1);
+    check(Wide.fromUInt64(high + 1) == bitsValue);
+    check((Wide.tryFromUInt64(high) ?? throw Wrong()) == Wide.High);
+    try { Wide bad5 = Wide.tryFromUInt64(allValue) ?? throw Missing(); throw Wrong(); }
+    catch (Missing absent5) {}
+    try { Tiny bad6 = Tiny.tryFromUInt64(257) ?? throw Missing(); throw Wrong(); }
+    catch (Missing absent6) {}
     check(Tiny.fromUInt64(5) == Tiny.all);
-    check(Signed.Minus.tryToUInt64() == null);
+    try { uint64 bad7 = Signed.Minus.tryToUInt64() ?? throw Missing(); throw Wrong(); }
+    catch (Missing absent7) {}
     check(Signed.Minus.toInt64() == -1);
-    check(Signed.tryFromUInt64(v_all) == null);
+    try { Signed bad8 = Signed.tryFromUInt64(allValue) ?? throw Missing(); throw Wrong(); }
+    catch (Missing absent8) {}
     check(Signed.fromUInt64(9223372036854775807) == Signed.Max);
-    check(Unsigned.tryFromInt64(-1) == null);
-    check(Unsigned.fromUInt64(v_all) == Unsigned.Max);
-    check(Unsigned.Max.toUInt64() == v_all);
-    check(Unsigned.Max.tryToInt64() == null);
+    try { Unsigned bad9 = Unsigned.tryFromInt64(-1) ?? throw Missing(); throw Wrong(); }
+    catch (Missing absent9) {}
+    check(Unsigned.fromUInt64(allValue) == Unsigned.Max);
+    check(Unsigned.Max.toUInt64() == allValue);
+    try { int64 bad10 = Unsigned.Max.tryToInt64() ?? throw Missing(); throw Wrong(); }
+    catch (Missing absent10) {}
     try {
-        List<string> s_labels = new List<string>();
-        s_labels.add("before" + " throw");
-        print(v_bits.toInt64());
+        own List<string> labels = new List<string>();
+        labels.add("before" + " throw");
+        print(bitsValue.toInt64());
         throw Wrong();
-    } catch (ConversionError v_range) { print("range"); }
+    } catch (ConversionError rangeValue) { print("range"); }
     try { print(Signed.Minus.toUInt64()); throw Wrong(); }
-    catch (ConversionError v_negative) { print("negative"); }
-    try { Wide v_bad = Wide.fromUInt64(2); throw Wrong(); }
-    catch (EnumConversionError v_unknown) { print("bits"); }
-    try { Unsigned v_invalid = Unsigned.fromInt64(-1); throw Wrong(); }
-    catch (EnumConversionError v_invalidValue) { print("member"); }
+    catch (ConversionError negativeValue) { print("negative"); }
+    try { Wide badValue = Wide.fromUInt64(2); throw Wrong(); }
+    catch (EnumConversionError unknownValue) { print("bits"); }
+    try { Unsigned invalidValue = Unsigned.fromInt64(-1); throw Wrong(); }
+    catch (EnumConversionError invalidValueValue) { print("member"); }
 
-    List<weak Item> s_items = new List<weak Item>();
-    Map<string, weak Item> s_map = new Map<string, weak Item>();
-    Item s_first = new Item();
-    Item w_first = s_first;
-    s_items.add(w_first);
-    s_map["key"] = s_first;
+    own List<weak Item> items = new List<weak Item>();
+    own Map<string, weak Item> map = new Map<string, weak Item>();
+    own Item firstOwner = new Item();
+    weak Item firstView = &firstOwner;
+    items.add(firstView);
+    map["key"] = &firstOwner;
     {
-        Item s_other = new Item();
-        s_items[0] = s_other;
-        s_map["key"] = s_other;
-        check(s_items.count() == 1 && s_map.count() == 1);
+        own Item otherOwner = new Item();
+        items[0] = &otherOwner;
+        map["key"] = &otherOwner;
+        check(items.count() == 1 && map.count() == 1);
     }
-    check(s_items.isEmpty() && s_map.isEmpty());
-    s_items.add(w_first);
-    s_map["key"] = s_first;
-    s_items.removeAt(0);
-    check(s_map.remove("key") && s_items.isEmpty() && s_map.isEmpty());
-    Map<string, int64?> s_values = new Map<string, int64?>();
-    s_values["key"] = null;
-    check(s_values.containsKey("key"));
+    check(items.isEmpty() && map.isEmpty());
+    items.add(firstView);
+    map["key"] = &firstOwner;
+    items.removeAt(0);
+    check(map.remove("key") && items.isEmpty() && map.isEmpty());
+    own Map<string, int64> valuesOwner = new Map<string, int64>();
+    valuesOwner["key"] = 0;
+    check(valuesOwner.containsKey("key"));
     print("done");
 }

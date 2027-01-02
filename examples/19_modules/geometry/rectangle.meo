@@ -1,9 +1,9 @@
 module geometry;
 
-int64 _multiply(int64 v_left, int64 v_right) {
-    return v_left * v_right;
+int64 _multiply(int64 leftValue, int64 rightValue) {
+    return leftValue * rightValue;
 }
 
-public int64 rectangle_area(int64 v_width, int64 v_height) {
-    return _multiply(v_width, v_height);
+public int64 rectangle_area(int64 widthValue, int64 heightValue) {
+    return _multiply(widthValue, heightValue);
 }

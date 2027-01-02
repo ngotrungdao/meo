@@ -1,37 +1,37 @@
 import std.console { print }; exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 class Registry {
-    static int64 v_attempts = 0;
-    static Node s_root = new Node();
+    static int64 attempts = 0;
+    static own Node rootOwner = new Node();
 }
 
 class Node {
-    int64 v_value;
-    string v_text;
+    int64 valueData;
+    string textValue2;
 
     constructor() {
-        Registry.v_attempts = Registry.v_attempts + 1;
-        this.v_text = "static" + "failure";
+        Registry.attempts = Registry.attempts + 1;
+        this.textValue2 = "static" + "failure";
         throw Failure(13);
     }
 }
 
 void main() {
     try {
-        print(Registry.s_root.v_value);
-    } catch (Failure v_error) {
-        print(v_error.v_code);
+        print(Registry.rootOwner.valueData);
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue);
     }
-    int64 v_i = 0;
-    while (v_i < 2) {
+    int64 iValue = 0;
+    while (iValue < 2) {
         try {
-            print(Registry.s_root.v_value);
-        } catch (InitializationException v_failed) {
+            print(Registry.rootOwner.valueData);
+        } catch (InitializationException failedValue) {
             print("failed");
         }
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
-    print(Registry.v_attempts);
+    print(Registry.attempts);
 }

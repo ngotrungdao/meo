@@ -2,108 +2,108 @@ module lake;
 import sdl;
 import std.math;
 
-int64 rgb(int64 v_r, int64 v_g, int64 v_b) {
-    return v_r * 65536 + v_g * 256 + v_b;
+int64 rgb(int64 rValue, int64 g, int64 bValue) {
+    return rValue * 65536 + g * 256 + bValue;
 }
 
-void pine(sdl.Window w_view, int64 v_x, int64 v_y, int64 v_scale) {
-    int64 v_ink = rgb(14, 23, 50);
-    w_view?.fillRect(v_x - v_scale, v_y - 22 * v_scale, 2 * v_scale, 22 * v_scale, v_ink);
-    int64 v_row = 0;
-    while (v_row < 18) {
-        int64 v_span = (1 + v_row / 4 + v_row % 6) * v_scale;
-        w_view?.fillRect(v_x - v_span, v_y + (v_row - 23) * v_scale, 2 * v_span, v_scale, v_ink);
-        v_row = v_row + 1;
+void pine(weak sdl.Window viewData, int64 xValue, int64 yValue, int64 scaleValue) {
+    int64 ink = rgb(14, 23, 50);
+    viewData?.fillRect(xValue - scaleValue, yValue - 22 * scaleValue, 2 * scaleValue, 22 * scaleValue, ink);
+    int64 rowValue = 0;
+    while (rowValue < 18) {
+        int64 span = (1 + rowValue / 4 + rowValue % 6) * scaleValue;
+        viewData?.fillRect(xValue - span, yValue + (rowValue - 23) * scaleValue, 2 * span, scaleValue, ink);
+        rowValue = rowValue + 1;
     }
 }
 
 // One transparent 7 x 7 sprite, shared by the brightest stars.
-void starPixels(NativeBuffer w_rgba, bool v_night) {
-    int64 v_at = 0;
-    while (v_at < 49) {
-        int64 v_x = math.absInt(v_at % 7 - 3);
-        int64 v_y = math.absInt(v_at / 7 - 3);
-        int64 v_offset = v_at * 4;
-        if (v_x == 0 || v_y == 0 || v_x + v_y == 2) {
-            w_rgba[v_offset] = 255;
-            w_rgba[v_offset + 1] = 226;
-            w_rgba[v_offset + 2] = 191;
-            if (v_night) {
-                w_rgba[v_offset] = 211;
-                w_rgba[v_offset + 2] = 255;
+void starPixels(weak NativeBuffer rgbaView, bool night) {
+    int64 atValue = 0;
+    while (atValue < 49) {
+        int64 xValue = math.absInt(atValue % 7 - 3);
+        int64 yValue = math.absInt(atValue / 7 - 3);
+        int64 offsetValue = atValue * 4;
+        if (xValue == 0 || yValue == 0 || xValue + yValue == 2) {
+            rgbaView[offsetValue] = 255;
+            rgbaView[offsetValue + 1] = 226;
+            rgbaView[offsetValue + 2] = 191;
+            if (night) {
+                rgbaView[offsetValue] = 211;
+                rgbaView[offsetValue + 2] = 255;
             }
-            w_rgba[v_offset + 3] = 255 - 64 * (v_x + v_y);
+            rgbaView[offsetValue + 3] = 255 - 64 * (xValue + yValue);
         }
-        v_at = v_at + 1;
+        atValue = atValue + 1;
     }
 }
 
-void scene(sdl.Window w_view, bool v_night, int64 v_sprite) {
-    w_view?.clear(rgb(22, 32, 79));
-    int64 v_i = 0;
-    while (v_i < 64) {
-        int64 v_sky = rgb(26 + v_i * 3, 36 + v_i, 83 + v_i);
-        if (v_night) { v_sky = rgb(8 + v_i, 14 + v_i, 45 + v_i * 2); }
-        w_view?.fillRect(0, v_i * 4, 800, 4, v_sky);
-        v_i = v_i + 1;
+void scene(weak sdl.Window viewData, bool night, int64 spriteValue) {
+    viewData?.clear(rgb(22, 32, 79));
+    int64 iValue = 0;
+    while (iValue < 64) {
+        int64 sky = rgb(26 + iValue * 3, 36 + iValue, 83 + iValue);
+        if (night) { sky = rgb(8 + iValue, 14 + iValue, 45 + iValue * 2); }
+        viewData?.fillRect(0, iValue * 4, 800, 4, sky);
+        iValue = iValue + 1;
     }
-    v_i = 1;
-    while (v_i < 60) {
-        int64 v_star = 1 + v_i % 3;
-        int64 v_x = (v_i * 137) % 798;
-        int64 v_y = (v_i * v_i * 7) % 145;
-        if (v_star == 3) {
-            w_view?.drawTexture(v_sprite, v_x - 2, v_y - 2);
+    iValue = 1;
+    while (iValue < 60) {
+        int64 starValue = 1 + iValue % 3;
+        int64 xValue = (iValue * 137) % 798;
+        int64 yValue = (iValue * iValue * 7) % 145;
+        if (starValue == 3) {
+            viewData?.drawTexture(spriteValue, xValue - 2, yValue - 2);
         } else {
-            w_view?.fillRect(v_x, v_y, v_star, v_star, rgb(255, 226, 191));
+            viewData?.fillRect(xValue, yValue, starValue, starValue, rgb(255, 226, 191));
         }
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
     // The sun or moon and its broken reflection share a center line.
-    v_i = -69;
-    while (v_i <= 69) {
-        int64 v_radius = math.integerSqrt(4900 - v_i * v_i);
-        if (v_night) {
-            w_view?.line(510 - v_radius / 2, 96 + v_i / 2, 510 + v_radius / 2, 96 + v_i / 2, rgb(221, 244, 255));
+    iValue = -69;
+    while (iValue <= 69) {
+        int64 radius = math.integerSqrt(4900 - iValue * iValue);
+        if (night) {
+            viewData?.line(510 - radius / 2, 96 + iValue / 2, 510 + radius / 2, 96 + iValue / 2, rgb(221, 244, 255));
         } else {
-            w_view?.line(510 - v_radius, 155 + v_i, 510 + v_radius, 155 + v_i, rgb(255, 219 - v_i / 2, 149));
+            viewData?.line(510 - radius, 155 + iValue, 510 + radius, 155 + iValue, rgb(255, 219 - iValue / 2, 149));
         }
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
-    v_i = 0;
-    while (v_i < 800) {
-        int64 v_left = 123 + math.absInt(v_i - 156) / 3;
-        int64 v_right = 146 + math.absInt(v_i - 696) / 2;
-        int64 v_top = math.minInt(v_left, v_right) + (v_i / 11) % 4;
-        w_view?.line(v_i, v_top, v_i, 255, rgb(83, 62, 118));
-        int64 v_near = math.minInt(174 + v_i / 5, 154 + (800 - v_i) / 4);
-        w_view?.line(v_i, v_near, v_i, 255, rgb(43, 43, 89));
-        v_i = v_i + 1;
+    iValue = 0;
+    while (iValue < 800) {
+        int64 leftValue = 123 + math.absInt(iValue - 156) / 3;
+        int64 rightValue = 146 + math.absInt(iValue - 696) / 2;
+        int64 topValue = math.minInt(leftValue, rightValue) + (iValue / 11) % 4;
+        viewData?.line(iValue, topValue, iValue, 255, rgb(83, 62, 118));
+        int64 near = math.minInt(174 + iValue / 5, 154 + (800 - iValue) / 4);
+        viewData?.line(iValue, near, iValue, 255, rgb(43, 43, 89));
+        iValue = iValue + 1;
     }
-    v_i = 0;
-    while (v_i < 49) {
-        int64 v_water = rgb(130 - v_i * 2, 102 - v_i, 160 - v_i);
-        int64 v_glint = rgb(255 - v_i * 2, 184 - v_i, 137);
-        if (v_night) {
-            v_water = rgb(68 - v_i, 80 - v_i, 139 - v_i);
-            v_glint = rgb(184 - v_i * 2, 219 - v_i * 2, 255 - v_i);
+    iValue = 0;
+    while (iValue < 49) {
+        int64 water = rgb(130 - iValue * 2, 102 - iValue, 160 - iValue);
+        int64 glint = rgb(255 - iValue * 2, 184 - iValue, 137);
+        if (night) {
+            water = rgb(68 - iValue, 80 - iValue, 139 - iValue);
+            glint = rgb(184 - iValue * 2, 219 - iValue * 2, 255 - iValue);
         }
-        w_view?.fillRect(0, 256 + v_i * 4, 800, 4, v_water);
-        int64 v_light = (v_i * 83) % 97 + 20;
-        w_view?.fillRect(510 - v_light / 2 + (v_i * 29) % 47 - 23, 256 + v_i * 4, v_light, 2,
-                         v_glint);
-        v_i = v_i + 1;
+        viewData?.fillRect(0, 256 + iValue * 4, 800, 4, water);
+        int64 light = (iValue * 83) % 97 + 20;
+        viewData?.fillRect(510 - light / 2 + (iValue * 29) % 47 - 23, 256 + iValue * 4, light, 2,
+                         glint);
+        iValue = iValue + 1;
     }
-    v_i = 0;
-    while (v_i < 20) {
-        int64 v_h = 286 + v_i * 9;
-        w_view?.fillRect(0, v_h, 135 + v_i * 13, 9, rgb(14, 23, 50));
-        w_view?.fillRect(700 - v_i * 4, v_h, 200, 9, rgb(14, 23, 50));
-        v_i = v_i + 1;
+    iValue = 0;
+    while (iValue < 20) {
+        int64 hValue = 286 + iValue * 9;
+        viewData?.fillRect(0, hValue, 135 + iValue * 13, 9, rgb(14, 23, 50));
+        viewData?.fillRect(700 - iValue * 4, hValue, 200, 9, rgb(14, 23, 50));
+        iValue = iValue + 1;
     }
-    pine(w_view, 42, 309, 10);
-    pine(w_view, 119, 342, 7);
-    pine(w_view, 215, 384, 5);
-    pine(w_view, 732, 317, 7);
-    pine(w_view, 782, 362, 11);
+    pine(viewData, 42, 309, 10);
+    pine(viewData, 119, 342, 7);
+    pine(viewData, 215, 384, 5);
+    pine(viewData, 732, 317, 7);
+    pine(viewData, 782, 362, 11);
 }

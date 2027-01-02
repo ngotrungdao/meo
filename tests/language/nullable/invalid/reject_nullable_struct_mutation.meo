@@ -1,5 +1,5 @@
-class Counter { int64 v_number; }
+class Counter { int64 numberValue; }
 void main() {
-    Counter w_counter;
-    w_counter.v_number = 1;
+    weak Counter counterView;
+    counterView.numberValue = 1;
 }

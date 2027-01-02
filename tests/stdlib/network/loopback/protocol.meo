@@ -3,106 +3,106 @@ import std.io;
 import std.text;
 import std.console { print };
 
-exception Failed { int64 v_at; }
-void check(bool v_ok, int64 v_at) { if (!v_ok) { throw Failed(v_at); } }
+exception Failed { int64 atValue; }
+void check(bool okValue, int64 atValue) { if (!okValue) { throw Failed(atValue); } }
 
 void protocol() {
-    string v_head = "GET /socket HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==";
-    http.Request s_request = new http.Request();
-    http.Request w_request = s_request;
-    http.parseHead(v_head, 0, w_request);
-    check(http.upgrade(w_request).contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="), 1);
+    string headValue = "GET /socket HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==";
+    own http.Request request = new http.Request();
+    weak http.Request requestView = &request;
+    http.parseHead(headValue, 0, requestView);
+    check(http.upgrade(requestView).contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="), 1);
     try {
-        http.parseHead("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nContent-Length: 0", 2, w_request);
+        http.parseHead("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nContent-Length: 0", 2, requestView);
         throw Failed(2);
-    } catch (http.HttpError v_bad) { check(v_bad.v_stage == "length", 3); }
-    check(s_request.v_method == "GET" && s_request.v_target == "/socket", 123);
-    NativeBuffer s_temp = new NativeBuffer(128);
-    NativeBuffer w_temp = s_temp;
-    NativeBuffer s_bytes = new NativeBuffer(256);
-    NativeBuffer w_bytes = s_bytes;
-    NativeBuffer s_message = new NativeBuffer(4);
-    NativeBuffer w_message = s_message;
-    NativeBuffer s_control = new NativeBuffer(125);
-    NativeBuffer w_control = s_control;
-    http.Frames s_decoder = new http.Frames(true);
-    http.Event s_event = new http.Event();
-    http.Event w_event = s_event;
-    text.encodeUtf8("ok", w_temp, 0);
-    int64 v_n = http.frame(1, false, true, w_temp, 2, w_bytes);
-    s_decoder.receive(w_bytes, 1, w_message, w_control, w_event);
-    check(s_event.v_used == 0, 4);
-    s_decoder.receive(w_bytes, v_n, w_message, w_control, w_event);
-    check(s_event.v_opcode == 0, 5);
-    v_n = http.frame(9, true, true, w_temp, 2, w_bytes);
-    s_decoder.receive(w_bytes, v_n, w_message, w_control, w_event);
-    check(s_event.v_opcode == 9, 6);
-    v_n = http.frame(0, true, true, w_temp, 2, w_bytes);
-    s_decoder.receive(w_bytes, v_n, w_message, w_control, w_event);
-    check(s_event.v_size == 4, 7);
-    check(text.decodeUtf8(w_message, 0, 4) == "okok", 8);
-    v_n = http.frame(2, true, true, w_temp, 126, w_bytes);
-    try { s_decoder.receive(w_bytes, v_n, w_message, w_control, w_event); throw Failed(9); }
-    catch (http.HttpError v_fragment) { check(v_fragment.v_stage == "fragment", 10); }
-    v_n = http.frame(8, true, true, w_temp, 0, w_bytes);
-    s_decoder.receive(w_bytes, v_n, w_message, w_control, w_event);
-    check(s_event.v_opcode == 8, 11);
-    try { s_decoder.receive(w_bytes, v_n, w_message, w_control, w_event); throw Failed(12); }
-    catch (http.HttpError v_state) { check(v_state.v_stage == "state", 13); }
-    io.Buffer s_queue = new io.Buffer(16);
-    text.encodeUtf8("ab\r\n\r\ncd", w_temp, 0);
-    s_queue.writeAll(w_temp, 0, 4);
-    check(s_queue.readUntil("\r\n\r\n", false) == null, 14);
-    s_queue.writeAll(w_temp, 4, 4);
-    check(s_queue.readUntil("\r\n\r\n", false) == "ab", 15);
-    s_queue.readExact(w_temp, 0, 2);
-    check(text.decodeUtf8(w_temp, 0, 2) == "cd", 16);
-    string v_post = "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\nok";
-    text.encodeUtf8(v_post, w_bytes, 0);
-    int64 v_split = 0;
-    while (v_split <= v_post.byteLength()) {
-        http.RequestReader s_reader = new http.RequestReader(2);
-        s_reader.feed(w_bytes, v_split);
-        bool v_parsed = s_reader.head(false, w_request);
-        int64 v_rest = v_post.byteLength() - v_split;
-        NativeBuffer s_tail = new NativeBuffer(v_rest);
-        NativeBuffer w_tail = s_tail;
-        text.encodeUtf8(v_post.slice(v_split, v_post.byteLength()), w_tail, 0);
-        s_reader.feed(w_tail, v_rest);
-        if (!v_parsed) { v_parsed = s_reader.head(true, w_request); }
-        check(v_parsed, 70);
-        check(s_request.v_length == 2, 71);
-        check(s_reader.body(w_temp, true) == 2 && s_reader.complete() && text.decodeUtf8(w_temp, 0, 2) == "ok", 72);
-        v_split = v_split + 1;
+    } catch (http.HttpError badValue) { check(badValue.stage == "length", 3); }
+    check(request.method == "GET" && request.targetValue == "/socket", 123);
+    own NativeBuffer temp = new NativeBuffer(128);
+    weak NativeBuffer tempView = temp;
+    own NativeBuffer bytesOwner = new NativeBuffer(256);
+    weak NativeBuffer bytesView = bytesOwner;
+    own NativeBuffer message = new NativeBuffer(4);
+    weak NativeBuffer messageView = message;
+    own NativeBuffer control = new NativeBuffer(125);
+    weak NativeBuffer controlView = control;
+    own http.Frames decoder = new http.Frames(true);
+    own http.Event eventOwner = new http.Event();
+    weak http.Event eventView = &eventOwner;
+    text.encodeUtf8("ok", tempView, 0);
+    int64 nValue = http.frame(1, false, true, tempView, 2, bytesView);
+    decoder.receive(bytesView, 1, messageView, controlView, eventView);
+    check(eventOwner.used == 0, 4);
+    decoder.receive(bytesView, nValue, messageView, controlView, eventView);
+    check(eventOwner.opcode == 0, 5);
+    nValue = http.frame(9, true, true, tempView, 2, bytesView);
+    decoder.receive(bytesView, nValue, messageView, controlView, eventView);
+    check(eventOwner.opcode == 9, 6);
+    nValue = http.frame(0, true, true, tempView, 2, bytesView);
+    decoder.receive(bytesView, nValue, messageView, controlView, eventView);
+    check(eventOwner.sizeValue == 4, 7);
+    check(text.decodeUtf8(messageView, 0, 4) == "okok", 8);
+    nValue = http.frame(2, true, true, tempView, 126, bytesView);
+    try { decoder.receive(bytesView, nValue, messageView, controlView, eventView); throw Failed(9); }
+    catch (http.HttpError fragmentValue) { check(fragmentValue.stage == "fragment", 10); }
+    nValue = http.frame(8, true, true, tempView, 0, bytesView);
+    decoder.receive(bytesView, nValue, messageView, controlView, eventView);
+    check(eventOwner.opcode == 8, 11);
+    try { decoder.receive(bytesView, nValue, messageView, controlView, eventView); throw Failed(12); }
+    catch (http.HttpError stateValue) { check(stateValue.stage == "state", 13); }
+    own io.Buffer queue = new io.Buffer(16);
+    text.encodeUtf8("ab\r\n\r\ncd", tempView, 0);
+    queue.writeAll(tempView, 0, 4);
+    check(queue.readUntil("\r\n\r\n", false) == null, 14);
+    queue.writeAll(tempView, 4, 4);
+    check(queue.readUntil("\r\n\r\n", false) == "ab", 15);
+    queue.readExact(tempView, 0, 2);
+    check(text.decodeUtf8(tempView, 0, 2) == "cd", 16);
+    string postValue = "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\nok";
+    text.encodeUtf8(postValue, bytesView, 0);
+    int64 split = 0;
+    while (split <= postValue.byteLength()) {
+        own http.RequestReader readerOwner = new http.RequestReader(2);
+        readerOwner.feed(bytesView, split);
+        bool parsed = readerOwner.head(false, requestView);
+        int64 rest = postValue.byteLength() - split;
+        own NativeBuffer tailOwner = new NativeBuffer(rest);
+        weak NativeBuffer tailView = tailOwner;
+        text.encodeUtf8(postValue.slice(split, postValue.byteLength()), tailView, 0);
+        readerOwner.feed(tailView, rest);
+        if (!parsed) { parsed = readerOwner.head(true, requestView); }
+        check(parsed, 70);
+        check(request.lengthValue == 2, 71);
+        check(readerOwner.body(tempView, true) == 2 && readerOwner.complete() && text.decodeUtf8(tempView, 0, 2) == "ok", 72);
+        split = split + 1;
     }
     check(http.responseHead(2, 2).contains("Content-Length: 2"), 73);
-    http.Response s_response = new http.Response();
-    http.Response w_response = s_response;
-    http.parseResponse("HTTP/1.1 200 OK\r\nContent-Length: 9", true, w_response);
-    check(s_response.v_length == 0, 74);
+    own http.Response response = new http.Response();
+    weak http.Response responseView = &response;
+    http.parseResponse("HTTP/1.1 200 OK\r\nContent-Length: 9", true, responseView);
+    check(response.lengthValue == 0, 74);
     try {
-        http.parseResponse("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nTransfer-Encoding: chunked", false, w_response);
+        http.parseResponse("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nTransfer-Encoding: chunked", false, responseView);
         throw Failed(75);
-    } catch (http.HttpError v_conflict) { check(v_conflict.v_stage == "framing", 76); }
+    } catch (http.HttpError conflict) { check(conflict.stage == "framing", 76); }
     try { http.chunkSize("ffffffffffffffff", 50); throw Failed(77); }
-    catch (http.HttpError v_chunk) { check(v_chunk.v_stage == "chunk", 78); }
+    catch (http.HttpError chunkValue) { check(chunkValue.stage == "chunk", 78); }
     check(http.resolveUrl("http://host/a/b?x#y", "?z") == "http://host/a/b?z", 79);
     check(http.resolveUrl("http://host/a/b?x#y", "//other/c") == "http://other/c", 80);
     try {
-        http.parseHead(v_head + "\r\nConnection: close", 0, w_request);
+        http.parseHead(headValue + "\r\nConnection: close", 0, requestView);
         throw Failed(114);
-    } catch (http.HttpError v_duplicate) { check(v_duplicate.v_stage == "connection", 115); }
+    } catch (http.HttpError duplicateValue) { check(duplicateValue.stage == "connection", 115); }
     try {
-        http.parseResponse("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2", false, w_response);
+        http.parseResponse("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2", false, responseView);
         throw Failed(116);
-    } catch (http.HttpError v_lengths) { check(v_lengths.v_stage == "length", 117); }
+    } catch (http.HttpError lengths) { check(lengths.stage == "length", 117); }
     try {
-        http.parseHead("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3", 2, w_request);
+        http.parseHead("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3", 2, requestView);
         throw Failed(118);
-    } catch (http.HttpError v_large) { check(v_large.v_stage == "length", 119); }
-    http.RequestReader s_short = new http.RequestReader(2);
-    s_short.feed(w_bytes, v_post.byteLength() - 1);
-    check(s_short.head(true, w_request), 120);
-    try { s_short.body(w_temp, true); throw Failed(121); }
-    catch (http.HttpError v_eof) { check(v_eof.v_stage == "incomplete", 122); }
+    } catch (http.HttpError largeValue) { check(largeValue.stage == "length", 119); }
+    own http.RequestReader shortOwner = new http.RequestReader(2);
+    shortOwner.feed(bytesView, postValue.byteLength() - 1);
+    check(shortOwner.head(true, requestView), 120);
+    try { shortOwner.body(tempView, true); throw Failed(121); }
+    catch (http.HttpError eof) { check(eof.stage == "incomplete", 122); }
 }

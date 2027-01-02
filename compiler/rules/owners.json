@@ -3,6 +3,118 @@
   "authority": "Private rule ownership and reviewed fact stages; historical observations remain in plans/phase-43-rules.json",
   "rules": [
     {
+      "audit_group": "receive-proof",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "receive-proof",
+          "owner": {
+            "file": "compiler/src/sema/sema_flow.c",
+            "symbol": "receive_member_available"
+          },
+          "facts": "Availability of a synthetic receive payload from the current binding proof."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_flow.c",
+          "symbol": "require_received"
+        },
+        {
+          "file": "compiler/src/core/analysis.c",
+          "symbol": "cursor_members"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/receive_ownership.py",
+        "tests/tooling/lsp/lsp_cursor_tests.py"
+      ]
+    },
+    {
+      "audit_group": "receive-generic",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "receive-generic",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "validate_generic_value_storage"
+          },
+          "facts": "Concrete and deferred generic storage eligibility including receive wrappers."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/frontend/parser_generic_validation.c",
+          "symbol": "validate_type_argument"
+        },
+        {
+          "file": "compiler/src/frontend/parser_generic_validation.c",
+          "symbol": "validate_generic_layout"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/receive_ownership.py",
+        "tests/tooling/lsp/lsp_cursor_tests.py"
+      ]
+    },
+    {
+      "audit_group": "argument-role",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "argument-role",
+          "owner": {
+            "file": "compiler/src/sema/sema_capabilities.c",
+            "symbol": "require_argument_role"
+          },
+          "facts": "Direct and resolved argument storage roles at Meo call boundaries."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "symbol": "require_explicit_reference"
+        },
+        {
+          "file": "compiler/src/sema/sema_capabilities.c",
+          "symbol": "require_argument_ownership"
+        },
+        {
+          "file": "compiler/src/sema/sema_collection_calls.c",
+          "symbol": "discover_set_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/receive_ownership.py",
+        "tests/tooling/lsp/lsp_cursor_tests.py"
+      ]
+    },
+    {
+      "audit_group": "await-target",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "await-target",
+          "owner": {
+            "file": "compiler/src/sema/sema_validation.c",
+            "symbol": "require_await_target"
+          },
+          "facts": "Accepted task and isolate operands and the shared rejection diagnostic."
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/receive_ownership.py",
+        "tests/tooling/lsp/lsp_cursor_tests.py"
+      ]
+    },
+    {
       "audit_group": "D01",
       "classification": "shared-owner",
       "decisions": [
@@ -140,7 +252,7 @@
             "file": "compiler/src/frontend/parser_constraints.c",
             "symbol": "check_bound_arguments"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         },
         {
           "id": "D05.2",
@@ -148,7 +260,7 @@
             "file": "compiler/src/frontend/parser_declarations.c",
             "symbol": "parser_class_body"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         },
         {
           "id": "D05.3",
@@ -156,7 +268,7 @@
             "file": "compiler/src/frontend/parser_statements.c",
             "symbol": "parser_binding"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         },
         {
           "id": "D05.4",
@@ -164,7 +276,7 @@
             "file": "compiler/src/frontend/parser_statements.c",
             "symbol": "parse_object_local"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         },
         {
           "id": "D05.5",
@@ -172,23 +284,23 @@
             "file": "compiler/src/frontend/parser_statements.c",
             "symbol": "parse_iteration_binding"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         },
         {
           "id": "D05.6",
           "owner": {
             "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parser_nullable_named_struct"
+            "symbol": "parser_check_value_suffix"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         },
         {
           "id": "D05.7",
           "owner": {
             "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parser_nullable_named_struct"
+            "symbol": "parser_check_value_suffix"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         },
         {
           "id": "D05.8",
@@ -196,7 +308,7 @@
             "file": "compiler/src/frontend/parser_types.c",
             "symbol": "parser_type"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         },
         {
           "id": "D05.9",
@@ -204,7 +316,7 @@
             "file": "compiler/src/frontend/parser_types.c",
             "symbol": "parser_type_list"
           },
-          "facts": "Grammar rejects nullable ownership roles before a value type exists. Resolved value eligibility is owned by nullable_type; named incomplete layouts retain mandatory completion checks."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
         }
       ],
       "consumers": [
@@ -230,11 +342,11 @@
         },
         {
           "file": "compiler/src/frontend/parser_types.c",
-          "symbol": "parser_nullable_named_struct"
+          "symbol": "parser_check_value_suffix"
         },
         {
           "file": "compiler/src/frontend/parser_types.c",
-          "symbol": "parser_nullable_named_struct"
+          "symbol": "parser_check_value_suffix"
         },
         {
           "file": "compiler/src/frontend/parser_types.c",
@@ -703,7 +815,7 @@
             "file": "compiler/src/frontend/parser_statements.c",
             "symbol": "parser_statement"
           },
-          "facts": "ReceiveResult is contextual initialized-local syntax. Generic type parsing cannot synthesize its payload from an arbitrary type position; local parsing requires an initializer to infer it."
+          "facts": "A ReceiveResult local requires an initializer and is implicitly immutable."
         },
         {
           "id": "D20.2",
@@ -711,7 +823,7 @@
             "file": "compiler/src/frontend/parser_types.c",
             "symbol": "parse_object_type"
           },
-          "facts": "ReceiveResult is contextual initialized-local syntax. Generic type parsing cannot synthesize its payload from an arbitrary type position; local parsing requires an initializer to infer it."
+          "facts": "Reject ReceiveResult in ordinary object type positions outside contextual local syntax."
         }
       ],
       "consumers": [

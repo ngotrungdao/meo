@@ -1,10 +1,10 @@
 module net;
 
 public exception NetworkError {
-    string v_operation;
-    int64 v_code;
+    string operationValue;
+    int64 codeValue;
 }
 
-void raiseRuntimeError(string v_label, int64 v_detail) {
-    throw NetworkError(v_label, v_detail);
+void raiseRuntimeError(string labelValue, int64 detail) {
+    throw NetworkError(labelValue, detail);
 }

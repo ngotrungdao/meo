@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** package API · **Owner:** standard library
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Separate EOF from empty input and resolve skipped arguments before print or interpolation.
+
 Import `std.console` explicitly. Use `print` for a value followed by a
 newline. The [package source](../../stdlib/console/src/console/api.meo) also
 defines text writes, error output and asynchronous variants.
@@ -20,16 +22,16 @@ import std.console;
 
 void main() {
     console.write("Enter a line: ");
-    string? v_line = console.readLine();
-    if (v_line == null) {
+    console.LineResult lineValue = console.readLine();
+    if (!lineValue.available) {
         print("End of input");
     } else {
-        print(`You entered: ${v_line}`);
+        print(`You entered: ${lineValue.value}`);
     }
 }
 ```
 
-`readLine()` removes the line ending (`\n` or `\r\n`). A blank line returns an empty string, while `null` means EOF occurred before any bytes of the next line. If EOF follows an unterminated final line, that partial line is returned; the next call returns `null`. Input is UTF-8. Invalid UTF-8 and I/O failures throw the catchable `console.ConsoleError`, which has `string v_operation`, `int64 v_code`, and `int64 v_offset` fields. Encoding errors have operation `encoding`, code `0`, and the byte offset of the invalid sequence; I/O errors have operation `read` and offset `-1`. Out-of-memory remains a fatal runtime failure with cleanup.
+`readLine()` removes the line ending (`\n` or `\r\n`). A blank line has `available == true` and an empty `value`. EOF before any input has `available == false`. A final unterminated line is available once. Input is UTF-8. Invalid UTF-8 and I/O failures throw the catchable `console.ConsoleError`, which has `string operationValue`, `int64 codeValue`, and `int64 offsetValue` fields. Encoding errors have operation `encoding`, code `0`, and the byte offset of the invalid sequence; I/O errors have operation `read` and offset `-1`. Out-of-memory remains a fatal runtime failure with cleanup.
 
 On a Windows console, an unmatched high surrogate immediately before CRLF raises an encoding error and consumes both line-ending characters. Ctrl+Z followed by Enter signals EOF and subsequent reads also return `null`. If text precedes Ctrl+Z on that line, the text is returned first. In redirected input, byte `0x1A` is ordinary input.
 
@@ -37,7 +39,7 @@ On a Windows console, an unmatched high surrogate immediately before CRLF raises
 
 `writeError(string)` has the same UTF-8 validation, newline, flushing, partial-write, and error behavior, but writes to standard error. Output and flush failures use operation `writeError`; encoding errors use operation `encoding`. It does not write to standard output.
 
-On output failure, `v_offset`
+On output failure, `offsetValue`
 reports the confirmed source UTF-8 byte count accepted by the host for
 synchronous and asynchronous calls. Zero means no bytes were accepted.
 A byte stream can stop inside a scalar. Windows counts a complete surrogate
@@ -58,12 +60,12 @@ import std.console as io;
 
 void main() {
     io.writeAsync("Name: ");
-    string? v_name = io.readLineAsync();
-    if (v_name == null) {
+    io.LineResult nameValue = io.readLineAsync();
+    if (!nameValue.available) {
         io.writeErrorAsync("End of input\n");
         return;
     }
-    io.printAsync(v_name);
+    io.printAsync(nameValue.value);
 }
 ```
 

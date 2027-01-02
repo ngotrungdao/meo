@@ -7,123 +7,123 @@ import std.paths;
 import std.text;
 import std.toml;
 
-bool publicationHook(string v_key) {
-    List<string> s_environment = new List<string>();
-    List<string> w_environment = s_environment;
-    process.environment(w_environment, 2147483647);
-    for (string v_pair in s_environment) {
-        if (v_pair.startsWith(v_key + "=")) { return true; }
+bool publicationHook(string keyValue) {
+    own List<string> environmentOwner = new List<string>();
+    weak List<string> environmentView = &environmentOwner;
+    process.environment(environmentView, 2147483647);
+    for (string pairValue in environmentOwner) {
+        if (pairValue.startsWith(keyValue + "=")) { return true; }
     }
     return false;
 }
 
 class ImageFile {
-    string v_source;
-    string v_identity;
-    string v_digest;
+    string sourceValue;
+    string identityValue;
+    string digestValue;
 
-    constructor(string v_source, string v_identity, string v_digest) {
-        this.v_source = v_source;
-        this.v_identity = v_identity;
-        this.v_digest = v_digest;
+    constructor(string sourceValue, string identityValue, string digestValue) {
+        this.sourceValue = sourceValue;
+        this.identityValue = identityValue;
+        this.digestValue = digestValue;
     }
 }
 
-string copyImageFile(paths.Workspace w_work, string v_path, bool v_program, List<embed ImageFile> w_dest) {
+string copyImageFile(weak paths.Workspace workView, string pathValue, bool programValue, weak List<embed ImageFile> destView) {
     process.checkpoint();
-    string v_name = paths.name(v_path);
-    string v_source = checkedFile(paths.parent(v_path), v_name);
-    string v_id = paths.identity(v_source);
-    int64 v_size = filesystem.size(v_source);
-    string v_expected = hash.fileDigest(v_source, v_documentLimit);
-    if (v_size < 0 || v_size > v_documentLimit) { throw ReviewError("file exceeds limit"); }
-    NativeBuffer s_data = new NativeBuffer(v_size);
-    NativeBuffer w_data = s_data;
-    if (filesystem.readBytes(v_source, w_data) != v_size) { throw ReviewError("source changed"); }
-    int64 v_handle = w_work?.create(0, v_name, false) ?? throw ReviewError("expired workspace");
-    string v_dest = paths.join(w_work?.v_path ?? throw ReviewError("expired workspace"), v_name);
-    if (filesystem.writeAt(v_dest, w_data, v_size, 0) != v_size || hash.fileDigest(v_dest, v_size) != v_expected) {
-        throw ReviewError("copy failed: " + v_name);
+    string nameValue = paths.name(pathValue);
+    string sourceValue = checkedFile(paths.parent(pathValue), nameValue);
+    string idValue = paths.identity(sourceValue);
+    int64 sizeValue = filesystem.size(sourceValue);
+    string expectedValue = hash.fileDigest(sourceValue, documentLimit);
+    if (sizeValue < 0 || sizeValue > documentLimit) { throw ReviewError("file exceeds limit"); }
+    own NativeBuffer dataOwner = new NativeBuffer(sizeValue);
+    weak NativeBuffer dataView = dataOwner;
+    if (filesystem.readBytes(sourceValue, dataView) != sizeValue) { throw ReviewError("source changed"); }
+    int64 handleValue = workView?.create(0, nameValue, false) ?? throw ReviewError("expired workspace");
+    string dest = paths.join(workView?.pathValue ?? throw ReviewError("expired workspace"), nameValue);
+    if (filesystem.writeAt(dest, dataView, sizeValue, 0) != sizeValue || hash.fileDigest(dest, sizeValue) != expectedValue) {
+        throw ReviewError("copy failed: " + nameValue);
     }
-    if (v_program) { w_work?.makeExecutable(v_handle); }
-    w_dest?.add(new ImageFile(v_source, v_id, v_expected));
-    return v_expected;
+    if (programValue) { workView?.makeExecutable(handleValue); }
+    destView?.add(new ImageFile(sourceValue, idValue, expectedValue));
+    return expectedValue;
 }
 
-void publishImage(paths.Workspace w_work, string v_dest, string v_release, string v_pointer) {
-    bool v_interrupt = publicationHook("MEO_BIND_INTERRUPT_PUBLICATION");
-    string v_target = paths.join(v_dest, "current.json");
-    NativeBuffer s_data = new NativeBuffer(v_pointer.byteLength());
-    NativeBuffer w_data = s_data;
-    int64 v_size = text.encodeUtf8(v_pointer, w_data, 0);
-    if (w_work == null) { throw ReviewError("expired workspace"); }
+void publishImage(weak paths.Workspace workView, string dest, string releaseValue, string pointerValue) {
+    bool interrupt = publicationHook("MEO_BIND_INTERRUPT_PUBLICATION");
+    string targetValue = paths.join(dest, "current.json");
+    own NativeBuffer dataOwner = new NativeBuffer(pointerValue.byteLength());
+    weak NativeBuffer dataView = dataOwner;
+    int64 sizeValue = text.encodeUtf8(pointerValue, dataView, 0);
+    if (workView == null) { throw ReviewError("expired workspace"); }
     process.checkpoint();
     if (publicationHook("MEO_BIND_INTERRUPT_IMAGE")) { throw ReviewError("interrupted before image rename"); }
-    w_work?.moveToSibling(v_release);
-    if (v_interrupt) { throw ReviewError("interrupted before pointer replacement"); }
+    workView?.moveToSibling(releaseValue);
+    if (interrupt) { throw ReviewError("interrupted before pointer replacement"); }
     process.checkpoint();
-    try { filesystem.saveBytes(v_target, w_data, v_size); }
-    catch (filesystem.FileError v_error) {
+    try { filesystem.saveBytes(targetValue, dataView, sizeValue); }
+    catch (filesystem.FileError errorValue) {
         // The writer closes its file after successful replacement. Earlier
         // failures keep their primary operation even if close also fails.
-        if (v_error.v_operation == "close") { w_work?.keepMoved(); }
-        throw v_error;
+        if (errorValue.operationValue == "close") { workView?.keepMoved(); }
+        throw errorValue;
     }
-    w_work?.keepMoved();
+    workView?.keepMoved();
 }
 
-void stageProject(Command w_cmd, string v_root, string v_app, string v_pin) {
-    Toolchain s_after = new Toolchain(v_root, w_cmd?.v_compiler ?? "");
-    Toolchain w_after = s_after;
-    List<string> s_libraries = new List<string>();
-    List<string> w_libraries = s_libraries;
-    verifyPin(inventory(w_after, v_app, w_libraries), v_pin);
-    toml.Document s_manifest = new toml.Document(filesystem.readText(checkedFile(v_app, "meo.toml"), 1048576), 1048576);
-    string v_program = s_manifest.stringAt("/package/name") + paths.extension(s_after.v_compiler);
-    List<string> s_files = new List<string>();
-    s_files.add(checkedFile(inRoot(v_app, v_app, "build"), v_program));
-    for (Option w_opt in w_cmd?.e_options) {
-        if (w_opt?.v_key == "ship") {
-            string v_lib = inRoot(s_after.v_root, s_after.v_root, (w_opt?.v_value ?? throw ReviewError("expired Option")));
-            if (!s_libraries.contains(v_lib)) { throw ReviewError("undeclared shipment: " + (w_opt?.v_value ?? throw ReviewError("expired Option"))); }
-            s_files.add(v_lib);
+void stageProject(weak Command cmd, string rootValue, string appValue, string pinValue) {
+    own Toolchain afterOwner = new Toolchain(rootValue, cmd?.compilerValue ?? "");
+    weak Toolchain afterView = &afterOwner;
+    own List<string> libraries = new List<string>();
+    weak List<string> librariesView = &libraries;
+    verifyPin(inventory(afterView, appValue, librariesView), pinValue);
+    own toml.Document manifest = new toml.Document(filesystem.readText(checkedFile(appValue, "meo.toml"), 1048576), 1048576);
+    string programValue = manifest.stringAt("/package/name") + paths.extension(afterOwner.compilerValue);
+    own List<string> filesOwner = new List<string>();
+    filesOwner.add(checkedFile(inRoot(appValue, appValue, "build"), programValue));
+    for (weak Option opt in cmd?.optionsChild) {
+        if ((opt?.keyValue ?? throw ReviewError("expired input")) == "ship") {
+            string libValue = inRoot(afterOwner.rootValue, afterOwner.rootValue, (opt?.valueData ?? throw ReviewError("expired Option")));
+            if (!libraries.contains(libValue)) { throw ReviewError("undeclared shipment: " + (opt?.valueData ?? throw ReviewError("expired Option"))); }
+            filesOwner.add(libValue);
         }
     }
-    for (string v_library in s_libraries) {
-        if (!v_library.endsWith(".a") && !s_files.contains(v_library)) {
-            throw ReviewError("staging requires explicit --ship for " + paths.name(v_library));
+    for (string library in libraries) {
+        if (!library.endsWith(".a") && !filesOwner.contains(library)) {
+            throw ReviewError("staging requires explicit --ship for " + paths.name(library));
         }
     }
-    string v_folder = w_cmd?.e_args?.[2] ?? throw ReviewError("missing destination");
-    if (!filesystem.exists(v_folder)) { filesystem.createDirectory(v_folder); }
-    string v_dest = paths.canonical(v_folder);
-    paths.Workspace s_work = new paths.Workspace(v_dest);
-    paths.Workspace w_ref_work = s_work;
-    List<embed ImageFile> s_items = new List<embed ImageFile>();
-    List<embed ImageFile> w_items = s_items;
-    Set<string> s_names = new Set<string>();
-    for (string v_file in s_files) {
-        string v_name = paths.name(v_file);
-        string v_folded = portableName(v_name);
-        if (s_names.contains(v_folded)) { throw ReviewError("staging collision: " + v_name); }
-        s_names.add(v_folded);
-        string v_digest = copyImageFile(w_ref_work, v_file, s_items.count() == 0, w_items);
-        if (s_items.count() > 1) {
+    string folder = cmd?.argsChild?.[2] ?? throw ReviewError("missing destination");
+    if (!filesystem.exists(folder)) { filesystem.createDirectory(folder); }
+    string dest = paths.canonical(folder);
+    own paths.Workspace workOwner = new paths.Workspace(dest);
+    weak paths.Workspace ref_work = &workOwner;
+    own List<embed ImageFile> items = new List<embed ImageFile>();
+    weak List<embed ImageFile> itemsView = &items;
+    own Set<string> namesOwner = new Set<string>();
+    for (string fileValue in filesOwner) {
+        string nameValue = paths.name(fileValue);
+        string folded = portableName(nameValue);
+        if (namesOwner.contains(folded)) { throw ReviewError("staging collision: " + nameValue); }
+        namesOwner.add(folded);
+        string digestValue = copyImageFile(ref_work, fileValue, items.count() == 0, itemsView);
+        if (items.count() > 1) {
             // Compare the bytes actually staged with the verified inventory.
             // A file can be replaced between verifyPin and the first read.
-            string v_key = paths.relative(s_after.v_root,v_file);
-            bool v_verified = false;
-            for (Option w_input in s_after.e_inputs) {
-                if (w_input?.v_key == v_key && w_input?.v_value == quoted(v_digest)) { v_verified = true; }
+            string keyValue = paths.relative(afterOwner.rootValue,fileValue);
+            bool verifiedValue = false;
+            for (weak Option inputView in afterOwner.inputsChild) {
+                if ((inputView?.keyValue ?? throw ReviewError("expired input")) == keyValue && (inputView?.valueData ?? throw ReviewError("expired input")) == quoted(digestValue)) { verifiedValue = true; }
             }
-            if (!v_verified) { throw ReviewError("shipment changed: " + v_key); }
+            if (!verifiedValue) { throw ReviewError("shipment changed: " + keyValue); }
         }
     }
-    for (ImageFile w_item in s_items) {
-        if (paths.identity((w_item?.v_source ?? throw ReviewError("expired ImageFile"))) != (w_item?.v_identity ?? throw ReviewError("expired ImageFile")) || hash.fileDigest((w_item?.v_source ?? throw ReviewError("expired ImageFile")), v_documentLimit) != (w_item?.v_digest ?? throw ReviewError("expired ImageFile")) ||
-            paths.identity((w_item?.v_source ?? throw ReviewError("expired ImageFile"))) != (w_item?.v_identity ?? throw ReviewError("expired ImageFile"))) { throw ReviewError("source changed: " + (w_item?.v_source ?? throw ReviewError("expired ImageFile"))); }
+    for (weak ImageFile itemView in items) {
+        if (paths.identity((itemView?.sourceValue ?? throw ReviewError("expired ImageFile"))) != (itemView?.identityValue ?? throw ReviewError("expired ImageFile")) || hash.fileDigest((itemView?.sourceValue ?? throw ReviewError("expired ImageFile")), documentLimit) != (itemView?.digestValue ?? throw ReviewError("expired ImageFile")) ||
+            paths.identity((itemView?.sourceValue ?? throw ReviewError("expired ImageFile"))) != (itemView?.identityValue ?? throw ReviewError("expired ImageFile"))) { throw ReviewError("source changed: " + (itemView?.sourceValue ?? throw ReviewError("expired ImageFile"))); }
     }
-    string v_image = "release-" + paths.name(s_work.v_path).trimPrefix(".stage-");
-    string v_next = authorJson("{\"image\":" + quoted(v_image) + ",\"program\":" + quoted(v_program) + "}", true, 1048576);
-    publishImage(w_ref_work, v_dest, v_image, v_next);
+    string imageValue = "release-" + paths.name(workOwner.pathValue).trimPrefix(".stage-");
+    string nextValue = authorJson("{\"image\":" + quoted(imageValue) + ",\"program\":" + quoted(programValue) + "}", true, 1048576);
+    publishImage(ref_work, dest, imageValue, nextValue);
 }

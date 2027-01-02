@@ -1,5 +1,5 @@
-import std.console { print }; extern "C" NativePtr meo_block_open(c_int v_index);
-extern "C" c_int meo_block_release(c_release_if_nonzero NativePtr v_handle);
+import std.console { print }; extern "C" NativePtr meo_block_open(c_int indexValue);
+extern "C" c_int meo_block_release(c_release_if_nonzero NativePtr handleValue);
 extern "C" void meo_block_before_failure();
 extern "C" void meo_block_before_allocation();
 extern "C" int64 meo_block_mode();
@@ -8,20 +8,20 @@ class BlockedProbeObject {}
 
 int64 meo_block_failure() {
     unsafe {
-        NativeResource s_pending = new NativeResource(meo_block_open(1), meo_block_release);
-        NativeResource s_blocked = new NativeResource(meo_block_open(0), meo_block_release);
-        NativeView s_view = new NativeView(s_pending, 0, 1);
+        own NativeResource pending = new NativeResource(meo_block_open(1), meo_block_release);
+        own NativeResource blocked = new NativeResource(meo_block_open(0), meo_block_release);
+        own NativeView viewOwner = new NativeView(pending, 0, 1);
         meo_block_before_failure();
-        return s_view[1];
+        return viewOwner[1];
     }
 }
 
 int64 meo_block_allocation_failure() {
     unsafe {
-        NativeResource s_pending = new NativeResource(meo_block_open(1), meo_block_release);
-        NativeResource s_blocked = new NativeResource(meo_block_open(0), meo_block_release);
+        own NativeResource pending = new NativeResource(meo_block_open(1), meo_block_release);
+        own NativeResource blocked = new NativeResource(meo_block_open(0), meo_block_release);
         meo_block_before_allocation();
-        BlockedProbeObject s_object = new BlockedProbeObject();
+        own BlockedProbeObject objectOwner = new BlockedProbeObject();
         return 0;
     }
 }

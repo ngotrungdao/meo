@@ -117,12 +117,12 @@ async function run() {
       path.join(project, "build", "debug", "editor_host.meodbg.json")]
       .map(file => [file, fs.readFileSync(file)]);
     const marker = path.join(project, "launched.txt");
-    for (const body of ["void main(){NativeBuffer s_b=new NativeBuffer(8);s_b.resize();}",
-      "class Item {} void main(){Item s_i=new Item();Item w_i=s_i;string v_s=`${w_i}`;}",
+    for (const body of ["void main(){own NativeBuffer bOwner=new NativeBuffer(8);bOwner.resize();}",
+      "class Item {} void main(){own Item i=new Item();weak Item iView=&i;string s=`${iView}`;}",
       "enum Color : uint8 { Red, Blue } void main(){Color.count(1);}",
-      "flags Access : uint8 { Read, Write } void main(){Access v_a=Access.Read;v_a.has(true);}",
-      "alias F = int64 Function(); void main(){F s_f=(){};}",
-      "import std.net; class Server {static Map<int64, embed net.TcpStream> s_peers=new Map<int64, embed net.TcpStream>();} void main(){NativeBuffer s_b=new NativeBuffer(8);Server.s_peers[1]?.readAsync(s_b,false,1,1);}"]) {
+      "flags Access : uint8 { Read, Write } void main(){Access aValue=Access.Read;aValue.has(true);}",
+      "alias F = int64 Function(); void main(){own F fOwner=(){};}",
+      "import std.net; class Server {static own Map<int64, embed net.TcpStream> peers=new Map<int64, embed net.TcpStream>();} void main(){own NativeBuffer bOwner=new NativeBuffer(8);Server.peers[1]?.readAsync(bOwner,false,1,1);}"]) {
       const edit = new vscode.WorkspaceEdit();
       edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0),
         "module editor_host;\n" + body + "\n");
@@ -259,13 +259,13 @@ async function run() {
     stage("stopped-at-source-breakpoint", { stoppedFrame: report.stoppedFrame });
 
     const evaluated = await session.customRequest("evaluate", {
-      expression: "v_input", frameId: item.id, context: "hover",
+      expression: "inputValue", frameId: item.id, context: "hover",
     });
     assert.strictEqual(evaluated.result, "1",
       "debug hover did not read the paused value");
     assert.strictEqual(evaluated.type, "int64",
       "debug hover did not present the Meo type");
-    report.hover = { expression: "v_input", result: evaluated.result,
+    report.hover = { expression: "inputValue", result: evaluated.result,
       type: evaluated.type };
 
     const { scopes } = await session.customRequest("scopes", { frameId: item.id });
@@ -279,16 +279,16 @@ async function run() {
     assert.ok(parked, JSON.stringify(taskRows));
     const taskFrames = await expand(parked);
     const samples = await expand(taskFrames[0]);
-    assert.ok(samples.some(v => v.name === "v_waiting" && v.value === "17"),
+    assert.ok(samples.some(v => v.name === "waitingValue" && v.value === "17"),
       JSON.stringify(samples));
-    for (const [name, role] of [["s_parked", "strong"], ["w_parked", "weak"]]) {
+    for (const [name, role] of [["parked", "strong"], ["parkedView", "weak"]]) {
       const badge = samples.find(v => v.name === name);
       assert.strictEqual(badge?.meoOwnership, role, JSON.stringify(samples));
       const fields = await expand(badge);
-      assert.ok(fields.some(v => v.name === "v_number" && v.value === "57"),
+      assert.ok(fields.some(v => v.name === "numberValue" && v.value === "57"),
         JSON.stringify(fields));
     }
-    const entries = await expand(samples.find(v => v.name === "s_values"));
+    const entries = await expand(samples.find(v => v.name === "valuesOwner"));
     const pair = await expand(entries[0]);
     assert.deepStrictEqual(pair.map(v => [v.name, v.value]), [["key", '"parked" [6 bytes]'], ["value", "91"]]);
     report.taskInspection = true;
@@ -296,13 +296,22 @@ async function run() {
     const counts = /([0-9]+) objects, ([0-9]+) weak controls/.exec(scope.meoIsolate);
     assert.ok(counts && Number(counts[1]) > 32 && Number(counts[2]) > 32);
     const early = await session.customRequest("evaluate", {
-      expression: "w_badge?.v_number", frameId: item.id, context: "watch",
+      expression: "badge?.numberValue", frameId: item.id, context: "watch",
     });
     assert.strictEqual(early.result, "42");
+    for (const [expression, expected] of [
+      ["display.badges?.[0]?.numberValue", "23"], ["selected?.numberValue", "23"],
+      ["direct[0]?.numberValue", "27"], ["other?.numberValue", "27"],
+    ]) {
+      const value = await session.customRequest("evaluate", {
+        expression, frameId: item.id, context: "watch",
+      });
+      assert.strictEqual(value.result, expected, expression);
+    }
     const { variables } = await session.customRequest("variables", {
       variablesReference: scope.variablesReference,
     });
-    for (const [expression, expected] of [["v_label", '"雪" [3 bytes]'], ["s_sample", /^Sample #\d+ \(strong, root\)$/]]) {
+    for (const [expression, expected] of [["labelValue", '"雪" [3 bytes]'], ["sample", /^Sample #\d+ \(strong, root\)$/]]) {
       const local = variables.find(variable => variable.name === expression);
       if (expected instanceof RegExp) assert.match(local.value, expected);
       else assert.strictEqual(local.value, expected);
@@ -312,16 +321,16 @@ async function run() {
         assert.strictEqual(result.type, local.type);
       }));
     }
-    assert.strictEqual(variables.find(v => v.name === "v_balance")?.value, "42");
-    for (const name of ["v_mut", "v_const"])
+    assert.strictEqual(variables.find(v => v.name === "balance")?.value, "42");
+    for (const name of ["mut", "constValue"])
       assert.strictEqual(variables.find(v => v.name === name)?.value, "<unavailable>");
-    assert.match(variables.find(v => v.name === "w_pad33").value, /weak live/);
-    const badge = variables.find(variable => variable.name === "w_badge");
+    assert.match(variables.find(v => v.name === "pad33").value, /weak live/);
+    const badge = variables.find(variable => variable.name === "badge");
     assert.match(badge.value, /weak live/);
     assert.strictEqual(variables.find(v => v.name === "[isolate]")?.value, scope.meoIsolate);
     for (const context of ["watch", "hover"]) {
       const value = await session.customRequest("evaluate", {
-        expression: "w_badge?.v_number", frameId: item.id, context,
+        expression: "badge?.numberValue", frameId: item.id, context,
       });
       assert.strictEqual(value.result, "42");
     }

@@ -1,47 +1,47 @@
 import std.console { print };
 class Index {
-    Map<string, int32> e_map;
-    Set<string> e_tags;
-    Set<string> w_source;
+    embed Map<string, int32> mapChild = new Map<string, int32>();
+    embed Set<string> tagsChild = new Set<string>();
+    weak Set<string> sourceView;
 }
 
-string keys(Index w_index) {
-    string v_keys;
-    for (string v_key in w_index?.e_map) { v_keys = v_keys + v_key; }
-    return v_keys;
+string keys(weak Index indexView) {
+    string keysValue;
+    for (string keyValue in indexView?.mapChild) { keysValue = keysValue + keyValue; }
+    return keysValue;
 }
 
-string tags(Index w_index) {
-    string v_tags;
-    for (string v_tag in w_index?.e_tags) { v_tags = v_tags + v_tag; }
-    return v_tags;
+string tags(weak Index indexView) {
+    string tagsValue;
+    for (string tagValue in indexView?.tagsChild) { tagsValue = tagsValue + tagValue; }
+    return tagsValue;
 }
 
 void main() {
-    Index s_a = new Index();
-    Index w_copySource_a = s_a;
-    Index w_a = s_a;
-    s_a.e_map = new Map<string, int32>();
-    s_a.e_tags = new Set<string>();
-    s_a.e_map?.insert("a", 1);
-    s_a.e_map?.insert("b", 2);
-    s_a.e_tags?.add("a");
-    s_a.e_tags?.add("b");
-    s_a.w_source = s_a.e_tags;
-    Index s_b = new Index.copy(w_copySource_a) ?? new Index();
-    Index w_b = s_b;
-    List<weak Index> s_list = new List<weak Index>();
-    s_list.add(w_a);
-    print(tags(w_a) == tags(w_b) && keys(w_a) == keys(w_b) && !s_list.contains(w_b));
-    s_b.e_tags?.remove("a");
-    s_b.e_tags?.add("a");
-    print(tags(w_a) != tags(w_b) && s_list.contains(w_a));
-    s_b.e_map?.remove("a");
-    s_b.e_map?.insert("a", 1);
-    print(keys(w_a) != keys(w_b));
-    s_b.w_source = s_b.e_tags;
-    s_b.e_tags = null;
-    print(s_a.w_source != null && s_b.w_source == null);
-    print(s_b.e_map?.["a"] ?? 0);
-    print(s_a.w_source?.count() ?? 0);
+    own Index aOwner = new Index();
+    weak Index copySource_a = &aOwner;
+    weak Index aView = &aOwner;
+    aOwner.mapChild = new Map<string, int32>();
+    aOwner.tagsChild = new Set<string>();
+    aOwner.mapChild?.insert("a", 1);
+    aOwner.mapChild?.insert("b", 2);
+    aOwner.tagsChild?.add("a");
+    aOwner.tagsChild?.add("b");
+    aOwner.sourceView = &aOwner.tagsChild;
+    own Index bOwner = new Index.copy(copySource_a) ?? new Index();
+    weak Index bView = &bOwner;
+    own List<weak Index> listOwner = new List<weak Index>();
+    listOwner.add(aView);
+    print(tags(aView) == tags(bView) && keys(aView) == keys(bView) && !listOwner.contains(bView));
+    bOwner.tagsChild?.remove("a");
+    bOwner.tagsChild?.add("a");
+    print(tags(aView) != tags(bView) && listOwner.contains(aView));
+    bOwner.mapChild?.remove("a");
+    bOwner.mapChild?.insert("a", 1);
+    print(keys(aView) != keys(bView));
+    bOwner.sourceView = &bOwner.tagsChild;
+    bOwner.tagsChild = new Set<string>();
+    print(aOwner.sourceView != null && bOwner.sourceView == null);
+    print(bOwner.mapChild?.["a"] ?? 0);
+    print(aOwner.sourceView?.count() ?? 0);
 }

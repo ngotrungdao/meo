@@ -67,7 +67,7 @@ static void probe_open_pair(int pressure) {
 #endif
     struct sockaddr_in local = {0};
     local.sin_family = AF_INET;
-    local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    local.sin_addr.owned_addr = htonl(INADDR_LOOPBACK);
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     writer = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener == MEO_BAD_SOCKET || writer == MEO_BAD_SOCKET) goto failed;

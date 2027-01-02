@@ -1,17 +1,19 @@
 import std.console { print }; class Number {}
 class Text {}
 class Box<T : object> {}
-class Cache<T : object> { Map<weak T, string> e_map; }
+class Cache<T : object> { embed Map<weak T, string> mapChild = new Map<weak T, string>(); }
 void main() {
-    Map<weak Box<Number>, int64> s_numbers = new Map<weak Box<Number>, int64>();
-    Map<weak Box<Text>, int64> s_texts = new Map<weak Box<Text>, int64>();
-    Box<Number> s_number = new Box<Number>();
-    Box<Text> s_text = new Box<Text>();
-    s_numbers[s_number] = 1;
-    s_texts[s_text] = 2;
-    Cache<Box<Number>> s_cache = new Cache<Box<Number>>();
-    s_cache.e_map = new Map<weak Box<Number>, string>();
-    Map<weak Box<Number>, string> w_map = s_cache.e_map;
-    w_map?.[s_number] = "ok";
-    print(s_numbers[s_number] == 1 && s_texts[s_text] == 2 && w_map?.[s_number] == "ok");
+    own Map<weak Box<Number>, int64> numbers = new Map<weak Box<Number>, int64>();
+    own Map<weak Box<Text>, int64> texts = new Map<weak Box<Text>, int64>();
+    own Box<Number> number = new Box<Number>();
+    own Box<Text> textOwner = new Box<Text>();
+    numbers[&number] = 1;
+    texts[&textOwner] = 2;
+    own Cache<Box<Number>> cache = new Cache<Box<Number>>();
+    cache.mapChild = new Map<weak Box<Number>, string>();
+    weak Map<weak Box<Number>, string> mapView = &cache.mapChild;
+    mapView?.[&number] = "ok";
+    print((numbers[&number] ?? throw MissingResult()) == 1 && (texts[&textOwner] ?? throw MissingResult()) == 2 && (mapView?.[&number] ?? "") == "ok");
 }
+
+exception MissingResult {}

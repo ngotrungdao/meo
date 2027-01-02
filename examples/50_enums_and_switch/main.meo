@@ -6,22 +6,22 @@ enum Status : uint8 {
 }
 
 void main() {
-    Status v_status = Status.Running;
-    string v_message = switch (v_status) {
+    Status status = Status.Running;
+    string message = switch (status) {
         case Status.Pending => "Waiting",
         case Status.Running => "Working",
         case Status.Done => "Finished"
     };
-    print(v_message);
-    print(v_status.toInt64());
+    print(message);
+    print(status.toInt64());
 
-    for (Status v_item in Status) {
-        print(v_item.name());
+    for (Status item in Status) {
+        print(item.name());
     }
 
     try {
         Status.fromInt64(99);
-    } catch (EnumConversionError v_error) {
+    } catch (EnumConversionError error) {
         print("Unknown status");
     }
 }

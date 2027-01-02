@@ -1,8 +1,8 @@
 class Item {}
 class Other {}
-void inspect<T : object>(List<weak T> w_items) {}
+void inspect<T : object>(weak List<weak T> itemsView) {}
 void main() {
-    List<weak Other> s_items = new List<weak Other>();
-    List<weak Other> w_ref_items = s_items;
-    inspect<Item>(w_ref_items);
+    own List<weak Other> items = new List<weak Other>();
+    weak List<weak Other> ref_items = &items;
+    inspect<Item>(ref_items);
 }

@@ -1,4 +1,4 @@
 class Note {}
 abstract class Base<T : object> { abstract int64 read(); }
 class Child extends Base<Note> {}
-void main() { Child s_child = new Child(); }
+void main() { own Child childOwner = new Child(); }

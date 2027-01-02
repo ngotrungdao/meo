@@ -1,16 +1,16 @@
 class Note {}
 
-bool expired<T : object>(T w_item) { return w_item == null; }
+bool expired<T : object>(weak T itemView) { return itemView == null; }
 
 void main() {
     {
-        Note w_note;
+        weak Note noteView;
         {
-            Note s_note = new Note();
-            w_note = s_note;
+            own Note noteOwner = new Note();
+            noteView = &noteOwner;
         }
         // Returning early skips the required final allocation checkpoint.
-        if (!expired(w_note)) { return; }
+        if (!expired(noteView)) { return; }
     }
-    Note s_next = new Note();
+    own Note next = new Note();
 }

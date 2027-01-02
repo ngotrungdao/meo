@@ -1,23 +1,23 @@
-import std.console { print }; class Leaf { string v_text; }
-class House { Dog e_dog; }
+import std.console { print }; class Leaf { string textValue2; }
+class House { embed Dog dogChild = new Dog(1, null); }
 class Dog {
-    Leaf e_leaf;
-    string v_label;
+    embed Leaf leafChild;
+    string labelValue;
 
-    constructor(int64 v_denominator, House w_house) {
-        this.v_label = `dog:${v_denominator}`;
-        this.e_leaf = new Leaf();
-        this.e_leaf?.v_text = `leaf:${v_denominator}`;
-        if (v_denominator == 0) {
-            print(w_house?.e_dog?.v_label);
+    constructor(int64 denominator, weak House houseView) {
+        this.labelValue = `dog:${denominator}`;
+        this.leafChild = new Leaf();
+        this.leafChild?.textValue2 = `leaf:${denominator}`;
+        if (denominator == 0) {
+            print(houseView?.dogChild?.labelValue ?? "missing");
         }
-        int64 v_result = 1 / v_denominator;
+        int64 resultValue = 1 / denominator;
     }
 }
 
 void main() {
-    House s_house = new House();
-    House w_ref_house = s_house;
-    s_house.e_dog = new Dog(1, null);
-    s_house.e_dog = new Dog(0, w_ref_house);
+    own House houseOwner = new House();
+    weak House ref_house = &houseOwner;
+    houseOwner.dogChild = new Dog(1, null);
+    houseOwner.dogChild = new Dog(0, ref_house);
 }

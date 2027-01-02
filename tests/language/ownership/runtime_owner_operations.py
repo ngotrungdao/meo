@@ -6,16 +6,16 @@ import tempfile
 
 
 CASES = {
-    "NativeBuffer": "NativeBuffer s_item = new NativeBuffer(1);",
-    "NativeView": """NativeBuffer s_bytes = new NativeBuffer(1);
-        NativeView s_item = new NativeView(s_bytes, 0, 1);""",
-    "NativeResource": "NativeResource s_item = new NativeResource(acquire(), release);",
-    "NativeCallback": "NativeCallback s_item = new NativeCallback(subscribe, unsubscribe, receive);",
-    "ChildProcess": """List<string> s_args = new List<string>();
-List<string> w_args = s_args;
-        cli.ChildProcess s_item = new cli.ChildProcess("unused", w_args);""",
-    "TcpListener": 'net.TcpListener s_item = net.listen("127.0.0.1", 0);',
-    "TcpStream": 'net.TcpStream s_item = net.connectAsync("127.0.0.1", 80);',
+    "NativeBuffer": "own NativeBuffer itemOwner = new NativeBuffer(1);",
+    "NativeView": """own NativeBuffer bytesOwner = new NativeBuffer(1);
+        own NativeView itemOwner = new NativeView(bytesOwner, 0, 1);""",
+    "NativeResource": "own NativeResource itemOwner = new NativeResource(acquire(), release);",
+    "NativeCallback": "own NativeCallback itemOwner = new NativeCallback(subscribe, unsubscribe, receive);",
+    "ChildProcess": """own List<string> argsOwner = new List<string>();
+weak List<string> argsView = &argsOwner;
+        own cli.ChildProcess itemOwner = new cli.ChildProcess("unused", argsView);""",
+    "TcpListener": 'own net.TcpListener itemOwner = net.listen("127.0.0.1", 0);',
+    "TcpStream": 'own net.TcpStream itemOwner = net.connectAsync("127.0.0.1", 80);',
 }
 
 PRELUDE = """module owner_operations;
@@ -24,10 +24,10 @@ import std.process as cli;
 
 """
 NATIVE = """extern "C" NativePtr acquire();
-extern "C" void release(NativePtr v_handle);
-extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
-extern "C" void unsubscribe(NativePtr v_handle);
-void receive(int64 v_value) {}
+extern "C" void release(NativePtr handleValue);
+extern "C" NativePtr subscribe(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);
+extern "C" void unsubscribe(NativePtr handleValue);
+void receive(int64 valueData) {}
 
 """
 MAIN = """void main() {
@@ -64,10 +64,10 @@ void unsubscribe(void *);
                 iteration_error = "explicit iterates clause"
             for i, (operation, error) in enumerate([
                 ("", None),
-                ("int64 v_indexed = s_item[0];", index_error),
-                ("s_item[0] = 1;", index_error),
-                ("s_item.add(1);", method_error),
-                ("for (int64 v_item in s_item) {}", iteration_error),
+                ("int64 indexed = itemOwner[0];", index_error),
+                ("itemOwner[0] = 1;", index_error),
+                ("itemOwner.add(1);", method_error),
+                ("for (int64 itemValue in itemOwner) {}", iteration_error),
             ]):
                 source.write_text(prelude + "        " + declaration + "\n        " + operation + "\n    }\n}\n")
                 output = root / f"{name}-{i}.c"

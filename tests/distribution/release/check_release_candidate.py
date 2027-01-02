@@ -93,7 +93,7 @@ def isolated_project(compiler, work, env):
                       'import std.process as p;\nvoid main() { print(add(40)); print(p.argumentAt(0)); }\n',
                       encoding="utf8")
     helper = folder / "extra.meo"
-    good = b"module shipped;\nint64 add(int64 v_x) { return v_x + 2; }\n"
+    good = b"module shipped;\nint64 add(int64 xValue) { return xValue + 2; }\n"
     helper.write_bytes(good)
     tests = project / "src/shipped_test"
     tests.mkdir()
@@ -128,7 +128,7 @@ def isolated_project(compiler, work, env):
             if file_digest(path) != value:
                 raise RuntimeError("previous output changed: " + str(path))
 
-    helper.write_bytes(good.replace(b"v_x + 2", b"missing()"))
+    helper.write_bytes(good.replace(b"xValue + 2", b"missing()"))
     for cmd in (("check",), ("build",), ("build", "--debug")):
         run(*cmd, reject=b"extra.meo:2")
         unchanged()

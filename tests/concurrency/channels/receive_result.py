@@ -13,64 +13,65 @@ from tests.support.rollback import PublishedProject
 from tests.support.allocations import audit_allocations, audit_compiler_cleanup
 
 PROGRAM = """import std.console { print };
-record Message { string v_text; List<string> e_items; }
+record Reading { bool present; int64 number; }
+record Message { string textValue2; embed List<string> itemsChild; }
 void main() {
-    Channel<Message> s_q = new Channel<Message>(1, 4096);
-    Sender<Message> v_tx = s_q.sender();
-    Receiver<Message> v_rx = s_q.receiver();
+    own Channel<Message> q = new Channel<Message>(1, 4096);
+    Sender<Message> tx = q.sender();
+    Receiver<Message> rx = q.receiver();
     atomic {
-        ReceiveResult<Message> v_empty = v_rx.tryReceive();
-        print(v_empty.status == ChannelStatus.Empty);
+        ReceiveResult<Message> emptyValue = rx.tryReceive();
+        print(emptyValue.status == ChannelStatus.Empty);
     }
-    Message v_sent = Message("hello", new List<string>());
-    v_sent.e_items?.add("snapshot");
-    v_tx.send(v_sent);
-    v_sent.e_items?.clear();
-    s_q.close();
-    final ReceiveResult<Message> v_read = v_rx.receive();
-    if (v_read.status == ChannelStatus.Received) {
-        final Message v_copy = v_read.value;
-        print(v_copy.v_text);
-        print(v_copy.e_items?.[0] ?? "failed");
+    Message sent = Message("hello", new List<string>());
+    sent.itemsChild?.add("snapshot");
+    tx.send(sent);
+    sent.itemsChild?.clear();
+    q.close();
+    final ReceiveResult<Message> readValue = rx.receive();
+    if (readValue.status == ChannelStatus.Received) {
+        final Message copyValue = readValue.value;
+        print(copyValue.textValue2);
+        print(copyValue.itemsChild?.[0] ?? "failed");
     }
-    ReceiveResult<Message> v_closed = v_rx.receive();
-    print(v_closed.status == ChannelStatus.Closed);
-    Receiver<int64?> v_stale;
+    ReceiveResult<Message> closedValue = rx.receive();
+    print(closedValue.status == ChannelStatus.Closed);
+    Receiver<Reading> stale;
     {
-        Channel<int64?> s_values = new Channel<int64?>(1, 128);
-        Sender<int64?> v_send = s_values.sender();
-        v_stale = s_values.receiver();
-        int64? v_null = null;
-        v_send.trySend(v_null);
-        ReceiveResult<int64?> v_optional = v_stale.tryReceive();
-        switch (v_optional.status) {
+        own Channel<Reading> valuesOwner = new Channel<Reading>(1, 128);
+        Sender<Reading> sendValue = valuesOwner.sender();
+        stale = valuesOwner.receiver();
+        Reading nullValue = Reading(false, 0);
+        sendValue.trySend(nullValue);
+        ReceiveResult<Reading> optionalValue = stale.tryReceive();
+        switch (optionalValue.status) {
             case ChannelStatus.Received:
-                int64? v_payload = v_optional.value;
-                print(v_payload == null);
+                Reading payload = optionalValue.value;
+                print(!payload.present);
             default: print(false);
         }
     }
-    ReceiveResult<int64?> v_gone = v_stale.tryReceive();
-    print(v_gone.status == ChannelStatus.Expired);
+    ReceiveResult<Reading> gone = stale.tryReceive();
+    print(gone.status == ChannelStatus.Expired);
 }
 """
 EXPECTED = "true\nhello\nsnapshot\ntrue\ntrue\ntrue"
 BAD = [
-    ("v_rx.send(1);", "invalid operation 'send' for receiver endpoint"),
-    ("v_rx.receive(v_fixed);", "no arguments"),
-    ("v_rx.tryReceive(v_fixed);", "no arguments"),
-    ("print(v_first.value);", "before reading value"),
-    ("if (v_first.status != ChannelStatus.Received) { print(v_first.value); }", "before reading value"),
-    ("if (v_first.status == ChannelStatus.Received) { print(v_second.value); }", "before reading value"),
-    ("if (v_first.status == ChannelStatus.Empty) { print(v_first.value); }", "before reading value"),
-    ("if (v_first.status == ChannelStatus.Received || v_second.status == ChannelStatus.Received) { print(v_first.value); }", "before reading value"),
-    ("Task<void> s_task = async { print(v_first.status == ChannelStatus.Empty); };", "cannot capture ReceiveResult"),
-    ("v_first.status = ChannelStatus.Received;", "final"),
-    ("v_first = v_second;", "final"),
-    ("if (v_first.status == ChannelStatus.Received) { v_first.value = 2; }", "final"),
-    ("atomic { v_rx.receive(); }", "atomic"),
-    ("try {} finally { v_rx.receive(); }", "finally"),
-    ("if (v_first.status == ChannelStatus.Received) { print(v_first.value); } print(v_first.value);", "before reading value"),
+    ("rx.send(1);", "invalid operation 'send' for receiver endpoint"),
+    ("rx.receive(fixed);", "no arguments"),
+    ("rx.tryReceive(fixed);", "no arguments"),
+    ("print(firstValue.value);", "before reading value"),
+    ("if (firstValue.status != ChannelStatus.Received) { print(firstValue.value); }", "before reading value"),
+    ("if (firstValue.status == ChannelStatus.Received) { print(secondValue.value); }", "before reading value"),
+    ("if (firstValue.status == ChannelStatus.Empty) { print(firstValue.value); }", "before reading value"),
+    ("if (firstValue.status == ChannelStatus.Received || secondValue.status == ChannelStatus.Received) { print(firstValue.value); }", "before reading value"),
+    ("own Task<void> task = async { print(firstValue.status == ChannelStatus.Empty); };", "cannot capture ReceiveResult"),
+    ("firstValue.status = ChannelStatus.Received;", "final"),
+    ("firstValue = secondValue;", "final"),
+    ("if (firstValue.status == ChannelStatus.Received) { firstValue.value = 2; }", "final"),
+    ("atomic { rx.receive(); }", "atomic"),
+    ("try {} finally { rx.receive(); }", "finally"),
+    ("if (firstValue.status == ChannelStatus.Received) { print(firstValue.value); } print(firstValue.value);", "before reading value"),
 ]
 
 
@@ -93,11 +94,11 @@ def project(root, c):
         src.write_text("""module delivery;
 import std.console { print };
 void main() {
-    Channel<int64> s_q = new Channel<int64>(1, 128);
-    Receiver<int64> v_rx = s_q.receiver();
-    final int64 v_fixed = 1;
-    ReceiveResult<int64> v_first = v_rx.tryReceive();
-    ReceiveResult<int64> v_second = v_rx.tryReceive();
+    own Channel<int64> q = new Channel<int64>(1, 128);
+    Receiver<int64> rx = q.receiver();
+    final int64 fixed = 1;
+    ReceiveResult<int64> firstValue = rx.tryReceive();
+    ReceiveResult<int64> secondValue = rx.tryReceive();
     """ + code + "\n}\n", encoding="utf-8")
         published.reject(code, diagnostic)
     published.verify(EXPECTED)
@@ -121,9 +122,9 @@ if __name__ == "__main__":
         audit_allocations(work, compiler, source, EXPECTED)
         rejected = []
         for i, text in enumerate([
-            PROGRAM.replace("v_rx.receive()", "v_rx.receive(v_sent)", 1),
-            PROGRAM.replace("v_read.status == ChannelStatus.Received", "true"),
-            PROGRAM.replace("v_tx.send(v_sent);", "v_empty.status = ChannelStatus.Received;"),
+            PROGRAM.replace("rx.receive()", "rx.receive(sent)", 1),
+            PROGRAM.replace("readValue.status == ChannelStatus.Received", "true"),
+            PROGRAM.replace("tx.send(sent);", "emptyValue.status = ChannelStatus.Received;"),
         ]):
             path = work / f"invalid-{i}.meo"
             path.write_text(text, encoding="utf-8")

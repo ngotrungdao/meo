@@ -1,13 +1,13 @@
-void clear_list(List<string> w_list) {
-    w_list?.clear();
+void clear_list(weak List<string> listView) {
+    listView?.clear();
 }
 
 void main() {
-    List<string> s_list = new List<string>();
-    List<string> w_ref_list = s_list;
-    s_list.add("allocated:" + "value");
-    for (string v_entry in s_list) {
-        clear_list(w_ref_list);
+    own List<string> listOwner = new List<string>();
+    weak List<string> ref_list = &listOwner;
+    listOwner.add("allocated:" + "value");
+    for (string entryValue in listOwner) {
+        clear_list(ref_list);
         break;
     }
 }

@@ -1,32 +1,32 @@
 import std.console { print };
-extern "C" int64 query(int64 v_seed, c_reply_int64 v_policy);
-extern "C" int64 exercise(int64 v_mode);
+extern "C" int64 query(int64 seedValue, c_reply_int64 policyValue);
+extern "C" int64 exercise(int64 modeValue);
 extern "C" int64 settled();
 exception Stop {}
-int64 twice(int64 v_x) { return v_x * 2; }
-int64 policy(int64 v_x) {
-    if (v_x == 13) { throw Stop(); }
-    return twice(v_x) + 1;
+int64 twice(int64 xValue) { return xValue * 2; }
+int64 policy(int64 xValue) {
+    if (xValue == 13) { throw Stop(); }
+    return twice(xValue) + 1;
 }
 
 void main() {
     if (policy(2) != 5) { return; }
     unsafe {
         {
-            Task<void> s_ready = async { yield(); };
+            own Task<void> readyOwner = async { yield(); };
             if (exercise(0) != 41) { return; }
-            await s_ready;
+            await readyOwner;
         }
         if (query(2, policy) != 41) { return; }
         if (exercise(1) != 1) { return; }
         try {
             exercise(2);
             return;
-        } catch (Stop v_failure) {
+        } catch (Stop failureValue) {
             if (settled() != 1) { return; }
         }
         {
-            Task<void> s_child = async { unsafe { exercise(3); } };
+            own Task<void> childOwner = async { unsafe { exercise(3); } };
             yield();
         }
         yield();

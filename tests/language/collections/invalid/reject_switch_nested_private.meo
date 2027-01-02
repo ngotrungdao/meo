@@ -1,6 +1,6 @@
-class Payload { int64 v_id; }
-class Hidden { Payload _e_payload; }
+class Payload { int64 idValue; }
+class Hidden { embed Payload _payload = new Payload(); }
 void main() {
-    Hidden s_value = new Hidden();
-    switch (s_value._e_payload?.v_id) { case 1: break; }
+    own Hidden valueOwner = new Hidden();
+    switch (valueOwner._payload?.idValue) { case 1: break; }
 }

@@ -7,14 +7,14 @@ class TcpListener { int64 value() { return 3; } }
 class TcpStream { int64 value() { return 4; } }
 
 void main() {
-    ChildProcess s_child = new ChildProcess();
-    Utf8Decoder s_local = new Utf8Decoder();
-    TcpListener s_listener = new TcpListener();
-    TcpStream s_stream = new TcpStream();
-    print(s_child.value() + s_local.value() + s_listener.value() + s_stream.value());
-    codec.Utf8Decoder s_decoder = new codec.Utf8Decoder();
-    NativeBuffer s_bytes = new NativeBuffer(1);
-    NativeBuffer w_bytes = s_bytes;
-    s_bytes[0] = 65;
-    print(s_decoder.decode(w_bytes, 0, 1));
+    own ChildProcess childOwner = new ChildProcess();
+    own Utf8Decoder local = new Utf8Decoder();
+    own TcpListener listener = new TcpListener();
+    own TcpStream stream = new TcpStream();
+    print(childOwner.value() + local.value() + listener.value() + stream.value());
+    own codec.Utf8Decoder decoder = new codec.Utf8Decoder();
+    own NativeBuffer bytesOwner = new NativeBuffer(1);
+    weak NativeBuffer bytesView = bytesOwner;
+    bytesOwner[0] = 65;
+    print(decoder.decode(bytesView, 0, 1));
 }

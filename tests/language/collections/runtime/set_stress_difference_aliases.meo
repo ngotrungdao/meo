@@ -1,31 +1,31 @@
-import std.console { print }; string keys(Set<string> w_set) {
-    string v_keys = "";
-    for (string v_key in w_set) {
-        v_keys = v_keys + "|" + v_key;
+import std.console { print }; string keys(weak Set<string> setView) {
+    string keysValue = "";
+    for (string keyValue in setView) {
+        keysValue = keysValue + "|" + keyValue;
     }
-    return v_keys;
+    return keysValue;
 }
 
-void exercise(bool v_alias_left) {
-    Set<string> s_left = new Set<string>();
-    Set<string> w_left = s_left;
-    Set<string> s_right = new Set<string>();
-    Set<string> w_right = s_right;
-    s_left.add("left:" + "one");
-    s_left.add("common:" + "two");
-    s_left.add("common:" + "one");
-    s_right.add("common:" + "one");
-    s_right.add("right:" + "one");
-    s_right.add("common:" + "two");
+void exercise(bool alias_left) {
+    own Set<string> leftOwner = new Set<string>();
+    weak Set<string> leftView = &leftOwner;
+    own Set<string> rightOwner = new Set<string>();
+    weak Set<string> rightView = &rightOwner;
+    leftOwner.add("left:" + "one");
+    leftOwner.add("common:" + "two");
+    leftOwner.add("common:" + "one");
+    rightOwner.add("common:" + "one");
+    rightOwner.add("right:" + "one");
+    rightOwner.add("common:" + "two");
 
-    Set<string> w_destination = s_right;
-    if (v_alias_left) { w_destination = s_left; }
-    s_left.difference(w_right, w_destination);
-    print(keys(w_destination) == "|left:one");
-    if (v_alias_left) {
-        print(keys(w_right) == "|common:one|right:one|common:two");
+    weak Set<string> destinationView = &rightOwner;
+    if (alias_left) { destinationView = &leftOwner; }
+    leftOwner.difference(rightView, destinationView);
+    print(keys(destinationView) == "|left:one");
+    if (alias_left) {
+        print(keys(rightView) == "|common:one|right:one|common:two");
     } else {
-        print(keys(w_left) == "|left:one|common:two|common:one");
+        print(keys(leftView) == "|left:one|common:two|common:one");
     }
 }
 

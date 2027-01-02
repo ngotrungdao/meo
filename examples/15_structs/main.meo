@@ -1,17 +1,17 @@
 import std.console { print };
 class Điểm {
-    int64 v_x;
-    int64? v_y;
+    int64 x;
+    int64 y;
 }
 
 void main() {
-    Điểm s_gốc = new Điểm();
-    Điểm s_điểm = new Điểm();
-    Điểm w_copySource_điểm = s_điểm;
-    s_điểm.v_x = 10;
-    Điểm s_bản_sao = new Điểm.copy(w_copySource_điểm) ?? new Điểm();
-    s_bản_sao.v_x = s_bản_sao.v_x + 5;
-    print(`Gốc: ${s_gốc.v_x}, ${s_gốc.v_y}`);
-    print(`Ban đầu: ${s_điểm.v_x}, sau khi dời: ${s_bản_sao.v_x}`);
-    print(s_điểm.v_x == s_bản_sao.v_x);
+    own Điểm gốc = new Điểm();
+    own Điểm điểm = new Điểm();
+    weak Điểm copySource_điểm = &điểm;
+    điểm.x = 10;
+    own Điểm bản_sao = new Điểm.copy(copySource_điểm) ?? new Điểm();
+    bản_sao.x = bản_sao.x + 5;
+    print(`Gốc: ${gốc.x}, ${gốc.y}`);
+    print(`Ban đầu: ${điểm.x}, sau khi dời: ${bản_sao.x}`);
+    print(điểm.x == bản_sao.x);
 }

@@ -1,4 +1,4 @@
 module reject_list_output_weak;
 import std.filesystem as fs;
-void update(List<string> s_names) { fs.listDirectory(".", s_names, 1, 100); }
+void update(own List<string> namesOwner) { fs.listDirectory(".", namesOwner, 1, 100); }
 void main() {}

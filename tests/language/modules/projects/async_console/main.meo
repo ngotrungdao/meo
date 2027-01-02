@@ -1,11 +1,17 @@
 module async_console;
 import std.console as io;
 
+string readOr(string fallback) {
+    io.LineResult line = io.readLineAsync();
+    if (line.available) { return line.value; }
+    return fallback;
+}
+
 void main() {
-    string v_first = io.readLineAsync() ?? "";
-    io.printAsync(v_first.byteLength());
-    string v_next = io.readLineAsync() ?? "";
-    io.printAsync(v_next.byteLength());
-    io.writeAsync(io.readLineAsync() ?? "EOF");
+    string firstValue = readOr("");
+    io.printAsync(firstValue.byteLength());
+    string nextValue = readOr("");
+    io.printAsync(nextValue.byteLength());
+    io.writeAsync(readOr("EOF"));
     io.writeErrorAsync("\ndone\n");
 }

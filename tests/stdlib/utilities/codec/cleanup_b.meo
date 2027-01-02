@@ -3,13 +3,13 @@ import std.log;
 import std.console { print };
 
 exception Stop {}
-void writeLog(string v_dir) {
-    log.Logger s_log = new log.Logger(log.Level.Info, log.Destination.File, v_dir + "/out", 256);
-    s_log.write(log.Level.Info, "hello", null);
+void writeLog(string dir) {
+    own log.Logger logOwner = new log.Logger(log.Level.Info, log.Destination.File, dir + "/out", 256);
+    logOwner.write(log.Level.Info, "hello", null);
     throw Stop();
 }
 
 void main() {
     try { testing.withTemp(".", writeLog); }
-    catch (Stop v_stop) { print("wave-ok"); }
+    catch (Stop stopValue) { print("wave-ok"); }
 }

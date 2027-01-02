@@ -1,102 +1,104 @@
-import std.console { print }; exception Failure { int64 v_code; }
-class Key { int64 v_id; }
+import std.console { print }; exception Failure { int64 codeValue; }
+class Key { int64 idValue; }
 class Leaf {}
 class Holder {
-    Key e_first;
-    Key e_second;
-    Key e_third;
-    Map<weak Key, embed Value> e_map;
+    embed Key firstChild = new Key();
+    embed Key secondChild = new Key();
+    embed Key thirdChild = new Key();
+    embed Map<weak Key, embed Value> mapChild = new Map<weak Key, embed Value>();
 }
 class Value {
-    string v_name;
-    Leaf e_leaf;
-    constructor(string v_name, bool v_fail, Holder w_discard) {
-        this.v_name = v_name + ":owned";
-        this.e_leaf = new Leaf();
-        if (w_discard != null) { w_discard?.e_map = null; }
-        if (v_fail) { throw Failure(7); }
+    string nameValue;
+    embed Leaf leafChild;
+    constructor(string nameValue, bool failValue, weak Holder discard) {
+        this.nameValue = nameValue + ":owned";
+        this.leafChild = new Leaf();
+        if (discard != null) { discard?.mapChild = new Map<weak Key, embed Value>(); }
+        if (failValue) { throw Failure(7); }
     }
 }
-class Cache<T : object> { Map<weak T, embed Value> e_map; }
+class Cache<T : object> { embed Map<weak T, embed Value> mapChild = new Map<weak T, embed Value>(); }
 
-string discard_map(Holder w_holder) {
-    w_holder?.e_map = null;
+string discard_map(weak Holder holderView) {
+    holderView?.mapChild = new Map<weak Key, embed Value>();
     return "discarded";
 }
 
 void main() {
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_first = new Key();
-    s_holder.e_second = new Key();
-    s_holder.e_third = new Key();
-    s_holder.e_first?.v_id = 1;
-    s_holder.e_second?.v_id = 2;
-    s_holder.e_third?.v_id = 3;
-    Map<weak Key, embed Value> s_map = new Map<weak Key, embed Value>();
-    Key w_view_first = s_holder.e_first;
-    s_map.insert(w_view_first, new Value("first", false, null));
-    Key w_view_second = s_holder.e_second;
-    s_map.insert(w_view_second, new Value("second", false, null));
-    Key w_view_third = s_holder.e_third;
-    s_map.insert(w_view_third, new Value("third", false, null));
-    Value w_first = s_map[s_holder.e_first];
-    Leaf w_first_leaf = w_first?.e_leaf;
-    s_map.replace(w_view_first, new Value("updated", false, null));
-    print(w_first == null && w_first_leaf == null && (s_map[s_holder.e_first]?.v_name ?? "") == "updated:owned");
-    Value w_old = s_map[s_holder.e_second];
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    holder.firstChild = new Key();
+    holder.secondChild = new Key();
+    holder.thirdChild = new Key();
+    holder.firstChild?.idValue = 1;
+    holder.secondChild?.idValue = 2;
+    holder.thirdChild?.idValue = 3;
+    own Map<weak Key, embed Value> map = new Map<weak Key, embed Value>();
+    weak Key view_first = &holder.firstChild;
+    map.insert(view_first, new Value("first", false, null));
+    weak Key view_second = &holder.secondChild;
+    map.insert(view_second, new Value("second", false, null));
+    weak Key view_third = &holder.thirdChild;
+    map.insert(view_third, new Value("third", false, null));
+    weak Value firstView = &map[&holder.firstChild];
+    weak Leaf first_leaf = firstView?.leafChild;
+    map.replace(view_first, new Value("updated", false, null));
+    print(firstView == null && first_leaf == null && (map[&holder.firstChild]?.nameValue ?? "") == "updated:owned");
+    weak Value oldView = &map[&holder.secondChild];
     try {
-        s_map.replace(w_view_second, new Value("failed", true, null));
-    } catch (Failure v_error) {
-        print(v_error.v_code == 7 && w_old != null &&
-              (s_map[s_holder.e_second]?.v_name ?? "") == "second:owned");
+        map.replace(view_second, new Value("failed", true, null));
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue == 7 && oldView != null &&
+              (map[&holder.secondChild]?.nameValue ?? "") == "second:owned");
     }
-    Key w_view_second2 = s_holder.e_second;
-    s_map.replace(w_view_second2, new Value("after", false, null));
-    print(w_old == null && (s_map[s_holder.e_second]?.v_name ?? "") == "after:owned");
-    int64 v_seen = 0;
-    for (Key w_key, Value w_value in s_map) {
-        v_seen = v_seen + 1;
-        if (w_key?.v_id == 1) {
-            s_holder.e_first = null;
-            print(w_key == null && w_value == null);
+    weak Key view_second2 = &holder.secondChild;
+    map.replace(view_second2, new Value("after", false, null));
+    print(oldView == null && (map[&holder.secondChild]?.nameValue ?? "") == "after:owned");
+    int64 seen = 0;
+    for (weak Key keyView, weak Value valueView in map) {
+        seen = seen + 1;
+        if ((keyView?.idValue ?? throw MissingResult()) == 1) {
+            holder.firstChild = new Key();
+            print(keyView == null && valueView == null);
         }
     }
-    print(v_seen == 3 && s_map.count() == 2);
-    Value w_third = s_map[s_holder.e_third];
-    Key w_view_third2 = s_holder.e_third;
-    print(s_map.remove(w_view_third2) && w_third == null && s_holder.e_third != null);
-    s_map.clear();
-    print(s_map.isEmpty() && s_holder.e_second != null);
+    print(seen == 3 && map.count() == 2);
+    weak Value thirdView = &map[&holder.thirdChild];
+    weak Key view_third2 = &holder.thirdChild;
+    print(map.remove(view_third2) && thirdView == null && holder.thirdChild != null);
+    map.clear();
+    print(map.isEmpty() && holder.secondChild != null);
 
-    Cache<Key> s_cache = new Cache<Key>();
-    s_cache.e_map = new Map<weak Key, embed Value>();
-    Key w_view_second3 = s_holder.e_second;
-    s_cache.e_map?.insert(w_view_second3, new Value("generic", false, null));
-    print((s_cache.e_map?.[s_holder.e_second]?.v_name ?? "") == "generic:owned");
-    Value w_cached = s_cache.e_map?.[s_holder.e_second];
-    s_cache.e_map = null;
-    print(w_cached == null && s_holder.e_second != null);
+    own Cache<Key> cache = new Cache<Key>();
+    cache.mapChild = new Map<weak Key, embed Value>();
+    weak Key view_second3 = &holder.secondChild;
+    cache.mapChild?.insert(view_second3, new Value("generic", false, null));
+    print((cache.mapChild?.[&holder.secondChild]?.nameValue ?? "") == "generic:owned");
+    weak Value cachedView = cache.mapChild?.[&holder.secondChild];
+    cache.mapChild = new Map<weak Key, embed Value>();
+    print(cachedView == null && holder.secondChild != null);
 
-    s_holder.e_map = new Map<weak Key, embed Value>();
-    Map<weak Key, embed Value> w_map = s_holder.e_map;
-    Key w_view_second4 = s_holder.e_second;
-    w_map?.insert(w_view_second4, new Value("weak", false, null));
-    Value w_before_failure = w_map?.[s_holder.e_second];
+    holder.mapChild = new Map<weak Key, embed Value>();
+    weak Map<weak Key, embed Value> mapView = &holder.mapChild;
+    weak Key view_second4 = &holder.secondChild;
+    mapView?.insert(view_second4, new Value("weak", false, null));
+    weak Value before_failure = mapView?.[&holder.secondChild];
     try {
-        w_map?.replace(w_view_second4, new Value("failure", true, null));
-    } catch (Failure v_weak_error) {
-        print(v_weak_error.v_code == 7 && w_before_failure != null &&
-              (w_map?.[s_holder.e_second]?.v_name ?? "") == "weak:owned");
+        mapView?.replace(view_second4, new Value("failure", true, null));
+    } catch (Failure weak_error) {
+        print(weak_error.codeValue == 7 && before_failure != null &&
+              (mapView?.[&holder.secondChild]?.nameValue ?? "") == "weak:owned");
     }
-    Key w_view_second5 = s_holder.e_second;
-    w_map?.replace(w_view_second5, new Value("recovered", false, null));
-    print(w_before_failure == null && (w_map?.[s_holder.e_second]?.v_name ?? "") == "recovered:owned");
-    Key w_view_third3 = s_holder.e_third;
-    w_map?.insert(w_view_third3, new Value(discard_map(w_ref_holder), false, null));
-    print(w_map == null && s_holder.e_second != null);
-    s_holder.e_map = new Map<weak Key, embed Value>();
-    w_map = s_holder.e_map;
-    w_map?.insert(w_view_second5, new Value("constructor", false, w_ref_holder));
-    print(w_map == null && s_holder.e_second != null);
+    weak Key view_second5 = &holder.secondChild;
+    mapView?.replace(view_second5, new Value("recovered", false, null));
+    print(before_failure == null && (mapView?.[&holder.secondChild]?.nameValue ?? "") == "recovered:owned");
+    weak Key view_third3 = &holder.thirdChild;
+    mapView?.insert(view_third3, new Value(discard_map(ref_holder), false, null));
+    print(mapView == null && holder.secondChild != null);
+    holder.mapChild = new Map<weak Key, embed Value>();
+    mapView = &holder.mapChild;
+    mapView?.insert(view_second5, new Value("constructor", false, ref_holder));
+    print(mapView == null && holder.secondChild != null);
 }
+
+exception MissingResult {}

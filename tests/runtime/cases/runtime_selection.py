@@ -71,9 +71,9 @@ def selective_package(compiler, root):
 def benchmark_cases(legacy=False):
     cases = [
         ("minimal", "", b""),
-        ("list", "List<int64> s_items = new List<int64>(); s_items.add(7); print(s_items.count());", b"1"),
+        ("list", "own List<int64> items = new List<int64>(); items.add(7); print(items.count());", b"1"),
         ("case", 'print("abc".toUpper());', b"ABC"),
-        ("task", "Task<int64> s_task = async { return 42; }; print(await s_task);", b"42"),
+        ("task", "own Task<int64> task = async { return 42; }; print(await task);", b"42"),
     ]
     return {name: (("" if legacy or not expected else "import std.console { print }; ")
                    + "void main() { " + body + " }", expected)
@@ -116,20 +116,20 @@ def main():
             for body, expected in [
                 ('"abc".byteLength()', ()), ('" abc ".trim()', (0,)),
                 ('"42".parseInt32()', (1,)), ('(42).toString()', (6,)),
-                ('"1".tryParseFloat32()', (2,)), ('string v_s = `${1.5}`', (7,)),
+                ('text.tryParseFloat32("1")', (2,)), ('string s = `${1.5}`', (7,)),
                 ('"abc".toUpper()', (3,)), ('"true".parseBool()', (4,)),
-                ('"a".tryParseChar4()', (5,)),
-                ('List<string> s_words = new List<string>(); s_words.join(",")', (8,)),
+                ('text.tryParseChar4("a")', (5,)),
+                ('own List<string> wordsOwner = new List<string>(); wordsOwner.join(",")', (8,)),
                 ('"1".trim().parseInt64(); "2".parseFloat64(); (3).toString()', (0, 1, 2, 6)),
             ]:
-                src.write_text('void dead() { "0".parseFloat32(); "a".parseChar4(); } void main() { ' + body + '; }')
+                src.write_text(('import std.text; ' if 'text.tryParse' in body else '') + 'void dead() { "0".parseFloat32(); "a".parseChar4(); } void main() { ' + body + '; }')
                 subprocess.run([args.compiler, "--emit-c", src, out], check=True)
                 code = out.read_bytes()
                 for index, helper in enumerate(helpers):
                     if code.count(helper) != int(index in expected):
                         raise RuntimeError(f"wrong dependency for {body}: {helper}")
-            src.write_text('class Settings { static string v_text = " a ".trim(); } '
-                           'void main() { string v_value = Settings.v_text; }')
+            src.write_text('class Settings { static string textValue2 = " a ".trim(); } '
+                           'void main() { string valueData = Settings.textValue2; }')
             subprocess.run([args.compiler, "--emit-c", src, out], check=True)
             assert out.read_bytes().count(helpers[0]) == 1, "missing static initializer dependency"
             for package, body, live, dead in [
@@ -138,7 +138,7 @@ def main():
                 ("process", "p.argumentCount();", "meoProcessCount", "meoProcessExit meoChildDrop"),
                 ("filesystem", 'p.exists("x");', "meoFsInfo", "meoFsWorker meoFsSaveText meoFsNext"),
                 ("filesystem", 'p.readTextAsync("x");', "meoFsWorker", "meoFsDirOpen meoFsSaveText"),
-                ("net", 'p.TcpListener s_l = p.listen("127.0.0.1", 0); s_l.localPort();',
+                ("net", 'own p.TcpListener l = p.listen("127.0.0.1", 0); l.localPort();',
                  "meoNetListen meoNetPort", "meoNetConnect meoNetAccept meoNetRead meoNetWrite"),
             ]:
                 src.write_text(f"import std.{package} as p; void main() {{ {body} }}")

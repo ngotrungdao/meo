@@ -1,6 +1,6 @@
-import std.console { print }; void failWith<T : value>(T v_input) {
-    T v_saved = (v_input);
-    try { int64 v_bad = 1 / 0; }
+import std.console { print }; void failWith<T : value>(T inputValue) {
+    T savedValue = (inputValue);
+    try { int64 badValue = 1 / 0; }
     finally { print("inner"); }
 }
 void main() {

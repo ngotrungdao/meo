@@ -1,29 +1,29 @@
 import std.console { print };
 class Điểm {
-    int64 v_x;
-    int64? v_y;
+    int64 x;
+    int64 y;
 }
 
 class ConTrỏ {
-    Điểm e_vị_trí;
-    constructor() { this.e_vị_trí = new Điểm(); }
+    embed Điểm vị_trí;
+    constructor() { this.vị_trí = new Điểm(); }
 }
 
 void main() {
-    ConTrỏ w_con_trỏ;
+    weak ConTrỏ con_trỏView;
     {
-        ConTrỏ s_con_trỏ = new ConTrỏ();
-        w_con_trỏ = s_con_trỏ;
-        s_con_trỏ.e_vị_trí?.v_x = 10;
+        own ConTrỏ con_trỏ = new ConTrỏ();
+        con_trỏView = &con_trỏ;
+        con_trỏ.vị_trí?.x = 10;
 
-        Điểm w_vị_trí = s_con_trỏ.e_vị_trí;
-        Điểm s_bản_sao = new Điểm.copy(w_vị_trí) ?? new Điểm();
-        s_bản_sao.v_x = 20;
-        print(`Trước khi thay: ${s_con_trỏ.e_vị_trí?.v_x}`);
+        weak Điểm vị_tríView = &con_trỏ.vị_trí;
+        own Điểm bản_sao = new Điểm.copy(vị_tríView) ?? new Điểm();
+        bản_sao.x = 20;
+        print(`Trước khi thay: ${con_trỏ.vị_trí?.x ?? 0}`);
 
-        w_con_trỏ?.e_vị_trí = new Điểm();
-        w_con_trỏ?.e_vị_trí?.v_x = s_bản_sao.v_x;
-        print(`Sau khi thay: ${s_con_trỏ.e_vị_trí?.v_x}`);
+        con_trỏView?.vị_trí = new Điểm();
+        con_trỏView?.vị_trí?.x = bản_sao.x;
+        print(`Sau khi thay: ${con_trỏ.vị_trí?.x ?? 0}`);
     }
-    print(`Sau khi hết phạm vi: ${w_con_trỏ?.e_vị_trí == null}`);
+    print(`Sau khi hết phạm vi: ${con_trỏView?.vị_trí == null}`);
 }

@@ -66,91 +66,91 @@ def ledger(compiler, work, pkg, lib, env):
     source.write_text(api + """
 extern "C" void msdl_track();
 extern "C" void msdl_no_textures();
-extern "C" void msdl_trace(int64 v_first, int64 v_second);
-extern "C" void msdl_reset(int64 v_id);
+extern "C" void msdl_trace(int64 firstValue, int64 secondValue);
+extern "C" void msdl_reset(int64 idValue);
 extern "C" void msdl_retry();
 exception Interrupted {}
 void scoped() {
-    Window s_owner = new Window("Méo", 32, 32, true);
-    Window s_first = new Window("first", 32, 32, true);
-    NativeBuffer s_bytes = new NativeBuffer(32);
-    NativeBuffer w_bytes = s_bytes;
-    s_owner.textInput(true);
-    s_owner.setClipboardText("Méo");
-    if (s_owner.clipboardText(w_bytes) != "Méo") { throw SdlError("clipboard", "mismatch"); }
-    int64 v_id = s_owner.id();
-    NativeBuffer s_pixels = new NativeBuffer(8);
-    NativeBuffer w_pixels = s_pixels;
-    s_pixels[0] = 255;
-    s_pixels[3] = 255;
-    int64 v_original = 0;
-    try { v_original = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, w_pixels, 4); }
-    catch (OutOfMemoryException v_oom) {
+    own Window ownerData = new Window("Méo", 32, 32, true);
+    own Window firstOwner = new Window("first", 32, 32, true);
+    own NativeBuffer bytesOwner = new NativeBuffer(32);
+    weak NativeBuffer bytesView = bytesOwner;
+    ownerData.textInput(true);
+    ownerData.setClipboardText("Méo");
+    if (ownerData.clipboardText(bytesView) != "Méo") { throw SdlError("clipboard", "mismatch"); }
+    int64 idValue = ownerData.id();
+    own NativeBuffer pixels = new NativeBuffer(8);
+    weak NativeBuffer pixelsView = pixels;
+    pixels[0] = 255;
+    pixels[3] = 255;
+    int64 original = 0;
+    try { original = ownerData.createTexture(TextureFormat.Rgba8, 1, 1, pixelsView, 4); }
+    catch (OutOfMemoryException oom) {
         unsafe { msdl_no_textures(); }
         rethrow;
     }
-    int64 v_second = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, w_pixels, 4);
-    s_owner.destroyTexture(v_original);
-    s_owner.updateTexture(v_second, w_pixels, 8);
-    s_owner.drawTexture(v_second, 1, 1);
-    unsafe { msdl_reset(v_id); }
-    Event s_reset = new Event();
-    Event w_reset = s_reset;
-    if (!s_first.nextEvent(10, w_bytes, w_reset)) { throw SdlError("events", "missing reset"); }
-    if (s_reset.v_kind != EventKind.RenderReset || s_reset.v_windowId != v_id) {
+    int64 secondValue = ownerData.createTexture(TextureFormat.Rgba8, 1, 1, pixelsView, 4);
+    ownerData.destroyTexture(original);
+    ownerData.updateTexture(secondValue, pixelsView, 8);
+    ownerData.drawTexture(secondValue, 1, 1);
+    unsafe { msdl_reset(idValue); }
+    own Event reset = new Event();
+    weak Event resetView = &reset;
+    if (!firstOwner.nextEvent(10, bytesView, resetView)) { throw SdlError("events", "missing reset"); }
+    if (reset.kindValue != EventKind.RenderReset || reset.windowId != idValue) {
         throw SdlError("reset", "wrong window");
     }
     try {
-        s_owner.recreateRenderer();
+        ownerData.recreateRenderer();
         throw SdlError("unexpected", "recreation succeeded");
-    } catch (SdlError v_failed) {
-        if (v_failed.v_operation != "recreateRenderer" || v_failed.v_detail != "denied renderer") { throw v_failed; }
+    } catch (SdlError failedValue) {
+        if (failedValue.operationValue != "recreateRenderer" || failedValue.detail != "denied renderer") { throw failedValue; }
     }
     try {
-        s_owner.drawTexture(v_second, 0, 0);
+        ownerData.drawTexture(secondValue, 0, 0);
         throw SdlError("unexpected", "stale texture");
-    } catch (SdlError v_stale) {
-        if (v_stale.v_operation != "texture") { throw v_stale; }
+    } catch (SdlError stale) {
+        if (stale.operationValue != "texture") { throw stale; }
     }
     unsafe { msdl_retry(); }
-    s_owner.recreateRenderer();
-    int64 v_replacement = s_owner.createTexture(TextureFormat.Rgba8, 1, 1, w_pixels, 4);
-    s_owner.clear(0);
-    s_owner.drawTexture(v_replacement, 2, 2);
-    if (s_owner.pixel(2, 2) != 16711680) { throw SdlError("reset", "missing pixel"); }
-    s_owner.present();
-    unsafe { msdl_trace(s_first.id(), v_id); }
-    Event s_close = new Event();
-    Event w_close = s_close;
-    if (!s_owner.nextEvent(10, w_bytes, w_close)) { throw SdlError("events", "missing close"); }
-    if (s_close.v_kind != EventKind.Close || s_close.v_windowId != s_first.id()) {
+    ownerData.recreateRenderer();
+    int64 replacement = ownerData.createTexture(TextureFormat.Rgba8, 1, 1, pixelsView, 4);
+    ownerData.clear(0);
+    ownerData.drawTexture(replacement, 2, 2);
+    if (ownerData.pixel(2, 2) != 16711680) { throw SdlError("reset", "missing pixel"); }
+    ownerData.present();
+    unsafe { msdl_trace(firstOwner.id(), idValue); }
+    own Event closeOwner = new Event();
+    weak Event close = &closeOwner;
+    if (!ownerData.nextEvent(10, bytesView, close)) { throw SdlError("events", "missing close"); }
+    if (closeOwner.kindValue != EventKind.Close || closeOwner.windowId != firstOwner.id()) {
         throw SdlError("close", "wrong window");
     }
-    s_first.close();
-    Event s_key = new Event();
-    Event w_key = s_key;
-    if (!s_owner.nextEvent(0, w_bytes, w_key)) { throw SdlError("events", "missing key"); }
-    Event s_edit = new Event();
-    Event w_edit = s_edit;
-    if (!s_owner.nextEvent(0, w_bytes, w_edit)) { throw SdlError("events", "missing edit"); }
-    Event s_commit = new Event();
-    Event w_commit = s_commit;
-    if (!s_owner.nextEvent(0, w_bytes, w_commit)) { throw SdlError("events", "missing commit"); }
-    if (s_key.v_kind != EventKind.KeyDown || s_key.v_windowId != v_id || !s_key.v_repeat ||
-        s_key.v_timestampNs != 101 || s_edit.v_kind != EventKind.Edit || s_edit.v_start != 1 ||
-        s_edit.v_text != "Méo" || s_commit.v_kind != EventKind.Text || s_commit.v_text != "世界") {
+    firstOwner.close();
+    own Event keyOwner = new Event();
+    weak Event keyView = &keyOwner;
+    if (!ownerData.nextEvent(0, bytesView, keyView)) { throw SdlError("events", "missing key"); }
+    own Event editOwner = new Event();
+    weak Event editView = &editOwner;
+    if (!ownerData.nextEvent(0, bytesView, editView)) { throw SdlError("events", "missing edit"); }
+    own Event commit = new Event();
+    weak Event commitView = &commit;
+    if (!ownerData.nextEvent(0, bytesView, commitView)) { throw SdlError("events", "missing commit"); }
+    if (keyOwner.kindValue != EventKind.KeyDown || keyOwner.windowId != idValue || !keyOwner.repeatValue ||
+        keyOwner.timestampNs != 101 || editOwner.kindValue != EventKind.Edit || editOwner.startValue != 1 ||
+        editOwner.textValue2 != "Méo" || commit.kindValue != EventKind.Text || commit.textValue2 != "世界") {
         throw SdlError("events", "copy or dispatch mismatch");
     }
-    s_owner.clear(42);
-    if (s_owner.pixel(1, 1) != 42) { throw SdlError("pixel", "mismatch"); }
-    try { s_owner.clear(-1); } catch (SdlError v_error) {
-        if (v_error.v_detail == "") { throw v_error; }
+    ownerData.clear(42);
+    if (ownerData.pixel(1, 1) != 42) { throw SdlError("pixel", "mismatch"); }
+    try { ownerData.clear(-1); } catch (SdlError errorValue) {
+        if (errorValue.detail == "") { throw errorValue; }
     }
     throw Interrupted();
 }
 void main() {
     unsafe { msdl_track(); }
-    try { scoped(); } catch (Interrupted v_done) {}
+    try { scoped(); } catch (Interrupted done) {}
 }
 """, encoding="utf8")
     header = work / "test.h"

@@ -2,34 +2,34 @@ extern "C" void data_track();
 exception Failed {}
 void main() {
     unsafe { data_track(); }
-    Channel<int64> s_ready = new Channel<int64>(0, 8);
-    Channel<int64> s_gate = new Channel<int64>(0, 8);
-    Sender<int64> v_tx = s_ready.sender();
-    Receiver<int64> v_rx = s_ready.receiver();
-    Receiver<int64> v_wait = s_gate.receiver();
+    own Channel<int64> readyOwner = new Channel<int64>(0, 8);
+    own Channel<int64> gateOwner = new Channel<int64>(0, 8);
+    Sender<int64> tx = readyOwner.sender();
+    Receiver<int64> rx = readyOwner.receiver();
+    Receiver<int64> waitValue = gateOwner.receiver();
     {
-        Isolate<void> s_owner = isolate {
-            Database s_db = new Database(":memory:");
-            s_db.execute("CREATE TABLE data(x INTEGER)");
-            s_db.begin();
-            s_db.execute("INSERT INTO data(x) VALUES (1)");
-            s_db.prepare("SELECT x FROM data");
-            if (!s_db.step()) { throw Failed(); }
-            List<float64> s_weights = new List<float64>();
-            List<float64> w_weights = s_weights;
-            while (s_weights.count() < 9) { s_weights.add(1.0); }
-            Model s_model = new Model(w_weights);
-            if (s_model.predict(1.0, 1.0) != 7.0) { throw Failed(); }
-            v_tx.send(42);
-            int64 v_item = 0;
-            ReceiveResult<int64> v_delivery1 = v_wait.receive();
-            if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
+        own Isolate<void> ownerData = isolate {
+            own Database db = new Database(":memory:");
+            db.execute("CREATE TABLE data(x INTEGER)");
+            db.begin();
+            db.execute("INSERT INTO data(x) VALUES (1)");
+            db.prepare("SELECT x FROM data");
+            if (!db.step()) { throw Failed(); }
+            own List<float64> weightsOwner = new List<float64>();
+            weak List<float64> weightsView = &weightsOwner;
+            while (weightsOwner.count() < 9) { weightsOwner.add(1.0); }
+            own Model modelOwner = new Model(weightsView);
+            if (modelOwner.predict(1.0, 1.0) != 7.0) { throw Failed(); }
+            tx.send(42);
+            int64 itemValue = 0;
+            ReceiveResult<int64> delivery1 = waitValue.receive();
+            if (delivery1.status == ChannelStatus.Received) { itemValue = delivery1.value; }
             throw Failed();
         };
-        int64 v_ready = 0;
-        ReceiveResult<int64> v_delivery2 = v_rx.receive();
-        if (v_delivery2.status == ChannelStatus.Received) { v_ready = v_delivery2.value; }
-        if (v_delivery2.status != ChannelStatus.Received || v_ready != 42) { throw Failed(); }
+        int64 readyValue = 0;
+        ReceiveResult<int64> delivery2 = rx.receive();
+        if (delivery2.status == ChannelStatus.Received) { readyValue = delivery2.value; }
+        if (delivery2.status != ChannelStatus.Received || readyValue != 42) { throw Failed(); }
         // Losing the isolate owner must finalize the pending statement, roll
         // back the transaction and free the model before process shutdown.
     }

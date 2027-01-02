@@ -13,54 +13,54 @@ import std.net as net;
 exception Unexpected {}
 void main() {
 """
-LISTEN = '    net.TcpListener s_server = net.listen("127.0.0.1", 0);\n'
-PAIR = LISTEN + """    net.TcpStream s_client = net.connectAsync("127.0.0.1", s_server.localPort(), DEADLINE);
-    net.TcpStream s_peer = s_server.acceptAsync(DEADLINE);
-    s_server.close();
+LISTEN = '    own net.TcpListener server = net.listen("127.0.0.1", 0);\n'
+PAIR = LISTEN + """    own net.TcpStream client = net.connectAsync("127.0.0.1", server.localPort(), DEADLINE);
+    own net.TcpStream peerOwner = server.acceptAsync(DEADLINE);
+    server.close();
 """
-TRANSFER = """    NativeBuffer s_data = new NativeBuffer(SIZE);
-    s_data[SIZE - 1] = 71;
-    if (s_client.writeAsync(s_data, 0, SIZE, DEADLINE) != SIZE) { throw Unexpected(); }
-    s_data[SIZE - 1] = 0;
-    int64 v_used = 0;
-    while (v_used < SIZE) {
-        int64 v_n = s_peer.readAsync(s_data, v_used, SIZE - v_used, DEADLINE);
-        if (v_n <= 0) { throw Unexpected(); }
-        v_used = v_used + v_n;
+TRANSFER = """    own NativeBuffer dataOwner = new NativeBuffer(SIZE);
+    dataOwner[SIZE - 1] = 71;
+    if (client.writeAsync(dataOwner, 0, SIZE, DEADLINE) != SIZE) { throw Unexpected(); }
+    dataOwner[SIZE - 1] = 0;
+    int64 used = 0;
+    while (used < SIZE) {
+        int64 nValue = peerOwner.readAsync(dataOwner, used, SIZE - used, DEADLINE);
+        if (nValue <= 0) { throw Unexpected(); }
+        used = used + nValue;
     }
-    if (s_data[SIZE - 1] != 71) { throw Unexpected(); }
-    s_client.close();
-    s_peer.close();
+    if (dataOwner[SIZE - 1] != 71) { throw Unexpected(); }
+    client.close();
+    peerOwner.close();
 """
 TIMEOUT = """    try {
-        net.TcpStream s_never = s_server.acceptAsync(DEADLINE);
+        own net.TcpStream never = server.acceptAsync(DEADLINE);
         throw Unexpected();
-    } catch (net.NetworkError v_error) {
-        if (v_error.v_operation != "timeout") { throw Unexpected(); }
+    } catch (net.NetworkError errorValue) {
+        if (errorValue.operationValue != "timeout") { throw Unexpected(); }
     }
-    s_server.close();
+    server.close();
 """
-CANCEL = """    Channel<int64> s_ready = new Channel<int64>(1, 8);
-    Sender<int64> v_signal = s_ready.sender();
-    Receiver<int64> v_wait = s_ready.receiver();
+CANCEL = """    own Channel<int64> readyOwner = new Channel<int64>(1, 8);
+    Sender<int64> signal = readyOwner.sender();
+    Receiver<int64> waitValue = readyOwner.receiver();
     {
-        Task<void> s_child = async {
+        own Task<void> childOwner = async {
             try {
 BODY
                 throw Unexpected();
             } finally {
-                v_signal.trySend(-1);
+                signal.trySend(-1);
                 print("withdraw");
             }
         };
-        int64 v_item = 0;
-        ReceiveResult<int64> v_delivery1 = v_wait.receive();
-        if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
-        if (v_delivery1.status != ChannelStatus.Received || v_item != 1) { throw Unexpected(); }
+        int64 itemValue = 0;
+        ReceiveResult<int64> delivery1 = waitValue.receive();
+        if (delivery1.status == ChannelStatus.Received) { itemValue = delivery1.value; }
+        if (delivery1.status != ChannelStatus.Received || itemValue != 1) { throw Unexpected(); }
     }
     yield();
 """
-SIGNAL = "    v_signal.send(1);\n"
+SIGNAL = "    signal.send(1);\n"
 
 
 def source(plan: Plan):
@@ -70,10 +70,10 @@ def source(plan: Plan):
     if plan.stage == "timeout":
         body = LISTEN + TIMEOUT
     elif plan.stage.startswith("cancel-"):
-        operation = LISTEN + SIGNAL + "    net.TcpStream s_idle = s_server.acceptAsync(DEADLINE);"
+        operation = LISTEN + SIGNAL + "    own net.TcpStream idle = server.acceptAsync(DEADLINE);"
         if plan.stage == "cancel-read":
-            operation = PAIR + "    NativeBuffer s_data = new NativeBuffer(1);\n" + SIGNAL + \
-                        "    s_peer.readAsync(s_data, 0, 1, DEADLINE);"
+            operation = PAIR + "    own NativeBuffer dataOwner = new NativeBuffer(1);\n" + SIGNAL + \
+                        "    peerOwner.readAsync(dataOwner, 0, 1, DEADLINE);"
         body = CANCEL.replace("BODY", "\n".join("            " + line for line in operation.splitlines()))
     else:
         body = PAIR + TRANSFER

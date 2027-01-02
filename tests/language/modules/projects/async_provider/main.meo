@@ -2,49 +2,51 @@ module async_provider;
 import std.process as p;
 import std.console as io;
 
-extern "C" NativePtr test_idle(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
-extern "C" void test_withhold(NativePtr v_handle);
-extern "C" void test_unsubscribe(NativePtr v_handle);
+extern "C" NativePtr test_idle(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);
+extern "C" void test_withhold(NativePtr handleValue);
+extern "C" void test_unsubscribe(NativePtr handleValue);
 
-void onValue(int64 v_value) { io.print(v_value); }
+void onValue(int64 valueData) { io.print(valueData); }
 
 // Only a helper owns native registration state. Output is provisional until exit.
-void helper(bool v_stall) {
+void helper(bool stallValue) {
     unsafe {
-        if (v_stall) {
-            NativeCallback s_stalled = new NativeCallback(test_idle, test_withhold, onValue);
-            s_stalled.close();
+        if (stallValue) {
+            own NativeCallback stalled = new NativeCallback(test_idle, test_withhold, onValue);
+            stalled.close();
         } else {
-            NativeCallback s_normal = new NativeCallback(test_idle, test_unsubscribe, onValue);
-            s_normal.close();
+            own NativeCallback normalOwner = new NativeCallback(test_idle, test_unsubscribe, onValue);
+            normalOwner.close();
         }
     }
     io.write("R");
 }
 
-bool supervise(string v_mode) {
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add(v_mode);
-    p.ChildProcess s_child = new p.ChildProcess("probe-async_provider.exe", w_args);
-    NativeBuffer s_reply = new NativeBuffer(1);
-    NativeBuffer w_reply = s_reply;
-    if (!s_child.waitAsync(p.StreamReady.Stdout, 5000).has(p.StreamReady.Stdout)) { return false; }
-    if (s_child.readStdout(w_reply, 0, 1) != 1 || s_reply[0] != 82) { return false; }
-    if (v_mode == "stall") {
+bool supervise(string modeValue) {
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add(modeValue);
+    own p.ChildProcess childOwner = new p.ChildProcess("probe-async_provider.exe", argsView);
+    own NativeBuffer reply = new NativeBuffer(1);
+    weak NativeBuffer replyView = reply;
+    if (!childOwner.waitAsync(p.StreamReady.Stdout, 5000).has(p.StreamReady.Stdout)) { return false; }
+    if (childOwner.readStdout(replyView, 0, 1) != 1 || reply[0] != 82) { return false; }
+    if (modeValue == "stall") {
         // Verify the drain warning and a missed exit deadline. Scope exit reaps the helper.
-        if (!s_child.waitAsync(p.StreamReady.Stderr, 5000).has(p.StreamReady.Stderr)) { return false; }
-        return s_child.waitAsync(p.StreamReady.Exit, 10) == p.StreamReady.none &&
-               s_child.exitCode() == null;
+        if (!childOwner.waitAsync(p.StreamReady.Stderr, 5000).has(p.StreamReady.Stderr)) { return false; }
+        if (childOwner.waitAsync(p.StreamReady.Exit, 10) != p.StreamReady.none) { return false; }
+        try { childOwner.exitCode(); }
+        catch (p.ProcessError error) { return error.operationValue == "still running" && error.codeValue == -1; }
+        return false;
     }
-    return s_child.waitAsync(p.StreamReady.Exit, 5000).has(p.StreamReady.Exit) &&
-           s_child.exitCode() == 0;
+    return childOwner.waitAsync(p.StreamReady.Exit, 5000).has(p.StreamReady.Exit) &&
+           childOwner.exitCode() == 0;
 }
 
 void main() {
-    string v_mode = p.argumentAt(0) ?? "";
-    if (v_mode == "stall" || v_mode == "normal") {
-        helper(v_mode == "stall");
+    string modeValue = p.argumentOr(0, "");
+    if (modeValue == "stall" || modeValue == "normal") {
+        helper(modeValue == "stall");
         return;
     }
     io.print(supervise("stall"));

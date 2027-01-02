@@ -1,6 +1,6 @@
 class Note {}
 
 void main() {
-    Map<string, weak Note> s_notes = new Map<string, weak Note>();
-    for (string v_key, int64 v_value in s_notes) {}
+    own Map<string, weak Note> notes = new Map<string, weak Note>();
+    for (string keyValue, int64 valueData in notes) {}
 }

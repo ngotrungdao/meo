@@ -1,6 +1,6 @@
 module jobs;
 import std.filesystem;
 
-public string loadAsync(string v_path) {
-    return filesystem.readTextAsync(v_path, 5);
+public string loadAsync(string pathValue) {
+    return filesystem.readTextAsync(pathValue, 5);
 }

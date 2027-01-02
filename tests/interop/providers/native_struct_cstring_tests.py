@@ -16,11 +16,11 @@ from tests.support.test_support import build_windows_executable
 
 
 DECL = "import std.console { print }; " + '''\
-extern "C" struct Words { cstring v_text as "text"; }
+extern "C" struct Words { cstring textValue2 as "text"; }
 extern "C" cstring text_pointer();
-extern "C" c_int accepts_text(cstring v_text);
-extern "C" c_int check(c_in Words v_word, bool v_present);
-extern "C" c_int mutate(c_inout Words v_word, c_in Words v_alias, c_inout Words v_again);
+extern "C" c_int accepts_text(cstring textValue2);
+extern "C" c_int check(c_in Words wordValue, bool presentValue);
+extern "C" c_int mutate(c_inout Words wordValue, c_in Words aliasValue, c_inout Words again);
 '''
 HEADER = '''\
 struct Words { const char *text; };
@@ -47,26 +47,26 @@ int mutate(struct Words *p, const struct Words *alias, struct Words *again) {
 '''
 BODY = '''\
 void main() {
-    Words v_default;
-    Words v_word = Words(null);
-    print(v_default.v_text == null);
-    print(v_word.v_text == null);
+    Words defaultValue;
+    Words wordValue = Words(null);
+    print(defaultValue.textValue2 == null);
+    print(wordValue.textValue2 == null);
     unsafe {
         print(accepts_text("h"));
-        print(check(v_word, false));
-        NativeConstPtr v_pointer = text_pointer();
-        v_word = Words(v_pointer);
-        print(check(v_word, true));
-        NativeConstPtr v_read = v_word.v_text;
-        print(v_read == v_pointer);
+        print(check(wordValue, false));
+        NativeConstPtr pointerValue = text_pointer();
+        wordValue = Words(pointerValue);
+        print(check(wordValue, true));
+        NativeConstPtr readValue = wordValue.textValue2;
+        print(readValue == pointerValue);
         // The provider guarantees six readable bytes, including the terminator.
-        print(v_word.v_text.copyUtf8Z(6) == "hello");
-        v_word.v_text = null;
-        print(check(v_word, false));
-        v_word.v_text = v_pointer;
-        print(check(v_word, true));
-        print(mutate(v_word, v_word, v_word));
-        print(v_word.v_text.copyUtf8Z(6) == "hello");
+        print(wordValue.textValue2.copyUtf8Z(6) == "hello");
+        wordValue.textValue2 = null;
+        print(check(wordValue, false));
+        wordValue.textValue2 = pointerValue;
+        print(check(wordValue, true));
+        print(mutate(wordValue, wordValue, wordValue));
+        print(wordValue.textValue2.copyUtf8Z(6) == "hello");
     }
 }
 '''
@@ -118,7 +118,7 @@ def main():
             if generated.read_text(encoding="utf-8") != "preserved":
                 raise RuntimeError("invalid header modified output")
         # A const char pointer is equally invalid for a declared const void pointer.
-        source.write_text(DECL.replace("cstring v_text", "NativeConstPtr v_text") +
+        source.write_text(DECL.replace("cstring textValue2", "NativeConstPtr textValue2") +
                           "void main() {}", encoding="utf-8")
         header.write_text(HEADER, encoding="utf-8")
         run(*command, success=False, contains="C header signature validation failed")
@@ -126,15 +126,15 @@ def main():
             raise RuntimeError("invalid reverse pointer type modified output")
         header.write_text(HEADER, encoding="utf-8")
         cases = [
-            (DECL.replace("cstring v_text", "cstring? v_text") + "void main() {}",
+            (DECL.replace("cstring textValue2", "cstring? textValue2") + "void main() {}",
              "C struct fields cannot be nullable"),
-            ('class Ordinary { cstring v_text; } void main() {}', "cstring"),
-            ('class Ordinary { cstring v_text; } void main() {}', "unknown"),
-            (DECL + 'void main() { Words v_w = Words(null); v_w.v_text.copyUtf8Z(6); }',
+            ('class Ordinary { cstring textValue2; } void main() {}', "cstring"),
+            ('class Ordinary { cstring textValue2; } void main() {}', "unknown"),
+            (DECL + 'void main() { Words w = Words(null); w.textValue2.copyUtf8Z(6); }',
              "requires an unsafe block"),
-            (DECL + 'void main() { Words v_w = Words(null); NativePtr v_p = v_w.v_text; }',
+            (DECL + 'void main() { Words w = Words(null); NativePtr p = w.textValue2; }',
              "expected NativePtr, got NativeConstPtr"),
-            (DECL + 'void main() { Words v_w = Words("hello"); }',
+            (DECL + 'void main() { Words w = Words("hello"); }',
              "expected NativeConstPtr"),
         ]
         for program, diagnostic in cases:

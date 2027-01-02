@@ -3,52 +3,52 @@ import std.net as net;
 
 void main() {
     try {
-        net.TcpStream s_bad = net.connectAsync("localhost", 80);
-    } catch (net.NetworkError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code != 0);
+        own net.TcpStream badOwner = net.connectAsync("localhost", 80);
+    } catch (net.NetworkError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue != 0);
     }
-    net.TcpListener s_server = net.listen("127.0.0.1", 0);
-    int64 v_port = s_server.localPort();
+    own net.TcpListener server = net.listen("127.0.0.1", 0);
+    int64 portValue = server.localPort();
     try {
-        net.TcpStream s_none = s_server.acceptAsync(5);
-    } catch (net.NetworkError v_accept) {
-        print(v_accept.v_operation);
+        own net.TcpStream noneOwner = server.acceptAsync(5);
+    } catch (net.NetworkError acceptValue) {
+        print(acceptValue.operationValue);
     }
-    Task<void> s_sender = async {
-        net.TcpStream s_client = net.connectAsync("127.0.0.1", v_port);
-        NativeBuffer s_out = new NativeBuffer(1);
-        NativeBuffer w_out = s_out;
-        s_out[0] = 93;
-        s_client.writeAsync(w_out, 0, 1, 5000);
-        s_client.readAsync(w_out, 0, 1);
+    own Task<void> senderOwner = async {
+        own net.TcpStream client = net.connectAsync("127.0.0.1", portValue);
+        own NativeBuffer outOwner = new NativeBuffer(1);
+        weak NativeBuffer outView = outOwner;
+        outOwner[0] = 93;
+        client.writeAsync(outView, 0, 1, 5000);
+        client.readAsync(outView, 0, 1);
     };
-    net.TcpStream s_peer = s_server.acceptAsync(5000);
-    NativeBuffer s_in = new NativeBuffer(1);
-    NativeBuffer w_in = s_in;
-    print(s_peer.readAsync(w_in, 0, 1));
+    own net.TcpStream peerOwner = server.acceptAsync(5000);
+    own NativeBuffer inOwner = new NativeBuffer(1);
+    weak NativeBuffer inView = inOwner;
+    print(peerOwner.readAsync(inView, 0, 1));
     try {
-        s_peer.readAsync(w_in, 0, 1, 5);
-    } catch (net.NetworkError v_read) {
-        print(v_read.v_operation);
+        peerOwner.readAsync(inView, 0, 1, 5);
+    } catch (net.NetworkError readValue) {
+        print(readValue.operationValue);
     }
-    print(s_in[0]);
+    print(inOwner[0]);
     try {
-        s_peer.writeAsync(w_in, 1, 1);
-    } catch (net.NetworkError v_write) {
-        print(v_write.v_operation);
+        peerOwner.writeAsync(inView, 1, 1);
+    } catch (net.NetworkError write) {
+        print(write.operationValue);
     }
-    s_peer.close();
-    await s_sender;
+    peerOwner.close();
+    await senderOwner;
     try {
-        s_peer.readAsync(w_in, 0, 1, 0);
-    } catch (net.NetworkError v_closed) {
-        print(v_closed.v_operation);
+        peerOwner.readAsync(inView, 0, 1, 0);
+    } catch (net.NetworkError closedValue) {
+        print(closedValue.operationValue);
     }
-    s_server.close();
+    server.close();
     try {
-        net.TcpStream s_refused = net.connectAsync("127.0.0.1", v_port, 5000);
-    } catch (net.NetworkError v_connect) {
-        print(v_connect.v_operation);
+        own net.TcpStream refused = net.connectAsync("127.0.0.1", portValue, 5000);
+    } catch (net.NetworkError connect) {
+        print(connect.operationValue);
     }
 }

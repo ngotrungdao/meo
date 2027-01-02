@@ -1,34 +1,34 @@
 import std.console { print };
 
-void pairs<K : value, V : value, S : iterable<K, V>>(S w_source) {
-    for (K v_key, V v_value in w_source) {
-        print(v_key);
-        print(v_value);
+void pairs<K : value, V : value, S : iterable<K, V>>(weak S sourceView) {
+    for (K keyValue, V valueData in sourceView) {
+        print(keyValue);
+        print(valueData);
     }
 }
 class Item {}
 class Visitor {
-    void visit<S : iterable<K, V>, K : object, V : object>(S w_source) {
-        for (K w_key, V w_value in w_source) {
-            print(w_key != null);
-            print(w_value != null);
+    void visit<S : iterable<K, V>, K : object, V : object>(weak S sourceView) {
+        for (weak K keyView, weak V valueView in sourceView) {
+            print(keyView != null);
+            print(valueView != null);
             break;
         }
     }
 }
 void main() {
-    Map<string, int64> s_map = new Map<string, int64>();
-    Map<string, int64> w_map = s_map;
-    s_map.insert("key", 7);
-    pairs(w_map);
-    pairs<string, int64, Map<string, int64>>(w_map);
-    Map<weak Item, weak Item> s_links = new Map<weak Item, weak Item>();
-    Map<weak Item, weak Item> w_links = s_links;
-    Item s_key = new Item();
-    Item w_ref_key = s_key;
-    Item s_value = new Item();
-    Item w_ref_value = s_value;
-    s_links.insert(w_ref_key, w_ref_value);
-    Visitor s_visitor = new Visitor();
-    s_visitor.visit(w_links);
+    own Map<string, int64> map = new Map<string, int64>();
+    weak Map<string, int64> mapView = &map;
+    map.insert("key", 7);
+    pairs(mapView);
+    pairs<string, int64, Map<string, int64>>(mapView);
+    own Map<weak Item, weak Item> links = new Map<weak Item, weak Item>();
+    weak Map<weak Item, weak Item> linksView = &links;
+    own Item keyOwner = new Item();
+    weak Item ref_key = &keyOwner;
+    own Item valueOwner = new Item();
+    weak Item ref_value = &valueOwner;
+    links.insert(ref_key, ref_value);
+    own Visitor visitorOwner = new Visitor();
+    visitorOwner.visit(linksView);
 }

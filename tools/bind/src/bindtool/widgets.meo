@@ -5,103 +5,103 @@ import std.filesystem;
 import std.order;
 import std.text;
 
-void packSample(Toolchain w_tool,string v_dir,string v_archive,List<string> w_objects) {
-    bool v_win = w_tool?.v_os == "windows";
-    string v_exe = "/usr/bin/ar";
-    if (v_win) { v_exe = paths.parent(w_tool?.v_compiler ?? "")+"/llvm/bin/llvm-ar.exe"; }
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("rcs"); s_args.add(v_archive);
-    for (string v_obj in w_objects) {
-        if (v_win) {
-            string v_path = checkedFile(v_dir,v_obj);
-            NativeBuffer s_header = new NativeBuffer(20);
-            NativeBuffer w_header = s_header;
-            obligation(filesystem.readAt(v_path,w_header,0) == 20 && s_header[0] == 100 && s_header[1] == 134,"expected AMD64 COFF");
-            NativeBuffer s_zero = new NativeBuffer(4);
-            NativeBuffer w_zero = s_zero;
-            s_zero[0] = 0; s_zero[1] = 0; s_zero[2] = 0; s_zero[3] = 0;
-            obligation(filesystem.writeAt(v_path,w_zero,4,4) == 4,"cannot normalize COFF timestamp");
+void packSample(weak Toolchain toolView,string dir,string archiveValue,weak List<string> objectsView) {
+    bool win = (toolView?.osValue ?? throw ReviewError("expired input")) == "windows";
+    string exeValue = "/usr/bin/ar";
+    if (win) { exeValue = paths.parent(toolView?.compilerValue ?? "")+"/llvm/bin/llvm-ar.exe"; }
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("rcs"); argsOwner.add(archiveValue);
+    for (string objValue in objectsView) {
+        if (win) {
+            string pathValue = checkedFile(dir,objValue);
+            own NativeBuffer header = new NativeBuffer(20);
+            weak NativeBuffer headerView = header;
+            obligation(filesystem.readAt(pathValue,headerView,0) == 20 && header[0] == 100 && header[1] == 134,"expected AMD64 COFF");
+            own NativeBuffer zero = new NativeBuffer(4);
+            weak NativeBuffer zeroView = zero;
+            zero[0] = 0; zero[1] = 0; zero[2] = 0; zero[3] = 0;
+            obligation(filesystem.writeAt(pathValue,zeroView,4,4) == 4,"cannot normalize COFF timestamp");
         }
-        s_args.add(v_obj);
+        argsOwner.add(objValue);
     }
-    sampleRun(v_exe,v_dir,w_args);
+    sampleRun(exeValue,dir,argsView);
 }
 
-void widgetSample(Toolchain w_tool,json.Document w_doc,json.Node w_recipe,string v_temp,string v_pkg,string v_input) {
-    string v_vendor = v_temp+"/lvgl-9.6.1";
-    string v_dir = v_temp+"/objects";
-    filesystem.createDirectory(v_dir);
-    List<string> s_tar = new List<string>();
-    List<string> w_tar = s_tar;
+void widgetSample(weak Toolchain toolView,weak json.Document doc,weak json.Node recipeView,string tempValue,string pkgValue,string inputValue) {
+    string vendor = tempValue+"/lvgl-9.6.1";
+    string dir = tempValue+"/objects";
+    filesystem.createDirectory(dir);
+    own List<string> tarOwner = new List<string>();
+    weak List<string> tarView = &tarOwner;
     // GNU tar otherwise looks up gzip on the consumer's isolated PATH.
-    if (w_tool?.v_os == "linux") { s_tar.add("--use-compress-program=/usr/bin/gzip"); }
-    s_tar.add("-xf"); s_tar.add(v_input); s_tar.add("lvgl-9.6.1/src"); s_tar.add("lvgl-9.6.1/include");
-    s_tar.add("lvgl-9.6.1/lvgl.h"); s_tar.add("lvgl-9.6.1/lv_version.h"); s_tar.add("lvgl-9.6.1/LICENCE.txt");
-    sampleRun(sampleTar(w_tool?.v_os ?? ""),v_temp,w_tar);
-    json.Node w_files = field(w_doc,w_recipe,"files");
-    string v_header = textField(w_doc,w_files,"tree.h");
-    putText(v_pkg+"/tree.h",v_header+"\n/*\n"+filesystem.readText(v_vendor+"/LICENCE.txt",v_documentLimit)+"\n*/\n",true);
-    putText(v_temp+"/tree.h",v_header,true);
-    putText(v_temp+"/provider.c",textField(w_doc,w_files,"provider.c"),true);
-    Option s_ops = new Option("", "");
-    Option w_ops = s_ops;
-    recipeOperations(w_doc,w_recipe, w_ops);
-    putText(v_temp+"/calls.h",s_ops.v_value,true);
-    putText(v_temp+"/registry.h",supportTemplate().replaceAll("SLOT_COUNT","3").replaceAll("ns_","meo_tree_"),true);
-    string v_src = v_vendor+"/src";
-    string v_memory = "stdlib/builtin/lv_mem_core_builtin.c";
-    List<string> s_items = new List<string>();
-    List<string> w_items = s_items;
-    paths.walk(v_src,w_items,64,65534,v_documentLimit);
-    List<string> s_patterns = new List<string>();
-    List<string> w_patterns = s_patterns;
-    appendLines(w_doc,w_recipe,"units",w_patterns);
-    List<string> s_selected = new List<string>();
-    List<string> w_selected = s_selected;
-    bool v_mem = false;
-    for (string v_item in s_items) {
-        if (!v_item.endsWith(".c")) { continue; }
-        for (string v_pattern in s_patterns) {
-            int64 v_star = v_pattern.indexOf("*");
-            bool v_match = v_pattern == v_item;
-            if (v_star >= 0 && v_item.startsWith(v_pattern.slice(0,v_star))) {
-                v_match = v_pattern.contains("**") || !v_item.slice(v_star,v_item.codePointCount()).contains("/");
+    if ((toolView?.osValue ?? throw ReviewError("expired input")) == "linux") { tarOwner.add("--use-compress-program=/usr/bin/gzip"); }
+    tarOwner.add("-xf"); tarOwner.add(inputValue); tarOwner.add("lvgl-9.6.1/src"); tarOwner.add("lvgl-9.6.1/include");
+    tarOwner.add("lvgl-9.6.1/lvgl.h"); tarOwner.add("lvgl-9.6.1/lv_version.h"); tarOwner.add("lvgl-9.6.1/LICENCE.txt");
+    sampleRun(sampleTar(toolView?.osValue ?? ""),tempValue,tarView);
+    weak json.Node filesView = field(doc,recipeView,"files");
+    string headerValue = textField(doc,filesView,"tree.h");
+    putText(pkgValue+"/tree.h",headerValue+"\n/*\n"+filesystem.readText(vendor+"/LICENCE.txt",documentLimit)+"\n*/\n",true);
+    putText(tempValue+"/tree.h",headerValue,true);
+    putText(tempValue+"/provider.c",textField(doc,filesView,"provider.c"),true);
+    own Option ops = new Option("", "");
+    weak Option opsView = &ops;
+    recipeOperations(doc,recipeView, opsView);
+    putText(tempValue+"/calls.h",ops.valueData,true);
+    putText(tempValue+"/registry.h",supportTemplate().replaceAll("SLOT_COUNT","3").replaceAll("ns_","meo_tree_"),true);
+    string srcValue = vendor+"/src";
+    string memory = "stdlib/builtin/lv_mem_core_builtin.c";
+    own List<string> items = new List<string>();
+    weak List<string> itemsView = &items;
+    paths.walk(srcValue,itemsView,64,65534,documentLimit);
+    own List<string> patterns = new List<string>();
+    weak List<string> patternsView = &patterns;
+    appendLines(doc,recipeView,"units",patternsView);
+    own List<string> selected = new List<string>();
+    weak List<string> selectedView = &selected;
+    bool mem = false;
+    for (string itemValue in items) {
+        if (!itemValue.endsWith(".c")) { continue; }
+        for (string patternValue in patterns) {
+            int64 starValue = patternValue.indexOf("*");
+            bool matchValue = patternValue == itemValue;
+            if (starValue >= 0 && itemValue.startsWith(patternValue.slice(0,starValue))) {
+                matchValue = patternValue.contains("**") || !itemValue.slice(starValue,itemValue.codePointCount()).contains("/");
             }
-            if (v_match) {
-                if (v_item == v_memory) { v_mem = true; }
-                else { s_selected.add(v_src+"/"+v_item); }
+            if (matchValue) {
+                if (itemValue == memory) { mem = true; }
+                else { selected.add(srcValue+"/"+itemValue); }
                 break;
             }
         }
     }
-    obligation(v_mem && s_selected.count() == 185,"LVGL unit selection drift");
-    order.sortStrings(w_selected);
-    string v_compiler = w_tool?.v_compiler ?? "";
-    List<string> s_cc = new List<string>();
-    List<string> w_cc = s_cc;
-    appendLines(w_doc,w_recipe,"flags",w_cc);
-    s_cc.add("-Dlv_malloc_core=tree_malloc"); s_cc.add("-Dlv_realloc_core=tree_realloc"); s_cc.add("-Dlv_free_core=tree_free");
-    s_cc.add("-c"); s_cc.add(v_src+"/"+v_memory);
-    final string v_memLog = cTool(v_compiler,v_dir,w_cc,"");
-    int64 v_i = 0;
-    while (v_i < s_selected.count()) {
-        s_cc.clear();
-        appendLines(w_doc,w_recipe,"flags",w_cc);
-        s_cc.add("-c");
-        int64 v_limit = v_i+48;
-        while (v_i < s_selected.count() && v_i < v_limit) { s_cc.add(s_selected[v_i]); v_i = v_i+1; }
-        final string v_log = cTool(v_compiler,v_dir,w_cc,"");
+    obligation(mem && selected.count() == 185,"LVGL unit selection drift");
+    order.sortStrings(selectedView);
+    string compilerValue = toolView?.compilerValue ?? "";
+    own List<string> cc = new List<string>();
+    weak List<string> ccView = &cc;
+    appendLines(doc,recipeView,"flags",ccView);
+    cc.add("-Dlv_malloc_core=tree_malloc"); cc.add("-Dlv_realloc_core=tree_realloc"); cc.add("-Dlv_free_core=tree_free");
+    cc.add("-c"); cc.add(srcValue+"/"+memory);
+    final string memLog = cTool(compilerValue,dir,ccView,"");
+    int64 iValue = 0;
+    while (iValue < selected.count()) {
+        cc.clear();
+        appendLines(doc,recipeView,"flags",ccView);
+        cc.add("-c");
+        int64 limitValue = iValue+48;
+        while (iValue < selected.count() && iValue < limitValue) { cc.add(selected[iValue]); iValue = iValue+1; }
+        final string log = cTool(compilerValue,dir,ccView,"");
     }
-    List<string> s_objects = new List<string>();
-    List<string> w_ref_objects = s_objects;
-    paths.walk(v_dir,w_ref_objects,1,256,65536);
-    obligation(s_objects.count() == 186,"incomplete LVGL build");
-    packSample(w_tool,v_dir,v_pkg+"/tree.a",w_ref_objects);
-    s_cc.clear(); appendLines(w_doc,w_recipe,"flags",w_cc);
-    s_cc.add("-I"); s_cc.add(v_temp); s_cc.add("-I"); s_cc.add(v_vendor);
-    s_cc.add("-c"); s_cc.add(v_temp+"/provider.c"); s_cc.add("-o"); s_cc.add("backend.o");
-    final string v_backend = cTool(v_compiler,v_dir,w_cc,"");
-    s_objects.clear(); s_objects.add("backend.o");
-    packSample(w_tool,v_dir,v_pkg+"/tree.a",w_ref_objects);
+    own List<string> objectsOwner = new List<string>();
+    weak List<string> ref_objects = &objectsOwner;
+    paths.walk(dir,ref_objects,1,256,65536);
+    obligation(objectsOwner.count() == 186,"incomplete LVGL build");
+    packSample(toolView,dir,pkgValue+"/tree.a",ref_objects);
+    cc.clear(); appendLines(doc,recipeView,"flags",ccView);
+    cc.add("-I"); cc.add(tempValue); cc.add("-I"); cc.add(vendor);
+    cc.add("-c"); cc.add(tempValue+"/provider.c"); cc.add("-o"); cc.add("backend.o");
+    final string backendValue = cTool(compilerValue,dir,ccView,"");
+    objectsOwner.clear(); objectsOwner.add("backend.o");
+    packSample(toolView,dir,pkgValue+"/tree.a",ref_objects);
 }

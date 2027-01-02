@@ -2,12 +2,12 @@ alias Action = void Function();
 void safe() {}
 void pause() { yield(); }
 void main() {
-    Action v_job = safe;
-    Action v_next = safe;
+    Action jobValue = safe;
+    Action nextValue = safe;
     while (true) {
-        try {} finally { v_job(); }
-        v_job = v_next;
-        v_next = pause;
+        try {} finally { jobValue(); }
+        jobValue = nextValue;
+        nextValue = pause;
         continue;
     }
 }

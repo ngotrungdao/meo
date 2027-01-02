@@ -16,18 +16,18 @@ import tempfile
 
 DECLARATIONS = "import std.console { print }; " + """\
 extern "C" struct CPoint {
-    c_int v_x as "x";
-    int64 v_y as "y";
+    c_int xValue as "x";
+    int64 yValue as "y";
 }
 extern "C" struct CMeasure {
-    int64 v_serial as "serial";
-    float64 v_fraction as "fraction";
+    int64 serialValue as "serial";
+    float64 fraction as "fraction";
 }
-extern "C" c_int point_read(c_in CPoint v_point);
-extern "C" void point_update(c_inout CPoint v_point, c_in CPoint v_alias);
-extern "C" c_int point_increment(c_inout CPoint v_point);
-extern "C" c_int point_order(c_in CPoint v_point, c_int v_number);
-extern "C" void measure_bridge(c_in CMeasure v_input, c_inout CMeasure v_output);
+extern "C" c_int point_read(c_in CPoint pointValue);
+extern "C" void point_update(c_inout CPoint pointValue, c_in CPoint aliasValue);
+extern "C" c_int point_increment(c_inout CPoint pointValue);
+extern "C" c_int point_order(c_in CPoint pointValue, c_int numberValue);
+extern "C" void measure_bridge(c_in CMeasure inputValue, c_inout CMeasure outputValue);
 """
 HEADER = """\
 #include <stdint.h>
@@ -106,24 +106,24 @@ def main():
         bridge.write_text(BRIDGE, encoding="utf-8")
         source.write_text(DECLARATIONS + """\
 void main() {
-    CPoint v_point = CPoint(40, 100);
+    CPoint pointValue = CPoint(40, 100);
     unsafe {
-        point_update(v_point, v_point);
-        print(point_read(v_point));
+        point_update(pointValue, pointValue);
+        print(point_read(pointValue));
     }
-    print(v_point.v_y);
-    v_point.v_x = -7;
-    unsafe { print(point_read(v_point)); }
-    unsafe { print(point_order(v_point, point_increment(v_point))); }
-    print(v_point == CPoint(-6, 42));
-    CPoint v_default;
-    print(v_default == CPoint(0, 0));
-    CMeasure v_measure = CMeasure(100, 1.0);
-    CMeasure v_result;
-    unsafe { measure_bridge(v_measure, v_result); }
-    print(v_result == CMeasure(103, 1.5));
-    unsafe { measure_bridge(v_measure, v_measure); }
-    print(v_measure == CMeasure(103, 1.5));
+    print(pointValue.yValue);
+    pointValue.xValue = -7;
+    unsafe { print(point_read(pointValue)); }
+    unsafe { print(point_order(pointValue, point_increment(pointValue))); }
+    print(pointValue == CPoint(-6, 42));
+    CPoint defaultValue;
+    print(defaultValue == CPoint(0, 0));
+    CMeasure measure = CMeasure(100, 1.0);
+    CMeasure resultValue;
+    unsafe { measure_bridge(measure, resultValue); }
+    print(resultValue == CMeasure(103, 1.5));
+    unsafe { measure_bridge(measure, measure); }
+    print(measure == CMeasure(103, 1.5));
 }
 """, encoding="utf-8")
         run(compiler, "--emit-c", "--c-header", header, source, generated)
@@ -206,8 +206,8 @@ void main() {
                                "void main() {", "void main() { print(process.argumentCount());", 1))
             else:
                 program = ("module lib; " + DECLARATIONS +
-                           'export "C" int64 value() { CPoint v_point = CPoint(40, 0); '
-                           "unsafe { point_update(v_point, v_point); } return v_point.v_y; }")
+                           'export "C" int64 value() { CPoint pointValue = CPoint(40, 0); '
+                           "unsafe { point_update(pointValue, pointValue); } return pointValue.yValue; }")
             (module / "main.meo").write_text(program, encoding="utf-8")
             run(compiler, "build", cwd=package)
             if kind == "application":
@@ -254,12 +254,12 @@ if lib.meo_p3_lib_context_destroy(context): sys.exit(3)
         if generated.read_text(encoding="utf-8") != "preserved":
             raise RuntimeError("missing native struct header modified output")
         for statement in (
-            "CPoint v_point = CPoint(2147483648, 0);",
-            "CPoint v_point = CPoint(0, 0); v_point.v_x = -2147483649;",
-            "Holder s_holder = new Holder(); s_holder.v_point.v_x = 2147483648;",
+            "CPoint pointValue = CPoint(2147483648, 0);",
+            "CPoint pointValue = CPoint(0, 0); pointValue.xValue = -2147483649;",
+            "own Holder holder = new Holder(); holder.pointValue.xValue = 2147483648;",
         ):
-            source.write_text(DECLARATIONS + "class Holder { CPoint v_point; } "
-                              "void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+            source.write_text(DECLARATIONS + "class Holder { CPoint pointValue; } "
+                              "void main() { own NativeBuffer buffer = new NativeBuffer(3); "
                               + statement + " }", encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", header, source, generated)
             allocation_probe = TESTS / "memory/allocations/providers/allocation_probe.c"
@@ -276,25 +276,25 @@ if lib.meo_p3_lib_context_destroy(context): sys.exit(3)
              "requires a matching non-null local"),
             (DECLARATIONS + "void main() { unsafe { point_read(null); } }",
              "requires a matching non-null local"),
-            (DECLARATIONS + "void main() { CPoint? v_point = null; unsafe { point_read(v_point); } }",
+            (DECLARATIONS + "void main() { CPoint? pointValue = null; unsafe { point_read(pointValue); } }",
              "requires a matching non-null local"),
-            (DECLARATIONS.replace('int64 v_y as "y";', 'int64 v_y as "x";') + "void main() {}",
+            (DECLARATIONS.replace('int64 yValue as "y";', 'int64 yValue as "x";') + "void main() {}",
              "duplicate C struct field"),
-            (DECLARATIONS.replace('c_int v_x as "x";', 'c_int v_x as "1x";') + "void main() {}",
+            (DECLARATIONS.replace('c_int xValue as "x";', 'c_int xValue as "1x";') + "void main() {}",
              "portable C identifier"),
-            ('enum Point { Origin } extern "C" void f(c_in Point v_point); void main() {}',
+            ('enum Point { Origin } extern "C" void f(c_in Point pointValue); void main() {}',
              "requires a C struct type"),
-            ('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
+            ('extern "C" struct CPoint { c_int xValue as "x"; int64 yValue as "y"; } '
              'export "C" CPoint point_make() { return CPoint(1, 2); } void main() {}',
              "C export result struct 'CPoint' must be non-empty and contain only supported values"),
-            ('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
-             'export "C" void point_value(CPoint v_point) {} void main() {}',
+            ('extern "C" struct CPoint { c_int xValue as "x"; int64 yValue as "y"; } '
+             'export "C" void point_value(CPoint pointValue) {} void main() {}',
              "C export parameter struct 'CPoint' must be non-empty and contain only supported values"),
         ):
             source.write_text(program, encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", header, source, generated,
                 success=False, contains=diagnostic)
-        source.write_text('extern "C" struct CPoint { c_int v_x as "x"; int64 v_y as "y"; } '
+        source.write_text('extern "C" struct CPoint { c_int xValue as "x"; int64 yValue as "y"; } '
                           'void main() {}', encoding="utf-8")
         run(compiler, "--emit-c", source, generated, success=False, contains="require at least one --c-header")
         run(compiler, "--emit-c", "--c-header", header, source, generated)

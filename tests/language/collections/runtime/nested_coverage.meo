@@ -1,12 +1,12 @@
 import std.console { print };
-class Options { bool v_enabled; }
+class Options { bool enabled; }
 enum Mode : uint8 { On, Off }
-bool test(bool v_value) { return v_value; }
-int64 fromPattern(Options w_options) {
-    switch (w_options) {
-        case is Options w_live:
-            bool v_flag = w_live?.v_enabled ?? false;
-            switch (v_flag) {
+bool test(bool valueData) { return valueData; }
+int64 fromPattern(weak Options options) {
+    switch (options) {
+        case is weak Options liveView:
+            bool flagValue = liveView?.enabled ?? false;
+            switch (flagValue) {
                 case true: return 1;
                 case false: return 2;
             }
@@ -15,74 +15,73 @@ int64 fromPattern(Options w_options) {
 }
 int64 fromLocal() {
     while (true) {
-        Mode v_mode = Mode.On;
-        switch (v_mode) {
+        Mode modeValue = Mode.On;
+        switch (modeValue) {
             case Mode.On: return 3;
             case Mode.Off: return 4;
         }
         break;
     }
 }
-int64 fromCall(bool v_flag) {
-    switch (v_flag) {
+int64 fromCall(bool flagValue) {
+    switch (flagValue) {
         case true:
-            switch (test(v_flag)) {
+            switch (test(flagValue)) {
                 case true: return 5;
                 case false: return 6;
             }
         case false: return 7;
     }
 }
-T identity<T : value>(T v_input) { return v_input; }
-int64 fromLoop(bool v_flag) {
-    List<bool> s_items = new List<bool>();
-    s_items.add(v_flag);
-    for (bool v_item in s_items) {
-        switch (v_item) {
+T identity<T : value>(T inputValue) { return inputValue; }
+int64 fromLoop(bool flagValue) {
+    own List<bool> items = new List<bool>();
+    items.add(flagValue);
+    for (bool itemValue in items) {
+        switch (itemValue) {
             case true: return 8;
             case false: continue;
         }
     }
     return 9;
 }
-int64 guarded(bool v_flag, int64? v_input) {
-    switch (v_flag) {
+int64 guarded(bool flagValue, bool hasInput, int64 inputValue) {
+    switch (flagValue) {
         case true:
-            bool? v_option = v_flag;
-            if (v_option == null) { return 0; }
-            switch (identity(v_option)) {
-                case true: if (v_input == null) { return 0; } break;
+            bool option = flagValue;
+            if (!flagValue) { return 0; }
+            switch (identity(option)) {
+                case true: if (!hasInput) { return 0; } break;
                 case false: return 0;
             }
         case false: return 0;
     }
-    return v_input;
+    return inputValue;
 }
 void changedInput() {
-    bool? v_flag = true;
-    if (v_flag == null) { return; }
-    while (true) {
-        switch (identity(identity(v_flag))) {
+    bool flagValue = true;
+    bool active = true;
+    while (active) {
+        switch (identity(identity(flagValue))) {
             case true: print("present");
             case false: print("unexpected");
         }
-        if (v_flag == null) { break; }
-        v_flag = null;
+        active = false;
     }
 }
 void main() {
     changedInput();
-    Options s_options = new Options();
-    Options w_ref_options = s_options;
-    s_options.v_enabled = true;
-    print(fromPattern(w_ref_options));
-    s_options.v_enabled = false;
-    print(fromPattern(w_ref_options));
+    own Options optionsOwner = new Options();
+    weak Options ref_options = &optionsOwner;
+    optionsOwner.enabled = true;
+    print(fromPattern(ref_options));
+    optionsOwner.enabled = false;
+    print(fromPattern(ref_options));
     print(fromLocal());
     print(fromCall(true));
     print(fromCall(false));
     print(fromLoop(true));
     print(fromLoop(false));
-    print(guarded(true, 10));
-    print(guarded(true, null));
+    print(guarded(true, true, 10));
+    print(guarded(true, false, 0));
 }

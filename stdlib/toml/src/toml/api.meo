@@ -1,97 +1,97 @@
 module toml;
 import std.text;
 
-public exception TomlError { string v_path; string v_reason; }
-extern "C" atomic_safe c_owned uint8 meoConfigParse(const nativebuffer v_source, int64 v_size);
-extern "C" atomic_safe void meoConfigDrop(c_inout uint8 v_state);
-extern "C" atomic_safe int64 meoConfigRead(nativeresource v_state, const nativebuffer v_path, int64 v_n, int64 v_mode, int64 v_index, nativebuffer v_data, int64 v_size);
+public exception TomlError { string pathValue; string reasonValue; }
+extern "C" atomic_safe c_owned uint8 meoConfigParse(const nativebuffer sourceValue, int64 sizeValue);
+extern "C" atomic_safe void meoConfigDrop(c_inout uint8 stateValue);
+extern "C" atomic_safe int64 meoConfigRead(nativeresource stateValue, const nativebuffer pathValue, int64 nValue, int64 modeValue, int64 indexValue, nativebuffer dataValue, int64 sizeValue);
 
 public class Document {
-    NativeResource<meoConfigDrop> _e_state;
+    embed NativeResource<meoConfigDrop> _stateChild;
 
-    constructor(string v_source, int64 v_limit) {
-        int64 v_n = v_source.byteLength();
-        if (v_n > v_limit || v_n > 2147483600) { throw TomlError("", "size"); }
-        NativeBuffer s_src = new NativeBuffer(v_n);
-        NativeBuffer w_src = s_src;
-        int64 v_written = text.encodeUtf8(v_source, w_src, 0);
-        NativeBuffer s_error = new NativeBuffer(200);
-        NativeBuffer w_error = s_error;
+    constructor(string sourceValue, int64 limitValue) {
+        int64 nValue = sourceValue.byteLength();
+        if (nValue > limitValue || nValue > 2147483600) { throw TomlError("", "size"); }
+        own NativeBuffer srcOwner = new NativeBuffer(nValue);
+        weak NativeBuffer srcView = srcOwner;
+        int64 written = text.encodeUtf8(sourceValue, srcView, 0);
+        own NativeBuffer error = new NativeBuffer(200);
+        weak NativeBuffer errorView = error;
         unsafe {
-            this._e_state = new NativeResource(meoConfigParse(s_src, v_written), meoConfigDrop);
-            if (!this._e_state.isOpen()) { throw TomlError("", "allocation"); }
-            int64 v_len = meoConfigRead(this._e_state, s_src, 0, 0, 0, s_error, 200);
-            if (v_len > 0) {
-                int64 v_at = meoConfigRead(this._e_state, s_src, 0, 7, 0, s_error, 200);
-                int64 v_size = meoConfigRead(this._e_state, s_src, 0, 8, 0, s_error, 200);
-                string v_key = text.decodeUtf8(w_src, v_at, v_size);
-                throw TomlError(v_key, text.decodeUtf8(w_error, 0, v_len));
+            this._stateChild = new NativeResource(meoConfigParse(srcOwner, written), meoConfigDrop);
+            if (!this._stateChild.isOpen()) { throw TomlError("", "allocation"); }
+            int64 len = meoConfigRead(this._stateChild, srcOwner, 0, 0, 0, error, 200);
+            if (len > 0) {
+                int64 atValue = meoConfigRead(this._stateChild, srcOwner, 0, 7, 0, error, 200);
+                int64 sizeValue = meoConfigRead(this._stateChild, srcOwner, 0, 8, 0, error, 200);
+                string keyValue = text.decodeUtf8(srcView, atValue, sizeValue);
+                throw TomlError(keyValue, text.decodeUtf8(errorView, 0, len));
             }
         }
     }
 
-    string _read(string v_path, int64 v_mode, int64 v_index) {
-        NativeBuffer s_path = new NativeBuffer(v_path.byteLength());
-        NativeBuffer w_path = s_path;
-        int64 v_n = text.encodeUtf8(v_path, w_path, 0);
-        NativeBuffer s_out = new NativeBuffer(32);
-        NativeBuffer w_out = s_out;
-        int64 v_len = 0;
+    string _read(string pathValue, int64 modeValue, int64 indexValue) {
+        own NativeBuffer pathOwner = new NativeBuffer(pathValue.byteLength());
+        weak NativeBuffer pathView = pathOwner;
+        int64 nValue = text.encodeUtf8(pathValue, pathView, 0);
+        own NativeBuffer outOwner = new NativeBuffer(32);
+        weak NativeBuffer outView = outOwner;
+        int64 len = 0;
         unsafe {
-            v_len = meoConfigRead(this?._e_state, s_path, v_n, v_mode, v_index, s_out, 32);
-            if (v_len > 32) {
-                s_out.resize(v_len);
-                if (meoConfigRead(this?._e_state, s_path, v_n, v_mode, v_index, s_out, v_len) != v_len) {
-                    throw TomlError(v_path, "read");
+            len = meoConfigRead(this?._stateChild, pathOwner, nValue, modeValue, indexValue, outOwner, 32);
+            if (len > 32) {
+                outOwner.resize(len);
+                if (meoConfigRead(this?._stateChild, pathOwner, nValue, modeValue, indexValue, outOwner, len) != len) {
+                    throw TomlError(pathValue, "read");
                 }
             }
         }
-        if (v_len == -1) { throw TomlError(v_path, "missing"); }
-        if (v_len == -2) { throw TomlError(v_path, "wrong type"); }
-        if (v_len < 0) { throw TomlError(v_path, "invalid path"); }
-        return text.decodeUtf8(w_out, 0, v_len);
+        if (len == -1) { throw TomlError(pathValue, "missing"); }
+        if (len == -2) { throw TomlError(pathValue, "wrong type"); }
+        if (len < 0) { throw TomlError(pathValue, "invalid path"); }
+        return text.decodeUtf8(outView, 0, len);
     }
 
-    float64 floatAt(string v_path) {
-        NativeBuffer s_key = new NativeBuffer(v_path.byteLength());
-        NativeBuffer w_key = s_key;
-        int64 v_n = text.encodeUtf8(v_path, w_key, 0);
-        NativeBuffer s_value = new NativeBuffer(8);
+    float64 floatAt(string pathValue) {
+        own NativeBuffer keyOwner = new NativeBuffer(pathValue.byteLength());
+        weak NativeBuffer keyView = keyOwner;
+        int64 nValue = text.encodeUtf8(pathValue, keyView, 0);
+        own NativeBuffer valueOwner = new NativeBuffer(8);
         unsafe {
-            int64 v_size = meoConfigRead(this?._e_state, s_key, v_n, 9, 0, s_value, 8);
-            if (v_size == -1) { throw TomlError(v_path, "missing"); }
-            if (v_size != 8) { throw TomlError(v_path, "expected float"); }
-            return meoConfigDouble(s_value);
+            int64 sizeValue = meoConfigRead(this?._stateChild, keyOwner, nValue, 9, 0, valueOwner, 8);
+            if (sizeValue == -1) { throw TomlError(pathValue, "missing"); }
+            if (sizeValue != 8) { throw TomlError(pathValue, "expected float"); }
+            return meoConfigDouble(valueOwner);
         }
     }
 
-    void calendarAt(string v_path, Calendar w_result) {
-        if (w_result == null) { throw TomlError(v_path, "destination"); }
-        string v_kind = this?.kind(v_path) ?? "";
-        int64 v_year = (this?._read(v_path, 10, 0) ?? "").parseInt64();
-        int64 v_month = (this?._read(v_path, 10, 1) ?? "").parseInt64();
-        int64 v_day = (this?._read(v_path, 10, 2) ?? "").parseInt64();
-        int64 v_hour = (this?._read(v_path, 10, 3) ?? "").parseInt64();
-        int64 v_minute = (this?._read(v_path, 10, 4) ?? "").parseInt64();
-        int64 v_second = (this?._read(v_path, 10, 5) ?? "").parseInt64();
-        int64 v_microseconds = (this?._read(v_path, 10, 6) ?? "").parseInt64();
-        int64 v_offsetMinutes = (this?._read(v_path, 10, 7) ?? "").parseInt64();
+    void calendarAt(string pathValue, weak Calendar resultView) {
+        if (resultView == null) { throw TomlError(pathValue, "destination"); }
+        string kindValue = this?.kind(pathValue) ?? "";
+        int64 yearValue = (this?._read(pathValue, 10, 0) ?? "").parseInt64();
+        int64 month = (this?._read(pathValue, 10, 1) ?? "").parseInt64();
+        int64 dayValue = (this?._read(pathValue, 10, 2) ?? "").parseInt64();
+        int64 hour = (this?._read(pathValue, 10, 3) ?? "").parseInt64();
+        int64 minuteValue = (this?._read(pathValue, 10, 4) ?? "").parseInt64();
+        int64 secondValue = (this?._read(pathValue, 10, 5) ?? "").parseInt64();
+        int64 microseconds = (this?._read(pathValue, 10, 6) ?? "").parseInt64();
+        int64 offsetMinutes = (this?._read(pathValue, 10, 7) ?? "").parseInt64();
 
-        w_result?.v_kind = v_kind;
-        w_result?.v_year = v_year;
-        w_result?.v_month = v_month;
-        w_result?.v_day = v_day;
-        w_result?.v_hour = v_hour;
-        w_result?.v_minute = v_minute;
-        w_result?.v_second = v_second;
-        w_result?.v_microseconds = v_microseconds;
-        w_result?.v_offsetMinutes = v_offsetMinutes;
+        resultView?.kindValue = kindValue;
+        resultView?.yearValue = yearValue;
+        resultView?.month = month;
+        resultView?.dayValue = dayValue;
+        resultView?.hour = hour;
+        resultView?.minuteValue = minuteValue;
+        resultView?.secondValue = secondValue;
+        resultView?.microseconds = microseconds;
+        resultView?.offsetMinutes = offsetMinutes;
     }
 
-    string kind(string v_path) { return this?._read(v_path, 1, 0) ?? ""; }
-    string stringAt(string v_path) { return this?._read(v_path, 2, 0) ?? ""; }
-    int64 integerAt(string v_path) { return (this?._read(v_path, 3, 0) ?? "").parseInt64(); }
-    bool booleanAt(string v_path) { return (this?._read(v_path, 4, 0) ?? "").parseBool(); }
-    int64 count(string v_path) { return (this?._read(v_path, 5, 0) ?? "").parseInt64(); }
-    string keyAt(string v_path, int64 v_index) { return this?._read(v_path, 6, v_index) ?? ""; }
+    string kind(string pathValue) { return this?._read(pathValue, 1, 0) ?? ""; }
+    string stringAt(string pathValue) { return this?._read(pathValue, 2, 0) ?? ""; }
+    int64 integerAt(string pathValue) { return (this?._read(pathValue, 3, 0) ?? "").parseInt64(); }
+    bool booleanAt(string pathValue) { return (this?._read(pathValue, 4, 0) ?? "").parseBool(); }
+    int64 count(string pathValue) { return (this?._read(pathValue, 5, 0) ?? "").parseInt64(); }
+    string keyAt(string pathValue, int64 indexValue) { return this?._read(pathValue, 6, indexValue) ?? ""; }
 }

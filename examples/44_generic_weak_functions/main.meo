@@ -1,18 +1,18 @@
 import std.console { print };
-class Note { int64 v_value; }
+class Note { int64 value; }
 
-int64 read_or_default<T : object>(T w_note) {
-    return w_note?.v_value ?? -1;
+int64 read_or_default<T : object>(weak T noteView) {
+    return noteView?.value ?? -1;
 }
 
 void main() {
-    Note w_saved;
+    weak Note saved;
     {
-        Note s_note = new Note();
-        s_note.v_value = 42;
-        w_saved = s_note;
-        print(read_or_default(w_saved));
+        own Note note = new Note();
+        note.value = 42;
+        saved = &note;
+        print(read_or_default(saved));
     }
-    print(read_or_default(w_saved));
+    print(read_or_default(saved));
     print(read_or_default<Note>(null));
 }

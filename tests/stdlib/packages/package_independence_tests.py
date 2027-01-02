@@ -279,21 +279,21 @@ def check_decoder(root, compiler, cc, provider, local):
 
     decode = """
         int64 decoded() {
-            codec.Utf8Decoder s_d = new codec.Utf8Decoder();
-            NativeBuffer s_bytes = new NativeBuffer(2);
-            NativeBuffer w_bytes = s_bytes;
-            s_bytes[0] = 194;
-            if (s_d.decode(w_bytes, 0, 1) != "") { return -1; }
-            try { s_d.finish(); return -2; }
-            catch (codec.NativeStringError v_error) {
-                if (v_error.v_reason != "utf8" || v_error.v_offset != 0) { return -3; }
+            own codec.Utf8Decoder dOwner = new codec.Utf8Decoder();
+            own NativeBuffer bytesOwner = new NativeBuffer(2);
+            weak NativeBuffer bytesView = bytesOwner;
+            bytesOwner[0] = 194;
+            if (dOwner.decode(bytesView, 0, 1) != "") { return -1; }
+            try { dOwner.finish(); return -2; }
+            catch (codec.NativeStringError errorValue) {
+                if (errorValue.reasonValue != "utf8" || errorValue.offsetValue != 0) { return -3; }
             }
-            s_bytes[0] = 0;
-            s_bytes[1] = 162;
-            string v_text = s_d.decode(w_bytes, 1, 1);
-            s_d.finish();
-            if (v_text == "¢") { return 84; }
-            if (v_text == "£") { return 85; }
+            bytesOwner[0] = 0;
+            bytesOwner[1] = 162;
+            string textValue2 = dOwner.decode(bytesView, 1, 1);
+            dOwner.finish();
+            if (textValue2 == "¢") { return 84; }
+            if (textValue2 == "£") { return 85; }
             return -4;
         }
     """
@@ -354,11 +354,11 @@ def check_utilities(root, compiler, provider):
     source = root / "utilities.meo"
     source.write_text("""import std.console { print };
         void main() {
-            List<string> s_words = new List<string>();
-            s_words.add("A"); s_words.add("B");
+            own List<string> wordsOwner = new List<string>();
+            wordsOwner.add("A"); wordsOwner.add("B");
             print("true".parseBool());
             print("x".parseChar4() == 'x');
-            print(s_words.join("-"));
+            print(wordsOwner.join("-"));
         }""")
     header = provider / "native/utilities.h"
     replacement = (header.read_text().replace("return yes;", "return !yes;")
@@ -385,26 +385,26 @@ def check_text(root, compiler, cc, provider):
         import mytext as local;
         import std.native as codec;
         int64 roundTrip() {
-            NativeBuffer s_data = new NativeBuffer(1);
-            NativeBuffer w_data = s_data;
-            try { int64 v_n = local.encodeUtf8("AB", w_data, 0); return -1; }
-            catch (codec.NativeStringError v_error) {
-                if (v_error.v_reason != "range" || s_data[0] != 0) { return -2; }
+            own NativeBuffer dataOwner = new NativeBuffer(1);
+            weak NativeBuffer dataView = dataOwner;
+            try { int64 nValue = local.encodeUtf8("AB", dataView, 0); return -1; }
+            catch (codec.NativeStringError errorValue) {
+                if (errorValue.reasonValue != "range" || dataOwner[0] != 0) { return -2; }
             }
-            if (local.encodeUtf8("T", w_data, 0) != 1) { return -3; }
-            string v_result = local.decodeUtf8(w_data, 0, 1);
-            if (v_result == "T") { return 84; }
-            if (v_result == "U") { return 85; }
+            if (local.encodeUtf8("T", dataView, 0) != 1) { return -3; }
+            string resultValue = local.decodeUtf8(dataView, 0, 1);
+            if (resultValue == "T") { return 84; }
+            if (resultValue == "U") { return 85; }
             return -4;
         }
     """
     app = package(root, "app", "import std.console { print }; import std.text as text; " + body + """
         void main() {
-            NativeBuffer s_data = new NativeBuffer(1);
-            NativeBuffer w_data = s_data;
+            own NativeBuffer dataOwner = new NativeBuffer(1);
+            weak NativeBuffer dataView = dataOwner;
             print(roundTrip());
-            print(text.encodeUtf8("T", w_data, 0));
-            print(text.decodeUtf8(w_data, 0, 1));
+            print(text.encodeUtf8("T", dataView, 0));
+            print(text.decodeUtf8(dataView, 0, 1));
         }
     """, ["mytext"], "application")
     bridge = package(root, "bridge", body + 'export "C" int64 total() { return roundTrip(); }', ["mytext"])
@@ -419,7 +419,7 @@ def check_text(root, compiler, cc, provider):
     api = local / "src/mytext/api.meo"
     # This package is pure Meo, so swap its source without changing the native adapter.
     contents = api.read_text()
-    decoder = "return w_bytes.readUtf8(v_offset, v_length);"
+    decoder = "return bytesView.readUtf8(offsetValue, lengthValue);"
     if contents.count(decoder) != 1:
         raise AssertionError("Expected one local decoder mutation target")
     with patch_file(api, contents.replace(decoder, 'return "U";')):
@@ -435,16 +435,16 @@ def check_native(root, compiler, cc, provider):
     source = app / "main.meo"
     output = root / "conversion.c"
     emit = (compiler, "--emit-c", source, output)
-    generic = """int64 encode<T : value>(T v_item) {
-        NativeBuffer s_bytes = new NativeBuffer(1);
-        return s_bytes.writeUtf8("x", 0, 0);
+    generic = """int64 encode<T : value>(T itemValue) {
+        own NativeBuffer bytesOwner = new NativeBuffer(1);
+        return bytesOwner.writeUtf8("x", 0, 0);
     }"""
     source.write_text("module conversion; " + generic + " void main() { encode(1); }")
     run(root, *emit)
     source.write_text("""module conversion;
-        string copy<T : value>(T v_item) {
-            NativeConstPtr v_pointer = null;
-            unsafe { return v_pointer.copyUtf8Z(1); }
+        string copy<T : value>(T itemValue) {
+            NativeConstPtr pointerValue = null;
+            unsafe { return pointerValue.copyUtf8Z(1); }
         }
         void main() { copy(1); }""")
     run(root, *emit)
@@ -456,14 +456,14 @@ def check_native(root, compiler, cc, provider):
     with patch_file(api, api.read_text().replace("raiseRuntimeError", "missingAdapter")):
         run(root, *emit, error="expected private void std.native.raiseRuntimeError")
         assert output.read_bytes() == saved
-    with patch_file(api, api.read_text().replace("v_reason", "v_category")), patch_file(source, """
+    with patch_file(api, api.read_text().replace("reasonValue", "category")), patch_file(source, """
         module conversion;
         import std.native as native;
         import std.console { print };
         void main() {
-            NativeBuffer s_bytes = new NativeBuffer(1);
-            try { s_bytes.readUtf8(2, 1); }
-            catch (native.NativeStringError v_error) { print(v_error.v_category); }
+            own NativeBuffer bytesOwner = new NativeBuffer(1);
+            try { bytesOwner.readUtf8(2, 1); }
+            catch (native.NativeStringError errorValue) { print(errorValue.category); }
         }
     """):
         run(app, compiler, source)
@@ -472,8 +472,8 @@ def check_native(root, compiler, cc, provider):
     # Intrinsic failures must point at the user call.
     with patch_file(source, """module conversion;
         void main() {
-            NativeBuffer s_bytes = new NativeBuffer(1);
-            s_bytes.readUtf8(2, 1);
+            own NativeBuffer bytesOwner = new NativeBuffer(1);
+            bytesOwner.readUtf8(2, 1);
         }
     """):
         run(app, compiler, source)
@@ -488,14 +488,14 @@ def check_native(root, compiler, cc, provider):
         import builtin.native as old;
         import std.console { print };
         void main() {
-            NativeBuffer s_bytes = new NativeBuffer(1);
-            try { s_bytes.writeUtf8("x", 2, 0); }
-            catch (local.NativeStringError v_wrong) { print("wrong"); }
-            catch (old.NativeStringError v_error) { print(v_error.v_reason); }
+            own NativeBuffer bytesOwner = new NativeBuffer(1);
+            try { bytesOwner.writeUtf8("x", 2, 0); }
+            catch (local.NativeStringError wrongValue) { print("wrong"); }
+            catch (old.NativeStringError errorValue) { print(errorValue.reasonValue); }
             try { throw n.NativeStringError("shared", 0); }
-            catch (old.NativeStringError v_shared) { print(v_shared.v_reason); }
+            catch (old.NativeStringError sharedValue) { print(sharedValue.reasonValue); }
             try { throw local.NativeStringError("local", 0); }
-            catch (local.NativeStringError v_local) { print(v_local.v_reason); }
+            catch (local.NativeStringError localValue) { print(localValue.reasonValue); }
         }
     """, ["mynative"], "application")
     run(client, compiler, "update")
@@ -513,8 +513,8 @@ def check_net(root, compiler, provider):
 import std.net { TcpListener, listen };
 import std.console { print };
 void main() {
-    TcpListener s_server = listen("127.0.0.1", 0);
-    print(s_server.localPort() > 0);
+    own TcpListener server = listen("127.0.0.1", 0);
+    print(server.localPort() > 0);
 }
 """)
     header = provider / "native/listener.h"
@@ -528,18 +528,18 @@ void main() {
     verify("true")
     with patch_file(header, header.read_text().replace(".value = ntohs(port)", ".value = 0")):
         verify("false")
-    with patch_file(api, api.read_text().replace("int64 v_detail", "bool v_detail")):
+    with patch_file(api, api.read_text().replace("int64 detail", "bool detail")):
         run(app, compiler, "--emit-c", source, app / "bad.c",
             error="expected private void std.net.raiseRuntimeError")
-    changed = api.read_text().replace("string v_operation;","int64 v_status;").replace(
-        "int64 v_code;", "string v_action;").replace("v_label, v_detail", "v_detail, v_label")
+    changed = api.read_text().replace("string operationValue;","int64 statusValue;").replace(
+        "int64 codeValue;", "string actionValue;").replace("labelValue, detail", "detail, labelValue")
     with patch_file(api, changed), patch_file(source, """
         module netproof;
         import std.net as n;
         import std.console { print };
         void main() {
-            try { n.TcpListener s_bad = n.listen("invalid", 0); }
-            catch (n.NetworkError v_error) { print(v_error.v_action); print(v_error.v_status != 0); }
+            try { own n.TcpListener badOwner = n.listen("invalid", 0); }
+            catch (n.NetworkError errorValue) { print(errorValue.actionValue); print(errorValue.statusValue != 0); }
         }
     """):
         verify("address\ntrue")
@@ -561,18 +561,18 @@ void main() {
         import transport { Server, Client, bindLocal, dial };
         import std.console { print };
         void main() {
-            Server s_server = bindLocal("127.0.0.1", 0);
-            Client s_sender = dial("127.0.0.1", s_server.port(), 5000);
-            Client s_peer = s_server.nextClient(5000);
-            NativeBuffer s_data = new NativeBuffer(1);
-            NativeBuffer w_data = s_data;
-            s_data[0] = 73;
-            s_sender.writeAsync(w_data, 0, 1, 5000);
-            s_data[0] = 0;
-            s_peer.readAsync(w_data, 0, 1, 5000);
-            print(s_data[0]);
-            n.TcpListener s_other = n.listen("127.0.0.1", 0);
-            print(s_other.localPort() > 0);
+            own Server server = bindLocal("127.0.0.1", 0);
+            own Client senderOwner = dial("127.0.0.1", server.port(), 5000);
+            own Client peerOwner = server.nextClient(5000);
+            own NativeBuffer dataOwner = new NativeBuffer(1);
+            weak NativeBuffer dataView = dataOwner;
+            dataOwner[0] = 73;
+            senderOwner.writeAsync(dataView, 0, 1, 5000);
+            dataOwner[0] = 0;
+            peerOwner.readAsync(dataView, 0, 1, 5000);
+            print(dataOwner[0]);
+            own n.TcpListener otherOwner = n.listen("127.0.0.1", 0);
+            print(otherOwner.localPort() > 0);
         }
     """, ["transport"], "application")
     run(client, compiler, "update")
@@ -613,7 +613,7 @@ void main() {
     contract = manifest.read_text().replace("meoNet", "altNet").replace(
         "query Server port", "query Server tag altTag;\nquery Server port")
     with ExitStack() as inputs, patch_file(manifest, contract), patch_file(local_header, separate), patch_file(
-            main, main.read_text().replace("print(s_data[0]);", "print(s_data[0]); print(s_server.tag());")):
+            main, main.read_text().replace("print(dataOwner[0]);", "print(dataOwner[0]); print(server.tag());")):
         for path in (local / "native").rglob("*.h"):
             if path != local_header:
                 inputs.enter_context(patch_file(path, rename_tcp(path.read_text())))
@@ -646,9 +646,9 @@ void main() {
             build_transport("unknown native.readiness owner")
         assert restored.read_bytes() == saved and lock.read_bytes() == original_lock
         run_transport(restored, "73\n42\ntrue")
-    with patch_file(main, main.read_text().replace("Client s_peer", "n.TcpStream s_peer")):
+    with patch_file(main, main.read_text().replace("Client peerOwner", "n.TcpStream peerOwner")):
         build_transport("requires a direct factory initializer")
-    with patch_file(main, main.read_text().replace("s_server.nextClient(5000)", "s_sender")):
+    with patch_file(main, main.read_text().replace("server.nextClient(5000)", "senderOwner")):
         build_transport("requires a direct factory initializer")
     run(client, build_transport(), expected="73\ntrue")
     assert lock.read_bytes() == original_lock
@@ -664,7 +664,7 @@ def check_process(root, compiler, provider):
         import myargs as cli;
         import std.console { print };
         void main() {
-            print(cli.argumentAt(0) ?? "missing");
+            print(cli.argumentOr(0, "missing"));
             cli.setExitCode(cli.argumentCount());
         }
     """, ["myargs"], "application")
@@ -724,38 +724,38 @@ def check_filesystem(root, compiler, provider):
         import myfiles as fs;
         import std.console { print };
         void main() {
-            string v_path = "café-水.dat";
-            NativeBuffer s_bytes = new NativeBuffer(1);
-            NativeBuffer w_bytes = s_bytes;
-            if (!fs.exists(v_path)) { fs.createFile(v_path); }
-            s_bytes[0] = 201;
-            print(fs.writeAt(v_path, w_bytes, 1, 0));
-            s_bytes[0] = 0;
-            print(fs.readAt(v_path, w_bytes, 0));
-            print(s_bytes[0]);
-            fs.truncateFile(v_path, 4);
-            print(fs.size(v_path));
+            string pathValue = "café-水.dat";
+            own NativeBuffer bytesOwner = new NativeBuffer(1);
+            weak NativeBuffer bytesView = bytesOwner;
+            if (!fs.exists(pathValue)) { fs.createFile(pathValue); }
+            bytesOwner[0] = 201;
+            print(fs.writeAt(pathValue, bytesView, 1, 0));
+            bytesOwner[0] = 0;
+            print(fs.readAt(pathValue, bytesView, 0));
+            print(bytesOwner[0]);
+            fs.truncateFile(pathValue, 4);
+            print(fs.size(pathValue));
             fs.writeText("direct", "café");
             print(fs.readText("direct", 5) == "café");
             fs.saveText("direct", "saved");
             print(fs.readText("direct") == "saved");
             try { fs.readText("direct", 4); }
-            catch (fs.FileError v_limit) { print(v_limit.v_operation); }
+            catch (fs.FileError limitValue) { print(limitValue.operationValue); }
             fs.createDirectory("folder");
             fs.writeText("folder/entry", "ok");
-            List<string> s_names = new List<string>();
-            List<string> w_names = s_names;
-            s_names.add("old");
-            try { fs.listDirectory("folder", w_names, 0, 0); }
-            catch (fs.FileError v_full) { print(s_names.contains("old")); }
-            fs.listDirectory("folder", w_names, 1, 5);
-            print(s_names.count() == 1 && s_names.contains("entry"));
+            own List<string> namesOwner = new List<string>();
+            weak List<string> namesView = &namesOwner;
+            namesOwner.add("old");
+            try { fs.listDirectory("folder", namesView, 0, 0); }
+            catch (fs.FileError full) { print(namesOwner.contains("old")); }
+            fs.listDirectory("folder", namesView, 1, 5);
+            print(namesOwner.count() == 1 && namesOwner.contains("entry"));
             fs.rename("folder/entry", "folder/new");
             print(fs.readTextAsync("folder/new", 2));
             fs.removeFile("folder/new");
             fs.removeDirectory("folder");
-            try { fs.createFile(v_path); }
-            catch (fs.FileError v_error) { print(v_error.v_operation); }
+            try { fs.createFile(pathValue); }
+            catch (fs.FileError errorValue) { print(errorValue.operationValue); }
         }
     """, ["myfiles"], "application")
     run(app, compiler, "update")
@@ -781,7 +781,7 @@ def check_console_dependencies(root, compiler, packages):
     # Check the real import graph before adding the synthetic process dependency.
     project = package(root, "echo", """
         import std.console as io;
-        void main() { io.write(io.readLine() ?? "EOF"); }
+        void main() { io.LineResult line = io.readLine(); if (line.available) { io.write(line.value); } else { io.write("EOF"); } }
     """, kind="application")
     run(project, compiler, "update")
     lock = project / "meo.lock"
@@ -801,9 +801,9 @@ def check_console_dependencies(root, compiler, packages):
     # Seeing C requires both the decoder and the encoder to be called.
     changed = api.read_text()
     for target, replacement in (
-        ("return w_bytes.readUtf8(v_offset, v_length);", 'return "B";'),
-        ("return w_bytes.writeUtf8(v_text, 0, v_offset);",
-         'if (v_text == "B") { w_bytes[0] = 67; return 1; } return 0;'),
+        ("return bytesView.readUtf8(offsetValue, lengthValue);", 'return "B";'),
+        ("return bytesView.writeUtf8(textValue2, 0, offsetValue);",
+         'if (textValue2 == "B") { bytesView[0] = 67; return 1; } return 0;'),
     ):
         if changed.count(target) != 1:
             raise AssertionError(f"Expected one text mutation target: {target}")
@@ -877,9 +877,9 @@ def check_unused_imports(root, compiler):
     helper.parent.mkdir()
     helper.write_text("""module helper;
         import std.console { print };
-        class State { static int64 v_value = initialize(); }
+        class State { static int64 valueData = initialize(); }
         int64 initialize() { print("initialized"); return 7; }
-        public int64 read() { return State.v_value; }
+        public int64 read() { return State.valueData; }
     """)
     run(app, compiler, "update")
 
@@ -892,7 +892,7 @@ def check_unused_imports(root, compiler):
     for body, diagnostic in [
         ("import missing;", "could not resolve module 'missing'"),
         ("import importcheck;", "circular import"),
-        ("class Node {} class Box { Node s_child; }", "object field 's_child' requires w_ or e_"),
+        ("class Node {} class Box { own Node childOwner; }", "own requires a local or static root"),
         ('int64 invalid() { return "bad"; }', "expected int64, got string"),
     ]:
         with patch_file(helper, "module helper; " + body):
@@ -979,7 +979,7 @@ def check(root, compiler, cc):
     generated = root / "out.c"
     source.write_text("module standalone; import std.console as io; import builtin.console as old; "
                       "void main() { try { old.signalError(); } "
-                      "catch (io.ConsoleError v_error) { io.print(old.indirect() + v_error.v_code); } }")
+                      "catch (io.ConsoleError errorValue) { io.print(old.indirect() + errorValue.codeValue); } }")
     emit = (compiler, "--emit-c", source, generated)
     run(root, *emit)
     program = generated.read_bytes()

@@ -1,10 +1,10 @@
-extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
-extern "C" void unsubscribe(NativePtr v_handle);
-void receive(int64 v_value) {}
+extern "C" NativePtr subscribe(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);
+extern "C" void unsubscribe(NativePtr handleValue);
+void receive(int64 valueData) {}
 void listen() {
     unsafe {
-        NativeCallback s_events = new NativeCallback(subscribe, unsubscribe, receive);
-        s_events.dispatchAsync();
+        own NativeCallback events = new NativeCallback(subscribe, unsubscribe, receive);
+        events.dispatchAsync();
     }
 }
 void main() {

@@ -1,20 +1,20 @@
 module advanced;
 import std.console { print };
 extern "C" struct Bound_Point as "struct Point" {
-    int64 v_x as "x";
-    int64 v_y as "y";
+    int64 xValue as "x";
+    int64 yValue as "y";
 }
 extern "C" struct Bound_Rect as "struct Rect" {
-    Bound_Point v_point as "point";
-    uint8[2] v_size as "size";
+    Bound_Point pointValue as "point";
+    uint8[2] sizeValue as "size";
 }
 extern "C" struct Bound_Tile as "struct Tile" {
-    uint8[8192] v_bytes as "bytes";
+    uint8[8192] bytesValue as "bytes";
 }
-extern "C" int64 rectangles(c_reply<(copy List<Bound_Rect>), int64> v_cb);
-extern "C" int64 chunks(int64 v_mode, c_reply<(copy string), copy string> limits(8, 1) v_cb);
-extern "C" int64 rotate(int64 v_a, int64 v_b, int64 v_c, int64 v_d, int64 v_e, c_reply<(int64, int64, int64, int64, int64), int64> v_cb);
-extern "C" int64 draw(c_reply<(Bound_Tile), Bound_Tile> v_cb);
+extern "C" int64 rectangles(c_reply<(copy List<Bound_Rect>), int64> cb);
+extern "C" int64 chunks(int64 modeValue, c_reply<(copy string), copy string> limits(8, 1) cb);
+extern "C" int64 rotate(int64 aValue, int64 bValue, int64 cValue, int64 dValue, int64 e, c_reply<(int64, int64, int64, int64, int64), int64> cb);
+extern "C" int64 draw(c_reply<(Bound_Tile), Bound_Tile> cb);
 extern "C" int64 samples(c_reply<(copy List<int8>,
                               copy List<int16>,
                               copy List<int32>,
@@ -26,189 +26,189 @@ extern "C" int64 samples(c_reply<(copy List<int8>,
                               copy List<bool>,
                               copy List<float32>,
                               copy List<float64>,
-                              copy List<char4>), int64> v_cb);
-extern "C" int64 rows(int64 v_mode, c_reply<(copy List<embed List<int64>>), int64> v_cb);
-extern "C" int64 points(c_reply<(copy List<Bound_Point>), int64> v_cb);
-extern "C" int64 lines(int64 v_mode, c_reply<(copy List<string>), int64> v_cb);
-extern "C" int64 large(int64 v_mode, c_reply<(copy string), copy string> limits(2097154, 1024) v_cb);
-extern "C" int64 table(int64 v_mode, c_reply<(copy List<uint8>, copy Map<int64, bool>, copy Set<uint32>), int64> limits(2048, 1025) v_cb);
+                              copy List<char4>), int64> cb);
+extern "C" int64 rows(int64 modeValue, c_reply<(copy List<embed List<int64>>), int64> cb);
+extern "C" int64 points(c_reply<(copy List<Bound_Point>), int64> cb);
+extern "C" int64 lines(int64 modeValue, c_reply<(copy List<string>), int64> cb);
+extern "C" int64 large(int64 modeValue, c_reply<(copy string), copy string> limits(2097154, 1024) cb);
+extern "C" int64 table(int64 modeValue, c_reply<(copy List<uint8>, copy Map<int64, bool>, copy Set<uint32>), int64> limits(2048, 1025) cb);
 
-extern "C" int64 people(weak List<weak Person> w_people, int64 v_mode, c_reply<(copy List<weak Person>), int64> v_cb);
-extern "C" int64 children(weak List<embed Person> w_people, int64 v_mode, c_reply<(copy List<weak Person>), int64> v_cb);
+extern "C" int64 people(weak List<weak Person> peopleView, int64 modeValue, c_reply<(copy List<weak Person>), int64> cb);
+extern "C" int64 children(weak List<embed Person> peopleView, int64 modeValue, c_reply<(copy List<weak Person>), int64> cb);
 
-extern "C" int64 output(int64 v_mode, c_reply<(int64), copy List<int64>> v_cb);
-extern "C" int64 pairs(c_reply<(int64), copy Map<int64, int64>> v_cb);
-extern "C" int64 unique(c_reply<(int64), copy Set<int64>> v_cb);
-extern "C" int64 selectPerson(weak Person w_person, c_reply<(weak Person), copy List<weak Person>> v_cb);
-extern "C" int64 adjust(weak Person w_person, int64 v_mode, c_reply<(weak Person, int64), int64> v_cb);
+extern "C" int64 output(int64 modeValue, c_reply<(int64), copy List<int64>> cb);
+extern "C" int64 pairs(c_reply<(int64), copy Map<int64, int64>> cb);
+extern "C" int64 unique(c_reply<(int64), copy Set<int64>> cb);
+extern "C" int64 selectPerson(weak Person personView, c_reply<(weak Person), copy List<weak Person>> cb);
+extern "C" int64 adjust(weak Person personView, int64 modeValue, c_reply<(weak Person, int64), int64> cb);
 class Person {
-    int64 v_number;
-    constructor(int64 v_n) { if (v_n < 0) { throw Stop(); } this.v_number = v_n; }
-    int64 bump(int64 v_delta) {
-        this?.v_number = (this?.v_number ?? 0) + v_delta;
-        return this?.v_number ?? -1;
+    int64 numberValue;
+    constructor(int64 nValue) { if (nValue < 0) { throw Stop(); } this.numberValue = nValue; }
+    int64 bump(int64 deltaValue) {
+        this?.numberValue = (this?.numberValue ?? 0) + deltaValue;
+        return this?.numberValue ?? -1;
     }
 }
 // A batch is one replacement unit. A failed final child must leave
 // the previous subtree and all of its observations intact.
 class Batch {
-    List<embed Person> e_items;
-    constructor(int64 v_first, int64 v_last) {
-        this.e_items = new List<embed Person>();
-        this.e_items?.add(new Person(v_first));
-        this.e_items?.add(new Person(v_last));
+    embed List<embed Person> itemsChild;
+    constructor(int64 firstValue, int64 lastValue) {
+        this.itemsChild = new List<embed Person>();
+        this.itemsChild?.add(new Person(firstValue));
+        this.itemsChild?.add(new Person(lastValue));
     }
 }
 exception Stop {}
 alias Comparator = int64 Function(int64, int64, int64, int64, int64);
-bool fill(int64 v_n, List<int64> w_out) {
-    w_out?.add(40);
-    w_out?.add(2);
-    if (v_n == 3) { throw Stop(); }
-    return v_n != 2;
+bool fill(int64 nValue, weak List<int64> outView) {
+    outView?.add(40);
+    outView?.add(2);
+    if (nValue == 3) { throw Stop(); }
+    return nValue != 2;
 }
-bool makePairs(int64 v_n, Map<int64, int64> w_out) {
-    w_out?.insert(v_n, 2);
-    w_out?.insert(2, v_n);
+bool makePairs(int64 nValue, weak Map<int64, int64> outView) {
+    outView?.insert(nValue, 2);
+    outView?.insert(2, nValue);
     return true;
 }
-bool makeSet(int64 v_n, Set<int64> w_out) {
-    w_out?.add(v_n);
-    w_out?.add(2);
+bool makeSet(int64 nValue, weak Set<int64> outView) {
+    outView?.add(nValue);
+    outView?.add(2);
     return true;
 }
-bool choose(Person w_person, List<weak Person> w_out) {
-    w_out?.add(w_person);
+bool choose(weak Person personView, weak List<weak Person> outView) {
+    outView?.add(personView);
     return true;
 }
-int64 apply(Person w_person, int64 v_delta) {
-    int64 v_changed = w_person?.bump(v_delta) ?? -1;
-    if (v_delta == 13) { throw Stop(); }
-    if (v_changed != 43) { return -1; }
-    return w_person?.v_number ?? -1;
+int64 apply(weak Person personView, int64 deltaValue) {
+    int64 changedValue = personView?.bump(deltaValue) ?? -1;
+    if (deltaValue == 13) { throw Stop(); }
+    if (changedValue != 43) { return -1; }
+    return personView?.numberValue ?? -1;
 }
-int64 inspectPeople(List<weak Person> w_people) {
-    if ((w_people?.count() ?? 0) == 0) { return 0; }
-    return w_people?.[0]?.v_number ?? -1;
+int64 inspectPeople(weak List<weak Person> peopleView) {
+    if ((peopleView?.count() ?? 0) == 0) { return 0; }
+    return peopleView?.[0]?.numberValue ?? -1;
 }
-int64 digits(int64 v_a, int64 v_b, int64 v_c, int64 v_d, int64 v_e) {
-    return (((v_a * 10 + v_b) * 10 + v_c) * 10 + v_d) * 10 + v_e;
+int64 digits(int64 aValue, int64 bValue, int64 cValue, int64 dValue, int64 e) {
+    return (((aValue * 10 + bValue) * 10 + cValue) * 10 + dValue) * 10 + e;
 }
-Bound_Tile paint(Bound_Tile v_old) {
-    Bound_Tile v_next = v_old;
-    v_next.v_bytes[8191] = 42;
-    return v_next;
+Bound_Tile paint(Bound_Tile oldValue) {
+    Bound_Tile nextValue = oldValue;
+    nextValue.bytesValue[8191] = 42;
+    return nextValue;
 }
-int64 checkSamples(List<int8> w_a0,
-             List<int16> w_a1,
-             List<int32> w_a2,
-             List<int64> w_a3,
-             List<uint8> w_a4,
-             List<uint16> w_a5,
-             List<uint32> w_a6,
-             List<uint64> w_a7,
-             List<bool> w_a8,
-             List<float32> w_a9,
-             List<float64> w_a10,
-             List<char4> w_a11) {
-    if ((w_a0?.count() ?? 0) != 1) { return -1; }
-    if ((w_a1?.count() ?? 0) != 1) { return -1; }
-    if ((w_a2?.count() ?? 0) != 1) { return -1; }
-    if ((w_a3?.count() ?? 0) != 1) { return -1; }
-    if ((w_a4?.count() ?? 0) != 1) { return -1; }
-    if ((w_a5?.count() ?? 0) != 1) { return -1; }
-    if ((w_a6?.count() ?? 0) != 1) { return -1; }
-    if ((w_a7?.count() ?? 0) != 1) { return -1; }
-    if ((w_a8?.count() ?? 0) != 1) { return -1; }
-    if ((w_a9?.count() ?? 0) != 2) { return -1; }
-    if ((w_a10?.count() ?? 0) != 2) { return -1; }
-    if ((w_a11?.count() ?? 0) != 2) { return -1; }
-    float64 v_nan = w_a10?.[0] ?? 0.0;
-    if (v_nan == v_nan || (w_a9?.[0] ?? 1.0) != 0.0) { return -1; }
-    if ((w_a3?.[0] ?? 0) >= 0 || !(w_a8?.[0] ?? false)) { return -1; }
+int64 checkSamples(weak List<int8> a0,
+             weak List<int16> a1,
+             weak List<int32> a2,
+             weak List<int64> a3,
+             weak List<uint8> a4,
+             weak List<uint16> a5,
+             weak List<uint32> a6,
+             weak List<uint64> a7,
+             weak List<bool> a8,
+             weak List<float32> a9,
+             weak List<float64> a10,
+             weak List<char4> a11) {
+    if ((a0?.count() ?? 0) != 1) { return -1; }
+    if ((a1?.count() ?? 0) != 1) { return -1; }
+    if ((a2?.count() ?? 0) != 1) { return -1; }
+    if ((a3?.count() ?? 0) != 1) { return -1; }
+    if ((a4?.count() ?? 0) != 1) { return -1; }
+    if ((a5?.count() ?? 0) != 1) { return -1; }
+    if ((a6?.count() ?? 0) != 1) { return -1; }
+    if ((a7?.count() ?? 0) != 1) { return -1; }
+    if ((a8?.count() ?? 0) != 1) { return -1; }
+    if ((a9?.count() ?? 0) != 2) { return -1; }
+    if ((a10?.count() ?? 0) != 2) { return -1; }
+    if ((a11?.count() ?? 0) != 2) { return -1; }
+    float64 nan = a10?.[0] ?? 0.0;
+    if (nan == nan || (a9?.[0] ?? 1.0) != 0.0) { return -1; }
+    if ((a3?.[0] ?? 0) >= 0 || !(a8?.[0] ?? false)) { return -1; }
     return 42;
 }
-int64 sumRows(List<embed List<int64>> w_rows) {
-    return (w_rows?.[0]?.[1] ?? -1) + (w_rows?.[2]?.[0] ?? -1);
+int64 sumRows(weak List<embed List<int64>> rowsView) {
+    return (rowsView?.[0]?.[1] ?? -1) + (rowsView?.[2]?.[0] ?? -1);
 }
-int64 rectangle(List<Bound_Rect> w_rects) {
-    Bound_Rect v_one = w_rects?.[0] ?? Bound_Rect();
-    Bound_Rect v_two = w_rects?.[0] ?? Bound_Rect();
-    v_one.v_size[1] = 9;
-    if (v_two.v_size[1] != 2) { return 0; }
-    return v_two.v_point.v_x + 2;
+int64 rectangle(weak List<Bound_Rect> rects) {
+    Bound_Rect oneValue = rects?.[0] ?? Bound_Rect();
+    Bound_Rect twoValue = rects?.[0] ?? Bound_Rect();
+    oneValue.sizeValue[1] = 9;
+    if (twoValue.sizeValue[1] != 2) { return 0; }
+    return twoValue.pointValue.xValue + 2;
 }
-int64 sumPoint(List<Bound_Point> w_points) {
-    Bound_Point v_p = w_points?.[0] ?? Bound_Point(0,0);
-    return v_p.v_x + v_p.v_y;
+int64 sumPoint(weak List<Bound_Point> pointsView) {
+    Bound_Point p = pointsView?.[0] ?? Bound_Point(0,0);
+    return p.xValue + p.yValue;
 }
-int64 matchLines(List<string> w_lines) {
-    string v_one = w_lines?.[0] ?? "";
-    string v_two = w_lines?.[2] ?? "";
-    if (v_one == v_two && v_one != "a") { return 42; }
+int64 matchLines(weak List<string> linesView) {
+    string oneValue = linesView?.[0] ?? "";
+    string twoValue = linesView?.[2] ?? "";
+    if (oneValue == twoValue && oneValue != "a") { return 42; }
     return 0;
 }
-string echo(string v_value) { return v_value; }
-int64 lookup(List<uint8> w_bytes, Map<int64, bool> w_flags, Set<uint32> w_ids) {
-    if ((w_bytes?.count() ?? 0) == 1025 && (w_flags?.[7] ?? false) && (w_ids?.contains(3) ?? false)) { return 42; }
+string echo(string valueData) { return valueData; }
+int64 lookup(weak List<uint8> bytesView, weak Map<int64, bool> flagsView, weak Set<uint32> ids) {
+    if ((bytesView?.count() ?? 0) == 1025 && (flagsView?.[7] ?? false) && (ids?.contains(3) ?? false)) { return 42; }
     return 0;
 }
 int64 verify() {
-    Person s_person = new Person(42);
-    Person w_ref_person = s_person;
-    List<weak Person> s_observers = new List<weak Person>();
-    s_observers.add(w_ref_person);
-    s_observers.add(w_ref_person);
-    List<embed Person> s_children = new List<embed Person>();
-    s_children.add(new Person(42));
-    s_children.add(new Person(3));
-    int64 v_original = 54321;
-    string v_tag = "yes";
-    Person w_captured = s_person;
-    Person w_child = s_children[0];
-    Bound_Point v_expected = Bound_Point(43, 0);
-    Comparator s_compare = (int64 v_a, int64 v_b, int64 v_c, int64 v_d, int64 v_e) {
-        if (v_a == 13) { throw Stop(); }
-        if ((w_child?.v_number ?? -1) != -1) { return -1; }
-        if (v_tag == "yes" && (w_captured?.v_number ?? 0) == v_expected.v_x && v_a == 5) { return v_original; }
+    own Person person = new Person(42);
+    weak Person ref_person = &person;
+    own List<weak Person> observers = new List<weak Person>();
+    observers.add(ref_person);
+    observers.add(ref_person);
+    own List<embed Person> childrenOwner = new List<embed Person>();
+    childrenOwner.add(new Person(42));
+    childrenOwner.add(new Person(3));
+    int64 original = 54321;
+    string tagValue = "yes";
+    weak Person captured = &person;
+    weak Person childView = &childrenOwner[0];
+    Bound_Point expectedValue = Bound_Point(43, 0);
+    own Comparator compareOwner = (int64 aValue, int64 bValue, int64 cValue, int64 dValue, int64 e) {
+        if (aValue == 13) { throw Stop(); }
+        if ((childView?.numberValue ?? -1) != -1) { return -1; }
+        if (tagValue == "yes" && (captured?.numberValue ?? 0) == expectedValue.xValue && aValue == 5) { return original; }
         return 0;
     };
-    v_original = 0;
-    v_expected.v_x = 0;
+    original = 0;
+    expectedValue.xValue = 0;
     unsafe {
-        if (people(s_observers, 0, inspectPeople) != 42 || people(s_observers, 1, inspectPeople) != 42) { return -6; }
-        if (children(s_children, 0, inspectPeople) != 42) { return -7; }
-        Person w_old = s_children[0];
-        try { s_children.replaceAt(0, new Person(-1)); return -18; } catch (Stop v_ctorStop) {}
-        if ((w_old?.v_number ?? 0) != 42) { return -19; }
-        int64 v_description = points(sumPoint);
-        if (v_description != 42) { return -20; }
-        List<embed Batch> s_batches = new List<embed Batch>();
-        s_batches.add(new Batch(1,2));
-        List<embed Person> w_before = s_batches[0]?.e_items;
-        Person w_first = w_before?.[0];
-        try { s_batches.replaceAt(0, new Batch(v_description, -1)); return -24; } catch (Stop v_lastStop) {}
-        if ((w_first?.v_number ?? 0) != 1 || (w_before?.count() ?? 0) != 2) { return -25; }
-        s_batches.replaceAt(0, new Batch(v_description, 2));
-        if (w_first != null || w_before != null) { return -26; }
-        List<embed Person> w_after = s_batches[0]?.e_items;
-        if (children(w_after, 0, inspectPeople) != 42) { return -27; }
-        s_batches.clear();
-        if (w_after != null || children(w_after, 2, inspectPeople) != 42) { return -28; }
-        s_children.replaceAt(0, new Person(v_description));
-        if (w_old != null || children(s_children, 1, inspectPeople) != 42) { return -8; }
-        s_children.clear();
-        if (children(s_children, 2, inspectPeople) != 42) { return -9; }
+        if (people(observers, 0, inspectPeople) != 42 || people(observers, 1, inspectPeople) != 42) { return -6; }
+        if (children(childrenOwner, 0, inspectPeople) != 42) { return -7; }
+        weak Person oldView = &childrenOwner[0];
+        try { childrenOwner.replaceAt(0, new Person(-1)); return -18; } catch (Stop ctorStop) {}
+        if ((oldView?.numberValue ?? 0) != 42) { return -19; }
+        int64 description = points(sumPoint);
+        if (description != 42) { return -20; }
+        own List<embed Batch> batches = new List<embed Batch>();
+        batches.add(new Batch(1,2));
+        weak List<embed Person> beforeView = batches[0]?.itemsChild;
+        weak Person firstView = beforeView?.[0];
+        try { batches.replaceAt(0, new Batch(description, -1)); return -24; } catch (Stop lastStop) {}
+        if ((firstView?.numberValue ?? 0) != 1 || (beforeView?.count() ?? 0) != 2) { return -25; }
+        batches.replaceAt(0, new Batch(description, 2));
+        if (firstView != null || beforeView != null) { return -26; }
+        weak List<embed Person> afterView = batches[0]?.itemsChild;
+        if (children(afterView, 0, inspectPeople) != 42) { return -27; }
+        batches.clear();
+        if (afterView != null || children(afterView, 2, inspectPeople) != 42) { return -28; }
+        childrenOwner.replaceAt(0, new Person(description));
+        if (oldView != null || children(childrenOwner, 1, inspectPeople) != 42) { return -8; }
+        childrenOwner.clear();
+        if (children(childrenOwner, 2, inspectPeople) != 42) { return -9; }
         if (output(0, fill) != 42 || output(1, fill) != 42 || output(2, fill) != 42) { return -14; }
         if (output(4, fill) != 42 || output(5, fill) != 42) { return -17; }
-        try { output(3, fill); return -15; } catch (Stop v_outputStop) {}
-        if (pairs(makePairs) != 42 || unique(makeSet) != 42 || selectPerson(s_person, choose) != 42) { return -16; }
-        try { adjust(s_person, 1, apply); return -10; } catch (Stop v_stop) {}
-        if (s_person.v_number != 42 || adjust(s_person, 0, apply) != 42 || s_person.v_number != 43) { return -11; }
+        try { output(3, fill); return -15; } catch (Stop outputStop) {}
+        if (pairs(makePairs) != 42 || unique(makeSet) != 42 || selectPerson(person, choose) != 42) { return -16; }
+        try { adjust(person, 1, apply); return -10; } catch (Stop stopValue) {}
+        if (person.numberValue != 42 || adjust(person, 0, apply) != 42 || person.numberValue != 43) { return -11; }
         if (rotate(1,2,3,4,5,digits) != 42) { return -1; }
-        if (rotate(1,2,3,4,5,s_compare) != 42) { return -12; }
-        try { rotate(1,2,3,4,13,s_compare); return -29; } catch (Stop v_secondStop) {}
-        if (rotate(1,2,3,4,5,s_compare) != 42 || s_compare(5,4,3,2,1) != 54321) { return -30; }
+        if (rotate(1,2,3,4,5,compareOwner) != 42) { return -12; }
+        try { rotate(1,2,3,4,13,compareOwner); return -29; } catch (Stop secondStop) {}
+        if (rotate(1,2,3,4,5,compareOwner) != 42 || compareOwner(5,4,3,2,1) != 54321) { return -30; }
         if (draw(paint) != 42 || points(sumPoint) != 42) { return -2; }
         if (samples(checkSamples) != 42) { return -23; }
         if (rows(0, sumRows) != 42 || rows(1, sumRows) != 42 || rows(2, sumRows) != 42) { return -13; }

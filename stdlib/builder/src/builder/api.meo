@@ -1,62 +1,62 @@
 module builder;
 import std.text;
 
-public exception TextLimit { int64 v_limit; }
+public exception TextLimit { int64 limitValue; }
 
 public class Builder {
-    List<string> _e_parts;
-    int64 _v_size;
-    final int64 _v_limit;
+    embed List<string> _parts;
+    int64 _size;
+    final int64 _limit;
 
-    constructor(int64 v_limit) {
-        if (v_limit < 0) { throw TextLimit(v_limit); }
-        this._v_limit = v_limit;
-        this._e_parts = new List<string>();
+    constructor(int64 limitValue) {
+        if (limitValue < 0) { throw TextLimit(limitValue); }
+        this._limit = limitValue;
+        this._parts = new List<string>();
     }
 
-    int64 byteLength() { return this?._v_size ?? 0; }
+    int64 byteLength() { return this?._size ?? 0; }
 
-    void append(string v_part) {
-        int64 v_limit = this?._v_limit ?? 0;
-        int64 v_size = this?._v_size ?? 0;
-        if (v_part.byteLength() > v_limit - v_size) { throw TextLimit(v_limit); }
-        if (v_part.byteLength() > 0) {
-            this?._e_parts?.add(v_part);
-            this?._v_size = v_size + v_part.byteLength();
+    void append(string partValue) {
+        int64 limitValue = this?._limit ?? 0;
+        int64 sizeValue = this?._size ?? 0;
+        if (partValue.byteLength() > limitValue - sizeValue) { throw TextLimit(limitValue); }
+        if (partValue.byteLength() > 0) {
+            this?._parts?.add(partValue);
+            this?._size = sizeValue + partValue.byteLength();
         }
     }
 
-    void appendInteger(int64 v_number) { this?.append(v_number.toString()); }
+    void appendInteger(int64 numberValue) { this?.append(numberValue.toString()); }
 
-    string snapshot() { return this?._e_parts?.join("") ?? ""; }
+    string snapshot() { return this?._parts?.join("") ?? ""; }
 
     void reset() {
-        this?._e_parts?.clear();
-        this?._v_size = 0;
+        this?._parts?.clear();
+        this?._size = 0;
     }
 }
 
 // Offsets are bytes. A partial line is left unconsumed until the last chunk.
 public class Line {
-    string v_text;
-    int64 v_next;
+    string textValue2;
+    int64 nextValue;
 }
 
-public bool scanLine(const NativeBuffer w_data, int64 v_at, int64 v_end, bool v_last, Line w_line) {
-    if (w_line == null) { throw TextLimit(v_end); }
-    if (v_at < 0 || v_end < v_at || v_end > w_data.count()) { throw TextLimit(v_end); }
-    if (v_at == v_end) { return false; }
-    int64 v_i = v_at;
-    while (v_i < v_end && w_data[v_i] != 10) { v_i = v_i + 1; }
-    if (v_i == v_end) {
-        if (!v_last) { return false; }
-        w_line?.v_text = text.decodeUtf8(w_data, v_at, v_i - v_at);
-        w_line?.v_next = v_i;
+public bool scanLine(const weak NativeBuffer dataView, int64 atValue, int64 endValue, bool lastValue, weak Line lineView) {
+    if (lineView == null) { throw TextLimit(endValue); }
+    if (atValue < 0 || endValue < atValue || endValue > dataView.count()) { throw TextLimit(endValue); }
+    if (atValue == endValue) { return false; }
+    int64 iValue = atValue;
+    while (iValue < endValue && dataView[iValue] != 10) { iValue = iValue + 1; }
+    if (iValue == endValue) {
+        if (!lastValue) { return false; }
+        lineView?.textValue2 = text.decodeUtf8(dataView, atValue, iValue - atValue);
+        lineView?.nextValue = iValue;
         return true;
     }
-    int64 v_length = v_i - v_at;
-    if (v_i > v_at && w_data[v_i - 1] == 13) { v_length = v_length - 1; }
-    w_line?.v_text = text.decodeUtf8(w_data, v_at, v_length);
-    w_line?.v_next = v_i + 1;
+    int64 lengthValue = iValue - atValue;
+    if (iValue > atValue && dataView[iValue - 1] == 13) { lengthValue = lengthValue - 1; }
+    lineView?.textValue2 = text.decodeUtf8(dataView, atValue, lengthValue);
+    lineView?.nextValue = iValue + 1;
     return true;
 }

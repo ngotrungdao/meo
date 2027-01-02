@@ -1,8 +1,8 @@
 class Note {}
 
 void main() {
-    List<embed Note> s_notes = new List<embed Note>();
-    Note s_existing = new Note();
-    Note w_existing = s_existing;
-    s_notes.add(w_existing);
+    own List<embed Note> notes = new List<embed Note>();
+    own Note existing = new Note();
+    weak Note existingView = &existing;
+    notes.add(existingView);
 }

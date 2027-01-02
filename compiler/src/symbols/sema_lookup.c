@@ -577,7 +577,20 @@ Function *lookup_result_method(Expression *e) {
 
 static Binding *lookup_binding_context(Expression *e, Class *expected) {
     Binding *binding = NULL;
-    if (e->kind == VARIABLE) {
+    if (e->kind == PROJECT_WEAK) {
+        Expression *operand = e->left;
+        Binding *slot = projection_storage(operand);
+        locate(e->token);
+        if (!slot || slot->callable_signature ||
+            (!slot->class_type && !slot->list_type) ||
+            (slot->class_type && slot->class_type->channel_message))
+            fail("'&' requires a strong owner or embedded field or directly indexed embedded element");
+        checked_reference_source(operand, slot->class_type, slot->list_type);
+        binding = allocate(sizeof(*binding));
+        binding->type = WEAK;
+        binding->class_type = slot->class_type;
+        binding->list_type = slot->list_type;
+    } else if (e->kind == VARIABLE) {
         binding = flow_read(find_local(e->token.text));
     } else if (e->kind == CALL || e->kind == METHOD || e->kind == CAST) {
         Class *result = NULL;
@@ -780,8 +793,12 @@ void require_struct_field_access(StructType *structure, Binding *field) {
 }
 
 static Binding *record_field_reference(Expression *e, Binding *field) {
-    semantic_observe(MEO_SEMANTIC_FIELD_REFERENCE, &e->token,
-                     field ? field->type : INVALID, field, NULL);
+    Type type = field ? field->type : INVALID;
+    if (field && type == EMBEDDED && !read_ownership(e, field))
+        type = WEAK;
+    else if (field)
+        type = guarded_read_type(e, type);
+    semantic_observe(MEO_SEMANTIC_FIELD_REFERENCE, &e->token, type, field, NULL);
     return field;
 }
 

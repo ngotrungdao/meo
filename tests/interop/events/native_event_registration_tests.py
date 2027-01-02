@@ -65,7 +65,7 @@ def exports(p, app):
     prior = tree(lib / "build")
     require(prior, "missing control library")
     for code, span in [
-            ('module receiver;\nexport "C" int64 bad(NativeCallback s_owner) { return 42; }\n',
+            ('module receiver;\nexport "C" int64 bad(own NativeCallback ownerData) { return 42; }\n',
              "api.meo:2: NativeCallback is currently supported only as a strong local"),
             (original + '\nexport "C" int64 bad() { return verify(); }\n',
              "bindings.meo:27: tasks require an executable scheduler")]:

@@ -1,11 +1,11 @@
-import std.console { print }; struct Coordinates { int64 v_latitude; }
-struct Address { Coordinates? v_coordinates; }
-struct Order { Address? v_address; }
+import std.console { print }; struct Coordinates { int64 latitude; }
+struct Address { Coordinates? coordinates; }
+struct Order { Address? addressValue; }
 void main() {
-    Order v_order = Order(null);
-    switch (v_order) {
-        case Order(Address(v_coordinates)): print("address");
-        case Order(Address(Coordinates(v_latitude))): print(v_latitude);
+    Order order = Order(null);
+    switch (order) {
+        case Order(Address(coordinates)): print("address");
+        case Order(Address(Coordinates(latitude))): print(latitude);
         default: print("missing");
     }
 }

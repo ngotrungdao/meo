@@ -6,126 +6,126 @@ import std.order;
 // Node handles stay inside inspectHeader and belong to its Clang document.
 // Keep first appearance order even when the complete definition comes later.
 class DeclarationSite {
-    json.Node w_node;
-    string v_path;
-    string v_json;
-    string v_where;
-    string v_site;
-    int64 v_previous;
+    weak json.Node nodeView;
+    string pathValue;
+    string jsonValue;
+    string where;
+    string site;
+    int64 previous;
 
-    constructor(json.Node w_node, string v_path, string v_json, string v_where, string v_site, int64 v_previous) {
-        this.w_node = w_node;
-        this.v_path = v_path;
-        this.v_json = v_json;
-        this.v_where = v_where;
-        this.v_site = v_site;
-        this.v_previous = v_previous;
+    constructor(weak json.Node nodeView, string pathValue, string jsonValue, string where, string site, int64 previous) {
+        this.nodeView = nodeView;
+        this.pathValue = pathValue;
+        this.jsonValue = jsonValue;
+        this.where = where;
+        this.site = site;
+        this.previous = previous;
     }
 }
 
 class DeclarationGroup {
-    DeclarationSite w_chosen;
-    DeclarationSite w_origin;
-    string v_sites;
-    string v_attributes;
-    string v_restriction;
-    bool v_wrap;
-    bool v_unavailable;
+    weak DeclarationSite chosen;
+    weak DeclarationSite origin;
+    string sitesValue;
+    string attributesValue;
+    string restriction;
+    bool wrap;
+    bool unavailableValue;
 
-    constructor(DeclarationSite w_chosen, DeclarationSite w_origin, string v_sites, string v_attributes, string v_restriction, bool v_wrap, bool v_unavailable) {
-        this.w_chosen = w_chosen;
-        this.w_origin = w_origin;
-        this.v_sites = v_sites;
-        this.v_attributes = v_attributes;
-        this.v_restriction = v_restriction;
-        this.v_wrap = v_wrap;
-        this.v_unavailable = v_unavailable;
+    constructor(weak DeclarationSite chosen, weak DeclarationSite origin, string sitesValue, string attributesValue, string restriction, bool wrap, bool unavailableValue) {
+        this.chosen = chosen;
+        this.origin = origin;
+        this.sitesValue = sitesValue;
+        this.attributesValue = attributesValue;
+        this.restriction = restriction;
+        this.wrap = wrap;
+        this.unavailableValue = unavailableValue;
     }
 }
 
-void collectAttrs(json.Document w_doc,json.Node w_node,List<string> w_names) {
-    json.Node w_inner = w_doc?.child(w_node,"inner");
-    if (w_inner == null) { return; }
-    json.Node w_list = nodeOr(w_inner, w_node);
-    json.Node w_cursor = w_doc?.first(w_list);
-    while (w_cursor != null) {
-        json.Node w_child = w_cursor;
-        string v_kind = property(w_doc,w_child,"kind");
-        if (v_kind.endsWith("Attr")) { w_names?.add(v_kind); }
-        w_cursor = w_doc?.next(w_list,w_child);
+void collectAttrs(weak json.Document doc,weak json.Node nodeView,weak List<string> namesView) {
+    weak json.Node innerView = doc?.child(nodeView,"inner");
+    if (innerView == null) { return; }
+    weak json.Node listView = nodeOr(innerView, nodeView);
+    weak json.Node cursorView = doc?.first(listView);
+    while (cursorView != null) {
+        weak json.Node childView = cursorView;
+        string kindValue = property(doc,childView,"kind");
+        if (kindValue.endsWith("Attr")) { namesView?.add(kindValue); }
+        cursorView = doc?.next(listView,childView);
     }
 }
 
-string fieldAttrs(json.Document w_doc,json.Node w_field) {
-    List<string> s_attrs = new List<string>();
-    List<string> w_attrs = s_attrs;
-    collectAttrs(w_doc,w_field,w_attrs);
-    if (s_attrs.count() == 0) { return ""; }
-    order.sortStrings(w_attrs);
-    return ",\"attributes\":" + textArray(w_attrs);
+string fieldAttrs(weak json.Document doc,weak json.Node fieldView) {
+    own List<string> attrs = new List<string>();
+    weak List<string> attrsView = &attrs;
+    collectAttrs(doc,fieldView,attrsView);
+    if (attrs.count() == 0) { return ""; }
+    order.sortStrings(attrsView);
+    return ",\"attributes\":" + textArray(attrsView);
 }
 
-string declarationKey(json.Document w_doc,json.Node w_node,string v_where) {
-    string v_name = property(w_doc,w_node,"name");
-    if (v_name == "") { v_name = v_where; }
-    string v_tag = property(w_doc,w_node,"tagUsed");
-    if (property(w_doc,w_node,"kind") == "EnumDecl") { v_tag = "enum"; }
-    if (v_tag == "") { return v_name; }
-    return v_tag + " " + v_name;
+string declarationKey(weak json.Document doc,weak json.Node nodeView,string where) {
+    string nameValue = property(doc,nodeView,"name");
+    if (nameValue == "") { nameValue = where; }
+    string tagValue = property(doc,nodeView,"tagUsed");
+    if (property(doc,nodeView,"kind") == "EnumDecl") { tagValue = "enum"; }
+    if (tagValue == "") { return nameValue; }
+    return tagValue + " " + nameValue;
 }
 
-weak DeclarationGroup groupSites(json.Document w_doc,List<embed DeclarationSite> w_all,int64 v_latest,
-                                 List<embed DeclarationGroup> w_groups) {
-    List<weak DeclarationSite> s_reverse = new List<weak DeclarationSite>();
-    int64 v_ix = v_latest;
-    while (v_ix >= 0) {
-        DeclarationSite w_link = w_all?.[v_ix];
-        if (w_link == null) { throw ReviewError("missing declaration"); }
-        s_reverse.add(w_link);
-        v_ix = (w_link?.v_previous ?? throw ReviewError("expired DeclarationSite"));
+weak DeclarationGroup groupSites(weak json.Document doc,weak List<embed DeclarationSite> all,int64 latestValue,
+                                 weak List<embed DeclarationGroup> groupsView) {
+    own List<weak DeclarationSite> reverseOwner = new List<weak DeclarationSite>();
+    int64 ix = latestValue;
+    while (ix >= 0) {
+        weak DeclarationSite linkView = all?.[ix];
+        if (linkView == null) { throw ReviewError("missing declaration"); }
+        reverseOwner.add(linkView);
+        ix = (linkView?.previous ?? throw ReviewError("expired DeclarationSite"));
     }
-    DeclarationSite w_choice = s_reverse[0];
-    v_ix = s_reverse.count();
-    DeclarationSite w_first = s_reverse[v_ix-1];
-    List<string> s_sites = new List<string>();
-    Set<string> s_attrs = new Set<string>();
-    Set<string> w_attrs = s_attrs;
-    Set<string> s_paramAttrs = new Set<string>();
-    Set<string> w_paramAttrs = s_paramAttrs;
-    bool v_wrap = false;
-    string v_reason = "";
-    while (v_ix > 0) {
-        v_ix = v_ix-1;
-        DeclarationSite w_site = s_reverse[v_ix];
-        s_sites.add((w_site?.v_site ?? throw ReviewError("expired DeclarationSite")));
-        json.Node w_node = w_site?.w_node;
-        string v_kind = property(w_doc,w_node,"kind");
-        if (part(w_doc,w_node,"completeDefinition") == "true" ||
-            (v_kind == "EnumDecl" && w_doc?.child(w_node,"inner") != null)) { w_choice = w_site; }
-        List<string> s_restrictions = new List<string>();
-        List<string> w_restrictions = s_restrictions;
-        collectAttrs(w_doc,w_node,w_restrictions);
-        for (string v_attr in s_restrictions) { s_attrs.add(v_attr); }
-        if (v_kind == "FunctionDecl") {
-            List<weak json.Node> s_params = new List<weak json.Node>();
-            List<weak json.Node> w_params = s_params;
-            clangChildren(w_doc,w_node,"ParmVarDecl",w_params);
-            for (json.Node w_arg in s_params) {
-                List<string> s_parameter = new List<string>();
-                List<string> w_parameter = s_parameter;
-                collectAttrs(w_doc,w_arg,w_parameter);
-                for (string v_item in s_parameter) { s_paramAttrs.add(v_item); s_restrictions.add(v_item); }
+    weak DeclarationSite choice = reverseOwner[0];
+    ix = reverseOwner.count();
+    weak DeclarationSite firstView = reverseOwner[ix-1];
+    own List<string> sitesOwner = new List<string>();
+    own Set<string> attrs = new Set<string>();
+    weak Set<string> attrsView = &attrs;
+    own Set<string> paramAttrs = new Set<string>();
+    weak Set<string> paramAttrsView = &paramAttrs;
+    bool wrap = false;
+    string reasonValue = "";
+    while (ix > 0) {
+        ix = ix-1;
+        weak DeclarationSite siteView = reverseOwner[ix];
+        sitesOwner.add((siteView?.site ?? throw ReviewError("expired DeclarationSite")));
+        weak json.Node nodeView = siteView?.nodeView;
+        string kindValue = property(doc,nodeView,"kind");
+        if (part(doc,nodeView,"completeDefinition") == "true" ||
+            (kindValue == "EnumDecl" && doc?.child(nodeView,"inner") != null)) { choice = siteView; }
+        own List<string> restrictions = new List<string>();
+        weak List<string> restrictionsView = &restrictions;
+        collectAttrs(doc,nodeView,restrictionsView);
+        for (string attr in restrictions) { attrs.add(attr); }
+        if (kindValue == "FunctionDecl") {
+            own List<weak json.Node> paramsOwner = new List<weak json.Node>();
+            weak List<weak json.Node> params = &paramsOwner;
+            clangChildren(doc,nodeView,"ParmVarDecl",params);
+            for (weak json.Node arg in paramsOwner) {
+                own List<string> parameter = new List<string>();
+                weak List<string> parameterView = &parameter;
+                collectAttrs(doc,arg,parameterView);
+                for (string itemValue in parameter) { paramAttrs.add(itemValue); restrictions.add(itemValue); }
             }
-            List<weak json.Node> s_body = new List<weak json.Node>();
-            List<weak json.Node> w_body = s_body;
-            clangChildren(w_doc,w_node,"CompoundStmt",w_body);
-            if (s_body.count() != 0 || part(w_doc,w_node,"inline") == "true" || property(w_doc,w_node,"storageClass") == "static") { v_wrap = true; }
-            if (v_reason == "" && s_restrictions.count() > 0) { v_reason = "unreviewed declaration attributes: " + s_restrictions.join(", "); }
+            own List<weak json.Node> bodyOwner = new List<weak json.Node>();
+            weak List<weak json.Node> bodyView = &bodyOwner;
+            clangChildren(doc,nodeView,"CompoundStmt",bodyView);
+            if (bodyOwner.count() != 0 || part(doc,nodeView,"inline") == "true" || property(doc,nodeView,"storageClass") == "static") { wrap = true; }
+            if (reasonValue == "" && restrictions.count() > 0) { reasonValue = "unreviewed declaration attributes: " + restrictions.join(", "); }
         }
     }
-    string v_more = "";
-    if (s_attrs.count() > 0) { v_more = ",\"attributes\":" + sortedNames(w_attrs); }
-    if (s_paramAttrs.count() > 0) { v_more = v_more + ",\"parameter_attributes\":" + sortedNames(w_paramAttrs); }
-    w_groups?.add(new DeclarationGroup(w_choice,w_first,s_sites.join(","),v_more,v_reason,v_wrap,s_attrs.contains("UnavailableAttr")));
-    return w_groups?.[(w_groups?.count() ?? 0) - 1];
+    string more = "";
+    if (attrs.count() > 0) { more = ",\"attributes\":" + sortedNames(attrsView); }
+    if (paramAttrs.count() > 0) { more = more + ",\"parameter_attributes\":" + sortedNames(paramAttrsView); }
+    groupsView?.add(new DeclarationGroup(choice,firstView,sitesOwner.join(","),more,reasonValue,wrap,attrs.contains("UnavailableAttr")));
+    return groupsView?.[(groupsView?.count() ?? 0) - 1];
 }

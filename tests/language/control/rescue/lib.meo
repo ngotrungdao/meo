@@ -2,11 +2,11 @@ module rescue;
 
 class Item {}
 
-void allocate() { Item s_item = new Item(); }
+void allocate() { own Item itemOwner = new Item(); }
 
 export "C" int64 recover() {
     try { allocate(); }
-    catch (OutOfMemoryException v_error) { return 42; }
+    catch (OutOfMemoryException errorValue) { return 42; }
     return 7;
 }
 

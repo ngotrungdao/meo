@@ -2,9 +2,11 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — A map miss needs explicit handling. Custom getters declare ordinary value or weak results. Preserve iterator invalidation and weak expiry.
+
 ## Iterating lists
 
-The runtime checks the collection itself. During traversal, `w_alias?.add(1)`
+The runtime checks the collection itself. During traversal, `aliasView?.add(1)`
 on the same integer list is still a structural change and fails. Updating
 an existing value or live weak slot is allowed, including ordinary map
 value updates. Replacing an embedded list child destroys an identity and
@@ -12,12 +14,12 @@ fails during traversal. Automatic cleanup of expired weak entries can
 continue. See [collection operations](collections.md#built-in-method-index).
 
 ```meo
-for (Nút w_nút in s_các_nút) {
-    print(w_nút?.v_giá_trị ?? 0);
+for (weak Nút nút in các_nútOwner) {
+    print(nút?.giá_trị ?? 0);
 }
 ```
 
-`for (T w_item in source)` works with `List<embed T>` and `List<weak T>`. Use `for (T v_item in source)` with `List<T>` to copy each value. The type must match the element type and the body must use braces. The source is evaluated once. Iteration follows index order. An empty or absent list runs no iterations. If the original list is destroyed or replaced during the body, iteration ends before the next element.
+`for (T itemView in source)` works with `List<embed T>` and `List<weak T>`. Use `for (T itemValue in source)` with `List<T>` to copy each value. The type must match the element type and the body must use braces. The source is evaluated once. Iteration follows index order. An empty or absent list runs no iterations. If the original list is destroyed or replaced during the body, iteration ends before the next element.
 
 Each reference iteration creates a scoped weak binding. If its target dies during the body, that binding becomes null. A copy stored in another weak binding can outlive the loop and expires when its target is destroyed. Fallthrough, `continue`, `break`, and `return` clean up the iteration binding automatically.
 
@@ -26,11 +28,11 @@ Explicitly appending or removing elements in an actively iterated list raises a 
 ## User-defined iteration
 
 Declare `class Range iterates RangeCursor` to enable a single typed
-binding in `for (int64 v_number in s_numbers)`. Each loop constructs
-a fresh `RangeCursor` with `constructor(Range w_range)`. Its
+binding in `for (int64 numberValue in numbers)`. Each loop constructs
+a fresh `RangeCursor` with `constructor(Range rangeView)`. Its
 `bool moveNext()` selects the next item and `int64 current()` reads it.
 Adding an optional `string currentValue()` allows
-`for (int64 v_number, string v_label in s_numbers)`. The one-binding form
+`for (int64 numberValue, string labelValue in numbers)`. The one-binding form
 never calls the second method. Both accessors must read the position
 established by `moveNext()`. An interface can also declare `iterates`. See the
 [complete range](../../examples/98_iterator_range/main.meo) and
@@ -49,21 +51,21 @@ Use `S : iterable<T>` for one item or `S : iterable<K, V>` for map entries or pa
 A source can also have a named bound, as in `S : Named & iterable<T>`.
 
 ```meo
-void show<T : value, S : iterable<T>>(S w_source) {
-    for (T v_item in w_source) { print(v_item); }
+void show<T : value, S : iterable<T>>(weak S sourceView) {
+    for (T itemValue in sourceView) { print(itemValue); }
 }
 ```
 
-For a list of strings, both `show(s_words)` and
-`show<string, List<string>>(s_words)` use the same list traversal.
+For a list of strings, both `show(wordsOwner)` and
+`show<string, List<string>>(wordsOwner)` use the same list traversal.
 See [generic iteration](#generic-iteration) for map keys,
 weak object items and user-defined collections.
 
 ## Indexing syntax
 
-Declare `indexed` on a class or interface to support `s_source[key]`
+Declare `indexed` on a class or interface to support `sourceOwner[key]`
 through `get(key)`. A matching `void set(key, value)` enables assignment.
-Use `w_source?.[key]` for weak receivers. See the [indexing contract](#user-defined-indexing)
+Use `sourceView?.[key]` for weak receivers. See the [indexing contract](#user-defined-indexing)
 for examples, evaluation order and ownership rules.
 
 ## Source and binding compatibility
@@ -71,7 +73,7 @@ for examples, evaluation order and ownership rules.
 | Source | One binding | Two bindings | Order |
 |---|---|---|---|
 | Enum type | Exact enum value | No | Declaration order |
-| Value list | Copy the element, including its nullable type | No | Index order |
+| Value list | Copy the value | No | Index order |
 | Weak or embedded list | Weak observation of the element | No | Index order |
 | Nested list | Weak observation with matching nested shape | No | Index order |
 | Map | Key | Key and value from the same entry | Insertion order |
@@ -86,11 +88,10 @@ an unused value accessor. Reject two bindings on a single-item source.
 
 | Declared component | Loop slot | Lifetime |
 |---|---|---|
-| Scalar, enum, flags or eligible value | Exact `v_` type | Independent value per step |
-| String | Exact `v_` type | Existing managed copy and cleanup rules |
-| Nullable value | Matching nullable `v_` type | Null is a valid item |
-| Weak or embedded object | Matching `w_` type | May expire during the body |
-| Supported nested collection | Matching `w_` shape | No change to the ownership tree |
+| Scalar, enum, flags or eligible value | Exact value type | Independent value per step |
+| String | Exact value type | Existing managed copy and cleanup rules |
+| Weak or embedded object | Matching `weak` type | May expire during the body |
+| Supported nested collection | Matching `weak` shape | No change to the ownership tree |
 | Strong owner, consuming or borrowed resource, native pointer or view | Ineligible | No implicit transfer or escape |
 
 An eligible value copy retains its normal internal field semantics.
@@ -111,8 +112,8 @@ declaring source type. It supplies two public, non-generic instance
 methods with no arguments, `bool moveNext()` and `T current()`.
 An optional public, non-generic, parameterless instance method
 `V currentValue()` enables a second binding. Each binding must match
-its accessor's result. Values, including nullable values and strings, use ordinary value slots. A result such as
-`weak Item current()` binds to `Item w_item`. Owners, resources, native
+its accessor's result. Values, including strings, use ordinary value slots. A result such as
+`weak Item current()` binds to `Item itemView`. Owners, resources, native
 pointers and C records cannot be yielded.
 
 1. Evaluate the source once and observe it weakly. A missing source skips
@@ -154,9 +155,9 @@ The [range example](../../examples/98_iterator_range/main.meo) snapshots
 both bounds and prints 1 through 4.
 
 ```meo
-Range s_numbers = new Range(1, 5);
-for (int64 v_number in s_numbers) {
-    print(v_number);
+own Range numbers = new Range(1, 5);
+for (int64 numberValue in numbers) {
+    print(numberValue);
 }
 ```
 
@@ -196,23 +197,22 @@ or follow it. Use `T : value` for value slots and `T : object` for weak
 class slots. The usual element bounds still apply.
 
 ```meo
-void show<T : value, S : iterable<T>>(S w_source) {
-    for (T v_item in w_source) { print(v_item); }
+void show<T : value, S : iterable<T>>(weak S sourceView) {
+    for (T itemValue in sourceView) { print(itemValue); }
 }
-void visit<T : object, S : iterable<T>>(S w_source) {
-    for (T w_item in w_source) { print(w_item != null); }
+void visit<T : object, S : iterable<T>>(weak S sourceView) {
+    for (weak T itemView in sourceView) { print(itemView != null); }
 }
 ```
 
 | Source `S` | Inferred `T` | Loop binding |
 |---|---|---|
-| `List<string?>` | `string?` | Value, including null |
 | `Set<int64>` | `int64` | Value |
 | `Map<string, int64>` | `string` | Key |
 | `List<weak Item>` or `List<embed Item>` | `Item` | Weak |
 | Class or interface with an iterator | Exact value type or weak class from `current()` | Same as a direct loop |
 
-For a `List<string>`, `show(s_words)` and `show<string, List<string>>(s_words)`
+For a `List<string>`, `show(wordsOwner)` and `show<string, List<string>>(wordsOwner)`
 select the same specialization. The source shape remains part of the key,
 including element ownership and both map components. Inference and explicit
 checking use the same source shape, even if the body never loops.
@@ -237,10 +237,10 @@ The usual loop cleanup applies on break, return and failure. Embedded and
 weak objects bind as weak references. A single `iterable<K>` still sees keys.
 
 ```meo
-void pairs<K : value, V : value, S : iterable<K, V>>(S w_source) {
-    for (K v_key, V v_value in w_source) {
-        print(v_key);
-        print(v_value);
+void pairs<K : value, V : value, S : iterable<K, V>>(weak S sourceView) {
+    for (K keyValue, V valueData in sourceView) {
+        print(keyValue);
+        print(valueData);
     }
 }
 ```
@@ -281,7 +281,7 @@ allocation. Validation checks the links, live source count and weak slots.
 
 - During construction every registration blocks writes. After construction
   the compiler can mark the cursor as a snapshot. A primitive scalar or
-  string field (including a nullable one) can then be assigned through
+  string field can then be assigned through
   the owner or a weak alias if **all** active registrations are snapshots.
   One live, constructing or invalidated cursor still blocks the write.
   Weak fields, callable handles and composite fields remain protected.
@@ -344,10 +344,7 @@ item or acquiring a weak reference can fail before the body runs. Both
 components of a paired map loop contribute to that check.
 
 Fallthrough and `continue` return to advancement after cleanup. A handler
-for an item-copy failure sees the facts from every reachable step. For
-example, [this loop](../../tests/memory/allocations/invalid/reject_iterator_copy_oom.meo)
-clears a nullable local before continuing. The next weak acquisition
-can fail, so the handler must check that local again. Element smart casts
+for an item-copy failure sees the facts from every reachable step. A failed weak acquisition does not extend a lifetime. Element smart casts
 apply to the current binding only. A weak reference still needs a live
 target after suspension.
 
@@ -360,20 +357,14 @@ the facts from entry to the `try` and uses the resulting loop plans and
 expanded cursor calls. It does not run the source or infer a second
 specialization to guess the element type.
 
-In the [computed source example](../../tests/language/collections/runtime/iteration_computed.meo),
-a generic call can throw before a list loop clears a nullable local.
-The handler keeps the original non-null proof because advancing over
-integers cannot throw that exception. A [managed map value](../../tests/language/collections/invalid/reject_iteration_computed_copy.meo)
-can still fail to copy after a back edge. A [custom step](../../tests/language/collections/invalid/reject_iteration_computed_cursor.meo)
-or [body throw](../../tests/language/collections/invalid/reject_iteration_computed_body.meo)
-can also reach the handler after the local changes. When an outer loop merges paths before the inner plan exists,
+A generic call can throw while selecting a source. A later item copy can fail during iteration. When an outer loop merges paths before the inner plan exists,
 it follows declared locals, fields and built-in indexes to the collection
 shape. Only the bound items contribute copy failures. Declared weak
 results of functions, methods and callable locals can identify that shape.
 A generic signature can supply a fixed class, an explicit type argument
 or an unambiguous class from matching positional and named arguments.
 The ordinary argument binder and inference slots let a known argument
-supply context for another, as in `pick(empty(), w_second = w_holder)`.
+supply context for another, as in `pick(empty(), secondView = holderView)`.
 The probe does not evaluate calls or specialize them. An isolated
 [`empty()`](../../tests/language/collections/invalid/reject_iteration_flow_ambiguous.meo)
 still needs an explicit type.
@@ -441,9 +432,9 @@ For example, all keys in this example refer to the same slot.
 
 ```meo
 class Slot indexed {
-    string v_text;
-    string get(int64 v_key) { return this?.v_text ?? ""; }
-    void set(int64 v_key, string v_input) { this?.v_text = v_input; }
+    string textValue2;
+    string get(int64 keyValue) { return this?.textValue2 ?? ""; }
+    void set(int64 keyValue, string inputValue) { this?.textValue2 = inputValue; }
 }
 ```
 
@@ -458,7 +449,7 @@ The accessors define bounds, missing keys and mutation policy.
 
 The closest explicit class contract wins, followed by a unique indexed
 interface. A read-only view stays read-only even if its implementation
-has a setter. Use `w_source?.[key]` for weak access. An absent receiver
+has a setter. Use `sourceView?.[key]` for weak access. An absent receiver
 yields null on reads and skips writes. Evaluate receiver, key and input
 once in that order. Check the original weak handle before each remaining
 expression and before dispatch. Expiration skips the remaining work.

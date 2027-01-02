@@ -1,6 +1,6 @@
 class Item {}
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    for (Item s_item in s_items) {}
+    own List<embed Item> items = new List<embed Item>();
+    for (own Item itemOwner in items) {}
 }

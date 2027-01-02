@@ -1,23 +1,23 @@
 import std.console { print };
 void main() {
-    int64? v_point;
-    switch (v_point) {
-        case null: print(true);
+    own Map<int64,int64> points = new Map<int64,int64>();
+    switch (points.containsKey(0)) {
+        case false: print(true);
         default: print(false);
     }
-    v_point = 8;
-    switch (v_point) {
-        case null: print(false);
-        default: print(v_point == 8);
+    points[0] = 8;
+    switch (points.containsKey(0)) {
+        case false: print(false);
+        default: print((points[0] ?? 0) == 8);
     }
-    string? v_label = switch (true) {
+    string labelValue = switch (true) {
         case true => `switch label ${123}`,
-        case false => null
+        case false => ""
     };
-    print(v_label == "switch label 123");
-    string? v_empty = switch (false) {
+    print(labelValue == "switch label 123");
+    string emptyValue = switch (false) {
         case true => "unexpected",
-        case false => null
+        case false => ""
     };
-    print(v_empty == null);
+    print(emptyValue == "");
 }

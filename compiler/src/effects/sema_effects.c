@@ -350,6 +350,7 @@ void sema_effects_destroy(Class *owner, int collection, int exact) {
 /* Storing a view exposes it to callbacks. Direct calls can narrow this
    when the resolved target has a read-only contract. */
 void expose_weak_source(Expression *value, Function *target) {
+    if (value && value->kind == PROJECT_WEAK) value = value->left;
     if (!value || value->kind != VARIABLE) return;
     Binding *source = find_local(value->token.text);
     if (!source || source->type != OBJECT || !source->local_owner) return;

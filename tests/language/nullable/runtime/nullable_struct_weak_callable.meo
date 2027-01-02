@@ -1,63 +1,64 @@
 import std.console { print };
 alias Reader = int64 Function();
 class Snapshot {
-    string v_text;
-    Reader v_read;
-    constructor(string v_text, Reader v_read) { this.v_text = v_text; this.v_read = v_read; }
+    string textValue2;
+    Reader readValue;
+    constructor(string textValue2, Reader readValue) { this.textValue2 = textValue2; this.readValue = readValue; }
 }
 int64 answer() { return 42; }
 
 class Runner {
-    static Snapshot s_saved = new Snapshot("", answer);
-    Reader e_read;
-    static void install(Runner w_runner, Snapshot w_snapshot) {
-        Runner.s_saved.v_text = w_snapshot?.v_text ?? "";
-        Reader v_callback = w_snapshot?.v_read ?? answer;
-        Runner.s_saved.v_read = v_callback;
-        w_runner?.e_read.create(() {
-            return v_callback() ?? -1;
+    static own Snapshot savedOwner = new Snapshot("", answer);
+    embed Reader readChild;
+    constructor() { this.readChild.create(() { return 0; }); }
+    static void install(weak Runner runnerView, weak Snapshot snapshotView) {
+        Runner.savedOwner.textValue2 = snapshotView?.textValue2 ?? "";
+        Reader callback = snapshotView?.readValue ?? answer;
+        Runner.savedOwner.readValue = callback;
+        runnerView?.readChild.create(() {
+            return callback() ?? -1;
         });
     }
-    int64 read() { return this?.e_read?.() ?? -1; }
+    int64 read() { return this?.readChild?.() ?? -1; }
 }
 
 void main() {
-    Reader v_read;
+    Reader readValue;
     {
-        Snapshot s_snapshot = new Snapshot("answer", answer);
-        v_read = s_snapshot.v_read;
-        print((v_read() ?? -1) == 42);
+        own Snapshot snapshotOwner = new Snapshot("answer", answer);
+        readValue = snapshotOwner.readValue;
+        print((readValue() ?? -1) == 42);
     }
-    print((v_read() ?? -1) == 42);
-    Reader v_expiredRead;
+    print((readValue() ?? -1) == 42);
+    Reader expiredRead;
     {
-        int64 v_number = 11;
-        Reader s_local = () { return v_number; };
-        Reader w_local = s_local;
-        Snapshot s_holder = new Snapshot("temporary", w_local);
-        v_expiredRead = s_holder.v_read;
+        int64 numberValue = 11;
+        own Reader local = () { return numberValue; };
+        weak Reader localView = local;
+        own Snapshot holder = new Snapshot("temporary", localView);
+        expiredRead = holder.readValue;
     }
-    print((v_expiredRead() ?? -1) == -1);
+    print((expiredRead() ?? -1) == -1);
 
-    Runner s_runner = new Runner();
-    Runner w_ref_runner = s_runner;
+    own Runner runnerOwner = new Runner();
+    weak Runner ref_runner = &runnerOwner;
     {
-        int64 v_nextNumber = 23;
-        Reader s_nextLocal = () { return v_nextNumber; };
-        Reader w_nextLocal = s_nextLocal;
+        int64 nextNumber = 23;
+        own Reader nextLocal = () { return nextNumber; };
+        weak Reader nextLocalView = nextLocal;
         {
-            Snapshot s_pending = new Snapshot(`captured snapshot ${123}`, w_nextLocal);
-            Snapshot w_pending = s_pending;
-            Runner.install(w_ref_runner, w_pending);
+            own Snapshot pending = new Snapshot(`captured snapshot ${123}`, nextLocalView);
+            weak Snapshot pendingView = &pending;
+            Runner.install(ref_runner, pendingView);
         }
-        print(s_runner.read() == 23);
-        Reader v_liveCallback = Runner.s_saved.v_read;
-        print(Runner.s_saved.v_text == "captured snapshot 123" && (v_liveCallback() ?? -1) == 23);
+        print(runnerOwner.read() == 23);
+        Reader liveCallback = Runner.savedOwner.readValue;
+        print(Runner.savedOwner.textValue2 == "captured snapshot 123" && (liveCallback() ?? -1) == 23);
     }
-    print(s_runner.read() == -1);
-    print(Runner.s_saved.v_text == "captured snapshot 123");
-    Reader v_callback = Runner.s_saved.v_read;
-    print(Runner.s_saved.v_text == "captured snapshot 123" && (v_callback() ?? -1) == -1);
-    Runner.s_saved.v_read = answer;
-    print(s_runner.read() == -1);
+    print(runnerOwner.read() == -1);
+    print(Runner.savedOwner.textValue2 == "captured snapshot 123");
+    Reader callback = Runner.savedOwner.readValue;
+    print(Runner.savedOwner.textValue2 == "captured snapshot 123" && (callback() ?? -1) == -1);
+    Runner.savedOwner.readValue = answer;
+    print(runnerOwner.read() == -1);
 }

@@ -1,13 +1,13 @@
-import std.console { print }; string message(int64 v_number) {
-    return `value:${v_number}`;
+import std.console { print }; string message(int64 numberValue) {
+    return `value:${numberValue}`;
 }
 
-void trigger(string v_text, int64 v_unused) {
-    print(v_text);
+void trigger(string textValue2, int64 unusedValue) {
+    print(textValue2);
 }
 
 void main() {
-    string v_current = message(10);
-    int64 v_zero;
-    trigger(message(20), 1 / v_zero);
+    string current = message(10);
+    int64 zeroValue;
+    trigger(message(20), 1 / zeroValue);
 }

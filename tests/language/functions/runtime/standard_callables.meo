@@ -4,17 +4,23 @@ import builtin.console { readLine, writeError, ConsoleError };
 import builtin.process as cli;
 import std.process { argumentCount, argumentAt, setExitCode, ProcessError };
 
-alias Read = string? Function();
+alias Read = string Function();
 alias Sink<T : value> = void Function(T);
 alias Count = int64 Function();
-alias Lookup = string? Function(int64);
+alias Lookup = string Function(int64);
+
+string readOrEnd() {
+    io.LineResult line = io.readLine();
+    if (line.available) { return line.value; }
+    return "EOF";
+}
 
 class Input {
-    Read v_line;
-    Lookup v_at;
-    constructor(Read v_line, Lookup v_at) {
-        this.v_line = v_line;
-        this.v_at = v_at;
+    Read lineValue;
+    Lookup atValue;
+    constructor(Read lineValue, Lookup atValue) {
+        this.lineValue = lineValue;
+        this.atValue = atValue;
     }
 }
 
@@ -22,34 +28,35 @@ Sink<string> output() {
     return io.write;
 }
 
-void copyLine(Read v_read, Sink<string> v_send) {
-    v_send(v_read() ?? "EOF");
+void copyLine(Read readValue, Sink<string> sendValue) {
+    sendValue(readValue() ?? "EOF");
 }
 
 void main() {
-    Input s_input = new Input(readLine, argumentAt);
-    Read v_read = s_input.v_line;
-    Lookup v_lookup = s_input.v_at;
-    Count v_count = argumentCount;
-    Sink<int64> v_status = setExitCode;
-    Sink<string> v_out = output();
-    Sink<string> v_copy = v_out;
-    v_out = writeError;
+    own Input inputOwner = new Input(readOrEnd, argumentAt);
+    Read readValue = inputOwner.lineValue;
+    Lookup lookupValue = inputOwner.atValue;
+    Count countValue = argumentCount;
+    Sink<int64> statusValue = setExitCode;
+    Sink<string> outValue = output();
+    Sink<string> copyValue = outValue;
+    outValue = writeError;
     try {
-        copyLine(v_read, v_copy);
-    } catch (ConsoleError v_error) {
-        v_copy(v_error.v_operation);
+        copyLine(readValue, copyValue);
+    } catch (ConsoleError errorValue) {
+        copyValue(errorValue.operationValue);
     }
-    v_copy("|");
-    copyLine(io.readLine, v_copy);
-    v_out(v_lookup(0) ?? "absent");
-    v_status(7);
+    copyValue("|");
+    copyLine(readOrEnd, copyValue);
+    if (argumentCount() == 0) { outValue("absent"); }
+    else { outValue(lookupValue(0) ?? "absent"); }
+    statusValue(7);
     try {
-        v_status(4294967296);
-    } catch (ProcessError v_statusError) {
-        v_out(v_statusError.v_operation);
+        statusValue(4294967296);
+    } catch (ProcessError statusError) {
+        outValue(statusError.operationValue);
     } finally {
-        Sink<int64> v_final = cli.setExitCode;
-        v_final(v_count() ?? 99);
+        Sink<int64> finalValue = cli.setExitCode;
+        finalValue(countValue() ?? 99);
     }
 }

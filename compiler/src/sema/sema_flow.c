@@ -95,9 +95,24 @@ static Binding *received_test(Expression *status, Expression *member) {
     return s && s->receive_payload ? b : NULL;
 }
 
-void require_received(Binding *binding) {
-    if (!binding->id || !effective_read(meo_context->current_flow, binding->id))
-        fail("check '%s.status == ChannelStatus.Received' before reading value", binding->name);
+/* NULL binding means a non-local receiver. Completion queries the same
+   branch fact as field discovery, without producing a diagnostic. */
+int receive_member_available(StructType *result, const char *name, Binding *binding) {
+    return !result || !result->receive_payload || !equal(name, "value") ||
+           (binding && binding->type == result->type && binding->id &&
+            effective_read(meo_context->current_flow, binding->id));
+}
+
+void require_received(Expression *field) {
+    if (!equal(field->token.text, "value")) return;
+    Expression *receiver = field->left;
+    Binding *binding = receiver->kind == VARIABLE ? find_local(receiver->token.text) : NULL;
+    Type type = binding ? binding->type : hint(receiver);
+    if (receive_member_available(struct_for_type(base_value_type(type)), field->token.text, binding)) return;
+    locate(field->token);
+    if (!binding)
+        fail("bind ReceiveResult to a local and check its status against ChannelStatus.Received before reading value");
+    fail("check '%s.status == ChannelStatus.Received' before reading value", binding->name);
 }
 
 static void prove_present(Binding *binding) {
@@ -152,7 +167,7 @@ int flow_local_target(Expression *value) {
         Binding *b = find_local(value->token.text);
         return b && (b->owned_here || local_target(meo_context->current_flow, b->id));
     }
-    if (value->kind == CAST) return flow_local_target(value->left);
+    if (value->kind == CAST || value->kind == PROJECT_WEAK) return flow_local_target(value->left);
     if (value->kind == INDEX && flow_local_target(value->left))
         return resolve_index(value, 0).item.type == EMBEDDED;
     if (value->kind != FIELD || !flow_local_target(value->left)) return 0;
@@ -510,17 +525,10 @@ static int builtin_method(Expression *e, Type *error, int *static_enum) {
     Type type = receiver->kind == VARIABLE
               ? base_value_type(find_local(receiver->token.text)->type)
               : expression_value_type(receiver);
-    if (type == TEXT) {
-        const ResolvedDefaultCall *op = resolve_default_call(e, TEXT);
-        Statement *body = op->declaration ? op->declaration->body : NULL;
-        if (body && body->kind == RETURN && body->value && body->value->coalesce_throw_line) {
-            Expression *payload = body->value->right;
-            StructType *exception = payload->kind == CALL ? find_struct(payload->token) : NULL;
-            if (!exception || !exception->exception_type) return 0;
-            *error = exception->type;
-        }
-        return 1;
-    }
+    /* String methods dispatch to replaceable package functions. Their
+       bodies may throw before the final return, just like qualified calls.
+       Keep the failure set open so a caught path retains its cleanup. */
+    if (type == TEXT) return 0;
     StructType *layout = struct_for_type(type);
     if (layout && layout->enum_type) {
         Type conversion = enum_integer_result(e);
@@ -577,6 +585,9 @@ static void evaluation_errors(FlowAnalysis *a, ProofPath path, Expression *e, Fl
         for (Expression *arg = e->arguments; arg; arg = arg->next)
             evaluation_errors(a, path, arg, errors);
         if (error) failure(a, path, errors, error);
+        allocation_failure(a, path, errors);
+    } else if (e->kind == PROJECT_WEAK) {
+        evaluation_errors(a, path, e->left, errors);
         allocation_failure(a, path, errors);
     } else if (e->kind == CAST) {
         evaluation_errors(a, path, e->left, errors);

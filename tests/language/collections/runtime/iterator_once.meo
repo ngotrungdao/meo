@@ -1,22 +1,22 @@
 import std.console { print }; alias Action = void Function();
-class Holder { List<int64> e_values; }
+class Holder { embed List<int64> valuesChild = new List<int64>(); }
 void safe() { print("once"); }
 void pause() { yield(); }
-weak Holder source(Holder w_holder, Action v_action) {
-    v_action();
-    return w_holder;
+weak Holder source(weak Holder holderView, Action actionValue) {
+    actionValue();
+    return holderView;
 }
 void main() {
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_values = new List<int64>();
-    s_holder.e_values?.add(1);
-    s_holder.e_values?.add(2);
-    Action v_job = safe;
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    holder.valuesChild = new List<int64>();
+    holder.valuesChild?.add(1);
+    holder.valuesChild?.add(2);
+    Action jobValue = safe;
     atomic {
-        for (int64 v_item in source(w_ref_holder, v_job)?.e_values) {
-            print(v_item);
-            v_job = pause;
+        for (int64 itemValue in source(ref_holder, jobValue)?.valuesChild) {
+            print(itemValue);
+            jobValue = pause;
         }
     }
 }

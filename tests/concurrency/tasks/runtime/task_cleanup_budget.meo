@@ -1,29 +1,29 @@
 import std.console { print };
 class Item {
-    static bool v_first;
-    static bool v_nested;
-    static bool v_last;
-    static bool v_reset;
-    static bool v_bypass;
+    static bool firstValue;
+    static bool nestedValue;
+    static bool lastValue;
+    static bool resetValue;
+    static bool bypassValue;
 }
 
-void cleanup(int64 v_limit) {
-    Item s_item = new Item();
-    int64 v_i = 0;
-    while (v_i < v_limit) {
-        v_i = v_i + 1;
+void cleanup(int64 limitValue) {
+    own Item itemOwner = new Item();
+    int64 iValue = 0;
+    while (iValue < limitValue) {
+        iValue = iValue + 1;
     }
 }
 
 void main() {
     // Initialize static storage before cancellation.
-    Item.v_first = false;
-    Item.v_nested = false;
-    Item.v_last = false;
-    Item.v_reset = false;
-    Item.v_bypass = false;
+    Item.firstValue = false;
+    Item.nestedValue = false;
+    Item.lastValue = false;
+    Item.resetValue = false;
+    Item.bypassValue = false;
     {
-        Task<void> s_cancel = async {
+        own Task<void> cancel = async {
             try {
                 try {
                     yield();
@@ -31,26 +31,26 @@ void main() {
                     // Record each checkpoint independently. Printing here would
                     // charge console implementation details to the cleanup budget.
                     cleanup(3000);
-                    Item.v_first = true;
+                    Item.firstValue = true;
                     cleanup(1993);
-                    Item.v_nested = true;
-                    Item.v_last = true;
-                    Item.v_reset = true;
+                    Item.nestedValue = true;
+                    Item.lastValue = true;
+                    Item.resetValue = true;
                 }
             } catch {
                 print("caught cancellation");
             } finally {
-                Item.v_bypass = true;
+                Item.bypassValue = true;
             }
         };
         yield();
     }
     yield();
-    if (Item.v_first) { print("first cleanup"); }
-    if (Item.v_nested) { print("checkpoint 9999"); }
-    if (Item.v_last) { print("checkpoint 10000"); }
-    if (Item.v_reset) { print("budget reset"); }
-    if (Item.v_bypass) { print("budget bypass"); }
+    if (Item.firstValue) { print("first cleanup"); }
+    if (Item.nestedValue) { print("checkpoint 9999"); }
+    if (Item.lastValue) { print("checkpoint 10000"); }
+    if (Item.resetValue) { print("budget reset"); }
+    if (Item.bypassValue) { print("budget bypass"); }
     cleanup(12000);
     print("normal cleanup");
 }

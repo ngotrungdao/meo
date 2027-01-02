@@ -1,45 +1,47 @@
-import std.console { print }; exception NestedFailure { int64 v_code; }
-class Tree { List<embed List<embed List<int32>>> e_rows; }
+import std.console { print }; exception NestedFailure { int64 codeValue; }
+class Tree { embed List<embed List<embed List<int32>>> rows = new List<embed List<embed List<int32>>>(); }
 
-void append(List<embed List<int32>> w_rows) {
-    w_rows?.add(new List<int32>());
-    w_rows?.[0]?.add(42);
+void append(weak List<embed List<int32>> rowsView) {
+    rowsView?.add(new List<int32>());
+    rowsView?.[0]?.add(42);
 }
 
 void main() {
-    Tree s_tree = new Tree();
-    s_tree.e_rows = new List<embed List<embed List<int32>>>();
-    s_tree.e_rows?.add(new List<embed List<int32>>());
-    List<embed List<int32>> w_rows = s_tree.e_rows?.[0];
-    append(w_rows);
-    List<int32> w_row = w_rows?.[0];
-    w_rows?.insertAt(0, new List<int32>());
-    w_rows?.reserve(32);
-    print(w_rows?.indexOf(w_row) == 1);
-    for (List<int32> w_item in w_rows) {
-        w_item?.add(7);
-        print(w_item?.count() ?? 0);
+    own Tree tree = new Tree();
+    tree.rows = new List<embed List<embed List<int32>>>();
+    tree.rows?.add(new List<embed List<int32>>());
+    weak List<embed List<int32>> rowsView = tree.rows?.[0];
+    append(rowsView);
+    weak List<int32> row = rowsView?.[0];
+    rowsView?.insertAt(0, new List<int32>());
+    rowsView?.reserve(32);
+    print((rowsView?.indexOf(row) ?? throw MissingResult()) == 1);
+    for (weak List<int32> itemView in rowsView) {
+        itemView?.add(7);
+        print(itemView?.count() ?? 0);
     }
-    print(w_rows?.[1]?.[0] ?? 0);
-    w_rows?.replaceAt(1, new List<int32>());
-    print(w_row == null);
-    w_row = w_rows?.[1];
-    w_rows?.removeAt(1);
-    print(w_row == null);
-    w_row = w_rows?.[0];
-    s_tree.e_rows?.clear();
-    print(w_row == null && w_rows == null);
+    print(rowsView?.[1]?.[0] ?? 0);
+    rowsView?.replaceAt(1, new List<int32>());
+    print(row == null);
+    row = rowsView?.[1];
+    rowsView?.removeAt(1);
+    print(row == null);
+    row = rowsView?.[0];
+    tree.rows?.clear();
+    print(row == null && rowsView == null);
 
-    List<string> w_words;
+    weak List<string> words;
     try {
-        List<embed List<string>> s_table = new List<embed List<string>>();
-        s_table.add(new List<string>());
-        w_words = s_table[0];
-        w_words?.add("inner");
-        print(w_words?.[0] ?? "");
+        own List<embed List<string>> tableOwner = new List<embed List<string>>();
+        tableOwner.add(new List<string>());
+        words = &tableOwner[0];
+        words?.add("inner");
+        print(words?.[0] ?? "");
         throw NestedFailure(9);
-    } catch (NestedFailure v_error) {
-        print(v_error.v_code);
+    } catch (NestedFailure errorValue) {
+        print(errorValue.codeValue);
     }
-    print(w_words == null);
+    print(words == null);
 }
+
+exception MissingResult {}

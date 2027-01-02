@@ -1,9 +1,9 @@
 class Item {}
 void main() {
-    Set<embed Item> s_left = new Set<embed Item>();
-    Set<embed Item> s_right = new Set<embed Item>();
-    Set<embed Item> w_right = s_right;
-    Set<embed Item> s_result = new Set<embed Item>();
-    Set<embed Item> w_result = s_result;
-    s_left.union(w_right, w_result);
+    own Set<embed Item> leftOwner = new Set<embed Item>();
+    own Set<embed Item> rightOwner = new Set<embed Item>();
+    weak Set<embed Item> rightView = &rightOwner;
+    own Set<embed Item> resultOwner = new Set<embed Item>();
+    weak Set<embed Item> resultView = &resultOwner;
+    leftOwner.union(rightView, resultView);
 }

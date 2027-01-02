@@ -1,20 +1,20 @@
 import std.console { print }; class Item {}
 class Box<T : object> {}
 
-bool check<T : object>(T w_unused) {
-    Set<embed Box<T>> s_items = new Set<embed Box<T>>();
-    Set<embed Box<T>> w_items = s_items;
-    Set<weak Box<T>> s_result = new Set<weak Box<T>>();
-    Set<weak Box<T>> w_result = s_result;
-    s_items.add(new Box<T>());
-    s_items.union(w_items, w_result);
-    if (s_result.count() != 1) { return false; }
-    s_items.clear();
-    return s_result.isEmpty();
+bool check<T : object>(weak T unused) {
+    own Set<embed Box<T>> items = new Set<embed Box<T>>();
+    weak Set<embed Box<T>> itemsView = &items;
+    own Set<weak Box<T>> resultOwner = new Set<weak Box<T>>();
+    weak Set<weak Box<T>> resultView = &resultOwner;
+    items.add(new Box<T>());
+    items.union(itemsView, resultView);
+    if (resultOwner.count() != 1) { return false; }
+    items.clear();
+    return resultOwner.isEmpty();
 }
 
 void main() {
-    Item s_item = new Item();
-    Item w_item = s_item;
-    print(check<Item>(w_item));
+    own Item itemOwner = new Item();
+    weak Item itemView = &itemOwner;
+    print(check<Item>(itemView));
 }

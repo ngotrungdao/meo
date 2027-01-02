@@ -1,15 +1,15 @@
-class Source iterates Cursor { int64 v_count; }
-class Config { static int64 v_limit = 2; }
-void change() { Config.v_limit = 3; }
+class Source iterates Cursor { int64 countValue; }
+class Config { static int64 limitValue = 2; }
+void change() { Config.limitValue = 3; }
 class Cursor {
-    constructor(Source w_source) {}
+    constructor(weak Source sourceView) {}
     bool moveNext() { return true; }
-    int64 current() { return Config.v_limit; }
+    int64 current() { return Config.limitValue; }
 }
 void main() {
-    Source s_source = new Source();
-    for (int64 v_item in s_source) {
-        s_source.v_count = 1;
+    own Source sourceOwner = new Source();
+    for (int64 itemValue in sourceOwner) {
+        sourceOwner.countValue = 1;
         break;
     }
 }

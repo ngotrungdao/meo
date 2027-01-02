@@ -1,12 +1,14 @@
-import std.console { print }; int64 choose(bool v_flag, int64? v_n) {
-    switch (v_flag) {
+import std.console { print };
+class Cell { int64 valueData; }
+int64 choose(bool flagValue, weak Cell nValue) {
+    switch (flagValue) {
         case true:
-            bool? v_local = true;
-            if (v_local == null) { return 0; }
-            v_local = null;
-            switch (v_local) { case true: return 1; case false: return 2; }
+            int64 localValue = 1;
+            if (localValue == 0) { return 0; }
+            localValue = 0;
+            switch (localValue) { case 1: return 1; case 2: return 2; }
         default: return 0;
     }
-    return v_n;
+    return nValue?.valueData;
 }
 void main() { print(choose(true, null)); }

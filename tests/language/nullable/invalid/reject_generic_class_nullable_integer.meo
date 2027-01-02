@@ -1,2 +1,2 @@
-class Holder<I : integer> { I v_item; }
-void main() { Holder<int64?> s_data = new Holder<int64?>(); }
+class Holder<I : integer> { I itemValue; }
+void main() { own Holder<int64?> dataOwner = new Holder<int64?>(); }

@@ -1,11 +1,11 @@
 class Note {}
 
 void main() {
-    Note s_target = new Note();
-    Note w_target = s_target;
-    List<weak Note> s_list = new List<weak Note>();
-    s_list.add(w_target);
-    for (Note w_note in s_list) {
-        s_list.clear();
+    own Note targetOwner = new Note();
+    weak Note target = &targetOwner;
+    own List<weak Note> listOwner = new List<weak Note>();
+    listOwner.add(target);
+    for (weak Note noteView in listOwner) {
+        listOwner.clear();
     }
 }

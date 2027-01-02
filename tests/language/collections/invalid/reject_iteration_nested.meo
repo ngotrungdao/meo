@@ -1,1 +1,1 @@
-void main() { List<embed List<int32>> s_rows = new List<embed List<int32>>(); for (List<int64> w_row in s_rows) {} }
+void main() { own List<embed List<int32>> rowsOwner = new List<embed List<int32>>(); for (weak List<int64> row in rowsOwner) {} }

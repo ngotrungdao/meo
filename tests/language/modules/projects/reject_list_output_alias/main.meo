@@ -1,6 +1,6 @@
 module reject_list_output_alias;
-void update(List<string> w_a, List<string> w_b) { w_a?.swapContents(w_b); }
+void update(weak List<string> aView, weak List<string> bView) { aView?.swapContents(bView); }
 void main() {
-    List<string> s_names = new List<string>();
-    update(s_names, s_names);
+    own List<string> namesOwner = new List<string>();
+    update(namesOwner, namesOwner);
 }

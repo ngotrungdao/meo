@@ -1,57 +1,57 @@
 import std.console { print }; interface Reader<T : value> { T read(); }
 class Note implements Reader<int64> {
-    int64 v_number;
-    int64 read() { return this?.v_number ?? -1; }
+    int64 numberValue;
+    int64 read() { return this?.numberValue ?? -1; }
 }
 class Child extends Note {}
-class Shelf { Note e_note; }
+class Shelf { embed Note noteChild = new Note(); }
 exception Interrupted {}
-class Box<T : object> { T w_item; }
+class Box<T : object> { weak T itemView; }
 class Use {
-    static bool alive<T : object>(Box<T> w_box) { return w_box?.w_item != null; }
+    static bool alive<T : object>(weak Box<T> boxView) { return boxView?.itemView != null; }
 }
-T project<T : value>(Note w_note, T v_input) { return v_input; }
-bool alive<T : object>(Box<T> w_box) { return w_box?.w_item != null; }
-int64 inspect<T : value>(T v_label, {Note w_note}) {
-    return w_note?.v_number ?? -1;
+T project<T : value>(weak Note noteView, T inputValue) { return inputValue; }
+bool alive<T : object>(weak Box<T> boxView) { return boxView?.itemView != null; }
+int64 inspect<T : value>(T labelValue, {weak Note noteView}) {
+    return noteView?.numberValue ?? -1;
 }
-int64 read<T : value>(Reader<T> w_reader) {
-    return w_reader?.read() ?? -1;
+int64 read<T : value>(weak Reader<T> reader) {
+    return reader?.read() ?? -1;
 }
-weak Note observe<T : value>(Note w_note, T v_label) { return w_note; }
-weak Note interrupted<T : value>(Note w_note, T v_label) {
-    try { return w_note; }
+weak Note observe<T : value>(weak Note noteView, T labelValue) { return noteView; }
+weak Note interrupted<T : value>(weak Note noteView, T labelValue) {
+    try { return noteView; }
     finally { throw Interrupted(); }
 }
-bool remove<T : value>(Note w_note, Shelf w_shelf, T v_label) {
-    w_shelf?.e_note = null;
-    return w_note == null;
+bool remove<T : value>(weak Note noteView, weak Shelf shelfView, T labelValue) {
+    shelfView?.noteChild = new Note();
+    return noteView == null;
 }
 void main() {
     print(project<int64>(null, 1));
     print(project(null, "ok"));
-    Box<Note> s_box = new Box<Note>();
-    Box<Note> w_ref_box = s_box;
-    Note w_saved;
+    own Box<Note> boxOwner = new Box<Note>();
+    weak Box<Note> ref_box = &boxOwner;
+    weak Note saved;
     {
-        Child s_child = new Child();
-        Child w_child = s_child;
-        s_child.v_number = 42;
-        s_box.w_item = s_child;
-        w_saved = observe(w_child, 1);
-        print(inspect("live", w_note = w_child));
-        print(read<int64>(w_child));
-        print(alive<Note>(w_ref_box));
-        print(Use.alive<Note>(w_ref_box));
-        try { w_saved = interrupted(w_child, "stop"); }
-        catch (Interrupted v_error) { print(w_saved?.v_number ?? -1); }
+        own Child childOwner = new Child();
+        weak Child childView = &childOwner;
+        childOwner.numberValue = 42;
+        boxOwner.itemView = &childOwner;
+        saved = observe(childView, 1);
+        print(inspect("live", noteView = childView));
+        print(read<int64>(childView));
+        print(alive<Note>(ref_box));
+        print(Use.alive<Note>(ref_box));
+        try { saved = interrupted(childView, "stop"); }
+        catch (Interrupted errorValue) { print(saved?.numberValue ?? -1); }
     }
-    print(inspect("expired", w_note = w_saved));
-    print(alive<Note>(w_ref_box));
-    print(Use.alive<Note>(w_ref_box));
-    Shelf s_shelf = new Shelf();
-    Shelf w_ref_shelf = s_shelf;
-    s_shelf.e_note = new Note();
-    Note w_view_note = s_shelf.e_note;
-    print(remove(w_view_note, w_ref_shelf, 1));
+    print(inspect("expired", noteView = saved));
+    print(alive<Note>(ref_box));
+    print(Use.alive<Note>(ref_box));
+    own Shelf shelf = new Shelf();
+    weak Shelf ref_shelf = &shelf;
+    shelf.noteChild = new Note();
+    weak Note view_note = &shelf.noteChild;
+    print(remove(view_note, ref_shelf, 1));
 }

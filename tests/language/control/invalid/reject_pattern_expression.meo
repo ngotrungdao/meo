@@ -1,4 +1,6 @@
-import std.console { print }; int64 check(int64? v_n, bool? v_flag) {
-    return switch (v_n) { case 1 => v_n, default => v_n };
+import std.console { print };
+class Cell { int64 valueData; }
+int64 check(weak Cell nValue, bool flagValue) {
+    return switch (nValue?.valueData ?? 0) { case 1 => nValue?.valueData, default => nValue?.valueData };
 }
-void main() { print(check(null, null)); }
+void main() { print(check(null, false)); }

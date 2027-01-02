@@ -1,71 +1,73 @@
 import std.console { print };
 class Label {
-    string v_left;
-    string v_right;
-    constructor(string v_left, string v_right) {
-        this.v_left = v_left;
-        this.v_right = v_right;
+    string leftValue;
+    string rightValue;
+    constructor(string leftValue, string rightValue) {
+        this.leftValue = leftValue;
+        this.rightValue = rightValue;
     }
 }
 
 class Wrapped {
-    Label e_label;
-    string? v_note;
-    constructor(string v_left, string v_right, string? v_note) {
-        this.e_label = new Label(v_left, v_right);
-        this.v_note = v_note;
+    embed Label label;
+    string noteValue;
+    constructor(string leftValue, string rightValue, string noteValue) {
+        this.label = new Label(leftValue, rightValue);
+        this.noteValue = noteValue;
     }
     void change() {
-        this?.e_label?.v_left = `changed:${9}`;
-        this?.v_note = null;
+        this?.label?.leftValue = `changed:${9}`;
+        this?.noteValue = "";
     }
 }
 
 class Tagged<T : unmanaged> {
-    T v_id;
-    string v_tag;
-    constructor(T v_id, string v_tag) {
-        this.v_id = v_id;
-        this.v_tag = v_tag;
+    T idValue;
+    string tagValue;
+    constructor(T idValue, string tagValue) {
+        this.idValue = idValue;
+        this.tagValue = tagValue;
     }
 }
 
-class Box { Wrapped e_value; }
+class Box { embed Wrapped valueChild = new Wrapped("", "", ""); }
 
-T identity<T : value>(T v_value) { return v_value; }
+T identity<T : value>(T valueData) { return valueData; }
 
 void main() {
-    Wrapped s_source = new Wrapped(`left:${1}`, `right:${2}`, `note:${3}`);
-    Wrapped w_copySource_source = s_source;
-    Wrapped s_destination = new Wrapped.copy(w_copySource_source) ?? new Wrapped("", "", null);
-    Wrapped w_copySource_destination = s_destination;
-    print(s_destination.e_label?.v_left == s_source.e_label?.v_left);
-    s_destination.v_note = s_destination.v_note;
-    print(s_destination.e_label?.v_right == "right:2");
+    own Wrapped sourceOwner = new Wrapped(`left:${1}`, `right:${2}`, `note:${3}`);
+    weak Wrapped copySource_source = &sourceOwner;
+    own Wrapped destination = new Wrapped.copy(copySource_source) ?? new Wrapped("", "", "");
+    weak Wrapped copySource_destination = &destination;
+    print((destination.label?.leftValue ?? throw MissingResult()) == (sourceOwner.label?.leftValue ?? throw MissingResult()));
+    destination.noteValue = destination.noteValue;
+    print((destination.label?.rightValue ?? throw MissingResult()) == "right:2");
 
-    Wrapped s_changed = new Wrapped.copy(w_copySource_destination) ?? new Wrapped("", "", null);
-    s_changed.change();
-    print(s_changed.e_label?.v_left == "changed:9");
-    print(s_source.e_label?.v_left == "left:1");
-    print(s_destination.e_label?.v_left == "left:1");
-    print(s_changed.v_note == null && (s_source.v_note ?? "") == "note:3");
-    print(identity(s_source.v_note) == s_source.v_note);
+    own Wrapped changedOwner = new Wrapped.copy(copySource_destination) ?? new Wrapped("", "", "");
+    changedOwner.change();
+    print((changedOwner.label?.leftValue ?? throw MissingResult()) == "changed:9");
+    print((sourceOwner.label?.leftValue ?? throw MissingResult()) == "left:1");
+    print((destination.label?.leftValue ?? throw MissingResult()) == "left:1");
+    print(changedOwner.noteValue == "" && (sourceOwner.noteValue) == "note:3");
+    print(identity(sourceOwner.noteValue) == sourceOwner.noteValue);
 
-    Box s_box = new Box();
-    s_box.e_value = new Wrapped("old", "value", null);
-    s_box.e_value = new Wrapped(s_changed.e_label?.v_left ?? "", s_changed.e_label?.v_right ?? "", s_changed.v_note);
-    Box w_box = s_box;
-    Wrapped w_read = w_box?.e_value;
-    Wrapped s_read = new Wrapped.copy(w_read) ?? new Wrapped("", "", null);
-    print(s_read.e_label?.v_left == s_changed.e_label?.v_left);
-    w_box = null;
-    string v_default = w_box?.e_value?.e_label?.v_left ?? (s_source.e_label?.v_left ?? "");
-    print(v_default == "left:1");
-    print(s_box.e_value?.e_label?.v_left == "changed:9");
+    own Box boxOwner = new Box();
+    boxOwner.valueChild = new Wrapped("old", "value", "");
+    boxOwner.valueChild = new Wrapped(changedOwner.label?.leftValue ?? "", changedOwner.label?.rightValue ?? "", changedOwner.noteValue);
+    weak Box boxView = &boxOwner;
+    weak Wrapped readView = boxView?.valueChild;
+    own Wrapped readOwner = new Wrapped.copy(readView) ?? new Wrapped("", "", "");
+    print((readOwner.label?.leftValue ?? throw MissingResult()) == (changedOwner.label?.leftValue ?? throw MissingResult()));
+    boxView = null;
+    string defaultValue = boxView?.valueChild?.label?.leftValue ?? (sourceOwner.label?.leftValue ?? "");
+    print(defaultValue == "left:1");
+    print((boxOwner.valueChild?.label?.leftValue ?? throw MissingResult()) == "changed:9");
 
-    Tagged<int64> s_tagged = new Tagged<int64>(7, `tag:${7}`);
-    Tagged<int64> w_copySource_tagged = s_tagged;
-    Tagged<int64> s_copy = new Tagged<int64>.copy(w_copySource_tagged) ?? new Tagged<int64>(7, `tag:${7}`);
-    s_copy.v_tag = "other";
-    print(s_tagged.v_tag == "tag:7" && s_copy.v_tag == "other");
+    own Tagged<int64> tagged = new Tagged<int64>(7, `tag:${7}`);
+    weak Tagged<int64> copySource_tagged = &tagged;
+    own Tagged<int64> copyOwner = new Tagged<int64>.copy(copySource_tagged) ?? new Tagged<int64>(7, `tag:${7}`);
+    copyOwner.tagValue = "other";
+    print(tagged.tagValue == "tag:7" && copyOwner.tagValue == "other");
 }
+
+exception MissingResult {}

@@ -160,15 +160,15 @@ async function run() {
     const signatures = await vscode.commands.executeCommand("vscode.executeSignatureHelpProvider",
       mainDocument.uri, callStart.translate(0, 4));
     assert.strictEqual(signatures.activeParameter, 0);
-    assert.ok(signatures.signatures[0].label.includes("add(int64 v_a)"));
+    assert.ok(signatures.signatures[0].label.includes("add(int64 aValue)"));
     stage("cursor-providers");
-    const hoverPosition = positionAt(mainText, "v_total == 999");
+    const hoverPosition = positionAt(mainText, "total == 999");
     const hovers = await vscode.commands.executeCommand(
       "vscode.executeHoverProvider", mainDocument.uri, hoverPosition);
     assert.ok(Array.isArray(hovers) && hovers.length,
       "hover provider returned no result");
     const hoverText = hoverTextFrom(hovers);
-    assert.ok(hoverText.includes("int64") && hoverText.includes("v_total") &&
+    assert.ok(hoverText.includes("int64") && hoverText.includes("total") &&
       hoverText.includes("local"), "hover did not show typed local information: " + hoverText);
     report.hover = hoverText.slice(0, 500);
     stage("hover-ok", { hover: report.hover });
@@ -209,7 +209,7 @@ async function run() {
       }
       await until(() => document.getText() === original, label + " did not restore the original text");
     }
-    const messy = mainText.replace("    int64 v_total", "int64 v_total");
+    const messy = mainText.replace("    int64 total", "int64 total");
     assert.ok(await editor.edit(builder => builder.replace(entire(), messy)));
     assert.strictEqual(mainDocument.getText(), messy);
     const format = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider",
@@ -218,7 +218,7 @@ async function run() {
     await editor.edit(builder => format.forEach(edit => builder.replace(edit.range, edit.newText)));
     assert.strictEqual(mainDocument.getText(), mainText);
     await restoreEdit(mainDocument, messy, "format");
-    const missing = mainText.replace("return;", "print(v_total);");
+    const missing = mainText.replace("return;", "print(total);");
     await editor.edit(builder => builder.replace(entire(), missing));
     const errors = await waitForDiagnostics(mainDocument.uri,
       list => list.some(d => d.code === 2771956789), 15000, "missing import");
@@ -234,13 +234,13 @@ async function run() {
     stage("semantic-hints-import-format-restored");
 
     const unicode = mainText.replace("void main", "// \ud83d\ude00\nvoid main")
-      .replaceAll("v_total", "v_t\u1ed5ng");
+      .replaceAll("total", "tValue\u1ed5ng");
     await editor.edit(builder => builder.replace(
       new vscode.Range(0, 0, mainDocument.lineCount, 0), unicode));
     assert.ok(mainDocument.isDirty);
     const outline = await vscode.commands.executeCommand(
       "vscode.executeDocumentSymbolProvider", mainDocument.uri);
-    const local = outline.find(item => item.name === "v_t\u1ed5ng");
+    const local = outline.find(item => item.name === "tValue\u1ed5ng");
     assert.ok(local, JSON.stringify(outline));
     assert.strictEqual(local.kind, vscode.SymbolKind.Variable);
     const range = local.selectionRange || local.location.range;
@@ -249,7 +249,7 @@ async function run() {
     stage("unicode-outline");
 
     const brokenText = "module lsp_editor;\nvoid main() {\n" +
-      "    int64 v_bad = missing_value;\n}\n";
+      "    int64 badValue = missing_value;\n}\n";
     const brokenWait = waitForDiagnostics(mainDocument.uri,
       diagnostics => diagnostics.length > 0, 60000, "broken-file diagnostic");
     await editor.edit(builder => builder.replace(
@@ -276,7 +276,7 @@ async function run() {
     const hoverAgain = await vscode.commands.executeCommand(
       "vscode.executeHoverProvider", mainDocument.uri, hoverPosition);
     const hoverAgainText = hoverTextFrom(hoverAgain);
-    assert.ok(hoverAgainText.includes("v_total"),
+    assert.ok(hoverAgainText.includes("total"),
       "hover stopped working after the document was restored: " +
       JSON.stringify(hoverAgain));
     report.cleared = true;
@@ -285,16 +285,16 @@ async function run() {
     const secondDocument = await vscode.workspace.openTextDocument(
       vscode.Uri.file(secondMainPath));
     await vscode.window.showTextDocument(secondDocument, { preview: false });
-    const secondHoverPosition = positionAt(secondMainText, "v_second == 999");
+    const secondHoverPosition = positionAt(secondMainText, "secondValue == 999");
     let secondHoverText = "";
     const secondHoverDeadline = Date.now() + 60000;
     while (Date.now() < secondHoverDeadline) {
       secondHoverText = hoverTextFrom(await vscode.commands.executeCommand(
         "vscode.executeHoverProvider", secondDocument.uri, secondHoverPosition));
-      if (secondHoverText.includes("v_second")) break;
+      if (secondHoverText.includes("secondValue")) break;
       await delay(300);
     }
-    assert.ok(secondHoverText.includes("v_second") &&
+    assert.ok(secondHoverText.includes("secondValue") &&
       secondHoverText.includes("int64"),
       "second project root did not get typed hover: " + secondHoverText);
     const secondDefinition = await vscode.commands.executeCommand(
@@ -331,10 +331,10 @@ async function run() {
     assert.strictEqual(fs.readFileSync(secondHelperPath, "utf8"), secondHelperText);
     await vscode.window.showTextDocument(secondDocument);
     const localRename = await vscode.commands.executeCommand("vscode.executeDocumentRenameProvider",
-      secondDocument.uri, secondHoverPosition, "v_đếm");
+      secondDocument.uri, secondHoverPosition, "đếm");
     assert.strictEqual(localRename.size, 1);
     assert.ok(await vscode.workspace.applyEdit(localRename));
-    assert.strictEqual(secondDocument.getText(), secondMainText.replaceAll("v_second", "v_đếm"));
+    assert.strictEqual(secondDocument.getText(), secondMainText.replaceAll("secondValue", "đếm"));
     await restoreEdit(secondDocument, secondMainText, "rename");
     const aliasRename = await vscode.commands.executeCommand("vscode.executeDocumentRenameProvider",
       secondDocument.uri, positionAt(secondMainText, "io.print"), "output");
@@ -379,7 +379,7 @@ async function run() {
     }
     const extra = path.join(project, "..", "numbers", "src", "numbers");
     const numbers = path.join(extra, "numbers.meo");
-    const exported = "module numbers;\npublic int64 plus(int64 v_n) { return v_n + 1; }\n";
+    const exported = "module numbers;\npublic int64 plus(int64 nValue) { return nValue + 1; }\n";
     const changed = mainText.replace("module lsp_editor;",
       "module lsp_editor;\nimport numbers { plus };").replace("add(2)", "plus(2)");
     const edit = new vscode.WorkspaceEdit();
@@ -441,11 +441,11 @@ async function run() {
     const restartDeadline = Date.now() + 60000;
     while (Date.now() < restartDeadline) {
       const restartedHovers = await vscode.commands.executeCommand(
-        "vscode.executeHoverProvider", mainDocument.uri, positionAt(mainDocument.getText(), "v_total == 999"));
-      if (hoverTextFrom(restartedHovers).includes("v_total")) restarted = true;
+        "vscode.executeHoverProvider", mainDocument.uri, positionAt(mainDocument.getText(), "total == 999"));
+      if (hoverTextFrom(restartedHovers).includes("total")) restarted = true;
       const secondHovers = await vscode.commands.executeCommand(
         "vscode.executeHoverProvider", secondDocument.uri, secondHoverPosition);
-      if (hoverTextFrom(secondHovers).includes("v_second")) restartedSecond = true;
+      if (hoverTextFrom(secondHovers).includes("secondValue")) restartedSecond = true;
       if (restarted && restartedSecond) break;
       await delay(500);
     }
@@ -494,7 +494,7 @@ async function run() {
       "    if (p.argumentAt(0) != \"two words\") { return; }",
       "    if (p.argumentAt(1) != \"B\u00ecnh\") { return; }",
       "    if (p.argumentAt(2) != \"\") { return; }",
-      "    if (io.readLine() == \"terminal input\") { p.setExitCode(0); }", "}",
+      "    io.LineResult line = io.readLine(); if (line.available && line.value == \"terminal input\") { p.setExitCode(0); }", "}",
     ].join("\n");
     const replaceSecond = async text => {
       const edits = new vscode.WorkspaceEdit();
@@ -562,14 +562,29 @@ async function run() {
       stage("source-contracts-ok");
     }
     const accessModule = /^module\s+(\w+);/.exec(secondMainText)[1];
+    const projection = `module ${accessModule};
+class Person { int64 number; }
+void show(weak Person person) {}
+void main() {
+    own Person person = new Person();
+    weak Person observer = &person;
+    show(&person);
+}`;
+    await replaceSecond(projection.replace("show(&person)", "show(&observer)"));
+    await waitForDiagnostics(secondDocument.uri,
+      items => items.some(item => item.message.includes("'&' requires a strong owner")),
+      10000, "reject projection of an observer");
+    await replaceSecond(projection);
+    await waitForDiagnostics(secondDocument.uri, items => !items.length, 10000, "projection repair");
+    assert.ok(await vscode.commands.executeCommand("meo.check"));
     const accessHead = `module ${accessModule};
-class Base { protected int64 v_guarded; protected int64 secret(){return 1;} int64 open(){return 2;} }
-class Derived extends Base { void probe(Base w_base, Derived w_derived){`;
+class Base { protected int64 guardedValue; protected int64 secret(){return 1;} int64 open(){return 2;} }
+class Derived extends Base { void probe(weak Base baseView, weak Derived derived){`;
     const accessTail = "; }} void main(){}";
     const semanticKinds = [vscode.CompletionItemKind.Method, vscode.CompletionItemKind.Function,
       vscode.CompletionItemKind.Field];
-    for (const [fragment, expected] of [["w_base?.|", ["open"]],
-      ["w_derived?.|", ["open", "probe", "secret", "v_guarded"]],
+    for (const [fragment, expected] of [["baseView?.|", ["open"]],
+      ["derived?.|", ["guardedValue", "open", "probe", "secret"]],
       ["super?.|", ["open", "secret"]]]) {
       const marked = accessHead + fragment + accessTail;
       await replaceSecond(marked.replace("|", ""));
@@ -583,14 +598,19 @@ class Derived extends Base { void probe(Base w_base, Derived w_derived){`;
       }
       assert.deepStrictEqual(names, expected, "receiver access: " + fragment);
     }
-    for (const [receiver, available] of [["w_base", false], ["w_derived", true]]) {
+    for (const [receiver, available] of [["baseView", false], ["derived", true]]) {
       const marked = accessHead + receiver + "?.secret(|)" + accessTail;
       await replaceSecond(marked.replace("|", ""));
       await waitForDiagnostics(secondDocument.uri,
         diagnostics => available ? !diagnostics.length : diagnostics.some(item => item.message.includes("protected")),
         10000, "receiver signature source: " + receiver);
-      const result = await vscode.commands.executeCommand("vscode.executeSignatureHelpProvider",
-        secondDocument.uri, secondDocument.positionAt(marked.indexOf("|")));
+      let result;
+      for (let attempt = 0; attempt < 60; attempt++) {
+        result = await vscode.commands.executeCommand("vscode.executeSignatureHelpProvider",
+          secondDocument.uri, secondDocument.positionAt(marked.indexOf("|")));
+        if (!available || result?.signatures?.length) break;
+        await delay(50);
+      }
       assert.strictEqual(!!result?.signatures?.length, available, "receiver signature: " + receiver);
     }
     await replaceSecond(secondMainText);

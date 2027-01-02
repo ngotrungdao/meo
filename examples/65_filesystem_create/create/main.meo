@@ -5,17 +5,17 @@ import std.filesystem as fs;
 void main() {
     try {
         fs.createFile("meo-new-example.bin");
-        NativeBuffer s_bytes = new NativeBuffer(3);
-        NativeBuffer w_bytes = s_bytes;
-        s_bytes[0] = 86;
-        s_bytes[1] = 111;
-        s_bytes[2] = 52;
-        print(fs.writeAt("meo-new-example.bin", w_bytes, 3, 0));
+        own NativeBuffer bytesOwner = new NativeBuffer(3);
+        weak NativeBuffer bytesView = bytesOwner;
+        bytesOwner[0] = 86;
+        bytesOwner[1] = 111;
+        bytesOwner[2] = 52;
+        print(fs.writeAt("meo-new-example.bin", bytesView, 3, 0));
         fs.truncateFile("meo-new-example.bin", 1);
-        print(fs.readAt("meo-new-example.bin", w_bytes, 0));
-        print(s_bytes[0]);
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+        print(fs.readAt("meo-new-example.bin", bytesView, 0));
+        print(bytesOwner[0]);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }

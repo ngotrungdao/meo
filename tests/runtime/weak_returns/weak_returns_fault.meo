@@ -1,20 +1,20 @@
 import std.console { print }; class Item {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
 }
-class Registry { static Item w_saved; static string v_message; }
-weak Item fail(Item w_item) {
-    try { return w_item; }
+class Registry { static weak Item saved; static string messageValue; }
+weak Item fail(weak Item itemView) {
+    try { return itemView; }
     finally {
-        Registry.v_message = `cleanup ${42}`;
+        Registry.messageValue = `cleanup ${42}`;
         print(1 / 0);
     }
 }
 void main() {
     // Reach the intended arithmetic failure without lazy initialization in finally.
-    Registry.v_message = "";
-    Item s_item = new Item(`item ${7}`);
-    Item w_ref_item = s_item;
-    Registry.w_saved = s_item;
-    Item w_result = fail(w_ref_item);
+    Registry.messageValue = "";
+    own Item itemOwner = new Item(`item ${7}`);
+    weak Item ref_item = &itemOwner;
+    Registry.saved = &itemOwner;
+    weak Item resultView = fail(ref_item);
 }

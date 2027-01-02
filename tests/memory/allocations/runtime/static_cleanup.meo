@@ -1,5 +1,5 @@
-import std.console { print }; class State { static int64 v_late = 2; }
-void readLate() { print(State.v_late); }
+import std.console { print }; class State { static int64 lateValue = 2; }
+void readLate() { print(State.lateValue); }
 void main() {
     try {} finally { readLate(); }
 }

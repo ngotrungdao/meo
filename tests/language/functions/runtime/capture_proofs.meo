@@ -1,18 +1,18 @@
 import std.console { print }; alias Reader = string Function();
-string read(string v_text) { return v_text; }
+string read(string textValue2) { return textValue2; }
 void main() {
-    string? v_text = "copy";
-    if (v_text != null) {
-        Reader s_read = () {
-            if (v_text == null) { return "missing"; }
-            string? v_copy = v_text;
-            Reader s_inner = () { return v_copy ?? "missing"; };
-            v_copy = null;
-            return s_inner();
+    string textValue2 = "copy";
+    if (textValue2 != "") {
+        own Reader readOwner = () {
+            if (textValue2 == "") { return "missing"; }
+            string copyValue = textValue2;
+            own Reader innerOwner = () { return copyValue; };
+            copyValue = "";
+            return innerOwner();
         };
-        atomic { print(read(v_text)); }
-        v_text = null;
-        print(s_read());
-        print(s_read());
+        atomic { print(read(textValue2)); }
+        textValue2 = "";
+        print(readOwner());
+        print(readOwner());
     }
 }

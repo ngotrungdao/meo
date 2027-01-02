@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Every value storage column excludes nullable values. Resolve temporary absence before argument binding, copying, assignment or inference. Keep class, handle, native and channel capability checks.
+
 Use this document to decide whether a concrete type can be used in a
 particular position. The same decision must hold after generic substitution.
 Proposed extensions remain unavailable until implemented and verified.
@@ -43,16 +45,16 @@ Every managed object has one destruction responsibility. A local root ends
 with its lexical scope, a class static root with its isolate, and an embedded
 child with removal or parent destruction. Weak observations never prolong
 those lifetimes. A value may need allocated storage and cleanup without
-being an object owner. A binding's prefix alone cannot describe its lifetime.
+being an object owner. A binding's role is independent of its name.
 
 | Category | Local binding | Class instance field | Class static |
 |---|---|---|---|
-| Scalars, enums, flags, strings and eligible nullable values | `v_` | Value | Value |
-| Boundary record, including nullable forms | `v_` | No | No |
-| Concrete class, including `native.Utf8Decoder` and `process.ChildProcess` | `s_` or `w_` | `e_` or `w_` | Fresh `s_` or weak |
+| Scalars, enums, flags and strings | Value | Value | Value |
+| Boundary record | Value | No | No |
+| Concrete class, including `native.Utf8Decoder` and `process.ChildProcess` | `own` or `weak` | `embed` or `weak` | Fresh `own` or weak |
 | Interface | Weak | Weak | Weak |
 | Abstract class | Weak or fresh concrete subtype owner | Weak or embedded concrete subtype | Weak or fresh concrete subtype |
-| List, map, set | `s_` or `w_` | Embedded or weak | Fresh strong or weak |
+| List, map, set | `own` or `weak` | Embedded or weak | Fresh strong or weak |
 | Capturing closure environment | Strong | Embedded | No owner |
 | Callable handle, including bound method | Value or weak handle | Value handle | Value handle |
 | NativeResource | Strong | Embedded with exact typed contract | No |
@@ -63,7 +65,7 @@ being an object owner. A binding's prefix alone cannot describe its lifetime.
 | Task, Isolate | Strong or weak | Embedded or weak | No owner |
 | Channel | Strong only | No | No |
 | Sender, Receiver | Non-owning value token | Token only | Token only |
-| [`ReceiveResult<T>`](../concurrency/channels.md#using-channels) | Initialized immutable `v_` | No | No |
+| [`ReceiveResult<T>`](../concurrency/channels.md#using-channels) | Initialized immutable Value | No | No |
 | Exception | Catch binding | No | No |
 | void | No | No | No |
 
@@ -86,7 +88,6 @@ being an object owner. A binding's prefix alone cannot describe its lifetime.
 | Boundary record | Recursive value copy | Mutable unless final | No | Release owned strings and collections on replacement or exit |
 | Primitive, enum, flags, eligible C record | Yes | Mutable slot | No | Inline value |
 | String | Value copy | Mutable slot | No | Clean old value and partial copies |
-| Nullable value | Copy presence and present payload | Mutable slot | No | Clean present payload only |
 | Strong object, collection or closure | No ordinary copy; an eligible plain-data class may use explicit `new Class.copy(source)` | No | No | Scope or isolate cleanup |
 | Weak reference or callable handle | Handle only | Mutable slot | No | Target may expire independently |
 | Embedded object | No | Fresh child or removal where supported | No | Destroy displaced subtree |
@@ -122,23 +123,20 @@ Use the [conversion rules](types.md#numeric-conversions) for exact ranges.
 | Fixed-width integers | Literals can take a contextual type. Use explicit methods between widths. | Matching types compare by value. Integer satisfies numeric. |
 | Floating point | Widen `float32` to `float64` or explicitly narrow the other way. Same-width float conversion methods are undefined. | IEEE comparison. Floating-point values do not satisfy hashable. |
 | `bool`, `char4` | Both support `toString()`. Only `char4` has numeric scalar conversions. | Both support equality. Neither satisfies numeric or integer. |
-| Nullable value | A present value fits matching optional storage. A read needs proof of presence or explicit handling before use as a non-null value. | Compare presence first. Infer the full optional type until refined by a guard or proven present store. Preserve the declared slot type for later writes. |
 | Weak object | Preserve class or interface compatibility. No promotion to an owner. | Null tests observe liveness. A weak result can expire before use. |
-| Callable | Preserve the exact signature. Only the local closure owner guarantees direct availability. | A potentially skipped value call has one nullable layer. Weak results retain weak semantics. |
+| Callable | Preserve the exact signature. Only the local closure owner guarantees direct availability. | Resolve a skipped value call before using its result. Weak results retain weak semantics. |
 | Constructed generic type | Check all constraints and invariant arguments. | A legal upcast of a single reference does not imply generic covariance. |
 
 [Primitive method resolution](../../compiler/src/sema/sema_expressions.c)
 supplies the exact result for inference, exception flow and lowering.
 Indexing a list preserves its element type. Map lookup also permits
-absence. For a nullable map value, `containsKey` distinguishes a stored
-null from a missing entry. A guard on one lookup cannot promote another
-lookup. Copy the result into a stable local before testing it.
+absence. Use `containsKey` to test membership. Each read may still miss. Resolve it with `??` or `?? throw`.
 
-A `tryTo` result remains nullable even when that particular conversion
+A `tryTo` result needs a fallback even when that particular conversion
 always succeeds. A contextual hint can use its underlying type. The same
 callable availability rule governs inference and code generation.
 [Regression cases](../../tests/language/expressions/runtime/type_consistency.meo) compare
-explicit and inferred calls, nullable equality, callable results and weak
+explicit and inferred calls, guarded reads, callable results and weak
 interface expiration. The [generic matrix](../../tests/language/generics/generic_matrix.py)
 checks type arguments independently of expression conversion.
 
@@ -149,7 +147,7 @@ Runtime-backed collection tags still require separate classification in
 
 | Category | Ordinary Meo parameter | Ordinary Meo result |
 |---|---|---|
-| Values, including supported nullable and managed values | Value | Value |
+| Values, including managed values | Value | Value |
 | Boundary record | By value in a top-level function | By value from a top-level function |
 | Class or interface | Weak | Explicit weak result |
 | Collection | Weak with matching shape and ownership | No general collection result |
@@ -175,25 +173,26 @@ is separate from the arguments inside the parentheses.
 
 | Expression | As an argument | Example or correction |
 | --- | --- | --- |
-| Value local or value expression | Yes, if compatible | `print(v_count)` |
-| Weak local, parameter, field or weak result | Yes, if compatible | `use(w_item)` |
-| Strong local or class static root | No | `Item w_arg = Store.s_item;` then `use(w_arg)` |
-| Embedded class or collection field | No | `Item w_arg = s_box.e_item;` then `use(w_arg)` |
-| Embedded field on a weak parent | No, even with optional access | `Item w_arg = this?.e_item;` then `use(w_arg)` |
+| Value local or value expression | Yes, if compatible | `print(count)` |
+| Weak local, parameter, field or weak result | Yes, if compatible | `use(item)` |
+| Strong local or class static root | Project the owner | `use(&Store.item)` |
+| Embedded class or collection field | Project the child | `use(&box.item)` |
+| Embedded field on a weak parent | Guarded observation | `use(this?.item)` |
+| Embedded element of an owned list | Project the selection | `use(&items[0])` |
 | Capturing closure owner | No | Pass a compatible weak callable view |
 
 An empty slot gives a null view. Replacing a child expires observers of
 the old child. The view cannot keep the parent or child alive. In a regular
-method, `this.e_item` has a separate receiver error because `this` is weak.
+method, `this.itemChild` has a separate receiver error because `this` is weak.
 See [working calls](functions.md#borrowing-an-object) and [weak access](../memory/lifetime.md).
 
-An indexed observation of an owned element is already a weak result.
+Guarded indexing and weak elements already yield weak results.
 Constructing a fresh child in an owning collection slot is an insertion
 operation. It cannot adopt an existing owner. C imports and native handle
 transfers have separate [native contracts](../interop/native-resources.md).
 
 Collection parameters use ordinary
-weak semantics. A `NativeBuffer w_data` reference grants synchronous
+weak semantics. A `NativeBuffer dataView` reference grants synchronous
 access to caller storage. The caller alone destroys it. A callee can
 forward a compatible reference but cannot capture it or suspend while
 holding it. A throw ends the call and preserves writes already made.
@@ -241,7 +240,6 @@ argument to a user-defined generic, including one constrained by `message`.
 | float32, float64 | Yes | Yes | Yes | No | No | No | Yes |
 | bool, char4, enum, flags | Yes | Yes | No | No | Yes | No | Yes |
 | string | Yes | No | No | No | Yes | No | Yes |
-| Nullable eligible value | Yes | Payload | No | No | Payload | No | Payload |
 | Callable handle | Yes | No | No | No | No | No | No |
 | Class declaration | No | No | No | No | No | Yes | No |
 | Interface declaration | No | No | No | No | No | No | No |
@@ -259,10 +257,7 @@ map, set, iterable class or iterable interface. The table still governs
 the element `T` and both map or cursor slots in `S : iterable<K, V>`. Generic methods
 and free functions share these rules. Embedded object items yield weak slots.
 
-**Payload** applies only where nullable storage exists. For `T : integer`,
-the formal parameter `T?` can hold an absent integer with `T = int64`.
-The substitution `T = int64?` fails the constraint. A weak reference is
-already expirable and does not use nullable value storage.
+Generic type arguments must describe storable values or supported object roles. Resolve any transient absence before calling a generic function.
 
 **All fields** includes nested fields. A native pointer disqualifies
 an otherwise eligible record, including through nested fields. This
@@ -328,10 +323,8 @@ permits. Reject narrower or unprovable contracts.
   use the same class and interface relationships for fixed and substituted
   arguments. Declarations reject unrelated base classes, wrong arity and
   incompatible object and value requirements even on unused templates.
-  Given `T : Payload<U?>` and `Payload<P : hashable & message>`, an
-  implementation can require `U : hashable & message`. Nullable storage
-  preserves these payload requirements but cannot satisfy `numeric`,
-  `integer` or `object`. An interface implementation must accept every
+  Given `T : Payload<U>` and `Payload<P : hashable & message>`, an
+  implementation can require `U : hashable & message`. An interface implementation must accept every
   tuple permitted by its contract.
 - Open arguments on the same inheritance chain may coincide. Check
   invariant arguments after substitution, including enclosing and later
@@ -344,7 +337,7 @@ permits. Reject narrower or unprovable contracts.
   Collections supply element types and ownership from their storage descriptors.
   [Expression typing](../../compiler/src/sema/sema_expressions.c) provides
   contextual hints and full value types. Generic arguments and switch
-  results use the full types, including nullable storage, weak access
+  results use the full types, including resolved weak access
   and map lookup results. Pattern bindings are scoped to each switch arm.
   The [standalone semantic test](../../tests/language/expressions/providers/semantic_expression_probe.c)
   links without the C backend. The [runtime cases](../../tests/language/generics/runtime/generic_expression_types.meo)
@@ -384,7 +377,7 @@ and [module tests](../../tests/language/modules/projects/generic_callable_app/ma
 | Interface | Any value or object constraint family | Check each concrete argument against all bounds |
 
 The [generic class and copy test](../../tests/language/generics/runtime/generic_class_struct.meo)
-checks nested nullable storage, deep collection copies, child replacement,
+checks nested storage, deep collection copies, child replacement,
 weak expiry and embedded child destruction. The
 [managed lifetime test](../../tests/language/generics/runtime/generic_managed_lifetime.meo)
 checks closure expiry, partial construction, replacement and static storage
@@ -398,7 +391,7 @@ No inferred type may bypass the explicit argument checks.
 
 | Element | List or map value | Map key or set element | Ownership rule |
 |---|---|---|---|
-| Ordinary value or supported nullable value | Yes | Only if hashable | Value copy |
+| Ordinary value | Yes | Only if hashable | Value copy |
 | Callable handle | Handle only | No | Environment may expire |
 | Class | Explicit weak or embed | Supported weak or embedded identity form | Weak observation or exclusive child |
 | Interface | Weak | Weak identity where supported | No embedded instance |
@@ -411,7 +404,7 @@ No inferred type may bypass the explicit argument checks.
 A literal null cannot occupy weak storage in a list, map or set. This
 includes weak keys on insertion and indexed writes. A weak expression must
 still designate a live target at runtime. Identity searches and removals
-accept null and report a miss. Nullable value storage still accepts null.
+accept null and report a miss.
 Collection parameters keep the exact element types, ownership and
 nullability after substitution, whether type arguments were inferred or
 supplied explicitly.
@@ -436,7 +429,7 @@ check as `message`. See the [snapshot test](../../tests/concurrency/channels/run
 
 | Category | Same-isolate closure capture | Across suspension in declaring scope | Channel payload | Isolate capture / result |
 |---|---|---|---|---|
-| Scalar, enum, string, eligible nullable value | Snapshot | Yes | Copy | Copy / copy |
+| Scalar, enum or string | Snapshot | Yes | Copy | Copy / copy |
 | Strong root or embedded owner | No. For a closure, [create a handle first](closures.md#callable-ownership) | While owned | No | No / no |
 | Weak object or callable handle | Handle only | Revalidate target | No | No / no |
 | Weak resource parameter or scoped native access | No | No | No | No / no |
@@ -455,7 +448,7 @@ Task and isolate results exclude boundary records, references, embedded collecti
 endpoints and callable handles. Strings are permitted. An ordinary
 task can capture or return a header-backed C record only if its entire
 by-value layout is pointer-free. The same capture restriction applies
-to closures and includes nullable records and nested collection elements.
+to closures and includes records and nested collection elements.
 Copy an eligible field into a local first. An isolate cannot capture or
 return any C record. See [communication checks](../../tests/concurrency/channels/completion_types.py). A raw address stored
 across a yield has no runtime lifetime guarantee. A scoped native access
@@ -465,15 +458,15 @@ For example, assume the C header declares the following layouts.
 Reading only the ID inside the task still captures the entire outer record.
 
 ```meo
-extern "C" struct Address { NativePtr v_ptr as "ptr"; }
-extern "C" struct Request { Address v_address as "address"; int64 v_id as "id"; }
+extern "C" struct Address { NativePtr ptr as "ptr"; }
+extern "C" struct Request { Address addressValue as "address"; int64 idValue as "id"; }
 
-void inspect(Request v_request) {
-    // Rejected even in unsafe. Request contains Address.v_ptr.
-    // Task<int64> s_bad = async { return v_request.v_id; };
-    int64 v_id = v_request.v_id;
-    Task<int64> s_ok = async { return v_id; };
-    int64 v_result = await s_ok;
+void inspect(Request requestValue) {
+    // Rejected even in unsafe. Request contains Address.ptr.
+    // Task<int64> badOwner = async { return requestValue.idValue; };
+    int64 idValue = requestValue.idValue;
+    own Task<int64> ok = async { return idValue; };
+    int64 resultValue = await ok;
 }
 ```
 

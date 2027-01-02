@@ -1,220 +1,220 @@
 module regex;
 import std.text;
 
-public exception PatternError { string v_reason; int64 v_offset; }
-public exception LimitError { string v_reason; int64 v_offset; }
+public exception PatternError { string reasonValue; int64 offsetValue; }
+public exception LimitError { string reasonValue; int64 offsetValue; }
 public class Span {
-    int64 v_start;
-    int64 v_end;
-    bool v_matched;
+    int64 startValue;
+    int64 endValue;
+    bool matched;
 
     constructor() {}
-    constructor(int64 v_start, int64 v_end) {
-        this.v_start = v_start;
-        this.v_end = v_end;
-        this.v_matched = v_start >= 0;
+    constructor(int64 startValue, int64 endValue) {
+        this.startValue = startValue;
+        this.endValue = endValue;
+        this.matched = startValue >= 0;
     }
 }
 
-public class Stats { int64 v_visits; int64 v_classes; int64 v_work; }
+public class Stats { int64 visits; int64 classes; int64 workValue; }
 
-bool _span(Span w_result, int64 v_from, int64 v_to) {
-    if (w_result == null) { throw PatternError("destination", -1); }
-    w_result?.v_start = v_from;
-    w_result?.v_end = v_to;
-    w_result?.v_matched = v_from >= 0;
-    return v_from >= 0;
+bool _span(weak Span resultView, int64 from, int64 to) {
+    if (resultView == null) { throw PatternError("destination", -1); }
+    resultView?.startValue = from;
+    resultView?.endValue = to;
+    resultView?.matched = from >= 0;
+    return from >= 0;
 }
 
-int64 _size(string v_text) {
-    int64 v_n = v_text.byteLength();
-    if (v_n > 1048576) { throw LimitError("input bytes", -1); }
-    return v_n;
+int64 _size(string textValue2) {
+    int64 nValue = textValue2.byteLength();
+    if (nValue > 1048576) { throw LimitError("input bytes", -1); }
+    return nValue;
 }
 
 public class Pattern {
-    Program _e_program;
-    string _v_literal;
-    int64 _v_separator;
+    embed Program _program;
+    string _literal;
+    int64 _separator;
 
-    constructor(string v_source) {
-        this._e_program = new Program(v_source);
+    constructor(string sourceValue) {
+        this._program = new Program(sourceValue);
         // At most eight literal states per position stay below the work cap.
-        this._v_literal = "";
-        this._v_separator = -1;
-        if (v_source.byteLength() > 0 && v_source.byteLength() <= 8 &&
-            !v_source.containsAny(".^$|()[]{}*+?\\")) {
-            this._v_literal = v_source;
-            if (v_source.byteLength() == 1) {
-                this._v_separator = this._e_program?.e_code?.[1] ?? throw PatternError("instruction", 0);
+        this._literal = "";
+        this._separator = -1;
+        if (sourceValue.byteLength() > 0 && sourceValue.byteLength() <= 8 &&
+            !sourceValue.containsAny(".^$|()[]{}*+?\\")) {
+            this._literal = sourceValue;
+            if (sourceValue.byteLength() == 1) {
+                this._separator = this._program?.codeChild?.[1] ?? throw PatternError("instruction", 0);
             }
         }
     }
 
-    bool matches(string v_text) {
-        int64 v_len = _size(v_text);
-        string v_literal = this?._v_literal ?? "";
-        if (v_literal != "") { return v_text == v_literal; }
-        NativeBuffer s_b = new NativeBuffer(v_len);
-        NativeBuffer w_b = s_b;
-        text.encodeUtf8(v_text, w_b, 0);
-        Program w_view_program = this?._e_program;
-        return _full(w_view_program, w_b);
+    bool matches(string textValue2) {
+        int64 len = _size(textValue2);
+        string literalValue = this?._literal ?? "";
+        if (literalValue != "") { return textValue2 == literalValue; }
+        own NativeBuffer bOwner = new NativeBuffer(len);
+        weak NativeBuffer bView = bOwner;
+        text.encodeUtf8(textValue2, bView, 0);
+        weak Program view_program = this?._program;
+        return _full(view_program, bView);
     }
 
-    bool find(string v_text, Span w_result) {
-        int64 v_len = _size(v_text);
-        string v_literal = this?._v_literal ?? "";
-        if (v_literal != "") {
-            int64 v_index = v_text.indexOf(v_literal);
-            if (v_index < 0) { return _span(w_result, -1, -1); }
-            return _span(w_result, v_index, v_index + v_literal.codePointCount());
+    bool find(string textValue2, weak Span resultView) {
+        int64 len = _size(textValue2);
+        string literalValue = this?._literal ?? "";
+        if (literalValue != "") {
+            int64 indexValue = textValue2.indexOf(literalValue);
+            if (indexValue < 0) { return _span(resultView, -1, -1); }
+            return _span(resultView, indexValue, indexValue + literalValue.codePointCount());
         }
-        NativeBuffer s_b = new NativeBuffer(v_len);
-        NativeBuffer w_b = s_b;
-        text.encodeUtf8(v_text, w_b, 0);
-        Program w_view_program = this?._e_program;
-        Machine s_m = new Machine(w_view_program, false);
-        Machine w_m = s_m;
-        List<int64> w_view_data = s_m.e_data;
-        _decode(w_b, w_view_data, null);
-        if (!_search(w_m, w_view_program, 0)) { return _span(w_result, -1, -1); }
-        return s_m.group(0, w_result);
+        own NativeBuffer bOwner = new NativeBuffer(len);
+        weak NativeBuffer bView = bOwner;
+        text.encodeUtf8(textValue2, bView, 0);
+        weak Program view_program = this?._program;
+        own Machine m = new Machine(view_program, false);
+        weak Machine mView = &m;
+        weak List<int64> view_data = &m.data;
+        _decode(bView, view_data, null);
+        if (!_search(mView, view_program, 0)) { return _span(resultView, -1, -1); }
+        return m.group(0, resultView);
     }
 
-    int64 groupCount() { return this?._e_program?.e_names?.count() ?? 0; }
+    int64 groupCount() { return this?._program?.names?.count() ?? 0; }
 
-    string groupName(int64 v_g) {
-        if (v_g < 0 || v_g >= (this?.groupCount() ?? 0)) { throw PatternError("group", -1); }
-        return this?._e_program?.e_names?.[v_g] ?? "";
+    string groupName(int64 g) {
+        if (g < 0 || g >= (this?.groupCount() ?? 0)) { throw PatternError("group", -1); }
+        return this?._program?.names?.[g] ?? "";
     }
 
     // Each hit appends group zero followed by all subgroups in opening order.
     // Roll back the suffix on any failure, including growth of the caller's list.
-    void appendSpans(string v_text, List<embed Span> w_out, int64 v_maxMatches) {
-        int64 v_base = w_out?.count() ?? throw PatternError("destination", -1);
-        if (v_maxMatches < 0 || v_maxMatches > 65536) { throw LimitError("matches", -1); }
-        NativeBuffer s_b = new NativeBuffer(_size(v_text));
-        NativeBuffer w_b = s_b;
-        text.encodeUtf8(v_text, w_b, 0);
-        Program w_view_program = this?._e_program;
-        Machine s_m = new Machine(w_view_program, true);
-        Machine w_m = s_m;
-        List<int64> w_view_data = s_m.e_data;
-        _decode(w_b, w_view_data, null);
-        int64 v_groups = s_m.v_width / 2;
-        int64 v_n = 0;
-        bool v_done = false;
+    void appendSpans(string textValue2, weak List<embed Span> outView, int64 maxMatches) {
+        int64 baseValue = outView?.count() ?? throw PatternError("destination", -1);
+        if (maxMatches < 0 || maxMatches > 65536) { throw LimitError("matches", -1); }
+        own NativeBuffer bOwner = new NativeBuffer(_size(textValue2));
+        weak NativeBuffer bView = bOwner;
+        text.encodeUtf8(textValue2, bView, 0);
+        weak Program view_program = this?._program;
+        own Machine m = new Machine(view_program, true);
+        weak Machine mView = &m;
+        weak List<int64> view_data = &m.data;
+        _decode(bView, view_data, null);
+        int64 groupsValue = m.widthValue / 2;
+        int64 nValue = 0;
+        bool done = false;
         try {
-            while (_advance(w_m, w_view_program)) {
-                if (v_n >= v_maxMatches || v_n >= 262144 / v_groups) {
+            while (_advance(mView, view_program)) {
+                if (nValue >= maxMatches || nValue >= 262144 / groupsValue) {
                     throw LimitError("matches", -1);
                 }
-                int64 v_i = 0;
-                while (v_i < v_groups) {
-                    w_out?.add(new Span(s_m.e_best?.[2 * v_i] ?? -1, s_m.e_best?.[2 * v_i + 1] ?? -1));
-                    v_i = v_i + 1;
+                int64 iValue = 0;
+                while (iValue < groupsValue) {
+                    outView?.add(new Span(m.best?.[2 * iValue] ?? -1, m.best?.[2 * iValue + 1] ?? -1));
+                    iValue = iValue + 1;
                 }
-                v_n = v_n + 1;
+                nValue = nValue + 1;
             }
-            v_done = true;
+            done = true;
         } finally {
-            if (!v_done) {
-                while ((w_out?.count() ?? 0) > v_base) {
-                    w_out?.removeAt((w_out?.count() ?? 1) - 1);
+            if (!done) {
+                while ((outView?.count() ?? 0) > baseValue) {
+                    outView?.removeAt((outView?.count() ?? 1) - 1);
                 }
             }
         }
     }
 
-    void appendParts(string v_text, List<string> w_out, int64 v_maxItems) {
-        int64 v_base = w_out?.count() ?? throw PatternError("destination", -1);
-        if (v_maxItems < 1 || v_maxItems > 65536) { throw LimitError("items", -1); }
-        NativeBuffer s_b = new NativeBuffer(_size(v_text));
-        NativeBuffer w_b = s_b;
-        text.encodeUtf8(v_text, w_b, 0);
+    void appendParts(string textValue2, weak List<string> outView, int64 maxItems) {
+        int64 baseValue = outView?.count() ?? throw PatternError("destination", -1);
+        if (maxItems < 1 || maxItems > 65536) { throw LimitError("items", -1); }
+        own NativeBuffer bOwner = new NativeBuffer(_size(textValue2));
+        weak NativeBuffer bView = bOwner;
+        text.encodeUtf8(textValue2, bView, 0);
 
-        int64 v_last = 0;
-        int64 v_n = 1;
-        bool v_done = false;
+        int64 lastValue = 0;
+        int64 nValue = 1;
+        bool done = false;
         try {
-            int64 v_sep = this?._v_separator ?? -1;
-            if (v_sep >= 0) {
-                int64 v_atByte = 0;
-                int64 v_scalar = 0;
-                while (v_atByte < s_b.count()) {
-                    int64 v_byte = s_b[v_atByte];
-                    if (v_byte == v_sep) {
-                        if (v_n >= v_maxItems) { throw LimitError("items", v_scalar); }
-                        w_out?.add(text.decodeUtf8(w_b, v_last, v_atByte - v_last));
-                        v_last = v_atByte + 1;
-                        v_n = v_n + 1;
+            int64 sep = this?._separator ?? -1;
+            if (sep >= 0) {
+                int64 atByte = 0;
+                int64 scalarValue = 0;
+                while (atByte < bOwner.count()) {
+                    int64 byteValue = bOwner[atByte];
+                    if (byteValue == sep) {
+                        if (nValue >= maxItems) { throw LimitError("items", scalarValue); }
+                        outView?.add(text.decodeUtf8(bView, lastValue, atByte - lastValue));
+                        lastValue = atByte + 1;
+                        nValue = nValue + 1;
                     }
-                    if (v_byte < 128 || v_byte >= 192) { v_scalar = v_scalar + 1; }
-                    v_atByte = v_atByte + 1;
+                    if (byteValue < 128 || byteValue >= 192) { scalarValue = scalarValue + 1; }
+                    atByte = atByte + 1;
                 }
             } else {
-                Program w_view_program = this?._e_program;
-                Machine s_m = new Machine(w_view_program, false);
-                Machine w_m = s_m;
-                List<int64> w_view_data = s_m.e_data;
-                List<int64> w_view_bytes = s_m.e_bytes;
-                _decode(w_b, w_view_data, w_view_bytes);
-                Span s_span = new Span();
-                Span w_span = s_span;
-                while (_advance(w_m, w_view_program)) {
-                    if (!s_m.group(0, w_span)) { throw PatternError("missing match", -1); }
-                    if (v_n >= v_maxItems) { throw LimitError("items", s_span.v_start); }
-                    int64 v_at = s_m.e_bytes?.[s_span.v_start] ?? 0;
-                    w_out?.add(text.decodeUtf8(w_b, v_last, v_at - v_last));
-                    v_last = s_m.e_bytes?.[s_span.v_end] ?? 0;
-                    v_n = v_n + 1;
+                weak Program view_program = this?._program;
+                own Machine m = new Machine(view_program, false);
+                weak Machine mView = &m;
+                weak List<int64> view_data = &m.data;
+                weak List<int64> view_bytes = &m.bytesChild;
+                _decode(bView, view_data, view_bytes);
+                own Span spanOwner = new Span();
+                weak Span spanView = &spanOwner;
+                while (_advance(mView, view_program)) {
+                    if (!m.group(0, spanView)) { throw PatternError("missing match", -1); }
+                    if (nValue >= maxItems) { throw LimitError("items", spanOwner.startValue); }
+                    int64 atValue = m.bytesChild?.[spanOwner.startValue] ?? 0;
+                    outView?.add(text.decodeUtf8(bView, lastValue, atValue - lastValue));
+                    lastValue = m.bytesChild?.[spanOwner.endValue] ?? 0;
+                    nValue = nValue + 1;
                 }
             }
-            w_out?.add(text.decodeUtf8(w_b, v_last, s_b.count() - v_last));
-            v_done = true;
+            outView?.add(text.decodeUtf8(bView, lastValue, bOwner.count() - lastValue));
+            done = true;
         } finally {
-            if (!v_done) {
-                while ((w_out?.count() ?? 0) > v_base) {
-                    w_out?.removeAt((w_out?.count() ?? 1) - 1);
+            if (!done) {
+                while ((outView?.count() ?? 0) > baseValue) {
+                    outView?.removeAt((outView?.count() ?? 1) - 1);
                 }
             }
         }
     }
 
-    string replaceAll(string v_text, string v_literal, int64 v_maxBytes) {
-        Program w_view_program = this?._e_program;
-        return _replace(w_view_program, v_text, v_literal, v_maxBytes, false, false);
+    string replaceAll(string textValue2, string literalValue, int64 maxBytes) {
+        weak Program view_program = this?._program;
+        return _replace(view_program, textValue2, literalValue, maxBytes, false, false);
     }
 
-    string replaceFirst(string v_text, string v_literal, int64 v_maxBytes) {
-        Program w_view_program = this?._e_program;
-        return _replace(w_view_program, v_text, v_literal, v_maxBytes, false, true);
+    string replaceFirst(string textValue2, string literalValue, int64 maxBytes) {
+        weak Program view_program = this?._program;
+        return _replace(view_program, textValue2, literalValue, maxBytes, false, true);
     }
 
-    string expandAll(string v_text, string v_template, int64 v_maxBytes) {
-        Program w_view_program = this?._e_program;
-        return _replace(w_view_program, v_text, v_template, v_maxBytes, true, false);
+    string expandAll(string textValue2, string templateValue, int64 maxBytes) {
+        weak Program view_program = this?._program;
+        return _replace(view_program, textValue2, templateValue, maxBytes, true, false);
     }
 
-    void measure(string v_text, Stats w_result) {
-        if (w_result == null) { throw PatternError("destination", -1); }
-        NativeBuffer s_b = new NativeBuffer(_size(v_text));
-        NativeBuffer w_b = s_b;
-        text.encodeUtf8(v_text, w_b, 0);
-        Program w_view_program = this?._e_program;
-        Machine s_m = new Machine(w_view_program, false);
-        Machine w_m = s_m;
-        List<int64> w_view_data = s_m.e_data;
-        _decode(w_b, w_view_data, null);
-        _search(w_m, w_view_program, 0);
-        w_result?.v_visits = s_m.v_visits;
-        w_result?.v_classes = s_m.v_classes;
-        w_result?.v_work = s_m.v_work;
+    void measure(string textValue2, weak Stats resultView) {
+        if (resultView == null) { throw PatternError("destination", -1); }
+        own NativeBuffer bOwner = new NativeBuffer(_size(textValue2));
+        weak NativeBuffer bView = bOwner;
+        text.encodeUtf8(textValue2, bView, 0);
+        weak Program view_program = this?._program;
+        own Machine m = new Machine(view_program, false);
+        weak Machine mView = &m;
+        weak List<int64> view_data = &m.data;
+        _decode(bView, view_data, null);
+        _search(mView, view_program, 0);
+        resultView?.visits = m.visits;
+        resultView?.classes = m.classes;
+        resultView?.workValue = m.workValue;
     }
 }
 
-public bool matches(string v_text, string v_pattern) {
-    Pattern s_p = new Pattern(v_pattern);
-    return s_p.matches(v_text);
+public bool matches(string textValue2, string patternValue) {
+    own Pattern pOwner = new Pattern(patternValue);
+    return pOwner.matches(textValue2);
 }

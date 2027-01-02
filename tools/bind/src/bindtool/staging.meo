@@ -8,117 +8,117 @@ import std.json;
 import std.text;
 import std.hash;
 
-int64 stageDirectory(paths.Workspace w_work,Map<string,int64> w_dirs,string v_relative) {
-    int64 v_parent = 0;
-    string v_dir = "";
-    string v_left = v_relative;
-    while (v_left != "") {
-        int64 v_at = v_left.indexOf("/");
-        string v_part = v_left;
-        if (v_at >= 0) { v_part = v_left.slice(0,v_at); }
-        v_dir = paths.join(v_dir,v_part);
-        if (w_dirs?.containsKey(v_dir) == true) {
-            v_parent = w_dirs?.[v_dir] ?? throw ReviewError("missing staged directory");
+int64 stageDirectory(weak paths.Workspace workView,weak Map<string,int64> dirs,string relativeValue) {
+    int64 parentValue = 0;
+    string dir = "";
+    string leftValue = relativeValue;
+    while (leftValue != "") {
+        int64 atValue = leftValue.indexOf("/");
+        string partValue = leftValue;
+        if (atValue >= 0) { partValue = leftValue.slice(0,atValue); }
+        dir = paths.join(dir,partValue);
+        if ((dirs?.containsKey(dir) ?? false) == true) {
+            parentValue = dirs?.[dir] ?? throw ReviewError("missing staged directory");
         } else {
-            v_parent = w_work?.create(v_parent,v_part,true) ?? throw ReviewError("expired staging area");
-            w_dirs?.insert(v_dir,v_parent);
+            parentValue = workView?.create(parentValue,partValue,true) ?? throw ReviewError("expired staging area");
+            dirs?.insert(dir,parentValue);
         }
-        if (v_at < 0) { break; }
-        v_left = v_left.slice(v_at+1,v_left.codePointCount());
+        if (atValue < 0) { break; }
+        leftValue = leftValue.slice(atValue+1,leftValue.codePointCount());
     }
-    return v_parent;
+    return parentValue;
 }
 
-void stageBytes(paths.Workspace w_work,Map<string,int64> w_dirs,string v_name,NativeBuffer w_data) {
+void stageBytes(weak paths.Workspace workView,weak Map<string,int64> dirs,string nameValue,weak NativeBuffer dataView) {
     process.checkpoint();
-    final string v_check = portableName(v_name);
-    int64 v_at = v_name.lastIndexOf("/");
-    int64 v_parent = 0;
-    if (v_at > 0) { v_parent = stageDirectory(w_work,w_dirs,v_name.slice(0,v_at)); }
-    string v_path = (w_work?.v_path ?? throw ReviewError("expired staging area"))+"/"+v_name;
-    obligation(!filesystem.exists(v_path),v_name+": colliding release file");
-    final int64 v_id = w_work?.create(v_parent,paths.name(v_path),false) ?? throw ReviewError("expired staging area");
-    obligation(filesystem.writeAt(v_path,w_data,w_data.count(),0) == w_data.count(),"short staged write");
+    final string checkValue = portableName(nameValue);
+    int64 atValue = nameValue.lastIndexOf("/");
+    int64 parentValue = 0;
+    if (atValue > 0) { parentValue = stageDirectory(workView,dirs,nameValue.slice(0,atValue)); }
+    string pathValue = (workView?.pathValue ?? throw ReviewError("expired staging area"))+"/"+nameValue;
+    obligation(!filesystem.exists(pathValue),nameValue+": colliding release file");
+    final int64 idValue = workView?.create(parentValue,paths.name(pathValue),false) ?? throw ReviewError("expired staging area");
+    obligation(filesystem.writeAt(pathValue,dataView,dataView.count(),0) == dataView.count(),"short staged write");
 }
 
-void stageText(paths.Workspace w_work,Map<string,int64> w_dirs,string v_name,string v_text) {
-    NativeBuffer s_data = new NativeBuffer(v_text.byteLength());
-    NativeBuffer w_ref_data = s_data;
-    final int64 v_size = text.encodeUtf8(v_text,w_ref_data,0);
-    stageBytes(w_work,w_dirs,v_name,w_ref_data);
+void stageText(weak paths.Workspace workView,weak Map<string,int64> dirs,string nameValue,string textValue2) {
+    own NativeBuffer dataOwner = new NativeBuffer(textValue2.byteLength());
+    weak NativeBuffer ref_data = dataOwner;
+    final int64 sizeValue = text.encodeUtf8(textValue2,ref_data,0);
+    stageBytes(workView,dirs,nameValue,ref_data);
 }
 
-void stageSource(paths.Workspace w_work,Map<string,int64> w_dirs,string v_src,string v_relative,string v_expected,
-                 List<embed ImageFile> w_originals) {
-    string v_id = paths.identity(v_src);
-    int64 v_size = filesystem.size(v_src);
-    obligation(v_size >= 0 && v_size <= v_documentLimit,"file exceeds limit");
-    NativeBuffer s_data = new NativeBuffer(v_size);
-    NativeBuffer w_ref_data = s_data;
-    obligation(filesystem.readBytes(v_src,w_ref_data) == v_size && paths.identity(v_src) == v_id,"source changed");
-    hash.Sha256 s_hash = new hash.Sha256();
-    s_hash.update(w_ref_data,0,v_size);
-    obligation(s_hash.finish() == v_expected,v_src+": changed while staging");
-    stageBytes(w_work,w_dirs,v_relative,w_ref_data);
-    string v_path = (w_work?.v_path ?? throw ReviewError("expired workspace"))+"/"+v_relative;
-    obligation(hash.fileDigest(v_path,v_size) == v_expected,v_src+": changed while staging");
-    w_originals?.add(new ImageFile(v_src,v_id,v_expected));
+void stageSource(weak paths.Workspace workView,weak Map<string,int64> dirs,string srcValue,string relativeValue,string expectedValue,
+                 weak List<embed ImageFile> originals) {
+    string idValue = paths.identity(srcValue);
+    int64 sizeValue = filesystem.size(srcValue);
+    obligation(sizeValue >= 0 && sizeValue <= documentLimit,"file exceeds limit");
+    own NativeBuffer dataOwner = new NativeBuffer(sizeValue);
+    weak NativeBuffer ref_data = dataOwner;
+    obligation(filesystem.readBytes(srcValue,ref_data) == sizeValue && paths.identity(srcValue) == idValue,"source changed");
+    own hash.Sha256 hashOwner = new hash.Sha256();
+    hashOwner.update(ref_data,0,sizeValue);
+    obligation(hashOwner.finish() == expectedValue,srcValue+": changed while staging");
+    stageBytes(workView,dirs,relativeValue,ref_data);
+    string pathValue = (workView?.pathValue ?? throw ReviewError("expired workspace"))+"/"+relativeValue;
+    obligation(hash.fileDigest(pathValue,sizeValue) == expectedValue,srcValue+": changed while staging");
+    originals?.add(new ImageFile(srcValue,idValue,expectedValue));
 }
 
-void copyPackageInputs(paths.Workspace w_work,Map<string,int64> w_dirs,json.Document w_doc,json.Node w_report,
-                       string v_root,string v_dir,string v_module,List<embed ImageFile> w_originals) {
-    json.Node w_inputs = field(w_doc,w_report,"inputs");
-    bool v_delivery = w_doc?.child(w_report,"delivery") != null;
-    List<string> s_keys = new List<string>();
-    List<string> w_keys = s_keys;
-    if (v_delivery) {
-        json.Node w_plan = field(w_doc,w_report,"delivery");
-        appendLines(w_doc,w_plan,"files",w_keys);
-        string v_config = deliveryLocal(v_root,textField(w_doc,w_plan,"config"),false);
-        w_originals?.add(new ImageFile(v_config,paths.identity(v_config),textField(w_doc,w_plan,"configuration")));
-    } else { keyList(w_doc,w_inputs,w_keys); }
-    for (string v_key in s_keys) {
-        if (isSystemInput(v_key) || v_key.contains(":")) { continue; }
-        string v_source = deliveryLocal(v_root,v_key,false);
-        string v_name = "workspace/"+v_key;
-        if (!v_delivery) {
-            obligation(belowRoot(v_dir,v_source),"outside package: "+v_key);
-            v_name = v_module+"/"+paths.relative(v_dir,v_source);
+void copyPackageInputs(weak paths.Workspace workView,weak Map<string,int64> dirs,weak json.Document doc,weak json.Node reportView,
+                       string rootValue,string dir,string moduleValue,weak List<embed ImageFile> originals) {
+    weak json.Node inputsView = field(doc,reportView,"inputs");
+    bool deliveryValue = doc?.child(reportView,"delivery") != null;
+    own List<string> keysOwner = new List<string>();
+    weak List<string> keysView = &keysOwner;
+    if (deliveryValue) {
+        weak json.Node planView = field(doc,reportView,"delivery");
+        appendLines(doc,planView,"files",keysView);
+        string configValue = deliveryLocal(rootValue,textField(doc,planView,"config"),false);
+        originals?.add(new ImageFile(configValue,paths.identity(configValue),textField(doc,planView,"configuration")));
+    } else { keyList(doc,inputsView,keysView); }
+    for (string keyValue in keysOwner) {
+        if (isSystemInput(keyValue) || keyValue.contains(":")) { continue; }
+        string sourceValue = deliveryLocal(rootValue,keyValue,false);
+        string nameValue = "workspace/"+keyValue;
+        if (!deliveryValue) {
+            obligation(belowRoot(dir,sourceValue),"outside package: "+keyValue);
+            nameValue = moduleValue+"/"+paths.relative(dir,sourceValue);
         }
-        stageSource(w_work,w_dirs,v_source,v_name,textField(w_doc,w_inputs,v_key),w_originals);
+        stageSource(workView,dirs,sourceValue,nameValue,textField(doc,inputsView,keyValue),originals);
     }
-    if (v_delivery) {
-        json.Node w_deliveryPlan = field(w_doc,w_report,"delivery");
-        json.Node w_packages = field(w_doc,w_deliveryPlan,"packages");
-        List<string> s_packages = new List<string>();
-        List<string> w_ref_packages = s_packages;
-        keyList(w_doc,w_packages,w_ref_packages);
-        for (string v_pkg in s_packages) {
-            List<string> s_includes = new List<string>();
-            List<string> w_includes = s_includes;
-            appendLines(w_doc,field(w_doc,field(w_doc,w_packages,v_pkg),"native"),"include_dirs",w_includes);
-            for (string v_include in s_includes) {
-                final int64 v_added = stageDirectory(w_work,w_dirs,"workspace/"+v_pkg+"/"+v_include);
+    if (deliveryValue) {
+        weak json.Node deliveryPlan = field(doc,reportView,"delivery");
+        weak json.Node packagesView = field(doc,deliveryPlan,"packages");
+        own List<string> packagesOwner = new List<string>();
+        weak List<string> ref_packages = &packagesOwner;
+        keyList(doc,packagesView,ref_packages);
+        for (string pkgValue in packagesOwner) {
+            own List<string> includes = new List<string>();
+            weak List<string> includesView = &includes;
+            appendLines(doc,field(doc,field(doc,packagesView,pkgValue),"native"),"include_dirs",includesView);
+            for (string includeValue in includes) {
+                final int64 addedValue = stageDirectory(workView,dirs,"workspace/"+pkgValue+"/"+includeValue);
             }
         }
-        List<string> s_providers = new List<string>();
-        List<string> w_providers = s_providers;
-        keyList(w_doc,field(w_doc,w_deliveryPlan,"providers"),w_providers);
-        for (string v_provider in s_providers) {
-            string v_file = deliveryLocal(v_root,v_provider,false);
-            string v_dest = "workspace/"+textField(w_doc,w_deliveryPlan,"project")+"/build/";
-            string v_digest = textField(w_doc,w_inputs,v_provider);
-            stageSource(w_work,w_dirs,v_file,v_dest+paths.name(v_file),v_digest,w_originals);
-            stageSource(w_work,w_dirs,v_file,v_dest+"debug/"+paths.name(v_file),v_digest,w_originals);
+        own List<string> providersOwner = new List<string>();
+        weak List<string> providersView = &providersOwner;
+        keyList(doc,field(doc,deliveryPlan,"providers"),providersView);
+        for (string providerValue in providersOwner) {
+            string fileValue = deliveryLocal(rootValue,providerValue,false);
+            string dest = "workspace/"+textField(doc,deliveryPlan,"project")+"/build/";
+            string digestValue = textField(doc,inputsView,providerValue);
+            stageSource(workView,dirs,fileValue,dest+paths.name(fileValue),digestValue,originals);
+            stageSource(workView,dirs,fileValue,dest+"debug/"+paths.name(fileValue),digestValue,originals);
         }
     } else {
-        List<string> s_src = new List<string>();
-        List<string> w_src = s_src;
-        paths.walk(v_dir+"/src",w_src,64,65534,v_documentLimit);
-        for (string v_meo in s_src) {
-            if (!v_meo.endsWith(".meo")) { continue; }
-            string v_original = deliveryLocal(v_dir,"src/"+v_meo,false);
-            stageSource(w_work,w_dirs,v_original,v_module+"/src/"+v_meo,hash.fileDigest(v_original,v_documentLimit),w_originals);
+        own List<string> srcOwner = new List<string>();
+        weak List<string> srcView = &srcOwner;
+        paths.walk(dir+"/src",srcView,64,65534,documentLimit);
+        for (string meoValue in srcOwner) {
+            if (!meoValue.endsWith(".meo")) { continue; }
+            string original = deliveryLocal(dir,"src/"+meoValue,false);
+            stageSource(workView,dirs,original,moduleValue+"/src/"+meoValue,hash.fileDigest(original,documentLimit),originals);
         }
     }
 }

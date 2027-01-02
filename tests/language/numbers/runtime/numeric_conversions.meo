@@ -1,13 +1,13 @@
 exception CheckFailed {}
-void check(bool v_ok) {
-    if (!v_ok) { throw CheckFailed(); }
+void check(bool okValue) {
+    if (!okValue) { throw CheckFailed(); }
 }
 
-int64 identityInt(int64 v_value) { return v_value; }
-float64 identityFloat(float64 v_value) { return v_value; }
-T identity<T : value>(T v_value) { return v_value; }
-float64 convertInteger<T : integer>(T v_value) { return v_value.toFloat64(); }
-int64? convertFloat<T : numeric>(T v_value) { return v_value.tryToInt64(); }
+int64 identityInt(int64 valueData) { return valueData; }
+float64 identityFloat(float64 valueData) { return valueData; }
+T identity<T : value>(T valueData) { return valueData; }
+float64 convertInteger<T : integer>(T valueData) { return valueData.toFloat64(); }
+int64 convertFloat<T : numeric>(T valueData) { return valueData.tryToInt64() ?? 0; }
 
 void main() {
     check((42).toFloat64() == 42.0);
@@ -24,19 +24,19 @@ void main() {
     check(((-0.0).tryToInt64() ?? 1) == 0);
     check((9223372036854774784.0.tryToInt64() ?? 0) == 9223372036854774784);
     check(((-9223372036854775808.0).tryToInt64() ?? 0) == -9223372036854775808);
-    check(9223372036854775808.0.tryToInt64() == null);
-    check((-9223372036854777856.0).tryToInt64() == null);
-    float64 v_zero = 0.0;
-    float64 v_nan = v_zero / v_zero;
-    float64 v_positiveInfinity = 1.0 / v_zero;
-    float64 v_negativeInfinity = -1.0 / v_zero;
-    check(v_nan.tryToInt64() == null);
-    check(v_positiveInfinity.tryToInt64() == null);
-    check(v_negativeInfinity.tryToInt64() == null);
+    check(((9223372036854775808.0.tryToInt64() ?? 1) != (9223372036854775808.0.tryToInt64() ?? 2)));
+    check((((-9223372036854777856.0).tryToInt64() ?? 1) != ((-9223372036854777856.0).tryToInt64() ?? 2)));
+    float64 zeroValue = 0.0;
+    float64 nan = zeroValue / zeroValue;
+    float64 positiveInfinity = 1.0 / zeroValue;
+    float64 negativeInfinity = -1.0 / zeroValue;
+    check(((nan.tryToInt64() ?? 1) != (nan.tryToInt64() ?? 2)));
+    check(((positiveInfinity.tryToInt64() ?? 1) != (positiveInfinity.tryToInt64() ?? 2)));
+    check(((negativeInfinity.tryToInt64() ?? 1) != (negativeInfinity.tryToInt64() ?? 2)));
     check(identityInt(42).toFloat64() == 42.0);
     check((identityFloat(42.75).tryToInt64() ?? 0) == 42);
     check(identity((7).toFloat64()) == 7.0);
-    check((identity(3.75.tryToInt64()) ?? 0) == 3);
+    check((identity(3.75.tryToInt64() ?? 0)) == 3);
     check(convertInteger(12) == 12.0);
-    check((convertFloat(9.75) ?? 0) == 9);
+    check((convertFloat(9.75)) == 9);
 }

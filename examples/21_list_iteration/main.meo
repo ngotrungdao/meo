@@ -1,18 +1,18 @@
 import std.console { print };
 class Entry {
-    int64 v_number;
+    int64 number;
 
-    constructor(int64 v_number) {
-        this.v_number = v_number;
+    constructor(int64 number) {
+        this.number = number;
     }
 }
 
 void main() {
-    List<embed Entry> s_entries = new List<embed Entry>();
-    s_entries.add(new Entry(10));
-    s_entries.add(new Entry(20));
+    own List<embed Entry> entries = new List<embed Entry>();
+    entries.add(new Entry(10));
+    entries.add(new Entry(20));
 
-    for (Entry w_entry in s_entries) {
-        print(w_entry?.v_number ?? 0);
+    for (weak Entry entry in entries) {
+        print(entry?.number ?? 0);
     }
 }

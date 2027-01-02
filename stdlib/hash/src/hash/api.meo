@@ -2,104 +2,104 @@ module hash;
 import std.text;
 import std.filesystem;
 
-public exception HashError { string v_operation; }
+public exception HashError { string operationValue; }
 extern "C" atomic_safe c_owned uint8 meoDigestOpen();
-extern "C" atomic_safe void meoDigestClose(c_inout uint8 v_state);
-extern "C" atomic_safe int64 meoDigestAdd(nativeresource v_state, const nativebuffer v_data, int64 v_size, int64 v_offset, int64 v_n);
-extern "C" atomic_safe int64 meoDigestFinish(nativeresource v_state, nativebuffer v_out);
-extern "C" atomic_safe int64 meoCrc32(const nativebuffer v_data, int64 v_size, int64 v_offset, int64 v_n);
+extern "C" atomic_safe void meoDigestClose(c_inout uint8 stateValue);
+extern "C" atomic_safe int64 meoDigestAdd(nativeresource stateValue, const nativebuffer dataValue, int64 sizeValue, int64 offsetValue, int64 nValue);
+extern "C" atomic_safe int64 meoDigestFinish(nativeresource stateValue, nativebuffer outValue);
+extern "C" atomic_safe int64 meoCrc32(const nativebuffer dataValue, int64 sizeValue, int64 offsetValue, int64 nValue);
 
-extern "C" int64 meoLegacySha1(const nativebuffer v_data, int64 v_size, int64 v_offset, int64 v_n, nativebuffer v_out, int64 v_capacity);
+extern "C" int64 meoLegacySha1(const nativebuffer dataValue, int64 sizeValue, int64 offsetValue, int64 nValue, nativebuffer outValue, int64 capacityValue);
 
 // Only for protocols requiring SHA-1. The caller owns both buffers.
-public void sha1Legacy(const NativeBuffer w_data, int64 v_offset, int64 v_n, NativeBuffer w_out) {
-    if (v_offset < 0 || v_offset > w_data.count() || v_n < 0 ||
-        v_n > w_data.count() - v_offset || v_n > 4294967295) { throw HashError("range"); }
-    if (w_out.count() < 20) { throw HashError("capacity"); }
+public void sha1Legacy(const weak NativeBuffer dataView, int64 offsetValue, int64 nValue, weak NativeBuffer outView) {
+    if (offsetValue < 0 || offsetValue > dataView.count() || nValue < 0 ||
+        nValue > dataView.count() - offsetValue || nValue > 4294967295) { throw HashError("range"); }
+    if (outView.count() < 20) { throw HashError("capacity"); }
     unsafe {
-        if (meoLegacySha1(w_data, w_data.count(), v_offset, v_n, w_out, w_out.count()) != 0) {
+        if (meoLegacySha1(dataView, dataView.count(), offsetValue, nValue, outView, outView.count()) != 0) {
             throw HashError("provider");
         }
     }
 }
 
 public class Sha256 {
-    NativeResource<meoDigestClose> _e_state;
+    embed NativeResource<meoDigestClose> _stateChild;
 
     constructor() {
         unsafe {
-            this._e_state = new NativeResource(meoDigestOpen(), meoDigestClose);
-            if (!this._e_state.isOpen()) { throw HashError("provider"); }
+            this._stateChild = new NativeResource(meoDigestOpen(), meoDigestClose);
+            if (!this._stateChild.isOpen()) { throw HashError("provider"); }
         }
     }
 
-    void update(const NativeBuffer w_data, int64 v_offset, int64 v_n) {
+    void update(const weak NativeBuffer dataView, int64 offsetValue, int64 nValue) {
         unsafe {
-            if (meoDigestAdd(this?._e_state, w_data, w_data.count(), v_offset, v_n) != 0) {
+            if (meoDigestAdd(this?._stateChild, dataView, dataView.count(), offsetValue, nValue) != 0) {
                 throw HashError("update");
             }
         }
     }
 
     string finish() {
-        NativeBuffer s_out = new NativeBuffer(64);
-        NativeBuffer w_ref_out = s_out;
+        own NativeBuffer outOwner = new NativeBuffer(64);
+        weak NativeBuffer ref_out = outOwner;
         unsafe {
-            if (meoDigestFinish(this?._e_state, s_out) != 0) { throw HashError("finish"); }
+            if (meoDigestFinish(this?._stateChild, outOwner) != 0) { throw HashError("finish"); }
         }
-        return text.decodeUtf8(w_ref_out, 0, 64);
+        return text.decodeUtf8(ref_out, 0, 64);
     }
 }
 
-public int64 crc32(const NativeBuffer w_data, int64 v_offset, int64 v_n) {
-    int64 v_crc = 0;
-    unsafe { v_crc = meoCrc32(w_data, w_data.count(), v_offset, v_n); }
-    if (v_crc < 0) { throw HashError("range"); }
-    return v_crc;
+public int64 crc32(const weak NativeBuffer dataView, int64 offsetValue, int64 nValue) {
+    int64 crc = 0;
+    unsafe { crc = meoCrc32(dataView, dataView.count(), offsetValue, nValue); }
+    if (crc < 0) { throw HashError("range"); }
+    return crc;
 }
 
-public string sha256(string v_data) {
-    NativeBuffer s_data = new NativeBuffer(v_data.byteLength());
-    NativeBuffer w_ref_data = s_data;
-    int64 v_n = text.encodeUtf8(v_data, w_ref_data, 0);
-    Sha256 s_hash = new Sha256();
-    s_hash.update(w_ref_data, 0, v_n);
-    return s_hash.finish();
+public string sha256(string dataValue) {
+    own NativeBuffer dataOwner = new NativeBuffer(dataValue.byteLength());
+    weak NativeBuffer ref_data = dataOwner;
+    int64 nValue = text.encodeUtf8(dataValue, ref_data, 0);
+    own Sha256 hashOwner = new Sha256();
+    hashOwner.update(ref_data, 0, nValue);
+    return hashOwner.finish();
 }
 
 // A single bounded snapshot is both authenticated and published. The hash
 // therefore covers exactly the bytes written even if the source changes.
-public void copyVerified(string v_source, string v_target, string v_expected, int64 v_limit) {
-    int64 v_size = filesystem.size(v_source);
-    if (v_size < 0 || v_size > v_limit) { throw HashError("limit"); }
-    NativeBuffer s_data = new NativeBuffer(v_size);
-    NativeBuffer w_ref_data = s_data;
-    int64 v_n = filesystem.readBytes(v_source, w_ref_data);
-    if (v_n != v_size) { throw HashError("truncation"); }
-    Sha256 s_hash = new Sha256();
-    s_hash.update(w_ref_data, 0, v_n);
-    if (s_hash.finish() != v_expected) { throw HashError("digest"); }
-    filesystem.publishNew(v_target, w_ref_data, v_n);
+public void copyVerified(string sourceValue, string targetValue, string expectedValue, int64 limitValue) {
+    int64 sizeValue = filesystem.size(sourceValue);
+    if (sizeValue < 0 || sizeValue > limitValue) { throw HashError("limit"); }
+    own NativeBuffer dataOwner = new NativeBuffer(sizeValue);
+    weak NativeBuffer ref_data = dataOwner;
+    int64 nValue = filesystem.readBytes(sourceValue, ref_data);
+    if (nValue != sizeValue) { throw HashError("truncation"); }
+    own Sha256 hashOwner = new Sha256();
+    hashOwner.update(ref_data, 0, nValue);
+    if (hashOwner.finish() != expectedValue) { throw HashError("digest"); }
+    filesystem.publishNew(targetValue, ref_data, nValue);
 }
 
-public string fileDigest(string v_path, int64 v_limit) {
-    int64 v_size = filesystem.size(v_path);
-    if (v_size < 0 || v_size > v_limit) { throw HashError("limit"); }
-    int64 v_chunk = 1048576;
-    if (v_size < v_chunk) { v_chunk = v_size + 1; }
-    NativeBuffer s_data = new NativeBuffer(v_chunk);
-    NativeBuffer w_ref_data = s_data;
-    Sha256 s_hash = new Sha256();
-    filesystem.FileReader s_file = new filesystem.FileReader(v_path);
-    int64 v_at = 0;
+public string fileDigest(string pathValue, int64 limitValue) {
+    int64 sizeValue = filesystem.size(pathValue);
+    if (sizeValue < 0 || sizeValue > limitValue) { throw HashError("limit"); }
+    int64 chunkValue = 1048576;
+    if (sizeValue < chunkValue) { chunkValue = sizeValue + 1; }
+    own NativeBuffer dataOwner = new NativeBuffer(chunkValue);
+    weak NativeBuffer ref_data = dataOwner;
+    own Sha256 hashOwner = new Sha256();
+    own filesystem.FileReader fileOwner = new filesystem.FileReader(pathValue);
+    int64 atValue = 0;
     while (true) {
-        int64 v_n = s_file.read(w_ref_data);
-        if (v_n == 0) { break; }
-        if (v_n > v_size - v_at) { throw HashError("growth"); }
-        s_hash.update(w_ref_data, 0, v_n);
-        v_at = v_at + v_n;
+        int64 nValue = fileOwner.read(ref_data);
+        if (nValue == 0) { break; }
+        if (nValue > sizeValue - atValue) { throw HashError("growth"); }
+        hashOwner.update(ref_data, 0, nValue);
+        atValue = atValue + nValue;
     }
-    s_file.close();
-    if (v_at != v_size) { throw HashError("truncation"); }
-    return s_hash.finish();
+    fileOwner.close();
+    if (atValue != sizeValue) { throw HashError("truncation"); }
+    return hashOwner.finish();
 }

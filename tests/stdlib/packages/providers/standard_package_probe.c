@@ -79,7 +79,7 @@ static int discover(int failure, int compatible, enum FailureStage reject) {
     MeoSource source = {"app/main.meo",
         reject == SELECTIVE_IMPORT ? "module app; import std.console; import std.process { missing }; void main() {}" :
         "module app; import std.console; import std.net; import std.process as p; "
-        "import builtin.process { answer }; void main() { int64 v_sum = p.answer() + answer(); \" abc \".trim().toUpper(); }"};
+        "import builtin.process { answer }; void main() { int64 sumValue = p.answer() + answer(); \" abc \".trim().toUpper(); }"};
     const wchar_t *headers[] = {L"user.h"}, *libraries[] = {L"user.a"};
     NativePaths paths = {headers, libraries, 1, 1};
     MeoSourceBuild build = {

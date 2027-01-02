@@ -1,65 +1,67 @@
 import std.console { print };
 class Point {
-    int64 v_x;
-    constructor(int64 v_x) {
-        this.v_x = v_x;
+    int64 xValue;
+    constructor(int64 xValue) {
+        this.xValue = xValue;
     }
 }
-class Store { List<string> e_names; }
+class Store { embed List<string> names = new List<string>(); }
 
-int64 reset(Store w_store) {
-    w_store?.e_names = null;
+int64 reset(weak Store storeView) {
+    storeView?.names = new List<string>();
     return 0;
 }
 
-string expire(Store w_store) {
-    w_store?.e_names = null;
+string expire(weak Store storeView) {
+    storeView?.names = new List<string>();
     return `discarded:${42}`;
 }
 
 void main() {
-    List<int64> s_numbers = new List<int64>();
-    s_numbers.add(2);
-    s_numbers.add(3);
-    s_numbers[1] = 7;
-    int64 v_sum = 0;
-    for (int64 v_number in s_numbers) {
-        v_sum = v_sum + v_number;
+    own List<int64> numbers = new List<int64>();
+    numbers.add(2);
+    numbers.add(3);
+    numbers[1] = 7;
+    int64 sumValue = 0;
+    for (int64 numberValue in numbers) {
+        sumValue = sumValue + numberValue;
     }
-    print(v_sum);
-    s_numbers.removeAt(0);
-    print(s_numbers[0]);
+    print(sumValue);
+    numbers.removeAt(0);
+    print(numbers[0]);
 
-    List<embed Point> s_points = new List<embed Point>();
-    s_points.add(new Point(9));
-    print(s_points[0]?.v_x ?? 0);
-    for (Point w_point in s_points) {
-        print(w_point?.v_x ?? 0);
+    own List<embed Point> points = new List<embed Point>();
+    points.add(new Point(9));
+    print(points[0]?.xValue ?? 0);
+    for (weak Point pointView in points) {
+        print(pointView?.xValue ?? 0);
     }
 
-    List<string?> s_optional = new List<string?>();
-    s_optional.add(null);
-    s_optional.add(`entry:${7}`);
-    print(s_optional[0] ?? "missing");
-    for (string? v_entry in s_optional) {
-        print(v_entry ?? "none");
+    own List<string> optional = new List<string>();
+    optional.add("");
+    optional.add(`entry:${7}`);
+    if (optional[0] == "") { print("missing"); } else { print(optional[0]); }
+    for (string entryValue in optional) {
+        if (entryValue == "") { print("none"); } else { print(entryValue); }
     }
-    s_optional[1] = s_optional[1];
-    print(s_optional[1]);
+    optional[1] = optional[1];
+    print(optional[1]);
 
-    Store s_store = new Store();
-    Store w_ref_store = s_store;
-    s_store.e_names = new List<string>();
-    List<string> w_names = s_store.e_names;
-    w_names?.add(`name:${1}`);
-    string v_saved = w_names?.[0] ?? "absent";
-    w_names?.[0] = `changed:${2}`;
-    print(v_saved);
-    print(w_names?.[0]);
-    w_names?.[0] = expire(w_ref_store);
-    print(w_names?.[0] ?? "expired");
+    own Store store = new Store();
+    weak Store ref_store = &store;
+    store.names = new List<string>();
+    weak List<string> namesView = &store.names;
+    namesView?.add(`name:${1}`);
+    string savedValue = namesView?.[0] ?? "absent";
+    namesView?.[0] = `changed:${2}`;
+    print(savedValue);
+    print((namesView?.[0]) ?? throw MissingResult());
+    namesView?.[0] = expire(ref_store);
+    print(namesView?.[0] ?? "expired");
 
-    s_store.e_names = new List<string>();
-    s_store.e_names?.add("another");
-    print(s_store.e_names?.[reset(w_ref_store)] ?? "expired");
+    store.names = new List<string>();
+    store.names?.add("another");
+    print(store.names?.[reset(ref_store)] ?? "expired");
 }
+
+exception MissingResult {}

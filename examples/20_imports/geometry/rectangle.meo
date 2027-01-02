@@ -1,28 +1,28 @@
 module geometry;
 
 public class Point {
-    int64 v_x;
-    constructor(int64 v_x) {
-        this.v_x = v_x;
+    int64 xValue;
+    constructor(int64 xValue) {
+        this.xValue = xValue;
     }
 }
 
-int64 _multiply(int64 v_left, int64 v_right) {
-    return v_left * v_right;
+int64 _multiply(int64 leftValue, int64 rightValue) {
+    return leftValue * rightValue;
 }
 
-public int64 rectangle_area(int64 v_width, int64 v_height) {
-    return _multiply(v_width, v_height);
+public int64 rectangle_area(int64 widthValue, int64 heightValue) {
+    return _multiply(widthValue, heightValue);
 }
 
 public class Rectangle {
-    int64 _v_area;
+    int64 _area;
 
-    constructor(int64 v_width, int64 v_height) {
-        this._v_area = rectangle_area(v_width, v_height);
+    constructor(int64 widthValue, int64 heightValue) {
+        this._area = rectangle_area(widthValue, heightValue);
     }
 
     int64 area() {
-        return this?._v_area;
+        return this?._area;
     }
 }

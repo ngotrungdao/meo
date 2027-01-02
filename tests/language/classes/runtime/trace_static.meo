@@ -1,16 +1,16 @@
 import std.console { print }; exception Failure {}
 
 class Registry {
-    static Node s_root = new Node();
+    static own Node rootOwner = new Node();
 }
 
 class Node {
-    int64 v_value;
+    int64 valueData;
     constructor() {
         throw Failure();
     }
 }
 
 void main() {
-    print(Registry.s_root.v_value);
+    print(Registry.rootOwner.valueData);
 }

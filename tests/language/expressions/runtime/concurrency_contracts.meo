@@ -1,44 +1,44 @@
 import std.console { print }; alias Action = void Function();
 void pause() { yield(); }
 void mark() { print("atomic"); }
-void invoke({Action v_run, Action v_unused}) { v_run(); }
+void invoke({Action run, Action unusedValue}) { run(); }
 
-class State { static int64 v_number = 7; }
+class State { static int64 numberValue = 7; }
 
 void main() {
-    atomic { invoke(v_unused = pause, v_run = mark); }
-    State.v_number = 42;
-    Receiver<string> v_old;
+    atomic { invoke(unusedValue = pause, run = mark); }
+    State.numberValue = 42;
+    Receiver<string> oldValue;
     {
-        Channel<string> s_queue = new Channel<string>(1, 128);
-        Sender<string> v_send = s_queue.sender();
-        v_old = s_queue.receiver();
-        string v_text = "snapshot" + " value";
-        Isolate<int64> s_worker = isolate {
-            v_send.send(v_text);
-            return State.v_number;
+        own Channel<string> queue = new Channel<string>(1, 128);
+        Sender<string> sendValue = queue.sender();
+        oldValue = queue.receiver();
+        string textValue2 = "snapshot" + " value";
+        own Isolate<int64> workerOwner = isolate {
+            sendValue.send(textValue2);
+            return State.numberValue;
         };
-        v_text = "changed";
-        int64 v_worker = await s_worker;
-        string v_received = "empty";
-        ReceiveResult<string> v_delivery1 = v_old.tryReceive();
-        if (v_delivery1.status == ChannelStatus.Received) { v_received = v_delivery1.value; }
-        print(v_delivery1.status == ChannelStatus.Received);
-        print(v_received);
-        print(v_worker);
-        print(State.v_number);
+        textValue2 = "changed";
+        int64 workerValue = await workerOwner;
+        string received = "empty";
+        ReceiveResult<string> delivery1 = oldValue.tryReceive();
+        if (delivery1.status == ChannelStatus.Received) { received = delivery1.value; }
+        print(delivery1.status == ChannelStatus.Received);
+        print(received);
+        print(workerValue);
+        print(State.numberValue);
         {
-            Task<void> s_waiting = async {
-                string v_next = "local" + " copy";
-                try { ReceiveResult<string> v_delivery2 = v_old.receive(); if (v_delivery2.status == ChannelStatus.Received) { v_next = v_delivery2.value; } print("unexpected"); }
-                finally { print(v_next); }
+            own Task<void> waiting = async {
+                string nextValue = "local" + " copy";
+                try { ReceiveResult<string> delivery2 = oldValue.receive(); if (delivery2.status == ChannelStatus.Received) { nextValue = delivery2.value; } print("unexpected"); }
+                finally { print(nextValue); }
             };
             yield();
         }
         yield();
     }
-    string v_after = "unchanged";
-    ReceiveResult<string> v_delivery3 = v_old.tryReceive();
-    print(v_delivery3.status == ChannelStatus.Expired);
-    print(v_after);
+    string afterValue = "unchanged";
+    ReceiveResult<string> delivery3 = oldValue.tryReceive();
+    print(delivery3.status == ChannelStatus.Expired);
+    print(afterValue);
 }

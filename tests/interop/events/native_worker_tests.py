@@ -35,20 +35,20 @@ static int64_t staged_step(uint8_t *bytes, int64_t length) {
     main = app / "src/workerapp/main.meo"
     source = """module workerapp;
 import std.console { print };
-extern "C" int64 staged_step(c_inout uint8 v_bytes, int64 v_length);
+extern "C" int64 staged_step(c_inout uint8 bytesValue, int64 lengthValue);
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(2);
-    s_bytes[0] = 41;
-    s_bytes[1] = 99;
+    own NativeBuffer bytesOwner = new NativeBuffer(2);
+    bytesOwner[0] = 41;
+    bytesOwner[1] = 99;
     unsafe {
-        print(s_bytes.runAsync(staged_step, 0));
-        print(s_bytes[0]);
-        print(s_bytes.runAsync(staged_step, -1));
-        print(s_bytes[0]);
-        print(s_bytes[1]);
-        print(s_bytes.runAsync(staged_step, -1));
-        print(s_bytes[0]);
-        print(s_bytes[1]);
+        print(bytesOwner.runAsync(staged_step, 0));
+        print(bytesOwner[0]);
+        print(bytesOwner.runAsync(staged_step, -1));
+        print(bytesOwner[0]);
+        print(bytesOwner[1]);
+        print(bytesOwner.runAsync(staged_step, -1));
+        print(bytesOwner[0]);
+        print(bytesOwner[1]);
     }
 }
 """
@@ -72,7 +72,7 @@ def offline_probe(compiler, root, sanitize):
     module.mkdir()
     put(module / "main.meo", """module offline;
 import std.net as net;
-void main() { net.TcpListener s_listener = net.listen("127.0.0.1", 0); }
+void main() { own net.TcpListener listener = net.listen("127.0.0.1", 0); }
 """)
     run(compiler, "--emit-c", module / "main.meo", root / "program.c", cwd=root)
     probe = root / ("probe" + compiler.suffix)

@@ -1,12 +1,12 @@
 import std.console { print };
-class Container { Source e_source; }
-class Source iterates Cursor { bool v_first; }
+class Container { embed Source source = new Source(); }
+class Source iterates Cursor { bool firstValue; }
 class Cursor {
-    bool v_first;
-    constructor(Source w_source) { this.v_first = w_source?.v_first ?? false; }
+    bool firstValue;
+    constructor(weak Source sourceView) { this.firstValue = sourceView?.firstValue ?? false; }
     bool moveNext() { return true; }
     string current() {
-        if (this?.v_first) { yield(); }
+        if (this?.firstValue) { yield(); }
         return "staged" + "!";
     }
     string currentValue() {
@@ -16,16 +16,16 @@ class Cursor {
     }
 }
 void main() {
-    Container s_box = new Container();
-    Container w_box = s_box;
-    int64 v_i = 0;
-    while (v_i < 2) {
-        s_box.e_source = new Source();
-        s_box.e_source?.v_first = v_i == 0;
-        Task<void> s_replace = async { w_box?.e_source = null; };
-        for (string v_key, string v_value in s_box.e_source) { print("unexpected"); break; }
-        await s_replace;
-        print(s_box.e_source == null);
-        v_i = v_i + 1;
+    own Container boxOwner = new Container();
+    weak Container boxView = &boxOwner;
+    int64 iValue = 0;
+    while (iValue < 2) {
+        weak Source previous = &boxOwner.source;
+        boxOwner.source?.firstValue = iValue == 0;
+        own Task<void> replace = async { boxView?.source = new Source(); };
+        for (string keyValue, string valueData in boxOwner.source) { print("unexpected"); break; }
+        await replace;
+        print(previous == null);
+        iValue = iValue + 1;
     }
 }

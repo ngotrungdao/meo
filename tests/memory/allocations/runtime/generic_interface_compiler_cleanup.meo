@@ -3,7 +3,9 @@ class TextReader implements Reader<string> {
     string read() { return `item:${7}`; }
 }
 void main() {
-    TextReader s_reader = new TextReader();
-    Reader<string> w_reader = s_reader;
-    print(w_reader?.read());
+    own TextReader readerOwner = new TextReader();
+    weak Reader<string> reader = &readerOwner;
+    print((reader?.read()) ?? throw MissingResult());
 }
+
+exception MissingResult {}

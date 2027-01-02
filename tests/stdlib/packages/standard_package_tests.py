@@ -77,12 +77,12 @@ def text_operations(root, compiler, library):
     finally:
         header.write_bytes(original)
     for name, statements in (
-        ("utilities", ('"true".parseBool()', '"x".tryParseChar4()')),
-        ("join", ('List<string> s_words = new List<string>(); s_words.join(",")',)),
-        ("integer", ('int32 v_i = "123".parseInt32()', 'string v_s = (42).toString()',
-                     'string v_s = `${42}`')),
-        ("floating", ('float32 v_f = "1.25".parseFloat32()', 'float64? v_f = "1".tryParseFloat64()',
-                      'string v_s = (1.25).toString()', 'string v_s = `${1.25}`')),
+        ("utilities", ('"true".parseBool()', '"x".parseChar4()')),
+        ("join", ('own List<string> wordsOwner = new List<string>(); wordsOwner.join(",")',)),
+        ("integer", ('int32 iValue = "123".parseInt32()', 'string s = (42).toString()',
+                     'string s = `${42}`')),
+        ("floating", ('float32 f = "1.25".parseFloat32()', 'float64 f = "1".parseFloat64()',
+                      'string s = (1.25).toString()', 'string s = `${1.25}`')),
     ):
         adapter = library / "text/native" / (name + ".h")
         saved = adapter.rename(app / adapter.name)
@@ -113,7 +113,7 @@ def provider_contracts(root, compiler, library):
     source.write_text("module app; import std.console as io; import builtin.console as old; "
                       "import std.filesystem as fs; import builtin.filesystem as files; "
                       "import std.process as cli; import builtin.process as legacy; "
-                      'void main() { try { io.write("ok"); } catch (old.ConsoleError v_error) {} catch (cli.ProcessError v_process) {} }')
+                      'void main() { try { io.write("ok"); } catch (old.ConsoleError errorValue) {} catch (cli.ProcessError processValue) {} }')
     target = root / "contracts.c"
 
     def compile_api(error=None):
@@ -139,14 +139,14 @@ def provider_contracts(root, compiler, library):
     filesystem = library / "filesystem/src/filesystem/api.meo"
     original_api = filesystem.read_bytes()
     try:
-        filesystem.write_bytes(original_api.replace(b"v_status, v_capacity);", b"v_status, v_capacity); v_status = v_status + 10;")
-                               .replace(b"v_status, v_length);", b"v_status, v_length); v_status = v_status + 20;")
-                               .replace(b'meoFsTruncate(s_state, v_n, v_length);',
-                                        b'meoFsTruncate(s_state, v_n, v_length + 1);'))
+        filesystem.write_bytes(original_api.replace(b"statusValue, capacityValue);", b"statusValue, capacityValue); statusValue = statusValue + 10;")
+                               .replace(b"statusValue, lengthValue);", b"statusValue, lengthValue); statusValue = statusValue + 20;")
+                               .replace(b'meoFsTruncate(state, nValue, lengthValue);',
+                                        b'meoFsTruncate(state, nValue, lengthValue + 1);'))
         source.write_text('module app; import std.filesystem as fs; import builtin.filesystem as old; '
-                          'import std.console { print }; void main() { NativeBuffer s_b = new NativeBuffer(1); '
-                          'fs.writeText("data", "a"); print(old.readAt("data", s_b, 0)); '
-                          'print(fs.writeAt("data", s_b, 1, 0)); '
+                          'import std.console { print }; void main() { own NativeBuffer bOwner = new NativeBuffer(1); '
+                          'fs.writeText("data", "a"); print(old.readAt("data", bOwner, 0)); '
+                          'print(fs.writeAt("data", bOwner, 1, 0)); '
                           'fs.createFile("created"); old.truncateFile("created", 4); '
                           'print(fs.size("created")); }')
         subprocess.run([compiler, source], cwd=root, check=True, timeout=90)
@@ -161,12 +161,12 @@ def provider_contracts(root, compiler, library):
     try:
         # Exercise private references inside the provider as well as public calls.
         console.write_bytes(writer.replace(
-            b'_send(v_text, 0, "write");',
-            b'WriteStream v_send = _send; v_send(v_text, 1, "writeError");'
+            b'_send(textValue2, 0, "write");',
+            b'WriteStream sendValue = _send; sendValue(textValue2, 1, "writeError");'
         ) + b"\nalias WriteStream = void Function(string, int64, string);\n")
         process.write_bytes(arguments.replace(
             b"return _argumentCount();",
-            b"CountArgs v_count = _argumentCount; return 13 + (v_count() ?? -1);"
+            b"CountArgs countValue = _argumentCount; return 13 + (countValue() ?? -1);"
         ) + b"\nalias CountArgs = int64 Function();\n")
         source.write_text('module app; import std.console as io; import builtin.console as old; '
                           'import std.process as cli; import builtin.process as legacy; '
@@ -505,7 +505,7 @@ def check(root, compiler, library, revision):
     sibling = src / "app/reader.meo"
     sibling.write_text("""module app;
 import builtin.filesystem as old;
-void readMissing() { string v_text = old.readText("missing-835.txt"); }
+void readMissing() { string textValue2 = old.readText("missing-835.txt"); }
 """)
     source.write_text("""module app; import std.console { print };
 import std;
@@ -522,7 +522,7 @@ void main() {
     print(std.number() + console.number() + number());
     print(cli.argumentCount() >= 0);
     print(terminal.number() == old.number());
-    try { readMissing(); } catch (filesystem.FileError v_error) { print("caught"); }
+    try { readMissing(); } catch (filesystem.FileError errorValue) { print("caught"); }
 }
 """)
     exe = build()
@@ -568,7 +568,7 @@ void main() {
          "duplicate import binding 'number'"),
         ("import std.console as io; import std.process as cli;", "io.cli.argumentCount();",
          "expected a managed object reference"),
-        ("import std.console as io;", 'string v_data = old.readText("file");', "expected a managed object reference"),
+        ("import std.console as io;", 'string dataValue = old.readText("file");', "expected a managed object reference"),
     ]:
         source.write_text(f"module app; {imports} void main() {{ {body} }}")
         build(error=error)
@@ -646,7 +646,7 @@ void main() {
     source.write_text("module app; import builtin.console; void main() {}")
     standalone(root, compiler, "could not resolve standard module")
     build(error="could not resolve standard module 'std.console'")
-    source.write_text("module app; import std.process; void main() { int64 v_count = process.argumentCount(); }")
+    source.write_text("module app; import std.process; void main() { int64 countValue = process.argumentCount(); }")
     build()
     print("PASS installed package discovery, aliases, local names, lockfile and failed builds")
 

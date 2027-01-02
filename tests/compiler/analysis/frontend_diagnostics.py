@@ -4,14 +4,14 @@ from pathlib import Path
 import subprocess
 
 CASES = (
-    "void main() {\r\n int64 v_a = ;\n int64 v_b = ;\n}",
+    "void main() {\r\n int64 aValue = ;\n int64 bValue = ;\n}",
     "void main() { { return (1; return (2; } }",
-    "void main() { int64 v_a = ",
-    "void main() { int64 v_a = ; /*",
+    "void main() { int64 aValue = ",
+    "void main() { int64 aValue = ; /*",
     "void f() {} void f() {} void main() {}",
-    "T keep<T : value>(T v_x) { return (v_x; } void main() { keep(1); }",
+    "T keep<T : value>(T xValue) { return (xValue; } void main() { keep(1); }",
     "void main() { return 1 " + "x" * 800 + "; }",
-    "void main() { string v_s = " + chr(96) + "first\n$" + "{1 + }" + chr(96) + "; }",
+    "void main() { string s = " + chr(96) + "first\n$" + "{1 + }" + chr(96) + "; }",
     'void main() { "abc".count(); }',
 )
 

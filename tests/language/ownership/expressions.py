@@ -15,39 +15,39 @@ from tests.support.allocations import audit_allocations, audit_compiler_cleanup
 
 GOOD = '''import std.console { print };
 alias F = int64 Function();
-class Box { F e_f; }
-void consume(F v_f) { print(v_f() ?? -1); }
+class Box { embed F fChild; constructor() { this.fChild.create(() { return 0; }); } }
+void consume(F f) { print(f() ?? -1); }
 void main() {
-    int64 v_n = 42;
-    F w_saved;
+    int64 nValue = 42;
+    weak F saved;
     {
-        F s_f = () { return v_n; };
-        F w_f = s_f;
-        v_n = 99;
-        consume(switch (v_n) { case 1 => w_f, default => w_f });
-        w_saved = w_f;
-        Box s_b = new Box();
-        s_b.e_f.create(() { return v_n; });
-        F w_old = s_b.e_f;
-        s_b.e_f.create(() { return 7; });
-        print(w_old() ?? -1);
-        F v_new = s_b.e_f;
-        print(v_new() ?? -1);
-        s_b.e_f = null;
-        if (v_new() != null) { print("callback survived clear"); }
+        own F fOwner = () { return nValue; };
+        weak F fView = fOwner;
+        nValue = 99;
+        consume(switch (nValue) { case 1 => fView, default => fView });
+        saved = fView;
+        own Box bOwner = new Box();
+        bOwner.fChild.create(() { return nValue; });
+        weak F oldView = bOwner.fChild;
+        bOwner.fChild.create(() { return 7; });
+        print(oldView() ?? -1);
+        F newValue = bOwner.fChild;
+        print(newValue() ?? -1);
+        bOwner.fChild.create(() { return 8; });
+        if ((newValue() ?? -1) != -1) { print("callback survived replacement"); }
     }
-    print(w_saved() ?? -1);
-    NativeBuffer s_bytes = new NativeBuffer(8);
-    NativeView s_view = new NativeView(s_bytes, 0, 8);
+    print(saved() ?? -1);
+    own NativeBuffer bytesOwner = new NativeBuffer(8);
+    own NativeView viewOwner = new NativeView(bytesOwner, 0, 8);
 }
 '''
 
 NATIVE = '''import std.console { print };
-extern "C" c_int total(c_in c_int[] v_items, c_int v_count);
+extern "C" c_int total(c_in c_int[] itemsValue, c_int countValue);
 void main() {
-    List<int64> s_items = new List<int64>();
-    s_items.add(20); s_items.add(22);
-    unsafe { print(total(s_items, 2)); }
+    own List<int64> items = new List<int64>();
+    items.add(20); items.add(22);
+    unsafe { print(total(items, 2)); }
 }
 '''
 
@@ -59,35 +59,37 @@ def imported_generics(app, compiler, src, prefix, debug_launches):
     (module / 'api.meo').write_text('''module callbacks;
 import std.console { print };
 public alias F<T : value> = T Function();
-public void consume<U : value>(F<int64> v_fn, U v_unused) { print(v_fn() ?? -1); }
-public F<int64> identity<U : value>(F<int64> v_fn, U v_unused) { return v_fn; }
+public void consume<U : value>(F<int64> fnValue, U unusedValue) { print(fnValue() ?? -1); }
+public F<int64> identity<U : value>(F<int64> fnValue, U unusedValue) { return fnValue; }
 ''', encoding='utf8')
     imports = prefix + 'import callbacks as cb;\n'
     template = '''void main() {
-    int64 v_n = 42;
-    cb.F<int64> s_f = () { return v_n; };
-    cb.F<int64> w_f = s_f;
-    cb.F<int64> v_f = s_f;
+    int64 nValue = 42;
+    own cb.F<int64> fOwner = () { return nValue; };
+    weak cb.F<int64> fView = fOwner;
+    cb.F<int64> f = fOwner;
     @
 }
 '''
-    good = imports + replace_once(template, '@', '''cb.consume<int64>(switch (v_n) {
-        case 1 => w_f, default => v_f
+    good = imports + replace_once(template, '@', '''cb.consume<int64>(switch (nValue) {
+        case 1 => fView, default => f
     }, 1);
-    cb.F<int64> v_forward = cb.identity<int64>(w_f, 1);
-    cb.consume<int64>(v_forward, 1);''')
+    cb.F<int64> forwardValue = cb.identity<int64>(fView, 1);
+    cb.consume<int64>(forwardValue, 1);''')
     prior = PublishedProject.publish(app, compiler, src, good, '42\n42')
     cases = [
-        ('imported-store', imports + replace_once(template, '@', 'v_f = () { return v_n; };'),
+        ('imported-projection', replace_once(good, 'fView = fOwner;', 'fView = &fOwner;'),
+         "requires a strong owner or embedded field"),
+        ('imported-store', imports + replace_once(template, '@', 'f = () { return nValue; };'),
          'capturing closure requires a strong local'),
         ('imported-switch', imports + replace_once(template, '@',
-         'cb.consume<int64>(switch (v_n) { case 1 => w_f, default => s_f }, 1);'), 'strong argument'),
+         'cb.consume<int64>(switch (nValue) { case 1 => fView, default => fOwner }, 1);'), 'strong argument'),
         ('imported-inline', imports + replace_once(template, '@',
-         'cb.consume<int64>(() { return v_n; }, 1);'), 'capturing closure requires a strong local'),
-        ('imported-return', good + '''cb.F<int64> bad(int64 v_n) {
-    cb.F<int64> s_f = () { return v_n; };
-    cb.F<int64> w_f = s_f;
-    return cb.identity<int64>(w_f, 1);
+         'cb.consume<int64>(() { return nValue; }, 1);'), 'capturing closure requires a strong local'),
+        ('imported-return', good + '''cb.F<int64> bad(int64 nValue) {
+    own cb.F<int64> fOwner = () { return nValue; };
+    weak cb.F<int64> fView = fOwner;
+    return cb.identity<int64>(fView, 1);
 }
 ''', 'expires on return'),
     ]
@@ -153,11 +155,11 @@ def main():
                     if path.read_bytes() != saved:
                         raise RuntimeError(('changed source map', name, path))
         prior.verify('42\n-1\n7\n-1')
-        repaired = prefix + replace_once(good, 'int64 v_n = 42;', 'int64 v_n = 43;')
+        repaired = prefix + replace_once(good, 'int64 nValue = 42;', 'int64 nValue = 43;')
         PublishedProject.publish(app, compiler, src, repaired, '43\n-1\n7\n-1')
         if args.debug_launches:
             from tests.tooling.debugger.debug_stepping_tests import StepSession
-            line = next(i for i, text in enumerate(repaired.splitlines(), 1) if 'print(w_saved()' in text)
+            line = next(i for i, text in enumerate(repaired.splitlines(), 1) if 'print(saved()' in text)
             session = StepSession(compiler, app, src, line)
             try:
                 assert session.frames[0]['line'] == line, session.frames

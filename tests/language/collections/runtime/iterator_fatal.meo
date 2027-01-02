@@ -1,7 +1,7 @@
-import std.console { print }; class Source iterates Cursor { int64 v_after; }
+import std.console { print }; class Source iterates Cursor { int64 afterValue; }
 class Cursor {
-    string v_text;
-    constructor(Source w_source) { this.v_text = "owned" + "!"; }
+    string textValue2;
+    constructor(weak Source sourceView) { this.textValue2 = "owned" + "!"; }
     bool moveNext() { return true; }
     int64 current() {
         try { return 1 / 0; }
@@ -9,12 +9,12 @@ class Cursor {
     }
 }
 void main() {
-    Source s_source = new Source();
+    own Source sourceOwner = new Source();
     try {
-        for (int64 v_item in s_source) { print("unexpected"); }
+        for (int64 itemValue in sourceOwner) { print("unexpected"); }
     } catch { print("caught"); rethrow; }
     finally {
-        s_source.v_after = 1;
+        sourceOwner.afterValue = 1;
         print("outer");
     }
 }

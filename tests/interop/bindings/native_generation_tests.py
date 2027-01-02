@@ -57,13 +57,13 @@ public int64 verify() {
     unsafe {
         if (combine(nextValue(), nextValue()) != 4 || evaluations() != 2) { return -1; }
         if (twice(21) != 42) { return -2; }
-        int64 v_slot = 19;
-        if (fill(0, v_slot) != -1 || v_slot != 19) { return -3; }
-        if (fill(1, v_slot) != 0 || v_slot != 42) { return -4; }
-        v_slot = 23;
-        if (sample(0, v_slot) != 0 || v_slot != 23) { return -5; }
-        if (sample(1, v_slot) != 1 || v_slot != 42) { return -6; }
-        return v_slot;
+        int64 slotValue = 19;
+        if (fill(0, slotValue) != -1 || slotValue != 19) { return -3; }
+        if (fill(1, slotValue) != 0 || slotValue != 42) { return -4; }
+        slotValue = 23;
+        if (sample(0, slotValue) != 0 || slotValue != 23) { return -5; }
+        if (sample(1, slotValue) != 1 || slotValue != 42) { return -6; }
+        return slotValue;
     }
 }
 """
@@ -200,25 +200,25 @@ import std.console { print };
 public int64 verify() {
     unsafe {
         print(sqlite3_libversion_number());
-        NativeResource s_db = new NativeResource(null, sqlite3_close_v2);
-        if (sqlite3_open(":memory:", s_db) != 0 || !s_db.isOpen()) { return -1; }
-        print(s_db.isOpen());
-        NativeResource s_stmt = new NativeResource(null, sqlite3_finalize);
-        if (prepare(s_db, "SELECT 6*7", s_stmt) != 0 || !s_stmt.isOpen()) { return -2; }
-        print(s_stmt.isOpen());
-        if (sqlite3_step(s_stmt) != 100) { return -3; }
-        int64 v_answer = sqlite3_column_int(s_stmt, 0);
-        if (sqlite3_step(s_stmt) != 101) { return -4; }
-        print(s_stmt.close() ?? -1);
-        print(s_stmt.close() == null);
-        if (prepare(s_db, "SELECT FROM", s_stmt) == 0 || s_stmt.isOpen()) { return -6; }
-        print(s_stmt.isOpen());
-        print(s_db.close() ?? -1);
-        print(s_db.close() == null);
+        own NativeResource db = new NativeResource(null, sqlite3_close_v2);
+        if (sqlite3_open(":memory:", db) != 0 || !db.isOpen()) { return -1; }
+        print(db.isOpen());
+        own NativeResource stmt = new NativeResource(null, sqlite3_finalize);
+        if (prepare(db, "SELECT 6*7", stmt) != 0 || !stmt.isOpen()) { return -2; }
+        print(stmt.isOpen());
+        if (sqlite3_step(stmt) != 100) { return -3; }
+        int64 answerValue = sqlite3_column_int(stmt, 0);
+        if (sqlite3_step(stmt) != 101) { return -4; }
+        print(stmt.close() ?? -1);
+        print(stmt.close() == null);
+        if (prepare(db, "SELECT FROM", stmt) == 0 || stmt.isOpen()) { return -6; }
+        print(stmt.isOpen());
+        print(db.close() ?? -1);
+        print(db.close() == null);
         print(sqlite3_memory_highwater(0));
         print(sqlite3_shutdown());
         print(sqlite3_memory_used());
-        return v_answer;
+        return answerValue;
     }
 }
 """

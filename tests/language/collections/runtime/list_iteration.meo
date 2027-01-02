@@ -1,55 +1,57 @@
-import std.console { print }; class Item { int64 v_value; }
-class Group { List<embed Item> e_items; }
+import std.console { print }; class Item { int64 valueData; }
+class Group { embed List<embed Item> itemsChild = new List<embed Item>(); }
 
-int64 first(Group w_group) {
-    for (Item w_first in w_group?.e_items) {
-        return w_first?.v_value ?? 0;
+int64 first(weak Group groupView) {
+    for (weak Item firstView in groupView?.itemsChild) {
+        return firstView?.valueData ?? 0;
     }
     return 0;
 }
 
 void main() {
-    Group s_group = new Group();
-    Group w_ref_group = s_group;
-    Item w_saved;
-    for (Item w_absent in s_group.e_items) {
+    own Group group = new Group();
+    weak Group ref_group = &group;
+    weak Item saved;
+    for (weak Item absentView in group.itemsChild) {
         print("unexpected absent iteration");
     }
 
-    s_group.e_items = new List<embed Item>();
-    for (Item w_empty in s_group.e_items) {
+    group.itemsChild = new List<embed Item>();
+    for (weak Item emptyView in group.itemsChild) {
         print("unexpected empty iteration");
     }
-    s_group.e_items?.add(new Item());
-    s_group.e_items?.add(new Item());
-    s_group.e_items?.[0]?.v_value = 5;
-    s_group.e_items?.[1]?.v_value = 7;
-    print(first(w_ref_group));
-    s_group.e_items?.add(new Item());
-    s_group.e_items?.[2]?.v_value = 9;
+    group.itemsChild?.add(new Item());
+    group.itemsChild?.add(new Item());
+    group.itemsChild?.[0]?.valueData = 5;
+    group.itemsChild?.[1]?.valueData = 7;
+    print(first(ref_group));
+    group.itemsChild?.add(new Item());
+    group.itemsChild?.[2]?.valueData = 9;
 
-    List<embed Item> w_items = s_group.e_items;
-    for (Item w_item in w_items) {
-        if (w_item?.v_value == 5) {
+    weak List<embed Item> itemsView = &group.itemsChild;
+    for (weak Item itemView in itemsView) {
+        if ((itemView?.valueData ?? throw MissingResult()) == 5) {
             continue;
         }
-        print(w_item?.v_value);
-        for (Item w_inner in w_items) {
-            print(w_inner?.v_value);
+        print((itemView?.valueData) ?? throw MissingResult());
+        for (weak Item innerView in itemsView) {
+            print((innerView?.valueData) ?? throw MissingResult());
             break;
         }
-        w_saved = w_item;
+        saved = itemView;
         break;
     }
-    print(w_saved?.v_value);
-    s_group.e_items?.removeAt(1);
-    print(w_saved == null);
+    print((saved?.valueData) ?? throw MissingResult());
+    group.itemsChild?.removeAt(1);
+    print(saved == null);
 
-    for (Item w_expiring in s_group.e_items) {
-        print(w_expiring?.v_value);
-        s_group.e_items = new List<embed Item>();
-        s_group.e_items?.add(new Item());
-        print(w_expiring == null);
+    for (weak Item expiring in group.itemsChild) {
+        print((expiring?.valueData) ?? throw MissingResult());
+        group.itemsChild = new List<embed Item>();
+        group.itemsChild?.add(new Item());
+        print(expiring == null);
     }
-    s_group.e_items?.add(new Item());
+    group.itemsChild?.add(new Item());
 }
+
+exception MissingResult {}

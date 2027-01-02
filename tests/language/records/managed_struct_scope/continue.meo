@@ -1,15 +1,15 @@
 void main() {
-    int64 v_step;
-    while (v_step < 2) {
-        v_step = v_step + 1;
-        if (v_step == 1) {
-            string v_flat = `flat:${1}`;
-            string v_inner = `inner:${2}`;
-            string? v_note = `note:${3}`;
+    int64 stepValue;
+    while (stepValue < 2) {
+        stepValue = stepValue + 1;
+        if (stepValue == 1) {
+            string flatValue = `flat:${1}`;
+            string innerValue = `inner:${2}`;
+            string noteValue = `note:${3}`;
             continue;
         }
         // Check during the next iteration, before the loop itself exits.
-        Checkpoint s_checkpoint = new Checkpoint();
-        if (v_step != 2) { throw MissingCleanup(); }
+        own Checkpoint checkpoint = new Checkpoint();
+        if (stepValue != 2) { throw MissingCleanup(); }
     }
 }

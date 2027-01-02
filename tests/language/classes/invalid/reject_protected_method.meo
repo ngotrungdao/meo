@@ -1,5 +1,5 @@
 class Base { protected virtual void update() {} }
 void main() {
-    Base s_object = new Base();
-    s_object.update();
+    own Base objectOwner = new Base();
+    objectOwner.update();
 }

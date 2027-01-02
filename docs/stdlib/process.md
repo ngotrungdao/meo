@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** package API · **Owner:** standard library
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Keep an unavailable exit code distinct from successful exit zero, and missing arguments distinct from empty text. The earlier examples below describe the Phase 47 baseline.
+
 ## Process arguments
 
 On Windows, Linux and macOS, import `std.process` or use the compatible `builtin.process` spelling.
@@ -9,7 +11,8 @@ On Windows, Linux and macOS, import `std.process` or use the compatible `builtin
 | Function | Result |
 | --- | --- |
 | `process.argumentCount()` | Number of arguments, excluding the executable name, as `int64`. |
-| `process.argumentAt(index)` | Argument at the zero-based `int64` index as `string?`, or `null` if the index is negative or out of range. |
+| `process.argumentAt(index)` | Read a zero-based argument. An invalid index throws `ProcessError`. |
+| `process.argumentOr(index, fallback)` | Return the fallback only for a missing argument. An empty argument stays empty. |
 | `process.setExitCode(code)` | Set the exit status to return when `main` finishes. |
 
 Empty arguments are empty strings, not `null`. Windows uses `CommandLineToArgvW` rules; Linux and macOS borrow the host argument vector for the lifetime of the executable. Quoting and shell expansion happen before the program reads arguments. Each retrieved argument is copied to an independent UTF-8 string. A malformed UTF-16 argument on Windows or invalid UTF-8 argument on Linux or macOS throws `process.ProcessError` with operation `encoding` and the OS error code (`EILSEQ` on Linux and macOS). Other Windows failures use operation `arguments` and the Windows error code. The count does not decode argument contents. Out-of-memory remains a fatal runtime failure with cleanup. Other backends report `ProcessError` with operation `unsupported` and code `0`.
@@ -22,7 +25,7 @@ See [79_process_arguments](../../examples/79_process_arguments/app/main.meo) for
 
 Use `std.io.Buffer.readPipeAsync(child, error, max, ms)` and
 `writePipeAsync(child, ms)`. They wait for the corresponding pipe using
-`waitAsync` and return a nullable byte count. A timeout returns `null`.
+`waitAsync` and return the transferred byte count. A timeout throws `io.PipeTimeout`. EOF still returns `-1`.
 A completed attempt retains the underlying pipe's return convention.
 Choose stderr with `error = true`. Keep both owners alive across suspension
 and retry a partial transfer with the remaining budget.
@@ -35,11 +38,11 @@ See the [runnable example](../../examples/concurrency/README.md).
 On Windows and experimental Linux, `std.process` also supports owned children with separate arguments and binary streaming:
 
 ```dart
-List<string> s_arguments = new List<string>();
-s_arguments.add("--version");
-List<string> w_arguments = s_arguments;
-process.ChildProcess s_child = new process.ChildProcess("program", w_arguments);
-NativeBuffer s_bytes = new NativeBuffer(4096);
+List<string> argumentsOwner = new List<string>();
+argumentsOwner.add("--version");
+List<string> argumentsView = argumentsOwner;
+process.ChildProcess childOwner = new process.ChildProcess("program", argumentsView);
+NativeBuffer bytesOwner = new NativeBuffer(4096);
 ```
 
 `ChildProcess` is an ordinary owning class. A fresh strong local or an
@@ -60,7 +63,7 @@ status. This does not yet make Android a supported compiler target.
 | `closeStdin()` | `true` when closed (including an already-closed stdin), or `false` while a write is pending. |
 | `wait(interests, timeoutMs)` | A `process.StreamReady` flags value with the requested ready streams and/or `Exit`; `none` on timeout. |
 | `waitAsync(interests, timeoutMs)` | Same readiness result as `wait`. Parks the task until an event or deadline and rechecks the requested interests. Cannot run inside atomic blocks or cleanup. |
-| `exitCode()` | `int64?`: `null` while running, otherwise the exit status. Windows returns the unsigned 32-bit status; Linux returns `128 + signal` for signal termination. |
+| `exitCode()` | Returns the exit status as `int64`. Check readiness first. A running child raises `ProcessError`. Windows returns the unsigned 32-bit status; Linux returns `128 + signal` for signal termination. |
 
 `yield()` gives the next runnable task a turn. `yield(delayMs)` accepts
 one positional `int64`. A positive delay parks a scheduled task on the

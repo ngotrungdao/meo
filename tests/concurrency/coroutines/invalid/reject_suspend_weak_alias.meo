@@ -1,14 +1,14 @@
 alias Action = void Function();
-class Box { Action v_job; }
+class Box { Action jobValue; }
 void safe() {}
 void pause() { yield(); }
-void execute(Box w_box) {
-    Action v_run = w_box?.v_job ?? safe;
-    try {} finally { v_run(); }
+void execute(weak Box boxView) {
+    Action run = boxView?.jobValue ?? safe;
+    try {} finally { run(); }
 }
 void main() {
-    Box s_box = new Box();
-    s_box.v_job = safe;
-    Box w_alias = s_box;
-    execute(w_alias);
+    own Box boxOwner = new Box();
+    boxOwner.jobValue = safe;
+    weak Box aliasView = &boxOwner;
+    execute(aliasView);
 }

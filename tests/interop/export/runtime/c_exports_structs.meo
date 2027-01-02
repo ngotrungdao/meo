@@ -1,219 +1,219 @@
 module structexports;
 
 exception PointerFailure {
-    int32 v_code;
+    int32 codeValue;
 }
 
 record Mixed {
-    float32 v_fraction;
-    int32 v_count;
-    float64 v_total;
-    bool v_enabled;
+    float32 fraction;
+    int32 countValue;
+    float64 total;
+    bool enabled;
 }
 
 record Nested {
-    Mixed v_value;
-    char4 v_marker;
+    Mixed valueData;
+    char4 markerValue;
 }
 
-record SmallA { int32 v_value; }
-record SmallB { int32 v_value; }
+record SmallA { int32 valueData; }
+record SmallB { int32 valueData; }
 
-export "C" Mixed transform(Mixed v_value) {
-    return Mixed(v_value.v_fraction + 1.5, v_value.v_count - 3,
-                 v_value.v_total + v_value.v_total, v_value.v_enabled == false);
+export "C" Mixed transform(Mixed valueData) {
+    return Mixed(valueData.fraction + 1.5, valueData.countValue - 3,
+                 valueData.total + valueData.total, valueData.enabled == false);
 }
 
-export "C" Nested transform_nested(Nested v_value) {
-    return Nested(Mixed(v_value.v_value.v_fraction + 2.0,
-                        v_value.v_value.v_count + 5,
-                        v_value.v_value.v_total - 4.0,
-                        v_value.v_value.v_enabled == false),
-                  v_value.v_marker);
+export "C" Nested transform_nested(Nested valueData) {
+    return Nested(Mixed(valueData.valueData.fraction + 2.0,
+                        valueData.valueData.countValue + 5,
+                        valueData.valueData.total - 4.0,
+                        valueData.valueData.enabled == false),
+                  valueData.markerValue);
 }
 
-export "C" Nested copy_pointer(c_in Nested v_value) {
-    return v_value;
+export "C" Nested copy_pointer(c_in Nested valueData) {
+    return valueData;
 }
 
-export "C" Nested fail_pointer(c_in Nested v_value) {
-    throw PointerFailure(v_value.v_value.v_count);
+export "C" Nested fail_pointer(c_in Nested valueData) {
+    throw PointerFailure(valueData.valueData.countValue);
 }
 
-export "C" Nested call_pointer(Nested v_value) {
-    return copy_pointer(v_value);
+export "C" Nested call_pointer(Nested valueData) {
+    return copy_pointer(valueData);
 }
 
-export "C" int32 update(c_inout Nested v_value) {
+export "C" int32 update(c_inout Nested valueData) {
     try {
-        v_value.v_value.v_count = v_value.v_value.v_count + 10;
-        return v_value.v_value.v_count;
+        valueData.valueData.countValue = valueData.valueData.countValue + 10;
+        return valueData.valueData.countValue;
     } finally {
-        v_value.v_value.v_count = v_value.v_value.v_count + 1;
+        valueData.valueData.countValue = valueData.valueData.countValue + 1;
     }
 }
 
-export "C" void update_two(c_inout Nested v_first, c_inout Nested v_second) {
-    v_first.v_value.v_count = v_first.v_value.v_count + 1;
-    v_second.v_value.v_count = v_second.v_value.v_count + 2;
+export "C" void update_two(c_inout Nested firstValue, c_inout Nested secondValue) {
+    firstValue.valueData.countValue = firstValue.valueData.countValue + 1;
+    secondValue.valueData.countValue = secondValue.valueData.countValue + 2;
 }
 
-export "C" void update_fail(c_inout Nested v_value) {
-    v_value.v_value.v_count = 999;
+export "C" void update_fail(c_inout Nested valueData) {
+    valueData.valueData.countValue = 999;
     throw PointerFailure(1);
 }
 
-export "C" void update_buffer(c_inout Nested v_value, NativeBuffer s_data) {
-    v_value.v_value.v_count = 55;
-    if (s_data.count() > 0) { s_data[0] = 9; }
+export "C" void update_buffer(c_inout Nested valueData, own NativeBuffer dataOwner) {
+    valueData.valueData.countValue = 55;
+    if (dataOwner.count() > 0) { dataOwner[0] = 9; }
 }
 
-export "C" int32 call_update(Nested v_value) {
-    return update(v_value);
+export "C" int32 call_update(Nested valueData) {
+    return update(valueData);
 }
 
-export "C" int64 sum_array(c_array List<int32> w_values) {
-    int64 v_sum = 0;
-    int64 v_index = 0;
-    while (v_index < (w_values?.count() ?? 0)) {
-        v_sum = v_sum + (w_values?.[v_index] ?? 0).toInt64();
-        v_index = v_index + 1;
+export "C" int64 sum_array(c_array weak List<int32> values) {
+    int64 sumValue = 0;
+    int64 indexValue = 0;
+    while (indexValue < (values?.count() ?? 0)) {
+        sumValue = sumValue + (values?.[indexValue] ?? 0).toInt64();
+        indexValue = indexValue + 1;
     }
-    return v_sum;
+    return sumValue;
 }
 
-export "C" int32 update_array(c_array_inout List<int32> w_values) {
-    int64 v_index = 0;
-    while (v_index < (w_values?.count() ?? 0)) {
-        w_values?.[v_index] = (w_values?.[v_index] ?? 0) + 3;
-        v_index = v_index + 1;
+export "C" int32 update_array(c_array_inout weak List<int32> values) {
+    int64 indexValue = 0;
+    while (indexValue < (values?.count() ?? 0)) {
+        values?.[indexValue] = (values?.[indexValue] ?? 0) + 3;
+        indexValue = indexValue + 1;
     }
-    return (w_values?.count() ?? 0).toInt32();
+    return (values?.count() ?? 0).toInt32();
 }
 
-export "C" int32 update_two_arrays(c_array_inout List<int32> w_left,
-                                  c_array_inout List<int32> w_right) {
-    if ((w_left?.count() ?? 0) > 0) {
-        w_left?.[0] = (w_left?.[0] ?? 0) + 1;
+export "C" int32 update_two_arrays(c_array_inout weak List<int32> leftView,
+                                  c_array_inout weak List<int32> rightView) {
+    if ((leftView?.count() ?? 0) > 0) {
+        leftView?.[0] = (leftView?.[0] ?? 0) + 1;
     }
-    if ((w_right?.count() ?? 0) > 0) {
-        w_right?.[0] = (w_right?.[0] ?? 0) + 2;
+    if ((rightView?.count() ?? 0) > 0) {
+        rightView?.[0] = (rightView?.[0] ?? 0) + 2;
     }
     return 3;
 }
 
-export "C" int32 resize_array(c_array_inout List<int32> w_values) {
-    w_values?.add(0);
+export "C" int32 resize_array(c_array_inout weak List<int32> values) {
+    values?.add(0);
     return 7;
 }
 
-export "C" int32 fail_array(c_array_inout List<int32> w_values) {
-    if ((w_values?.count() ?? 0) > 0) { w_values?.[0] = 999; }
+export "C" int32 fail_array(c_array_inout weak List<int32> values) {
+    if ((values?.count() ?? 0) > 0) { values?.[0] = 999; }
     throw PointerFailure(8);
 }
 
-export "C" bool array_is_null(c_array List<int32> w_values) {
-    return w_values == null;
+export "C" bool array_is_null(c_array weak List<int32> values) {
+    return values == null;
 }
 
-export "C" int64 sum_nested_array(c_array List<Nested> w_values) {
-    int64 v_sum = 0;
-    int64 v_index = 0;
-    Nested v_default = Nested(Mixed(0.0, 0, 0.0, false), 'a');
-    while (v_index < (w_values?.count() ?? 0)) {
-        Nested v_item = w_values?.[v_index] ?? v_default;
-        v_sum = v_sum + v_item.v_value.v_count.toInt64();
-        v_index = v_index + 1;
+export "C" int64 sum_nested_array(c_array weak List<Nested> values) {
+    int64 sumValue = 0;
+    int64 indexValue = 0;
+    Nested defaultValue = Nested(Mixed(0.0, 0, 0.0, false), 'a');
+    while (indexValue < (values?.count() ?? 0)) {
+        Nested itemValue = values?.[indexValue] ?? defaultValue;
+        sumValue = sumValue + itemValue.valueData.countValue.toInt64();
+        indexValue = indexValue + 1;
     }
-    return v_sum;
+    return sumValue;
 }
 
-export "C" int32 catch_array(c_array_inout List<int32> w_values) {
+export "C" int32 catch_array(c_array_inout weak List<int32> values) {
     try {
-        w_values?.[0] = (w_values?.[0] ?? 0) + 10;
+        values?.[0] = (values?.[0] ?? 0) + 10;
         throw PointerFailure(9);
-    } catch (PointerFailure v_error) {
-        w_values?.[0] = (w_values?.[0] ?? 0) + v_error.v_code;
+    } catch (PointerFailure errorValue) {
+        values?.[0] = (values?.[0] ?? 0) + errorValue.codeValue;
     }
-    return w_values?.[0] ?? 0;
+    return values?.[0] ?? 0;
 }
 
-export "C" int32 bump_nested_array(c_array_inout List<Nested> w_values) {
-    Nested v_default = Nested(Mixed(0.0, 0, 0.0, false), 'a');
-    Nested v_item = w_values?.[0] ?? v_default;
-    v_item.v_value.v_count = v_item.v_value.v_count + 10;
-    w_values?.[0] = v_item;
-    return v_item.v_value.v_count;
+export "C" int32 bump_nested_array(c_array_inout weak List<Nested> values) {
+    Nested defaultValue = Nested(Mixed(0.0, 0, 0.0, false), 'a');
+    Nested itemValue = values?.[0] ?? defaultValue;
+    itemValue.valueData.countValue = itemValue.valueData.countValue + 10;
+    values?.[0] = itemValue;
+    return itemValue.valueData.countValue;
 }
 
-export "C" int32 update_array_and_struct(c_array_inout List<int32> w_values,
-                                        c_inout Nested v_value) {
-    if ((w_values?.count() ?? 0) > 0) {
-        w_values?.[0] = (w_values?.[0] ?? 0) + 1;
+export "C" int32 update_array_and_struct(c_array_inout weak List<int32> values,
+                                        c_inout Nested valueData) {
+    if ((values?.count() ?? 0) > 0) {
+        values?.[0] = (values?.[0] ?? 0) + 1;
     }
-    v_value.v_value.v_count = v_value.v_value.v_count + 1;
+    valueData.valueData.countValue = valueData.valueData.countValue + 1;
     return 1;
 }
 
-export "C" int32 update_array_and_buffer(c_array_inout List<int32> w_values,
-                                        NativeBuffer s_data) {
-    if ((w_values?.count() ?? 0) > 0) {
-        w_values?.[0] = (w_values?.[0] ?? 0) + 1;
+export "C" int32 update_array_and_buffer(c_array_inout weak List<int32> values,
+                                        own NativeBuffer dataOwner) {
+    if ((values?.count() ?? 0) > 0) {
+        values?.[0] = (values?.[0] ?? 0) + 1;
     }
-    if (s_data.count() > 0) { s_data[0] = 9; }
+    if (dataOwner.count() > 0) { dataOwner[0] = 9; }
     return 1;
 }
 
 export "C" int32 create_value_arrays(
-        c_array_out List<int8> w_i8, c_array_out List<int16> w_i16,
-        c_array_out List<int32> w_i32, c_array_out List<int64> w_i64,
-        c_array_out List<uint8> w_u8, c_array_out List<uint16> w_u16,
-        c_array_out List<uint32> w_u32, c_array_out List<uint64> w_u64,
-        c_array_out List<float32> w_f32, c_array_out List<float64> w_f64,
-        c_array_out List<bool> w_bool, c_array_out List<char4> w_char4,
-        c_array_out List<Nested> w_nested) {
-    w_i8?.add(-8);
-    w_i16?.add(-1600);
-    w_i32?.add(-32000);
-    w_i64?.add(-64000);
-    w_u8?.add(8);
-    w_u16?.add(1600);
-    w_u32?.add(32000);
-    w_u64?.add(64000);
-    w_f32?.add(1.25);
-    w_f64?.add(2.5);
-    w_bool?.add(true);
-    w_char4?.add('🙂');
-    w_nested?.add(Nested(Mixed(3.5, 42, 6.25, true), 'z'));
+        c_array_out weak List<int8> i8View, c_array_out weak List<int16> i16,
+        c_array_out weak List<int32> i32, c_array_out weak List<int64> i64,
+        c_array_out weak List<uint8> u8, c_array_out weak List<uint16> u16View,
+        c_array_out weak List<uint32> u32View, c_array_out weak List<uint64> u64,
+        c_array_out weak List<float32> f32, c_array_out weak List<float64> f64,
+        c_array_out weak List<bool> boolView, c_array_out weak List<char4> char4View,
+        c_array_out weak List<Nested> nested) {
+    i8View?.add(-8);
+    i16?.add(-1600);
+    i32?.add(-32000);
+    i64?.add(-64000);
+    u8?.add(8);
+    u16View?.add(1600);
+    u32View?.add(32000);
+    u64?.add(64000);
+    f32?.add(1.25);
+    f64?.add(2.5);
+    boolView?.add(true);
+    char4View?.add('🙂');
+    nested?.add(Nested(Mixed(3.5, 42, 6.25, true), 'z'));
     return 13;
 }
 
-export "C" int32 create_output_pair(c_array_out List<int32> w_values,
-                                    c_array_out List<Nested> w_nested) {
-    w_values?.add(17);
-    w_values?.add(19);
-    w_nested?.add(Nested(Mixed(2.5, 23, 7.5, false), 'q'));
+export "C" int32 create_output_pair(c_array_out weak List<int32> values,
+                                    c_array_out weak List<Nested> nested) {
+    values?.add(17);
+    values?.add(19);
+    nested?.add(Nested(Mixed(2.5, 23, 7.5, false), 'q'));
     return 2;
 }
 
-export "C" void create_empty_array(c_array_out List<int32> w_values) {
+export "C" void create_empty_array(c_array_out weak List<int32> values) {
 }
 
-export "C" void create_empty_float(c_array_out List<float32> w_values) {
+export "C" void create_empty_float(c_array_out weak List<float32> values) {
 }
 
-export "C" void create_empty_small_a(c_array_out List<SmallA> w_values) {
+export "C" void create_empty_small_a(c_array_out weak List<SmallA> values) {
 }
 
-export "C" void create_empty_small_b(c_array_out List<SmallB> w_values) {
+export "C" void create_empty_small_b(c_array_out weak List<SmallB> values) {
 }
 
-export "C" int32 fail_array_result(c_array_out List<int32> w_values) {
-    w_values?.add(999);
+export "C" int32 fail_array_result(c_array_out weak List<int32> values) {
+    values?.add(999);
     throw PointerFailure(23);
 }
 
-export "C" int32 fatal_array_result(c_array_out List<int32> w_values) {
-    w_values?.add(77);
+export "C" int32 fatal_array_result(c_array_out weak List<int32> values) {
+    values?.add(77);
     return 1 / 0;
 }

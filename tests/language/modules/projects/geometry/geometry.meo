@@ -1,23 +1,23 @@
 module geometry;
 
-public int64 rectangle(int64 v_width, {int64 v_height}) {
-    return _multiply(v_width, v_height);
+public int64 rectangle(int64 widthValue, {int64 heightValue}) {
+    return _multiply(widthValue, heightValue);
 }
 
-public int64 scale(int64 v_input) { return _multiply(v_input, 2); }
-public int64 scale(int64 v_input, int64 v_factor) { return _multiply(v_input, v_factor); }
-int64 scale(int64 v_input, int64 v_factor, int64 v_offset) {
-    return _multiply(v_input, v_factor) + v_offset;
+public int64 scale(int64 inputValue) { return _multiply(inputValue, 2); }
+public int64 scale(int64 inputValue, int64 factor) { return _multiply(inputValue, factor); }
+int64 scale(int64 inputValue, int64 factor, int64 offsetValue) {
+    return _multiply(inputValue, factor) + offsetValue;
 }
 
-public class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } }
+public class Point { int64 xValue; constructor(int64 xValue) { this.xValue = xValue; } }
 
-public int64 sum(Point w_point) { return w_point?.v_x ?? 0; }
+public int64 sum(weak Point pointView) { return pointView?.xValue ?? 0; }
 
 public class Counter {
-    int64 _v_count;
+    int64 _count;
 
-    constructor() { this._v_count = 42; }
+    constructor() { this._count = 42; }
 
-    int64 read() { return this?._v_count; }
+    int64 read() { return this?._count; }
 }

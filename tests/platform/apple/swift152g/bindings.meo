@@ -1,6 +1,6 @@
 module meter;
 extern "C" struct Meter;
-extern "C" c_owned Meter meter_open(c_int v_mode);
-extern "C" void meter_close(c_inout Meter v_owner);
-extern "C" c_int meter_write(c_inout Meter v_owner, nativebuffer v_output, int64 v_capacity, c_int v_fault);
-extern "C" c_int meter_take(c_take_if_ne(-4) Meter v_owner, c_int v_reject);
+extern "C" c_owned Meter meter_open(c_int modeValue);
+extern "C" void meter_close(c_inout Meter ownerValue);
+extern "C" c_int meter_write(c_inout Meter ownerValue, nativebuffer outputValue, int64 capacityValue, c_int fault);
+extern "C" c_int meter_take(c_take_if_ne(-4) Meter ownerValue, c_int reject);

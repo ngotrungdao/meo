@@ -1,5 +1,5 @@
 class Item {
-    constructor(int64 v_number) {}
+    constructor(int64 numberValue) {}
 }
 
 int64 must_skip() {
@@ -7,6 +7,6 @@ int64 must_skip() {
 }
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    s_items.insertAt(1, new Item(must_skip()));
+    own List<embed Item> items = new List<embed Item>();
+    items.insertAt(1, new Item(must_skip()));
 }

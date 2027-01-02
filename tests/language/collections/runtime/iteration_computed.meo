@@ -1,72 +1,80 @@
 import std.console { print };
 exception Stop {}
-class Holder { List<int64> e_values; }
-weak Holder source<T : value>(Holder w_holder, T v_marker, bool v_stop) {
+class Holder { embed List<int64> valuesChild = new List<int64>(); }
+weak Holder source<T : value>(weak Holder holderView, T markerValue, bool stopValue) {
     print("source");
-    if (v_stop) { throw Stop(); }
-    return w_holder;
+    if (stopValue) { throw Stop(); }
+    return holderView;
 }
-T copy<T : value>(T v_input) { return v_input; }
-int64 read(Holder w_holder, bool v_stop, int64? v_number) {
-    if (v_number == null) { return 0; }
+T copy<T : value>(T inputValue) { return inputValue; }
+int64 read(weak Holder holderView, bool stopValue, int64 initialValue) {
+    own Map<int64, int64> slot = new Map<int64, int64>();
+    slot[0] = initialValue;
+    if (!slot.containsKey(0)) { return 0; }
     try {
-        for (int64 v_item in source(w_holder, v_number, v_stop)?.e_values) {
-            v_number = null;
+        for (int64 itemValue in source(holderView, slot[0] ?? throw Stop(), stopValue)?.valuesChild) {
+            slot.remove(0);
             continue;
         }
-    } catch (Stop v_error) { return copy(v_number); }
-    return v_number ?? -1;
+    } catch (Stop errorValue) { return copy(slot[0] ?? throw Stop()); }
+    return slot[0] ?? -1;
 }
-int64 indexed(Map<int64, embed List<int64>> w_map, int64? v_number) {
-    if (v_number == null) { return 0; }
+int64 indexed(weak Map<int64, embed List<int64>> mapView, int64 initialValue) {
+    own Map<int64, int64> slot = new Map<int64, int64>();
+    slot[0] = initialValue;
+    if (!slot.containsKey(0)) { return 0; }
     try {
-        for (int64 v_entry in w_map?.[1]) {
-            v_number = null;
+        for (int64 entryValue in mapView?.[1]) {
+            slot.remove(0);
         }
-    } catch (Stop v_index_error) { return copy(v_number); }
-    return v_number ?? -2;
+    } catch (Stop index_error) { return copy(slot[0] ?? throw Stop()); }
+    return slot[0] ?? -2;
 }
-int64 nested(Holder w_holder, int64? v_number) {
-    if (v_number == null) { return 0; }
-    bool v_retry = true;
+int64 nested(weak Holder holderView, int64 initialValue) {
+    own Map<int64, int64> slot = new Map<int64, int64>();
+    slot[0] = initialValue;
+    if (!slot.containsKey(0)) { return 0; }
+    bool retryValue = true;
     while (true) {
-        int64 v_saved = copy(v_number);
+        int64 savedValue = copy(slot[0] ?? throw Stop());
         try {
-            if (v_retry) { v_retry = false; throw Stop(); }
-            for (int64 v_item in w_holder?.e_values) {
-                v_number = null;
+            if (retryValue) { retryValue = false; throw Stop(); }
+            for (int64 itemValue in holderView?.valuesChild) {
+                slot.remove(0);
             }
-            return v_saved;
-        } catch (Stop v_error) { continue; }
+            return savedValue;
+        } catch (Stop errorValue) { continue; }
     }
     return 0;
 }
-int64 nestedIndex(Map<int64, embed List<int64>> w_map, int64? v_number) {
-    if (v_number == null) { return 0; }
-    for (int64 v_key in w_map) {
-        int64 v_saved = copy(v_number);
+int64 nestedIndex(weak Map<int64, embed List<int64>> mapView, int64 initialValue) {
+    own Map<int64, int64> slot = new Map<int64, int64>();
+    slot[0] = initialValue;
+    if (!slot.containsKey(0)) { return 0; }
+    for (int64 keyValue in mapView) {
+        int64 savedValue = copy(slot[0] ?? throw Stop());
         try {
-            for (int64 v_item in w_map?.[v_key]) { v_number = null; }
-            return v_saved;
-        } catch (Stop v_error) { continue; }
+            for (int64 itemValue in mapView?.[keyValue]) { slot.remove(0); }
+            return savedValue;
+        } catch (Stop errorValue) { continue; }
     }
     return 0;
 }
 alias View = weak Holder Function(weak Holder);
-weak Holder view(Holder w_arg) { return w_arg; }
-weak T identity<T : object>(T w_input) { return w_input; }
+weak Holder view(weak Holder arg) { return arg; }
+weak T identity<T : object>(weak T inputView) { return inputView; }
 weak T empty<T : object>() { return null; }
-weak T pick<T : object>(T w_first, {T w_second}) { return w_second; }
+weak T pick<T : object>(weak T firstView, {weak T secondView}) { return secondView; }
 class Factory {
-    static weak Holder get(Holder w_input) { return w_input; }
+    static weak Holder get(weak Holder inputView) { return inputView; }
 }
-bool evenStep(int64 v_n) {
-    if (v_n == 0) { return true; }
-    return oddStep(v_n - 1);
+bool evenStep(int64 nValue) {
+    if (nValue == 0) { return true; }
+    return oddStep(nValue - 1);
 }
-bool oddStep(int64 v_n) {
-    if (v_n == 0) { return false; }
-    return evenStep(v_n - 1);
+bool oddStep(int64 nValue) {
+    if (nValue == 0) { return false; }
+    return evenStep(nValue - 1);
 }
 interface Read { int64 get(); }
 class Seven implements Read { int64 get() { return 7; } }
@@ -74,129 +82,132 @@ class Eight implements Read { int64 get() { return 8; } }
 class Number { virtual int64 get() { return 1; } }
 class Two extends Number { override int64 get() { return 2; } }
 class Range iterates Cursor {
-    bool v_retry;
-    Read w_reader;
-    Number w_number;
+    bool retryValue;
+    weak Read reader;
+    weak Number numberView;
 }
 class Base {
     virtual int64 value() { throw Stop(); }
 }
 class Cursor extends Base {
-    int64 v_step;
-    Read w_reader;
-    Number w_number;
-    constructor(Range w_input) {
-        this.w_reader = w_input?.w_reader;
-        this.w_number = w_input?.w_number;
-        if (w_input?.v_retry ?? false) {
+    int64 stepValue;
+    weak Read reader;
+    weak Number numberView;
+    constructor(weak Range inputView) {
+        this.reader = inputView?.reader;
+        this.numberView = inputView?.numberView;
+        if (inputView?.retryValue ?? false) {
             throw Stop();
         }
     }
     override int64 value() { return 7; }
     bool moveNext() {
-        if (this?.v_step > 0) { return false; }
-        this?.v_step = 1;
+        if (this?.stepValue > 0) { return false; }
+        this?.stepValue = 1;
         return evenStep(2);
     }
     int64 current() {
-        int64 v_n = 0;
-        while (v_n < 2) { v_n = v_n + 1; }
-        switch (v_n) {
+        int64 nValue = 0;
+        while (nValue < 2) { nValue = nValue + 1; }
+        switch (nValue) {
             case 2:
                 try { throw Stop(); }
-                catch (Stop v_local) { v_n = v_n + 1; }
-                finally { v_n = v_n + 1; }
+                catch (Stop localValue) { nValue = nValue + 1; }
+                finally { nValue = nValue + 1; }
                 break;
             default: return 0;
         }
-        return v_n + (this?.value() ?? 0) + (this?.w_reader?.get() ?? 0)
-                   + (this?.w_number?.get() ?? 0);
+        return nValue + (this?.value() ?? 0) + (this?.reader?.get() ?? 0)
+                   + (this?.numberView?.get() ?? 0);
     }
 }
-int64 viaCursor(Range w_range, int64? v_number) {
-    if (v_number == null) { return 0; }
+int64 viaCursor(weak Range rangeView, int64 initialValue) {
+    own Map<int64, int64> slot = new Map<int64, int64>();
+    slot[0] = initialValue;
+    if (!slot.containsKey(0)) { return 0; }
     while (true) {
-        int64 v_saved = copy(v_number);
+        int64 savedValue = copy(slot[0] ?? throw Stop());
         try {
-            for (int64 v_item in w_range) {
-                if (v_item != 20) { return -3; }
-                v_number = null;
+            for (int64 itemValue in rangeView) {
+                if (itemValue != 20) { return -3; }
+                slot.remove(0);
             }
-            return v_saved;
-        } catch (Stop v_error) {
-            w_range?.v_retry = false;
+            return savedValue;
+        } catch (Stop errorValue) {
+            rangeView?.retryValue = false;
             continue;
         }
     }
     return 0;
 }
-int64 viaCall(Holder w_holder, int64 v_mode, int64? v_number) {
-    if (v_number == null) { return 0; }
-    View v_fn = view;
+int64 viaCall(weak Holder holderView, int64 modeValue, int64 initialValue) {
+    own Map<int64, int64> slot = new Map<int64, int64>();
+    slot[0] = initialValue;
+    if (!slot.containsKey(0)) { return 0; }
+    View fnValue = view;
     while (true) {
-        int64 v_saved = copy(v_number);
+        int64 savedValue = copy(slot[0] ?? throw Stop());
         try {
-            if (v_mode == 0) {
-                for (int64 v_item0 in source(w_holder, 1, false)?.e_values) { v_number = null; }
-                return v_saved;
+            if (modeValue == 0) {
+                for (int64 item0 in source(holderView, 1, false)?.valuesChild) { slot.remove(0); }
+                return savedValue;
             }
-            if (v_mode == 1) {
-                for (int64 v_item1 in identity(w_holder)?.e_values) { v_number = null; }
-                return v_saved;
+            if (modeValue == 1) {
+                for (int64 item1 in identity(holderView)?.valuesChild) { slot.remove(0); }
+                return savedValue;
             }
-            if (v_mode == 2) {
-                for (int64 v_item2 in Factory.get(w_holder)?.e_values) { v_number = null; }
-                return v_saved;
+            if (modeValue == 2) {
+                for (int64 item2 in Factory.get(holderView)?.valuesChild) { slot.remove(0); }
+                return savedValue;
             }
-            if (v_mode == 3) {
-                for (int64 v_item3 in v_fn(w_holder)?.e_values) { v_number = null; }
-                return v_saved;
+            if (modeValue == 3) {
+                for (int64 item3 in fnValue(holderView)?.valuesChild) { slot.remove(0); }
+                return savedValue;
             }
-            if (v_mode == 4) {
-                for (int64 v_item4 in view(w_holder)?.e_values) { v_number = null; }
-                return v_saved;
+            if (modeValue == 4) {
+                for (int64 item4 in view(holderView)?.valuesChild) { slot.remove(0); }
+                return savedValue;
             }
-            if (v_mode == 5) {
-                for (int64 v_item5 in pick(w_holder, w_second = w_holder)?.e_values) { v_number = null; }
-                return v_saved;
+            if (modeValue == 5) {
+                for (int64 item5 in pick(holderView, secondView = holderView)?.valuesChild) { slot.remove(0); }
+                return savedValue;
             }
-            if (v_mode == 6) {
-                for (int64 v_item6 in pick(empty(), w_second = w_holder)?.e_values) { v_number = null; }
-                return v_saved;
+            if (modeValue == 6) {
+                for (int64 item6 in pick(empty(), secondView = holderView)?.valuesChild) { slot.remove(0); }
+                return savedValue;
             }
             return 0;
-        } catch (Stop v_error) { continue; }
+        } catch (Stop errorValue) { continue; }
     }
     return 0;
 }
 void main() {
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_values = new List<int64>();
-    s_holder.e_values?.add(1);
-    s_holder.e_values?.add(2);
-    print(read(w_ref_holder, true, 42));
-    print(read(w_ref_holder, false, 42));
-    Map<int64, embed List<int64>> s_map = new Map<int64, embed List<int64>>();
-    Map<int64, embed List<int64>> w_ref_map = s_map;
-    s_map.insert(1, new List<int64>());
-    s_map[1]?.add(3);
-    print(indexed(w_ref_map, 10));
-    print(nested(w_ref_holder, 43));
-    print(nestedIndex(w_ref_map, 44));
-    print(viaCall(w_ref_holder, 0, 45));
-    print(viaCall(w_ref_holder, 1, 46));
-    print(viaCall(w_ref_holder, 2, 47));
-    print(viaCall(w_ref_holder, 3, 48));
-    print(viaCall(w_ref_holder, 4, 49));
-    Range s_range = new Range();
-    Range w_ref_range = s_range;
-    Seven s_reader = new Seven();
-    Two s_number = new Two();
-    s_range.w_reader = s_reader;
-    s_range.w_number = s_number;
-    s_range.v_retry = true;
-    print(viaCursor(w_ref_range, 50));
-    print(viaCall(w_ref_holder, 5, 51));
-    print(viaCall(w_ref_holder, 6, 52));
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    holder.valuesChild?.add(1);
+    holder.valuesChild?.add(2);
+    print(read(ref_holder, true, 42));
+    print(read(ref_holder, false, 42));
+    own Map<int64, embed List<int64>> map = new Map<int64, embed List<int64>>();
+    weak Map<int64, embed List<int64>> ref_map = &map;
+    map.insert(1, new List<int64>());
+    map[1]?.add(3);
+    print(indexed(ref_map, 10));
+    print(nested(ref_holder, 43));
+    print(nestedIndex(ref_map, 44));
+    print(viaCall(ref_holder, 0, 45));
+    print(viaCall(ref_holder, 1, 46));
+    print(viaCall(ref_holder, 2, 47));
+    print(viaCall(ref_holder, 3, 48));
+    print(viaCall(ref_holder, 4, 49));
+    own Range range = new Range();
+    weak Range ref_range = &range;
+    own Seven readerOwner = new Seven();
+    own Two number = new Two();
+    range.reader = &readerOwner;
+    range.numberView = &number;
+    range.retryValue = true;
+    print(viaCursor(ref_range, 50));
+    print(viaCall(ref_holder, 5, 51));
+    print(viaCall(ref_holder, 6, 52));
 }

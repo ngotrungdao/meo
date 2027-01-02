@@ -1,1 +1,1 @@
-void main() { char4 v_value = '\0'; }
+void main() { char4 valueData = '\0'; }

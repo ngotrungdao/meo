@@ -2,12 +2,14 @@
 
 > **Status:** current · **Authority:** navigation · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Start with the explicit fallback and initialized child contract for new work.
+
 - [Keywords, operators and symbols](symbols.md)
 - [Principles and rule precedence](principles.md)
 - [Identifiers, comments and statements](lexical.md)
 - [Primitive types, literals and conversions](types.md)
 - [Variable declarations, initialization and final values](variables.md)
-- [Nullable values and presence proofs](nullable.md)
+- [Guarded access and explicit absence](nullable.md)
 - [Operators and evaluation order](operators.md)
 - [Conditions, loops and switch](control-flow.md)
 - [Functions, arguments and overloads](functions.md)

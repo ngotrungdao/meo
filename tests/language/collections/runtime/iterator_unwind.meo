@@ -1,34 +1,34 @@
 import std.console { print }; exception Stop {}
-class Source iterates Cursor { int64 v_mode; }
+class Source iterates Cursor { int64 modeValue; }
 class Cursor {
-    string v_label;
-    int64 v_mode;
-    constructor(Source w_source) {
-        this.v_label = "owned" + "!";
-        this.v_mode = w_source?.v_mode ?? 0;
-        if (this.v_mode == 1) { throw Stop(); }
+    string labelValue;
+    int64 modeValue;
+    constructor(weak Source sourceView) {
+        this.labelValue = "owned" + "!";
+        this.modeValue = sourceView?.modeValue ?? 0;
+        if (this.modeValue == 1) { throw Stop(); }
     }
     bool moveNext() {
-        if (this?.v_mode == 2) { throw Stop(); }
+        if (this?.modeValue == 2) { throw Stop(); }
         return true;
     }
     string current() {
-        if (this?.v_mode == 3) { throw Stop(); }
-        return this?.v_label;
+        if (this?.modeValue == 3) { throw Stop(); }
+        return this?.labelValue;
     }
 }
-string first(Source w_source) {
-    for (string v_item in w_source) { return v_item; }
+string first(weak Source sourceView) {
+    for (string itemValue in sourceView) { return itemValue; }
     return "none";
 }
 void main() {
-    Source s_source = new Source();
-    Source w_ref_source = s_source;
-    int64 v_n = 0;
-    while (v_n < 4) {
-        s_source.v_mode = v_n;
-        try { print(first(w_ref_source)); }
-        catch (Stop v_stop) { print(v_n); }
-        v_n = v_n + 1;
+    own Source sourceOwner = new Source();
+    weak Source ref_source = &sourceOwner;
+    int64 nValue = 0;
+    while (nValue < 4) {
+        sourceOwner.modeValue = nValue;
+        try { print(first(ref_source)); }
+        catch (Stop stopValue) { print(nValue); }
+        nValue = nValue + 1;
     }
 }

@@ -1,4 +1,4 @@
 void main() {
-    bool v_value = false;
-    v_value.toChar4();
+    bool valueData = false;
+    valueData.toChar4();
 }

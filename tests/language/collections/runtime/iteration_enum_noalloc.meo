@@ -1,11 +1,11 @@
 exception WrongOrder {}
 enum Stage : int8 { First = 5, Skip = 1, Last = 8 }
 void main() {
-    int64 v_order = 0;
-    for (Stage v_stage in Stage) {
-        if (v_stage == Stage.Skip) { continue; }
-        v_order = v_order * 10 + v_stage.toInt64();
-        if (v_stage == Stage.Last) { break; }
+    int64 order = 0;
+    for (Stage stage in Stage) {
+        if (stage == Stage.Skip) { continue; }
+        order = order * 10 + stage.toInt64();
+        if (stage == Stage.Last) { break; }
     }
-    if (v_order != 58) { throw WrongOrder(); }
+    if (order != 58) { throw WrongOrder(); }
 }

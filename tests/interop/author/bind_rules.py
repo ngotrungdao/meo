@@ -19,34 +19,34 @@ from tests.interop.author.bind_candidate import fingerprint, require, run, flat_
 def tracked(compiler, root, sanitize, *, validate=True):
     # Exercise the same decision engine without measuring a second Clang process.
     source = flat_source().replace("try { runCommand(); }", """try {
-        json.Document s_report = new json.Document(filesystem.readText("report.json",v_documentLimit),v_documentLimit,v_documentLimit,100);
-        json.Document w_report = s_report;
-        if (s_report.child(s_report.root(),"contracts") != null) {
-            BindingImage s_image = new BindingImage();
-            BindingImage w_image = s_image;
-            bindingPlan(w_report,s_report.root(),"vendor","public.h",w_image);
-            console.writeExact(authorJson(s_image.v_rows,false,v_documentLimit)+s_image.v_meo+s_image.v_header+s_image.v_unit);
+        own json.Document reportOwner = new json.Document(filesystem.readText("report.json",documentLimit),documentLimit,documentLimit,100);
+        weak json.Document reportView = &reportOwner;
+        if (reportOwner.child(reportOwner.root(),"contracts") != null) {
+            own BindingImage image = new BindingImage();
+            weak BindingImage imageView = &image;
+            bindingPlan(reportView,reportOwner.root(),"vendor","public.h",imageView);
+            console.writeExact(authorJson(image.rowsValue,false,documentLimit)+image.meoValue+image.headerValue+image.unitValue);
             return;
         }
-        if (s_report.child(s_report.root(),"queue") != null) {
-            List<embed Option> s_tokens = new List<embed Option>();
-            List<embed Option> w_tokens = s_tokens;
-            string v_template = queueTemplate(w_report,field(w_report,s_report.root(),"queue"),"meo_events_listen_events_",w_tokens);
-            List<embed Option> s_encoded = new List<embed Option>();
-            List<embed Option> w_encoded = s_encoded;
-            for (Option w_token in s_tokens) {
-                s_encoded.add(new Option(w_token?.v_key ?? throw ReviewError("missing key"),
-                    quoted(w_token?.v_value ?? throw ReviewError("missing value"))));
+        if (reportOwner.child(reportOwner.root(),"queue") != null) {
+            own List<embed Option> tokensOwner = new List<embed Option>();
+            weak List<embed Option> tokensView = &tokensOwner;
+            string templateValue = queueTemplate(reportView,field(reportView,reportOwner.root(),"queue"),"meo_events_listen_events_",tokensView);
+            own List<embed Option> encoded = new List<embed Option>();
+            weak List<embed Option> encodedView = &encoded;
+            for (weak Option tokenView in tokensOwner) {
+                encoded.add(new Option(tokenView?.keyValue ?? throw ReviewError("missing key"),
+                    quoted(tokenView?.valueData ?? throw ReviewError("missing value"))));
             }
-            console.writeExact(authorJson(pairsObject(w_encoded),false,v_documentLimit) + v_template);
+            console.writeExact(authorJson(pairsObject(encodedView),false,documentLimit) + templateValue);
             return;
         }
-        if (s_report.child(s_report.root(),"signatures") != null) { checkCallPlan(w_report,s_report.root()); return; }
-        json.Document s_choices = new json.Document(filesystem.readText("choices.json",v_documentLimit),v_documentLimit,v_documentLimit,100);
-        json.Document w_choices = s_choices;
-        List<string> s_names = new List<string>();
-        List<string> w_names = s_names;
-        console.writeExact(authorJson(expandDirect(w_report,s_report.root(),w_choices,s_choices.root(),w_names),true,v_documentLimit));
+        if (reportOwner.child(reportOwner.root(),"signatures") != null) { checkCallPlan(reportView,reportOwner.root()); return; }
+        own json.Document choicesOwner = new json.Document(filesystem.readText("choices.json",documentLimit),documentLimit,documentLimit,100);
+        weak json.Document choices = &choicesOwner;
+        own List<string> namesOwner = new List<string>();
+        weak List<string> namesView = &namesOwner;
+        console.writeExact(authorJson(expandDirect(reportView,reportOwner.root(),choices,choicesOwner.root(),namesView),true,documentLimit));
     }""")
     source += (ROOT/"tests/interop/author/bind/calls.meo").read_text()
     (root/"author.meo").write_bytes(source.encode())
@@ -216,7 +216,7 @@ def exercise(compiler, ref, candidate, root, sanitize, *, validate=True):
 
     from tests.interop.resources import native_resources_tests as resources
     compare((resources.FIXTURE/"vendor.h").read_text(),resources.decisions(),[
-        lambda f:f["open_root"]["owner"]["fields"][1].update(parent="e_tip"),
+        lambda f:f["open_root"]["owner"]["fields"][1].update(parent="tip"),
         lambda f:f["transform"]["parameters"][4].update(nullable=True)])
     print("PASS owner dependencies and byte outputs",flush=True)
     from tests.interop.events import native_deferred_tests as workers

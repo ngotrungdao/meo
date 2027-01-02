@@ -1,88 +1,88 @@
 import std.console { print };
 class Point {
-    int64 v_x;
-    int64 v_y;
-    constructor(int64 v_x, int64 v_y) { this.v_x = v_x; this.v_y = v_y; }
+    int64 xValue;
+    int64 yValue;
+    constructor(int64 xValue, int64 yValue) { this.xValue = xValue; this.yValue = yValue; }
 }
 class Container {
-    string? v_label;
-    constructor(string? v_label) { this.v_label = v_label; }
+    string labelValue;
+    constructor(string labelValue) { this.labelValue = labelValue; }
 }
 class Pair<T : unmanaged> {
-    T v_item;
-    constructor(T v_item) { this.v_item = v_item; }
+    T itemValue;
+    constructor(T itemValue) { this.itemValue = itemValue; }
 }
 
 class Shared {
-    static string? v_label;
-    static List<State?> s_states = new List<State?>();
-    string? v_item;
-    static string? echo(string? v_value) { return v_value; }
+    static string labelValue;
+    static own List<State> states = new List<State>();
+    string itemValue;
+    static string echo(string valueData) { return valueData; }
 }
 
 enum State { First, Second }
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 
-string? identity(string? v_value) { return v_value; }
-T genericIdentity<T : value>(T v_value) { return v_value; }
-int64 countKeys<T : hashable>(Set<T> w_items) { return w_items?.count() ?? -1; }
-void failAfter(string? v_value) { throw Problem(7); }
+string identity(string valueData) { return valueData; }
+T genericIdentity<T : value>(T valueData) { return valueData; }
+int64 countKeys<T : hashable>(weak Set<T> itemsView) { return itemsView?.count() ?? -1; }
+void failAfter(string valueData) { throw Problem(7); }
 
 void main() {
-    Point w_point;
-    print(w_point == null);
-    Point s_point = new Point(1, 2);
-    w_point = s_point;
-    print(w_point?.v_x == 1 && w_point?.v_y == 2);
-    Point s_copy = new Point.copy(w_point) ?? new Point(3, 4);
-    print(s_copy.v_x == 1 && s_copy.v_y == 2);
-    w_point = null;
-    Point s_default = new Point.copy(w_point) ?? new Point(3, 4);
-    print(s_default.v_x == 3);
-    string? v_label = `a long string that requires an allocation: ${123}`;
-    string? v_other = v_label;
-    v_label = null;
-    print((v_other ?? "missing") == "a long string that requires an allocation: 123");
-    string? v_result = identity(v_other);
-    print(v_result == v_other);
-    string? v_generic = genericIdentity(v_result);
-    print(v_generic == v_other);
-    Container s_container = new Container(v_result);
-    Container w_copySource_container = s_container;
-    Container s_containerCopy = new Container.copy(w_copySource_container) ?? new Container(v_result);
-    print(s_containerCopy.v_label == v_other);
-    s_container.v_label = null;
-    print(s_container.v_label == null && s_containerCopy.v_label == v_other);
-    Shared s_holder = new Shared();
-    s_holder.v_item = v_other;
-    Shared.v_label = s_holder.v_item;
-    print(Shared.v_label == v_other);
-    List<string?> s_list = new List<string?>();
-    s_list.add(null);
-    s_list.add(v_other);
-    print(s_list.count() == 2 && s_list[0] == null && s_list[1] == v_other);
-    int64 v_seen = 0;
-    for (string? v_entry in s_list) {
-        if (v_entry == null || v_entry == v_other) { v_seen = v_seen + 1; }
+    weak Point pointView;
+    print(pointView == null);
+    own Point pointOwner = new Point(1, 2);
+    pointView = &pointOwner;
+    print((pointView?.xValue ?? 0) == 1 && (pointView?.yValue ?? 0) == 2);
+    own Point copyOwner = new Point.copy(pointView) ?? new Point(3, 4);
+    print(copyOwner.xValue == 1 && copyOwner.yValue == 2);
+    pointView = null;
+    own Point defaultOwner = new Point.copy(pointView) ?? new Point(3, 4);
+    print(defaultOwner.xValue == 3);
+    string labelValue = `a long string that requires an allocation: ${123}`;
+    string otherValue = labelValue;
+    labelValue = "";
+    print((otherValue) == "a long string that requires an allocation: 123");
+    string resultValue = identity(otherValue);
+    print(resultValue == otherValue);
+    string genericValue2 = genericIdentity(resultValue);
+    print(genericValue2 == otherValue);
+    own Container container = new Container(resultValue);
+    weak Container copySource_container = &container;
+    own Container containerCopy = new Container.copy(copySource_container) ?? new Container(resultValue);
+    print(containerCopy.labelValue == otherValue);
+    container.labelValue = "";
+    print(container.labelValue == "" && containerCopy.labelValue == otherValue);
+    own Shared holder = new Shared();
+    holder.itemValue = otherValue;
+    Shared.labelValue = holder.itemValue;
+    print(Shared.labelValue == otherValue);
+    own List<string> listOwner = new List<string>();
+    listOwner.add("");
+    listOwner.add(otherValue);
+    print(listOwner.count() == 2 && listOwner[0] == "" && listOwner[1] == otherValue);
+    int64 seen = 0;
+    for (string entryValue in listOwner) {
+        if (entryValue == "" || entryValue == otherValue) { seen = seen + 1; }
     }
-    print(v_seen == 2);
-    Map<string?, string?> s_map = new Map<string?, string?>();
-    s_map.insert(null, v_other);
-    s_map.insert(v_other, null);
-    print(s_map.containsKey(null) && s_map.containsKey(v_other) &&
-          s_map[v_other] == null && s_map[null] == v_other);
-    Set<string?> s_set = new Set<string?>();
-    Set<string?> w_set = s_set;
-    s_set.add(null);
-    s_set.add(v_other);
-    print(s_set.contains(null) && s_set.contains(v_other) && countKeys(w_set) == 2);
-    print(Shared.echo(v_other) == v_other && Shared.echo(null) == null &&
-          genericIdentity<string?>(null) == null);
-    Pair<int64?> s_pair = new Pair<int64?>(8);
-    print((s_pair.v_item ?? 0) == 8);
-    try { failAfter(v_other); }
-    catch (Problem v_problem) { print(v_problem.v_code == 7 && v_other != null); }
-    Shared.s_states.add(null);
-    Shared.s_states.add(State.Second);
-    print(Shared.s_states[0] == null && Shared.s_states[1] == State.Second);
+    print(seen == 2);
+    own Map<string, string> map = new Map<string, string>();
+    map.insert("", otherValue);
+    map.insert(otherValue, "");
+    print(map.containsKey("") && map.containsKey(otherValue) &&
+          (map[otherValue] ?? "missing") == "" && (map[""] ?? "") == otherValue);
+    own Set<string> setOwner = new Set<string>();
+    weak Set<string> setView = &setOwner;
+    setOwner.add("");
+    setOwner.add(otherValue);
+    print(setOwner.contains("") && setOwner.contains(otherValue) && countKeys(setView) == 2);
+    print(Shared.echo(otherValue) == otherValue && Shared.echo("") == "" &&
+          genericIdentity<string>("") == "");
+    own Pair<int64> pairOwner = new Pair<int64>(8);
+    print((pairOwner.itemValue) == 8);
+    try { failAfter(otherValue); }
+    catch (Problem problem) { print(problem.codeValue == 7 && otherValue != ""); }
+    Shared.states.add(State.First);
+    Shared.states.add(State.Second);
+    print(Shared.states[0] == State.First && Shared.states[1] == State.Second);
 }

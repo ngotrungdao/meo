@@ -1,4 +1,4 @@
 void main() {
-    Receiver<int64> v_rx;
-    v_rx.receive(1);
+    Receiver<int64> rx;
+    rx.receive(1);
 }

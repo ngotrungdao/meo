@@ -1,12 +1,12 @@
 import std.console { print };
 void main() {
-    List<string> s_names = new List<string>();
-    s_names.reserve(16);
-    print(s_names.capacity());
-    print(s_names.count());
-    s_names.add("Bình");
-    s_names.add("An");
-    print(s_names.join(", "));
-    s_names.clear();
-    print(s_names.capacity());
+    own List<string> names = new List<string>();
+    names.reserve(16);
+    print(names.capacity());
+    print(names.count());
+    names.add("Bình");
+    names.add("An");
+    print(names.join(", "));
+    names.clear();
+    print(names.capacity());
 }

@@ -1,2 +1,2 @@
-T first<T : value>(T v_input, T v_other) { return v_input; }
+T first<T : value>(T inputValue, T otherValue) { return inputValue; }
 void main() { first("text", true); }

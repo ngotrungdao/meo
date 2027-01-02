@@ -51,8 +51,8 @@ int main(void) {
         meo_p7_outputs_array_release_set_int64(ctx, &ids)) return 8;
     meo_p7_outputs_array_map_string_list_meo_t6f757470757473_m6f757470757473_s506f696e74 points = {0};
     if (meo_p7_outputs_points(ctx, &points) || points.length != 1 ||
-        points.data[0].value.length != 1 || points.data[0].value.data[0].v_x != 17 ||
-        points.data[0].value.data[0].v_label != 'A' ||
+        points.data[0].value.length != 1 || points.data[0].value.data[0].xValue != 17 ||
+        points.data[0].value.data[0].labelValue != 'A' ||
         meo_p7_outputs_array_release_map_string_list_meo_t6f757470757473_m6f757470757473_s506f696e74(ctx, &points))
         return 9;
     return meo_p7_outputs_context_destroy(ctx) || meo_p7_outputs_context_destroy(other);

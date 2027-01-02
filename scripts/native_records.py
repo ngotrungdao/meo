@@ -44,7 +44,7 @@ def declare(api, tag, declarations):
         else:
             require(info.get("base") in SCALAR, f"unsupported scalar {tag}.{name}")
             spelling = SCALAR.get(info["spelling"], SCALAR[info["base"]])
-        lines.append(f'    {spelling} v_{name} as "{name}";')
+        lines.append(f'    {spelling} {name} as "{name}";')
     declarations[tag] = "\n".join([*lines, "}"])
 
 
@@ -127,13 +127,13 @@ def add_accessors(api, symbol, entry, row):
         cname = "meo_field_" + name
         exports[name] = cname
         params = [tag + " *p"]
-        local = ["c_inout " + record_name(tag) + " v_owner"]
+        local = ["c_inout " + record_name(tag) + " ownerValue"]
         if limit:
             params.append("size_t index")
-            local.append("c_size_t v_index")
+            local.append("c_size_t indexValue")
         ctype, mtype = ("unsigned int", "c_unsigned_int") if width else ("int", "c_int")
         params.append(ctype + (" *out" if getter else " value"))
-        local.append(("c_inout " if getter else "") + mtype + " v_value")
+        local.append(("c_inout " if getter else "") + mtype + " valueData")
         proto = f'int {cname}({", ".join(params)})'
         headers.append(proto + ";")
         additional.append(f'extern "C" c_int {name}({", ".join(local)}) as "{cname}";')

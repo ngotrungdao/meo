@@ -3,104 +3,104 @@ import std.console { print };
 import std.process;
 
 class Server {
-    static Map<int64, embed net.TcpStream> s_peers = new Map<int64, embed net.TcpStream>();
-    static bool v_waiting = false;
-    static bool v_cancelled = false;
+    static own Map<int64, embed net.TcpStream> peers = new Map<int64, embed net.TcpStream>();
+    static bool waitingValue = false;
+    static bool cancelledValue = false;
 }
 
-exception Failed { string v_name; }
+exception Failed { string nameValue; }
 
 int64 skipped() { throw Failed("unexpected argument"); }
 
-int64 expire(int64 v_id) {
-    Server.s_peers.remove(v_id);
+int64 expire(int64 idValue) {
+    Server.peers.remove(idValue);
     // Reuse the same numeric key during argument evaluation. The old
     // observation must expire even when the new descriptor reuses its fd.
-    net.TcpListener s_other = net.listen("127.0.0.1", 0);
-    net.TcpStream s_fresh = net.connectAsync("127.0.0.1", s_other.localPort(), 3000);
-    Server.s_peers.insert(v_id, s_other.acceptAsync(3000));
+    own net.TcpListener otherOwner = net.listen("127.0.0.1", 0);
+    own net.TcpStream freshOwner = net.connectAsync("127.0.0.1", otherOwner.localPort(), 3000);
+    Server.peers.insert(idValue, otherOwner.acceptAsync(3000));
     return 0;
 }
 
-void serve(int64 v_id) {
-    NativeBuffer s_bytes = new NativeBuffer(1);
-    NativeBuffer w_bytes = s_bytes;
-    if ((Server.s_peers[v_id]?.readAsync(w_bytes, 0, 1, 3000) ?? -1) != 1) { throw Failed("read"); }
-    if ((Server.s_peers[v_id]?.writeAsync(w_bytes, 0, 1, 3000) ?? -1) != 1) { throw Failed("write"); }
+void serve(int64 idValue) {
+    own NativeBuffer bytesOwner = new NativeBuffer(1);
+    weak NativeBuffer bytesView = bytesOwner;
+    if ((Server.peers[idValue]?.readAsync(bytesView, 0, 1, 3000) ?? -1) != 1) { throw Failed("read"); }
+    if ((Server.peers[idValue]?.writeAsync(bytesView, 0, 1, 3000) ?? -1) != 1) { throw Failed("write"); }
 }
 
 void main() {
-    NativeBuffer s_data = new NativeBuffer(1);
-    NativeBuffer w_data = s_data;
-    if (!Server.s_peers.isEmpty()) { throw Failed("empty"); }
-    if (Server.s_peers[1]?.readAsync(w_data, skipped(), 1, 10) != null) { throw Failed("missing"); }
-    if (process.argumentAt(0) != "live") { print("offline"); return; }
-    net.TcpListener s_listener = net.listen("127.0.0.1", 0);
-    net.TcpStream s_client = net.connectAsync("127.0.0.1", s_listener.localPort(), 3000);
-    Server.s_peers.insert(1, s_listener.acceptAsync(3000));
-    if (Server.s_peers.count() != 1 || !Server.s_peers.containsKey(1)) { throw Failed("insert"); }
-    int64 v_id = 1;
-    Task<void> s_handler = async { serve(v_id); };
-    s_data[0] = 42;
-    s_client.writeAsync(w_data, 0, 1, 3000);
-    s_data[0] = 0;
-    if (s_client.readAsync(w_data, 0, 1, 3000) != 1 || s_data[0] != 42) { throw Failed("echo"); }
-    await s_handler;
-    Server.s_peers.remove(1);
-    if (s_client.readAsync(w_data, 0, 1, 3000) != 0) { throw Failed("EOF"); }
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    weak NativeBuffer dataView = dataOwner;
+    if (!Server.peers.isEmpty()) { throw Failed("empty"); }
+    if (Server.peers[1]?.readAsync(dataView, skipped(), 1, 10) != null) { throw Failed("missing"); }
+    if (process.argumentOr(0, "") != "live") { print("offline"); return; }
+    own net.TcpListener listener = net.listen("127.0.0.1", 0);
+    own net.TcpStream client = net.connectAsync("127.0.0.1", listener.localPort(), 3000);
+    Server.peers.insert(1, listener.acceptAsync(3000));
+    if (Server.peers.count() != 1 || !Server.peers.containsKey(1)) { throw Failed("insert"); }
+    int64 idValue = 1;
+    own Task<void> handler = async { serve(idValue); };
+    dataOwner[0] = 42;
+    client.writeAsync(dataView, 0, 1, 3000);
+    dataOwner[0] = 0;
+    if (client.readAsync(dataView, 0, 1, 3000) != 1 || dataOwner[0] != 42) { throw Failed("echo"); }
+    await handler;
+    Server.peers.remove(1);
+    if (client.readAsync(dataView, 0, 1, 3000) != 0) { throw Failed("EOF"); }
     {
-        Task<void> s_accept = async {
-            net.TcpListener s_wait = net.listen("127.0.0.1", 0);
+        own Task<void> acceptOwner = async {
+            own net.TcpListener wait = net.listen("127.0.0.1", 0);
             try {
-                Server.v_waiting = true;
-                Server.s_peers.insert(9, s_wait.acceptAsync(3000));
+                Server.waitingValue = true;
+                Server.peers.insert(9, wait.acceptAsync(3000));
                 throw Failed("unexpected accept");
-            } finally { Server.v_cancelled = true; }
+            } finally { Server.cancelledValue = true; }
         };
-        while (!Server.v_waiting) { yield(); }
+        while (!Server.waitingValue) { yield(); }
     }
-    while (!Server.v_cancelled) { yield(); }
-    if (!Server.s_peers.isEmpty()) { throw Failed("cancelled accept"); }
+    while (!Server.cancelledValue) { yield(); }
+    if (!Server.peers.isEmpty()) { throw Failed("cancelled accept"); }
     try {
-        Server.s_peers.insert(2, s_listener.acceptAsync(2));
+        Server.peers.insert(2, listener.acceptAsync(2));
         throw Failed("should time out");
-    } catch (net.NetworkError v_timeout) {
-        if (v_timeout.v_operation != "timeout" || !Server.s_peers.isEmpty()) { rethrow; }
+    } catch (net.NetworkError timeoutValue) {
+        if (timeoutValue.operationValue != "timeout" || !Server.peers.isEmpty()) { rethrow; }
     }
-    net.TcpStream s_second = net.connectAsync("127.0.0.1", s_listener.localPort(), 3000);
-    Server.s_peers.insert(2, s_listener.acceptAsync(3000));
-    Task<void> s_reader = async {
-        NativeBuffer s_tmp = new NativeBuffer(1);
-        NativeBuffer w_tmp = s_tmp;
+    own net.TcpStream secondOwner = net.connectAsync("127.0.0.1", listener.localPort(), 3000);
+    Server.peers.insert(2, listener.acceptAsync(3000));
+    own Task<void> readerOwner = async {
+        own NativeBuffer tmpOwner = new NativeBuffer(1);
+        weak NativeBuffer tmp = tmpOwner;
         try {
-            Server.s_peers[2]?.readAsync(w_tmp, 0, 1, 3000);
+            Server.peers[2]?.readAsync(tmp, 0, 1, 3000);
             throw Failed("reader");
-        } catch (net.NetworkError v_wake) {
-            if (v_wake.v_operation != "watch") { rethrow; }
+        } catch (net.NetworkError wake) {
+            if (wake.operationValue != "watch") { rethrow; }
         }
     };
     yield();
     try {
-        Server.s_peers[2]?.writeAsync(w_data, 0, 1, 100);
+        Server.peers[2]?.writeAsync(dataView, 0, 1, 100);
         throw Failed("conflicting write");
-    } catch (net.NetworkError v_busy) {
-        if (v_busy.v_operation != "busy") { rethrow; }
+    } catch (net.NetworkError busyValue) {
+        if (busyValue.operationValue != "busy") { rethrow; }
     }
     // The parked reader for key 2 must not block acceptance and I/O on key 5.
-    net.TcpStream s_fast = net.connectAsync("127.0.0.1", s_listener.localPort(), 3000);
-    Server.s_peers.insert(5, s_listener.acceptAsync(3000));
-    s_fast.writeAsync(w_data, 0, 1, 3000);
+    own net.TcpStream fast = net.connectAsync("127.0.0.1", listener.localPort(), 3000);
+    Server.peers.insert(5, listener.acceptAsync(3000));
+    fast.writeAsync(dataView, 0, 1, 3000);
     serve(5);
-    if (s_fast.readAsync(w_data, 0, 1, 3000) != 1 || Server.s_peers.count() != 2) { throw Failed("pair"); }
-    Server.s_peers.clear();
-    await s_reader;
-    if (s_second.readAsync(w_data, 0, 1, 3000) != 0) { throw Failed("deferred close"); }
-    net.TcpStream s_third = net.connectAsync("127.0.0.1", s_listener.localPort(), 3000);
-    Server.s_peers.insert(3, s_listener.acceptAsync(3000));
-    if (Server.s_peers[3]?.readAsync(w_data, expire(3), 1, 10) != null) { throw Failed("expired"); }
-    if (!Server.s_peers.remove(3)) { throw Failed("replacement lost"); }
-    net.TcpStream s_final = net.connectAsync("127.0.0.1", s_listener.localPort(), 3000);
-    Server.s_peers.insert(4, s_listener.acceptAsync(3000));
+    if (fast.readAsync(dataView, 0, 1, 3000) != 1 || Server.peers.count() != 2) { throw Failed("pair"); }
+    Server.peers.clear();
+    await readerOwner;
+    if (secondOwner.readAsync(dataView, 0, 1, 3000) != 0) { throw Failed("deferred close"); }
+    own net.TcpStream thirdOwner = net.connectAsync("127.0.0.1", listener.localPort(), 3000);
+    Server.peers.insert(3, listener.acceptAsync(3000));
+    if (Server.peers[3]?.readAsync(dataView, expire(3), 1, 10) != null) { throw Failed("expired"); }
+    if (!Server.peers.remove(3)) { throw Failed("replacement lost"); }
+    own net.TcpStream finalOwner = net.connectAsync("127.0.0.1", listener.localPort(), 3000);
+    Server.peers.insert(4, listener.acceptAsync(3000));
     // Leave the last connection in the static map for isolate shutdown.
     print("live");
 }

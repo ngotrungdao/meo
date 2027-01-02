@@ -1,22 +1,22 @@
 import std.console { print }; exception End {}
 class Source iterates Cursor {}
 class Cursor {
-    constructor(Source w_source) {}
+    constructor(weak Source sourceView) {}
     bool moveNext() { throw End(); }
     int64 current() { return 0; }
 }
-T copy<T : value>(T v_input) { return v_input; }
-int64 test(Source w_source, int64? v_number) {
+T copy<T : value>(T inputValue) { return inputValue; }
+int64 test(weak Source sourceView, bool hasNumberValue, int64 numberValue) {
     try {
-        if (v_number == null) { return 0; }
-        for (int64 v_item in w_source) { print(v_item); }
-    } catch (End v_end) {
-        return copy(v_number);
+        if (!hasNumberValue) { return 0; }
+        for (int64 itemValue in sourceView) { print(itemValue); }
+    } catch (End endValue) {
+        return copy(numberValue);
     }
     return -1;
 }
 void main() {
-    Source s_source = new Source();
-    Source w_ref_source = s_source;
-    print(test(w_ref_source, 42));
+    own Source sourceOwner = new Source();
+    weak Source ref_source = &sourceOwner;
+    print(test(ref_source, true, 42));
 }

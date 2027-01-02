@@ -2,174 +2,174 @@ module bindtool;
 import std.json;
 import std.text;
 
-string lineArray(List<string> w_lines) {
-    List<string> s_out = new List<string>();
-    for (string v_line in w_lines) { s_out.add(quoted(v_line)); }
-    return "["+s_out.join(",")+"]";
+string lineArray(weak List<string> linesView) {
+    own List<string> outOwner = new List<string>();
+    for (string lineValue in linesView) { outOwner.add(quoted(lineValue)); }
+    return "["+outOwner.join(",")+"]";
 }
 
 // The type and decision nodes come from the replayed approval, never from
-// a caller-provided lowered plan. v_key holds the C type, v_value the Meo type.
-void loweredType(json.Document w_doc,json.Node w_api,json.Node w_type,json.Node w_spec,bool v_result,bool v_status,
-                   List<string> w_tags,List<embed Option> w_records, Option w_output) {
-    string v_kind = property(w_doc,w_spec,"kind");
-    string v_base = property(w_doc,w_type,"base");
-    string v_tag = property(w_doc,w_type,"tag");
-    if (v_kind == "void") { w_output?.assign("void","void"); return; }
-    if (v_kind == "tagged") { w_output?.assign("int","c_int"); return; }
-    if (v_kind == "value") {
-        string v_t = textField(w_doc,w_type,"spelling");
-        try { w_output?.assign(v_t,directType(v_t)); return; }
-        catch (ReviewError v_unknown) { w_output?.assign(v_base,directType(v_base)); return; }
+// a caller-provided lowered plan. keyValue holds the C type, valueData the Meo type.
+void loweredType(weak json.Document doc,weak json.Node apiView,weak json.Node typeView,weak json.Node spec,bool resultValue,bool statusValue,
+                   weak List<string> tagsView,weak List<embed Option> recordsView, weak Option outputView) {
+    string kindValue = property(doc,spec,"kind");
+    string baseValue = property(doc,typeView,"base");
+    string tagValue = property(doc,typeView,"tag");
+    if (kindValue == "void") { outputView?.assign("void","void"); return; }
+    if (kindValue == "tagged") { outputView?.assign("int","c_int"); return; }
+    if (kindValue == "value") {
+        string tValue = textField(doc,typeView,"spelling");
+        try { outputView?.assign(tValue,directType(tValue)); return; }
+        catch (ReviewError unknownValue) { outputView?.assign(baseValue,directType(baseValue)); return; }
     }
-    if (v_kind == "record") {
-        declareRecord(w_doc,w_api,v_tag,w_records);
-        w_output?.assign(v_tag,recordName(v_tag)); return;
+    if (kindValue == "record") {
+        declareRecord(doc,apiView,tagValue,recordsView);
+        outputView?.assign(tagValue,recordName(tagValue)); return;
     }
-    if (v_kind == "output") { w_output?.assign(v_base+" *","c_inout "+directType(v_base)); return; }
-    bool v_in = property(w_doc,w_spec,"direction") == "in";
-    string v_suffix = "";
-    if (part(w_doc,w_spec,"nullable") == "true") { v_suffix = "?"; }
-    if (v_kind == "buffer") {
-        if (property(w_doc,w_spec,"storage") == "temporary") { w_output?.assign("const char *","cstring"); return; }
-        obligation(property(w_doc,w_spec,"storage") == "scoped","expected scoped buffer");
-        if (v_in) { w_output?.assign("const "+v_base+" *","c_in "+directType(v_base)+"[]"+v_suffix); return; }
-        w_output?.assign(v_base+" *","c_inout "+directType(v_base)+"[]"+v_suffix); return;
+    if (kindValue == "output") { outputView?.assign(baseValue+" *","c_inout "+directType(baseValue)); return; }
+    bool inValue = property(doc,spec,"direction") == "in";
+    string suffixValue = "";
+    if (part(doc,spec,"nullable") == "true") { suffixValue = "?"; }
+    if (kindValue == "buffer") {
+        if (property(doc,spec,"storage") == "temporary") { outputView?.assign("const char *","cstring"); return; }
+        obligation(property(doc,spec,"storage") == "scoped","expected scoped buffer");
+        if (inValue) { outputView?.assign("const "+baseValue+" *","c_in "+directType(baseValue)+"[]"+suffixValue); return; }
+        outputView?.assign(baseValue+" *","c_inout "+directType(baseValue)+"[]"+suffixValue); return;
     }
-    string v_name = recordName(v_tag);
-    w_tags?.add(v_tag);
-    string v_transfer = property(w_doc,w_spec,"transfer");
-    if (v_kind == "owned") {
-        if (v_result) { w_output?.assign(v_tag+" *","c_owned "+v_name); return; }
-        string v_if = "";
-        if (v_transfer != "always") { v_if = "_if_"+v_transfer; }
-        w_output?.assign(v_tag+" **","c_owned_out"+v_if+" "+v_name); return;
+    string nameValue = recordName(tagValue);
+    tagsView?.add(tagValue);
+    string transferValue = property(doc,spec,"transfer");
+    if (kindValue == "owned") {
+        if (resultValue) { outputView?.assign(tagValue+" *","c_owned "+nameValue); return; }
+        string ifValue = "";
+        if (transferValue != "always") { ifValue = "_if_"+transferValue; }
+        outputView?.assign(tagValue+" **","c_owned_out"+ifValue+" "+nameValue); return;
     }
-    if (v_kind == "take") {
-        if (v_transfer == "always") { w_output?.assign(v_tag+" *","c_take_always "+v_name); return; }
-        w_output?.assign(v_tag+" *","c_take_if_"+v_transfer+" "+v_name); return;
+    if (kindValue == "take") {
+        if (transferValue == "always") { outputView?.assign(tagValue+" *","c_take_always "+nameValue); return; }
+        outputView?.assign(tagValue+" *","c_take_if_"+transferValue+" "+nameValue); return;
     }
-    if (v_kind == "release") {
-        if (v_status) { w_output?.assign(v_tag+" *","c_release_if_nonzero c_inout "+v_name); return; }
-        w_output?.assign(v_tag+" *","c_inout "+v_name); return;
+    if (kindValue == "release") {
+        if (statusValue) { outputView?.assign(tagValue+" *","c_release_if_nonzero c_inout "+nameValue); return; }
+        outputView?.assign(tagValue+" *","c_inout "+nameValue); return;
     }
-    obligation(v_kind == "borrow" && !v_result,"requires a manual adapter");
-    if (v_in) { w_output?.assign("const "+v_tag+" *","c_in "+v_name+v_suffix); return; }
-    w_output?.assign(v_tag+" *","c_inout "+v_name+v_suffix);
+    obligation(kindValue == "borrow" && !resultValue,"requires a manual adapter");
+    if (inValue) { outputView?.assign("const "+tagValue+" *","c_in "+nameValue+suffixValue); return; }
+    outputView?.assign(tagValue+" *","c_inout "+nameValue+suffixValue);
 }
 
-void layoutAssertions(json.Document w_doc,json.Node w_api,string v_tag,List<string> w_checks) {
-    json.Node w_rec = field(w_doc,w_api,v_tag);
-    json.Node w_layout = field(w_doc,w_rec,"layout");
-    w_checks?.add("sizeof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,w_layout,"size_bits"));
-    w_checks?.add("__alignof__("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,w_layout,"alignment_bits"));
-    List<weak json.Node> s_fields = new List<weak json.Node>();
-    List<weak json.Node> w_fields = s_fields;
-    itemsOf(w_doc,field(w_doc,w_rec,"fields"),w_fields);
-    for (json.Node w_field in s_fields) {
-        w_checks?.add("__builtin_offsetof("+v_tag+", "+textField(w_doc,w_field,"name")+") * __CHAR_BIT__ == "+part(w_doc,w_field,"offset_bits"));
+void layoutAssertions(weak json.Document doc,weak json.Node apiView,string tagValue,weak List<string> checks) {
+    weak json.Node rec = field(doc,apiView,tagValue);
+    weak json.Node layoutView = field(doc,rec,"layout");
+    checks?.add("sizeof("+tagValue+") * __CHAR_BIT__ == "+part(doc,layoutView,"size_bits"));
+    checks?.add("__alignof__("+tagValue+") * __CHAR_BIT__ == "+part(doc,layoutView,"alignment_bits"));
+    own List<weak json.Node> fieldsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> fieldsView = &fieldsOwner;
+    itemsOf(doc,field(doc,rec,"fields"),fieldsView);
+    for (weak json.Node fieldView in fieldsOwner) {
+        checks?.add("__builtin_offsetof("+tagValue+", "+textField(doc,fieldView,"name")+") * __CHAR_BIT__ == "+part(doc,fieldView,"offset_bits"));
     }
 }
 
-string loweredFunction(json.Document w_doc,json.Node w_api,json.Node w_fn,json.Node w_entry,string v_symbol,
-                       List<string> w_tags,List<embed Option> w_records) {
-    json.Node w_binding = field(w_doc,w_entry,"binding");
-    string v_external = textField(w_doc,w_binding,"external");
-    string v_local = textField(w_doc,w_binding,"local");
-    bool v_wrap = property(w_doc,w_binding,"outcome") == "generated adapter";
-    bool v_macro = w_doc?.child(w_entry,"macro") != null;
-    bool v_format = w_doc?.child(w_entry,"variadic") != null;
-    json.Node w_result = field(w_doc,field(w_doc,w_entry,"result"),"decision");
-    bool v_tagged = property(w_doc,w_result,"kind") == "tagged";
-    List<string> s_checks = new List<string>();
-    List<string> w_ref_checks = s_checks;
-    List<string> s_params = new List<string>();
-    List<string> s_meo = new List<string>();
-    List<string> s_args = new List<string>();
-    List<string> s_body = new List<string>();
-    List<string> s_finish = new List<string>();
-    List<string> s_unit = new List<string>();
-    List<string> w_unit = s_unit;
-    List<weak json.Node> s_slots = new List<weak json.Node>();
-    List<weak json.Node> w_slots = s_slots;
-    itemsOf(w_doc,field(w_doc,w_entry,"parameters"),w_slots);
-    Option s_out = new Option("int","c_int");
-    Option w_out = s_out;
-    if (!v_macro && !v_format) {
-        loweredType(w_doc,w_api,field(w_doc,w_fn,"result"),w_result,true,false,w_tags,w_records, w_out);
+string loweredFunction(weak json.Document doc,weak json.Node apiView,weak json.Node fn,weak json.Node entryView,string symbolValue,
+                       weak List<string> tagsView,weak List<embed Option> recordsView) {
+    weak json.Node bindingView = field(doc,entryView,"binding");
+    string externalValue = textField(doc,bindingView,"external");
+    string localValue = textField(doc,bindingView,"local");
+    bool wrap = property(doc,bindingView,"outcome") == "generated adapter";
+    bool macroValue = doc?.child(entryView,"macro") != null;
+    bool formatValue = doc?.child(entryView,"variadic") != null;
+    weak json.Node resultView = field(doc,field(doc,entryView,"result"),"decision");
+    bool taggedValue = property(doc,resultView,"kind") == "tagged";
+    own List<string> checksOwner = new List<string>();
+    weak List<string> ref_checks = &checksOwner;
+    own List<string> paramsOwner = new List<string>();
+    own List<string> meo = new List<string>();
+    own List<string> argsOwner = new List<string>();
+    own List<string> bodyOwner = new List<string>();
+    own List<string> finish = new List<string>();
+    own List<string> unitOwner = new List<string>();
+    weak List<string> unitView = &unitOwner;
+    own List<weak json.Node> slots = new List<weak json.Node>();
+    weak List<weak json.Node> slotsView = &slots;
+    itemsOf(doc,field(doc,entryView,"parameters"),slotsView);
+    own Option outOwner = new Option("int","c_int");
+    weak Option outView = &outOwner;
+    if (!macroValue && !formatValue) {
+        loweredType(doc,apiView,field(doc,fn,"result"),resultView,true,false,tagsView,recordsView, outView);
     }
-    if (v_format) { s_args.add(part(w_doc,field(w_doc,w_entry,"variadic"),"format")); }
-    int64 v_i = 0;
-    for (json.Node w_slot in s_slots) {
-        json.Node w_spec = field(w_doc,w_slot,"decision");
-        string v_kind = property(w_doc,w_spec,"kind");
-        int64 v_at = v_i;
-        string v_ix = v_i.toString();
-        v_i = v_i+1;
-        if (v_kind == "constant") { s_args.add(callInteger(part(w_doc,w_spec,"value"))); continue; }
-        if (v_kind == "omit-output") { s_args.add("((void *)0)"); continue; }
-        Option s_types = new Option("int","c_int");
-        Option w_types = s_types;
-        if (v_format || v_macro) {
-            string v_t = textField(w_doc,w_slot,"type");
-            s_types.assign(v_t,directType(v_t));
+    if (formatValue) { argsOwner.add(part(doc,field(doc,entryView,"variadic"),"format")); }
+    int64 iValue = 0;
+    for (weak json.Node slotView in slots) {
+        weak json.Node spec = field(doc,slotView,"decision");
+        string kindValue = property(doc,spec,"kind");
+        int64 atValue = iValue;
+        string ix = iValue.toString();
+        iValue = iValue+1;
+        if (kindValue == "constant") { argsOwner.add(callInteger(part(doc,spec,"value"))); continue; }
+        if (kindValue == "omit-output") { argsOwner.add("((void *)0)"); continue; }
+        own Option types = new Option("int","c_int");
+        weak Option typesView = &types;
+        if (formatValue || macroValue) {
+            string tValue = textField(doc,slotView,"type");
+            types.assign(tValue,directType(tValue));
         } else {
-            json.Node w_param = policyItem(w_doc,field(w_doc,w_fn,"parameters"),v_at);
-            loweredType(w_doc,w_api,w_param,w_spec,false,s_out.v_key != "void",w_tags,w_records, w_types);
+            weak json.Node param = policyItem(doc,field(doc,fn,"parameters"),atValue);
+            loweredType(doc,apiView,param,spec,false,outOwner.keyValue != "void",tagsView,recordsView, typesView);
         }
-        string v_arg = "arg"+v_ix;
-        s_params.add(s_types.v_key+" "+v_arg);
-        s_meo.add(s_types.v_value+" v_"+v_arg);
-        if (v_kind == "output") {
-            string v_base = s_types.v_key.trimSuffix(" *");
-            s_body.add(v_base+" slot"+v_ix+" = 0;");
-            s_args.add("&slot"+v_ix);
-            string v_condition = "1";
-            string v_test = textField(w_doc,w_spec,"commit");
-            if (v_test == "zero") { v_condition = "rc == 0"; }
-            if (v_test == "nonzero") { v_condition = "rc != 0"; }
-            s_finish.add("if ("+v_condition+") *"+v_arg+" = slot"+v_ix+";");
-        } else if (v_format) {
-            string v_cast = s_types.v_key;
-            if (v_cast == "short" || v_cast == "signed char") { v_cast = "int"; }
-            if (v_cast == "float") { v_cast = "double"; }
-            s_args.add("("+v_cast+")"+v_arg);
-        } else { s_args.add(v_arg); }
+        string argValue = "arg"+ix;
+        paramsOwner.add(types.keyValue+" "+argValue);
+        meo.add(types.valueData+" "+argValue);
+        if (kindValue == "output") {
+            string baseValue = types.keyValue.trimSuffix(" *");
+            bodyOwner.add(baseValue+" slot"+ix+" = 0;");
+            argsOwner.add("&slot"+ix);
+            string conditionValue = "1";
+            string test = textField(doc,spec,"commit");
+            if (test == "zero") { conditionValue = "rc == 0"; }
+            if (test == "nonzero") { conditionValue = "rc != 0"; }
+            finish.add("if ("+conditionValue+") *"+argValue+" = slot"+ix+";");
+        } else if (formatValue) {
+            string cast = types.keyValue;
+            if (cast == "short" || cast == "signed char") { cast = "int"; }
+            if (cast == "float") { cast = "double"; }
+            argsOwner.add("("+cast+")"+argValue);
+        } else { argsOwner.add(argValue); }
     }
-    string v_tag = "";
-    if (v_tagged) {
-        v_tag = textField(w_doc,field(w_doc,w_fn,"result"),"tag");
-        layoutAssertions(w_doc,w_api,v_tag,w_ref_checks);
-        json.Node w_payload = measuredMember(w_doc,field(w_doc,w_api,v_tag),textField(w_doc,w_result,"payload"));
-        layoutAssertions(w_doc,w_api,textField(w_doc,field(w_doc,w_payload,"type"),"tag"),w_ref_checks);
-        s_params.add("int *out");
-        s_meo.add("c_inout c_int v_member");
+    string tagValue = "";
+    if (taggedValue) {
+        tagValue = textField(doc,field(doc,fn,"result"),"tag");
+        layoutAssertions(doc,apiView,tagValue,ref_checks);
+        weak json.Node payloadView = measuredMember(doc,field(doc,apiView,tagValue),textField(doc,resultView,"payload"));
+        layoutAssertions(doc,apiView,textField(doc,field(doc,payloadView,"type"),"tag"),ref_checks);
+        paramsOwner.add("int *out");
+        meo.add("c_inout c_int memberValue");
     }
-    if (s_params.count() == 0) { s_params.add("void"); }
-    string v_proto = s_out.v_key+" "+v_external+"("+s_params.join(", ")+")";
-    string v_decl = "extern \"C\" "+s_out.v_value+" "+v_local+"("+s_meo.join(", ")+") as "+quoted(v_external)+";";
-    if (v_wrap) {
-        string v_expr = v_symbol+"("+s_args.join(", ")+")";
-        if (v_macro) { s_checks.add("__builtin_types_compatible_p(__typeof__("+v_expr+"), int)"); }
-        for (string v_check in s_checks) { s_body.add("_Static_assert("+v_check+", \""+v_symbol+" ABI changed\");"); }
-        if (v_tagged) {
-            s_body.add(v_tag+" value = "+v_expr+";");
-            s_body.add("if (value."+textField(w_doc,w_result,"tag")+" != "+callInteger(part(w_doc,w_result,"equals"))+") return 0;");
-            s_body.add("*out = value."+textField(w_doc,w_result,"payload")+"."+textField(w_doc,w_result,"member")+";");
-            s_body.add("return 1;");
-        } else if (s_finish.count() > 0) {
-            s_body.add("int rc = "+v_expr+";");
-            for (string v_commit in s_finish) { s_body.add(v_commit); }
-            s_body.add("return rc;");
-        } else if (s_out.v_key == "void") { s_body.add(v_expr+";"); }
-        else { s_body.add("return "+v_expr+";"); }
-        s_unit.add(v_proto+" {");
-        for (string v_line in s_body) { s_unit.add("    "+v_line); }
-        s_unit.add("}");
+    if (paramsOwner.count() == 0) { paramsOwner.add("void"); }
+    string proto = outOwner.keyValue+" "+externalValue+"("+paramsOwner.join(", ")+")";
+    string decl = "extern \"C\" "+outOwner.valueData+" "+localValue+"("+meo.join(", ")+") as "+quoted(externalValue)+";";
+    if (wrap) {
+        string expr = symbolValue+"("+argsOwner.join(", ")+")";
+        if (macroValue) { checksOwner.add("__builtin_types_compatible_p(__typeof__("+expr+"), int)"); }
+        for (string checkValue in checksOwner) { bodyOwner.add("_Static_assert("+checkValue+", \""+symbolValue+" ABI changed\");"); }
+        if (taggedValue) {
+            bodyOwner.add(tagValue+" value = "+expr+";");
+            bodyOwner.add("if (value."+textField(doc,resultView,"tag")+" != "+callInteger(part(doc,resultView,"equals"))+") return 0;");
+            bodyOwner.add("*out = value."+textField(doc,resultView,"payload")+"."+textField(doc,resultView,"member")+";");
+            bodyOwner.add("return 1;");
+        } else if (finish.count() > 0) {
+            bodyOwner.add("int rc = "+expr+";");
+            for (string commitValue in finish) { bodyOwner.add(commitValue); }
+            bodyOwner.add("return rc;");
+        } else if (outOwner.keyValue == "void") { bodyOwner.add(expr+";"); }
+        else { bodyOwner.add("return "+expr+";"); }
+        unitOwner.add(proto+" {");
+        for (string lineValue in bodyOwner) { unitOwner.add("    "+lineValue); }
+        unitOwner.add("}");
     }
-    string v_extra = "";
-    if (w_doc?.child(w_entry,"accessors") != null) {
-        v_extra = emitAccessors(w_doc,w_api,w_fn,w_entry,w_unit);
+    string extraValue = "";
+    if (doc?.child(entryView,"accessors") != null) {
+        extraValue = emitAccessors(doc,apiView,fn,entryView,unitView);
     }
-    return "{\"prototype\":"+quoted(v_proto+";")+",\"declaration\":"+quoted(v_decl)+",\"unit\":"+lineArray(w_unit)+v_extra+"}";
+    return "{\"prototype\":"+quoted(proto+";")+",\"declaration\":"+quoted(decl)+",\"unit\":"+lineArray(unitView)+extraValue+"}";
 }

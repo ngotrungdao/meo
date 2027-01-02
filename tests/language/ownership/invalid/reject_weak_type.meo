@@ -2,7 +2,7 @@ class Chó {}
 class Mèo {}
 
 void main() {
-    Chó w_chó;
-    Mèo s_mèo = new Mèo();
-    w_chó = s_mèo;
+    weak Chó chóView;
+    own Mèo mèo = new Mèo();
+    chóView = &mèo;
 }

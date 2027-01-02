@@ -19,20 +19,20 @@ from tests.support.test_support import build_windows_coff_archive, build_windows
 
 FIXTURES = TESTS
 DECL = "import std.console { print }; " + TYPED_DECL + STRUCT_DECL + '''
-extern "C" c_int out_record(c_owned_out Record v_p, c_int v_mode);
-extern "C" c_int out_const(const c_owned_out Record v_p);
-extern "C" c_int out_pair(c_owned_out Record v_a, c_owned_out Record v_b, c_inout Record v_old, c_int v_mode);
-extern "C" char4 out_bad_result(c_owned_out Record v_p);
-extern "C" c_owned Record out_factory(c_owned_out Record v_p, c_int v_mode);
-extern "C" c_owned Record out_factory_pair(c_owned_out Record v_a, c_owned_out Record v_b, c_inout Record v_old);
-extern "C" c_int out_late(c_owned_out Record v_p, c_int v_status);
-extern "C" c_int out_bad_borrow(c_owned_out Record v_p, c_inout Record v_old);
-extern "C" void close_wrong(c_inout c_int v_p);
-extern "C" void borrowed_slot(c_inout c_ptr Record v_p);
+extern "C" c_int out_record(c_owned_out Record p, c_int modeValue);
+extern "C" c_int out_const(const c_owned_out Record p);
+extern "C" c_int out_pair(c_owned_out Record aValue, c_owned_out Record bValue, c_inout Record oldValue, c_int modeValue);
+extern "C" char4 out_bad_result(c_owned_out Record p);
+extern "C" c_owned Record out_factory(c_owned_out Record p, c_int modeValue);
+extern "C" c_owned Record out_factory_pair(c_owned_out Record aValue, c_owned_out Record bValue, c_inout Record oldValue);
+extern "C" c_int out_late(c_owned_out Record p, c_int statusValue);
+extern "C" c_int out_bad_borrow(c_owned_out Record p, c_inout Record oldValue);
+extern "C" void close_wrong(c_inout c_int p);
+extern "C" void borrowed_slot(c_inout c_ptr Record p);
 extern "C" c_owned Record open_tracked();
-extern "C" void close_tracked(c_inout Record v_p);
-extern "C" c_int out_triple(c_owned_out Record v_a, c_owned_out Record v_b, c_owned_out Record v_c, c_inout Record v_old, c_int v_mode);
-extern "C" c_owned Record out_triple_factory(c_owned_out Record v_a, c_owned_out Record v_b, c_owned_out Record v_c, c_inout Record v_old, c_int v_mode);
+extern "C" void close_tracked(c_inout Record p);
+extern "C" c_int out_triple(c_owned_out Record aValue, c_owned_out Record bValue, c_owned_out Record cValue, c_inout Record oldValue, c_int modeValue);
+extern "C" c_owned Record out_triple_factory(c_owned_out Record aValue, c_owned_out Record bValue, c_owned_out Record cValue, c_inout Record oldValue, c_int modeValue);
 '''
 HEADER = TYPED_HEADER + STRUCT_HEADER + '''
 int out_record(struct Record **, int); int out_const(const struct Record **);
@@ -99,27 +99,27 @@ struct Record *out_triple_factory(struct Record **a, struct Record **b, struct R
 }
 '''
 for vo, c in SCALARS:
-    DECL += f'extern "C" c_int out_{vo}(c_owned_out {vo} v_p);\n'
+    DECL += f'extern "C" c_int out_{vo}(c_owned_out {vo} p);\n'
     HEADER += f'int out_{vo}({c} **);\n'
     PROVIDER += f'int out_{vo}({c} **p) {{ if (!p || *p) abort(); *p = open_{vo}(1); return -1; }}\n'
 for vo, c in (("c_char", "char"), ("c_int", "int")):
-    DECL += (f'extern "C" c_int out_const_{vo}(const c_owned_out {vo} v_p); '
-             f'extern "C" void close_out_const_{vo}(c_in {vo} v_p);\n')
+    DECL += (f'extern "C" c_int out_const_{vo}(const c_owned_out {vo} p); '
+             f'extern "C" void close_out_const_{vo}(c_in {vo} p);\n')
     HEADER += f'int out_const_{vo}(const {c} **); void close_out_const_{vo}(const {c} *);\n'
     PROVIDER += (f'int out_const_{vo}(const {c} **p) {{ if (!p || *p) abort(); *p = open_{vo}(1); return -2; }} '
                  f'void close_out_const_{vo}(const {c} *p) {{ native_close((void *)p); }}\n')
 
 DECL += '''
-extern "C" bool out_cond_bool(c_owned_out_if_true Record v_yes, c_owned_out_if_false Record v_no, bool v_result);
-extern "C" bool out_cond_const(const c_owned_out_if_true Record v_out);
-extern "C" c_int out_cond_int(c_owned_out_if_zero Record v_zero, c_owned_out_if_nonzero Record v_nonzero, c_owned_out_if_eq(-7) Record v_eq, c_owned_out_if_ne(-7) Record v_ne, c_int v_result);
-extern "C" NativePtr out_cond_pointer(c_owned_out_if_null Record v_null, c_owned_out_if_nonnull Record v_nonnull, c_int v_result);
-extern "C" c_int out_cond_freed(c_owned_out_if_nonzero Record v_out);
-extern "C" c_int out_cond_invalid(c_owned_out_if_nonzero Record v_out);
-extern "C" c_int out_cond_bad_borrow(c_owned_out_if_nonzero Record v_out, c_inout char4 v_ch);
-extern "C" c_owned Record out_cond_factory(c_owned_out_if_nonnull Record v_out, c_int v_mode);
-extern "C" c_owned Record out_cond_transfer_factory(c_take_if_nonnull Record v_first, c_take_if_nonnull Record v_second, c_owned_out_if_nonnull Record v_a, c_owned_out_if_nonnull Record v_b, c_int v_mode);
-extern "C" void out_void(c_owned_out Record v_out);
+extern "C" bool out_cond_bool(c_owned_out_if_true Record yes, c_owned_out_if_false Record noValue, bool resultValue);
+extern "C" bool out_cond_const(const c_owned_out_if_true Record outValue);
+extern "C" c_int out_cond_int(c_owned_out_if_zero Record zeroValue, c_owned_out_if_nonzero Record nonzeroValue, c_owned_out_if_eq(-7) Record eq, c_owned_out_if_ne(-7) Record neValue, c_int resultValue);
+extern "C" NativePtr out_cond_pointer(c_owned_out_if_null Record nullValue, c_owned_out_if_nonnull Record nonnullValue, c_int resultValue);
+extern "C" c_int out_cond_freed(c_owned_out_if_nonzero Record outValue);
+extern "C" c_int out_cond_invalid(c_owned_out_if_nonzero Record outValue);
+extern "C" c_int out_cond_bad_borrow(c_owned_out_if_nonzero Record outValue, c_inout char4 chValue);
+extern "C" c_owned Record out_cond_factory(c_owned_out_if_nonnull Record outValue, c_int modeValue);
+extern "C" c_owned Record out_cond_transfer_factory(c_take_if_nonnull Record firstValue, c_take_if_nonnull Record secondValue, c_owned_out_if_nonnull Record aValue, c_owned_out_if_nonnull Record bValue, c_int modeValue);
+extern "C" void out_void(c_owned_out Record outValue);
 '''
 HEADER += '''
 _Bool out_cond_bool(struct Record **, struct Record **, _Bool);
@@ -256,38 +256,38 @@ def main():
             return status, text, events
 
         program = '''
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 int64 fail_arg() { throw Problem(7); }
 void throwing() { unsafe {
-    NativeResource s_p = new NativeResource(null, close_record);
-    out_record(s_p, 2); throw Problem(8);
+    own NativeResource pOwner = new NativeResource(null, close_record);
+    out_record(pOwner, 2); throw Problem(8);
 } }
 void main() { unsafe {
-    NativeResource s_p = new NativeResource(null, close_record);
-    print(s_p.isOpen()); print(out_record(s_p, 0)); print(s_p.isOpen());
-    print(out_record(s_p, 4)); print(s_p.isOpen());
-    print(out_record(s_p, 2)); print(s_p.isOpen());
-    s_p.close(); s_p.close();
-    print(out_record(s_p, 1)); s_p.close();
-    try { out_late(s_p, fail_arg()); } catch (Problem v_e) { print(v_e.v_code); }
-    NativeResource s_const = new NativeResource(null, close_const_record);
-    print(out_const(s_const)); print(read_record(s_const));
-    NativeResource s_old = new NativeResource(open_record(1), close_record);
-    NativeResource s_a = new NativeResource(null, close_record);
-    NativeResource s_b = new NativeResource(null, close_record);
-    print(out_pair(s_a, s_b, s_old, 0));
-    s_a.close(); s_b.close();
-    NativeResource s_factory = new NativeResource(out_factory(s_a, 0), close_record);
-    NativeResource s_cond_yes = new NativeResource(null, close_record);
-    NativeResource s_cond_no = new NativeResource(null, close_record);
-    out_cond_bool(s_cond_yes, s_cond_no, true);
-    NativeResource s_cond_out = new NativeResource(null, close_record);
-    NativeResource s_cond_factory = new NativeResource(out_cond_factory(s_cond_out, 1), close_record);
-} try { throwing(); } catch (Problem v_later) { print(v_later.v_code); }
+    own NativeResource pOwner = new NativeResource(null, close_record);
+    print(pOwner.isOpen()); print(out_record(pOwner, 0)); print(pOwner.isOpen());
+    print(out_record(pOwner, 4)); print(pOwner.isOpen());
+    print(out_record(pOwner, 2)); print(pOwner.isOpen());
+    pOwner.close(); pOwner.close();
+    print(out_record(pOwner, 1)); pOwner.close();
+    try { out_late(pOwner, fail_arg()); } catch (Problem e) { print(e.codeValue); }
+    own NativeResource constOwner = new NativeResource(null, close_const_record);
+    print(out_const(constOwner)); print(read_record(constOwner));
+    own NativeResource old = new NativeResource(open_record(1), close_record);
+    own NativeResource aOwner = new NativeResource(null, close_record);
+    own NativeResource bOwner = new NativeResource(null, close_record);
+    print(out_pair(aOwner, bOwner, old, 0));
+    aOwner.close(); bOwner.close();
+    own NativeResource factory = new NativeResource(out_factory(aOwner, 0), close_record);
+    own NativeResource cond_yes = new NativeResource(null, close_record);
+    own NativeResource cond_no = new NativeResource(null, close_record);
+    out_cond_bool(cond_yes, cond_no, true);
+    own NativeResource cond_out = new NativeResource(null, close_record);
+    own NativeResource cond_factory = new NativeResource(out_cond_factory(cond_out, 1), close_record);
+} try { throwing(); } catch (Problem laterValue) { print(laterValue.codeValue); }
 ''' + "".join(
-    f'unsafe {{ NativeResource s_{vo} = new NativeResource(null, close_{vo}); print(out_{vo}(s_{vo})); }}\n'
+    f'unsafe {{ own NativeResource owner{vo} = new NativeResource(null, close_{vo}); print(out_{vo}(owner{vo})); }}\n'
     for vo, _ in SCALARS) + "".join(
-    f'unsafe {{ NativeResource s_const_{vo} = new NativeResource(null, close_out_const_{vo}); print(out_const_{vo}(s_const_{vo})); }}\n'
+    f'unsafe {{ NativeResource const_{vo} = new NativeResource(null, close_out_const_{vo}); print(out_const_{vo}(const_{vo})); }}\n'
     for vo in ("c_char", "c_int")) + "}"
         exe = build(program)
         expected = ("false\n0\nfalse\n-7\nfalse\n-7\ntrue\n0\n7\n-8\n65\n-9\n8"
@@ -295,22 +295,22 @@ void main() { unsafe {
         sweep_native_owners(run, exe, expected)
 
         for operation, error, opened in (
-            ("out_record(s_a, 1); out_record(s_a, 1);", "already open", 2),
-            ("out_late(s_a, out_record(s_a, 1));", "already open", 2),
-            ("out_record(s_a, 3);", "invalid Unicode scalar", 2),
-            ("out_bad_result(s_a);", "invalid Unicode scalar", 2),
-            ("out_bad_borrow(s_a, s_old);", "invalid Unicode scalar", 2),
-            ("out_pair(s_a, s_b, s_old, 1);", "aliases an owned handle", 2),
-            ("out_pair(s_a, s_b, s_old, 2);", "aliases an owned handle", 2),
-            ("NativeResource s_f = new NativeResource(out_factory(s_a, 1), close_record);",
+            ("out_record(aOwner, 1); out_record(aOwner, 1);", "already open", 2),
+            ("out_late(aOwner, out_record(aOwner, 1));", "already open", 2),
+            ("out_record(aOwner, 3);", "invalid Unicode scalar", 2),
+            ("out_bad_result(aOwner);", "invalid Unicode scalar", 2),
+            ("out_bad_borrow(aOwner, old);", "invalid Unicode scalar", 2),
+            ("out_pair(aOwner, bOwner, old, 1);", "aliases an owned handle", 2),
+            ("out_pair(aOwner, bOwner, old, 2);", "aliases an owned handle", 2),
+            ("own NativeResource fOwner = new NativeResource(out_factory(aOwner, 1), close_record);",
              "factory result aliases", 2),
-            ("NativeResource s_f = new NativeResource(out_factory_pair(s_a, s_b, s_old), close_record);",
+            ("own NativeResource fOwner = new NativeResource(out_factory_pair(aOwner, bOwner, old), close_record);",
              "aliases an owned handle", 3),
         ):
             exe = build('''void main() { unsafe {
-                NativeResource s_old = new NativeResource(open_record(1), close_record);
-                NativeResource s_a = new NativeResource(null, close_record);
-                NativeResource s_b = new NativeResource(null, close_record);
+                own NativeResource old = new NativeResource(open_record(1), close_record);
+                own NativeResource aOwner = new NativeResource(null, close_record);
+                own NativeResource bOwner = new NativeResource(null, close_record);
             ''' + operation + "} }")
             status, text, events = run(exe)
             if status != 1 or error not in text or events.count("O") != opened:
@@ -340,27 +340,27 @@ void main() { unsafe {
                 raise RuntimeError(f"{label}: expected {opened} acquisitions each released once: {events}")
 
         for operation, error, opened in (
-            ("print(out_triple(s_a, s_b, s_c, s_old, 0));", "aliases an owned handle", 3),
-            ("print(out_triple(s_a, s_b, s_c, s_old, 1));", "aliases an owned handle", 3),
-            ("print(out_triple(s_a, s_b, s_c, s_old, 2));", "aliases an owned handle", 3),
-            ("print(out_triple(s_a, s_b, s_c, s_old, 3));", None, 4),
-            ("NativeResource s_r = new NativeResource(out_triple_factory(s_a, s_b, s_c, s_old, 0), close_tracked);",
+            ("print(out_triple(aOwner, bOwner, cOwner, old, 0));", "aliases an owned handle", 3),
+            ("print(out_triple(aOwner, bOwner, cOwner, old, 1));", "aliases an owned handle", 3),
+            ("print(out_triple(aOwner, bOwner, cOwner, old, 2));", "aliases an owned handle", 3),
+            ("print(out_triple(aOwner, bOwner, cOwner, old, 3));", None, 4),
+            ("own NativeResource rOwner = new NativeResource(out_triple_factory(aOwner, bOwner, cOwner, old, 0), close_tracked);",
              "aliases an owned handle", 4),
-            ("NativeResource s_r = new NativeResource(out_triple_factory(s_a, s_b, s_c, s_old, 1), close_tracked);",
+            ("own NativeResource rOwner = new NativeResource(out_triple_factory(aOwner, bOwner, cOwner, old, 1), close_tracked);",
              "factory result aliases", 4),
-            ("NativeResource s_r = new NativeResource(out_triple_factory(s_a, s_b, s_c, s_old, 2), close_tracked);",
+            ("own NativeResource rOwner = new NativeResource(out_triple_factory(aOwner, bOwner, cOwner, old, 2), close_tracked);",
              "factory result aliases", 4),
-            ("NativeResource s_r = new NativeResource(out_triple_factory(s_a, s_b, s_c, s_old, 3), close_tracked);",
+            ("own NativeResource rOwner = new NativeResource(out_triple_factory(aOwner, bOwner, cOwner, old, 3), close_tracked);",
              "factory result aliases", 3),
-            ("NativeResource s_r = new NativeResource(out_triple_factory(s_a, s_b, s_c, s_old, 4), close_tracked); print(s_r.isOpen());",
+            ("own NativeResource rOwner = new NativeResource(out_triple_factory(aOwner, bOwner, cOwner, old, 4), close_tracked); print(rOwner.isOpen());",
              None, 5),
         ):
             exe = build('''void main() { unsafe {
-                NativeResource s_old = new NativeResource(open_tracked(), close_tracked);
-                NativeResource s_a = new NativeResource(null, close_tracked);
-                NativeResource s_b = new NativeResource(null, close_tracked);
-                NativeResource s_c = new NativeResource(null, close_tracked);
-            ''' + operation + " print(s_a.isOpen()); print(s_b.isOpen()); print(s_c.isOpen()); print(99); } }")
+                own NativeResource old = new NativeResource(open_tracked(), close_tracked);
+                own NativeResource aOwner = new NativeResource(null, close_tracked);
+                own NativeResource bOwner = new NativeResource(null, close_tracked);
+                own NativeResource cOwner = new NativeResource(null, close_tracked);
+            ''' + operation + " print(aOwner.isOpen()); print(bOwner.isOpen()); print(cOwner.isOpen()); print(99); } }")
             if (root / "ledger").exists():
                 (root / "ledger").unlink()
             status, text, events = run(exe)
@@ -375,22 +375,22 @@ void main() { unsafe {
             ledger_check(operation, opened)
 
         for body, error in (
-            ("NativePtr v_p; out_record(v_p, 1);", "strong NativeResource"),
-            ("NativeResource s_p = new NativeResource(null, close_record); out_pair(s_p, s_p, s_p, 0);", "more than once"),
-            ("NativeResource s_a = new NativeResource(null, close_record); NativeResource s_b = new NativeResource(null, close_record); out_pair(s_a, s_b, s_a, 0);", "more than once"),
-            ("NativeResource s_p = new NativeResource(null, close_const_record); out_record(s_p, 1);", "constness"),
-            ("NativeResource s_p = new NativeResource(null, close_record); out_const(s_p);", "constness"),
-            ("NativeResource s_p = new NativeResource(null, close_wrong); out_record(s_p, 1);", "pointee type"),
-            ("NativeResource s_p = new NativeResource(null, close_nullable);", "exact typed pointer"),
-            ("NativeResource s_p = new NativeResource(null, close_record); close_record(s_p);", "release function cannot borrow"),
-            ("NativeResource s_p = new NativeResource(null, close_record); borrowed_slot(s_p);", "NativePtr or NativeConstPtr local"),
+            ("NativePtr p; out_record(p, 1);", "strong NativeResource"),
+            ("own NativeResource pOwner = new NativeResource(null, close_record); out_pair(pOwner, pOwner, pOwner, 0);", "more than once"),
+            ("own NativeResource aOwner = new NativeResource(null, close_record); own NativeResource bOwner = new NativeResource(null, close_record); out_pair(aOwner, bOwner, aOwner, 0);", "more than once"),
+            ("own NativeResource pOwner = new NativeResource(null, close_const_record); out_record(pOwner, 1);", "constness"),
+            ("own NativeResource pOwner = new NativeResource(null, close_record); out_const(pOwner);", "constness"),
+            ("own NativeResource pOwner = new NativeResource(null, close_wrong); out_record(pOwner, 1);", "pointee type"),
+            ("own NativeResource pOwner = new NativeResource(null, close_nullable);", "exact typed pointer"),
+            ("own NativeResource pOwner = new NativeResource(null, close_record); close_record(pOwner);", "release function cannot borrow"),
+            ("own NativeResource pOwner = new NativeResource(null, close_record); borrowed_slot(pOwner);", "NativePtr or NativeConstPtr local"),
         ):
             source.write_text(DECL + "void main() { unsafe {" + body + "} }", encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or error not in text:
                 raise RuntimeError(f"missing rejection {error}: {text}")
         source.write_text(DECL + '''void main() {
-            NativeResource s_p = new NativeResource(null, close_record); out_record(s_p, 1);
+            own NativeResource pOwner = new NativeResource(null, close_record); out_record(pOwner, 1);
         }''', encoding="utf-8")
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
         if status == 0 or "requires an unsafe block" not in text:
@@ -398,14 +398,14 @@ void main() { unsafe {
         for parameter, error in (("c_owned_out c_int?", "cannot be nullable"),
                                  ("c_owned_out c_int[]", "cannot be an array"),
                                  ("c_owned_out NativePtr", "supported scalar type")):
-            source.write_text(f'extern "C" c_int wrong({parameter} v_p); void main() {{}}',
+            source.write_text(f'extern "C" c_int wrong({parameter} p); void main() {{}}',
                               encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or error not in text:
                 raise RuntimeError(f"invalid owned slot accepted: {parameter}\n{text}")
         # Header validation must reject either pointer level or pointee constness.
         source.write_text(DECL + '''void main() { unsafe {
-            NativeResource s_p = new NativeResource(null, close_record); out_record(s_p, 1);
+            own NativeResource pOwner = new NativeResource(null, close_record); out_record(pOwner, 1);
         } }''', encoding="utf-8")
         original = header.read_text()
         for wrong in ("int out_record(const struct Record **, int);",
@@ -418,54 +418,54 @@ void main() { unsafe {
         header.write_text(original)
 
         conditional = build('''void main() { unsafe {
-            NativeResource s_yes = new NativeResource(null, close_record);
-            NativeResource s_no = new NativeResource(null, close_record);
-            print(out_cond_bool(s_yes, s_no, true));
-            print(s_yes.isOpen()); print(s_no.isOpen()); s_yes.close();
-            print(out_cond_bool(s_yes, s_no, false));
-            print(s_yes.isOpen()); print(s_no.isOpen()); s_no.close();
-            NativeResource s_zero = new NativeResource(null, close_record);
-            NativeResource s_nonzero = new NativeResource(null, close_record);
-            NativeResource s_eq = new NativeResource(null, close_record);
-            NativeResource s_ne = new NativeResource(null, close_record);
-            print(out_cond_int(s_zero, s_nonzero, s_eq, s_ne, 0));
-            print(s_zero.isOpen()); print(s_nonzero.isOpen()); print(s_eq.isOpen()); print(s_ne.isOpen());
-            s_zero.close(); s_ne.close();
-            print(out_cond_int(s_zero, s_nonzero, s_eq, s_ne, -7));
-            print(s_zero.isOpen()); print(s_nonzero.isOpen()); print(s_eq.isOpen()); print(s_ne.isOpen());
-            s_nonzero.close(); s_eq.close();
-            NativeResource s_null = new NativeResource(null, close_record);
-            NativeResource s_nonnull = new NativeResource(null, close_record);
-            NativePtr v_null = out_cond_pointer(s_null, s_nonnull, 0);
-            print(v_null == null); print(s_null.isOpen()); print(s_nonnull.isOpen()); s_null.close();
-            NativePtr v_nonnull = out_cond_pointer(s_null, s_nonnull, 1);
-            print(v_nonnull != null); print(s_null.isOpen()); print(s_nonnull.isOpen()); s_nonnull.close();
-            NativeResource s_freed = new NativeResource(null, close_record);
-            print(out_cond_freed(s_freed)); print(s_freed.isOpen());
-            NativeResource s_factory_out = new NativeResource(null, close_record);
-            NativeResource s_factory_null = new NativeResource(out_cond_factory(s_factory_out, 0), close_record);
-            print(s_factory_null.isOpen()); print(s_factory_out.isOpen());
-            NativeResource s_factory_out2 = new NativeResource(null, close_record);
-            NativeResource s_factory = new NativeResource(out_cond_factory(s_factory_out2, 1), close_record);
-            print(s_factory.isOpen()); print(s_factory_out2.isOpen());
-            NativeResource s_const_cond = new NativeResource(null, close_const_record);
-            print(out_cond_const(s_const_cond)); print(s_const_cond.isOpen()); s_const_cond.close();
-            NativeResource s_fa = new NativeResource(open_record(1), close_record);
-            NativeResource s_fb = new NativeResource(open_record(1), close_record);
-            NativeResource s_oa = new NativeResource(null, close_record);
-            NativeResource s_ob = new NativeResource(null, close_record);
-            NativeResource s_fr0 = new NativeResource(
-                out_cond_transfer_factory(transfer s_fa, transfer s_fb, s_oa, s_ob, 0), close_record);
-            print(s_fa.isOpen()); print(s_fb.isOpen()); print(s_oa.isOpen()); print(s_ob.isOpen()); print(s_fr0.isOpen());
-            NativeResource s_fc = new NativeResource(open_record(1), close_record);
-            NativeResource s_fd = new NativeResource(open_record(1), close_record);
-            NativeResource s_oc = new NativeResource(null, close_record);
-            NativeResource s_od = new NativeResource(null, close_record);
-            NativeResource s_fr1 = new NativeResource(
-                out_cond_transfer_factory(transfer s_fc, transfer s_fd, s_oc, s_od, 1), close_record);
-            print(s_fc.isOpen()); print(s_fd.isOpen()); print(s_oc.isOpen()); print(s_od.isOpen()); print(s_fr1.isOpen());
-            NativeResource s_void_out = new NativeResource(null, close_record);
-            out_void(s_void_out); print(s_void_out.isOpen()); s_void_out.close();
+            own NativeResource yesOwner = new NativeResource(null, close_record);
+            own NativeResource no = new NativeResource(null, close_record);
+            print(out_cond_bool(yesOwner, no, true));
+            print(yesOwner.isOpen()); print(no.isOpen()); yesOwner.close();
+            print(out_cond_bool(yesOwner, no, false));
+            print(yesOwner.isOpen()); print(no.isOpen()); no.close();
+            own NativeResource zero = new NativeResource(null, close_record);
+            own NativeResource nonzero = new NativeResource(null, close_record);
+            own NativeResource eqOwner = new NativeResource(null, close_record);
+            own NativeResource ne = new NativeResource(null, close_record);
+            print(out_cond_int(zero, nonzero, eqOwner, ne, 0));
+            print(zero.isOpen()); print(nonzero.isOpen()); print(eqOwner.isOpen()); print(ne.isOpen());
+            zero.close(); ne.close();
+            print(out_cond_int(zero, nonzero, eqOwner, ne, -7));
+            print(zero.isOpen()); print(nonzero.isOpen()); print(eqOwner.isOpen()); print(ne.isOpen());
+            nonzero.close(); eqOwner.close();
+            own NativeResource nullOwner = new NativeResource(null, close_record);
+            own NativeResource nonnull = new NativeResource(null, close_record);
+            NativePtr nullValue = out_cond_pointer(nullOwner, nonnull, 0);
+            print(nullValue == null); print(nullOwner.isOpen()); print(nonnull.isOpen()); nullOwner.close();
+            NativePtr nonnullValue = out_cond_pointer(nullOwner, nonnull, 1);
+            print(nonnullValue != null); print(nullOwner.isOpen()); print(nonnull.isOpen()); nonnull.close();
+            own NativeResource freed = new NativeResource(null, close_record);
+            print(out_cond_freed(freed)); print(freed.isOpen());
+            own NativeResource factory_out = new NativeResource(null, close_record);
+            own NativeResource factory_null = new NativeResource(out_cond_factory(factory_out, 0), close_record);
+            print(factory_null.isOpen()); print(factory_out.isOpen());
+            own NativeResource factory_out2 = new NativeResource(null, close_record);
+            own NativeResource factory = new NativeResource(out_cond_factory(factory_out2, 1), close_record);
+            print(factory.isOpen()); print(factory_out2.isOpen());
+            own NativeResource const_cond = new NativeResource(null, close_const_record);
+            print(out_cond_const(const_cond)); print(const_cond.isOpen()); const_cond.close();
+            own NativeResource fa = new NativeResource(open_record(1), close_record);
+            own NativeResource fb = new NativeResource(open_record(1), close_record);
+            own NativeResource oa = new NativeResource(null, close_record);
+            own NativeResource ob = new NativeResource(null, close_record);
+            own NativeResource fr0 = new NativeResource(
+                out_cond_transfer_factory(transfer fa, transfer fb, oa, ob, 0), close_record);
+            print(fa.isOpen()); print(fb.isOpen()); print(oa.isOpen()); print(ob.isOpen()); print(fr0.isOpen());
+            own NativeResource fc = new NativeResource(open_record(1), close_record);
+            own NativeResource fd = new NativeResource(open_record(1), close_record);
+            own NativeResource oc = new NativeResource(null, close_record);
+            own NativeResource od = new NativeResource(null, close_record);
+            own NativeResource fr1 = new NativeResource(
+                out_cond_transfer_factory(transfer fc, transfer fd, oc, od, 1), close_record);
+            print(fc.isOpen()); print(fd.isOpen()); print(oc.isOpen()); print(od.isOpen()); print(fr1.isOpen());
+            own NativeResource void_out = new NativeResource(null, close_record);
+            out_void(void_out); print(void_out.isOpen()); void_out.close();
         } }''')
         status, text, _ = run(conditional)
         expected = ("true\ntrue\nfalse\nfalse\nfalse\ntrue\n"
@@ -478,13 +478,13 @@ void main() { unsafe {
             raise RuntimeError(f"conditional owned outputs failed: {status}\nactual={text!r}\nexpected={expected!r}")
 
         for operation, error, opened in (
-            ("NativeResource s_out = new NativeResource(null, close_record); "
-             "NativeResource s_factory = new NativeResource(out_cond_factory(s_out, 2), close_record);",
+            ("own NativeResource outOwner = new NativeResource(null, close_record); "
+             "own NativeResource factory = new NativeResource(out_cond_factory(outOwner, 2), close_record);",
              "factory result aliases", 1),
-            ("NativeResource s_out = new NativeResource(null, close_record); out_cond_invalid(s_out);",
+            ("own NativeResource outOwner = new NativeResource(null, close_record); out_cond_invalid(outOwner);",
              "invalid Unicode scalar", 1),
-            ("NativeResource s_out = new NativeResource(null, close_record); char4 v_ch = 'A'; "
-             "out_cond_bad_borrow(s_out, v_ch);",
+            ("own NativeResource outOwner = new NativeResource(null, close_record); char4 chValue = 'A'; "
+             "out_cond_bad_borrow(outOwner, chValue);",
              "invalid Unicode scalar", 1),
         ):
             exe = build("void main() { unsafe {" + operation + "} }")
@@ -494,10 +494,10 @@ void main() { unsafe {
 
         # Predicate/result incompatibilities are diagnosed before codegen.
         for declaration, error in (
-            ('extern "C" c_int wrong(c_owned_out_if_true c_int v_p);', "require a bool"),
-            ('extern "C" bool wrong(c_owned_out_if_zero c_int v_p);', "require an integer result"),
-            ('extern "C" c_int wrong(c_owned_out_if_null c_int v_p);', "require a C pointer result"),
-            ('extern "C" void wrong(c_owned_out_if_nonzero c_int v_p);', "require an integer result"),
+            ('extern "C" c_int wrong(c_owned_out_if_true c_int p);', "require a bool"),
+            ('extern "C" bool wrong(c_owned_out_if_zero c_int p);', "require an integer result"),
+            ('extern "C" c_int wrong(c_owned_out_if_null c_int p);', "require a C pointer result"),
+            ('extern "C" void wrong(c_owned_out_if_nonzero c_int p);', "require an integer result"),
         ):
             source.write_text(declaration + " void main() {}", encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", source, output], root)
@@ -505,7 +505,7 @@ void main() { unsafe {
                 raise RuntimeError(f"invalid conditional output predicate accepted: {declaration}\n{text}")
 
         # Target C range checks are emitted for output literals as for transfers.
-        source.write_text(DECL + ' extern "C" c_signed_char bad(c_owned_out_if_eq(128) Record v_p); void main() {}',
+        source.write_text(DECL + ' extern "C" c_signed_char bad(c_owned_out_if_eq(128) Record p); void main() {}',
                           encoding="utf-8")
         header.write_text(original + "\nsigned char bad(struct Record **);\n")
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
@@ -514,9 +514,9 @@ void main() { unsafe {
             raise RuntimeError(f"header validation accepted out-of-range owned-output literal: {text}")
 
         source.write_text(DECL + '''void main() { unsafe {
-            NativeResource s_a = new NativeResource(null, close_record);
-            NativeResource s_b = new NativeResource(null, close_record);
-            out_cond_bool(s_a, s_b, true);
+            own NativeResource aOwner = new NativeResource(null, close_record);
+            own NativeResource bOwner = new NativeResource(null, close_record);
+            out_cond_bool(aOwner, bOwner, true);
         } }''', encoding="utf-8")
         header.write_text(original.replace("_Bool out_cond_bool(", "int out_cond_bool("))
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)

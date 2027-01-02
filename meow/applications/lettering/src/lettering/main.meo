@@ -8,159 +8,159 @@ import std.filesystem;
 import std.process;
 
 class Composer implements gui.View {
-    int64 v_image;
-    ui.Bounds e_box;
+    int64 imageValue;
+    embed ui.Bounds box;
     constructor() {
-        this.e_box = new ui.Bounds();
+        this.box = new ui.Bounds();
     }
 
-    ty.Edit v_pending;
-    string v_status;
+    ty.Edit pendingValue;
+    string statusValue;
 
-    void layout(ui.Context w_ui, gui.Input w_input) {
-        w_ui?.row(32, 0, 1);
-        w_ui?.label("Write a note");
-        w_ui?.row(200, 480, 1);
-        ui.Bounds w_view_box = this?.e_box;
-        if (w_ui?.bounds(w_view_box) != true) { throw gui.GuiError("field"); }
-        w_ui?.image(this?.v_image ?? 0);
-        w_ui?.row(36, 0, 3);
-        if (w_ui?.button("Undo", true) == true) { this?.v_pending = ty.Edit.Undo; }
-        if (w_ui?.button("Redo", true) == true) { this?.v_pending = ty.Edit.Redo; }
-        if (w_ui?.button("Select all", true) == true) { this?.v_pending = ty.Edit.SelectAll; }
-        w_ui?.row(28, 0, 1);
-        w_ui?.label(this?.v_status ?? "");
+    void layout(weak ui.Context uiView, weak gui.Input inputView) {
+        uiView?.row(32, 0, 1);
+        uiView?.label("Write a note");
+        uiView?.row(200, 480, 1);
+        weak ui.Bounds view_box = this?.box;
+        if (!(uiView?.bounds(view_box) ?? false)) { throw gui.GuiError("field"); }
+        uiView?.image(this?.imageValue ?? 0);
+        uiView?.row(36, 0, 3);
+        if ((uiView?.button("Undo", true) ?? false)) { this?.pendingValue = ty.Edit.Undo; }
+        if ((uiView?.button("Redo", true) ?? false)) { this?.pendingValue = ty.Edit.Redo; }
+        if ((uiView?.button("Select all", true) ?? false)) { this?.pendingValue = ty.Edit.SelectAll; }
+        uiView?.row(28, 0, 1);
+        uiView?.label(this?.statusValue ?? "");
     }
 }
 
-bool scripted(int64 v_i, int64 v_id, sdl.Event w_result) {
-    if (w_result == null) { return false; }
-    sdl.EventKind v_kind = sdl.EventKind.KeyDown;
-    string v_text = "";
-    int64 v_key = 0;
-    if (v_i == 0) { v_kind = sdl.EventKind.Focus; }
-    if (v_i == 1) { v_kind = sdl.EventKind.Edit; v_text = "pre"; }
-    if (v_i == 2) { v_kind = sdl.EventKind.Text; v_text = "café سلام"; }
-    if (v_i == 3) { v_key = 97; }
-    if (v_i == 4) { v_key = 120; }
-    if (v_i == 5) { v_key = 118; }
-    if (v_i == 6) { v_key = 122; }
-    if (v_i == 7) { v_key = 121; }
-    if (v_i >= 8) { v_kind = sdl.EventKind.Quit; }
-    w_result?.assign(v_kind, 0, v_id, 0, v_key, 0, 64, false, v_text, 0, 0,
+bool scripted(int64 iValue, int64 idValue, weak sdl.Event resultView) {
+    if (resultView == null) { return false; }
+    sdl.EventKind kindValue = sdl.EventKind.KeyDown;
+    string textValue2 = "";
+    int64 keyValue = 0;
+    if (iValue == 0) { kindValue = sdl.EventKind.Focus; }
+    if (iValue == 1) { kindValue = sdl.EventKind.Edit; textValue2 = "pre"; }
+    if (iValue == 2) { kindValue = sdl.EventKind.Text; textValue2 = "café سلام"; }
+    if (iValue == 3) { keyValue = 97; }
+    if (iValue == 4) { keyValue = 120; }
+    if (iValue == 5) { keyValue = 118; }
+    if (iValue == 6) { keyValue = 122; }
+    if (iValue == 7) { keyValue = 121; }
+    if (iValue >= 8) { kindValue = sdl.EventKind.Quit; }
+    resultView?.assign(kindValue, 0, idValue, 0, keyValue, 0, 64, false, textValue2, 0, 0,
                      0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, false); return true;
 }
 
 void main() {
-    bool v_demo = process.argumentAt(2) == "--demo";
-    NativeBuffer s_bytes = new NativeBuffer(16777216);
-    NativeBuffer w_bytes = s_bytes;
-    int64 v_n = filesystem.readBytes(process.argumentAt(0) ?? "SourceSansPro-Regular.otf", w_bytes);
-    ty.Font s_face = new ty.Font(w_bytes, v_n);
-    v_n = filesystem.readBytes(process.argumentAt(1) ?? "Amiri-Regular.ttf", w_bytes);
-    s_face.fallback(w_bytes, v_n);
-    NativeBuffer s_grid = new NativeBuffer(16 * 6 * 24 * 24 * 4);
-    NativeBuffer w_grid = s_grid;
-    s_face.grid(w_grid, 32, 95, 24);
-    NativeBuffer s_pixels = new NativeBuffer(480 * 200 * 4);
-    NativeBuffer w_pixels = s_pixels;
-    NativeBuffer s_eventText = new NativeBuffer(4096);
-    NativeBuffer w_eventText = s_eventText;
-    Composer s_view = new Composer();
-    Composer w_view = s_view;
-    gui.Session s_app = new gui.Session("Meo / Composer", 520, 420, v_demo);
+    bool demoValue = process.argumentOr(2, "") == "--demo";
+    own NativeBuffer bytesOwner = new NativeBuffer(16777216);
+    weak NativeBuffer bytesView = bytesOwner;
+    int64 nValue = filesystem.readBytes(process.argumentOr(0, "SourceSansPro-Regular.otf"), bytesView);
+    own ty.Font faceOwner = new ty.Font(bytesView, nValue);
+    nValue = filesystem.readBytes(process.argumentOr(1, "Amiri-Regular.ttf"), bytesView);
+    faceOwner.fallback(bytesView, nValue);
+    own NativeBuffer gridOwner = new NativeBuffer(16 * 6 * 24 * 24 * 4);
+    weak NativeBuffer gridView = gridOwner;
+    faceOwner.grid(gridView, 32, 95, 24);
+    own NativeBuffer pixels = new NativeBuffer(480 * 200 * 4);
+    weak NativeBuffer pixelsView = pixels;
+    own NativeBuffer eventTextOwner = new NativeBuffer(4096);
+    weak NativeBuffer eventText = eventTextOwner;
+    own Composer viewOwner = new Composer();
+    weak Composer viewData = &viewOwner;
+    own gui.Session app = new gui.Session("Meo / Composer", 520, 420, demoValue);
     try {
-        s_app.useGrid(w_grid, 32, 95, 63, 24);
-        s_app.textInput(true);
-        int64 v_i = 0;
-        bool v_focused = false;
-        bool v_dirty = true;
-        sdl.Event s_event = new sdl.Event();
-        sdl.Event w_event = s_event;
-        ty.Page s_page = new ty.Page();
-        ty.Page w_page = s_page;
+        app.useGrid(gridView, 32, 95, 63, 24);
+        app.textInput(true);
+        int64 iValue = 0;
+        bool focused = false;
+        bool dirty = true;
+        own sdl.Event eventOwner = new sdl.Event();
+        weak sdl.Event eventView = &eventOwner;
+        own ty.Page pageOwner = new ty.Page();
+        weak ty.Page pageView = &pageOwner;
         while (true) {
-            s_app.nextEvent(40, w_eventText, w_event);
-            if (v_demo) { scripted(v_i, s_app.id(), w_event); }
-            sdl.EventKind v_kind = s_event.v_kind;
-            if (v_kind == sdl.EventKind.Close || v_kind == sdl.EventKind.Quit) { break; }
-            if (v_kind == sdl.EventKind.Focus) { v_focused = true; }
-            if (v_kind == sdl.EventKind.Blur || v_kind == sdl.EventKind.Minimize) { v_focused = false; }
-            if (v_kind == sdl.EventKind.RenderLost || v_kind == sdl.EventKind.RenderReset) {
-                s_app.recreate();
-                s_view.v_image = 0;
-                v_dirty = true;
+            app.nextEvent(40, eventText, eventView);
+            if (demoValue) { scripted(iValue, app.id(), eventView); }
+            sdl.EventKind kindValue = eventOwner.kindValue;
+            if (kindValue == sdl.EventKind.Close || kindValue == sdl.EventKind.Quit) { break; }
+            if (kindValue == sdl.EventKind.Focus) { focused = true; }
+            if (kindValue == sdl.EventKind.Blur || kindValue == sdl.EventKind.Minimize) { focused = false; }
+            if (kindValue == sdl.EventKind.RenderLost || kindValue == sdl.EventKind.RenderReset) {
+                app.recreate();
+                viewOwner.imageValue = 0;
+                dirty = true;
                 continue;
             }
-            if (!v_dirty && v_kind == sdl.EventKind.None && s_view.v_pending == ty.Edit.Refresh) { continue; }
-            ty.Edit v_action = s_view.v_pending;
-            s_view.v_pending = ty.Edit.Refresh;
-            string v_insert = "";
-            bool v_shift = s_event.v_modifiers % 4 != 0;
-            int64 v_x = 0;
-            int64 v_y = 0;
-            if (v_focused && (v_kind == sdl.EventKind.Text || v_kind == sdl.EventKind.Edit)) {
-                v_action = ty.Edit.Insert;
-                if (v_kind == sdl.EventKind.Edit) { v_action = ty.Edit.Preedit; }
-                v_insert = s_event.v_text;
-            } else if (v_focused && v_kind == sdl.EventKind.ButtonDown) {
-                ui.Bounds w_box = s_view.e_box;
-                float64 v_dx = s_event.v_x - (w_box?.v_x ?? throw gui.GuiError("expired input"));
-                float64 v_dy = s_event.v_y - (w_box?.v_y ?? throw gui.GuiError("expired input"));
-                if (v_dx >= 0.0 && v_dx < 480.0 && v_dy >= 0.0 && v_dy < 200.0) {
-                    v_action = ty.Edit.Pointer;
-                    v_x = v_dx.toInt64();
-                    v_y = v_dy.toInt64();
+            if (!dirty && kindValue == sdl.EventKind.None && viewOwner.pendingValue == ty.Edit.Refresh) { continue; }
+            ty.Edit actionValue = viewOwner.pendingValue;
+            viewOwner.pendingValue = ty.Edit.Refresh;
+            string insert = "";
+            bool shift = eventOwner.modifiersValue % 4 != 0;
+            int64 xValue = 0;
+            int64 yValue = 0;
+            if (focused && (kindValue == sdl.EventKind.Text || kindValue == sdl.EventKind.Edit)) {
+                actionValue = ty.Edit.Insert;
+                if (kindValue == sdl.EventKind.Edit) { actionValue = ty.Edit.Preedit; }
+                insert = eventOwner.textValue2;
+            } else if (focused && kindValue == sdl.EventKind.ButtonDown) {
+                weak ui.Bounds boxView = &viewOwner.box;
+                float64 dxValue = eventOwner.xValue - (boxView?.xValue ?? throw gui.GuiError("expired input"));
+                float64 dyValue = eventOwner.yValue - (boxView?.yValue ?? throw gui.GuiError("expired input"));
+                if (dxValue >= 0.0 && dxValue < 480.0 && dyValue >= 0.0 && dyValue < 200.0) {
+                    actionValue = ty.Edit.Pointer;
+                    xValue = dxValue.toInt64();
+                    yValue = dyValue.toInt64();
                 }
-            } else if (v_focused && v_kind == sdl.EventKind.KeyDown) {
-                int64 v_key = s_event.v_key;
-                bool v_command = (s_event.v_modifiers / 64) % 4 != 0 || (s_event.v_modifiers / 1024) % 4 != 0;
-                if (v_command && v_key == 97) { v_action = ty.Edit.SelectAll; }
-                else if (v_command && v_key == 122) {
-                    v_action = ty.Edit.Undo;
-                    if (v_shift) { v_action = ty.Edit.Redo; }
-                } else if (v_command && v_key == 121) { v_action = ty.Edit.Redo; }
-                else if (v_command && (v_key == 99 || v_key == 120)) {
-                    string v_selected = s_face.value(true);
-                    if (v_selected != "") {
-                        s_app.setClipboardText(v_selected);
-                        if (v_key == 120) { v_action = ty.Edit.Delete; }
+            } else if (focused && kindValue == sdl.EventKind.KeyDown) {
+                int64 keyValue = eventOwner.keyValue;
+                bool commandValue = (eventOwner.modifiersValue / 64) % 4 != 0 || (eventOwner.modifiersValue / 1024) % 4 != 0;
+                if (commandValue && keyValue == 97) { actionValue = ty.Edit.SelectAll; }
+                else if (commandValue && keyValue == 122) {
+                    actionValue = ty.Edit.Undo;
+                    if (shift) { actionValue = ty.Edit.Redo; }
+                } else if (commandValue && keyValue == 121) { actionValue = ty.Edit.Redo; }
+                else if (commandValue && (keyValue == 99 || keyValue == 120)) {
+                    string selectedValue = faceOwner.value(true);
+                    if (selectedValue != "") {
+                        app.setClipboardText(selectedValue);
+                        if (keyValue == 120) { actionValue = ty.Edit.Delete; }
                     }
-                } else if (v_command && v_key == 118) {
-                    v_insert = s_app.clipboardText(w_eventText);
-                    if (v_insert != "") { v_action = ty.Edit.Insert; }
-                } else if (v_key == 8) { v_action = ty.Edit.Backspace; }
-                else if (v_key == 127) { v_action = ty.Edit.Delete; }
-                else if (s_event.v_scan == 79) { v_action = ty.Edit.Right; }
-                else if (s_event.v_scan == 80) { v_action = ty.Edit.Left; }
-                else if (s_event.v_scan == 81) { v_action = ty.Edit.Down; }
-                else if (s_event.v_scan == 82) { v_action = ty.Edit.Up; }
-                else if (s_event.v_scan == 74) { v_action = ty.Edit.Home; }
-                else if (s_event.v_scan == 77) { v_action = ty.Edit.End; }
+                } else if (commandValue && keyValue == 118) {
+                    insert = app.clipboardText(eventText);
+                    if (insert != "") { actionValue = ty.Edit.Insert; }
+                } else if (keyValue == 8) { actionValue = ty.Edit.Backspace; }
+                else if (keyValue == 127) { actionValue = ty.Edit.Delete; }
+                else if (eventOwner.scanValue == 79) { actionValue = ty.Edit.Right; }
+                else if (eventOwner.scanValue == 80) { actionValue = ty.Edit.Left; }
+                else if (eventOwner.scanValue == 81) { actionValue = ty.Edit.Down; }
+                else if (eventOwner.scanValue == 82) { actionValue = ty.Edit.Up; }
+                else if (eventOwner.scanValue == 74) { actionValue = ty.Edit.Home; }
+                else if (eventOwner.scanValue == 77) { actionValue = ty.Edit.End; }
             }
-            if (v_action != ty.Edit.Refresh || v_kind == sdl.EventKind.Blur) { v_dirty = true; }
-            if (v_dirty) {
+            if (actionValue != ty.Edit.Refresh || kindValue == sdl.EventKind.Blur) { dirty = true; }
+            if (dirty) {
                 try {
-                    s_face.edit(v_action, v_insert, v_shift, v_x, v_y, 24, 480, 200, w_pixels, w_page);
-                    s_view.v_status = "Lines " + s_page.v_lines.toString() + "    Caret byte " + s_page.v_caret.toString();
-                    if (v_action == ty.Edit.Preedit) { s_view.v_status = "Composing"; }
-                    int64 v_new = s_app.upload(480, 200, w_pixels);
-                    if (s_view.v_image > 0) { s_app.remove(s_view.v_image); }
-                    s_view.v_image = v_new;
-                } catch (ty.TextError v_reject) {
-                    if (v_demo || s_view.v_image == 0) { rethrow; }
-                    s_view.v_status = "Edit rejected " + v_reject.v_code.toString();
+                    faceOwner.edit(actionValue, insert, shift, xValue, yValue, 24, 480, 200, pixelsView, pageView);
+                    viewOwner.statusValue = "Lines " + pageOwner.linesValue.toString() + "    Caret byte " + pageOwner.caretValue.toString();
+                    if (actionValue == ty.Edit.Preedit) { viewOwner.statusValue = "Composing"; }
+                    int64 newValue = app.upload(480, 200, pixelsView);
+                    if (viewOwner.imageValue > 0) { app.remove(viewOwner.imageValue); }
+                    viewOwner.imageValue = newValue;
+                } catch (ty.TextError reject) {
+                    if (demoValue || viewOwner.imageValue == 0) { rethrow; }
+                    viewOwner.statusValue = "Edit rejected " + reject.codeValue.toString();
                 }
-                v_dirty = false;
+                dirty = false;
             }
-            if (!s_app.frame(w_view, w_event)) { break; }
-            if (v_demo) {
-                string v_expected = "café سلام";
-                if (v_i < 2 || v_i == 4 || v_i == 6) { v_expected = ""; }
-                if (s_face.value(false) != v_expected) { throw gui.GuiError("edit " + v_i.toString()); }
+            if (!app.frame(viewData, eventView)) { break; }
+            if (demoValue) {
+                string expectedValue = "café سلام";
+                if (iValue < 2 || iValue == 4 || iValue == 6) { expectedValue = ""; }
+                if (faceOwner.value(false) != expectedValue) { throw gui.GuiError("edit " + iValue.toString()); }
             }
-            v_i = v_i + 1;
+            iValue = iValue + 1;
         }
-    } finally { s_app.close(); s_face.close(); }
+    } finally { app.close(); faceOwner.close(); }
     print("composer closed");
 }

@@ -1,43 +1,46 @@
 import std.console { print };
 
 class Address {
-    string v_city;
-    int64? v_latitude;
-    constructor(string v_city, int64? v_latitude) {
-        this.v_city = v_city;
-        this.v_latitude = v_latitude;
+    string city;
+    int64 latitude;
+    bool hasLatitude;
+    constructor(string city, bool present, int64 latitude) {
+        this.city = city;
+        this.hasLatitude = present;
+        this.latitude = latitude;
     }
 }
 class Order {
-    int64 v_id;
-    Address e_address;
-    string? v_note;
-    constructor(int64 v_id, string? v_note) {
-        this.v_id = v_id;
-        this.v_note = v_note;
+    int64 idValue;
+    embed List<embed Address> addresses = new List<embed Address>();
+    string noteValue;
+    constructor(int64 idValue, string noteValue) {
+        this.idValue = idValue;
+        this.noteValue = noteValue;
     }
 }
 class Registry {
-    static Order w_order;
-    static int64 v_reads;
+    static weak Order orderView;
+    static int64 reads;
 
     static weak Order fetch() {
-        Registry.v_reads = Registry.v_reads + 1;
-        return Registry.w_order;
+        Registry.reads = Registry.reads + 1;
+        return Registry.orderView;
     }
 
-    static string describe(Order w_order) {
-        switch (w_order) {
+    static string describe(weak Order orderView) {
+        switch (orderView) {
             case null: return "no order";
             default:
-                string? v_city = w_order?.e_address?.v_city;
-                if (v_city == null) { return `order ${w_order?.v_id}: no address`; }
-                int64? v_lat = w_order?.e_address?.v_latitude;
-                if (v_lat == null) { return `${v_city}: no coordinates`; }
-                string? v_note = w_order?.v_note;
-                return switch (v_note) {
-                    case null => `${v_city} at ${v_lat}`,
-                    default => `${v_city} at ${v_lat}: ${v_note}`
+                if ((orderView?.addresses?.count() ?? 0) == 0) { return `order ${orderView?.idValue ?? 0}: no address`; }
+                string city = orderView?.addresses?.[0]?.city ?? "";
+
+                int64 lat = orderView?.addresses?.[0]?.latitude ?? 0;
+                if (!(orderView?.addresses?.[0]?.hasLatitude ?? false)) { return `${city}: no coordinates`; }
+                string noteValue = orderView?.noteValue ?? "";
+                return switch (noteValue) {
+                    case "" => `${city} at ${lat}`,
+                    default => `${city} at ${lat}: ${noteValue}`
                 };
         }
     }
@@ -45,39 +48,39 @@ class Registry {
 
 void main() {
     print(Registry.describe(Registry.fetch()) == "no order");
-    Order s_order = new Order(1, `delivery ${1}`);
-    Registry.w_order = s_order;
+    own Order orderOwner = new Order(1, `delivery ${1}`);
+    Registry.orderView = &orderOwner;
     print(Registry.describe(Registry.fetch()) == "order 1: no address");
-    s_order.e_address = new Address(`Hanoi ${2}`, null);
+    orderOwner.addresses?.add(new Address(`Hanoi ${2}`, false, 0));
     print(Registry.describe(Registry.fetch()) == "Hanoi 2: no coordinates");
-    s_order.e_address = new Address("Hanoi", 21);
-    s_order.v_note = null;
+    orderOwner.addresses?.replaceAt(0, new Address("Hanoi", true, 21));
+    orderOwner.noteValue = "";
     print(Registry.describe(Registry.fetch()) == "Hanoi at 21");
-    s_order.v_note = `office ${4}`;
+    orderOwner.noteValue = `office ${4}`;
     print(Registry.describe(Registry.fetch()) == "Hanoi at 21: office 4");
-    print(Registry.v_reads == 5);
+    print(Registry.reads == 5);
 
-    switch (Registry.w_order) {
-        case is Order w_live:
-            string? v_city = w_live?.e_address?.v_city;
-            int64? v_latitude = w_live?.e_address?.v_latitude;
-            string? v_note = w_live?.v_note;
-            Registry.w_order = null;
-            s_order.e_address = null;
-            print(v_city == "Hanoi" && v_latitude == 21 && v_note == "office 4");
+    switch (Registry.orderView) {
+        case is weak Order liveView:
+            string city = liveView?.addresses?.[0]?.city ?? "";
+            int64 latitude = liveView?.addresses?.[0]?.latitude ?? 0;
+            string noteValue = liveView?.noteValue ?? "";
+            Registry.orderView = null;
+            orderOwner.addresses?.clear();
+            print(city == "Hanoi" && latitude == 21 && noteValue == "office 4");
         default: print(false);
     }
-    print(Registry.w_order == null);
+    print(Registry.orderView == null);
 
-    Order s_noteOnly = new Order(5, `leave at door ${5}`);
-    switch (s_noteOnly.e_address) {
-        case null: print(s_noteOnly.v_note == "leave at door 5");
+    own Order noteOnly = new Order(5, `leave at door ${5}`);
+    switch (noteOnly.addresses?.isEmpty() ?? false) {
+        case true: print(noteOnly.noteValue == "leave at door 5");
         default: print(false);
     }
 
-    s_order.e_address = new Address("Hue", null);
-    switch (s_order.e_address) {
-        case is Address w_address: print(w_address?.v_latitude == null && w_address?.v_city == "Hue");
+    orderOwner.addresses?.add(new Address("Hue", false, 0));
+    switch (orderOwner.addresses?.[0]) {
+        case is weak Address addressView: print(!(addressView?.hasLatitude ?? true) && (addressView?.city ?? "") == "Hue");
         default: print(false);
     }
 }

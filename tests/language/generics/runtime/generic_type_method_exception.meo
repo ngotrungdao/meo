@@ -1,31 +1,31 @@
-import std.console { print }; exception Failure { string v_message; }
+import std.console { print }; exception Failure { string message; }
 
 class Note {}
 class Worker<T : object> {
-    U fail<U : value>(T w_item, U v_value) {
-        string v_message = `failed:${v_value}`;
-        throw Failure(v_message);
+    U fail<U : value>(weak T itemView, U valueData) {
+        string messageValue = `failed:${valueData}`;
+        throw Failure(messageValue);
     }
 }
 
-U failJob<T : unmanaged, U : value>(T v_job, U v_value) {
-    string v_message = `job:${v_value}`;
-    throw Failure(v_message);
+U failJob<T : unmanaged, U : value>(T jobValue, U valueData) {
+    string messageValue = `job:${valueData}`;
+    throw Failure(messageValue);
 }
 
 void main() {
-    Note s_note = new Note();
-    Note w_note = s_note;
-    Worker<Note> s_worker = new Worker<Note>();
+    own Note noteOwner = new Note();
+    weak Note noteView = &noteOwner;
+    own Worker<Note> workerOwner = new Worker<Note>();
     try {
-        s_worker.fail(w_note, `item:${7}`);
-    } catch (Failure v_error) {
-        print(v_error.v_message);
+        workerOwner.fail(noteView, `item:${7}`);
+    } catch (Failure errorValue) {
+        print(errorValue.message);
     }
-    int64 v_job = (1);
+    int64 jobValue = (1);
     try {
-        failJob(v_job, `item:${8}`);
-    } catch (Failure v_job_error) {
-        print(v_job_error.v_message);
+        failJob(jobValue, `item:${8}`);
+    } catch (Failure job_error) {
+        print(job_error.message);
     }
 }

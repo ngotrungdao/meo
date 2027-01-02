@@ -1,8 +1,8 @@
 module geometry;
 
-int64 _multiply(int64 v_left, int64 v_right) { return v_left * v_right; }
+int64 _multiply(int64 leftValue, int64 rightValue) { return leftValue * rightValue; }
 int64 internal_number() { return 2; }
 
-class _Hidden { int64 v_value; }
+class _Hidden { int64 valueData; }
 
 class _PrivateCounter {}

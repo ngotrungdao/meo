@@ -1,4 +1,4 @@
 class Note {}
 class Other {}
-class Owner<T : object> { T e_note; }
-void main() { Owner<Note> s_owner = new Owner<Other>(); }
+class Owner<T : object> { embed T noteChild; constructor() { this.noteChild = new T(); } }
+void main() { own Owner<Note> ownerData = new Owner<Other>(); }

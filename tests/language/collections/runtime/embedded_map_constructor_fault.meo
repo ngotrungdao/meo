@@ -1,23 +1,23 @@
-class Child { string v_label; }
+class Child { string labelValue; }
 
 class Item {
-    Child e_child;
+    embed Child childData;
 
-    constructor(bool v_fail, Map<string, weak Child> w_observers) {
-        this.e_child = new Child();
-        this.e_child?.v_label = "owned:" + "buffer";
-        Child w_view_child = this.e_child;
-        w_observers?.insert("staged:" + "child", w_view_child);
-        if (v_fail) {
-            int64 v_error = 1 / 0;
+    constructor(bool failValue, weak Map<string, weak Child> observersView) {
+        this.childData = new Child();
+        this.childData?.labelValue = "owned:" + "buffer";
+        weak Child view_child = &this.childData;
+        observersView?.insert("staged:" + "child", view_child);
+        if (failValue) {
+            int64 errorValue = 1 / 0;
         }
     }
 }
 
 void main() {
-    Map<string, weak Child> s_observers = new Map<string, weak Child>();
-    Map<string, weak Child> w_ref_observers = s_observers;
-    Map<string, embed Item> s_items = new Map<string, embed Item>();
-    s_items.insert("key", new Item(false, null));
-    s_items.replace("k" + "ey", new Item(true, w_ref_observers));
+    own Map<string, weak Child> observers = new Map<string, weak Child>();
+    weak Map<string, weak Child> ref_observers = &observers;
+    own Map<string, embed Item> items = new Map<string, embed Item>();
+    items.insert("key", new Item(false, null));
+    items.replace("k" + "ey", new Item(true, ref_observers));
 }

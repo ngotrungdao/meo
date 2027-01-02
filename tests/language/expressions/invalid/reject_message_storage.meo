@@ -1,2 +1,2 @@
-class Box<T : message> { T v_item; }
-void main() { Box<Sender<int64>> s_box = new Box<Sender<int64>>(); }
+class Box<T : message> { T itemValue; }
+void main() { own Box<Sender<int64>> boxOwner = new Box<Sender<int64>>(); }

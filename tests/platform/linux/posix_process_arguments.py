@@ -63,7 +63,7 @@ def check_process_arguments(compiler, cc, env):
         sweep_io_allocations(probe, b"", b"true\n", "Process argument copy and print", env=env)
         source.write_text("module app; import std.console { print }; import std.process as p; void main() { "
                           "p.setExitCode(41); try { p.setExitCode(-1); } "
-                          "catch (p.ProcessError v_error) { print(v_error.v_operation); } "
+                          "catch (p.ProcessError errorValue) { print(errorValue.operationValue); } "
                           "p.setExitCode(300); }", encoding="utf-8")
         run([compiler, source])
         if run([executable], status=44).stdout != "exitCode\n":

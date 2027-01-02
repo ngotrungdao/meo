@@ -1,70 +1,71 @@
-import std.console { print }; int64 next(int64 v_counter) {
-    v_counter = v_counter + 1;
-    return v_counter;
+import std.console { print }; int64 next(int64 counter) {
+    counter = counter + 1;
+    return counter;
 }
 
-T identity<T : value>(T v_input) {
-    T v_copy = v_input;
-    return v_copy;
+T identity<T : value>(T inputValue) {
+    T copyValue = inputValue;
+    return copyValue;
 }
 
-T default_value<T : value>() { T v_value; return v_value; }
+T default_value<T : value>() { T valueData; return valueData; }
 
-T first<T : value, U : value>(T v_input, {U v_other}) {
-    return identity(v_input);
+T first<T : value, U : value>(T inputValue, {U otherValue}) {
+    return identity(inputValue);
 }
 
-T recurse<T : value>(T v_input, int64 v_depth) {
-    if (v_depth == 0) { return identity(v_input); }
-    return recurse(v_input, v_depth - 1);
+T recurse<T : value>(T inputValue, int64 depthValue) {
+    if (depthValue == 0) { return identity(inputValue); }
+    return recurse(inputValue, depthValue - 1);
 }
 
-T same<T : value>(T v_first, T v_second) { return v_first; }
+T same<T : value>(T firstValue, T secondValue) { return firstValue; }
 
-T? optional<T : value>(T? v_input) { return v_input; }
+T optional<T : value>(T inputValue) { return inputValue; }
 
-string render<T : value>(T v_input) { return `value:${identity(v_input)}`; }
+string render<T : value>(T inputValue) { return `value:${identity(inputValue)}`; }
 
-int64 count_one<T : value>(T v_item) {
-    List<T> s_values = new List<T>();
-    s_values.add(v_item);
-    return s_values.count();
+int64 count_one<T : value>(T itemValue) {
+    own List<T> valuesOwner = new List<T>();
+    valuesOwner.add(itemValue);
+    return valuesOwner.count();
 }
 
 void main() {
+    own Map<int64,string> missingNames = new Map<int64,string>();
     print(identity("Bình") == "Bình");
     print(identity(9) == 9);
     print(identity(true));
     print(identity(2.5) == 2.5);
-    float32 v_single = identity(1.5);
-    print(v_single == 1.5);
+    float32 single = identity(1.5);
+    print(single == 1.5);
 
-    int64 v_counter;
-    v_counter = identity(next(v_counter));
-    print(v_counter == 1);
-    print(identity(v_counter) == 1);
-    int64 v_copy = identity(v_counter);
-    v_copy = next(v_copy);
-    print(v_copy == 2 && v_counter == 1);
+    int64 counter;
+    counter = identity(next(counter));
+    print(counter == 1);
+    print(identity(counter) == 1);
+    int64 copyValue = identity(counter);
+    copyValue = next(copyValue);
+    print(copyValue == 2 && counter == 1);
 
-    string v_text = `dynamic:${17}`;
-    string v_copy_text = recurse(v_text, 3);
-    print(v_copy_text == identity<string>(v_text));
-    print(first(v_copy_text, v_other = identity(true)) == v_text);
-    print(render(first(v_copy_text, v_other = 3)) == "value:dynamic:17");
-    print(count_one(v_text) == 1);
-    print(identity(v_text).contains("dynamic"));
+    string textValue2 = `dynamic:${17}`;
+    string copy_text = recurse(textValue2, 3);
+    print(copy_text == identity<string>(textValue2));
+    print(first(copy_text, otherValue = identity(true)) == textValue2);
+    print(render(first(copy_text, otherValue = 3)) == "value:dynamic:17");
+    print(count_one(textValue2) == 1);
+    print(identity(textValue2).contains("dynamic"));
 
-    string v_empty = identity(default_value());
-    print(v_empty == "");
-    print(same(default_value(), v_text) == "");
+    string emptyValue = identity(default_value());
+    print(emptyValue == "");
+    print(same(default_value(), textValue2) == "");
     print(same(1, 2.5) == 1.0);
-    string? v_missing = identity(null);
-    print(v_missing == null);
-    print(identity(v_missing) == null);
-    string? v_optional = optional(v_text);
-    print((v_optional ?? "") == v_text);
-    string? v_optional_missing = optional(null);
-    print(v_optional_missing == null);
-    identity(`discard:${v_text}`);
+    string missingValue = identity(missingNames[0] ?? "");
+    print(missingValue == "");
+    print(identity(missingValue) == "");
+    string optionalValue = optional(textValue2);
+    print((optionalValue) == textValue2);
+    string optional_missing = optional(missingNames[1] ?? "none");
+    print(optional_missing == "none");
+    identity(`discard:${textValue2}`);
 }

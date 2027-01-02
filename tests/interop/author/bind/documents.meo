@@ -2,180 +2,180 @@
 exception Failed {}
 
 string referenceDigest() {
-    Receipt s_report = new Receipt("windows-x86_64", "x86_64-w64-windows-gnu");
-    s_report.e_files?.add(new ReceiptFile("answer.meo", "8ad2117bc6963c51f4ee64af8ab7aa02c11798e26db930196ce8c2403f6fdc9f"));
-    return s_report.digest(512);
+    own Receipt reportOwner = new Receipt("windows-x86_64", "x86_64-w64-windows-gnu");
+    reportOwner.filesChild?.add(new ReceiptFile("answer.meo", "8ad2117bc6963c51f4ee64af8ab7aa02c11798e26db930196ce8c2403f6fdc9f"));
+    return reportOwner.digest(512);
 }
 
 void numbers() {
-    Wide s_one = new Wide();
-    Wide w_one = s_one;
-    Wide s_sign = new Wide();
-    Wide w_sign = s_sign;
-    Wide s_min = new Wide();
-    Wide w_min = s_min;
-    Wide s_unsigned = new Wide();
-    Wide w_unsigned = s_unsigned;
-    Wide s_negOne = new Wide();
-    Wide w_negOne = s_negOne;
-    Wide s_scratch = new Wide();
-    Wide w_scratch = s_scratch;
-    Wide s_result = new Wide();
-    Wide w_result = s_result;
-    authorInteger("1", w_one);
-    authorInteger("-1", w_negOne);
-    shiftWide(w_one, 63, w_sign);
-    authorInteger("-9223372036854775808", w_min);
-    authorInteger("18446744073709551615", w_unsigned);
-    addWide(w_min, w_sign, w_result);
-    if (!s_result.matches(0,0,0,0) || wideText(w_unsigned) != "18446744073709551615") { throw Failed(); }
-    shiftWide(w_one, 64, w_scratch);
-    subtractWide(w_scratch, w_one, w_result);
-    if (wideText(w_result) != wideText(w_unsigned)) { throw Failed(); }
-    andWide(w_min, w_unsigned, w_result);
-    if (wideText(w_result) != wideText(w_sign)) { throw Failed(); }
-    multiplyWide(w_min, w_sign, w_result);
-    if (wideText(w_result) != "-85070591730234615865843651857942052864") { throw Failed(); }
-    measuredInteger(0, 0, 0, 32768, true, w_result);
-    if (wideText(w_result) != wideText(w_min)) { throw Failed(); }
-    measuredInteger(65535, 65535, 65535, 65535, false, w_result);
-    if (wideText(w_result) != wideText(w_unsigned) || assertionBits(w_negOne) != "18446744073709551615" ||
-        !lessWide(w_min, w_unsigned)) { throw Failed(); }
-    authorInteger("2", w_result);
-    powerOfTwo(w_result, 63, w_result);
-    if (wideText(w_result) != wideText(w_sign)) { throw Failed(); }
-    try { measuredInteger(-1,0,0,0,false,w_result); throw Failed(); } catch (ReviewError v_fragment) {}
-    try { powerOfTwo(w_one, 3, w_result); throw Failed(); } catch (ReviewError v_power) {}
-    Wide s_low = new Wide();
-    Wide w_low = s_low;
-    Wide s_high = new Wide();
-    Wide w_high = s_high;
-    shiftWide(w_min, 64, w_low);
-    subtractWide(w_sign, w_one, w_high);
-    multiplyWide(w_high, w_scratch, w_high);
-    addWide(w_high, w_unsigned, w_high);
-    authorInteger("-2147483648", w_result);
-    if (wideText(w_high) != "170141183460469231731687303715884105727" ||
-        wideText(w_low) != "-170141183460469231731687303715884105728" ||
-        authorIndex(w_result) != -2147483648) { throw Failed(); }
-    try { addWide(w_high, w_one, w_high); throw Failed(); } catch (ReviewError v_a) {}
-    try { subtractWide(w_low, w_one, w_low); throw Failed(); } catch (ReviewError v_b) {}
-    try { shiftWide(w_one, -1, w_result); throw Failed(); } catch (ReviewError v_c) {}
-    try { shiftWide(w_one, 65, w_result); throw Failed(); } catch (ReviewError v_d) {}
-    try { multiplyWide(w_low, w_negOne, w_result); throw Failed(); } catch (ReviewError v_e) {}
-    try { authorIndex(w_sign); throw Failed(); } catch (ReviewError v_f) {}
-    if (wideText(w_high) != "170141183460469231731687303715884105727" ||
-        wideText(w_low) != "-170141183460469231731687303715884105728") { throw Failed(); }
+    own Wide oneOwner = new Wide();
+    weak Wide oneView = &oneOwner;
+    own Wide signOwner = new Wide();
+    weak Wide sign = &signOwner;
+    own Wide minOwner = new Wide();
+    weak Wide minView = &minOwner;
+    own Wide unsignedOwner = new Wide();
+    weak Wide unsigned = &unsignedOwner;
+    own Wide negOneOwner = new Wide();
+    weak Wide negOne = &negOneOwner;
+    own Wide scratchOwner = new Wide();
+    weak Wide scratch = &scratchOwner;
+    own Wide resultOwner = new Wide();
+    weak Wide resultView = &resultOwner;
+    authorInteger("1", oneView);
+    authorInteger("-1", negOne);
+    shiftWide(oneView, 63, sign);
+    authorInteger("-9223372036854775808", minView);
+    authorInteger("18446744073709551615", unsigned);
+    addWide(minView, sign, resultView);
+    if (!resultOwner.matches(0,0,0,0) || wideText(unsigned) != "18446744073709551615") { throw Failed(); }
+    shiftWide(oneView, 64, scratch);
+    subtractWide(scratch, oneView, resultView);
+    if (wideText(resultView) != wideText(unsigned)) { throw Failed(); }
+    andWide(minView, unsigned, resultView);
+    if (wideText(resultView) != wideText(sign)) { throw Failed(); }
+    multiplyWide(minView, sign, resultView);
+    if (wideText(resultView) != "-85070591730234615865843651857942052864") { throw Failed(); }
+    measuredInteger(0, 0, 0, 32768, true, resultView);
+    if (wideText(resultView) != wideText(minView)) { throw Failed(); }
+    measuredInteger(65535, 65535, 65535, 65535, false, resultView);
+    if (wideText(resultView) != wideText(unsigned) || assertionBits(negOne) != "18446744073709551615" ||
+        !lessWide(minView, unsigned)) { throw Failed(); }
+    authorInteger("2", resultView);
+    powerOfTwo(resultView, 63, resultView);
+    if (wideText(resultView) != wideText(sign)) { throw Failed(); }
+    try { measuredInteger(-1,0,0,0,false,resultView); throw Failed(); } catch (ReviewError fragmentValue) {}
+    try { powerOfTwo(oneView, 3, resultView); throw Failed(); } catch (ReviewError power) {}
+    own Wide lowOwner = new Wide();
+    weak Wide low = &lowOwner;
+    own Wide highOwner = new Wide();
+    weak Wide highView = &highOwner;
+    shiftWide(minView, 64, low);
+    subtractWide(sign, oneView, highView);
+    multiplyWide(highView, scratch, highView);
+    addWide(highView, unsigned, highView);
+    authorInteger("-2147483648", resultView);
+    if (wideText(highView) != "170141183460469231731687303715884105727" ||
+        wideText(low) != "-170141183460469231731687303715884105728" ||
+        authorIndex(resultView) != -2147483648) { throw Failed(); }
+    try { addWide(highView, oneView, highView); throw Failed(); } catch (ReviewError aValue) {}
+    try { subtractWide(low, oneView, low); throw Failed(); } catch (ReviewError bValue) {}
+    try { shiftWide(oneView, -1, resultView); throw Failed(); } catch (ReviewError cValue) {}
+    try { shiftWide(oneView, 65, resultView); throw Failed(); } catch (ReviewError dValue) {}
+    try { multiplyWide(low, negOne, resultView); throw Failed(); } catch (ReviewError e) {}
+    try { authorIndex(sign); throw Failed(); } catch (ReviewError f) {}
+    if (wideText(highView) != "170141183460469231731687303715884105727" ||
+        wideText(low) != "-170141183460469231731687303715884105728") { throw Failed(); }
 }
 
-void traverse(bool v_scan) {
-    string v_data = "[" + "1,".repeat(1023) + "1]";
-    json.Document s_array = new json.Document(v_data, 4096, 1025, 1);
-    json.Node w_root = s_array.root();
-    int64 v_count = 0;
-    json.Node w_next = s_array.first(w_root);
-    while (w_next != null) {
-        json.Node w_item = w_next;
-        if (s_array.value(w_item) != "1") { throw Failed(); }
-        v_count = v_count + 1;
-        if (v_scan) { w_next = s_array.next(w_root, w_item); }
-        else { w_next = s_array.at(w_root, v_count); }
+void traverse(bool scanValue) {
+    string dataValue = "[" + "1,".repeat(1023) + "1]";
+    own json.Document array = new json.Document(dataValue, 4096, 1025, 1);
+    weak json.Node rootView = array.root();
+    int64 countValue = 0;
+    weak json.Node nextView = array.first(rootView);
+    while (nextView != null) {
+        weak json.Node itemView = nextView;
+        if (array.value(itemView) != "1") { throw Failed(); }
+        countValue = countValue + 1;
+        if (scanValue) { nextView = array.next(rootView, itemView); }
+        else { nextView = array.at(rootView, countValue); }
     }
-    if (v_count != 1024) { throw Failed(); }
-    console.writeExact(v_count.toString());
+    if (countValue != 1024) { throw Failed(); }
+    console.writeExact(countValue.toString());
 }
 
 void validateDocuments() {
     numbers();
-    string v_max = "[".repeat(100) + "0" + "]".repeat(100);
-    if (authorJson(v_max, false, 256) != v_max) { throw Failed(); }
-    try { authorJson("[" + v_max + "]", false, 256); throw Failed(); }
-    catch (json.JsonError v_depth) { if (v_depth.v_offset != 101) { throw Failed(); } }
+    string max = "[".repeat(100) + "0" + "]".repeat(100);
+    if (authorJson(max, false, 256) != max) { throw Failed(); }
+    try { authorJson("[" + max + "]", false, 256); throw Failed(); }
+    catch (json.JsonError depthValue) { if (depthValue.offsetValue != 101) { throw Failed(); } }
     try { authorJson("{\"a\":1,\"\\u0061\":2}", false, 64); throw Failed(); }
-    catch (json.JsonError v_dup) { if (v_dup.v_offset != 7) { throw Failed(); } }
-    try { authorJson("1e2", false, 64); throw Failed(); } catch (ReviewError v_number) {}
-    try { manifestJson("a = 1.25", 64); throw Failed(); } catch (ReviewError v_float) {}
-    try { manifestJson("a = 2000-01-01", 64); throw Failed(); } catch (ReviewError v_day) {}
+    catch (json.JsonError dup) { if (dup.offsetValue != 7) { throw Failed(); } }
+    try { authorJson("1e2", false, 64); throw Failed(); } catch (ReviewError numberValue) {}
+    try { manifestJson("a = 1.25", 64); throw Failed(); } catch (ReviewError floatValue) {}
+    try { manifestJson("a = 2000-01-01", 64); throw Failed(); } catch (ReviewError dayValue) {}
     try { manifestJson("a=1\na=2", 64); throw Failed(); }
-    catch (toml.TomlError v_duplicate) {
-        if (v_duplicate.v_path != "a" || !v_duplicate.v_reason.contains("line 2")) { throw Failed(); }
+    catch (toml.TomlError duplicateValue) {
+        if (duplicateValue.pathValue != "a" || !duplicateValue.reasonValue.contains("line 2")) { throw Failed(); }
     }
     try { authorJson(filesystem.readText("invalid.json", 64), false, 64); throw Failed(); }
-    catch (filesystem.FileError v_encoding) { if (v_encoding.v_operation != "encoding") { throw Failed(); } }
-    json.Document s_host = new json.Document("{\"new\":[0,1],\"other\":null}", 64, 8, 3);
-    json.Node w_root = s_host.root();
-    json.Node w_first = s_host.first(w_root);
-    json.Node w_last = s_host.next(w_root, w_first);
-    if (s_host.key(w_first) != "new" || s_host.key(w_last) != "other" ||
-        s_host.kind(w_last) != json.Kind.Null || s_host.child(w_root, "missing") != null) { throw Failed(); }
-    json.Node w_stale = null;
+    catch (filesystem.FileError encodingValue) { if (encodingValue.operationValue != "encoding") { throw Failed(); } }
+    own json.Document host = new json.Document("{\"new\":[0,1],\"other\":null}", 64, 8, 3);
+    weak json.Node rootView = host.root();
+    weak json.Node firstView = host.first(rootView);
+    weak json.Node last = host.next(rootView, firstView);
+    if (host.key(firstView) != "new" || host.key(last) != "other" ||
+        host.kind(last) != json.Kind.Null || host.child(rootView, "missing") != null) { throw Failed(); }
+    weak json.Node staleView = null;
     {
-        json.Document s_other = new json.Document("[1]", 4, 2, 1);
-        w_stale = s_other.root();
-        try { s_host.encodeNode(w_stale, false, 32); throw Failed(); } catch (json.JsonError v_foreign) {}
+        own json.Document otherOwner = new json.Document("[1]", 4, 2, 1);
+        staleView = otherOwner.root();
+        try { host.encodeNode(staleView, false, 32); throw Failed(); } catch (json.JsonError foreign) {}
     }
-    try { s_host.first(w_stale); throw Failed(); } catch (json.JsonError v_expired) {}
-    Receipt s_r = new Receipt("test", "é😀");
-    s_r.e_files?.add(new ReceiptFile("z", "a\n\t"));
-    s_r.e_files?.add(new ReceiptFile("a", "\"\\"));
-    s_r.e_empty?.add("dir");
-    string v_pretty = s_r.encode(true, 512);
-    try { s_r.encode(true, v_pretty.byteLength() - 1); throw Failed(); } catch (json.JsonError v_small) {}
-    s_r.e_files?.add(new ReceiptFile("z", "duplicate"));
-    try { s_r.digest(512); throw Failed(); } catch (json.JsonError v_bad) {}
-    console.writeExact(referenceDigest() + "\n" + manifestJson("[app]\n\"x~/y\"=[true,-2,\"é\"]", 256) + "\n" + v_pretty);
+    try { host.first(staleView); throw Failed(); } catch (json.JsonError expiredValue) {}
+    own Receipt rOwner = new Receipt("test", "é😀");
+    rOwner.filesChild?.add(new ReceiptFile("z", "a\n\t"));
+    rOwner.filesChild?.add(new ReceiptFile("a", "\"\\"));
+    rOwner.emptyChild?.add("dir");
+    string prettyValue = rOwner.encode(true, 512);
+    try { rOwner.encode(true, prettyValue.byteLength() - 1); throw Failed(); } catch (json.JsonError small) {}
+    rOwner.filesChild?.add(new ReceiptFile("z", "duplicate"));
+    try { rOwner.digest(512); throw Failed(); } catch (json.JsonError badValue) {}
+    console.writeExact(referenceDigest() + "\n" + manifestJson("[app]\n\"x~/y\"=[true,-2,\"é\"]", 256) + "\n" + prettyValue);
 }
 
-int64 rootCount(string v_bytes) {
-    NativeBuffer s_data = new NativeBuffer(v_bytes.byteLength());
-    NativeBuffer w_data = s_data;
-    int64 v_end = text.encodeUtf8(v_bytes, w_data, 0);
-    int64 v_index = 0;
-    int64 v_total = 0;
+int64 rootCount(string bytesValue) {
+    own NativeBuffer dataOwner = new NativeBuffer(bytesValue.byteLength());
+    weak NativeBuffer dataView = dataOwner;
+    int64 endValue = text.encodeUtf8(bytesValue, dataView, 0);
+    int64 indexValue = 0;
+    int64 total = 0;
     while (true) {
-        v_index = clangSpace(w_data, v_index, v_end);
-        if (v_index == v_end) { break; }
-        int64 v_next = clangRootEnd(w_data, v_index, v_end);
-        json.Document s_checked = new json.Document(text.decodeUtf8(w_data, v_index, v_next - v_index), 256, 64, 10);
-        v_index = v_next;
-        v_total = v_total + 1;
+        indexValue = clangSpace(dataView, indexValue, endValue);
+        if (indexValue == endValue) { break; }
+        int64 nextValue = clangRootEnd(dataView, indexValue, endValue);
+        own json.Document checkedOwner = new json.Document(text.decodeUtf8(dataView, indexValue, nextValue - indexValue), 256, 64, 10);
+        indexValue = nextValue;
+        total = total + 1;
     }
-    return v_total;
+    return total;
 }
 
 void main() {
-    ArchiveState s_budget = new ArchiveState();
-    s_budget.account("one",v_documentLimit-1,8);
-    s_budget.account("one",v_documentLimit-1,72);
-    s_budget.account("two",1,0);
-    try { s_budget.account("three",1,0); throw Failed(); } catch (ReviewError v_limitArchive) {}
-    try { s_budget.account("one",8,72); throw Failed(); } catch (ReviewError v_changeArchive) {}
-    try { s_budget.account("one",v_documentLimit-1,0); throw Failed(); } catch (ReviewError v_repeatArchive) {}
+    own ArchiveState budget = new ArchiveState();
+    budget.account("one",documentLimit-1,8);
+    budget.account("one",documentLimit-1,72);
+    budget.account("two",1,0);
+    try { budget.account("three",1,0); throw Failed(); } catch (ReviewError limitArchive) {}
+    try { budget.account("one",8,72); throw Failed(); } catch (ReviewError changeArchive) {}
+    try { budget.account("one",documentLimit-1,0); throw Failed(); } catch (ReviewError repeatArchive) {}
     if (portableName("Straße/À") != portableName("STRASSE/À") ||
         portableName("각") != portableName("각") ||
         portableName("ạ́") != portableName("ạ́")) { throw Failed(); }
-    try { portableName("a/COM2.txt"); throw Failed(); } catch (ReviewError v_device) {}
-    try { portableName("a/../b"); throw Failed(); } catch (ReviewError v_parent) {}
-    json.Document s_samples = new json.Document(sampleRecipes(), 131072, 20000, 64);
-    json.Document w_samples = s_samples;
-    if (property(w_samples, field(w_samples, s_samples.root(), "database"), "version") != "3.55.0") { throw Failed(); }
+    try { portableName("a/COM2.txt"); throw Failed(); } catch (ReviewError deviceValue) {}
+    try { portableName("a/../b"); throw Failed(); } catch (ReviewError parentValue) {}
+    own json.Document samples = new json.Document(sampleRecipes(), 131072, 20000, 64);
+    weak json.Document samplesView = &samples;
+    if (property(samplesView, field(samplesView, samples.root(), "database"), "version") != "3.55.0") { throw Failed(); }
     if (rootCount(" {\"x\":\"}\\\"{\"}\n{\"y\":[{}]}{} ") != 3) { throw Failed(); }
-    try { rootCount("{} {"); throw Failed(); } catch (ReviewError v_cut) {}
-    try { rootCount("{} hello"); throw Failed(); } catch (ReviewError v_suffix) {}
-    try { rootCount("{\"x\":}"); throw Failed(); } catch (json.JsonError v_invalid) {}
-    try { authorJson("{}{}", false, 32); throw Failed(); } catch (json.JsonError v_extra) {}
-    string v_mode = process.argumentAt(0) ?? "";
-    if (v_mode == "cursor" || v_mode == "index") { traverse(v_mode == "cursor"); return; }
-    if (v_mode == "pretty" || v_mode == "identity") {
-        console.writeExact(authorJson(filesystem.readText("report.json", 1048576), v_mode == "pretty", 1048576));
+    try { rootCount("{} {"); throw Failed(); } catch (ReviewError cut) {}
+    try { rootCount("{} hello"); throw Failed(); } catch (ReviewError suffixValue) {}
+    try { rootCount("{\"x\":}"); throw Failed(); } catch (json.JsonError invalidValue) {}
+    try { authorJson("{}{}", false, 32); throw Failed(); } catch (json.JsonError extraValue) {}
+    string modeValue = process.argumentOr(0, "");
+    if (modeValue == "cursor" || modeValue == "index") { traverse(modeValue == "cursor"); return; }
+    if (modeValue == "pretty" || modeValue == "identity") {
+        console.writeExact(authorJson(filesystem.readText("report.json", 1048576), modeValue == "pretty", 1048576));
         return;
     }
-    if (v_mode == "check") { validateDocuments(); return; }
-    Command s_cmd = new Command();
-    Command w_cmd = s_cmd;
-    if (!parse(w_cmd)) { return; }
-    console.writeExact(compilerPath(w_cmd, paths.executable()) + "\n");
-    for (Option w_option in s_cmd.e_options) {
-        console.writeExact((w_option?.v_key ?? throw Failed()) + "=" + (w_option?.v_value ?? throw Failed()) + "\n");
+    if (modeValue == "check") { validateDocuments(); return; }
+    own Command cmdOwner = new Command();
+    weak Command cmd = &cmdOwner;
+    if (!parse(cmd)) { return; }
+    console.writeExact(compilerPath(cmd, paths.executable()) + "\n");
+    for (weak Option optionView in cmdOwner.optionsChild) {
+        console.writeExact((optionView?.keyValue ?? throw Failed()) + "=" + (optionView?.valueData ?? throw Failed()) + "\n");
     }
 }

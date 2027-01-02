@@ -33,12 +33,12 @@ def main():
             ('main', 'void main(){}', 'standalone C libraries cannot define main'),
             ('lifecycle', 'extern "C" int64 conflict() as "meo_p5_names_context_create";',
              'external declaration conflicts with a C library lifecycle export'),
-            ('duplicate', 'export "C" int64 same(){return 1;} export "C" int64 same(int64 v_n){return v_n;}',
+            ('duplicate', 'export "C" int64 same(){return 1;} export "C" int64 same(int64 nValue){return nValue;}',
              'duplicate C export'),
-            ('typed', 'export "C" void fill(c_array_out List<int64> w_items){} '
+            ('typed', 'export "C" void fill(c_array_out weak List<int64> itemsView){} '
              'extern "C" int64 conflict() as "meo_p5_names_array_int64";',
              'external declaration conflicts with a typed array descriptor'),
-            ('nested', 'export "C" void fill(c_array List<embed List<int32>> w_items){} '
+            ('nested', 'export "C" void fill(c_array weak List<embed List<int32>> itemsView){} '
              'extern "C" int64 conflict() as "meo_p5_names_list_int32_view";',
              'external declaration conflicts with a nested array row descriptor'),
         ]

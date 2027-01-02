@@ -1,9 +1,9 @@
 import std.console { print }; void main() {
     try {
-        Isolate<void> s_child = isolate {
+        own Isolate<void> childOwner = isolate {
             while (true) { yield(); }
         };
-        Isolate<void> s_excess = isolate { print("unexpected launch"); };
+        own Isolate<void> excess = isolate { print("unexpected launch"); };
     } finally {
         print("root cleanup");
     }

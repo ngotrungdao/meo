@@ -15,89 +15,90 @@ string usage() {
            "  --timeout-ms N      Total transfer deadline, default 10000 ms\n";
 }
 
-string token(string v_path) {
-    string v_value = filesystem.readText(v_path, 2048);
-    if (v_value.endsWith("\n")) { v_value = v_value.trimSuffix("\n").trimSuffix("\r"); }
-    string v_core = v_value.trimRight("=");
-    if (v_core == "" || v_core.trimChars("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/") != "") {
+string token(string pathValue) {
+    string valueData = filesystem.readText(pathValue, 2048);
+    if (valueData.endsWith("\n")) { valueData = valueData.trimSuffix("\n").trimSuffix("\r"); }
+    string core = valueData.trimRight("=");
+    if (core == "" || core.trimChars("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/") != "") {
         throw RequestError("invalid bearer token file");
     }
-    return v_value;
+    return valueData;
 }
 
-void fail(string v_message) {
+void fail(string messageValue) {
     process.setExitCode(2);
-    console.writeError(v_message + "\n");
+    console.writeError(messageValue + "\n");
 }
 
-string download(string v_url, string v_ca, string v_token, int64 v_timeout, string v_output) {
-    http.Client s_client = new http.Client();
-    http.Client w_client = s_client;
-    try { return exchange(w_client, v_url, v_ca, v_token, v_timeout, "", v_output); }
-    finally { s_client.stop(); }
+string download(string urlValue, string caValue, string tokenValue, int64 timeoutValue, string outputValue) {
+    own http.Client client = new http.Client();
+    weak http.Client clientView = &client;
+    try { return exchange(clientView, urlValue, caValue, tokenValue, timeoutValue, "", outputValue); }
+    finally { client.stop(); }
 }
 
 void main() {
-    string v_file = "";
+    string fileValue = "";
     try {
-        cli.Parser s_args = new cli.Parser("rest_client");
-        s_args.command("get");
-        s_args.command("post");
-        s_args.command("pair");
-        s_args.option("token-file", "", false, false, null);
-        s_args.option("ca", "", false, false, null);
-        s_args.option("timeout-ms", "", false, false, "10000");
-        s_args.parse();
-        if (s_args.wantsHelp()) { console.write(usage()); return; }
-        bool v_post = s_args.selected() == "post";
-        bool v_pair = s_args.selected() == "pair";
-        if (((v_post || v_pair) && s_args.size() != 3) || (!v_post && !v_pair && s_args.size() != 2)) {
+        own cli.Parser argsOwner = new cli.Parser("rest_client");
+        argsOwner.command("get");
+        argsOwner.command("post");
+        argsOwner.command("pair");
+        argsOwner.option("token-file", "", false, false);
+        argsOwner.option("ca", "", false, false);
+        argsOwner.optionDefault("timeout-ms", "", false, false, "10000");
+        argsOwner.parse();
+        if (argsOwner.wantsHelp()) { console.write(usage()); return; }
+        bool postValue = argsOwner.selected() == "post";
+        bool pairValue = argsOwner.selected() == "pair";
+        if (((postValue || pairValue) && argsOwner.size() != 3) || (!postValue && !pairValue && argsOwner.size() != 2)) {
             throw cli.CliError("arguments");
         }
-        int64 v_timeout = (s_args.value("timeout-ms", 0) ?? "").tryParseInt64() ?? 0;
-        if (v_timeout < 1 || v_timeout > 2147483647) { throw RequestError("invalid timeout"); }
-        string v_ca = s_args.value("ca", 0) ?? "";
-        if (v_ca == "" && s_args.count("ca") != 0) { throw RequestError("empty CA path"); }
-        string v_token = "";
-        if (s_args.count("token-file") != 0) {
-            v_file = s_args.value("token-file", 0) ?? "";
-            v_token = token(v_file);
+        int64 timeoutValue = 0;
+        try { timeoutValue = argsOwner.valueOr("timeout-ms", 0, "").parseInt64(); } catch (ConversionError invalid) { timeoutValue = 0; }
+        if (timeoutValue < 1 || timeoutValue > 2147483647) { throw RequestError("invalid timeout"); }
+        string caValue = argsOwner.valueOr("ca", 0, "");
+        if (caValue == "" && argsOwner.count("ca") != 0) { throw RequestError("empty CA path"); }
+        string tokenValue = "";
+        if (argsOwner.count("token-file") != 0) {
+            fileValue = argsOwner.valueOr("token-file", 0, "");
+            tokenValue = token(fileValue);
         }
-        string v_body = "";
-        if (v_post) {
-            v_file = s_args.argument(1);
-            v_body = messageBody(filesystem.readText(v_file, 8192));
+        string bodyValue = "";
+        if (postValue) {
+            fileValue = argsOwner.argument(1);
+            bodyValue = messageBody(filesystem.readText(fileValue, 8192));
         }
-        string v_url = s_args.argument(0);
-        v_file = s_args.argument(s_args.size() - 1);
-        if (v_pair) {
-            string v_other = s_args.argument(1);
-            Task<string> s_first = async { return download(v_url, v_ca, v_token, v_timeout, v_file + ".1"); };
-            Task<string> s_second = async { return download(v_other, v_ca, v_token, v_timeout, v_file + ".2"); };
-            string v_one = await s_first;
-            string v_two = await s_second;
-            console.write(v_one);
-            console.write(v_two);
+        string urlValue = argsOwner.argument(0);
+        fileValue = argsOwner.argument(argsOwner.size() - 1);
+        if (pairValue) {
+            string otherValue = argsOwner.argument(1);
+            own Task<string> firstOwner = async { return download(urlValue, caValue, tokenValue, timeoutValue, fileValue + ".1"); };
+            own Task<string> secondOwner = async { return download(otherValue, caValue, tokenValue, timeoutValue, fileValue + ".2"); };
+            string oneValue = await firstOwner;
+            string twoValue = await secondOwner;
+            console.write(oneValue);
+            console.write(twoValue);
             return;
         }
-        http.Client s_client = new http.Client();
-        http.Client w_client = s_client;
-        string v_reply = exchange(w_client, v_url, v_ca, v_token, v_timeout, v_body, v_file);
-        s_client.stop();
-        console.write(v_reply);
-    } catch (cli.CliError v_cli) {
+        own http.Client client = new http.Client();
+        weak http.Client clientView = &client;
+        string replyValue = exchange(clientView, urlValue, caValue, tokenValue, timeoutValue, bodyValue, fileValue);
+        client.stop();
+        console.write(replyValue);
+    } catch (cli.CliError cliValue) {
         process.setExitCode(2);
         console.writeError(usage());
-    } catch (RequestError v_requestError) {
-        fail(v_requestError.v_reason);
-    } catch (http.HttpError v_http) {
-        if (v_http.v_stage == "timeout") { process.setExitCode(124); console.writeError("request timed out\n"); }
-        else { fail("HTTP error " + v_http.v_stage + " " + v_http.v_code.toString()); }
-    } catch (json.JsonError v_json) {
-        fail("JSON error " + v_json.v_reason);
-    } catch (filesystem.FileError v_io) {
-        string v_detail = "file error " + v_io.v_operation + " " + v_io.v_code.toString() + " " + v_file;
-        if (v_io.v_closeFailed) { v_detail = v_detail + " close " + v_io.v_closeCode.toString(); }
-        fail(v_detail);
-    } catch (process.ProcessError v_process) { fail("argument error " + v_process.v_operation); }
+    } catch (RequestError requestError) {
+        fail(requestError.reasonValue);
+    } catch (http.HttpError httpValue) {
+        if (httpValue.stage == "timeout") { process.setExitCode(124); console.writeError("request timed out\n"); }
+        else { fail("HTTP error " + httpValue.stage + " " + httpValue.codeValue.toString()); }
+    } catch (json.JsonError jsonValue) {
+        fail("JSON error " + jsonValue.reasonValue);
+    } catch (filesystem.FileError ioValue) {
+        string detail = "file error " + ioValue.operationValue + " " + ioValue.codeValue.toString() + " " + fileValue;
+        if (ioValue.closeFailed) { detail = detail + " close " + ioValue.closeCode.toString(); }
+        fail(detail);
+    } catch (process.ProcessError processValue) { fail("argument error " + processValue.operationValue); }
 }

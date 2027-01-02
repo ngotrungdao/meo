@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** implementation · **Owner:** compiler team
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Return the resolved payload type and fallback requirement from compiler facts. Invalidate completion and hover caches after edits to storage roles and initialization. The earlier examples below describe the Phase 47 baseline.
+
 For planned editor work see the [roadmap](../roadmap.md).
 
 The language server is a read-only consumer of compiler analysis. It scans
@@ -329,11 +331,11 @@ server excludes labels from workspace symbol search. Missing targets and
 duplicate active labels use compiler diagnostics. A rename that would create
 a duplicate active label fails trial analysis.
 
-Preparation performs a trial rename with a temporary identifier that retains
-any required prefix. It returns a UTF-16 range and placeholder only on success. The
-requested name goes through the compiler's UTF-8, identifier, reserved-word
-and bare-prefix checks. The leading privacy marker and `v_`, `s_`, `w_` or
-`e_` role must remain unchanged for declarations with those conventions.
+Preparation tries a temporary identifier with the same visibility.
+It returns a UTF-16 range and placeholder only on success. The requested
+name goes through the compiler's UTF-8, identifier and reserved-word checks.
+Rename preserves the leading privacy marker. Ownership stays on the
+declaration, so adding or removing letters such as `s_` cannot change it.
 Loop labels have no visibility or ownership role. A change to the workspace after preparation
 invalidates the pending rename.
 

@@ -1,4 +1,4 @@
-class Base { static int64 v_id; }
+class Base { static int64 idValue; }
 class Middle extends Base {}
-class Child extends Middle { int64 v_id; }
+class Child extends Middle { int64 idValue; }
 void main() {}

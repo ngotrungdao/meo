@@ -1,95 +1,95 @@
 module bindtool;
 import std.json;
 
-void bytePlan(json.Document w_doc,json.Node w_options,json.Document w_report,json.Node w_api,string v_slots,string v_errors) {
-    policyFields(w_doc,w_options,"alignment","");
-    string v_align = part(w_doc,w_options,"alignment");
-    obligation(v_align == "1" || v_align == "2" || v_align == "4" || v_align == "8" || v_align == "16","unsupported byte alignment");
-    json.Document s_doc = new json.Document("{" + v_slots + "}",v_documentLimit,v_documentLimit,100);
-    json.Document w_ref_doc = s_doc;
-    List<weak json.Node> s_args = new List<weak json.Node>();
-    List<weak json.Node> w_args = s_args;
-    itemsOf(w_ref_doc,field(w_ref_doc,s_doc.root(),"parameters"),w_args);
-    json.Node w_types = field(w_report,w_api,"parameters");
-    obligation(s_args.count() >= 5 && v_errors == "nonzero","expected byte transform with zero-success output count");
-    int64 v_i = 0;
-    for (json.Node w_arg in s_args) {
-        json.Node w_spec = field(w_ref_doc,w_arg,"decision");
-        json.Node w_type = policyItem(w_report,w_types,v_i);
-        string v_kind = property(w_ref_doc,w_spec,"kind");
-        string v_base = property(w_report,w_type,"base");
-        if (v_i == 0 || v_i == 2) {
-            string v_dir = "out";
-            string v_q = "[]";
-            if (v_i == 0) { v_dir = "in"; v_q = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
-            obligation(v_kind == "buffer" && property(w_ref_doc,w_spec,"direction") == v_dir && part(w_ref_doc,w_spec,"nullable") == "false" &&
-                property(w_ref_doc,w_spec,"storage") == "scoped" && property(w_ref_doc,w_spec,"retention") == "borrow" &&
-                property(w_ref_doc,w_spec,"units") == "bytes" && part(w_ref_doc,w_spec,"capacity") == "{\"parameter\":" + (v_i + 1).toString() + "}" &&
-                v_base == "unsigned char" && part(w_report,w_type,"qualifiers") == v_q,"expected scoped const input and writable output bytes with separate counts");
+void bytePlan(weak json.Document doc,weak json.Node options,weak json.Document reportView,weak json.Node apiView,string slotsValue,string errorsValue) {
+    policyFields(doc,options,"alignment","");
+    string align = part(doc,options,"alignment");
+    obligation(align == "1" || align == "2" || align == "4" || align == "8" || align == "16","unsupported byte alignment");
+    own json.Document docOwner = new json.Document("{" + slotsValue + "}",documentLimit,documentLimit,100);
+    weak json.Document ref_doc = &docOwner;
+    own List<weak json.Node> argsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> argsView = &argsOwner;
+    itemsOf(ref_doc,field(ref_doc,docOwner.root(),"parameters"),argsView);
+    weak json.Node typesView = field(reportView,apiView,"parameters");
+    obligation(argsOwner.count() >= 5 && errorsValue == "nonzero","expected byte transform with zero-success output count");
+    int64 iValue = 0;
+    for (weak json.Node arg in argsOwner) {
+        weak json.Node spec = field(ref_doc,arg,"decision");
+        weak json.Node typeView = policyItem(reportView,typesView,iValue);
+        string kindValue = property(ref_doc,spec,"kind");
+        string baseValue = property(reportView,typeView,"base");
+        if (iValue == 0 || iValue == 2) {
+            string dir = "out";
+            string qValue = "[]";
+            if (iValue == 0) { dir = "in"; qValue = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
+            obligation(kindValue == "buffer" && property(ref_doc,spec,"direction") == dir && part(ref_doc,spec,"nullable") == "false" &&
+                property(ref_doc,spec,"storage") == "scoped" && property(ref_doc,spec,"retention") == "borrow" &&
+                property(ref_doc,spec,"units") == "bytes" && part(ref_doc,spec,"capacity") == "{\"parameter\":" + (iValue + 1).toString() + "}" &&
+                baseValue == "unsigned char" && part(reportView,typeView,"qualifiers") == qValue,"expected scoped const input and writable output bytes with separate counts");
         } else {
-            obligation(v_base == "int","expected C int counts and scalar arguments");
-            obligation((v_i == 4 && v_kind == "output" && property(w_ref_doc,w_spec,"commit") == "zero") ||
-                (v_i != 4 && v_kind == "value"),"expected byte transform with zero-success output count");
+            obligation(baseValue == "int","expected C int counts and scalar arguments");
+            obligation((iValue == 4 && kindValue == "output" && property(ref_doc,spec,"commit") == "zero") ||
+                (iValue != 4 && kindValue == "value"),"expected byte transform with zero-success output count");
         }
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
 }
 
-void ownerPlan(json.Document w_doc,json.Node w_entry,string v_name,json.Document w_report,json.Node w_api,Set<string> w_locals) {
-    json.Node w_owner = field(w_doc,w_entry,"owner");
-    policyFields(w_doc,w_owner,"class fields","");
-    string v_class = property(w_doc,w_owner,"class");
-    obligation(identifier(v_class) && w_locals?.contains(v_class) == false,"invalid or duplicate owner name");
-    w_locals?.add(v_class);
-    List<weak json.Node> s_fields = new List<weak json.Node>();
-    List<weak json.Node> w_fields = s_fields;
-    itemsOf(w_doc,field(w_doc,w_owner,"fields"),w_fields);
-    obligation(s_fields.count() > 0,"empty owner");
-    List<embed Option> s_tags = new List<embed Option>();
-    json.Node w_root = requiredNode(w_doc?.root(), "missing contracts");
-    for (json.Node w_item in s_fields) {
-        policyFields(w_doc,w_item,"name factory","parent");
-        string v_member = property(w_doc,w_item,"name");
-        string v_factory = property(w_doc,w_item,"factory");
-        obligation(identifier(v_member) && v_member.startsWith("e_") && v_member != "e_" && identifier(v_factory) &&
-            (s_tags.count() > 0 || v_name == v_factory),"invalid owner field or root");
-        json.Node w_row = field(w_doc,w_root,v_factory);
-        json.Node w_fn = field(w_report,w_api,v_factory);
-        obligation(property(w_doc,field(w_doc,w_row,"binding"),"local") != "" &&
-            property(w_doc,field(w_doc,field(w_doc,w_row,"call"),"decision"),"errors") == "nonzero" &&
-            property(w_report,field(w_report,w_fn,"result"),"base") == "int","expected C int status");
-        string v_parent = property(w_doc,w_item,"parent");
-        string v_target = "";
-        for (Option w_old in s_tags) {
-            obligation(w_old?.v_key != v_member,"duplicate owner field");
-            if (w_old?.v_key == v_parent) { v_target = (w_old?.v_value ?? throw ReviewError("expired Option")); }
+void ownerPlan(weak json.Document doc,weak json.Node entryView,string nameValue,weak json.Document reportView,weak json.Node apiView,weak Set<string> locals) {
+    weak json.Node ownerView = field(doc,entryView,"owner");
+    policyFields(doc,ownerView,"class fields","");
+    string classValue = property(doc,ownerView,"class");
+    obligation(identifier(classValue) && (locals?.contains(classValue) ?? true) == false,"invalid or duplicate owner name");
+    locals?.add(classValue);
+    own List<weak json.Node> fieldsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> fieldsView = &fieldsOwner;
+    itemsOf(doc,field(doc,ownerView,"fields"),fieldsView);
+    obligation(fieldsOwner.count() > 0,"empty owner");
+    own List<embed Option> tagsOwner = new List<embed Option>();
+    weak json.Node rootView = requiredNode(doc?.root(), "missing contracts");
+    for (weak json.Node itemView in fieldsOwner) {
+        policyFields(doc,itemView,"name factory","parent");
+        string memberValue = property(doc,itemView,"name");
+        string factoryValue = property(doc,itemView,"factory");
+        obligation(identifier(memberValue) && identifier(factoryValue) &&
+            (tagsOwner.count() > 0 || nameValue == factoryValue),"invalid owner field or root");
+        weak json.Node row = field(doc,rootView,factoryValue);
+        weak json.Node fn = field(reportView,apiView,factoryValue);
+        obligation(property(doc,field(doc,row,"binding"),"local") != "" &&
+            property(doc,field(doc,field(doc,row,"call"),"decision"),"errors") == "nonzero" &&
+            property(reportView,field(reportView,fn,"result"),"base") == "int","expected C int status");
+        string parentValue = property(doc,itemView,"parent");
+        string targetValue = "";
+        for (weak Option oldView in tagsOwner) {
+            obligation((oldView?.keyValue ?? throw ReviewError("expired input")) != memberValue,"duplicate owner field");
+            if ((oldView?.keyValue ?? throw ReviewError("expired input")) == parentValue) { targetValue = (oldView?.valueData ?? throw ReviewError("expired Option")); }
         }
-        bool v_link = false;
-        bool v_required = false;
-        string v_tag = "";
-        int64 v_i = 0;
-        List<weak json.Node> s_args = new List<weak json.Node>();
-        List<weak json.Node> w_args = s_args;
-        itemsOf(w_doc,field(w_doc,w_row,"parameters"),w_args);
-        for (json.Node w_arg in s_args) {
-            json.Node w_spec = field(w_doc,w_arg,"decision");
-            json.Node w_type = policyItem(w_report,field(w_report,w_fn,"parameters"),v_i);
-            string v_kind = property(w_doc,w_spec,"kind");
-            if (v_kind == "owned") {
-                string v_transfer = property(w_doc,w_spec,"transfer");
-                obligation(v_tag == "" && (v_transfer == "zero" || v_transfer == "always"),"invalid factory output");
-                v_tag = property(w_report,w_type,"tag");
-                v_required = w_doc?.child(w_spec,"parent") != null;
-                json.Node w_release = field(w_doc,w_root,property(w_doc,w_spec,"release"));
-                obligation(property(w_doc,field(w_doc,w_release,"binding"),"local") != "" &&
-                    property(w_doc,field(w_doc,field(w_doc,w_release,"result"),"decision"),"kind") == "void","expected void release");
-            } else if (v_kind == "borrow") {
-                obligation(!v_link && v_target != "" && property(w_report,w_type,"tag") == v_target,"expected a matching earlier parent");
-                v_link = true;
-            } else { obligation(v_kind == "value" && property(w_report,w_type,"base") == "int","unsupported factory argument"); }
-            v_i = v_i + 1;
+        bool link = false;
+        bool requiredValue = false;
+        string tagValue = "";
+        int64 iValue = 0;
+        own List<weak json.Node> argsOwner = new List<weak json.Node>();
+        weak List<weak json.Node> argsView = &argsOwner;
+        itemsOf(doc,field(doc,row,"parameters"),argsView);
+        for (weak json.Node arg in argsOwner) {
+            weak json.Node spec = field(doc,arg,"decision");
+            weak json.Node typeView = policyItem(reportView,field(reportView,fn,"parameters"),iValue);
+            string kindValue = property(doc,spec,"kind");
+            if (kindValue == "owned") {
+                string transferValue = property(doc,spec,"transfer");
+                obligation(tagValue == "" && (transferValue == "zero" || transferValue == "always"),"invalid factory output");
+                tagValue = property(reportView,typeView,"tag");
+                requiredValue = doc?.child(spec,"parent") != null;
+                weak json.Node releaseView = field(doc,rootView,property(doc,spec,"release"));
+                obligation(property(doc,field(doc,releaseView,"binding"),"local") != "" &&
+                    property(doc,field(doc,field(doc,releaseView,"result"),"decision"),"kind") == "void","expected void release");
+            } else if (kindValue == "borrow") {
+                obligation(!link && targetValue != "" && property(reportView,typeView,"tag") == targetValue,"expected a matching earlier parent");
+                link = true;
+            } else { obligation(kindValue == "value" && property(reportView,typeView,"base") == "int","unsupported factory argument"); }
+            iValue = iValue + 1;
         }
-        obligation(v_tag != "" && v_link == v_required && v_link == (w_doc?.child(w_item,"parent") != null),"invalid parent dependency");
-        s_tags.add(new Option(v_member,v_tag));
+        obligation(tagValue != "" && link == requiredValue && link == (doc?.child(itemView,"parent") != null),"invalid parent dependency");
+        tagsOwner.add(new Option(memberValue,tagValue));
     }
 }

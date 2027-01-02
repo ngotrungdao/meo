@@ -1,58 +1,60 @@
 import std.console { print }; class Key {
-    int64 v_id;
-    constructor(int64 v_id) { this.v_id = v_id; }
+    int64 idValue;
+    constructor(int64 idValue) { this.idValue = idValue; }
 }
 class Value {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
 }
 
 void main() {
-    Set<embed Key> s_keys = new Set<embed Key>();
-    print(s_keys.add(new Key(1)));
-    print(s_keys.add(new Key(1)));
-    Key w_set_key = null;
-    for (Key w_set_item in s_keys) {
-        w_set_key = w_set_item;
+    own Set<embed Key> keysOwner = new Set<embed Key>();
+    print(keysOwner.add(new Key(1)));
+    print(keysOwner.add(new Key(1)));
+    weak Key set_key = null;
+    for (weak Key set_item in keysOwner) {
+        set_key = set_item;
     }
-    print(s_keys.count() == 2 && s_keys.contains(w_set_key));
-    print(s_keys.remove(w_set_key) && w_set_key == null && s_keys.count() == 1);
-    s_keys.clear();
-    print(s_keys.isEmpty());
+    print(keysOwner.count() == 2 && keysOwner.contains(set_key));
+    print(keysOwner.remove(set_key) && set_key == null && keysOwner.count() == 1);
+    keysOwner.clear();
+    print(keysOwner.isEmpty());
 
-    Map<embed Key, int64> s_numbers = new Map<embed Key, int64>();
-    s_numbers.insert(new Key(2), 20);
-    print(s_numbers.count() == 1);
-    Key w_number_key = null;
-    for (Key w_number_item in s_numbers) {
-        w_number_key = w_number_item;
+    own Map<embed Key, int64> numbers = new Map<embed Key, int64>();
+    numbers.insert(new Key(2), 20);
+    print(numbers.count() == 1);
+    weak Key number_key = null;
+    for (weak Key number_item in numbers) {
+        number_key = number_item;
     }
-    print(s_numbers.containsKey(w_number_key) && s_numbers[w_number_key] == 20);
-    s_numbers[w_number_key] = 21;
-    print(s_numbers[w_number_key] == 21);
-    print(s_numbers.remove(w_number_key) && w_number_key == null && s_numbers.isEmpty());
+    print(numbers.containsKey(number_key) && (numbers[number_key] ?? throw MissingResult()) == 20);
+    numbers[number_key] = 21;
+    print((numbers[number_key] ?? throw MissingResult()) == 21);
+    print(numbers.remove(number_key) && number_key == null && numbers.isEmpty());
 
-    Map<embed Key, embed Value> s_values = new Map<embed Key, embed Value>();
-    s_values.insert(new Key(3), new Value("old"));
-    Key w_value_key = null;
-    for (Key w_value_item in s_values) {
-        w_value_key = w_value_item;
+    own Map<embed Key, embed Value> valuesOwner = new Map<embed Key, embed Value>();
+    valuesOwner.insert(new Key(3), new Value("old"));
+    weak Key value_key = null;
+    for (weak Key value_item in valuesOwner) {
+        value_key = value_item;
     }
-    Value w_old = s_values[w_value_key];
-    s_values.replace(w_value_key, new Value("new"));
-    print(w_old == null && (s_values[w_value_key]?.v_name ?? "") == "new");
-    s_values.clear();
-    print(w_value_key == null && s_values.isEmpty());
+    weak Value oldView = &valuesOwner[value_key];
+    valuesOwner.replace(value_key, new Value("new"));
+    print(oldView == null && (valuesOwner[value_key]?.nameValue ?? "") == "new");
+    valuesOwner.clear();
+    print(value_key == null && valuesOwner.isEmpty());
 
-    Map<embed Key, weak Value> s_weak_values = new Map<embed Key, weak Value>();
-    Key w_expiring_key = null;
+    own Map<embed Key, weak Value> weak_values = new Map<embed Key, weak Value>();
+    weak Key expiring_key = null;
     {
-        Value s_external = new Value("weak");
-        Value w_external = s_external;
-        s_weak_values.insert(new Key(4), w_external);
-        for (Key w_weak_value_item in s_weak_values) {
-            w_expiring_key = w_weak_value_item;
+        own Value externalOwner = new Value("weak");
+        weak Value external = &externalOwner;
+        weak_values.insert(new Key(4), external);
+        for (weak Key weak_value_item in weak_values) {
+            expiring_key = weak_value_item;
         }
     }
-    print(s_weak_values.isEmpty() && w_expiring_key == null);
+    print(weak_values.isEmpty() && expiring_key == null);
 }
+
+exception MissingResult {}

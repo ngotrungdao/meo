@@ -1,2 +1,2 @@
-void f(int64 ...v_args) {}
+void f(int64 ...args) {}
 void main() {}

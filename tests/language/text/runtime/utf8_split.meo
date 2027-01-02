@@ -2,39 +2,39 @@ module app;
 import std.native as n;
 
 exception SplitFailure {}
-void check(bool v_ok) {
-    if (!v_ok) { throw SplitFailure(); }
+void check(bool okValue) {
+    if (!okValue) { throw SplitFailure(); }
 }
 
 void main() {
-    n.Utf8Decoder s_decoder = new n.Utf8Decoder();
-    NativeBuffer s_data = new NativeBuffer(65536);
-    NativeBuffer w_data = s_data;
-    s_data[0] = 240;
-    s_data[1] = 159;
-    s_data[2] = 153;
-    s_data[3] = 130;
-    check(s_decoder.decode(w_data, 0, 1) == "");
-    check(s_decoder.decode(w_data, 1, 1) == "");
-    check(s_decoder.decode(w_data, 2, 1) == "");
-    s_data[0] = 0;
-    check(s_decoder.decode(w_data, 3, 0) == "");
+    own n.Utf8Decoder decoder = new n.Utf8Decoder();
+    own NativeBuffer dataOwner = new NativeBuffer(65536);
+    weak NativeBuffer dataView = dataOwner;
+    dataOwner[0] = 240;
+    dataOwner[1] = 159;
+    dataOwner[2] = 153;
+    dataOwner[3] = 130;
+    check(decoder.decode(dataView, 0, 1) == "");
+    check(decoder.decode(dataView, 1, 1) == "");
+    check(decoder.decode(dataView, 2, 1) == "");
+    dataOwner[0] = 0;
+    check(decoder.decode(dataView, 3, 0) == "");
 
     // Invalid input after the completed scalar must leave all three pending bytes intact.
-    s_data[5] = 255;
-    bool v_failed = false;
-    try { s_decoder.decode(w_data, 3, 3); }
-    catch (n.NativeStringError v_error) {
-        v_failed = v_error.v_reason == "utf8" && v_error.v_offset == 5;
+    dataOwner[5] = 255;
+    bool failedValue = false;
+    try { decoder.decode(dataView, 3, 3); }
+    catch (n.NativeStringError errorValue) {
+        failedValue = errorValue.reasonValue == "utf8" && errorValue.offsetValue == 5;
     }
-    check(v_failed);
-    s_data[5] = 0;
-    s_data[65534] = 194;
-    string v_result = s_decoder.decode(w_data, 3, 65532);
-    check(v_result.byteLength() == 65534);
-    check(s_data.writeUtf8(v_result, 0, 0) == 65534);
-    check(s_data[0] == 240 && s_data[3] == 130 && s_data[4] == 0 && s_data[65533] == 0);
-    s_data[65535] = 162;
-    check(s_decoder.decode(w_data, 65535, 1) == "¢");
-    s_decoder.finish();
+    check(failedValue);
+    dataOwner[5] = 0;
+    dataOwner[65534] = 194;
+    string resultValue = decoder.decode(dataView, 3, 65532);
+    check(resultValue.byteLength() == 65534);
+    check(dataOwner.writeUtf8(resultValue, 0, 0) == 65534);
+    check(dataOwner[0] == 240 && dataOwner[3] == 130 && dataOwner[4] == 0 && dataOwner[65533] == 0);
+    dataOwner[65535] = 162;
+    check(decoder.decode(dataView, 65535, 1) == "¢");
+    decoder.finish();
 }

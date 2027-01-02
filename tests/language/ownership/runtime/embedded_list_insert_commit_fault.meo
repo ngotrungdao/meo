@@ -1,25 +1,25 @@
-import std.console { print }; class Child { string v_payload; }
+import std.console { print }; class Child { string payload; }
 
 class Item {
-    string v_payload;
-    Child e_child;
+    string payload;
+    embed Child childData;
 
-    constructor(string v_payload, List<embed Item> w_list) {
-        this.v_payload = v_payload + ":item";
-        this.e_child = new Child();
-        this.e_child?.v_payload = v_payload + ":child";
-        if (w_list != null) {
-            w_list?.clear();
-            print(this.e_child?.v_payload ?? "");
+    constructor(string payload, weak List<embed Item> listView) {
+        this.payload = payload + ":item";
+        this.childData = new Child();
+        this.childData?.payload = payload + ":child";
+        if (listView != null) {
+            listView?.clear();
+            print(this.childData?.payload ?? "");
         }
     }
 }
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    List<embed Item> w_items = s_items;
-    s_items.add(new Item("original", null));
+    own List<embed Item> items = new List<embed Item>();
+    weak List<embed Item> itemsView = &items;
+    items.add(new Item("original", null));
 
     // Position 1 is valid until the constructor clears the list.
-    s_items.insertAt(1, new Item("staged" + ":value", w_items));
+    items.insertAt(1, new Item("staged" + ":value", itemsView));
 }

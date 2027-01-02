@@ -75,7 +75,7 @@ def ordered_reply(spec):
         require(isinstance(name, str) and IDENT.fullmatch(name) and name not in REPLY_ABI and
                 name != "string" and f"copy List<{name}>" in inputs, "invalid text record name or slot")
         require(isinstance(members, list) and members and
-                all(isinstance(f, str) and IDENT.fullmatch(f) and f.startswith("v_") and len(f) > 2
+                all(isinstance(f, str) and IDENT.fullmatch(f) and not f.startswith("_")
                     for f in members) and len(set(members)) == len(members), "invalid text record fields")
     containers = [t for t in inputs if snapshot_types(t, rows)]
     lists = [t for t in handles if t.startswith("weak List<")]
@@ -442,7 +442,7 @@ def final_declarations(constants):
         item = constants[name]
         require(item["width"] in (8, 16, 32, 64), "unsupported constant width")
         prefix = "int" if item["signed"] else "uint"
-        lines.append(f'public final {prefix}{item["width"]} v_{name} = {item["value"]};')
+        lines.append(f'public final {prefix}{item["width"]} {name} = {item["value"]};')
     return "\n".join(lines) + "\n"
 
 

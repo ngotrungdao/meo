@@ -15,7 +15,7 @@ int advance_header(Parser *p);
 const char *identifier_end(const char *start);
 
 /* Ordinary non-owner bindings cannot store runtime owners. Resource fields
-   also require the exact contract and e_ checks in parser_binding. */
+   also require the exact contract and embed checks in parser_binding. */
 static inline void check_runtime_storage(RuntimeType runtime, int has_contract) {
     ReferenceTraits traits = reference_traits(LIST_NONE, runtime);
     if (traits.kind == REF_RUNTIME && !(has_contract && (traits.capabilities & REF_RESOURCE_FIELD)))
@@ -39,17 +39,15 @@ static inline void require(Parser *p, const char *text) {
 }
 
 Token parser_symbol(Parser *p);
-Token parser_name(Parser *p, int primitive);
-static inline const char *parser_binding_name(Parser *p, Binding *binding,
-                                              int primitive) {
-    Token name = parser_name(p, primitive);
+static inline const char *parser_binding_name(Parser *p, Binding *binding) {
+    Token name = parser_symbol(p);
     binding->declaration = name;
     return name.text;
 }
 Token parser_named_type(Parser *p);
 Type parser_type(Parser *p);
 Type parser_receive_result(Parser *p);
-Type parser_nullable_named_struct(Token name);
+void parser_check_value_suffix(Parser *p);
 Token contextual_constructor(Token name, Token destination);
 Token parser_object_type(Parser *p, int *list_type, RuntimeType *runtime);
 Token parser_weak_result(Parser *p, Class **class_type);
@@ -72,8 +70,8 @@ int parser_starts_generic_type_receiver(Parser *p);
 void parser_arguments(Parser *p, Expression *call, int depth);
 int parser_starts_lambda(Parser *p);
 void parser_function_body(Parser *p, Function *function, int abstract_method);
-int parser_has_prefix(const char *name, char prefix);
-void parser_binding(Parser *p, Binding *binding, int allow_embedded);
+char parser_role(Parser *p);
+void parser_binding(Parser *p, Binding *binding, int allow_embedded, char role);
 Statement *parser_statement(Parser *p, int depth);
 Statement *parser_block(Parser *p, int depth);
 SwitchArm *parser_switch_arms(Parser *p, int expression, int depth);

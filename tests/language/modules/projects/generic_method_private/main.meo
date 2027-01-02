@@ -1,6 +1,6 @@
 module generic_method_private; import std.console { print };
 import generic_method_lib as lib;
 void main() {
-    lib.Helper s_helper = new lib.Helper();
-    print(s_helper._private(1));
+    own lib.Helper helperOwner = new lib.Helper();
+    print(helperOwner._private(1));
 }

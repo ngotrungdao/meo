@@ -29,8 +29,8 @@ static int grammar(void *unused) {
    the cache. Only the queued nested call may exhaust the budget. */
 static int expansion_boundary(void *report) {
     MeoSource source = {"limit.meo",
-        "T inner<T : value>(T v_x) { return v_x; } "
-        "T outer<T : value>(T v_x) { return inner<T>(v_x); } "
+        "T inner<T : value>(T xValue) { return xValue; } "
+        "T outer<T : value>(T xValue) { return inner<T>(xValue); } "
         "void main() { outer<int64>(1); outer<int64>(2); }"};
     meo_context->report = report;
     meo_context->counts[FUNCTION_INSTANCE] = 1023;
@@ -46,9 +46,9 @@ static int check_frontend(void) {
     FRONT(r.count == 1 && !strcmp(r.entries[0].message,
           "generic specialization limit exceeded (1024) while expanding 'inner' <- outer#1024"));
     const char *valid[] = {"a\xd9\xa2", "\xe2\x98\x83", "a\xcc\x81", "\xc3\xa1",
-                           "readiness", "provider", "owner", "operation", "_a", "a2", "x"};
+                           "readiness", "provider", "owner", "operation", "_a", "a2", "x", "s_", "w_", "e_"};
     const char *invalid[] = {"2a", "\xd9\xa2" "a", "\xef\xbc\x99" "b",
-                             "\xf0\x9d\x9f\x8e" "c", "atomic", "s_", "w_", "e_"};
+                             "\xf0\x9d\x9f\x8e" "c", "atomic", "class", "while", "return"};
     char body[256];
     for (int good = 0; good <= 1; ++good) {
         const char **names = good ? valid : invalid;
@@ -65,11 +65,11 @@ static int check_frontend(void) {
     }
     FRONT(!meo_valid_module_name("") && !meo_valid_module_name("\xc0\xaf"));
     FRONT(diagnosed("void a\xcc\x81() {} void \xc3\xa1() {} void main() {}", &r, 0));
-    FRONT(diagnosed("void main() { char4 v_ch = '\\n'; char4 v_face = '\xf0\x9f\x98\x80'; "
-                    "string v_s = \x60$" "{1 + 2 * 3}\x60; }", &r, 0));
+    FRONT(diagnosed("void main() { char4 chValue = '\\n'; char4 face = '\xf0\x9f\x98\x80'; "
+                    "string s = \x60$" "{1 + 2 * 3}\x60; }", &r, 0));
     const char *bad[] = {"'\\q'", "'aa'", "1e+", "1.", "(1 + 2]", "\x60$" "{1 + 2\x60", "\"open"};
     for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i) {
-        snprintf(body, sizeof body, "void main() { int64 v_a = %s; }", bad[i]);
+        snprintf(body, sizeof body, "void main() { int64 aValue = %s; }", bad[i]);
         FRONT(diagnosed(body, &r, 1));
     }
     return 1;

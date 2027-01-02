@@ -1,2 +1,2 @@
-int64 score({int64 v_points}) { return v_points; }
-void main() { int64 v_result = score(); }
+int64 score({int64 pointsValue}) { return pointsValue; }
+void main() { int64 resultValue = score(); }

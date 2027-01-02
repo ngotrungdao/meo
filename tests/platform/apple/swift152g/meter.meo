@@ -1,21 +1,21 @@
 module meter;
 import std.console { print };
 public int64 snapshot() { unsafe {
-    NativeResource s_no = new NativeResource(meter_open(1), meter_close);
-    NativeResource s_partial = new NativeResource(meter_open(2), meter_close);
-    if (s_no.isOpen() || s_partial.isOpen()) { return -1; }
-    NativeResource s_item = new NativeResource(meter_open(0), meter_close);
-    if (!s_item.isOpen()) { return -2; }
-    NativeBuffer s_bytes = new NativeBuffer(8);
-    NativeBuffer w_bytes = s_bytes;
-    s_bytes[0] = 42;
-    if (meter_write(s_item, w_bytes, 7, 0) != -2 || meter_write(s_item, w_bytes, 8, 1) != -3 ||
-        s_bytes[0] != 42 || meter_take(transfer s_item, 1) != -4 || !s_item.isOpen()) { return -3; }
-    int64 v_size = meter_write(s_item, w_bytes, 8, 0);
-    if (meter_take(transfer s_item, 0) != 0 || s_item.isOpen()) { return -4; }
-    s_item.close();
-    s_item.close();
-    if (s_bytes[0] != 65 || s_bytes[1] != 0 || s_bytes[2] != 195 || s_bytes[3] != 169 ||
-        s_bytes[4] != 240 || s_bytes[5] != 159 || s_bytes[6] != 152 || s_bytes[7] != 128) { return -5; }
-    return v_size;
+    own NativeResource no = new NativeResource(meter_open(1), meter_close);
+    own NativeResource partialOwner = new NativeResource(meter_open(2), meter_close);
+    if (no.isOpen() || partialOwner.isOpen()) { return -1; }
+    own NativeResource itemOwner = new NativeResource(meter_open(0), meter_close);
+    if (!itemOwner.isOpen()) { return -2; }
+    own NativeBuffer bytesOwner = new NativeBuffer(8);
+    weak NativeBuffer bytesView = bytesOwner;
+    bytesOwner[0] = 42;
+    if (meter_write(itemOwner, bytesView, 7, 0) != -2 || meter_write(itemOwner, bytesView, 8, 1) != -3 ||
+        bytesOwner[0] != 42 || meter_take(transfer itemOwner, 1) != -4 || !itemOwner.isOpen()) { return -3; }
+    int64 sizeValue = meter_write(itemOwner, bytesView, 8, 0);
+    if (meter_take(transfer itemOwner, 0) != 0 || itemOwner.isOpen()) { return -4; }
+    itemOwner.close();
+    itemOwner.close();
+    if (bytesOwner[0] != 65 || bytesOwner[1] != 0 || bytesOwner[2] != 195 || bytesOwner[3] != 169 ||
+        bytesOwner[4] != 240 || bytesOwner[5] != 159 || bytesOwner[6] != 152 || bytesOwner[7] != 128) { return -5; }
+    return sizeValue;
 } }

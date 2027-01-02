@@ -1,53 +1,53 @@
 import std.console { print }; exception Failure {}
 class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
-T copy<T : value>(T v_item) { return v_item; }
-string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }
-string failText(string v_text) { throw Failure(); }
-bool failTest(int64 v_input) { throw Failure(); }
-int64 shortTest(int64? v_input) {
+T copy<T : value>(T itemValue) { return itemValue; }
+string read<T : Dog>(weak T petView) { return petView?.name() ?? "expired"; }
+string failText(string textValue2) { throw Failure(); }
+bool failTest(int64 inputValue) { throw Failure(); }
+int64 shortTest(bool hasInputValue, int64 inputValue) {
     try {
-        if (v_input != null && failTest(v_input)) { return -1; }
-    } catch (Failure v_error) { return copy(v_input); }
+        if (hasInputValue && failTest(inputValue)) { return -1; }
+    } catch (Failure errorValue) { return copy(inputValue); }
     return 0;
 }
 int64 failNumber() { throw Failure(); }
-int64 number(int64? v_input) {
+int64 number(bool hasInputValue, int64 inputValue) {
     try {
-        if (v_input == null) { return -1; }
-        v_input = failNumber();
+        if (!hasInputValue) { return -1; }
+        inputValue = failNumber();
         return 0;
-    } catch (Failure v_error) {
-        return copy(v_input);
+    } catch (Failure errorValue) {
+        return copy(inputValue);
     } finally { print("cleanup"); }
 }
-string replace(string? v_text) {
-    if (v_text == null) { return "empty"; }
+string replace(bool hasTextValue2, string textValue2) {
+    if (!hasTextValue2) { return "empty"; }
     try {
-        v_text = failText(copy(v_text) + " staged");
+        textValue2 = failText(copy(textValue2) + " staged");
         return "unexpected";
-    } catch (Failure v_error) {
-        return copy(v_text);
+    } catch (Failure errorValue) {
+        return copy(textValue2);
     }
 }
-string pet(Animal w_pet) {
+string pet(weak Animal petView) {
     try {
-        if (!(w_pet is Dog)) { return "other"; }
+        if (!(petView is Dog)) { return "other"; }
         throw Failure();
-    } catch (Failure v_error) {
-        return read(w_pet);
+    } catch (Failure errorValue) {
+        return read(petView);
     }
 }
 void main() {
-    print(shortTest(7));
-    print(shortTest(null));
-    print(number(8));
-    print(number(null));
-    print(replace("saved" + "7"));
-    Dog s_dog = new Dog();
-    Dog w_dog = s_dog;
-    print(pet(w_dog));
-    Animal s_other = new Animal();
-    Animal w_other = s_other;
-    print(pet(w_other));
+    print(shortTest(true, 7));
+    print(shortTest(false, 0));
+    print(number(true, 8));
+    print(number(false, 0));
+    print(replace(true, "saved" + "7"));
+    own Dog dogOwner = new Dog();
+    weak Dog dogView = &dogOwner;
+    print(pet(dogView));
+    own Animal otherOwner = new Animal();
+    weak Animal otherView = &otherOwner;
+    print(pet(otherView));
 }

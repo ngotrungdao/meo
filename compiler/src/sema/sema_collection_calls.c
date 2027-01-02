@@ -43,6 +43,7 @@ static void discover_member(Expression *arg, CollectionMember member, int storin
         if (storing) fail("cannot store null in a weak %s", role);
         return;
     }
+    require_projection(arg);
     if (arg->kind == NEW_OBJECT)
         fail("expected a weak reference for %s, got a constructor", role);
     if (member.child)
@@ -54,8 +55,10 @@ static void discover_member(Expression *arg, CollectionMember member, int storin
 static void discover_set_arguments(Expression *e, int tag) {
     Expression *other = e->arguments, *destination = other->next;
     discover(other, WEAK, NULL);
+    require_argument_ownership(other);
     collection_reference(other, NULL, tag, "set source");
     discover(destination, WEAK, NULL);
+    require_argument_ownership(destination);
     if (map_type(tag)->key == EMBEDDED)
         embedded_set_destination(tag, destination);
     else
@@ -77,6 +80,8 @@ void discover_index(Expression *e, Statement *assignment) {
     IndexAccess access = resolve_index(e, assignment != NULL);
     e->lifetime_class = access.item.child ? NULL : access.item.referent;
     e->lifetime_embedded = !access.method && access.item.type == EMBEDDED;
+    if (e->lifetime_embedded && !assignment)
+        e->ownership = read_ownership(e, &(Binding){.type = EMBEDDED});
     if (access.array) {
         discover_value(e->right, INTEGER, NULL);
         if (assignment) discover_value(assignment->value, access.item.type, NULL);

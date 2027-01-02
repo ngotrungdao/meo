@@ -1,25 +1,25 @@
 class Leaf {
-    string v_label;
-    constructor(string v_label) { this.v_label = v_label + ":leaf"; }
+    string labelValue;
+    constructor(string labelValue) { this.labelValue = labelValue + ":leaf"; }
 }
 
 class Node {
-    List<embed Leaf> e_leaves;
-    constructor(List<weak Leaf> w_watch, bool v_fail) {
-        this.e_leaves = new List<embed Leaf>();
-        this.e_leaves?.reserve(12);
-        this.e_leaves?.add(new Leaf("nested"));
-        w_watch?.add(this.e_leaves?.[0]);
-        if (v_fail) {
-            int64 v_error = 1 / 0;
+    embed List<embed Leaf> leaves;
+    constructor(weak List<weak Leaf> watchView, bool failValue) {
+        this.leaves = new List<embed Leaf>();
+        this.leaves?.reserve(12);
+        this.leaves?.add(new Leaf("nested"));
+        watchView?.add(this.leaves?.[0]);
+        if (failValue) {
+            int64 errorValue = 1 / 0;
         }
     }
 }
 
 void main() {
-    List<weak Leaf> s_watch = new List<weak Leaf>();
-    List<weak Leaf> w_ref_watch = s_watch;
-    List<embed Node> s_nodes = new List<embed Node>();
-    s_nodes.add(new Node(w_ref_watch, false));
-    s_nodes.replaceAt(0, new Node(w_ref_watch, true));
+    own List<weak Leaf> watchOwner = new List<weak Leaf>();
+    weak List<weak Leaf> ref_watch = &watchOwner;
+    own List<embed Node> nodes = new List<embed Node>();
+    nodes.add(new Node(ref_watch, false));
+    nodes.replaceAt(0, new Node(ref_watch, true));
 }

@@ -89,7 +89,7 @@ def main():
     cycle.mkdir()
     source = cycle / "unreachable_cycle.meo"
     source.write_text(
-        "class Cycle { static int64 v_a = Cycle.v_b; static int64 v_b = Cycle.v_a; }\nvoid main() {}\n",
+        "class Cycle { static int64 aValue = Cycle.bValue; static int64 bValue = Cycle.aValue; }\nvoid main() {}\n",
         encoding="utf-8",
     )
     code, text = run([str(probe), "--check", str(source)], cycle)

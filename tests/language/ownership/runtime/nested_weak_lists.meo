@@ -1,44 +1,44 @@
 import std.console { print }; class Registry {
-    static List<weak Map<string, embed Set<int32>>> s_views =
+    static own List<weak Map<string, embed Set<int32>>> viewsOwner =
         new List<weak Map<string, embed Set<int32>>>();
-    List<weak List<string>> e_rows;
+    embed List<weak List<string>> rows = new List<weak List<string>>();
 }
 
-int64 views<T : hashable>(List<weak Map<string, embed Set<T>>> w_maps) {
-    return w_maps?.count() ?? -1;
+int64 views<T : hashable>(weak List<weak Map<string, embed Set<T>>> mapsView) {
+    return mapsView?.count() ?? -1;
 }
 
 void main() {
-    Registry s_registry = new Registry();
-    s_registry.e_rows = new List<weak List<string>>();
-    List<weak Set<int32>> s_sets = new List<weak Set<int32>>();
+    own Registry registry = new Registry();
+    registry.rows = new List<weak List<string>>();
+    own List<weak Set<int32>> sets = new List<weak Set<int32>>();
     {
-        Map<string, embed Set<int32>> s_map = new Map<string, embed Set<int32>>();
-        Map<string, embed Set<int32>> w_ref_map = s_map;
-        Registry.s_views.add(w_ref_map);
-    List<weak Map<string, embed Set<int32>>> w_static_views = Registry.s_views;
-        print(views(w_static_views));
-        Registry.s_views[0]?.insert("a", new Set<int32>());
-        s_sets.add(s_map["a"]);
-        s_sets[0]?.add(42);
-        for (Map<string, embed Set<int32>> w_map in Registry.s_views) {
-            print(w_map?.["a"]?.contains(42) ?? false);
+        own Map<string, embed Set<int32>> map = new Map<string, embed Set<int32>>();
+        weak Map<string, embed Set<int32>> ref_map = &map;
+        Registry.viewsOwner.add(ref_map);
+    weak List<weak Map<string, embed Set<int32>>> static_views = &Registry.viewsOwner;
+        print(views(static_views));
+        Registry.viewsOwner[0]?.insert("a", new Set<int32>());
+        sets.add(&map["a"]);
+        sets[0]?.add(42);
+        for (weak Map<string, embed Set<int32>> mapView in Registry.viewsOwner) {
+            print(mapView?.["a"]?.contains(42) ?? false);
         }
-        s_map.replace("a", new Set<int32>());
-        print(s_sets.isEmpty());
+        map.replace("a", new Set<int32>());
+        print(sets.isEmpty());
 
-        List<string> s_row = new List<string>();
-        List<string> w_row = s_row;
-        List<string> s_other = new List<string>();
-        List<string> w_other = s_other;
-        s_registry.e_rows?.add(w_row);
-        s_registry.e_rows?.insertAt(0, w_other);
-        s_registry.e_rows?.[0] = s_row;
-        s_registry.e_rows?.replaceAt(1, w_other);
-        s_registry.e_rows?.[0]?.add("live");
-        print(s_row[0]);
-        print(s_registry.e_rows?.remove(w_other) ?? false);
-        print(s_registry.e_rows?.contains(w_row) ?? false);
+        own List<string> rowOwner = new List<string>();
+        weak List<string> row = &rowOwner;
+        own List<string> otherOwner = new List<string>();
+        weak List<string> otherView = &otherOwner;
+        registry.rows?.add(row);
+        registry.rows?.insertAt(0, otherView);
+        registry.rows?.[0] = &rowOwner;
+        registry.rows?.replaceAt(1, otherView);
+        registry.rows?.[0]?.add("live");
+        print(rowOwner[0]);
+        print(registry.rows?.remove(otherView) ?? false);
+        print(registry.rows?.contains(row) ?? false);
     }
-    print(Registry.s_views.isEmpty() && (s_registry.e_rows?.isEmpty() ?? false));
+    print(Registry.viewsOwner.isEmpty() && (registry.rows?.isEmpty() ?? false));
 }

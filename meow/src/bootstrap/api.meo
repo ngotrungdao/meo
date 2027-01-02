@@ -10,280 +10,281 @@ import common;
 import meowhost;
 
 public string host() { return meowhost.current(); }
-string relative(string v_path) {
-    common.require(v_path != "" && v_path.byteLength() < 4096 && v_path.count("/") < 32 && !v_path.containsAny("\\:") && !v_path.startsWith("/"), "invalid bundle path");
-    string v_left = v_path;
-    while (v_left != "") {
-        string v_name = paths.name(v_left);
-        paths.join("", v_name);
-        v_left = paths.parent(v_left);
+string relative(string path) {
+    common.require(path != "" && path.byteLength() < 4096 && path.count("/") < 32 && !path.containsAny("\\:") && !path.startsWith("/"), "invalid bundle path");
+    string left = path;
+    while (left != "") {
+        string name = paths.name(left);
+        paths.join("", name);
+        left = paths.parent(left);
     }
-    return v_path;
+    return path;
 }
-string state(string v_active, string v_rollback) {
-    common.require((v_active == "" || common.id(v_active)) && (v_rollback == "" || common.id(v_rollback)), "invalid seed identity");
-    json.Writer s_out = new json.Writer(4096);
-    s_out.beginObject(null);
-    s_out.writeInteger("schema", 1);
-    s_out.writeString("active", v_active);
-    s_out.writeString("rollback", v_rollback);
-    s_out.end();
-    return s_out.snapshot();
+string state(string active, string rollback) {
+    common.require((active == "" || common.id(active)) && (rollback == "" || common.id(rollback)), "invalid seed identity");
+    own json.Writer outOwner = new json.Writer(4096);
+    outOwner.beginObject();
+    outOwner.writeInteger("schema", 1);
+    outOwner.writeString("active", active);
+    outOwner.writeString("rollback", rollback);
+    outOwner.end();
+    return outOwner.snapshot();
 }
-void verifyBundle(string v_root, json.Document w_pin, string v_host, string v_id, string v_exe, bool v_owned) {
-    paths.identity(v_root);
-    json.Node w_spec = w_pin?.requireField(w_pin?.requireField(w_pin?.root(), "hosts"), v_host);
-    json.Node w_files = w_pin?.requireField(w_spec, "files");
-    int64 v_count = w_pin?.count(w_files) ?? 0;
-    common.require(v_count > 0 && v_count < 4096, "invalid compiler bundle file count");
-    string v_identity = v_exe + "\n";
-    Set<string> s_seen = new Set<string>();
-    int64 v_i = 0;
-    while (v_i < v_count) {
+void verifyBundle(string rootPath, weak json.Document pinView, string host, string id, string exe, bool owned) {
+    paths.identity(rootPath);
+    weak json.Node specView = pinView?.requireField(pinView?.requireField(pinView?.root(), "hosts"), host);
+    weak json.Node filesView = pinView?.requireField(specView, "files");
+    int64 count = pinView?.count(filesView) ?? 0;
+    common.require(count > 0 && count < 4096, "invalid compiler bundle file count");
+    string identity = exe + "\n";
+    own Set<string> seenOwner = new Set<string>();
+    int64 i = 0;
+    while (i < count) {
         process.checkpoint();
-        json.Node w_file = w_pin?.at(w_files, v_i);
-        string v_path = relative(common.field(w_pin, w_file, "path"));
-        common.require(v_path == v_exe || v_path.startsWith("stdlib/"), "unexpected compiler bundle path");
-        common.require(!s_seen.contains(v_path), "duplicate compiler bundle entry");
-        s_seen.add(v_path);
-        string v_parent = paths.parent(v_path);
-        while (v_parent != "") { s_seen.add(v_parent + "/"); v_parent = paths.parent(v_parent); }
-        string v_digest = common.field(w_pin, w_file, "sha256");
-        common.require(common.id(v_digest), "invalid compiler digest");
-        string v_file = v_root + "/" + v_path;
-        paths.relative(v_root, v_file);
-        paths.identity(v_file);
-        common.require(paths.linkCount(v_file) == 1, "compiler bundle links are forbidden");
-        common.require(hash.fileDigest(v_file, 268435456) == v_digest, "compiler pin mismatch: " + v_path);
-        v_identity = v_identity + v_path + "\t" + v_digest + "\n";
-        v_i = v_i + 1;
+        weak json.Node fileView = pinView?.at(filesView, i);
+        string path = relative(common.field(pinView, fileView, "path"));
+        common.require(path == exe || path.startsWith("stdlib/"), "unexpected compiler bundle path");
+        common.require(!seenOwner.contains(path), "duplicate compiler bundle entry");
+        seenOwner.add(path);
+        string parent = paths.parent(path);
+        while (parent != "") { seenOwner.add(parent + "/"); parent = paths.parent(parent); }
+        string digest = common.field(pinView, fileView, "sha256");
+        common.require(common.id(digest), "invalid compiler digest");
+        string file = rootPath + "/" + path;
+        paths.relative(rootPath, file);
+        paths.identity(file);
+        common.require(paths.linkCount(file) == 1, "compiler bundle links are forbidden");
+        common.require(hash.fileDigest(file, 268435456) == digest, "compiler pin mismatch: " + path);
+        identity = identity + path + "\t" + digest + "\n";
+        i = i + 1;
     }
-    common.require(hash.sha256(v_identity) == v_id, "compiler bundle identity mismatch");
-    common.require(s_seen.contains(v_exe), "compiler executable is not pinned");
-    List<string> s_actual = new List<string>(); List<string> w_actual = s_actual;
-    paths.walk(v_root + "/stdlib", w_actual, 32, 8192, 16777216);
-    for (string v_entry in s_actual) { common.require(s_seen.contains("stdlib/" + v_entry), "unpinned standard-library entry: " + v_entry); }
-    if (v_owned) {
-        List<string> s_root = new List<string>(); List<string> w_root = s_root;
-        fs.listDirectory(v_root, w_root, 8192, 16777216);
-        for (string v_rootEntry in s_root) {
-            common.require(v_rootEntry == v_exe || v_rootEntry == "stdlib" || v_rootEntry == ".meow-owned" || v_rootEntry == ".meow-pin.json", "unknown compiler-cache entry: " + v_rootEntry);
+    common.require(hash.sha256(identity) == id, "compiler bundle identity mismatch");
+    common.require(seenOwner.contains(exe), "compiler executable is not pinned");
+    own List<string> actualOwner = new List<string>(); weak List<string> actualView = &actualOwner;
+    paths.walk(rootPath + "/stdlib", actualView, 32, 8192, 16777216);
+    for (string entry in actualOwner) { common.require(seenOwner.contains("stdlib/" + entry), "unpinned standard-library entry: " + entry); }
+    if (owned) {
+        own List<string> rootOwner = new List<string>(); weak List<string> rootView = &rootOwner;
+        fs.listDirectory(rootPath, rootView, 8192, 16777216);
+        for (string rootEntry in rootOwner) {
+            common.require(rootEntry == exe || rootEntry == "stdlib" || rootEntry == ".meow-owned" || rootEntry == ".meow-pin.json", "unknown compiler-cache entry: " + rootEntry);
         }
     }
 }
 
-void verifyOwned(string v_root, string v_host, string v_id) {
-    common.require(fs.readText(v_root + "/.meow-owned", 128) == "meow-bootstrap-v1\n", "missing owned seed receipt");
-    json.Document s_saved = new json.Document(fs.readText(v_root + "/.meow-pin.json", 16777216), 16777216, 100000, 32);
-    json.Document w_saved = s_saved;
-    common.require(s_saved.integerAt(s_saved.requireField(s_saved.root(), "schema")) == 1, "unsupported retained seed receipt");
-    json.Node w_spec = s_saved.requireField(s_saved.requireField(s_saved.root(), "hosts"), v_host);
-    common.require(common.field(w_saved, w_spec, "id") == v_id, "retained seed identity mismatch");
-    verifyBundle(v_root, w_saved, v_host, v_id, common.field(w_saved, w_spec, "executable"), true);
+void verifyOwned(string rootPath, string host, string id) {
+    common.require(fs.readText(rootPath + "/.meow-owned", 128) == "meow-bootstrap-v1\n", "missing owned seed receipt");
+    own json.Document savedOwner = new json.Document(fs.readText(rootPath + "/.meow-pin.json", 16777216), 16777216, 100000, 32);
+    weak json.Document savedView = &savedOwner;
+    common.require(savedOwner.integerAt(savedOwner.requireField(savedOwner.root(), "schema")) == 1, "unsupported retained seed receipt");
+    weak json.Node specView = savedOwner.requireField(savedOwner.requireField(savedOwner.root(), "hosts"), host);
+    common.require(common.field(savedView, specView, "id") == id, "retained seed identity mismatch");
+    verifyBundle(rootPath, savedView, host, id, common.field(savedView, specView, "executable"), true);
 }
 
 public class Store {
-    final string v_install;
-    final string v_cache;
-    final string v_host;
-    final string v_id;
-    final string v_exe;
-    json.Document _e_pin;
-    meowhost.Lock _e_lock;
-    string v_active;
-    string v_rollback;
-    final bool v_readOnly;
+    final string installationPath;
+    final string cache;
+    final string host;
+    final string id;
+    final string exe;
+    embed json.Document _pin;
+    // Bundled installations need no cache lease. Development holds one.
+    embed List<embed meowhost.Lock> _leases = new List<embed meowhost.Lock>();
+    string active;
+    string rollback;
+    final bool readOnly;
 
-    constructor(string v_home, bool v_readOnly) {
-        this.v_readOnly = v_readOnly;
-        this.v_install = common.installation();
-        string v_pinPath = common.env("MEOW_PIN");
-        if (this.v_install != "" || v_pinPath == "") { v_pinPath = v_home + "/bootstrap/compiler-pin.json"; }
-        this._e_pin = new json.Document(fs.readText(v_pinPath, 16777216), 16777216, 100000, 16);
-        json.Document w_pin = this._e_pin;
-        json.Node w_root = w_pin?.root();
-        common.require(w_pin?.integerAt(w_pin?.requireField(w_root, "schema")) == 1, "unsupported compiler pin schema");
-        this.v_host = host();
-        json.Node w_hosts = w_pin?.requireField(w_root, "hosts");
-        json.Node w_spec = w_pin?.requireField(w_hosts, this.v_host);
-        this.v_id = common.field(w_pin, w_spec, "id");
-        this.v_exe = relative(common.field(w_pin, w_spec, "executable"));
-        common.require(common.id(this.v_id), "invalid compiler pin id");
-        if (this.v_install != "") {
-            this.v_cache = "";
-            this.v_active = this.v_id;
-            this.v_rollback = "";
+    constructor(string home, bool readOnly) {
+        this.readOnly = readOnly;
+        this.installationPath = common.installation();
+        string pinPath = common.env("MEOW_PIN");
+        if (this.installationPath != "" || pinPath == "") { pinPath = home + "/bootstrap/compiler-pin.json"; }
+        this._pin = new json.Document(fs.readText(pinPath, 16777216), 16777216, 100000, 16);
+        weak json.Document pinView = &this._pin;
+        weak json.Node rootView = pinView?.root();
+        common.require((pinView?.integerAt(pinView?.requireField(rootView, "schema")) ?? throw common.Error("expired input")) == 1, "unsupported compiler pin schema");
+        this.host = host();
+        weak json.Node hostsView = pinView?.requireField(rootView, "hosts");
+        weak json.Node specView = pinView?.requireField(hostsView, this.host);
+        this.id = common.field(pinView, specView, "id");
+        this.exe = relative(common.field(pinView, specView, "executable"));
+        common.require(common.id(this.id), "invalid compiler pin id");
+        if (this.installationPath != "") {
+            this.cache = "";
+            this.active = this.id;
+            this.rollback = "";
             return;
         }
-        string v_cache = common.env("MEOW_CACHE");
-        if (v_cache == "") {
-            string v_base = common.env(common.field(w_pin, w_spec, "cache_env"));
-            string v_suffix = common.field(w_pin, w_spec, "cache_suffix");
-            if (v_base == "") {
-                v_base = common.env(common.field(w_pin, w_spec, "fallback_env"));
-                v_suffix = common.field(w_pin, w_spec, "fallback_suffix");
+        string cache = common.env("MEOW_CACHE");
+        if (cache == "") {
+            string base = common.env(common.field(pinView, specView, "cache_env"));
+            string suffix = common.field(pinView, specView, "cache_suffix");
+            if (base == "") {
+                base = common.env(common.field(pinView, specView, "fallback_env"));
+                suffix = common.field(pinView, specView, "fallback_suffix");
             }
-            common.require(v_base != "", "bootstrap cache environment is unavailable; set MEOW_CACHE");
-            v_cache = v_base.replaceAll("\\", "/") + v_suffix;
+            common.require(base != "", "bootstrap cache environment is unavailable; set MEOW_CACHE");
+            cache = base.replaceAll("\\", "/") + suffix;
         }
-        v_cache = v_cache.replaceAll("\\", "/");
-        common.directory(v_cache);
-        paths.identity(v_cache);
-        this.v_cache = paths.canonical(v_cache);
-        string v_lock = this.v_cache + "/.lock";
-        this._e_lock = new meowhost.Lock(v_lock, v_readOnly && fs.exists(this.v_cache + "/.meow-cache"));
-        string v_marker = this.v_cache + "/.meow-cache";
-        if (!fs.exists(v_marker)) {
-            List<string> s_entries = new List<string>();
-            List<string> w_entries = s_entries;
-            fs.listDirectory(this.v_cache, w_entries, 8192, 1048576);
-            common.require(s_entries.count() == 1 && s_entries[0] == ".lock", "cache is not empty or Meow-owned");
-            fs.writeText(v_marker, "meow-cache-v1\n");
+        cache = cache.replaceAll("\\", "/");
+        common.directory(cache);
+        paths.identity(cache);
+        this.cache = paths.canonical(cache);
+        string lock = this.cache + "/.lock";
+        this._leases?.add(new meowhost.Lock(lock, readOnly && fs.exists(this.cache + "/.meow-cache")));
+        string marker = this.cache + "/.meow-cache";
+        if (!fs.exists(marker)) {
+            own List<string> entriesOwner = new List<string>();
+            weak List<string> entriesView = &entriesOwner;
+            fs.listDirectory(this.cache, entriesView, 8192, 1048576);
+            common.require(entriesOwner.count() == 1 && entriesOwner[0] == ".lock", "cache is not empty or Meow-owned");
+            fs.writeText(marker, "meow-cache-v1\n");
         }
-        paths.identity(v_marker);
-        common.require(fs.readText(v_marker, 128) == "meow-cache-v1\n", "invalid cache marker");
-        this.v_active = ""; this.v_rollback = "";
-        if (fs.exists(this.v_cache + "/state.json")) {
-            json.Document s_state = new json.Document(fs.readText(this.v_cache + "/state.json", 4096), 4096, 32, 4);
-            json.Document w_state = s_state;
-            json.Node w_stateRoot = s_state.root();
-            common.require(s_state.integerAt(s_state.requireField(w_stateRoot, "schema")) == 1, "unsupported cache state schema");
-            this.v_active = common.field(w_state, w_stateRoot, "active");
-            this.v_rollback = common.field(w_state, w_stateRoot, "rollback");
-            state(this.v_active, this.v_rollback);
-            common.require(this.v_active == "" || this.v_active != this.v_rollback, "duplicate seed slots");
+        paths.identity(marker);
+        common.require(fs.readText(marker, 128) == "meow-cache-v1\n", "invalid cache marker");
+        this.active = ""; this.rollback = "";
+        if (fs.exists(this.cache + "/state.json")) {
+            own json.Document stateOwner = new json.Document(fs.readText(this.cache + "/state.json", 4096), 4096, 32, 4);
+            weak json.Document stateView = &stateOwner;
+            weak json.Node stateRootView = stateOwner.root();
+            common.require(stateOwner.integerAt(stateOwner.requireField(stateRootView, "schema")) == 1, "unsupported cache state schema");
+            this.active = common.field(stateView, stateRootView, "active");
+            this.rollback = common.field(stateView, stateRootView, "rollback");
+            state(this.active, this.rollback);
+            common.require(this.active == "" || this.active != this.rollback, "duplicate seed slots");
         }
     }
     weak json.Node spec() {
-        return this?._e_pin?.requireField(this?._e_pin?.requireField(this?._e_pin?.root(), "hosts"), this?.v_host ?? "");
+        return this?._pin?.requireField(this?._pin?.requireField(this?._pin?.root(), "hosts"), this?.host ?? "");
     }
-    void verify(string v_root) {
-        json.Document w_pin = this?._e_pin;
-        verifyBundle(v_root, w_pin, this?.v_host ?? "", this?.v_id ?? "", this?.v_exe ?? "", fs.exists(v_root + "/.meow-owned"));
+    void verify(string rootPath) {
+        weak json.Document pinView = this?._pin;
+        verifyBundle(rootPath, pinView, this?.host ?? "", this?.id ?? "", this?.exe ?? "", fs.exists(rootPath + "/.meow-owned"));
     }
-    void erase(string v_child) {
-        common.require(this?.v_readOnly != true, "bootstrap recovery required; run meow bootstrap status");
-        string v_root = this?.v_cache ?? "";
-        common.require(common.id(v_child) || (v_child.startsWith(".stage-") && v_child.codePointCount() == 39 && common.id(v_child.trimPrefix(".stage-") + v_child.trimPrefix(".stage-"))), "refusing unowned cache path");
-        string v_path = paths.join(v_root, v_child);
-        if (!fs.exists(v_path)) { return; }
-        paths.relative(v_root, v_path); paths.identity(v_path);
-        List<string> s_entries = new List<string>();
-        List<string> w_entries = s_entries;
-        paths.walk(v_path, w_entries, 32, 8192, 16777216);
-        if (!v_child.startsWith(".stage-")) {
-            verifyOwned(v_path, this?.v_host ?? "", v_child);
+    void erase(string child) {
+        common.require(this?.readOnly != true, "bootstrap recovery required; run meow bootstrap status");
+        string rootPath = this?.cache ?? "";
+        common.require(common.id(child) || (child.startsWith(".stage-") && child.codePointCount() == 39 && common.id(child.trimPrefix(".stage-") + child.trimPrefix(".stage-"))), "refusing unowned cache path");
+        string path = paths.join(rootPath, child);
+        if (!fs.exists(path)) { return; }
+        paths.relative(rootPath, path); paths.identity(path);
+        own List<string> entriesOwner = new List<string>();
+        weak List<string> entriesView = &entriesOwner;
+        paths.walk(path, entriesView, 32, 8192, 16777216);
+        if (!child.startsWith(".stage-")) {
+            verifyOwned(path, this?.host ?? "", child);
         }
-        int64 v_i = s_entries.count();
-        while (v_i > 0) {
-            v_i = v_i - 1;
-            string v_entry = s_entries[v_i];
-            string v_full = v_path + "/" + v_entry.trimSuffix("/");
-            paths.relative(v_path, v_full); paths.identity(v_full);
-            if (v_entry.endsWith("/")) { fs.removeDirectory(v_full); }
-            else if (v_entry != ".meow-owned") { fs.removeFile(v_full); }
+        int64 i = entriesOwner.count();
+        while (i > 0) {
+            i = i - 1;
+            string entry = entriesOwner[i];
+            string full = path + "/" + entry.trimSuffix("/");
+            paths.relative(path, full); paths.identity(full);
+            if (entry.endsWith("/")) { fs.removeDirectory(full); }
+            else if (entry != ".meow-owned") { fs.removeFile(full); }
         }
-        if (fs.exists(v_path + "/.meow-owned")) { fs.removeFile(v_path + "/.meow-owned"); }
-        fs.removeDirectory(v_path);
+        if (fs.exists(path + "/.meow-owned")) { fs.removeFile(path + "/.meow-owned"); }
+        fs.removeDirectory(path);
     }
     void recover() {
-        if (this?.v_install != "") { return; }
-        string v_root = this?.v_cache ?? "";
-        string v_pending = v_root + "/pending.json";
-        if (fs.exists(v_pending)) {
-            common.require(this?.v_readOnly != true, "bootstrap recovery required; run meow bootstrap status");
-            json.Document s_doc = new json.Document(fs.readText(v_pending, 4096), 4096, 32, 4);
-            json.Document w_doc = s_doc;
-            json.Node w_obj = s_doc.root();
-            common.require(s_doc.integerAt(s_doc.requireField(w_obj, "schema")) == 1, "unsupported pending transaction schema");
-            string v_target = common.field(w_doc, w_obj, "active");
-            string v_obsolete = common.field(w_doc, w_obj, "rollback");
-            state(v_target, v_obsolete);
-            if (this?.v_active != v_target && v_target != this?.v_rollback) { this?.erase(v_target); }
-            if (v_obsolete != "" && v_obsolete != this?.v_active && v_obsolete != this?.v_rollback) { this?.erase(v_obsolete); }
-            fs.removeFile(v_pending);
+        if (this?.installationPath != "") { return; }
+        string rootPath = this?.cache ?? "";
+        string pending = rootPath + "/pending.json";
+        if (fs.exists(pending)) {
+            common.require((this?.readOnly ?? false) != true, "bootstrap recovery required; run meow bootstrap status");
+            own json.Document docOwner = new json.Document(fs.readText(pending, 4096), 4096, 32, 4);
+            weak json.Document docView = &docOwner;
+            weak json.Node objView = docOwner.root();
+            common.require(docOwner.integerAt(docOwner.requireField(objView, "schema")) == 1, "unsupported pending transaction schema");
+            string target = common.field(docView, objView, "active");
+            string obsolete = common.field(docView, objView, "rollback");
+            state(target, obsolete);
+            if ((this?.active ?? throw common.Error("expired input")) != target && target != (this?.rollback ?? throw common.Error("expired input"))) { this?.erase(target); }
+            if (obsolete != "" && obsolete != (this?.active ?? throw common.Error("expired input")) && obsolete != (this?.rollback ?? throw common.Error("expired input"))) { this?.erase(obsolete); }
+            fs.removeFile(pending);
         }
-        List<string> s_entries = new List<string>();
-        List<string> w_entries = s_entries;
-        fs.listDirectory(v_root, w_entries, 8192, 1048576);
-        for (string v_name in s_entries) {
-            if (v_name.startsWith(".stage-")) { this?.erase(v_name); }
-            else if (common.id(v_name) && v_name != this?.v_active && v_name != this?.v_rollback) { this?.erase(v_name); }
-            else { common.require(v_name == this?.v_active || v_name == this?.v_rollback || v_name == ".lock" || v_name == ".meow-cache" || v_name == "state.json", "unknown bootstrap cache entry: " + v_name); }
+        own List<string> entriesOwner = new List<string>();
+        weak List<string> entriesView = &entriesOwner;
+        fs.listDirectory(rootPath, entriesView, 8192, 1048576);
+        for (string name in entriesOwner) {
+            if (name.startsWith(".stage-")) { this?.erase(name); }
+            else if (common.id(name) && name != (this?.active ?? throw common.Error("expired input")) && name != (this?.rollback ?? throw common.Error("expired input"))) { this?.erase(name); }
+            else { common.require(name == (this?.active ?? throw common.Error("expired input")) || name == (this?.rollback ?? throw common.Error("expired input")) || name == ".lock" || name == ".meow-cache" || name == "state.json", "unknown bootstrap cache entry: " + name); }
         }
     }
-    void install(string v_source) {
-        common.require(this?.v_install == "", "installed Meow uses its bundled compiler; update the complete distribution");
-        common.require(this?.v_readOnly != true, "bootstrap install requires an exclusive cache lease");
-        string v_root = this?.v_cache ?? "";
-        string v_id = this?.v_id ?? "";
-        this?.verify(v_source);
-        List<string> s_probe = new List<string>(); List<string> w_probe = s_probe;
-        s_probe.add("--version");
-        common.require(common.runQuiet(v_source + "/" + (this?.v_exe ?? ""), w_probe, v_source) == 0, "candidate compiler cannot run on this host");
-        if (this?.v_active == v_id) { this?.verify(v_root + "/" + v_id); return; }
-        common.require(!fs.exists(v_root + "/" + v_id) || this?.v_rollback == v_id, "unexpected existing candidate");
-        string v_retiring = this?.v_rollback ?? "";
-        if (v_retiring != "" && v_retiring != v_id) { verifyOwned(v_root + "/" + v_retiring, this?.v_host ?? "", v_retiring); }
-        if (!fs.exists(v_root + "/" + v_id)) {
-            paths.TemporaryTree s_stage = new paths.TemporaryTree(v_root);
-            string v_bundle = s_stage.v_path + "/bundle";
-            common.directory(v_bundle);
-            fs.writeText(v_bundle + "/.meow-owned", "meow-bootstrap-v1\n");
-            fs.writeText(v_bundle + "/.meow-pin.json", this?._e_pin?.encode(true, 16777216) ?? "");
-            json.Document w_pin = this?._e_pin;
-            json.Node w_files = w_pin?.requireField(this?.spec(), "files");
-            int64 v_i = 0;
-            while (v_i < (w_pin?.count(w_files) ?? 0)) {
+    void install(string source) {
+        common.require(this?.installationPath == "", "installed Meow uses its bundled compiler; update the complete distribution");
+        common.require((this?.readOnly ?? false) != true, "bootstrap install requires an exclusive cache lease");
+        string rootPath = this?.cache ?? "";
+        string id = this?.id ?? "";
+        this?.verify(source);
+        own List<string> probeOwner = new List<string>(); weak List<string> probeView = &probeOwner;
+        probeOwner.add("--version");
+        common.require(common.runQuiet(source + "/" + (this?.exe ?? ""), probeView, source) == 0, "candidate compiler cannot run on this host");
+        if ((this?.active ?? throw common.Error("expired input")) == id) { this?.verify(rootPath + "/" + id); return; }
+        common.require(!fs.exists(rootPath + "/" + id) || (this?.rollback ?? throw common.Error("expired input")) == id, "unexpected existing candidate");
+        string retiring = this?.rollback ?? "";
+        if (retiring != "" && retiring != id) { verifyOwned(rootPath + "/" + retiring, this?.host ?? "", retiring); }
+        if (!fs.exists(rootPath + "/" + id)) {
+            own paths.TemporaryTree stageOwner = new paths.TemporaryTree(rootPath);
+            string bundle = stageOwner.pathValue + "/bundle";
+            common.directory(bundle);
+            fs.writeText(bundle + "/.meow-owned", "meow-bootstrap-v1\n");
+            fs.writeText(bundle + "/.meow-pin.json", this?._pin?.encode(true, 16777216) ?? "");
+            weak json.Document pinView = this?._pin;
+            weak json.Node filesView = pinView?.requireField(this?.spec(), "files");
+            int64 i = 0;
+            while (i < (pinView?.count(filesView) ?? 0)) {
                 process.checkpoint();
-                json.Node w_file = w_pin?.at(w_files, v_i);
-                string v_path = relative(common.field(w_pin, w_file, "path"));
-                common.directory(paths.parent(v_bundle + "/" + v_path));
-                NativeBuffer s_bytes = new NativeBuffer(fs.size(v_source + "/" + v_path));
-                NativeBuffer w_bytes = s_bytes;
-                int64 v_n = fs.readBytes(v_source + "/" + v_path, w_bytes);
-                hash.Sha256 s_hash = new hash.Sha256();
-                s_hash.update(w_bytes, 0, v_n);
-                common.require(s_hash.finish() == common.field(w_pin, w_file, "sha256"), "source changed during seed copy");
-                fs.saveBytes(v_bundle + "/" + v_path, w_bytes, v_n);
-                if (v_path == this?.v_exe) { meowhost.executable(v_bundle + "/" + v_path); }
-                v_i = v_i + 1;
+                weak json.Node fileView = pinView?.at(filesView, i);
+                string path = relative(common.field(pinView, fileView, "path"));
+                common.directory(paths.parent(bundle + "/" + path));
+                own NativeBuffer bytesOwner = new NativeBuffer(fs.size(source + "/" + path));
+                weak NativeBuffer bytesView = bytesOwner;
+                int64 n = fs.readBytes(source + "/" + path, bytesView);
+                own hash.Sha256 hashOwner = new hash.Sha256();
+                hashOwner.update(bytesView, 0, n);
+                common.require(hashOwner.finish() == common.field(pinView, fileView, "sha256"), "source changed during seed copy");
+                fs.saveBytes(bundle + "/" + path, bytesView, n);
+                if (path == (this?.exe ?? throw common.Error("expired input"))) { meowhost.executable(bundle + "/" + path); }
+                i = i + 1;
             }
-            this?.verify(v_bundle);
-            fs.saveText(v_root + "/pending.json", state(v_id, this?.v_rollback ?? ""));
-            fs.rename(v_bundle, v_root + "/" + v_id);
-        } else { this?.verify(v_root + "/" + v_id); fs.saveText(v_root + "/pending.json", state(v_id, this?.v_rollback ?? "")); }
-        fs.saveText(v_root + "/state.json", state(v_id, this?.v_active ?? ""));
-        this?.v_rollback = this?.v_active ?? "";
-        this?.v_active = v_id;
+            this?.verify(bundle);
+            fs.saveText(rootPath + "/pending.json", state(id, this?.rollback ?? ""));
+            fs.rename(bundle, rootPath + "/" + id);
+        } else { this?.verify(rootPath + "/" + id); fs.saveText(rootPath + "/pending.json", state(id, this?.rollback ?? "")); }
+        fs.saveText(rootPath + "/state.json", state(id, this?.active ?? ""));
+        this?.rollback = this?.active ?? "";
+        this?.active = id;
         this?.recover();
     }
     string compiler() {
-        common.require(this?.v_active == this?.v_id, "bootstrap pin is not installed; run meow bootstrap install <compiler-directory>");
-        string v_root = this?.v_install ?? "";
-        if (v_root == "") { v_root = (this?.v_cache ?? "") + "/" + (this?.v_id ?? ""); }
-        this?.verify(v_root);
-        json.Document w_pin = this?._e_pin;
-        json.Node w_spec = this?.spec();
-        string v_toolEnv = common.field(w_pin, w_spec, "toolchain_env");
-        string v_tools = common.env(v_toolEnv);
-        if (this?.v_install != "") {
-            v_tools = v_root;
-            if (v_toolEnv == "MEO_CLANG") { v_tools = v_root + "/llvm/bin/clang"; }
-            common.require(common.env(v_toolEnv) == "" || paths.canonical(common.env(v_toolEnv)) == v_tools,
-                           "installed Meow requires its bundled toolchain; unset " + v_toolEnv);
+        common.require(this?.active == this?.id, "bootstrap pin is not installed; run meow bootstrap install <compiler-directory>");
+        string rootPath = this?.installationPath ?? "";
+        if (rootPath == "") { rootPath = (this?.cache ?? "") + "/" + (this?.id ?? ""); }
+        this?.verify(rootPath);
+        weak json.Document pinView = this?._pin;
+        weak json.Node specView = this?.spec();
+        string toolEnv = common.field(pinView, specView, "toolchain_env");
+        string tools = common.env(toolEnv);
+        if ((this?.installationPath ?? throw common.Error("expired input")) != "") {
+            tools = rootPath;
+            if (toolEnv == "MEO_CLANG") { tools = rootPath + "/llvm/bin/clang"; }
+            common.require(common.env(toolEnv) == "" || paths.canonical(common.env(toolEnv)) == tools,
+                           "installed Meow requires its bundled toolchain; unset " + toolEnv);
         }
-        common.require(v_tools != "", "set " + v_toolEnv + " to the explicitly selected installed toolchain");
-        json.Node w_tools = w_pin?.requireField(w_spec, "toolchain_files");
-        int64 v_i = 0;
-        while (v_i < (w_pin?.count(w_tools) ?? 0)) {
-            json.Node w_tool = w_pin?.at(w_tools, v_i);
-            string v_relative = common.field(w_pin, w_tool, "path");
-            string v_file = v_tools;
-            if (v_relative != "") { v_file = v_file + "/" + relative(v_relative); }
-            common.require(hash.fileDigest(v_file, 268435456) == common.field(w_pin, w_tool, "sha256"), "pinned toolchain mismatch: " + v_file);
-            v_i = v_i + 1;
+        common.require(tools != "", "set " + toolEnv + " to the explicitly selected installed toolchain");
+        weak json.Node toolsView = pinView?.requireField(specView, "toolchain_files");
+        int64 i = 0;
+        while (i < (pinView?.count(toolsView) ?? 0)) {
+            weak json.Node toolView = pinView?.at(toolsView, i);
+            string relativePath = common.field(pinView, toolView, "path");
+            string file = tools;
+            if (relativePath != "") { file = file + "/" + relative(relativePath); }
+            common.require(hash.fileDigest(file, 268435456) == common.field(pinView, toolView, "sha256"), "pinned toolchain mismatch: " + file);
+            i = i + 1;
         }
-        return v_root + "/" + (this?.v_exe ?? "");
+        return rootPath + "/" + (this?.exe ?? "");
     }
 }

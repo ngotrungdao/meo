@@ -1,6 +1,7 @@
+class Text { string valueData; }
 alias Reader = string Function();
-string read(string v_text) { return v_text; }
+string read(string textValue2) { return textValue2; }
 void main() {
-    string? v_text = "ok";
-    if (v_text != null) { Reader s_read = () { return read(v_text); }; }
+    own Text ownerText = new Text(); weak Text textValue2 = &ownerText;
+    if (textValue2 != null) { own Reader readOwner = () { return read(textValue2?.valueData); }; }
 }

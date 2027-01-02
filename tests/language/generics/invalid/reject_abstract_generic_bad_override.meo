@@ -1,4 +1,4 @@
 class Note {}
-abstract class Base<T : object> { abstract int64 read(T w_item); }
-class Child extends Base<Note> { override int64 read(string v_item) { return 1; } }
-void main() { Child s_child = new Child(); }
+abstract class Base<T : object> { abstract int64 read(weak T itemView); }
+class Child extends Base<Note> { override int64 read(string itemValue) { return 1; } }
+void main() { own Child childOwner = new Child(); }

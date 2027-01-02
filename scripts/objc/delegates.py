@@ -179,7 +179,7 @@ def render(row, name, header, meo, native):
     tag = "MbOwner_" + owner
     proto = f"MB_API int {name}(struct {tag} *box)"
     header.append(proto + ";")
-    meo.append(f'extern "C" c_int {name}(c_inout {tag} v_owner);')
+    meo.append(f'extern "C" c_int {name}(c_inout {tag} ownerValue);')
     native.extend([proto + " {", "    if (!MB_THREAD()) return MD_THREAD;",
                    f"    if (!box || !MB_INSTANCE(box->object, {owner})) return MD_RECEIVER;"])
     if row["operation"] == "detach":

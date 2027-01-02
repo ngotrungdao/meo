@@ -1,13 +1,13 @@
 public int64 directions() {
     unsafe {
-        NativeBuffer s_data = new NativeBuffer(4);
-        NativeBuffer s_empty = new NativeBuffer(0);
-        NativeResource s_port = new NativeResource(openPort(0), closePort);
-        if (s_empty.runAsync(nativeOnly, s_port, -1) != 0 || samplePort(s_port) != 42) { return -20; }
-        s_data[0] = 40;
-        if (s_data.runAsync(sendBytes, s_port, -1) != 0 || samplePort(s_port) != 40 ||
-            s_data[0] != 40) { return -21; }
-        if (s_data.runAsync(receiveBytes, s_port, -1) != 1 || s_data[0] != 42) { return -22; }
+        own NativeBuffer dataOwner = new NativeBuffer(4);
+        own NativeBuffer emptyOwner = new NativeBuffer(0);
+        own NativeResource port = new NativeResource(openPort(0), closePort);
+        if (emptyOwner.runAsync(nativeOnly, port, -1) != 0 || samplePort(port) != 42) { return -20; }
+        dataOwner[0] = 40;
+        if (dataOwner.runAsync(sendBytes, port, -1) != 0 || samplePort(port) != 40 ||
+            dataOwner[0] != 40) { return -21; }
+        if (dataOwner.runAsync(receiveBytes, port, -1) != 1 || dataOwner[0] != 42) { return -22; }
         return 42;
     }
 }

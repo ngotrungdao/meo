@@ -2,6 +2,8 @@
 
 > **Status:** current entry point · **Owner:** project
 
+The [Phase 48 work order](plans/phase-48.md) tracks the upcoming value and ownership changes. See the [migration guide](docs/guides/migration.md#phase-48-migration) before updating projects.
+
 MEO is an experimental programming language. Its compiler is written in C and
 translates MEO source to C99; a host Clang compiles and links the generated C.
 Windows x64 is the primary verified host. Linux and macOS driver paths are

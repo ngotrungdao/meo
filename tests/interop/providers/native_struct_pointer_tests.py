@@ -17,16 +17,16 @@ from tests.support.test_support import build_windows_executable
 
 DECLARATIONS = "import std.console { print }; " + """\
 extern "C" struct Pointers {
-    NativePtr v_mutable as "mutable_value";
-    NativeConstPtr v_readonly as "readonly_value";
+    NativePtr mutable as "mutable_value";
+    NativeConstPtr readonly as "readonly_value";
 }
 extern "C" NativePtr mutable_pointer();
 extern "C" NativeConstPtr readonly_pointer();
-extern "C" c_int use_mutable(NativePtr v_pointer);
-extern "C" c_int use_readonly(NativeConstPtr v_pointer);
-extern "C" c_int check(c_in Pointers v_value, bool v_present);
-extern "C" c_int mutate(c_inout Pointers v_value, c_in Pointers v_alias,
-                      c_inout Pointers v_again);
+extern "C" c_int use_mutable(NativePtr pointerValue);
+extern "C" c_int use_readonly(NativeConstPtr pointerValue);
+extern "C" c_int check(c_in Pointers valueData, bool presentValue);
+extern "C" c_int mutate(c_inout Pointers valueData, c_in Pointers aliasValue,
+                      c_inout Pointers again);
 """
 HEADER = """\
 struct Pointers { void *mutable_value; const void *readonly_value; };
@@ -69,38 +69,38 @@ int mutate(struct Pointers *p, const struct Pointers *alias, struct Pointers *ag
 """
 BODY = """\
 void main() {
-    Pointers v_default;
-    Pointers v_value = Pointers(null, null);
-    print(v_default.v_mutable == null);
-    print(v_default.v_readonly == null);
-    print(v_value.v_mutable == null);
-    print(v_value.v_readonly == null);
+    Pointers defaultValue;
+    Pointers valueData = Pointers(null, null);
+    print(defaultValue.mutable == null);
+    print(defaultValue.readonly == null);
+    print(valueData.mutable == null);
+    print(valueData.readonly == null);
     unsafe {
-        print(check(v_value, false));
-        NativePtr v_mutable = mutable_pointer();
-        NativeConstPtr v_readonly = readonly_pointer();
-        v_value = Pointers(v_mutable, v_readonly);
-        print(check(v_value, true));
-        print(use_mutable(v_value.v_mutable));
-        print(use_readonly(v_value.v_readonly));
-        NativePtr v_read = v_value.v_mutable;
-        NativeConstPtr v_const_read = v_value.v_readonly;
-        print(v_read == v_mutable);
-        print(v_const_read == v_readonly);
-        v_value.v_mutable = null;
-        v_value.v_readonly = null;
-        print(check(v_value, false));
-        v_value.v_mutable = v_mutable;
-        v_value.v_readonly = v_readonly;
-        print(check(v_value, true));
-        print(mutate(v_value, v_value, v_value));
-        print(v_value.v_mutable == null);
-        print(v_value.v_readonly == null);
-        print(check(v_value, false));
-        print(mutate(v_value, v_value, v_value));
-        print(use_mutable(v_value.v_mutable));
-        print(use_readonly(v_value.v_readonly));
-        print(check(v_value, true));
+        print(check(valueData, false));
+        NativePtr mutable = mutable_pointer();
+        NativeConstPtr readonly = readonly_pointer();
+        valueData = Pointers(mutable, readonly);
+        print(check(valueData, true));
+        print(use_mutable(valueData.mutable));
+        print(use_readonly(valueData.readonly));
+        NativePtr readValue = valueData.mutable;
+        NativeConstPtr const_read = valueData.readonly;
+        print(readValue == mutable);
+        print(const_read == readonly);
+        valueData.mutable = null;
+        valueData.readonly = null;
+        print(check(valueData, false));
+        valueData.mutable = mutable;
+        valueData.readonly = readonly;
+        print(check(valueData, true));
+        print(mutate(valueData, valueData, valueData));
+        print(valueData.mutable == null);
+        print(valueData.readonly == null);
+        print(check(valueData, false));
+        print(mutate(valueData, valueData, valueData));
+        print(use_mutable(valueData.mutable));
+        print(use_readonly(valueData.readonly));
+        print(check(valueData, true));
     }
 }
 """
@@ -169,24 +169,24 @@ def main():
         header.write_text(HEADER, encoding="utf-8")
 
         cases = [
-            (DECLARATIONS.replace('NativePtr v_mutable as', 'NativePtr? v_mutable as') +
+            (DECLARATIONS.replace('NativePtr mutable as', 'NativePtr? mutable as') +
              "void main() {}", "C struct fields cannot be nullable"),
-            (DECLARATIONS.replace('NativeConstPtr v_readonly as', 'NativeConstPtr? v_readonly as') +
+            (DECLARATIONS.replace('NativeConstPtr readonly as', 'NativeConstPtr? readonly as') +
              "void main() {}", "C struct fields cannot be nullable"),
         ]
         for pointer in ("NativePtr", "NativeConstPtr"):
             cases.extend([
-                (f"class Ordinary {{ static {pointer} v_pointer; }} void main() {{}}",
+                (f"class Ordinary {{ static {pointer} pointerValue; }} void main() {{}}",
                  "native pointer"),
-                (f"class Ordinary {{ {pointer} v_pointer; }} void main() {{}}",
+                (f"class Ordinary {{ {pointer} pointerValue; }} void main() {{}}",
                  "native pointers cannot be stored in class fields"),
             ])
         for body in (
-            "Pointers v_value = Pointers(null, readonly_pointer()); "
-            "NativePtr v_pointer = v_value.v_readonly;",
-            "Pointers v_value = Pointers(null, null); v_value.v_mutable = readonly_pointer();",
-            "Pointers v_value = Pointers(readonly_pointer(), null);",
-            "Pointers v_value = Pointers(null, readonly_pointer()); use_mutable(v_value.v_readonly);",
+            "Pointers valueData = Pointers(null, readonly_pointer()); "
+            "NativePtr pointerValue = valueData.readonly;",
+            "Pointers valueData = Pointers(null, null); valueData.mutable = readonly_pointer();",
+            "Pointers valueData = Pointers(readonly_pointer(), null);",
+            "Pointers valueData = Pointers(null, readonly_pointer()); use_mutable(valueData.readonly);",
         ):
             cases.append((DECLARATIONS + "void main() { unsafe { " + body + " } }",
                           "expected NativePtr, got NativeConstPtr"))

@@ -1,13 +1,13 @@
 class Item {}
 void main() {
-    Set<embed Item> s_left = new Set<embed Item>();
-    Set<embed Item> s_right = new Set<embed Item>();
-    Set<embed Item> w_right = s_right;
-    Set<weak Item> s_result = new Set<weak Item>();
-    Set<weak Item> w_ref_result = s_result;
-    s_left.add(new Item());
-    for (Item w_item in s_left) { s_result.add(w_item); }
-    for (Item w_result in s_result) {
-        s_left.union(w_right, w_ref_result);
+    own Set<embed Item> leftOwner = new Set<embed Item>();
+    own Set<embed Item> rightOwner = new Set<embed Item>();
+    weak Set<embed Item> rightView = &rightOwner;
+    own Set<weak Item> resultOwner = new Set<weak Item>();
+    weak Set<weak Item> ref_result = &resultOwner;
+    leftOwner.add(new Item());
+    for (weak Item itemView in leftOwner) { resultOwner.add(itemView); }
+    for (weak Item resultView in resultOwner) {
+        leftOwner.union(rightView, ref_result);
     }
 }

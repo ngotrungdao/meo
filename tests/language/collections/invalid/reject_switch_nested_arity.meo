@@ -1,8 +1,8 @@
-import std.console { print }; struct Inner { int64 v_first; int64 v_second; }
-struct Outer { Inner v_inner; }
+import std.console { print }; struct Inner { int64 firstValue; int64 secondValue; }
+struct Outer { Inner innerValue; }
 void main() {
-    Outer v_value = Outer(Inner(1, 2));
-    switch (v_value) {
-        case Outer(Inner(v_first)): print(v_first);
+    Outer valueData = Outer(Inner(1, 2));
+    switch (valueData) {
+        case Outer(Inner(firstValue)): print(firstValue);
     }
 }

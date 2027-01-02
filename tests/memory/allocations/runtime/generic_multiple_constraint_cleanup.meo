@@ -1,5 +1,5 @@
 import std.console { print }; interface Reader { int64 read(); }
 class Base {}
 class Item extends Base implements Reader { int64 read() { return 4; } }
-int64 read<T : Base & Reader>(T w_item) { return w_item?.read() ?? -1; }
-void main() { Item s_item = new Item(); Item w_ref_item = s_item; print(read(w_ref_item)); }
+int64 read<T : Base & Reader>(weak T itemView) { return itemView?.read() ?? -1; }
+void main() { own Item itemOwner = new Item(); weak Item ref_item = &itemOwner; print(read(ref_item)); }

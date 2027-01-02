@@ -3,44 +3,44 @@ module bindgen;
 import std.builder;
 import std.text;
 
-string fragments(string v_group, string v_first) {
-    string v_source = readSource("../../scripts/native_" + v_group + ".c.in");
-    text.Tokens s_parts = new text.Tokens(v_source, text.SplitMode.Delimiter, "/* @fragment ", 512, 1048576);
-    Set<string> s_seen = new Set<string>();
-    builder.Builder s_result = new builder.Builder(4194304);
-    int64 v_i = 0;
-    while (v_i < s_parts.count()) {
-        string v_part = s_parts.at(v_i);
-        string v_key = v_first;
-        if (v_i > 0) {
-            int64 v_end = v_part.indexOf(" */\n");
-            if (v_end <= 0) { throw GenerationError("invalid fragment marker in " + v_group); }
-            v_key = v_part.slice(0, v_end);
-            int64 v_j = 0;
-            while (v_j < v_end) {
-                if (!"ABCDEFGHIJKLMNOPQRSTUVWXYZ_".contains(v_key.slice(v_j, v_j + 1))) {
-                    throw GenerationError("invalid fragment key " + v_key);
+string fragments(string groupValue, string firstValue) {
+    string sourceValue = readSource("../../scripts/native_" + groupValue + ".c.in");
+    own text.Tokens parts = new text.Tokens(sourceValue, text.SplitMode.Delimiter, "/* @fragment ", 512, 1048576);
+    own Set<string> seenOwner = new Set<string>();
+    own builder.Builder resultOwner = new builder.Builder(4194304);
+    int64 iValue = 0;
+    while (iValue < parts.count()) {
+        string partValue = parts.at(iValue);
+        string keyValue = firstValue;
+        if (iValue > 0) {
+            int64 endValue = partValue.indexOf(" */\n");
+            if (endValue <= 0) { throw GenerationError("invalid fragment marker in " + groupValue); }
+            keyValue = partValue.slice(0, endValue);
+            int64 j = 0;
+            while (j < endValue) {
+                if (!"ABCDEFGHIJKLMNOPQRSTUVWXYZ_".contains(keyValue.slice(j, j + 1))) {
+                    throw GenerationError("invalid fragment key " + keyValue);
                 }
-                v_j = v_j + 1;
+                j = j + 1;
             }
-            v_part = v_part.slice(v_end + 4, v_part.codePointCount());
+            partValue = partValue.slice(endValue + 4, partValue.codePointCount());
         }
-        if (s_seen.contains(v_key)) { throw GenerationError("duplicate fragment " + v_group + "." + v_key); }
-        s_seen.add(v_key);
-        s_result.append("    if (v_group == " + literal(v_group) + " && v_key == " + literal(v_key) +
-                        ") { return " + literal(v_part) + "; }\n");
-        v_i = v_i + 1;
+        if (seenOwner.contains(keyValue)) { throw GenerationError("duplicate fragment " + groupValue + "." + keyValue); }
+        seenOwner.add(keyValue);
+        resultOwner.append("    if (groupValue == " + literal(groupValue) + " && keyValue == " + literal(keyValue) +
+                        ") { return " + literal(partValue) + "; }\n");
+        iValue = iValue + 1;
     }
-    return s_result.snapshot();
+    return resultOwner.snapshot();
 }
 
 string generateTemplates() {
     return generatedHeader() +
         "string supportTemplate() {\n    return " + literal(readSource("../../scripts/native_support.h.in")) + ";\n}\n" +
-        "string eventFragment(string v_group,string v_key) {\n" +
+        "string eventFragment(string groupValue,string keyValue) {\n" +
         fragments("events", "body") + fragments("event_owner", "OWNER_DROP") +
         fragments("event_fifo", "queue") + fragments("event_queue", "queue") +
         fragments("event_registry", "STATE") +
-        "    throw ReviewError(\"missing event fragment \" + v_group + \".\" + v_key);\n}\n" +
+        "    throw ReviewError(\"missing event fragment \" + groupValue + \".\" + keyValue);\n}\n" +
         "string workerTemplate() { return " + literal(readSource("../../scripts/native_worker.c.in")) + "; }\n";
 }

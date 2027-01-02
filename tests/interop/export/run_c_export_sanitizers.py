@@ -243,8 +243,8 @@ def main():
         # Extend a temporary copy only: the frozen source/header/client remain unchanged.
         upgraded = root / "upgraded.meo"
         upgraded.write_text((FIXTURES / "interop/abi/abi_v2" / "exports.meo").read_text(encoding="utf-8") +
-                            "\nexport \"C\" void string_output(c_array_out List<string> w_values) "
-                            "{ w_values?.add(\"new\"); }\n", encoding="utf-8")
+                            "\nexport \"C\" void string_output(c_array_out weak List<string> values) "
+                            "{ values?.add(\"new\"); }\n", encoding="utf-8")
         generate(upgraded)
         if "#define meo_p7_exports_ABI_VERSION UINT32_C(0x00020002)" not in (
                 root / "generated.h").read_text(encoding="utf-8"):

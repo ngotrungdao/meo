@@ -1,22 +1,22 @@
-import std.console { print }; string build(string v_input) {
-    return v_input.trimPrefix("prefix:").trimSuffix(":end").repeat(3);
+import std.console { print }; string build(string inputValue) {
+    return inputValue.trimPrefix("prefix:").trimSuffix(":end").repeat(3);
 }
 
 void main() {
-    string v_text = "😀Bình, Bình";
-    print(v_text.indexOf("Bình"));
-    print(v_text.lastIndexOf("Bình"));
-    print(v_text.indexOf("missing"));
-    print(v_text.lastIndexOf("missing"));
-    print(v_text.indexOf(""));
-    print(v_text.lastIndexOf(""));
-    print(v_text.containsAny("xì"));
-    print(v_text.containsAny(""));
-    print(v_text.containsAny("xyz"));
-    print(v_text.containsRune(128512));
-    print(v_text.containsRune(55296));
-    print(v_text.containsRune(-1));
-    print(v_text.count(""));
+    string textValue2 = "😀Bình, Bình";
+    print(textValue2.indexOf("Bình"));
+    print(textValue2.lastIndexOf("Bình"));
+    print(textValue2.indexOf("missing"));
+    print(textValue2.lastIndexOf("missing"));
+    print(textValue2.indexOf(""));
+    print(textValue2.lastIndexOf(""));
+    print(textValue2.containsAny("xì"));
+    print(textValue2.containsAny(""));
+    print(textValue2.containsAny("xyz"));
+    print(textValue2.containsRune(128512));
+    print(textValue2.containsRune(55296));
+    print(textValue2.containsRune(-1));
+    print(textValue2.count(""));
     print("aaaaa".count("aa"));
     print("".count(""));
     print("a".compare("aa"));
@@ -38,8 +38,8 @@ void main() {
     print("".replace("", "|", 1));
     print("nonempty".repeat(0) == "");
     print("".repeat(9223372036854775807) == "");
-    string v_result = build("prefix:😀:end");
-    print(v_result.byteLength());
-    v_result = (" " + v_result + " ").trim().repeat(8);
-    print(v_result.codePointCount());
+    string resultValue = build("prefix:😀:end");
+    print(resultValue.byteLength());
+    resultValue = (" " + resultValue + " ").trim().repeat(8);
+    print(resultValue.codePointCount());
 }

@@ -17,8 +17,8 @@ from tests.tooling.debugger.debug_evaluate_tests import INITIALIZE
 
 APP = """module probe;
 import std.console { print };
-public int64 twice(int64 v_n) {
-    return v_n * 2;
+public int64 twice(int64 nValue) {
+    return nValue * 2;
 }
 void main() { print("WRONG MAIN"); }
 """
@@ -140,7 +140,7 @@ def main():
             assert rows[-2]["status"] == "error" and "unknown" in log, (rows, log)
         invoke("debug", "--dap", "--test", "probe_test::test_one", code=1, data="")
         assert runner.read_bytes() == old
-        source.write_text(TEST.replace("test_one()", "test_one(int64 v_x)"), encoding="utf8")
+        source.write_text(TEST.replace("test_one()", "test_one(int64 xValue)"), encoding="utf8")
         events("--list", "--module", "probe_test", code=1)
         source.write_text(TEST.replace("return twice(21) == 42;", "return 42 / twice(0) == 0;"), encoding="utf8")
         rows, log = events("--module", "probe_test", code=1)

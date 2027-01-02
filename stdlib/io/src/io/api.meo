@@ -3,238 +3,252 @@ import std.text;
 import std.filesystem;
 import std.process;
 
-public exception StreamError { string v_reason; }
+public exception PipeTimeout {}
+public exception StreamError { string reasonValue; }
 
 // The queue owns byte values only. Transport handles stay with their callers.
 public class Buffer {
-    List<uint8> _e_data;
-    final int64 _v_capacity;
-    int64 _v_head;
-    int64 _v_scan;
-    string _v_delimiter;
-    int64 _v_prefix;
+    embed List<uint8> _data;
+    final int64 _capacity;
+    int64 _head;
+    int64 _scan;
+    string _delimiter;
+    int64 _prefix;
 
-    constructor(int64 v_capacity) {
-        if (v_capacity <= 0) { throw StreamError("invalid capacity"); }
-        this._v_capacity = v_capacity;
-        this._e_data = new List<uint8>();
-        this._v_head = 0;
-        this._v_scan = 0;
-        this._v_delimiter = "";
+    constructor(int64 capacityValue) {
+        if (capacityValue <= 0) { throw StreamError("invalid capacity"); }
+        this._capacity = capacityValue;
+        this._data = new List<uint8>();
+        this._head = 0;
+        this._scan = 0;
+        this._delimiter = "";
     }
 
     int64 count() {
-        return (this?._e_data?.count() ?? throw StreamError("expired")) - (this?._v_head ?? 0);
+        return (this?._data?.count() ?? throw StreamError("expired")) - (this?._head ?? 0);
     }
 
-    int64 space() { return (this?._v_capacity ?? 0) - (this?.count() ?? 0); }
+    int64 space() { return (this?._capacity ?? 0) - (this?.count() ?? 0); }
 
     void _compact() {
-        List<uint8> w_data = this?._e_data;
-        int64 v_head = this?._v_head ?? 0;
-        if (v_head == 0) { return; }
-        int64 v_n = this?.count() ?? 0;
-        int64 v_i = 0;
-        while (v_i < v_n) {
-            w_data?.[v_i] = w_data?.[v_head + v_i] ?? 0;
-            v_i = v_i + 1;
+        weak List<uint8> dataView = this?._data;
+        int64 headValue = this?._head ?? 0;
+        if (headValue == 0) { return; }
+        int64 nValue = this?.count() ?? 0;
+        int64 iValue = 0;
+        while (iValue < nValue) {
+            dataView?.[iValue] = dataView?.[headValue + iValue] ?? 0;
+            iValue = iValue + 1;
         }
-        while ((w_data?.count() ?? 0) > v_n) {
-            w_data?.removeAt((w_data?.count() ?? 0) - 1);
+        while ((dataView?.count() ?? 0) > nValue) {
+            dataView?.removeAt((dataView?.count() ?? 0) - 1);
         }
-        this?._v_head = 0;
+        this?._head = 0;
     }
 
-    void writeAll(const NativeBuffer w_src, int64 v_offset, int64 v_n) {
-        List<uint8> w_data = this?._e_data;
-        if (v_offset < 0 || v_n < 0 || v_n > w_src.count() - v_offset || v_n > (this?.space() ?? 0)) {
+    void writeAll(const weak NativeBuffer srcView, int64 offsetValue, int64 nValue) {
+        weak List<uint8> dataView = this?._data;
+        if (offsetValue < 0 || nValue < 0 || nValue > srcView.count() - offsetValue || nValue > (this?.space() ?? 0)) {
             throw StreamError("write range or capacity");
         }
-        if (v_n > (this?.space() ?? 0) - (this?._v_head ?? 0)) { this?._compact(); }
+        if (nValue > (this?.space() ?? 0) - (this?._head ?? 0)) { this?._compact(); }
         // Grow geometrically for small writes. Never reserve the caller's
         // entire limit just because a large maximum was supplied.
-        int64 v_old = w_data?.count() ?? 0;
-        int64 v_capacity = w_data?.capacity() ?? 0;
-        if (v_n > v_capacity - v_old) {
-            int64 v_limit = this?._v_capacity ?? 0;
-            int64 v_target = v_limit;
-            if (v_capacity <= v_limit / 2) { v_target = v_capacity * 2; }
-            if (v_target < v_old + v_n) { v_target = v_old + v_n; }
-            w_data?.reserve(v_target);
+        int64 oldValue = dataView?.count() ?? 0;
+        int64 capacityValue = dataView?.capacity() ?? 0;
+        if (nValue > capacityValue - oldValue) {
+            int64 limitValue = this?._capacity ?? 0;
+            int64 targetValue = limitValue;
+            if (capacityValue <= limitValue / 2) { targetValue = capacityValue * 2; }
+            if (targetValue < oldValue + nValue) { targetValue = oldValue + nValue; }
+            dataView?.reserve(targetValue);
         }
-        int64 v_i = 0;
+        int64 iValue = 0;
         try {
-            while (v_i < v_n) {
-                w_data?.add(w_src[v_offset + v_i].toUInt8());
-                v_i = v_i + 1;
+            while (iValue < nValue) {
+                dataView?.add(srcView[offsetValue + iValue].toUInt8());
+                iValue = iValue + 1;
             }
         } finally {
-            if (v_i != v_n) {
-                while ((w_data?.count() ?? 0) > v_old) {
-                    w_data?.removeAt((w_data?.count() ?? 0) - 1);
+            if (iValue != nValue) {
+                while ((dataView?.count() ?? 0) > oldValue) {
+                    dataView?.removeAt((dataView?.count() ?? 0) - 1);
                 }
             }
         }
     }
 
-    void peek(NativeBuffer w_dest, int64 v_offset, int64 v_n) {
-        List<uint8> w_data = this?._e_data;
-        if (v_offset < 0 || v_n < 0 || v_n > w_dest.count() - v_offset || v_n > (this?.count() ?? 0)) {
+    void peek(weak NativeBuffer destView, int64 offsetValue, int64 nValue) {
+        weak List<uint8> dataView = this?._data;
+        if (offsetValue < 0 || nValue < 0 || nValue > destView.count() - offsetValue || nValue > (this?.count() ?? 0)) {
             throw StreamError("short input or invalid range");
         }
-        int64 v_head = this?._v_head ?? 0;
-        int64 v_i = 0;
-        while (v_i < v_n) {
-            w_dest[v_offset + v_i] = (w_data?.[v_head + v_i] ?? throw StreamError("expired")).toInt64();
-            v_i = v_i + 1;
+        int64 headValue = this?._head ?? 0;
+        int64 iValue = 0;
+        while (iValue < nValue) {
+            destView[offsetValue + iValue] = (dataView?.[headValue + iValue] ?? throw StreamError("expired")).toInt64();
+            iValue = iValue + 1;
         }
     }
 
-    void consume(int64 v_n) {
-        List<uint8> w_data = this?._e_data;
-        if (v_n < 0 || v_n > (this?.count() ?? 0)) { throw StreamError("consume range"); }
-        this?._v_head = (this?._v_head ?? 0) + v_n;
-        this?._v_scan = 0;
-        this?._v_prefix = 0;
-        if (this?.count() == 0) { w_data?.clear(); this?._v_head = 0; }
+    void consume(int64 nValue) {
+        weak List<uint8> dataView = this?._data;
+        if (nValue < 0 || nValue > (this?.count() ?? 0)) { throw StreamError("consume range"); }
+        this?._head = (this?._head ?? 0) + nValue;
+        this?._scan = 0;
+        this?._prefix = 0;
+        if ((this?.count() ?? throw StreamError("expired buffer")) == 0) { dataView?.clear(); this?._head = 0; }
     }
 
-    void readExact(NativeBuffer w_dest, int64 v_offset, int64 v_n) {
-        this?.peek(w_dest, v_offset, v_n);
-        this?.consume(v_n);
+    void readExact(weak NativeBuffer destView, int64 offsetValue, int64 nValue) {
+        this?.peek(destView, offsetValue, nValue);
+        this?.consume(nValue);
     }
 
-    void copyTo(Buffer w_out, int64 v_n) {
-        if (v_n < 0 || v_n > (this?.count() ?? 0) || v_n > (w_out?.space() ?? -1)) {
+    void copyTo(weak Buffer outView, int64 nValue) {
+        if (nValue < 0 || nValue > (this?.count() ?? 0) || nValue > (outView?.space() ?? -1)) {
             throw StreamError("copy range");
         }
-        NativeBuffer s_tmp = new NativeBuffer(v_n);
-        NativeBuffer w_tmp = s_tmp;
-        this?.peek(w_tmp, 0, v_n);
-        w_out?.writeAll(w_tmp, 0, v_n);
-        this?.consume(v_n);
+        own NativeBuffer tmpOwner = new NativeBuffer(nValue);
+        weak NativeBuffer tmp = tmpOwner;
+        this?.peek(tmp, 0, nValue);
+        outView?.writeAll(tmp, 0, nValue);
+        this?.consume(nValue);
     }
 
     // Leave the entire prefix queued on incomplete input or decode failure.
-    string? readUntil(string v_delimiter, bool v_eof) {
-        int64 v_len = v_delimiter.byteLength();
-        if (v_len < 1 || v_len > 64) { throw StreamError("delimiter"); }
-        NativeBuffer s_sep = new NativeBuffer(v_len);
-        NativeBuffer w_sep = s_sep;
-        text.encodeUtf8(v_delimiter, w_sep, 0);
-        List<uint8> w_data = this?._e_data;
-        int64 v_head = this?._v_head ?? 0;
-        int64 v_n = this?.count() ?? 0;
-        int64 v_i = 0;
-        if (this?._v_delimiter == v_delimiter) { v_i = this?._v_prefix ?? 0; }
-        while (v_i <= v_n - v_len) {
-            int64 v_j = 0;
-            while (v_j < v_len && (w_data?.[v_head + v_i + v_j] ?? throw StreamError("expired")).toInt64() == s_sep[v_j]) { v_j = v_j + 1; }
-            if (v_j == v_len) {
-                NativeBuffer s_prefix = new NativeBuffer(v_i);
-                NativeBuffer w_prefix = s_prefix;
-                this?.peek(w_prefix, 0, v_i);
-                string v_result = text.decodeUtf8(w_prefix, 0, v_i);
-                this?.consume(v_i + v_len);
-                return v_result;
+    string _lastText;
+    bool _hasText;
+    string readText() {
+        if (!(this?._hasText ?? false)) { throw StreamError("no complete text"); }
+        return this?._lastText ?? throw StreamError("expired buffer");
+    }
+
+    bool readUntil(string delimiterValue, bool eof) {
+        this?._hasText = false;
+        int64 len = delimiterValue.byteLength();
+        if (len < 1 || len > 64) { throw StreamError("delimiter"); }
+        own NativeBuffer sepOwner = new NativeBuffer(len);
+        weak NativeBuffer sepView = sepOwner;
+        text.encodeUtf8(delimiterValue, sepView, 0);
+        weak List<uint8> dataView = this?._data;
+        int64 headValue = this?._head ?? 0;
+        int64 nValue = this?.count() ?? 0;
+        int64 iValue = 0;
+        if ((this?._delimiter ?? throw StreamError("expired buffer")) == delimiterValue) { iValue = this?._prefix ?? 0; }
+        while (iValue <= nValue - len) {
+            int64 j = 0;
+            while (j < len && (dataView?.[headValue + iValue + j] ?? throw StreamError("expired")).toInt64() == sepOwner[j]) { j = j + 1; }
+            if (j == len) {
+                own NativeBuffer prefixOwner = new NativeBuffer(iValue);
+                weak NativeBuffer prefixView = prefixOwner;
+                this?.peek(prefixView, 0, iValue);
+                string resultValue = text.decodeUtf8(prefixView, 0, iValue);
+                this?._lastText = resultValue;
+                this?.consume(iValue + len);
+                this?._hasText = true;
+                return true;
             }
-            v_i = v_i + 1;
+            iValue = iValue + 1;
         }
-        this?._v_delimiter = v_delimiter;
-        this?._v_prefix = v_i;
-        if (v_eof || this?.space() == 0) { throw StreamError("missing delimiter"); }
-        return null;
+        this?._delimiter = delimiterValue;
+        this?._prefix = iValue;
+        if (eof || (this?.space() ?? throw StreamError("expired buffer")) == 0) { throw StreamError("missing delimiter"); }
+        return false;
     }
 
-    string? readLine(bool v_eof) {
-        List<uint8> w_data = this?._e_data;
-        int64 v_n = this?.count() ?? 0;
-        if (v_n == 0) { return null; }
-        int64 v_head = this?._v_head ?? 0;
-        int64 v_i = this?._v_scan ?? 0;
-        while (v_i < v_n && w_data?.[v_head + v_i] != 10) { v_i = v_i + 1; }
-        int64 v_used = v_i;
-        if (v_i < v_n) {
-            v_used = v_i + 1;
-            if (v_i > 0 && w_data?.[v_head + v_i - 1] == 13) { v_i = v_i - 1; }
-        } else if (!v_eof) {
-            this?._v_scan = v_i;
-            return null;
+    bool readLine(bool eof) {
+        this?._hasText = false;
+        weak List<uint8> dataView = this?._data;
+        int64 nValue = this?.count() ?? 0;
+        if (nValue == 0) { return false; }
+        int64 headValue = this?._head ?? 0;
+        int64 iValue = this?._scan ?? 0;
+        while (iValue < nValue && (dataView?.[headValue + iValue] ?? throw StreamError("expired buffer")) != 10) { iValue = iValue + 1; }
+        int64 used = iValue;
+        if (iValue < nValue) {
+            used = iValue + 1;
+            if (iValue > 0 && (dataView?.[headValue + iValue - 1] ?? throw StreamError("expired buffer")) == 13) { iValue = iValue - 1; }
+        } else if (!eof) {
+            this?._scan = iValue;
+            return false;
         }
-        NativeBuffer s_line = new NativeBuffer(v_i);
-        NativeBuffer w_line = s_line;
-        this?.peek(w_line, 0, v_i);
-        string v_line = text.decodeUtf8(w_line, 0, v_i);
-        this?.consume(v_used);
-        return v_line;
+        own NativeBuffer line = new NativeBuffer(iValue);
+        weak NativeBuffer lineView = line;
+        this?.peek(lineView, 0, iValue);
+        string lineValue = text.decodeUtf8(lineView, 0, iValue);
+        this?._lastText = lineValue;
+        this?.consume(used);
+        this?._hasText = true;
+        return true;
     }
 
-    int64 _chunk(int64 v_max) {
-        int64 v_left = this?.space() ?? 0;
-        if (v_max <= 0 || v_left == 0) { throw StreamError("no read space"); }
-        if (v_max < v_left) { return v_max; }
-        return v_left;
+    int64 _chunk(int64 max) {
+        int64 leftValue = this?.space() ?? 0;
+        if (max <= 0 || leftValue == 0) { throw StreamError("no read space"); }
+        if (max < leftValue) { return max; }
+        return leftValue;
     }
 
-    int64 readFile(filesystem.FileReader w_file, int64 v_max) {
-        NativeBuffer s_tmp = new NativeBuffer(this?._chunk(v_max) ?? 0);
-        NativeBuffer w_tmp = s_tmp;
-        int64 v_n = w_file?.read(w_tmp) ?? throw StreamError("expired file");
-        this?.writeAll(w_tmp, 0, v_n);
-        return v_n;
+    int64 readFile(weak filesystem.FileReader fileView, int64 max) {
+        own NativeBuffer tmpOwner = new NativeBuffer(this?._chunk(max) ?? 0);
+        weak NativeBuffer tmp = tmpOwner;
+        int64 nValue = fileView?.read(tmp) ?? throw StreamError("expired file");
+        this?.writeAll(tmp, 0, nValue);
+        return nValue;
     }
 
-    void writeFile(string v_path, int64 v_offset) {
-        int64 v_n = this?.count() ?? 0;
-        if (v_offset < 0 || v_offset > 9223372036854775807 - v_n) { throw StreamError("file offset"); }
-        NativeBuffer s_tmp = new NativeBuffer(v_n);
-        NativeBuffer w_tmp = s_tmp;
-        while (v_n > 0) {
-            this?.peek(w_tmp, 0, v_n);
-            int64 v_done = filesystem.writeAt(v_path, w_tmp, v_n, v_offset);
-            if (v_done <= 0 || v_done > v_n) { throw StreamError("file write stalled"); }
-            this?.consume(v_done);
-            v_offset = v_offset + v_done;
-            v_n = v_n - v_done;
+    void writeFile(string pathValue, int64 offsetValue) {
+        int64 nValue = this?.count() ?? 0;
+        if (offsetValue < 0 || offsetValue > 9223372036854775807 - nValue) { throw StreamError("file offset"); }
+        own NativeBuffer tmpOwner = new NativeBuffer(nValue);
+        weak NativeBuffer tmp = tmpOwner;
+        while (nValue > 0) {
+            this?.peek(tmp, 0, nValue);
+            int64 done = filesystem.writeAt(pathValue, tmp, nValue, offsetValue);
+            if (done <= 0 || done > nValue) { throw StreamError("file write stalled"); }
+            this?.consume(done);
+            offsetValue = offsetValue + done;
+            nValue = nValue - done;
         }
     }
 
-    // Null means the readiness deadline expired. Preserve the underlying
+    // PipeTimeout separates deadline expiry from the underlying
     // pipe count (including EOF) and consume only confirmed writes.
-    int64? readPipeAsync(process.ChildProcess w_child, bool v_error, int64 v_max, int64 v_ms) {
-        this?._chunk(v_max);
-        process.StreamReady v_interest = process.StreamReady.Stdout;
-        if (v_error) { v_interest = process.StreamReady.Stderr; }
-        process.StreamReady v_ready = w_child?.waitAsync(v_interest, v_ms) ?? throw StreamError("expired pipe");
-        if (v_ready == process.StreamReady.none) { return null; }
-        return this?.readPipe(w_child, v_error, v_max) ?? throw StreamError("expired buffer");
+    int64 readPipeAsync(weak process.ChildProcess childView, bool errorValue, int64 max, int64 msValue) {
+        this?._chunk(max);
+        process.StreamReady interest = process.StreamReady.Stdout;
+        if (errorValue) { interest = process.StreamReady.Stderr; }
+        process.StreamReady readyValue = childView?.waitAsync(interest, msValue) ?? throw StreamError("expired pipe");
+        if (readyValue == process.StreamReady.none) { throw PipeTimeout(); }
+        return this?.readPipe(childView, errorValue, max) ?? throw StreamError("expired buffer");
     }
 
-    int64? writePipeAsync(process.ChildProcess w_child, int64 v_ms) {
-        if (this?.count() == 0) { return 0; }
-        process.StreamReady v_ready = w_child?.waitAsync(process.StreamReady.Stdin, v_ms) ?? throw StreamError("expired pipe");
-        if (v_ready == process.StreamReady.none) { return null; }
-        return this?.writePipe(w_child) ?? throw StreamError("expired buffer");
+    int64 writePipeAsync(weak process.ChildProcess childView, int64 msValue) {
+        if ((this?.count() ?? throw StreamError("expired buffer")) == 0) { return 0; }
+        process.StreamReady readyValue = childView?.waitAsync(process.StreamReady.Stdin, msValue) ?? throw StreamError("expired pipe");
+        if (readyValue == process.StreamReady.none) { throw PipeTimeout(); }
+        return this?.writePipe(childView) ?? throw StreamError("expired buffer");
     }
 
-    int64 readPipe(process.ChildProcess w_child, bool v_error, int64 v_max) {
-        NativeBuffer s_tmp = new NativeBuffer(this?._chunk(v_max) ?? 0);
-        NativeBuffer w_tmp = s_tmp;
-        int64 v_n = 0;
-        if (v_error) { v_n = w_child?.readStderr(w_tmp, 0, s_tmp.count()) ?? throw StreamError("expired pipe"); }
-        else { v_n = w_child?.readStdout(w_tmp, 0, s_tmp.count()) ?? throw StreamError("expired pipe"); }
-        if (v_n > 0) { this?.writeAll(w_tmp, 0, v_n); }
-        return v_n;
+    int64 readPipe(weak process.ChildProcess childView, bool errorValue, int64 max) {
+        own NativeBuffer tmpOwner = new NativeBuffer(this?._chunk(max) ?? 0);
+        weak NativeBuffer tmp = tmpOwner;
+        int64 nValue = 0;
+        if (errorValue) { nValue = childView?.readStderr(tmp, 0, tmpOwner.count()) ?? throw StreamError("expired pipe"); }
+        else { nValue = childView?.readStdout(tmp, 0, tmpOwner.count()) ?? throw StreamError("expired pipe"); }
+        if (nValue > 0) { this?.writeAll(tmp, 0, nValue); }
+        return nValue;
     }
 
-    int64 writePipe(process.ChildProcess w_child) {
-        int64 v_n = this?.count() ?? 0;
-        if (v_n == 0) { return 0; }
-        NativeBuffer s_tmp = new NativeBuffer(v_n);
-        NativeBuffer w_tmp = s_tmp;
-        this?.peek(w_tmp, 0, v_n);
-        int64 v_done = w_child?.writeStdin(w_tmp, 0, v_n) ?? throw StreamError("expired pipe");
-        if (v_done > 0) { this?.consume(v_done); }
-        return v_done;
+    int64 writePipe(weak process.ChildProcess childView) {
+        int64 nValue = this?.count() ?? 0;
+        if (nValue == 0) { return 0; }
+        own NativeBuffer tmpOwner = new NativeBuffer(nValue);
+        weak NativeBuffer tmp = tmpOwner;
+        this?.peek(tmp, 0, nValue);
+        int64 done = childView?.writeStdin(tmp, 0, nValue) ?? throw StreamError("expired pipe");
+        if (done > 0) { this?.consume(done); }
+        return done;
     }
 }

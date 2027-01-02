@@ -1,25 +1,25 @@
 import std.console { print }; class Item {}
-class Key { Holder e_holder; }
-class Holder { Map<embed Item, embed Item> e_items; }
+class Key { embed Holder holderChild = new Holder(); }
+class Holder { embed Map<embed Item, embed Item> itemsChild = new Map<embed Item, embed Item>(); }
 
 void main() {
-    Item s_external = new Item();
-    Item w_external = s_external;
-    Map<embed Key, weak Item> s_outer = new Map<embed Key, weak Item>();
-    s_outer.insert(new Key(), w_external);
-    Key w_outer_key = null;
-    for (Key w_item in s_outer) { w_outer_key = w_item; }
-    w_outer_key?.e_holder = new Holder();
-    w_outer_key?.e_holder?.e_items = new Map<embed Item, embed Item>();
-    w_outer_key?.e_holder?.e_items?.insert(new Item(), new Item());
-    Item w_inner_key = null;
-    Item w_inner_value = null;
-    for (Item w_key, Item w_value in w_outer_key?.e_holder?.e_items) {
-        w_inner_key = w_key;
-        w_inner_value = w_value;
+    own Item externalOwner = new Item();
+    weak Item external = &externalOwner;
+    own Map<embed Key, weak Item> outerOwner = new Map<embed Key, weak Item>();
+    outerOwner.insert(new Key(), external);
+    weak Key outer_key = null;
+    for (weak Key itemView in outerOwner) { outer_key = itemView; }
+    outer_key?.holderChild = new Holder();
+    outer_key?.holderChild?.itemsChild = new Map<embed Item, embed Item>();
+    outer_key?.holderChild?.itemsChild?.insert(new Item(), new Item());
+    weak Item inner_key = null;
+    weak Item inner_value = null;
+    for (weak Item keyView, weak Item valueView in outer_key?.holderChild?.itemsChild) {
+        inner_key = keyView;
+        inner_value = valueView;
     }
-    s_outer[w_outer_key] = w_inner_value;
-    w_outer_key?.e_holder?.e_items?.replace(w_inner_key, new Item());
-    print(w_outer_key == null && w_inner_key == null && w_inner_value == null &&
-          s_outer.isEmpty());
+    outerOwner[outer_key] = inner_value;
+    outer_key?.holderChild?.itemsChild?.replace(inner_key, new Item());
+    print(outer_key == null && inner_key == null && inner_value == null &&
+          outerOwner.isEmpty());
 }

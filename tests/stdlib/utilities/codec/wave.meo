@@ -5,7 +5,7 @@ import std.encoding;
 import std.bytes;
 import std.console { print };
 
-exception Failed { string v_case; }
+exception Failed { string caseValue; }
 
 void verifyMath() {
     if (math.absInt(-12) != 12 || math.minInt(7, -8) != -8 || math.maxInt(1, 2) != 2 ||
@@ -17,85 +17,85 @@ void verifyMath() {
         math.floor(-0.75) != -1.0 || math.ceil(0.2) != 1.0 || math.trunc(-0.2) != 0.0 ||
         math.clamp(2.0, -1.0, 1.0) != 1.0 || math.sign(-2.0) != -1 ||
         math.lerp(-1.0, 3.0, 0.5) != 1.0 ||
-        !math.near(math.log(math.v_e), 1.0, 0.000000000001) ||
-        !math.near(math.sin(math.v_pi / 2.0), 1.0, 0.000000000001)) { throw Failed("float"); }
-    try { math.sqrt(-1.0); throw Failed("sqrt"); } catch (math.MathError v_err1) {}
-    try { math.absInt(-9223372036854775808); throw Failed("abs"); } catch (math.MathError v_err2) {}
-    try { math.lcm(9223372036854775807, 2); throw Failed("lcm"); } catch (math.MathError v_err3) {}
-    try { math.log(0.0); throw Failed("log"); } catch (math.MathError v_err4) {}
+        !math.near(math.log(math.e), 1.0, 0.000000000001) ||
+        !math.near(math.sin(math.pi / 2.0), 1.0, 0.000000000001)) { throw Failed("float"); }
+    try { math.sqrt(-1.0); throw Failed("sqrt"); } catch (math.MathError err1) {}
+    try { math.absInt(-9223372036854775808); throw Failed("abs"); } catch (math.MathError err2) {}
+    try { math.lcm(9223372036854775807, 2); throw Failed("lcm"); } catch (math.MathError err3) {}
+    try { math.log(0.0); throw Failed("log"); } catch (math.MathError err4) {}
 }
 
 void verifyTime() {
-    int64 v_start = time.monotonic();
-    int64 v_now = time.now();
-    int64 v_duration = time.elapsed(v_start);
-    if (v_now <= 0 || v_duration < 0) { throw Failed("clock"); }
-    int64 v_epoch = time.parseIso("1970-01-01T05:30:00+05:30");
-    int64 v_before = time.parseIso("1969-12-31T23:59:59.999Z");
-    int64 v_gap = time.between(v_before, v_epoch);
-    if (v_epoch != 0 || v_gap != 1 ||
-        time.formatIso(v_before, 0) != "1969-12-31T23:59:59.999Z") { throw Failed("epoch"); }
-    int64 v_leap = time.parseIso("2000-02-29T23:59:59.1-01:30");
-    if (time.formatIso(time.add(v_leap, time.seconds(1)), 0) != "2000-03-01T01:30:00.100Z") {
+    int64 startValue = time.monotonic();
+    int64 nowValue = time.now();
+    int64 duration = time.elapsed(startValue);
+    if (nowValue <= 0 || duration < 0) { throw Failed("clock"); }
+    int64 epochValue = time.parseIso("1970-01-01T05:30:00+05:30");
+    int64 beforeValue = time.parseIso("1969-12-31T23:59:59.999Z");
+    int64 gapValue = time.between(beforeValue, epochValue);
+    if (epochValue != 0 || gapValue != 1 ||
+        time.formatIso(beforeValue, 0) != "1969-12-31T23:59:59.999Z") { throw Failed("epoch"); }
+    int64 leapValue = time.parseIso("2000-02-29T23:59:59.1-01:30");
+    if (time.formatIso(time.add(leapValue, time.seconds(1)), 0) != "2000-03-01T01:30:00.100Z") {
         throw Failed("leap");
     }
-    time.Date s_start = new time.Date(1900, 2, 28);
-    time.Date w_start = s_start;
-    time.Date s_next = new time.Date();
-    time.Date w_next = s_next;
-    time.addDays(w_start, 1, w_next);
-    if (s_next.v_day != 1 || s_next.v_month != 3) { throw Failed("century"); }
-    try { time.parseIso("1900-02-29T00:00:00Z"); throw Failed("date"); } catch (time.TimeError v_err5) {}
-    try { time.parseIso("2024-01-01T00:00:00+14:01"); throw Failed("offset"); } catch (time.TimeError v_err6) {}
-    try { time.parseIso("2024-01-01T00:00:00."); throw Failed("fraction"); } catch (time.TimeError v_err7) {}
+    own time.Date start = new time.Date(1900, 2, 28);
+    weak time.Date startView = &start;
+    own time.Date next = new time.Date();
+    weak time.Date nextView = &next;
+    time.addDays(startView, 1, nextView);
+    if (next.dayValue != 1 || next.month != 3) { throw Failed("century"); }
+    try { time.parseIso("1900-02-29T00:00:00Z"); throw Failed("date"); } catch (time.TimeError err5) {}
+    try { time.parseIso("2024-01-01T00:00:00+14:01"); throw Failed("offset"); } catch (time.TimeError err6) {}
+    try { time.parseIso("2024-01-01T00:00:00."); throw Failed("fraction"); } catch (time.TimeError err7) {}
 }
 
 void verifyRandom() {
-    random.Generator s_rng = new random.Generator(0);
-    NativeBuffer s_data = new NativeBuffer(12);
-    NativeBuffer w_data = s_data;
-    s_rng.fill(w_data, 12);
-    if (encoding.hex(w_data, 12, 24) != "03DD875E4873698129368516") { throw Failed("seed"); }
-    try { s_rng.nextInt(3, 3); throw Failed("empty"); } catch (random.RandomError v_err8) {}
-    if (s_rng.nextInt(-4, -3) != -4) { throw Failed("single"); }
-    int64 v_draw = s_rng.nextInt(-9223372036854775808, 9223372036854775807);
-    float64 v_f = s_rng.nextFloat64();
-    if (v_draw == 9223372036854775807 || v_f < 0.0 || v_f >= 1.0) { throw Failed("range"); }
-    List<int64> s_items = new List<int64>();
-    List<int64> w_items = s_items;
-    s_items.add(1);
-    s_items.add(2);
-    s_items.add(3);
-    s_rng.shuffle(w_items);
-    if (!s_items.contains(1) || !s_items.contains(2) || !s_items.contains(3) ||
-        !s_items.contains(s_rng.sample(w_items))) { throw Failed("shuffle"); }
-    random.secureBytes(w_data, 11);
-    try { random.secureBytes(w_data, 13); throw Failed("length"); } catch (random.RandomError v_err9) {}
-    if (s_data[11] != 22) { throw Failed("suffix"); }
+    own random.Generator rng = new random.Generator(0);
+    own NativeBuffer dataOwner = new NativeBuffer(12);
+    weak NativeBuffer dataView = dataOwner;
+    rng.fill(dataView, 12);
+    if (encoding.hex(dataView, 12, 24) != "03DD875E4873698129368516") { throw Failed("seed"); }
+    try { rng.nextInt(3, 3); throw Failed("empty"); } catch (random.RandomError err8) {}
+    if (rng.nextInt(-4, -3) != -4) { throw Failed("single"); }
+    int64 draw = rng.nextInt(-9223372036854775808, 9223372036854775807);
+    float64 f = rng.nextFloat64();
+    if (draw == 9223372036854775807 || f < 0.0 || f >= 1.0) { throw Failed("range"); }
+    own List<int64> items = new List<int64>();
+    weak List<int64> itemsView = &items;
+    items.add(1);
+    items.add(2);
+    items.add(3);
+    rng.shuffle(itemsView);
+    if (!items.contains(1) || !items.contains(2) || !items.contains(3) ||
+        !items.contains(rng.sample(itemsView))) { throw Failed("shuffle"); }
+    random.secureBytes(dataView, 11);
+    try { random.secureBytes(dataView, 13); throw Failed("length"); } catch (random.RandomError err9) {}
+    if (dataOwner[11] != 22) { throw Failed("suffix"); }
 }
 
 void verifyEncoding() {
-    NativeBuffer s_out = new NativeBuffer(8);
-    NativeBuffer w_out = s_out;
-    if (encoding.decodeHex("00fbFF", w_out) != 3 || encoding.base64(w_out, 3, false, 4) != "APv/" ||
-        encoding.percent(w_out, 3, 9) != "%00%FB%FF") { throw Failed("bytes"); }
-    if (encoding.decodePercent("a+b%20~", w_out) != 5 || encoding.percent(w_out, 5, 9) != "a%2Bb%20~") {
+    own NativeBuffer outOwner = new NativeBuffer(8);
+    weak NativeBuffer outView = outOwner;
+    if (encoding.decodeHex("00fbFF", outView) != 3 || encoding.base64(outView, 3, false, 4) != "APv/" ||
+        encoding.percent(outView, 3, 9) != "%00%FB%FF") { throw Failed("bytes"); }
+    if (encoding.decodePercent("a+b%20~", outView) != 5 || encoding.percent(outView, 5, 9) != "a%2Bb%20~") {
         throw Failed("url");
     }
-    if (encoding.decodeBase64("-_8", true, w_out) != 2 || encoding.base64(w_out, 2, true, 3) != "-_8" ||
-        encoding.base64(w_out, 2, false, 4) != "+/8=") { throw Failed("unpadded"); }
-    if (encoding.decodeBase64("Zg==", false, w_out) != 1 || s_out[0] != 102) { throw Failed("padding"); }
-    try { encoding.decodeBase64("Zh==", false, w_out); throw Failed("bits"); } catch (encoding.EncodingError v_err10) {}
-    try { encoding.decodePercent("x%", w_out); throw Failed("incomplete"); } catch (encoding.EncodingError v_err11) {}
-    try { encoding.decodeHex("00GG", w_out); throw Failed("bad hex"); } catch (encoding.EncodingError v_err12) {}
-    try { encoding.hex(w_out, 3, 5); throw Failed("limit"); } catch (encoding.EncodingError v_err13) {}
-    if (s_out[0] != 102) { throw Failed("rollback"); }
-    bytes.Cursor s_cursor = new bytes.Cursor(8);
-    s_cursor.write(w_out, 4660, 2, false);
-    s_cursor.write(w_out, 4660, 2, true);
-    if (encoding.hex(w_out, 4, 8) != "12343412") { throw Failed("endian"); }
-    try { s_cursor.write(w_out, 256, 1, false); throw Failed("width"); } catch (bytes.ByteError v_err14) {}
-    if (s_cursor.position() != 4) { throw Failed("cursor"); }
+    if (encoding.decodeBase64("-_8", true, outView) != 2 || encoding.base64(outView, 2, true, 3) != "-_8" ||
+        encoding.base64(outView, 2, false, 4) != "+/8=") { throw Failed("unpadded"); }
+    if (encoding.decodeBase64("Zg==", false, outView) != 1 || outOwner[0] != 102) { throw Failed("padding"); }
+    try { encoding.decodeBase64("Zh==", false, outView); throw Failed("bits"); } catch (encoding.EncodingError err10) {}
+    try { encoding.decodePercent("x%", outView); throw Failed("incomplete"); } catch (encoding.EncodingError err11) {}
+    try { encoding.decodeHex("00GG", outView); throw Failed("bad hex"); } catch (encoding.EncodingError err12) {}
+    try { encoding.hex(outView, 3, 5); throw Failed("limit"); } catch (encoding.EncodingError err13) {}
+    if (outOwner[0] != 102) { throw Failed("rollback"); }
+    own bytes.Cursor cursorOwner = new bytes.Cursor(8);
+    cursorOwner.write(outView, 4660, 2, false);
+    cursorOwner.write(outView, 4660, 2, true);
+    if (encoding.hex(outView, 4, 8) != "12343412") { throw Failed("endian"); }
+    try { cursorOwner.write(outView, 256, 1, false); throw Failed("width"); } catch (bytes.ByteError err14) {}
+    if (cursorOwner.position() != 4) { throw Failed("cursor"); }
 }
 
 void main() {

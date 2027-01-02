@@ -1,49 +1,49 @@
 import std.console { print };
-interface Math { int64 apply(int64 v_n); }
+interface Math { int64 apply(int64 nValue); }
 class Double implements Math {
-    int64 apply(int64 v_n) { return v_n + v_n; }
+    int64 apply(int64 nValue) { return nValue + nValue; }
 }
 class Identity implements Math {
-    int64 apply(int64 v_n) { return v_n; }
+    int64 apply(int64 nValue) { return nValue; }
 }
-class Config { static int64 v_limit = 2; }
+class Config { static int64 limitValue = 2; }
 class Source iterates Cursor {
-    int64 v_count;
-    Math w_math;
+    int64 countValue;
+    weak Math math;
 }
-bool even(int64 v_n) { if (v_n == 0) { return true; } return odd(v_n - 1); }
-bool odd(int64 v_n) { if (v_n == 0) { return false; } return even(v_n - 1); }
+bool even(int64 nValue) { if (nValue == 0) { return true; } return odd(nValue - 1); }
+bool odd(int64 nValue) { if (nValue == 0) { return false; } return even(nValue - 1); }
 class Base {
-    virtual int64 step(int64 v_n) { return v_n; }
+    virtual int64 step(int64 nValue) { return nValue; }
 }
 class Cursor extends Base {
-    int64 v_next;
-    Source w_source;
-    Math w_math;
-    constructor(Source w_input) {
-        this.w_source = w_input;
-        this.w_math = w_input?.w_math;
+    int64 nextValue;
+    weak Source sourceView;
+    weak Math math;
+    constructor(weak Source inputView) {
+        this.sourceView = inputView;
+        this.math = inputView?.math;
     }
-    override int64 step(int64 v_n) { return v_n + 1; }
+    override int64 step(int64 nValue) { return nValue + 1; }
     bool moveNext() {
-        if (this?.w_source == null) { return false; }
-        int64 v_next = this?.step(this?.v_next) ?? 0;
-        this?.v_next = v_next;
-        return v_next <= Config.v_limit;
+        if (this?.sourceView == null) { return false; }
+        int64 nextValue = this?.step(this?.nextValue) ?? 0;
+        this?.nextValue = nextValue;
+        return nextValue <= Config.limitValue;
     }
     int64 current() {
-        int64 v_item = this?.v_next;
-        if (even(v_item)) { return this?.w_math?.apply(v_item) ?? 0; }
-        return v_item;
+        int64 itemValue = this?.nextValue;
+        if (even(itemValue)) { return this?.math?.apply(itemValue) ?? 0; }
+        return itemValue;
     }
 }
 void main() {
-    Double s_math = new Double();
-    Source s_source = new Source();
-    s_source.w_math = s_math;
-    for (int64 v_item in s_source) {
-        s_source.v_count = v_item;
-        print(v_item);
+    own Double mathOwner = new Double();
+    own Source sourceOwner = new Source();
+    sourceOwner.math = &mathOwner;
+    for (int64 itemValue in sourceOwner) {
+        sourceOwner.countValue = itemValue;
+        print(itemValue);
     }
-    print(s_source.v_count);
+    print(sourceOwner.countValue);
 }

@@ -4,5 +4,5 @@ import std.filesystem { readTextAsync };
 alias ReadLimit = string Function(string, int64);
 
 void main() {
-    ReadLimit v_read = readTextAsync;
+    ReadLimit readValue = readTextAsync;
 }

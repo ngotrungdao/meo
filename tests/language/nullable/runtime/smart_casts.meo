@@ -5,66 +5,65 @@ class Dog extends Animal implements Named {
 }
 class Puppy extends Dog {}
 class Cat extends Animal {}
-class Holder { Dog e_dog; }
+class Holder { embed Dog dogChild = new Dog(); }
 class Matcher<T : object> {
-    string read(Animal w_value) {
-        if (w_value is T) { return w_value?.name() ?? "expired"; }
+    string read(weak Animal valueView) {
+        if (valueView is T) { return valueView?.name() ?? "expired"; }
         return "other";
     }
 }
 
-void destroyDog(Holder w_holder) { w_holder?.e_dog = null; }
-string readDog(Dog w_dog) { return w_dog?.name() ?? "expired"; }
+void destroyDog(weak Holder holderView) { holderView?.dogChild = new Dog(); }
+string readDog(weak Dog dogView) { return dogView?.name() ?? "expired"; }
 
-string checkParameter(Animal w_animal) {
-    if (w_animal is Dog) {
-        return w_animal?.name() ?? "expired";
+string checkParameter(weak Animal animal) {
+    if (animal is Dog) {
+        return animal?.name() ?? "expired";
     }
     return "other";
 }
 
 void main() {
-    Puppy s_puppy = new Puppy();
-    Puppy w_puppy = s_puppy;
-    Cat s_cat = new Cat();
-    Cat w_cat = s_cat;
-    Animal w_animal = s_puppy;
-    if (w_animal is Dog) {
-        print(w_animal?.name() ?? "expired");
-        print(readDog(w_animal));
-        if (w_animal is Named) {
-            print(w_animal?.name() ?? "expired");
+    own Puppy puppy = new Puppy();
+    weak Puppy puppyView = &puppy;
+    own Cat catOwner = new Cat();
+    weak Cat catView = &catOwner;
+    weak Animal animal = &puppy;
+    if (animal is Dog) {
+        print(animal?.name() ?? "expired");
+        print(readDog(animal));
+        if (animal is Named) {
+            print(animal?.name() ?? "expired");
         }
         if (false) {
-            w_animal = s_cat;
+            animal = &catOwner;
         } else {
-            print(w_animal?.name() ?? "expired");
+            print(animal?.name() ?? "expired");
         }
-        if (w_animal is Dog) {
-            print(w_animal?.name() ?? "expired");
+        if (animal is Dog) {
+            print(animal?.name() ?? "expired");
         }
     }
-    print(checkParameter(w_puppy));
-    print(checkParameter(w_cat));
-    Matcher<Dog> s_matcher = new Matcher<Dog>();
-    print(s_matcher.read(w_animal));
-    if (w_animal is Named) {
-        print(w_animal?.name() ?? "expired");
+    print(checkParameter(puppyView));
+    print(checkParameter(catView));
+    own Matcher<Dog> matcher = new Matcher<Dog>();
+    print(matcher.read(animal));
+    if (animal is Named) {
+        print(animal?.name() ?? "expired");
     }
-    if (w_animal is Dog) {
-        print(w_animal?.name() ?? "expired");
-        w_animal = s_cat;
-        print(w_animal is Cat);
+    if (animal is Dog) {
+        print(animal?.name() ?? "expired");
+        animal = &catOwner;
+        print(animal is Cat);
     }
-    print(w_animal is Cat);
+    print(animal is Cat);
 
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_dog = new Dog();
-    Animal w_child = s_holder.e_dog;
-    if (w_child is Dog) {
-        destroyDog(w_ref_holder);
-        print(w_child?.name() ?? "expired");
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    weak Animal childView = &holder.dogChild;
+    if (childView is Dog) {
+        destroyDog(ref_holder);
+        print(childView?.name() ?? "expired");
     }
-    print(w_child == null);
+    print(childView == null);
 }

@@ -1,1 +1,1 @@
-void main() { Map<float64, int64> s_map = new Map<float64, int64>(); }
+void main() { own Map<float64, int64> map = new Map<float64, int64>(); }

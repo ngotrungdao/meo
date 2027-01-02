@@ -1,8 +1,8 @@
 import std.console { print }; class Box<T : unmanaged> {
-    T v_value;
-    U identity<U : numeric>(U v_value) { return v_value; }
+    T valueData;
+    U identity<U : numeric>(U valueData) { return valueData; }
 }
 void main() {
-    Box<int64> s_box = new Box<int64>();
-    print(s_box.identity("text"));
+    own Box<int64> boxOwner = new Box<int64>();
+    print(boxOwner.identity("text"));
 }

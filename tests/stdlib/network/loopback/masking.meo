@@ -2,69 +2,69 @@ import std.filesystem;
 import std.time;
 
 void masking() {
-    NativeBuffer s_table = new NativeBuffer(65536);
-    NativeBuffer w_table = s_table;
-    check(filesystem.readBytes("oracle.bin", w_table) == 65536, 201);
-    NativeBuffer s_wire = new NativeBuffer(65543);
-    NativeBuffer w_wire = s_wire;
-    NativeBuffer s_message = new NativeBuffer(65535);
-    NativeBuffer w_message = s_message;
-    NativeBuffer s_control = new NativeBuffer(125);
-    NativeBuffer w_control = s_control;
-    http.Frames s_receiver = new http.Frames(true);
-    http.Event s_event = new http.Event();
-    http.Event w_event = s_event;
-    s_wire[0] = 130;
-    s_wire[1] = 254;
-    s_wire[2] = 1;
-    s_wire[3] = 0;
-    int64 v_i = 0;
-    while (v_i < 256) {
-        s_wire[8 + v_i] = v_i;
-        v_i = v_i + 1;
+    own NativeBuffer tableOwner = new NativeBuffer(65536);
+    weak NativeBuffer table = tableOwner;
+    check(filesystem.readBytes("oracle.bin", table) == 65536, 201);
+    own NativeBuffer wireOwner = new NativeBuffer(65543);
+    weak NativeBuffer wireView = wireOwner;
+    own NativeBuffer message = new NativeBuffer(65535);
+    weak NativeBuffer messageView = message;
+    own NativeBuffer control = new NativeBuffer(125);
+    weak NativeBuffer controlView = control;
+    own http.Frames receiverOwner = new http.Frames(true);
+    own http.Event eventOwner = new http.Event();
+    weak http.Event eventView = &eventOwner;
+    wireOwner[0] = 130;
+    wireOwner[1] = 254;
+    wireOwner[2] = 1;
+    wireOwner[3] = 0;
+    int64 iValue = 0;
+    while (iValue < 256) {
+        wireOwner[8 + iValue] = iValue;
+        iValue = iValue + 1;
     }
-    int64 v_key = 0;
-    while (v_key < 256) {
-        v_i = 0;
-        while (v_i < 4) {
-            s_wire[4 + v_i] = (v_key + v_i) % 256;
-            v_i = v_i + 1;
+    int64 keyValue = 0;
+    while (keyValue < 256) {
+        iValue = 0;
+        while (iValue < 4) {
+            wireOwner[4 + iValue] = (keyValue + iValue) % 256;
+            iValue = iValue + 1;
         }
-        s_receiver.receive(w_wire, 264, w_message, w_control, w_event);
-        check(s_event.v_size == 256, 202);
-        v_i = 0;
-        while (v_i < 256) {
-            check(s_message[v_i] == s_table[s_wire[4 + v_i % 4] * 256 + v_i], 203);
-            v_i = v_i + 1;
+        receiverOwner.receive(wireView, 264, messageView, controlView, eventView);
+        check(eventOwner.sizeValue == 256, 202);
+        iValue = 0;
+        while (iValue < 256) {
+            check(message[iValue] == tableOwner[wireOwner[4 + iValue % 4] * 256 + iValue], 203);
+            iValue = iValue + 1;
         }
-        v_key = v_key + 1;
+        keyValue = keyValue + 1;
     }
-    NativeBuffer s_payload = new NativeBuffer(65535);
-    NativeBuffer w_payload = s_payload;
-    v_i = 0;
-    while (v_i < 65535) { s_payload[v_i] = v_i % 256; v_i = v_i + 1; }
-    NativeBuffer s_short = new NativeBuffer(6);
-    NativeBuffer w_short = s_short;
-    s_short[0] = 77;
-    try { http.frame(2, true, true, w_payload, 1, w_short); throw Failed(204); }
-    catch (http.HttpError v_error) { check(v_error.v_stage == "capacity" && s_short[0] == 77, 205); }
-    check(http.frame(2, true, true, w_payload, 0, w_short) == 6, 206);
-    s_receiver.receive(w_short, 6, w_message, w_control, w_event);
-    check(s_event.v_used == 6, 207);
-    check(http.frame(2, true, true, w_payload, 65535, w_wire) == 65543, 208);
-    v_i = 0;
-    while (v_i < 65535) {
-        check(s_wire[8 + v_i] == s_table[s_wire[4 + v_i % 4] * 256 + v_i % 256], 209);
-        v_i = v_i + 1;
+    own NativeBuffer payloadOwner = new NativeBuffer(65535);
+    weak NativeBuffer payloadView = payloadOwner;
+    iValue = 0;
+    while (iValue < 65535) { payloadOwner[iValue] = iValue % 256; iValue = iValue + 1; }
+    own NativeBuffer shortOwner = new NativeBuffer(6);
+    weak NativeBuffer shortView = shortOwner;
+    shortOwner[0] = 77;
+    try { http.frame(2, true, true, payloadView, 1, shortView); throw Failed(204); }
+    catch (http.HttpError errorValue) { check(errorValue.stage == "capacity" && shortOwner[0] == 77, 205); }
+    check(http.frame(2, true, true, payloadView, 0, shortView) == 6, 206);
+    receiverOwner.receive(shortView, 6, messageView, controlView, eventView);
+    check(eventOwner.used == 6, 207);
+    check(http.frame(2, true, true, payloadView, 65535, wireView) == 65543, 208);
+    iValue = 0;
+    while (iValue < 65535) {
+        check(wireOwner[8 + iValue] == tableOwner[wireOwner[4 + iValue % 4] * 256 + iValue % 256], 209);
+        iValue = iValue + 1;
     }
-    s_message[0] = 77;
-    s_receiver.receive(w_wire, 65542, w_message, w_control, w_event);
-    check(s_event.v_used == 0 && s_message[0] == 77, 210);
-    int64 v_pass = 0;
-    while (v_pass < 16) {
-        s_receiver.receive(w_wire, 65543, w_message, w_control, w_event);
-        check(s_event.v_size == 65535, 211);
-        v_pass = v_pass + 1;
+    message[0] = 77;
+    receiverOwner.receive(wireView, 65542, messageView, controlView, eventView);
+    check(eventOwner.used == 0 && message[0] == 77, 210);
+    int64 pass = 0;
+    while (pass < 16) {
+        receiverOwner.receive(wireView, 65543, messageView, controlView, eventView);
+        check(eventOwner.sizeValue == 65535, 211);
+        pass = pass + 1;
     }
-    check(s_message[0] == 0 && s_message[65534] == 254, 212);
+    check(message[0] == 0 && message[65534] == 254, 212);
 }

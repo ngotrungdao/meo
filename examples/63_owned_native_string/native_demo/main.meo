@@ -3,29 +3,29 @@ import std.console { print };
 import std.native as native;
 
 extern "C" NativePtr native_message();
-extern "C" void native_release(NativePtr v_pointer);
-extern "C" c_size_t native_capacity(nativeresource v_resource);
+extern "C" void native_release(NativePtr pointerValue);
+extern "C" c_size_t native_capacity(nativeresource resourceValue);
 extern "C" int64 native_active();
 
 void main() {
-    string v_saved;
+    string savedValue;
     unsafe {
-        NativeResource s_message = new NativeResource(native_message(), native_release);
-        if (s_message.isOpen() == false) {
+        own NativeResource message = new NativeResource(native_message(), native_release);
+        if (message.isOpen() == false) {
             print("Native allocation failed");
             return;
         }
         try {
-            s_message.copyUtf8Z(3);
-        } catch (native.NativeStringError v_error) {
-            print(v_error.v_reason);
-            print(v_error.v_offset);
-            print(s_message.isOpen());
+            message.copyUtf8Z(3);
+        } catch (native.NativeStringError errorValue) {
+            print(errorValue.reasonValue);
+            print(errorValue.offsetValue);
+            print(message.isOpen());
         }
-        v_saved = s_message.copyUtf8Z(native_capacity(s_message).toInt64());
-        s_message.close();
-        print(s_message.isOpen());
-        print(v_saved == "café");
+        savedValue = message.copyUtf8Z(native_capacity(message).toInt64());
+        message.close();
+        print(message.isOpen());
+        print(savedValue == "café");
         print(native_active());
     }
 }

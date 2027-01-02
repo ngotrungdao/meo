@@ -7,37 +7,37 @@ class Listener {
 }
 
 class Box {
-    Action v_job;
-    constructor(Action v_job) { this.v_job = v_job; }
+    Action jobValue;
+    constructor(Action jobValue) { this.jobValue = jobValue; }
 }
 
 void missing() { print("unexpected"); }
 
-void finish(Action v_job) {
-    try {} finally { v_job(); }
+void finish(Action jobValue) {
+    try {} finally { jobValue(); }
 }
 
 void main() {
-    Action v_saved = missing;
+    Action savedValue = missing;
     try {
-        int64 v_id = 42;
-        string v_label = `closure ${v_id}`;
-        Action s_job = () { print(v_label); };
-        Action w_job = s_job;
-        Box s_box = new Box(w_job);
-        v_saved = s_box.v_job;
+        int64 idValue = 42;
+        string labelValue = `closure ${idValue}`;
+        own Action job = () { print(labelValue); };
+        weak Action jobView = job;
+        own Box boxOwner = new Box(jobView);
+        savedValue = boxOwner.jobValue;
         try { throw Done(); }
-        finally { finish(v_saved); }
-    } catch (Done v_error) {
-        v_saved();
+        finally { finish(savedValue); }
+    } catch (Done errorValue) {
+        savedValue();
         print("caught");
     }
     {
-        Listener s_receiver = new Listener();
-        Box s_bound = new Box(s_receiver.run);
-        v_saved = s_bound.v_job;
-        atomic { v_saved(); }
+        own Listener receiverOwner = new Listener();
+        own Box boundOwner = new Box(receiverOwner.run);
+        savedValue = boundOwner.jobValue;
+        atomic { savedValue(); }
     }
-    try {} finally { v_saved(); }
+    try {} finally { savedValue(); }
     print("done");
 }

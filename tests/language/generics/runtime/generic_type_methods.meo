@@ -1,109 +1,109 @@
-import std.console { print }; class Note { int64 v_value; }
-class Other { int64 v_value; }
+import std.console { print }; class Note { int64 valueData; }
+class Other { int64 valueData; }
 class Factory<T : object> {
-    static U echo<U : value>(U v_value) { return v_value; }
+    static U echo<U : value>(U valueData) { return valueData; }
 }
 
 class Holder<T : object> {
-    T w_item;
-    constructor(T w_item) { this.w_item = w_item; }
+    weak T itemView;
+    constructor(weak T itemView) { this.itemView = itemView; }
 
-    U choose<U : value>(T w_value, U v_result) {
-        return v_result;
+    U choose<U : value>(weak T valueView, U resultValue) {
+        return resultValue;
     }
 
-    int64 read<U : value>(U v_unused) {
-        return this?.w_item?.v_value ?? -1;
+    int64 read<U : value>(U unusedValue) {
+        return this?.itemView?.valueData ?? -1;
     }
 
-    int64 readFrom<U : object>(U w_value) { return w_value?.v_value ?? -1; }
+    int64 readFrom<U : object>(weak U valueView) { return valueView?.valueData ?? -1; }
 
-    static U convert<U : value>(T w_value, U v_result) { return v_result; }
-    static U echo<U : value>(U v_result) { return v_result; }
+    static U convert<U : value>(weak T valueView, U resultValue) { return resultValue; }
+    static U echo<U : value>(U resultValue) { return resultValue; }
 
-    T w_later;
+    weak T later;
 }
 
 class Pair<X : unmanaged, Y : unmanaged> {
-    X v_first;
-    Y v_second;
-    constructor(X v_first, Y v_second) { this.v_first = v_first; this.v_second = v_second; }
+    X firstValue;
+    Y secondValue;
+    constructor(X firstValue, Y secondValue) { this.firstValue = firstValue; this.secondValue = secondValue; }
 }
 exception Missing {}
-U pairValue<X : unmanaged, Y : unmanaged, U : value>(Pair<X, Y> w_pair, X v_first, Y v_second, U v_result) {
-    return v_result;
+U pairValue<X : unmanaged, Y : unmanaged, U : value>(weak Pair<X, Y> pairView, X firstValue, Y secondValue, U resultValue) {
+    return resultValue;
 }
-Y second<X : unmanaged, Y : unmanaged, U : value>(Pair<X, Y> w_pair, U v_unused) {
-    return w_pair?.v_second ?? throw Missing();
+Y second<X : unmanaged, Y : unmanaged, U : value>(weak Pair<X, Y> pairView, U unusedValue) {
+    return pairView?.secondValue ?? throw Missing();
 }
 class Tagged<T : unmanaged> {
-    T v_id;
-    string v_label;
-    constructor(T v_id, string v_label) { this.v_id = v_id; this.v_label = v_label; }
+    T idValue;
+    string labelValue;
+    constructor(T idValue, string labelValue) { this.idValue = idValue; this.labelValue = labelValue; }
 }
-U value<T : unmanaged, U : value>(Tagged<T> w_tag, T v_expected, U v_result) {
-    return v_result;
+U value<T : unmanaged, U : value>(weak Tagged<T> tag, T expectedValue, U resultValue) {
+    return resultValue;
 }
-T id<T : unmanaged, U : value>(Tagged<T> w_tag, U v_unused) { return w_tag?.v_id ?? throw Missing(); }
-U pair<T : unmanaged, U : value, V : value>(Tagged<T> w_tag, T v_expected, U v_result, V v_unused) {
-    return v_result;
+T id<T : unmanaged, U : value>(weak Tagged<T> tag, U unusedValue) { return tag?.idValue ?? throw Missing(); }
+U pair<T : unmanaged, U : value, V : value>(weak Tagged<T> tag, T expectedValue, U resultValue, V unusedValue) {
+    return resultValue;
 }
-string label<U : value>(string v_text, U v_unused) { return v_text; }
-void update<T : unmanaged>(Tagged<T> w_tag) {
-    w_tag?.v_label = "updated";
+string label<U : value>(string textValue2, U unusedValue) { return textValue2; }
+void update<T : unmanaged>(weak Tagged<T> tag) {
+    tag?.labelValue = "updated";
 }
-U forward<T : unmanaged, U : value>(Tagged<T> w_tag, U v_result) {
-    return value<T, U>(w_tag, w_tag?.v_id ?? throw Missing(), v_result);
+U forward<T : unmanaged, U : value>(weak Tagged<T> tag, U resultValue) {
+    return value<T, U>(tag, tag?.idValue ?? throw Missing(), resultValue);
 }
-int64 fromFactory<T : unmanaged, U : object>(Tagged<T> w_tag, U w_item) {
+int64 fromFactory<T : unmanaged, U : object>(weak Tagged<T> tag, weak U itemView) {
     return Factory<U>.echo(17);
 }
-class Store { Tagged<int64> e_record; }
-class Registry { static string v_label = Holder<Note>.echo("initialized"); }
+class Store { embed Tagged<int64> recordChild = new Tagged<int64>(0, ""); }
+class Registry { static string labelValue = Holder<Note>.echo("initialized"); }
 
-int64 replace(Store w_store) {
-    w_store?.e_record = new Tagged<int64>(99, "replacement");
+int64 replace(weak Store storeView) {
+    storeView?.recordChild = new Tagged<int64>(99, "replacement");
     return 0;
 }
 
 void main() {
-    Note s_note = new Note();
-    Note w_note = s_note;
-    s_note.v_value = 7;
-    Other s_other = new Other();
-    Other w_other = s_other;
-    s_other.v_value = 9;
-    Holder<Note> s_first = new Holder<Note>(w_note);
-    Holder<Other> s_second = new Holder<Other>(w_other);
-    print(s_first.choose(w_note, `first:${1}`));
-    print(s_second.choose<int64>(w_other, 2));
-    print(s_first.read(true));
-    print(s_second.read("unused"));
-    print(s_first.readFrom(w_other));
-    print(s_second.readFrom<Note>(w_note));
-    print(Holder<Note>.convert(w_note, "static"));
-    print(Holder<Other>.convert<int64>(w_other, 3));
-    print(Registry.v_label);
-    Tagged<int64> s_tag = new Tagged<int64>(10, "old");
-    Tagged<int64> w_ref_tag = s_tag;
-    Tagged<bool> s_otherTag = new Tagged<bool>(true, "old");
-    Tagged<bool> w_otherTag = s_otherTag;
-    print(value(w_ref_tag, 10, "value"));
-    print(value(w_otherTag, true, 4));
-    print(id(w_ref_tag, "unused"));
-    print(id(w_otherTag, 0));
-    print(pair<int64, bool, string>(w_ref_tag, 10, true, "ignored"));
-    update(w_ref_tag);
-    print(forward(w_ref_tag, `done:${5}`));
-    print(s_tag.v_label);
-    print(fromFactory(w_ref_tag, w_note));
-    Pair<int64, bool> s_pair = new Pair<int64, bool>(12, true);
-    Pair<int64, bool> w_ref_pair = s_pair;
-    print(pairValue(w_ref_pair, 12, true, "pair"));
-    print(second(w_ref_pair, "unused"));
-    Store s_store = new Store();
-    Store w_ref_store = s_store;
-    s_store.e_record = new Tagged<int64>(11, `original:${6}`);
-    print(label(s_store.e_record?.v_label ?? "", replace(w_ref_store)));
-    print(s_store.e_record?.v_label ?? "");
+    own Note noteOwner = new Note();
+    weak Note noteView = &noteOwner;
+    noteOwner.valueData = 7;
+    own Other otherOwner = new Other();
+    weak Other otherView = &otherOwner;
+    otherOwner.valueData = 9;
+    own Holder<Note> firstOwner = new Holder<Note>(noteView);
+    own Holder<Other> secondOwner = new Holder<Other>(otherView);
+    print(firstOwner.choose(noteView, `first:${1}`));
+    print(secondOwner.choose<int64>(otherView, 2));
+    print(firstOwner.read(true));
+    print(secondOwner.read("unused"));
+    print(firstOwner.readFrom(otherView));
+    print(secondOwner.readFrom<Note>(noteView));
+    print(Holder<Note>.convert(noteView, "static"));
+    print(Holder<Other>.convert<int64>(otherView, 3));
+    print(Registry.labelValue);
+    own Tagged<int64> tagOwner = new Tagged<int64>(10, "old");
+    weak Tagged<int64> ref_tag = &tagOwner;
+    own Tagged<bool> otherTagOwner = new Tagged<bool>(true, "old");
+    weak Tagged<bool> otherTag = &otherTagOwner;
+    print(value(ref_tag, 10, "value"));
+    print(value(otherTag, true, 4));
+    print(id(ref_tag, "unused"));
+    print(id(otherTag, 0));
+    print(pair<int64, bool, string>(ref_tag, 10, true, "ignored"));
+    update(ref_tag);
+    print(forward(ref_tag, `done:${5}`));
+    print(tagOwner.labelValue);
+    print(fromFactory(ref_tag, noteView));
+    own Pair<int64, bool> pairOwner = new Pair<int64, bool>(12, true);
+    weak Pair<int64, bool> ref_pair = &pairOwner;
+    print(pairValue(ref_pair, 12, true, "pair"));
+    print(second(ref_pair, "unused"));
+    own Store store = new Store();
+    weak Store ref_store = &store;
+    store.recordChild = new Tagged<int64>(11, `original:${6}`);
+    print(label(store.recordChild?.labelValue ?? "", replace(ref_store)));
+    print(store.recordChild?.labelValue ?? "");
 }

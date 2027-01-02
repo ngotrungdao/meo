@@ -32,7 +32,7 @@ The [Meo provider](../../stdlib/filesystem/src/filesystem/api.meo) calls
 The caller's capacity and requested length stay separate. A negative
 offset, invalid length or overflowing write range fails before opening.
 
-The caller supplies an explicit `NativeBuffer w_data` reference. The parameter refers to
+The caller supplies an explicit `NativeBuffer dataView` reference. The parameter refers to
 that same buffer during the call. It creates no new owner, moves no bytes
 on entry and registers no second destructor. Ordinary scoped buffer
 rules apply. The adapters return the actual count, including
@@ -42,7 +42,7 @@ An error does not undo a partial transfer.
 ## creation, truncation and metadata
 
 The [Meo package](../../stdlib/filesystem/src/filesystem/api.meo) defines
-`createFile`, `truncateFile` and `info(path, s_info)`. Both direct calls and
+`createFile`, `truncateFile` and `info(path, infoOwner)`. Both direct calls and
 function references execute those bodies. Metadata queries also include
 `exists(path)`, `kind(path)` and `size(path)`. Size is −1 for missing paths
 and non-files.
@@ -119,7 +119,7 @@ durability guarantee.
 
 ## directory creation and listing
 
-`createDirectory` creates one level. `listDirectory` takes a `List<string> w_names`.
+`createDirectory` creates one level. `listDirectory` takes a `List<string> namesView`.
 The output must be live at commit. The function accumulates decoded names in a fresh local
 list. Each entry is copied before advancing the search. The 4096-byte
 entry scratch covers the directory component limits on the three tested

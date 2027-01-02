@@ -90,9 +90,9 @@ def main():
         (package_app / "main.meo").write_text("""\
 module app; import std.console { print }; import std.filesystem { writeAt, FileError };
 void main() {
-    NativeBuffer s_buffer = new NativeBuffer(1); NativeBuffer w_buffer = s_buffer; s_buffer[0] = 88;
-    try { print(writeAt("write.bin", w_buffer, 1, 0)); }
-    catch (FileError v_error) { print(v_error.v_operation); }
+    own NativeBuffer buffer = new NativeBuffer(1); weak NativeBuffer bufferView = buffer; buffer[0] = 88;
+    try { print(writeAt("write.bin", bufferView, 1, 0)); }
+    catch (FileError errorValue) { print(errorValue.operationValue); }
 }
 """, encoding="utf-8")
         status, text = run_command([compiler, "build"], package, env)
@@ -120,7 +120,7 @@ void main() {
             check_file("abcde")
         for case in cases["rejections"]:
             source.write_text(
-                "module app; import std.filesystem as fs; void main() { NativeBuffer s_buffer = new NativeBuffer(1); "
+                "module app; import std.filesystem as fs; void main() { own NativeBuffer buffer = new NativeBuffer(1); "
                 + case["Call"] + "; }", encoding="utf-8"
             )
             status, text = run_command([compiler, "--emit-c", source, output], root, env)

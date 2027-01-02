@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** implementation · **Owner:** compiler team
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Validate guarded consumption and embedded initialization once during analysis. Report the source operand and offer a fallback or initialization hint. Exercise both via real projects and unsaved documents. The earlier examples below describe the Phase 47 baseline.
+
 ## Trace a diagnostic
 
 Start with a minimal project and compare `meo check` with `meo build`.
@@ -258,7 +260,7 @@ In 7.6.3, [condition analysis](../../compiler/src/sema/sema_flow.c) splits
 a snapshot into true and false outcomes. A direct test contributes a
 positive view only on success. Prefix `!` and comparisons to Boolean
 literals can exchange the outcomes. Resource analysis shares this
-normalization, including for `!s_resource.isOpen()`.
+normalization, including for `!resource.isOpen()`.
 
 Discovery and lowering temporarily install the true state for the right
 operand of `&&` and the false state for `||`. Both restore the incoming
@@ -457,7 +459,7 @@ for expiration. Reassigning the local ends the old proof.
 
 | Boundary | What the compiler can rely on |
 | --- | --- |
-| Yield, await or a call that can run other code | Keep stable local facts. Drop the entry assumption that the method receiver is live. A subsequent `this?.v_number` can be absent. |
+| Yield, await or a call that can run other code | Keep stable local facts. Drop the entry assumption that the method receiver is live. A subsequent `this?.numberValue` can be absent. |
 | Embedded replacement or destruction | An alias can identify the receiver. Recheck weak targets even when the operation occurs in an atomic block. |
 | Field, static or indexed read | A later read can observe different storage. Save a local snapshot to test and use the same value. |
 | Closure, task or isolate creation | Apply capture eligibility first. Start each body with independent bindings of their declared types. Repeat any necessary guards inside the body. |

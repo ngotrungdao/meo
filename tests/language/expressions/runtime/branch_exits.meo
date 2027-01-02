@@ -1,35 +1,36 @@
 import std.console { print }; exception Failure {}
 int64 always() { if (true) { return 7; } }
-int64 checked(int64? v_n) {
-    if (v_n == null) {
+int64 checked(bool hasNValue, int64 nValue) {
+    if (!hasNValue) {
         try { throw Failure(); } finally { print("cleanup"); }
     }
-    return v_n;
+    return nValue;
 }
 void main() {
     print(always());
-    print(checked(8));
-    try { print(checked(null)); } catch (Failure v_fault) { print("caught"); }
-    int64 v_i = 0;
-    while (v_i < 3) {
-        v_i = v_i + 1;
-        string? v_s;
-        if (v_i == 2) { v_s = `value:${v_i}`; }
+    print(checked(true, 8));
+    try { print(checked(false, 0)); } catch (Failure fault) { print("caught"); }
+    int64 iValue = 0;
+    while (iValue < 3) {
+        iValue = iValue + 1;
+        string s;
+        bool ready = false;
+        if (iValue == 2) { ready = true; s = `value:${iValue}`; }
         try {
-            if (v_s == null) {
-                if (v_i == 1) { continue; }
+            if (!ready) {
+                if (iValue == 1) { continue; }
                 break;
             }
-            string v_read = v_s;
-            print(v_read);
-        } finally { print(v_i); }
+            string readValue = s;
+            print(readValue);
+        } finally { print(iValue); }
     }
-    int64? v_x;
-    switch (v_i) {
+    own Map<int64,int64> values = new Map<int64,int64>();
+    switch (iValue) {
         case 3:
-            if (v_x == null) { break; }
-            int64 v_required = v_x;
-            print(v_required);
+            if (!values.containsKey(0)) { break; }
+            int64 requiredValue = values[0] ?? throw Failure();
+            print(requiredValue);
         default: return;
     }
     print("done");

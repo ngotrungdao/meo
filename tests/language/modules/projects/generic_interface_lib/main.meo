@@ -1,12 +1,12 @@
 module generic_interface_lib;
 public interface Reader<T : value> { T read(); }
 interface InternalReader<T : value> { T read(); }
-public interface Formatter<T : object> { string format(T w_item); }
-public interface Transform { T echo<T : value>(T v_value); }
-public class Note { string v_name; }
+public interface Formatter<T : object> { string format(weak T itemView); }
+public interface Transform { T echo<T : value>(T valueData); }
+public class Note { string nameValue; }
 public class TextReader implements Reader<string> {
     string read() { return `package:${7}`; }
 }
 public class GenericFormatter<T : object> implements Formatter<T> {
-    string format(T w_item) { return w_item?.v_name ?? "expired"; }
+    string format(weak T itemView) { return itemView?.nameValue ?? "expired"; }
 }

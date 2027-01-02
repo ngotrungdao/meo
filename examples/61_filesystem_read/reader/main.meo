@@ -3,22 +3,22 @@ import std.console { print };
 import std.filesystem as fs;
 
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(4);
-    NativeBuffer w_bytes = s_bytes;
+    own NativeBuffer bytesOwner = new NativeBuffer(4);
+    weak NativeBuffer bytesView = bytesOwner;
     try {
-        int64 v_firstCount = fs.readAt("message.txt", w_bytes, 0);
-        print(v_firstCount);
-        if (v_firstCount == s_bytes.count()) {
-            print(s_bytes[0]);
-            print(s_bytes[3]);
-            int64 v_lastCount = fs.readAt("message.txt", w_bytes, v_firstCount);
-            print(v_lastCount > 0 && v_lastCount < s_bytes.count());
-            print(fs.readAt("message.txt", w_bytes, 1024));
+        int64 firstCount = fs.readAt("message.txt", bytesView, 0);
+        print(firstCount);
+        if (firstCount == bytesOwner.count()) {
+            print(bytesOwner[0]);
+            print(bytesOwner[3]);
+            int64 lastCount = fs.readAt("message.txt", bytesView, firstCount);
+            print(lastCount > 0 && lastCount < bytesOwner.count());
+            print(fs.readAt("message.txt", bytesView, 1024));
         } else {
             print("Short first read");
         }
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }

@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Keep status and output ownership distinct. A native null result follows the provider contract. The earlier examples below describe the Phase 47 baseline.
+
 ## Owned native output slots
 
 For synchronous APIs returning ownership through `T **`, bind an explicit
@@ -16,15 +18,15 @@ For APIs that transfer an output only under a raw-result condition, use one of
 ```meo
 // requires: matching C header and native provider
 import std.console { print };
-extern "C" c_int text_open(c_owned_out_if_nonzero c_char v_out);
-extern "C" void text_release(c_inout c_char v_text);
+extern "C" c_int text_open(c_owned_out_if_nonzero c_char outValue);
+extern "C" void text_release(c_inout c_char textValue2);
 void main() {
-    NativeResource s_text = new NativeResource(null, text_release);
+    own NativeResource textOwner = new NativeResource(null, text_release);
     unsafe {
-        int64 v_status = text_open(s_text);
+        int64 statusValue = text_open(textOwner);
         // The output is owned only when the raw status is nonzero.
-        if (s_text.isOpen()) { print(s_text.copyUtf8Z(64)); }
-        print(v_status);
+        if (textOwner.isOpen()) { print(textOwner.copyUtf8Z(64)); }
+        print(statusValue);
     }
 }
 ```
@@ -105,20 +107,20 @@ an explicit transfer policy. For example, `c_take_if_true` uses the exact
 Meo `bool` / C `_Bool` result:
 
 ```meo
-extern "C" struct Item { c_int v_id as "id"; }
+extern "C" struct Item { c_int idValue as "id"; }
 extern "C" c_owned Item item_acquire();
-extern "C" void item_release(c_inout Item v_item);
-extern "C" bool queue_take(c_take_if_true Item v_item);
+extern "C" void item_release(c_inout Item itemValue);
+extern "C" bool queue_take(c_take_if_true Item itemValue);
 
 void submit() {
     unsafe {
-        NativeResource s_item = new NativeResource(item_acquire(), item_release);
-        bool v_taken = queue_take(transfer s_item);
-        if (v_taken) {
-            // C now owns the item; s_item is closed and will not release it.
+        own NativeResource itemOwner = new NativeResource(item_acquire(), item_release);
+        bool taken = queue_take(transfer itemOwner);
+        if (taken) {
+            // C now owns the item; itemOwner is closed and will not release it.
         } else {
             // Meo still owns the item; it can be used or explicitly closed.
-            s_item.close();
+            itemOwner.close();
         }
     }
 }
@@ -154,13 +156,13 @@ a converted or success-shaped value. Opposite policies or `always` may be
 combined where their result requirements agree. For example:
 
 ```meo
-extern "C" c_int exchange(c_take_if_zero Item v_first,
-                          c_take_if_nonzero Item v_second,
-                          c_take_always Item v_third);
-// exchange(transfer s_first, transfer s_second, transfer s_third)
+extern "C" c_int exchange(c_take_if_zero Item firstValue,
+                          c_take_if_nonzero Item secondValue,
+                          c_take_always Item third);
+// exchange(transfer firstOwner, transfer secondOwner, transfer thirdOwner)
 
-extern "C" c_int submit(c_take_if_eq(42) Item v_item);
-// submit(transfer s_item) consumes s_item only if the raw result is 42.
+extern "C" c_int submit(c_take_if_eq(42) Item itemValue);
+// submit(transfer itemOwner) consumes itemOwner only if the raw result is 42.
 ```
 
 The binding author guarantees each condition's meaning on every return; zero,
@@ -198,11 +200,11 @@ remain unsupported.
 
 The owned operation covers NUL-terminated UTF-8 data owned by a `NativeResource`. A resource may be acquired through the documented `NativePtr` or typed `c_owned T` factory, with a matching release declaration. If a native API's factory or release signatures do not match those declarations, the caller must supply a compatible C adapter.
 
-`s_resource.copyUtf8Z(v_maxBytes)` is a synchronous operation requiring `unsafe`. The receiver can be a strong local `NativeResource` or an owning field. Worker access must have finished before copying. `v_maxBytes` is a positive `int64` count of bytes guaranteed readable from the native address, **including** the terminator. It is an actual accessibility guarantee supplied by the native API, not a guessed scan limit. The native allocation must stay readable and unchanged throughout the copy. A bad pointer, incorrect bound, concurrent mutation, or other native contract violation can still cause memory corruption or a crash.
+`resource.copyUtf8Z(maxBytes)` is a synchronous operation requiring `unsafe`. The receiver can be a strong local `NativeResource` or an owning field. Worker access must have finished before copying. `maxBytes` is a positive `int64` count of bytes guaranteed readable from the native address, **including** the terminator. It is an actual accessibility guarantee supplied by the native API, not a guessed scan limit. The native allocation must stay readable and unchanged throughout the copy. A bad pointer, incorrect bound, concurrent mutation, or other native contract violation can still cause memory corruption or a crash.
 
 The operation searches no further than the supplied bound for the first NUL, strictly validates the preceding bytes as UTF-8, and returns a separately owned immutable Meo `string`. An initial NUL produces the empty string; a terminator at the final byte of the bound is valid. The result does not alias native storage and remains valid after the resource is closed. No native pointer escapes into the result.
 
-Conversion failures are catchable through `std.native.NativeStringError`, imported explicitly to avoid global naming conflicts. The import is only required when naming the exception type. It has `string v_reason` and `int64 v_offset`:
+Conversion failures are catchable through `std.native.NativeStringError`, imported explicitly to avoid global naming conflicts. The import is only required when naming the exception type. It has `string reasonValue` and `int64 offsetValue`:
 
 | Reason | Meaning | Offset |
 | --- | --- | --- |
@@ -222,20 +224,20 @@ import std.console { print };
 import std.native as native;
 
 extern "C" NativePtr native_result();
-extern "C" void native_release(NativePtr v_pointer);
-extern "C" c_size_t native_capacity(nativeresource v_resource);
+extern "C" void native_release(NativePtr pointerValue);
+extern "C" c_size_t native_capacity(nativeresource resourceValue);
 
 void main() {
     unsafe {
-        NativeResource s_result = new NativeResource(native_result(), native_release);
-        if (s_result.isOpen()) {
-            int64 v_bound = native_capacity(s_result).toInt64();
+        own NativeResource resultOwner = new NativeResource(native_result(), native_release);
+        if (resultOwner.isOpen()) {
+            int64 boundValue = native_capacity(resultOwner).toInt64();
             try {
-                string v_text = s_result.copyUtf8Z(v_bound);
-                print(v_text);
-            } catch (native.NativeStringError v_error) {
-                print(v_error.v_reason);
-                print(v_error.v_offset);
+                string textValue2 = resultOwner.copyUtf8Z(boundValue);
+                print(textValue2);
+            } catch (native.NativeStringError errorValue) {
+                print(errorValue.reasonValue);
+                print(errorValue.offsetValue);
             }
         }
     }
@@ -253,7 +255,7 @@ There is no automatic string copy or ownership transfer. The pointer is
 non-owning: Meo does not retain or free the native storage, and the caller
 must respect the provider's constness and lifetime rules.
 
-Inside `unsafe`, `v_pointer.copyUtf8Z(v_maxBytes)` synchronously copies the
+Inside `unsafe`, `pointerValue.copyUtf8Z(maxBytes)` synchronously copies the
 first NUL-terminated UTF-8 sequence into an independent Meo `string`. The
 positive `int64` bound is the actual readable byte extent, including the NUL;
 the first NUL must occur within it. The pointer and bytes must remain readable
@@ -280,12 +282,12 @@ extern "C" cstring native_text();
 
 void main() {
     unsafe {
-        NativeConstPtr v_text = native_text();
+        NativeConstPtr textValue2 = native_text();
         try {
-            string v_copy = v_text.copyUtf8Z(64); // only if 64 bytes are readable
-            print(v_copy);
-        } catch (native.NativeStringError v_error) {
-            print(v_error.v_reason);
+            string copyValue = textValue2.copyUtf8Z(64); // only if 64 bytes are readable
+            print(copyValue);
+        } catch (native.NativeStringError errorValue) {
+            print(errorValue.reasonValue);
         }
     }
 }

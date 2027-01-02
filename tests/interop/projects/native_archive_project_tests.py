@@ -91,7 +91,7 @@ def exercise(compiler, root):
         put(manifest, base + f"libraries={json.dumps(libraries)}\nlinked_symbols={json.dumps(symbols)}\n")
         put(pkg / "bridge.c", '#include "add.h"\nint bridge_sum(int x,int y) { return ' + expr + '; }\n')
         put(entry, "module adder;\n" + static + (EXTERN if mixed else "") +
-            'extern "C" c_int bridge_sum(c_int v_a, c_int v_b);\n'
+            'extern "C" c_int bridge_sum(c_int aValue, c_int bValue);\n'
             'public int64 sum() { unsafe { return bridge_sum(4,5); } }\n')
 
     configure(False)

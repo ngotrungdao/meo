@@ -260,43 +260,43 @@ def adapter(surface, contracts, symbol):
                         WRITE_OUTPUTS="\n    ".join(f"*out{i} = {source}.values[{i}];" for i in indices))
     template = queue_template(prefix, spec, selected, content, charge, replacements)
     unit = re.sub(r"\b[A-Z_]+\b", lambda m: replacements.get(m[0], m[0]), template.replace("ev_", prefix))
-    out = ", ".join(f"c_inout {local_scalar} v_field{i}" for i in indices)
+    out = ", ".join(f"c_inout {local_scalar} fieldValue{i}" for i in indices)
     multi = spec.get("version") == 3
-    key, param = ("int64_t", "int64 v_session") if multi else ("void", "")
-    c_prefix, arg_prefix = ("int64_t, ", "int64 v_session, ") if multi else ("", "")
+    key, param = ("int64_t", "int64 sessionValue") if multi else ("void", "")
+    c_prefix, arg_prefix = ("int64_t, ", "int64 sessionValue, ") if multi else ("", "")
     if multi:
         outputs = "int64_t *session, " + outputs
-        out = "c_inout int64 v_session, " + out
+        out = "c_inout int64 sessionValue, " + out
     signatures = [
         ("start", "void *", "int (*)(void *, int64_t), void *, void (*)(void *)", "NativePtr",
-         "c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done"),
-        ("stop", "void", "void *", "void", "NativePtr v_handle"),
+         "c_callback_int64 postValue, NativePtr contextValue, c_callback_done done"),
+        ("stop", "void", "void *", "void", "NativePtr handleValue"),
         ("pending", "int", key, "c_int", param),
         ("overflow", "int", key, "c_int", param),
-        ("take", "int64_t", "int64_t, " + outputs, "int64", "int64 v_ticket, " + out),
-        ("cancel", "int", c_prefix + "int64_t", "c_int", arg_prefix + "int64 v_turn"),
-        ("finish", "void", c_prefix + "int64_t", "void", arg_prefix + "int64 v_turn")]
+        ("take", "int64_t", "int64_t, " + outputs, "int64", "int64 ticketValue, " + out),
+        ("cancel", "int", c_prefix + "int64_t", "c_int", arg_prefix + "int64 turn"),
+        ("finish", "void", c_prefix + "int64_t", "void", arg_prefix + "int64 turn")]
     if multi:
         signatures.append(("claim", "int64_t", "void", "int64", ""))
     if content:
         signatures.append(("byte", "int", c_prefix + "int64_t, int64_t", "c_int",
-                           arg_prefix + "int64 v_turn, int64 v_index"))
+                           arg_prefix + "int64 turn, int64 indexValue"))
     prototypes, declarations, exports = [], [], {}
     for suffix, ctype, params, result, args in signatures:
         local, external = name + suffix.capitalize(), prefix + suffix
         exports[local] = external
         prototypes.append(f"{ctype} {external}({params});")
         declarations.append(f'extern "C" {result} {local}({args}) as "{external}";')
-    values = ", ".join(f"v_field{i}" for i in indices)
-    session_arg = "v_session, " if multi else ""
-    helper = [f"void {name}Dispatch(int64 v_ticket) {{",
-              *(f"    int64 v_field{i} = 0;" for i in indices),
-              *(["    int64 v_session = 0;"] if multi else []),
-              "    int64 v_turn = 0;",
-              f"    unsafe {{ v_turn = {name}Take(v_ticket, {session_arg}{values}); }}",
-              "    if (v_turn == 0) { return; }",
-              f"    try {{ {spec['handler']}({session_arg}v_turn, {values}); }}",
-              f"    finally {{ unsafe {{ {name}Finish({session_arg}v_turn); }} }}", "}"]
+    values = ", ".join(f"fieldValue{i}" for i in indices)
+    session_arg = "sessionValue, " if multi else ""
+    helper = [f"void {name}Dispatch(int64 ticketValue) {{",
+              *(f"    int64 fieldValue{i} = 0;" for i in indices),
+              *(["    int64 sessionValue = 0;"] if multi else []),
+              "    int64 turn = 0;",
+              f"    unsafe {{ turn = {name}Take(ticketValue, {session_arg}{values}); }}",
+              "    if (turn == 0) { return; }",
+              f"    try {{ {spec['handler']}({session_arg}turn, {values}); }}",
+              f"    finally {{ unsafe {{ {name}Finish({session_arg}turn); }} }}", "}"]
     return dict(outcome="generated adapter", local=name + "Start", external=prefix + "start",
                 exports=exports, tags=[], declaration=declarations[0], additional=declarations[1:],
                 prototype=prototypes[0], headers=prototypes[1:], helper=helper, unit=unit.splitlines())

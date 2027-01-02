@@ -47,7 +47,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="meo-android-feasibility-") as directory:
         root = Path(directory)
         source, header, provider = root / "main.meo", root / "api.h", root / "provider.c"
-        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); '
                           'void main() { unsafe { print(add(19, 23)); } }\n', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         provider.write_text("#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a+b; }\n",
@@ -94,13 +94,13 @@ def main():
         source.write_text("""\
 module app; import std.console { print }; import std.process as p;
 void main() {
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
     try {
-        p.ChildProcess s_child = new p.ChildProcess("/system/bin/true", w_args);
-        s_child.wait(p.StreamReady.Exit, -1);
-        print(s_child.exitCode() ?? -1);
-    } catch (p.ProcessError v_error) { print(v_error.v_operation); print(v_error.v_code); }
+        own p.ChildProcess childOwner = new p.ChildProcess("/system/bin/true", argsView);
+        childOwner.wait(p.StreamReady.Exit, -1);
+        print(childOwner.exitCode());
+    } catch (p.ProcessError errorValue) { print(errorValue.operationValue); print(errorValue.codeValue); }
 }
 """, encoding="utf-8")
         run(compiler, "--emit-c", source, root / "program.c")
@@ -128,16 +128,16 @@ int main(int argc, char **argv) {
         source.write_text("""\
 module app; import std.console { print }; import std.process as p;
 void main() {
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("-c"); s_args.add("echo $$ > child.pid; printf x; exec sleep 30");
-    p.ChildProcess s_child = new p.ChildProcess("/system/bin/sh", w_args);
-    NativeBuffer s_buffer = new NativeBuffer(1);
-    NativeBuffer w_buffer = s_buffer;
-    s_child.wait(p.StreamReady.Stdout, -1);
-    s_child.readStdout(w_buffer, 0, 1);
-    string v_message = `value:${s_buffer[0]}`;
-    print(v_message);
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("-c"); argsOwner.add("echo $$ > child.pid; printf x; exec sleep 30");
+    own p.ChildProcess childOwner = new p.ChildProcess("/system/bin/sh", argsView);
+    own NativeBuffer buffer = new NativeBuffer(1);
+    weak NativeBuffer bufferView = buffer;
+    childOwner.wait(p.StreamReady.Stdout, -1);
+    childOwner.readStdout(bufferView, 0, 1);
+    string messageValue = `value:${buffer[0]}`;
+    print(messageValue);
 }
 """, encoding="utf-8")
         run(compiler, "--emit-c", source, root / "program.c")

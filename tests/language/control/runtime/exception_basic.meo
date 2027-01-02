@@ -1,6 +1,6 @@
 import std.console { print }; exception Failure {
-    int64 v_code;
-    string v_message;
+    int64 codeValue;
+    string message;
 }
 
 void raise_failure() {
@@ -10,9 +10,9 @@ void raise_failure() {
 void main() {
     try {
         raise_failure();
-    } catch (Failure v_error) {
-        print(v_error.v_code);
-        print(v_error.v_message);
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue);
+        print(errorValue.message);
     } finally {
         print("finally");
     }

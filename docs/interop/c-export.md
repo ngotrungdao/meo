@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Keep existing approved C layouts, symbol types and release boundaries. Use explicit data fields when modeling absence in new records. The earlier examples below describe the Phase 47 baseline.
+
 ## C library exports
 
 This is an experimental ABI. A `kind = "library"` package can be built as a
@@ -13,8 +15,8 @@ non-generic functions in the library package are exported:
 
 ```meo
 module calculator;
-export "C" int64 add(int64 v_left, int64 v_right) {
-    return v_left + v_right;
+export "C" int64 add(int64 leftValue, int64 rightValue) {
+    return leftValue + rightValue;
 }
 ```
 
@@ -47,12 +49,12 @@ replace a by-value C parameter.
 
 ```meo
 record Point {
-    int32 v_x;
-    int32 v_y;
+    int32 xValue;
+    int32 yValue;
 }
 
-export "C" Point swap(Point v_point) {
-    return Point(v_point.v_y, v_point.v_x);
+export "C" Point swap(Point pointValue) {
+    return Point(pointValue.yValue, pointValue.xValue);
 }
 ```
 
@@ -71,7 +73,7 @@ Nullable scalar parameters/results, managed values outside the forms below, gene
 callbacks and generics are not part of this export contract. Non-null,
 non-empty, unmanaged export layouts are supported by value when their fields are
 fixed-width integers,
-`float32`, `float64`, `bool`, `char4`, their nullable forms, enums, flags,
+`float32`, `float64`, `bool`, `char4`, enums, flags,
 or nested supported structs. The generated
 header exposes namespaced struct types and preserves field order and
 natural alignment; the generated implementation checks size, alignment and
@@ -92,12 +94,12 @@ The header is authoritative; early experimental `meo_p..._struct_...` typedef
 spellings remain available only when they do not conflict with functions or
 another public struct. Existing function symbols and the ABI version are
 unchanged. Use the new names when an old spelling is ambiguous.
-An export parameter written `c_in Nested v_value` instead uses
+An export parameter written `c_in Nested valueData` instead uses
 `const <package-prefixed-struct> *` in C; it must be non-null and is copied
 into an ordinary Meo value. The caller retains the input, must keep it readable
 and unchanged for the call, and may use the same object as the result slot.
 Invalid nested `char4` values and null input return `MEO_INVALID_ARGUMENT`
-without writing outputs. `c_inout Nested v_value` instead uses a non-null
+without writing outputs. `c_inout Nested valueData` instead uses a non-null
 mutable pointer. The function receives a value copy; on successful return its
 final value is validated and copied back. This includes changes made by
 `finally`. On an exception, fatal error, allocation failure, invalid output,
@@ -118,13 +120,13 @@ the Meo object layout. Use the generated header. For example:
 
 ```meo
 record Report {
-    int64 v_id;
-    string v_title;
-    List<string> e_names;
+    int64 idValue;
+    string title;
+    embed List<string> names;
 }
-export "C" Report update(c_in Report v_item) {
-    v_item.e_names?.add("new");
-    return v_item;
+export "C" Report update(c_in Report itemValue) {
+    itemValue.names?.add("new");
+    return itemValue;
 }
 ```
 
@@ -152,17 +154,18 @@ tokens block context destruction, successful release clears the descriptor,
 and invalid releases leave it unchanged. Publication is atomic with other
 outputs, including on allocation failures, exceptions and fatal errors.
 
-## Enums and nullable fields
+## Enums and explicit status fields
 
 **Additional exported values (ABI `0x00020007`).** Enums and flags use
 their exact backing integer type, not C `enum`. Inputs must match a declared
 enum member or use only declared flag bits (including zero and combinations).
 This applies to direct values, struct fields and collection items.
 
-Nullable integer, floating-point, `bool` and `char4` fields use inline
-`{meo_bool present; T value;}` storage. An absent payload is ignored on input
-and zeroed on output. Present `char4` must be a Unicode scalar. Nullable
-strings, enums and structs are not supported as exported fields.
+To export an optional quantity, declare separate `bool present` and
+payload fields on a concrete record. Check `present` before interpreting
+the payload. Use a valid payload even for absence because the two fields
+are independently validated. An existing Phase 47 binary keeps its own
+generated header and release rules.
 
 Managed struct views may be list elements, map values and, when hashable,
 map keys or set elements. The same deep-copy and single-root release rules
@@ -178,8 +181,8 @@ For array parameters, `c_array List<T>` passes a read-only pointer and
 length with staged copyback:
 
 ```meo
-export "C" int64 sum(c_array List<int32> w_values) { ... }
-export "C" int32 update(c_array_inout List<int32> w_values) { ... }
+export "C" int64 sum(c_array weak List<int32> values) { ... }
+export "C" int32 update(c_array_inout weak List<int32> values) { ... }
 ```
 
 `T` may be a fixed-width numeric value, `bool`, `char4`, enum, flags, or an unmanaged C export
@@ -216,27 +219,13 @@ and classes are not supported. Top-level
 and empty. A zero-length child is always present, even with null data.
 Nonzero lengths require non-null pointers at every level.
 
-## Nullable collection items
+## Collection item presence
 
-**Nullable collection items (ABI `0x00020008`).** `c_array` inputs and
-`c_array_out` outputs accept nullable primitives, strings, enums, flags and
-supported structs as list elements, map keys or values, and set elements.
-The usual key restrictions apply. This also works inside nested collections
-and owned collection fields. Each item uses a generated `{meo_bool present;
-T value;}` type where `T` is the ordinary C representation of the payload.
-For example, in package `opt`, `List<int32?>` containing `[0, null, -5]`
-uses:
-
-```c
-meo_n3_opt_int32 items[] = {{1, 0}, {0, 0}, {1, -5}};
-```
-
-An absent item still counts toward the length. Its payload is ignored on
-input and zeroed on output. Null is distinct from zero, false and an empty
-string. A map or set may contain one null key or element; a second is a
-duplicate. Present payloads follow the normal validation, deep-copy and
-single-root release rules. This does not allow nullable collection rows or
-direct nullable parameters or results. Mutable items follow the rules below.
+A list element, map key or set element always has its declared type.
+Represent missing rows by omission when the positions have no meaning.
+To preserve positions, use a record with an explicit status and payload.
+Generated optional item wrappers from ABI `0x00020008` belong to older
+libraries. Rebuild each client with its matching generated header.
 
 C owns all descriptors and data and must keep them readable and unchanged
 throughout the call. Meo validates lengths, address arithmetic, UTF-8 and
@@ -293,7 +282,7 @@ strings use `meo_string_view`. Empty children have null data and zero length.
 Each nonempty root owns one allocation containing every view, string byte
 range and value. Never release a child or modify the data.
 
-For example, `c_array_out Map<string, embed List<int64>> w_groups` in package
+For example, `c_array_out Map<string, embed List<int64>> groupsView` in package
 `demo` uses `meo_p4_demo_array_map_string_list_int64`. After success,
 `groups.data[i].value.data[j]` reads a list element within bounds. Call
 `meo_p4_demo_array_release_map_string_list_int64(context, &groups)` once,
@@ -304,14 +293,14 @@ of them discards all staged allocations without changing caller slots.
 ## Fixed-shape copyback
 
 **Fixed-shape copyback (ABI `0x00020009` for the extended forms).**
-`c_array_inout` also accepts nested lists, maps, sets and nullable items.
+`c_array_inout` also accepts nested lists, maps and sets.
 Leaves may be fixed-width numbers, `bool`, `char4`, enums, flags, unmanaged
-structs or their nullable forms. Keys and set elements must be hashable.
+structs. Keys and set elements must be hashable.
 Strings and managed structs are excluded, including as map keys.
 
 ```meo
-export "C" void edit(c_array_inout List<embed List<int32>> w_rows) {
-    w_rows?.[0]?.[0] = 42;
+export "C" void edit(c_array_inout weak List<embed List<int32>> rowsView) {
+    rowsView?.[0]?.[0] = 42;
 }
 ```
 
@@ -327,8 +316,7 @@ before the Meo body runs.
 Every collection must have its original length at its original position
 when the call returns. Map keys must compare equal in the same iteration
 order. Sets may replace elements while preserving uniqueness and count;
-the output sequence follows final iteration order. Nullable items may
-change presence. A shape, key or order mismatch returns `MEO_FAILED`.
+the output sequence follows final iteration order. A shape, key or order mismatch returns `MEO_FAILED`.
 No row pointer or length is replaced. The caller owns the
 provided memory, and Meo does not return or retain an allocation, so no
 array-release function is needed. Array elements are staged before
@@ -341,7 +329,7 @@ before the call.
 
 ## Output arrays and release obligations
 
-An exported function can also declare `c_array_out List<T> w_values`. The
+An exported function can also declare `c_array_out List<T> values`. The
 library creates a present, initially empty Meo list for the call; the function
 may append or otherwise mutate it. The C signature receives a pointer to a
 generated, element-typed array descriptor instead of caller storage. The
@@ -364,7 +352,7 @@ apply to the whole allocation.
 
 Initialize an output descriptor to all zeroes before calling. Nonzero
 descriptors and null descriptor pointers are invalid. A successful empty
-result is distinct from failure and from a nullable collection: it has
+result is distinct from failure. It has
 `data == NULL`, `length == 0`, `element_size == sizeof(T)`, and a nonzero
 ownership token. A nonempty result has a library-allocated typed array. The
 caller must release each successful descriptor exactly once with the
@@ -396,13 +384,9 @@ may alias outputs because the wrapper copies them before calling Meo. Direct
 function returns remain scalar/string/struct values; collection output uses
 the explicit `c_array_out` parameter form. Other managed elements, general collection
 handles, and arbitrary ownership transfers remain unsupported.
-Nullable Meo primitives remain supported inside Meo, but there is
-deliberately no universal nullable-primitive C ABI representation: C APIs
-express optionality according to each API's own convention, such as a pointer,
-sentinel, or explicit struct. Passing a nullable scalar across this boundary
-requires an API-specific wrapper/conversion that follows that convention.
-Direct nullable-scalar export signatures and a generic generated option struct
-are intentionally out of scope.
+Use an API-specific adapter for a C pointer, sentinel or explicit status
+field. The C nullability annotation describes a native pointer contract.
+It cannot be attached to a Meo value type.
 Standalone libraries may use [validated native headers and providers](c-import.md). Native resources still require their explicit ownership and cleanup rules.
 
 ## Generated headers and function signatures
@@ -417,7 +401,7 @@ library, callers should resolve the version function and compare its result
 with their header's version using `meo_abi_compatible(actual, required)`.
 The helper accepts matching majors and an actual minor at least as large as
 required. A missing version symbol or incompatible version must be treated as
-an error. The current ABI is major 2: nested, map, set or nullable item
+an error. The ABI remains major 2. When reading current and historical headers, nested, map, set or nullable item
 copyback reports `0x00020009`; otherwise nullable collection items report
 `0x00020008`; otherwise enums, flags, nullable primitive fields
 or managed struct elements report `0x00020007`; otherwise direct managed struct exports report
@@ -473,7 +457,7 @@ string. The caller must release every successful result with that library's
 Only pass buffers returned by the same library (or a zero-initialized buffer)
 to its release function. Release an existing result before reusing its slot.
 
-An exported `NativeBuffer s_data` parameter names a mutable temporary owned
+An exported `NativeBuffer dataOwner` parameter names a mutable temporary owned
 by the C export adapter for the duration of the call. This special parameter
 does not pass ownership of a Meo object across the C boundary.
 Its C arguments are input bytes, input length, and a `meo_buffer *` output.

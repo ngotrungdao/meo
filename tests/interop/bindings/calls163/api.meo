@@ -1,29 +1,29 @@
 module sample;
 exception Interrupted {}
 class Calls {
-    static int64 v_order = 0;
-    static int64 v_step = 0;
+    static int64 order = 0;
+    static int64 stepValue = 0;
 }
 
 int64 width() {
-    Calls.v_order = Calls.v_order * 10 + 1;
+    Calls.order = Calls.order * 10 + 1;
     return 42;
 }
-string label(bool v_throw) {
-    Calls.v_order = Calls.v_order * 10 + 2;
-    if (v_throw) { throw Interrupted(); }
+string label(bool throwValue) {
+    Calls.order = Calls.order * 10 + 2;
+    if (throwValue) { throw Interrupted(); }
     return "abcd";
 }
 
-void unwinding(bool v_pause) {
+void unwinding(bool pauseValue) {
     unsafe {
         boardFail(0);
-        NativeResource s_board = new NativeResource(boardOpen(), boardClose);
-        if (!s_board.isOpen() || boardBuild(s_board, 42, "abcd") != 1) { return; }
-        if (v_pause) {
-            Calls.v_step = 1;
+        own NativeResource boardOwner = new NativeResource(boardOpen(), boardClose);
+        if (!boardOwner.isOpen() || boardBuild(boardOwner, 42, "abcd") != 1) { return; }
+        if (pauseValue) {
+            Calls.stepValue = 1;
             yield();
-            Calls.v_step = 2;
+            Calls.stepValue = 2;
         }
         throw Interrupted();
     }
@@ -32,48 +32,48 @@ void unwinding(bool v_pause) {
 public int64 verify() {
     unsafe {
         boardFail(0);
-        NativeResource s_board = new NativeResource(boardOpen(), boardClose);
-        if (!s_board.isOpen()) { return -1; }
+        own NativeResource boardOwner = new NativeResource(boardOpen(), boardClose);
+        if (!boardOwner.isOpen()) { return -1; }
         try {
-            boardBuild(s_board, width(), label(true));
+            boardBuild(boardOwner, width(), label(true));
             return -2;
-        } catch (Interrupted v_error) {}
-        if (Calls.v_order != 12 || boardTrace() != 0 || boardLive() != 1) { return -3; }
-        if (boardBuild(s_board, 32768, "abcd") != 0 || boardBuild(s_board, -32769, "abcd") != 0 ||
-            boardBuild(s_board, 1, "123456789") != 0 || boardTrace() != 0) { return -4; }
-        int64 v_fail = 1;
-        while (v_fail <= 5) {
-            boardFail(v_fail);
-            if (boardBuild(s_board, 42, "abcd") != 0 || boardLive() != 1 ||
-                boardState(s_board) != 0 || boardRead(s_board, 1) != -1) { return -5; }
-            if ((v_fail == 1 && boardTrace() != 1) || (v_fail == 2 && boardTrace() != 128) ||
-                (v_fail == 3 && boardTrace() != 12378) || (v_fail == 4 && boardTrace() != 123478) ||
-                (v_fail == 5 && boardTrace() != 12345678)) { return -6; }
-            v_fail = v_fail + 1;
+        } catch (Interrupted errorValue) {}
+        if (Calls.order != 12 || boardTrace() != 0 || boardLive() != 1) { return -3; }
+        if (boardBuild(boardOwner, 32768, "abcd") != 0 || boardBuild(boardOwner, -32769, "abcd") != 0 ||
+            boardBuild(boardOwner, 1, "123456789") != 0 || boardTrace() != 0) { return -4; }
+        int64 failValue = 1;
+        while (failValue <= 5) {
+            boardFail(failValue);
+            if (boardBuild(boardOwner, 42, "abcd") != 0 || boardLive() != 1 ||
+                boardState(boardOwner) != 0 || boardRead(boardOwner, 1) != -1) { return -5; }
+            if ((failValue == 1 && boardTrace() != 1) || (failValue == 2 && boardTrace() != 128) ||
+                (failValue == 3 && boardTrace() != 12378) || (failValue == 4 && boardTrace() != 123478) ||
+                (failValue == 5 && boardTrace() != 12345678)) { return -6; }
+            failValue = failValue + 1;
         }
         boardFail(0);
-        int64 v_first = boardBuild(s_board, width(), label(false));
-        if (v_first != 1 || Calls.v_order != 1212 || boardTrace() != 12345 ||
-            boardRead(s_board, v_first) != 42 || boardRemove(s_board, v_first) != 1 ||
-            boardRemove(s_board, v_first) != 0 || boardTrace() != 12345678) { return -7; }
+        int64 firstValue = boardBuild(boardOwner, width(), label(false));
+        if (firstValue != 1 || Calls.order != 1212 || boardTrace() != 12345 ||
+            boardRead(boardOwner, firstValue) != 42 || boardRemove(boardOwner, firstValue) != 1 ||
+            boardRemove(boardOwner, firstValue) != 0 || boardTrace() != 12345678) { return -7; }
         boardFail(0);
-        int64 v_next = boardBuild(s_board, 25, "abcd");
-        if (v_next != 2 || boardRead(s_board, v_first) != -1 ||
-            boardRemove(s_board, v_first) != 0 || boardRead(s_board, v_next) != 25) { return -8; }
-        s_board.close();
-        s_board.close();
+        int64 nextValue = boardBuild(boardOwner, 25, "abcd");
+        if (nextValue != 2 || boardRead(boardOwner, firstValue) != -1 ||
+            boardRemove(boardOwner, firstValue) != 0 || boardRead(boardOwner, nextValue) != 25) { return -8; }
+        boardOwner.close();
+        boardOwner.close();
         if (boardTrace() != 123456789 || boardLive() != 0) { return -9; }
     }
-    try { unwinding(false); return -10; } catch (Interrupted v_failure) {}
+    try { unwinding(false); return -10; } catch (Interrupted failureValue) {}
     unsafe { if (boardTrace() != 123456789 || boardLive() != 0) { return -11; } }
     {
-        Task<void> s_owner = async { unwinding(true); };
+        own Task<void> ownerData = async { unwinding(true); };
         yield();
-        if (Calls.v_step != 1) { await s_owner; return -12; }
+        if (Calls.stepValue != 1) { await ownerData; return -12; }
     }
     yield();
     unsafe {
-        if (Calls.v_step != 1 || boardTrace() != 123456789 || boardLive() != 0) { return -13; }
+        if (Calls.stepValue != 1 || boardTrace() != 123456789 || boardLive() != 0) { return -13; }
     }
     return 42;
 }

@@ -1,10 +1,10 @@
 module native;
 
 public exception NativeStringError {
-    string v_reason;
-    int64 v_offset;
+    string reasonValue;
+    int64 offsetValue;
 }
 
-void raiseRuntimeError(string v_label, int64 v_detail) {
-    throw NativeStringError(v_label, v_detail);
+void raiseRuntimeError(string labelValue, int64 detail) {
+    throw NativeStringError(labelValue, detail);
 }

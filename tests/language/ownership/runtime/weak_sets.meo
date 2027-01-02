@@ -1,86 +1,88 @@
 import std.console { print }; interface Named { int64 number(); }
-class Item implements Named { int64 v_number; int64 number() { return this?.v_number ?? 0; } }
-class Holder { Item e_first; Item e_second; Item e_third; }
+class Item implements Named { int64 numberValue; int64 number() { return this?.numberValue ?? 0; } }
+class Holder { embed Item firstChild = new Item(); embed Item secondChild = new Item(); embed Item thirdChild = new Item(); }
 
 void main() {
-    Holder s_holder = new Holder();
-    s_holder.e_first = new Item();
-    s_holder.e_second = new Item();
-    s_holder.e_third = new Item();
-    s_holder.e_first?.v_number = 1;
-    s_holder.e_second?.v_number = 2;
-    s_holder.e_third?.v_number = 3;
-    Set<weak Item> s_left = new Set<weak Item>();
-    Set<weak Item> s_right = new Set<weak Item>();
-    Set<weak Item> w_right = s_right;
-    Set<weak Item> s_result = new Set<weak Item>();
-    Set<weak Item> w_result = s_result;
-    Item w_view_first = s_holder.e_first;
-    print(s_left.add(w_view_first) && s_left.add(w_view_first) == false);
-    Item w_view_second = s_holder.e_second;
-    print(s_left.add(w_view_second) && s_right.add(w_view_second));
-    Item w_view_third = s_holder.e_third;
-    print(s_right.add(w_view_third) && s_left.contains(null) == false && s_left.remove(null) == false);
-    s_result.add(w_view_third);
-    s_left.union(w_right, w_result);
-    print(s_result.count() == 3 && s_result.contains(w_view_first) && s_result.contains(w_view_third));
-    s_left.intersection(w_right, w_right);
-    print(s_right.count() == 1 && s_right.contains(w_view_second));
-    s_result.difference(w_right, w_result);
-    print(s_result.count() == 2 && s_result.contains(w_view_first) && s_result.contains(w_view_third));
-    int64 v_outer = 0;
-    int64 v_inner = 0;
-    for (Item w_outer in s_result) {
-        int64 v_number = w_outer?.v_number ?? 0;
-        v_outer = v_outer + v_number;
-        print(s_result.add(w_outer) == false);
-        if (v_number == 1) {
-            for (Item w_inner in s_result) {
-                v_inner = v_inner + (w_inner?.v_number ?? 0);
-                if (w_inner?.v_number == 1) { s_holder.e_first = null; }
+    own Holder holder = new Holder();
+    holder.firstChild = new Item();
+    holder.secondChild = new Item();
+    holder.thirdChild = new Item();
+    holder.firstChild?.numberValue = 1;
+    holder.secondChild?.numberValue = 2;
+    holder.thirdChild?.numberValue = 3;
+    own Set<weak Item> leftOwner = new Set<weak Item>();
+    own Set<weak Item> rightOwner = new Set<weak Item>();
+    weak Set<weak Item> rightView = &rightOwner;
+    own Set<weak Item> resultOwner = new Set<weak Item>();
+    weak Set<weak Item> resultView = &resultOwner;
+    weak Item view_first = &holder.firstChild;
+    print(leftOwner.add(view_first) && leftOwner.add(view_first) == false);
+    weak Item view_second = &holder.secondChild;
+    print(leftOwner.add(view_second) && rightOwner.add(view_second));
+    weak Item view_third = &holder.thirdChild;
+    print(rightOwner.add(view_third) && leftOwner.contains(null) == false && leftOwner.remove(null) == false);
+    resultOwner.add(view_third);
+    leftOwner.union(rightView, resultView);
+    print(resultOwner.count() == 3 && resultOwner.contains(view_first) && resultOwner.contains(view_third));
+    leftOwner.intersection(rightView, rightView);
+    print(rightOwner.count() == 1 && rightOwner.contains(view_second));
+    resultOwner.difference(rightView, resultView);
+    print(resultOwner.count() == 2 && resultOwner.contains(view_first) && resultOwner.contains(view_third));
+    int64 outerValue = 0;
+    int64 innerValue = 0;
+    for (weak Item outerView in resultOwner) {
+        int64 numberValue = outerView?.numberValue ?? 0;
+        outerValue = outerValue + numberValue;
+        print(resultOwner.add(outerView) == false);
+        if (numberValue == 1) {
+            for (weak Item innerView in resultOwner) {
+                innerValue = innerValue + (innerView?.numberValue ?? 0);
+                if ((innerView?.numberValue ?? throw MissingResult()) == 1) { holder.firstChild = new Item(); }
             }
-            print(w_outer == null);
+            print(outerView == null);
         }
     }
-    print(v_outer == 4 && v_inner == 4 && s_result.count() == 1 && s_left.count() == 1);
-    Item w_expired;
+    print(outerValue == 4 && innerValue == 4 && resultOwner.count() == 1 && leftOwner.count() == 1);
+    weak Item expiredView;
     {
-        Item s_temp = new Item();
-        Item w_temp = s_temp;
-        w_expired = s_temp;
-        s_result.add(w_temp);
+        own Item temp = new Item();
+        weak Item tempView = &temp;
+        expiredView = &temp;
+        resultOwner.add(tempView);
     }
-    print(w_expired == null && s_result.contains(w_expired) == false && s_result.remove(w_expired) == false && s_result.count() == 1);
-    s_holder.e_second = null;
-    s_holder.e_third = null;
-    print(s_left.isEmpty() && s_right.isEmpty() && s_result.isEmpty());
+    print(expiredView == null && resultOwner.contains(expiredView) == false && resultOwner.remove(expiredView) == false && resultOwner.count() == 1);
+    holder.secondChild = new Item();
+    holder.thirdChild = new Item();
+    print(leftOwner.isEmpty() && rightOwner.isEmpty() && resultOwner.isEmpty());
 
-    s_holder.e_first = new Item();
-    s_holder.e_second = new Item();
-    s_holder.e_third = new Item();
+    holder.firstChild = new Item();
+    holder.secondChild = new Item();
+    holder.thirdChild = new Item();
     {
-        Set<weak Item> s_short = new Set<weak Item>();
-        Item w_view_first2 = s_holder.e_first;
-        Item w_view_second2 = s_holder.e_second;
-        print(s_short.add(w_view_first2) && s_short.add(w_view_second2) && s_short.count() == 2);
+        own Set<weak Item> shortOwner = new Set<weak Item>();
+        weak Item view_first2 = &holder.firstChild;
+        weak Item view_second2 = &holder.secondChild;
+        print(shortOwner.add(view_first2) && shortOwner.add(view_second2) && shortOwner.count() == 2);
     }
-    print(s_holder.e_first != null && s_holder.e_second != null);
-    Item w_view_first3 = s_holder.e_first;
-    s_left.add(w_view_first3);
-    Item w_view_second3 = s_holder.e_second;
-    s_left.add(w_view_second3);
-    Item w_view_third2 = s_holder.e_third;
-    s_left.add(w_view_third2);
-    int64 v_visited = 0;
-    for (Item w_item in s_left) {
-        v_visited = v_visited + 1;
-        if (v_visited == 1) { s_holder.e_second = null; }
+    print(holder.firstChild != null && holder.secondChild != null);
+    weak Item view_first3 = &holder.firstChild;
+    leftOwner.add(view_first3);
+    weak Item view_second3 = &holder.secondChild;
+    leftOwner.add(view_second3);
+    weak Item view_third2 = &holder.thirdChild;
+    leftOwner.add(view_third2);
+    int64 visited = 0;
+    for (weak Item itemView in leftOwner) {
+        visited = visited + 1;
+        if (visited == 1) { holder.secondChild = new Item(); }
     }
-    print(v_visited == 2 && s_left.count() == 2 && s_left.contains(w_expired) == false);
-    Set<weak Named> s_views = new Set<weak Named>();
-    Named w_view = s_holder.e_first;
-    Item w_view_first4 = s_holder.e_first;
-    print(s_views.add(w_view) && s_views.contains(w_view_first4) && s_views.add(w_view_first4) == false);
-    s_holder.e_first = null;
-    print(w_view == null && s_views.isEmpty() && s_left.count() == 1);
+    print(visited == 2 && leftOwner.count() == 2 && leftOwner.contains(expiredView) == false);
+    own Set<weak Named> viewsOwner = new Set<weak Named>();
+    weak Named viewData = &holder.firstChild;
+    weak Item view_first4 = &holder.firstChild;
+    print(viewsOwner.add(viewData) && viewsOwner.contains(view_first4) && viewsOwner.add(view_first4) == false);
+    holder.firstChild = new Item();
+    print(viewData == null && viewsOwner.isEmpty() && leftOwner.count() == 1);
 }
+
+exception MissingResult {}

@@ -3,5 +3,5 @@ class Other {}
 alias Reader = weak Item Function();
 weak Other wrong() { return null; }
 void main() {
-    Reader v_reader = wrong;
+    Reader readerValue = wrong;
 }

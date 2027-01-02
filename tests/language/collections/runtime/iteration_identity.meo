@@ -1,42 +1,42 @@
 import std.console { print }; class Key {}
 class Entry {}
-class Owner { Key e_key; Entry e_entry; }
+class Owner { embed Key key = new Key(); embed Entry entryChild = new Entry(); }
 
-int64 live<T : object, S : iterable<T>>(S w_source) {
-    int64 v_count = 0;
-    for (T w_item in w_source) {
-        if (w_item != null) { v_count = v_count + 1; }
+int64 live<T : object, S : iterable<T>>(weak S sourceView) {
+    int64 countValue = 0;
+    for (weak T itemView in sourceView) {
+        if (itemView != null) { countValue = countValue + 1; }
     }
-    return v_count;
+    return countValue;
 }
 
 void main() {
-    Owner s_owner = new Owner();
-    Map<weak Key, weak Entry> s_map = new Map<weak Key, weak Entry>();
-    Map<weak Key, weak Entry> w_map = s_map;
-    Set<embed Key> s_set = new Set<embed Key>();
-    Set<embed Key> w_set = s_set;
-    s_set.add(new Key());
-    print(live(w_set));
-    print(live<Key, Set<embed Key>>(w_set));
-    int64 v_seen = 0;
-    int64 v_round = 0;
-    while (v_round < 4) {
-        s_owner.e_key = new Key();
-        s_owner.e_entry = new Entry();
-        s_map[s_owner.e_key] = s_owner.e_entry;
-        v_seen = v_seen + live(w_map);
-        v_seen = v_seen + live<Key, Map<weak Key, weak Entry>>(w_map);
-        for (Key w_key, Entry w_entry in s_map) {
-            for (Key w_nested in s_map) {
-                if (v_round < 2) { s_owner.e_key = null; }
-                else { s_owner.e_entry = null; }
-                if (w_key == null || w_entry == null) { v_seen = v_seen + 1; }
+    own Owner ownerData = new Owner();
+    own Map<weak Key, weak Entry> map = new Map<weak Key, weak Entry>();
+    weak Map<weak Key, weak Entry> mapView = &map;
+    own Set<embed Key> setOwner = new Set<embed Key>();
+    weak Set<embed Key> setView = &setOwner;
+    setOwner.add(new Key());
+    print(live(setView));
+    print(live<Key, Set<embed Key>>(setView));
+    int64 seen = 0;
+    int64 roundValue = 0;
+    while (roundValue < 4) {
+        ownerData.key = new Key();
+        ownerData.entryChild = new Entry();
+        map[&ownerData.key] = &ownerData.entryChild;
+        seen = seen + live(mapView);
+        seen = seen + live<Key, Map<weak Key, weak Entry>>(mapView);
+        for (weak Key keyView, weak Entry entryView in map) {
+            for (weak Key nested in map) {
+                if (roundValue < 2) { ownerData.key = new Key(); }
+                else { ownerData.entryChild = new Entry(); }
+                if (keyView == null || entryView == null) { seen = seen + 1; }
             }
         }
-        v_seen = v_seen + live(w_map);
-        v_round = v_round + 1;
+        seen = seen + live(mapView);
+        roundValue = roundValue + 1;
     }
-    print(v_seen);
-    print(s_map.count());
+    print(seen);
+    print(map.count());
 }

@@ -22,29 +22,29 @@ SIBLINGS = FIELDS + "\n" + (HERE / "siblings.meo").read_text(encoding="utf-8")
 EXPECTED = "10\n10"
 BUSY = FIELDS + """
 void main() {
-    Box s_box = new Box(99);
-    Box w_box = s_box;
-    Task<void> s_job = async { w_box?.read(); };
+    own Box boxOwner = new Box(99);
+    weak Box boxView = &boxOwner;
+    own Task<void> job = async { boxView?.read(); };
     waitStarted(1);
     unsafe {
         field_resume();
-        print(s_box.e_item.copyUtf8Z(1));
+        print(boxOwner.itemChild.copyUtf8Z(1));
     }
 }
 """
 BUSY_ERROR = "MEO native resource has pending operations"
 BUSY_VIEW = FIELDS + """
 void main() {
-    Box s_box = new Box(0);
-    Box w_box = s_box;
+    own Box boxOwner = new Box(0);
+    weak Box boxView = &boxOwner;
     unsafe {
-        NativeResource s_local = new NativeResource(field_open(99), field_drop);
-        NativeView s_view = new NativeView(s_local, 0, 1);
-        s_box.e_item = transfer s_local;
-        Task<void> s_job = async { w_box?.read(); };
+        own NativeResource local = new NativeResource(field_open(99), field_drop);
+        own NativeView viewOwner = new NativeView(local, 0, 1);
+        boxOwner.itemChild = transfer local;
+        own Task<void> job = async { boxView?.read(); };
         waitStarted(1);
         field_resume();
-        print(s_view[0]);
+        print(viewOwner[0]);
     }
 }
 """
@@ -62,36 +62,36 @@ def check_packages():
 
 def rejections():
     start = """module fields;
-extern "C" c_owned uint8 field_open(int64 v_n);
-extern "C" void field_drop(c_inout uint8 v_item);
-extern "C" void other_drop(c_inout uint8 v_item);
-extern "C" c_owned uint8 extra(c_owned_out uint8 v_item);
-extern "C" int64 field_work(c_inout uint8 v_data, int64 v_n, c_in uint8 v_item, NativePtr v_ctx);
-extern "C" int64 mismatch(c_inout uint8 v_data, int64 v_n, c_in uint16 v_item);
-extern "C" int64 pair(c_inout uint8 v_data, int64 v_n, c_in uint8 v_a, c_in uint8 v_b);
+extern "C" c_owned uint8 field_open(int64 nValue);
+extern "C" void field_drop(c_inout uint8 itemValue);
+extern "C" void other_drop(c_inout uint8 itemValue);
+extern "C" c_owned uint8 extra(c_owned_out uint8 itemValue);
+extern "C" int64 field_work(c_inout uint8 dataValue, int64 nValue, c_in uint8 itemValue, NativePtr ctxValue);
+extern "C" int64 mismatch(c_inout uint8 dataValue, int64 nValue, c_in uint16 itemValue);
+extern "C" int64 pair(c_inout uint8 dataValue, int64 nValue, c_in uint8 aValue, c_in uint8 bValue);
 class Box {
-    NativeResource<field_drop> e_item;
-    NativeResource<field_drop> e_child dependsOn e_item;
+    embed NativeResource<field_drop> itemChild;
+    embed NativeResource<field_drop> childData dependsOn itemChild;
 }
 void main() {
-    Box s_box = new Box();
-    NativeBuffer s_buf = new NativeBuffer(1);
+    own Box boxOwner = new Box();
+    own NativeBuffer bufOwner = new NativeBuffer(1);
 """
-    new = "s_box.e_item = new NativeResource(field_open(1), field_drop);"
-    work = "s_buf.runAsync(field_work, s_box.e_item, -1);"
+    new = "boxOwner.itemChild = new NativeResource(field_open(1), field_drop);"
+    work = "bufOwner.runAsync(field_work, boxOwner.itemChild, -1);"
     for statement, message in (
         (new, "NativeResource field construction requires an unsafe block"),
         (work, "runAsync requires an unsafe block"),
         ("unsafe { " + new.replace("field_drop", "other_drop") + " }", "release contracts do not match"),
         ("unsafe { " + new.replace("field_open(1)", "null") + " }", "requires a direct external factory call"),
-        ("unsafe { " + new.replace("e_item", "e_child") + " }", "cannot directly construct a dependent"),
-        ("unsafe { NativeResource s_out = new NativeResource(null, field_drop); " +
-         new.replace("field_open(1)", "extra(s_out)") + " }", "cannot consume resources or use owned outputs"),
-        ("unsafe { " + new + " if (s_box.e_item.isOpen()) { " + new + " } }", "is already open"),
-        ("unsafe { " + new + " s_box.e_item.close(); " + work + " }", "is closed"),
-        ("unsafe { " + work.replace("e_item", "e_child") + " }", "requires an independent NativeResource field"),
+        ("unsafe { " + new.replace("itemChild", "childData") + " }", "cannot directly construct a dependent"),
+        ("unsafe { own NativeResource outOwner = new NativeResource(null, field_drop); " +
+         new.replace("field_open(1)", "extra(outOwner)") + " }", "cannot consume resources or use owned outputs"),
+        ("unsafe { " + new + " if (boxOwner.itemChild.isOpen()) { " + new + " } }", "is already open"),
+        ("unsafe { " + new + " boxOwner.itemChild.close(); " + work + " }", "is closed"),
+        ("unsafe { " + work.replace("itemChild", "childData") + " }", "requires an independent NativeResource field"),
         ("unsafe { " + work.replace("field_work", "mismatch") + " }", "resource does not match"),
-        ("unsafe { s_buf.runAsync(pair, s_box.e_item, s_box.e_item, -1); }", "requires distinct resource owners"),
+        ("unsafe { bufOwner.runAsync(pair, boxOwner.itemChild, boxOwner.itemChild, -1); }", "requires distinct resource owners"),
     ):
         yield start + statement + "\n}\n", start.count("\n") + 1, message
 
@@ -174,7 +174,7 @@ def allocations(root, c, *, case=None):
             build(busy)
             if BUSY_ERROR not in tracked(status=1, owners=1):
                 raise RuntimeError("synchronous read during a field lease")
-        build(FIELDS + "\nvoid main() { Box s_box = new Box(1); s_box.read(); s_box.open(2); }\n")
+        build(FIELDS + "\nvoid main() { own Box boxOwner = new Box(1); boxOwner.read(); boxOwner.open(2); }\n")
         if "native resource field is already open" not in tracked(status=1, owners=1):
             raise RuntimeError("live field accepted a second acquisition")
 

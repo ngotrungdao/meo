@@ -1,57 +1,58 @@
 import std.console { print }; class Holder {
-    Task<void> e_wait;
+    embed Task<void> waitChild;
+    constructor() { this.waitChild = async {}; }
 }
 
 void main() {
-    Holder s_holder = new Holder();
+    own Holder holder = new Holder();
     {
-        Channel<string?> s_temp = new Channel<string?>(0, 4);
-        Sender<string?> v_tx = s_temp.sender();
-        s_holder.e_wait = async {
-            print(v_tx.send("gone") == ChannelStatus.Expired);
+        own Channel<string> temp = new Channel<string>(0, 4);
+        Sender<string> tx = temp.sender();
+        holder.waitChild = async {
+            print(tx.send("gone") == ChannelStatus.Expired);
         };
         yield();
     }
-    Task<void> w_wait = s_holder.e_wait;
-    await w_wait;
-    Channel<string?> s_sync = new Channel<string?>(0, 4);
-    Sender<string?> v_send = s_sync.sender();
-    Receiver<string?> v_read = s_sync.receiver();
+    weak Task<void> waitView = &holder.waitChild;
+    await waitView;
+    own Channel<string> sync = new Channel<string>(0, 4);
+    Sender<string> sendValue = sync.sender();
+    Receiver<string> readValue = sync.receiver();
     {
-        Task<void> s_cancel = async {
-            string? v_local = "old";
+        own Task<void> cancel = async {
+            string localValue = "old";
             try {
-                ReceiveResult<string?> v_delivery1 = v_read.receive();
-                if (v_delivery1.status == ChannelStatus.Received) { v_local = v_delivery1.value; }
+                ReceiveResult<string> delivery1 = readValue.receive();
+                if (delivery1.status == ChannelStatus.Received) { localValue = delivery1.value; }
             } finally {
-                print(v_local ?? "missing");
+                print(localValue);
             }
         };
         yield();
     }
     yield();
-    print(v_send.trySend(null) == ChannelStatus.Full);
-    Task<void> s_first = async {
-        string? v_data = "before";
-        ReceiveResult<string?> v_delivery2 = v_read.receive();
-        if (v_delivery2.status == ChannelStatus.Received) { v_data = v_delivery2.value; }
-        print(v_data ?? "null");
+    print(sendValue.trySend("") == ChannelStatus.Full);
+    own Task<void> firstOwner = async {
+        string dataValue = "before";
+        ReceiveResult<string> delivery2 = readValue.receive();
+        if (delivery2.status == ChannelStatus.Received) { dataValue = delivery2.value; }
+        print(dataValue == "");
     };
-    Task<void> s_second = async {
-        string? v_data;
-        ReceiveResult<string?> v_delivery3 = v_read.receive();
-        if (v_delivery3.status == ChannelStatus.Received) { v_data = v_delivery3.value; }
-        print(v_data ?? "missing");
-    };
-    yield();
-    v_send.trySend(null);
-    v_send.trySend("ne" + "xt");
-    await s_first;
-    await s_second;
-    Task<void> s_pending = async {
-        print(v_send.send("last") == ChannelStatus.Closed);
+    own Task<void> secondOwner = async {
+        string dataValue = "missing";
+        ReceiveResult<string> delivery3 = readValue.receive();
+        if (delivery3.status == ChannelStatus.Received) { dataValue = delivery3.value; }
+        print(dataValue);
     };
     yield();
-    s_sync.close();
-    await s_pending;
+    sendValue.trySend("");
+    sendValue.trySend("ne" + "xt");
+    await firstOwner;
+    await secondOwner;
+    own Task<void> pending = async {
+        print(sendValue.send("last") == ChannelStatus.Closed);
+    };
+    yield();
+    sync.close();
+    await pending;
 }

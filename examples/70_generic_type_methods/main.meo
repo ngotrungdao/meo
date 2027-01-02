@@ -1,28 +1,28 @@
 import std.console { print };
 class Product {
-    string v_name;
+    string name;
 }
 
 class ProductRef<T : object> {
-    T w_product;
-    constructor(T w_product) { this.w_product = w_product; }
+    weak T productView;
+    constructor(weak T productView) { this.productView = productView; }
 
-    string line<U : value>(U v_quantity) {
-        string v_name = this?.w_product?.v_name ?? "unavailable";
-        return `${v_name}: ${v_quantity}`;
+    string line<U : value>(U quantity) {
+        string name = this?.productView?.name ?? "unavailable";
+        return `${name}: ${quantity}`;
     }
 }
 
-string describe<T : unmanaged, U : value>(T v_id, U v_quantity) {
-    return `Product ${v_id}, quantity ${v_quantity}`;
+string describe<T : unmanaged, U : value>(T id, U quantity) {
+    return `Product ${id}, quantity ${quantity}`;
 }
 
 void main() {
-    Product s_product = new Product();
-    Product w_ref_product = s_product;
-    s_product.v_name = "tea";
-    ProductRef<Product> s_reference = new ProductRef<Product>(w_ref_product);
-    int64 v_line = 42;
-    print(s_reference.line(3));
-    print(describe<int64, int64>(v_line, 3));
+    own Product product = new Product();
+    weak Product ref_product = &product;
+    product.name = "tea";
+    own ProductRef<Product> reference = new ProductRef<Product>(ref_product);
+    int64 lineValue = 42;
+    print(reference.line(3));
+    print(describe<int64, int64>(lineValue, 3));
 }

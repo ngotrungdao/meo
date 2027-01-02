@@ -1,7 +1,7 @@
 class Node {}
 
 exception Failure {
-    Node w_node;
+    weak Node nodeView;
 }
 
 void main() {}

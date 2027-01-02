@@ -48,10 +48,10 @@ def main():
                  "-rtlib=libgcc", "-static"]
 
     declarations = "import std.console { print }; " + ("extern \"C\" struct CIntegers {\n" +
-                    "".join(f'    {vo} v_{vo} as "{vo}_field";\n'
+                    "".join(f'    {vo} field{vo} as "{vo}_field";\n'
                             for vo, *_ in ALIASES) + "}\n"
-                    'extern "C" c_int verify(c_in CIntegers v_value, bool v_high);\n'
-                    'extern "C" void set_high(c_inout CIntegers v_value, c_in CIntegers v_alias);\n')
+                    'extern "C" c_int verify(c_in CIntegers valueData, bool high);\n'
+                    'extern "C" void set_high(c_inout CIntegers valueData, c_in CIntegers aliasValue);\n')
     header = ("#include <stdint.h>\n#include <stddef.h>\n"
               "struct CIntegers {\n" +
               "".join(f"    {ctype} {vo}_field;\n" for vo, ctype, *_ in ALIASES) +
@@ -108,8 +108,8 @@ def main():
         if wide_alias:
             # Exotic native widths cannot be represented in Meo storage. The
             # generated read path must fail rather than truncate.
-            source.write_text(declarations + "void main() { CIntegers v_value; "
-                              f"print(v_value.v_{wide_alias}); }}", encoding="utf-8")
+            source.write_text(declarations + "void main() { CIntegers valueData; "
+                              f"print(valueData.field{wide_alias}); }}", encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", api, source, generated)
             run(cc, *flags, "-std=c99", "-I", root, "-o", exe, generated,
                 *([] if os.name == "nt" else ["-lm"]))
@@ -124,31 +124,31 @@ def main():
         highs = [str(limits[vo][1]) for vo, *_ in ALIASES]
         if limits["c_unsigned_long_long"][1] == (1 << 64) - 1:
             assert highs[10] == str((1 << 64) - 1)
-        getter_checks = "".join(f"    print(v_value.v_{vo} == {value});\n"
+        getter_checks = "".join(f"    print(valueData.field{vo} == {value});\n"
                                 for (vo, *_), value in zip(ALIASES, lows))
-        high_checks = "".join(f"    print(v_value.v_{vo} == {value});\n"
+        high_checks = "".join(f"    print(valueData.field{vo} == {value});\n"
                               for (vo, *_), value in zip(ALIASES, highs))
-        assignments = "".join(f"    v_value.v_{vo} = {value};\n"
+        assignments = "".join(f"    valueData.field{vo} = {value};\n"
                               for (vo, *_), value in zip(ALIASES, highs))
         unsigned_aliases = [vo for vo, *_ , signed in ALIASES if not signed]
-        signed_values = ["v_one" if vo in unsigned_aliases else value
+        signed_values = ["oneValue" if vo in unsigned_aliases else value
                          for (vo, *_), value in zip(ALIASES, lows)]
-        signed_getters = "".join(f"    print(v_signed.v_{vo} == 1);\n"
+        signed_getters = "".join(f"    print(signedValue.field{vo} == 1);\n"
                                  for vo in unsigned_aliases)
-        signed_assignments = "".join(f"    v_signed.v_{vo} = v_one;\n"
+        signed_assignments = "".join(f"    signedValue.field{vo} = oneValue;\n"
                                      for vo in unsigned_aliases)
         program = (declarations + "void main() {\n"
-                   "    NativeBuffer s_before = new NativeBuffer(4);\n"
-                   f"    CIntegers v_value = CIntegers({', '.join(lows)});\n"
-                   "    unsafe { print(verify(v_value, false)); }\n" + getter_checks +
-                   "    int64 v_one = 1;\n"
-                   f"    CIntegers v_signed = CIntegers({', '.join(signed_values)});\n" +
+                   "    own NativeBuffer before = new NativeBuffer(4);\n"
+                   f"    CIntegers valueData = CIntegers({', '.join(lows)});\n"
+                   "    unsafe { print(verify(valueData, false)); }\n" + getter_checks +
+                   "    int64 oneValue = 1;\n"
+                   f"    CIntegers signedValue = CIntegers({', '.join(signed_values)});\n" +
                    signed_getters + signed_assignments + signed_getters +
-                   "    unsafe { set_high(v_value, v_value); print(verify(v_value, true)); }\n" +
+                   "    unsafe { set_high(valueData, valueData); print(verify(valueData, true)); }\n" +
                    high_checks + assignments +
-                   f"    CIntegers v_constructed = CIntegers({', '.join(highs)});\n"
-                   "    unsafe { print(verify(v_constructed, true)); }\n"
-                   "    NativeBuffer s_after = new NativeBuffer(4);\n}\n")
+                   f"    CIntegers constructed = CIntegers({', '.join(highs)});\n"
+                   "    unsafe { print(verify(constructed, true)); }\n"
+                   "    own NativeBuffer afterOwner = new NativeBuffer(4);\n}\n")
         source.write_text(program, encoding="utf-8")
         api.write_text(header, encoding="utf-8")
         api_source.write_text(provider, encoding="utf-8")
@@ -174,7 +174,7 @@ def main():
 
         for vo, *_ in ALIASES:
             source.write_text(
-                f'extern "C" struct Bad {{ {vo}? v_bad as "bad"; }} void main() {{}}',
+                f'extern "C" struct Bad {{ {vo}? badValue as "bad"; }} void main() {{}}',
                 encoding="utf-8")
             run(compiler, "--emit-c", source, generated, success=False, contains="cannot be nullable")
 
@@ -201,7 +201,7 @@ def main():
             arguments = list(base_arguments)
             arguments[index] = value
             source.write_text(prefix + "void main() { "
-                              f"CIntegers v_bad = CIntegers({', '.join(arguments)}); }}",
+                              f"CIntegers badValue = CIntegers({', '.join(arguments)}); }}",
                               encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", api, source, generated)
             probe = root / ("probe.exe" if os.name == "nt" else "probe")
@@ -214,8 +214,8 @@ def main():
             if result.returncode != 1 or not re.search(r"out of range", text, re.IGNORECASE):
                 raise RuntimeError(f"{vo} construction boundary was not rejected:\n{text}")
             assignment = (prefix + "void main() { "
-                          f"CIntegers v_bad = CIntegers({', '.join(base_arguments)}); "
-                          f"v_bad.v_{vo} = {value}; }}")
+                          f"CIntegers badValue = CIntegers({', '.join(base_arguments)}); "
+                          f"badValue.field{vo} = {value}; }}")
             source.write_text(assignment, encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", api, source, generated)
             run(cc, *flags, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS", "-I", root,

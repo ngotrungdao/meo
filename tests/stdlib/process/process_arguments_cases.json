@@ -1,52 +1,52 @@
 {
   "programs": {
-    "arguments": "module app; import std.console { print };\nimport std.process as process;\nimport std.process { argumentCount };\nimport std.console as console;\nalias GetCount = int64 Function();\nvoid main() {\n    try {\n        console.write(\"\");\n        GetCount v_count = argumentCount;\n        int64 v_length = v_count() ?? -1;\n        print(`count:${v_length}`);\n        print(process.argumentAt(-1) == null);\n        print(process.argumentAt(v_length) == null);\n        print(process.argumentAt(9223372036854775807) == null);\n        int64 v_index = 0;\n        while (v_index < v_length) {\n            string? v_text = process.argumentAt(v_index);\n            print(`arg:${v_text}`);\n            v_index = v_index + 1;\n        }\n    } catch (process.ProcessError v_error) {\n        print(`error:${v_error.v_operation}:${v_error.v_code}`);\n    }\n}",
-    "scheduled": "module app; import std.console { print };\nimport std.process as cli;\nimport std.process { argumentAt };\n\nalias Lookup = string? Function(int64);\n\nvoid main() {\n    string v_saved = cli.argumentAt(0) ?? \"missing\";\n    Task<void> s_work = async {\n        Lookup v_get = argumentAt;\n        yield();\n        print(v_get(1) ?? \"absent\");\n        print(v_saved);\n    };\n    await s_work;\n    cli.setExitCode(cli.argumentCount());\n}\n",
+    "arguments": "module app; import std.console { print };\nimport std.process as process;\nimport std.process { argumentCount };\nimport std.console as console;\nalias GetCount = int64 Function();\nvoid main() {\n    try {\n        console.write(\"\");\n        GetCount countValue = argumentCount;\n        int64 lengthValue = countValue() ?? -1;\n        print(`count:${lengthValue}`);\n        print(process.argumentOr(-1, \"missing\") == \"missing\");\n        print(process.argumentOr(lengthValue, \"missing\") == \"missing\");\n        print(process.argumentOr(9223372036854775807, \"missing\") == \"missing\");\n        int64 indexValue = 0;\n        while (indexValue < lengthValue) {\n            string textValue2 = process.argumentAt(indexValue);\n            print(`arg:${textValue2}`);\n            indexValue = indexValue + 1;\n        }\n    } catch (process.ProcessError errorValue) {\n        print(`error:${errorValue.operationValue}:${errorValue.codeValue}`);\n    }\n}",
+    "scheduled": "module app; import std.console { print };\nimport std.process as cli;\nimport std.process { argumentAt };\n\nalias Lookup = string Function(int64);\n\nvoid main() {\n    string savedValue = cli.argumentOr(0, \"missing\");\n    own Task<void> workOwner = async {\n        Lookup getValue = argumentAt;\n        yield();\n        if (cli.argumentCount() > 1) { print(getValue(1) ?? \"absent\"); } else { print(\"absent\"); }\n        print(savedValue);\n    };\n    await workOwner;\n    cli.setExitCode(cli.argumentCount());\n}\n",
     "bad_type": "module app; import std.console { print };\nimport std.process as process;\nvoid main() { print(process.argumentAt(\"wrong\")); }",
     "native": "module app; import std.console { print };\nimport std.process as process;\nextern \"C\" int64 answer();\nvoid main() {\n    print(process.argumentCount());\n    unsafe { print(answer()); }\n}",
-    "allocation": "module app; import std.console { print };\nimport std.process as process;\nvoid main() {\n    string v_first = process.argumentAt(1) ?? \"\";\n    string v_second = process.argumentAt(1) ?? \"\";\n    print(v_first == v_second);\n}",
-    "stream_fault": "module app; import std.console { print };\nimport std.process as process;\nvoid main() {\n    List<string> s_arguments = new List<string>();\n    s_arguments.add(\"stream-hold\");\n    try {\n        process.ChildProcess s_child = new process.ChildProcess(process.argumentAt(1) ?? \"\", s_arguments);\n        s_child.wait(process.StreamReady.Stdout, 0);\n        print(\"unexpected success\");\n    } catch (process.ProcessError v_error) {\n        print(v_error.v_operation);\n        print(v_error.v_code > 0);\n    }\n}",
-    "import": "module app; import std.console { print };\nimport std.process { ChildProcess, StreamReady, ProcessError, argumentAt };\nvoid main() {\n    List<string> s_arguments = new List<string>();\n    try { ChildProcess s_child = new ChildProcess(argumentAt(0) ?? \"\", s_arguments); }\n    catch (ProcessError v_error) { print(v_error.v_operation); }\n}"
+    "allocation": "module app; import std.console { print };\nimport std.process as process;\nvoid main() {\n    string firstValue = process.argumentOr(1, \"\");\n    string secondValue = process.argumentOr(1, \"\");\n    print(firstValue == secondValue);\n}",
+    "stream_fault": "module app; import std.console { print };\nimport std.process as process;\nvoid main() {\n    own List<string> argumentsOwner = new List<string>();\n    argumentsOwner.add(\"stream-hold\");\n    try {\n        own process.ChildProcess childOwner = new process.ChildProcess(process.argumentOr(1, \"\"), &argumentsOwner);\n        childOwner.wait(process.StreamReady.Stdout, 0);\n        print(\"unexpected success\");\n    } catch (process.ProcessError errorValue) {\n        print(errorValue.operationValue);\n        print(errorValue.codeValue > 0);\n    }\n}",
+    "import": "module app; import std.console { print };\nimport std.process { ChildProcess, StreamReady, ProcessError, argumentOr };\nvoid main() {\n    own List<string> argumentsOwner = new List<string>();\n    try { own ChildProcess childOwner = new ChildProcess(argumentOr(0, \"\"), &argumentsOwner); }\n    catch (ProcessError errorValue) { print(errorValue.operationValue); }\n}"
   },
   "rejections": [
     [
-      "extern \"C\" c_owned uint8 create(); extern \"C\" void drop(c_inout uint8 v_ptr); extern \"C\" int64 arm(c_inout uint8 v_ptr, uint64 v_id); void main() { unsafe { NativeResource s_watch = new NativeResource(create(), drop); s_watch.waitReady(drop, 10); } }",
+      "extern \"C\" c_owned uint8 create(); extern \"C\" void drop(c_inout uint8 ptr); extern \"C\" int64 arm(c_inout uint8 ptr, uint64 idValue); void main() { unsafe { own NativeResource watchOwner = new NativeResource(create(), drop); watchOwner.waitReady(drop, 10); } }",
       "waitReady requires an extern C int64 adapter"
     ],
     [
-      "extern \"C\" c_owned uint8 create(); extern \"C\" void drop(c_inout uint8 v_ptr); extern \"C\" int64 arm(c_inout uint8 v_ptr, int64 v_id); void main() { unsafe { NativeResource s_watch = new NativeResource(create(), drop); s_watch.waitReady(arm, 10); } }",
+      "extern \"C\" c_owned uint8 create(); extern \"C\" void drop(c_inout uint8 ptr); extern \"C\" int64 arm(c_inout uint8 ptr, int64 idValue); void main() { unsafe { own NativeResource watchOwner = new NativeResource(create(), drop); watchOwner.waitReady(arm, 10); } }",
       "waitReady requires an extern C int64 adapter"
     ],
     [
-      "void main() { List<int64> s_args = new List<int64>(); process.ChildProcess s_child = new process.ChildProcess(\"x\", s_args); }",
-      "weak reference requires a matching object or embedded-list type"
+      "void main() { own List<int64> argsOwner = new List<int64>(); own process.ChildProcess childOwner = new process.ChildProcess(\"x\", &argsOwner); }",
+      "incompatible collection argument: expected List<string>, got List<int64>"
     ],
     [
-      "void main() { List<string> s_args = new List<string>(); process.ChildProcess s_child = new process.ChildProcess(\"x\", s_args); s_child.readStdout(null, 0, 1); }",
+      "void main() { own List<string> argsOwner = new List<string>(); own process.ChildProcess childOwner = new process.ChildProcess(\"x\", &argsOwner); childOwner.readStdout(null, 0, 1); }",
       "requires a strong NativeBuffer local"
     ],
     [
-      "void main() { List<string> s_args = new List<string>(); process.ChildProcess s_child = new process.ChildProcess(\"x\", s_args); s_child.wait(1, 0); }",
+      "void main() { own List<string> argsOwner = new List<string>(); own process.ChildProcess childOwner = new process.ChildProcess(\"x\", &argsOwner); childOwner.wait(1, 0); }",
       "expected"
     ],
     [
-      "import std.console { print }; void main() { List<string> s_args = new List<string>(); process.ChildProcess s_child = new process.ChildProcess(\"x\", s_args); print(s_child[0]); }",
+      "import std.console { print }; void main() { own List<string> argsOwner = new List<string>(); own process.ChildProcess childOwner = new process.ChildProcess(\"x\", &argsOwner); print(childOwner[0]); }",
       "user-defined indexing requires an explicit indexed clause"
     ],
     [
-      "alias Check = int64 Function(); void main() { List<string> s_args = new List<string>(); process.ChildProcess s_child = new process.ChildProcess(\"x\", s_args); Check s_check = () { return s_child.exitCode() ?? 0; }; }",
+      "alias Check = int64 Function(); void main() { own List<string> argsOwner = new List<string>(); own process.ChildProcess childOwner = new process.ChildProcess(\"x\", &argsOwner); own Check check = () { return childOwner.exitCode() ?? 0; }; }",
       "closure cannot capture strong owner"
     ],
     [
-      "void bad(process.ChildProcess w_child) { w_child?._e_child.close(); } void main() {}",
-      "field '_e_child' is private"
+      "void bad(weak process.ChildProcess childView) { childView?._child.close(); } void main() {}",
+      "field '_child' is private"
     ],
     [
-      "void bad(process.ChildProcess w_child) { atomic { w_child?.waitAsync(process.StreamReady.Exit, 10); } } void main() {}",
+      "void bad(weak process.ChildProcess childView) { atomic { childView?.waitAsync(process.StreamReady.Exit, 10); } } void main() {}",
       "atomic"
     ],
     [
-      "void bad(process.ChildProcess w_child) { try {} finally { w_child?.waitAsync(process.StreamReady.Exit, 10); } } void main() {}",
+      "void bad(weak process.ChildProcess childView) { try {} finally { childView?.waitAsync(process.StreamReady.Exit, 10); } } void main() {}",
       "finally"
     ]
   ]

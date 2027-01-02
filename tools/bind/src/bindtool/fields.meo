@@ -1,93 +1,93 @@
 module bindtool;
 import std.json;
 
-string emitAccessors(json.Document w_doc,json.Node w_api,json.Node w_fn,json.Node w_entry,List<string> w_unit) {
-    List<string> s_more = new List<string>();
-    List<string> w_more = s_more;
-    List<string> s_headers = new List<string>();
-    List<string> w_headers = s_headers;
-    List<weak json.Node> s_specs = new List<weak json.Node>();
-    List<weak json.Node> w_specs = s_specs;
-    itemsOf(w_doc,field(w_doc,w_entry,"accessors"),w_specs);
-    for (json.Node w_spec in s_specs) {
-        string v_name = textField(w_doc,w_spec,"name");
-        bool v_get = textField(w_doc,w_spec,"mode") == "get";
-        int64 v_index = part(w_doc,w_spec,"parameter").parseInt64();
-        string v_root = textField(w_doc,policyItem(w_doc,field(w_doc,w_fn,"parameters"),v_index),"tag");
-        List<string> s_checks = new List<string>();
-        List<string> s_guards = new List<string>();
-        s_guards.add("!p");
-        if (v_get) { s_guards.add("!out"); }
-        string v_expr = "(*p)";
-        string v_tag = v_root;
-        string v_params = v_root+" *p";
-        string v_args = "c_inout "+recordName(v_root)+" v_owner";
-        string v_c = "int";
-        string v_m = "c_int";
-        List<string> s_path = new List<string>();
-        List<string> w_path = s_path;
-        appendLines(w_doc,w_spec,"path",w_path);
-        for (string v_field in s_path) {
-            json.Node w_rec = field(w_doc,w_api,v_tag);
-            json.Node w_layout = field(w_doc,w_rec,"layout");
-            s_checks.add("sizeof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,w_layout,"size_bits"));
-            s_checks.add("_Alignof("+v_tag+") * __CHAR_BIT__ == "+part(w_doc,w_layout,"alignment_bits"));
-            json.Node w_item = measuredMember(w_doc,w_rec,v_field);
-            v_expr = v_expr+"."+v_field;
-            if (w_doc?.child(w_item,"width_bits") != null) {
-                v_c = "unsigned int";
-                v_m = "c_unsigned_int";
-                s_checks.add("sizeof(unsigned int) * __CHAR_BIT__ == 32");
-                int64 v_width = part(w_doc,w_item,"width_bits").parseInt64();
-                if (!v_get && v_width < 32) {
-                    int64 v_limit = 1;
-                    while (v_width > 0) { v_limit = v_limit*2; v_width = v_width-1; }
-                    s_guards.add("value > "+(v_limit-1).toString()+"u");
+string emitAccessors(weak json.Document doc,weak json.Node apiView,weak json.Node fn,weak json.Node entryView,weak List<string> unitView) {
+    own List<string> moreOwner = new List<string>();
+    weak List<string> moreView = &moreOwner;
+    own List<string> headersOwner = new List<string>();
+    weak List<string> headersView = &headersOwner;
+    own List<weak json.Node> specs = new List<weak json.Node>();
+    weak List<weak json.Node> specsView = &specs;
+    itemsOf(doc,field(doc,entryView,"accessors"),specsView);
+    for (weak json.Node spec in specs) {
+        string nameValue = textField(doc,spec,"name");
+        bool getValue = textField(doc,spec,"mode") == "get";
+        int64 indexValue = part(doc,spec,"parameter").parseInt64();
+        string rootValue = textField(doc,policyItem(doc,field(doc,fn,"parameters"),indexValue),"tag");
+        own List<string> checksOwner = new List<string>();
+        own List<string> guards = new List<string>();
+        guards.add("!p");
+        if (getValue) { guards.add("!out"); }
+        string expr = "(*p)";
+        string tagValue = rootValue;
+        string paramsValue = rootValue+" *p";
+        string args = "c_inout "+recordName(rootValue)+" ownerValue";
+        string cValue = "int";
+        string mValue = "c_int";
+        own List<string> pathOwner = new List<string>();
+        weak List<string> pathView = &pathOwner;
+        appendLines(doc,spec,"path",pathView);
+        for (string fieldValue in pathOwner) {
+            weak json.Node rec = field(doc,apiView,tagValue);
+            weak json.Node layoutView = field(doc,rec,"layout");
+            checksOwner.add("sizeof("+tagValue+") * __CHAR_BIT__ == "+part(doc,layoutView,"size_bits"));
+            checksOwner.add("_Alignof("+tagValue+") * __CHAR_BIT__ == "+part(doc,layoutView,"alignment_bits"));
+            weak json.Node itemView = measuredMember(doc,rec,fieldValue);
+            expr = expr+"."+fieldValue;
+            if (doc?.child(itemView,"width_bits") != null) {
+                cValue = "unsigned int";
+                mValue = "c_unsigned_int";
+                checksOwner.add("sizeof(unsigned int) * __CHAR_BIT__ == 32");
+                int64 widthValue = part(doc,itemView,"width_bits").parseInt64();
+                if (!getValue && widthValue < 32) {
+                    int64 limitValue = 1;
+                    while (widthValue > 0) { limitValue = limitValue*2; widthValue = widthValue-1; }
+                    guards.add("value > "+(limitValue-1).toString()+"u");
                 }
                 break;
             }
-            s_checks.add("__builtin_offsetof("+v_tag+", "+v_field+") * __CHAR_BIT__ == "+part(w_doc,w_item,"offset_bits"));
-            json.Node w_type = field(w_doc,w_item,"type");
-            if (part(w_doc,w_type,"array_bounds") != "[]") {
-                string v_count = singleBound(w_doc,w_type,"invalid fixed field").toString();
-                s_checks.add("sizeof("+v_expr+") / sizeof("+v_expr+"[0]) == "+v_count);
-                s_guards.add("index >= "+v_count);
-                v_expr = v_expr+"[index]";
-                v_params = v_params+", size_t index";
-                v_args = v_args+", c_size_t v_index";
+            checksOwner.add("__builtin_offsetof("+tagValue+", "+fieldValue+") * __CHAR_BIT__ == "+part(doc,itemView,"offset_bits"));
+            weak json.Node typeView = field(doc,itemView,"type");
+            if (part(doc,typeView,"array_bounds") != "[]") {
+                string countValue = singleBound(doc,typeView,"invalid fixed field").toString();
+                checksOwner.add("sizeof("+expr+") / sizeof("+expr+"[0]) == "+countValue);
+                guards.add("index >= "+countValue);
+                expr = expr+"[index]";
+                paramsValue = paramsValue+", size_t index";
+                args = args+", c_size_t indexValue";
             }
-            if (property(w_doc,w_type,"base") == "int") {
-                s_checks.add("__builtin_types_compatible_p(__typeof__(&"+v_expr+"), int *)");
+            if (property(doc,typeView,"base") == "int") {
+                checksOwner.add("__builtin_types_compatible_p(__typeof__(&"+expr+"), int *)");
                 break;
             }
-            v_tag = textField(w_doc,w_type,"tag");
-            if (v_tag.startsWith("union ")) {
-                string v_key = textField(w_doc,w_spec,"tag");
-                json.Node w_disc = measuredMember(w_doc,w_rec,v_key);
-                s_checks.add("__builtin_offsetof("+v_root+", "+v_key+") * __CHAR_BIT__ == "+part(w_doc,w_disc,"offset_bits"));
-                s_checks.add("__builtin_types_compatible_p(__typeof__(&p->"+v_key+"), int *)");
-                s_guards.add("p->"+v_key+" != ("+part(w_doc,w_spec,"equals")+")");
+            tagValue = textField(doc,typeView,"tag");
+            if (tagValue.startsWith("union ")) {
+                string keyValue = textField(doc,spec,"tag");
+                weak json.Node disc = measuredMember(doc,rec,keyValue);
+                checksOwner.add("__builtin_offsetof("+rootValue+", "+keyValue+") * __CHAR_BIT__ == "+part(doc,disc,"offset_bits"));
+                checksOwner.add("__builtin_types_compatible_p(__typeof__(&p->"+keyValue+"), int *)");
+                guards.add("p->"+keyValue+" != ("+part(doc,spec,"equals")+")");
             }
         }
-        string v_write = v_expr+" = value;";
-        if (v_get) {
-            v_params = v_params+", "+v_c+" *out";
-            v_args = v_args+", c_inout "+v_m+" v_value";
-            v_write = "*out = "+v_expr+";";
+        string write = expr+" = value;";
+        if (getValue) {
+            paramsValue = paramsValue+", "+cValue+" *out";
+            args = args+", c_inout "+mValue+" valueData";
+            write = "*out = "+expr+";";
         } else {
-            v_params = v_params+", "+v_c+" value";
-            v_args = v_args+", "+v_m+" v_value";
+            paramsValue = paramsValue+", "+cValue+" value";
+            args = args+", "+mValue+" valueData";
         }
-        string v_external = "meo_field_"+v_name;
-        string v_proto = "int "+v_external+"("+v_params+")";
-        s_headers.add(v_proto+";");
-        s_more.add("extern \"C\" c_int "+v_name+"("+v_args+") as "+quoted(v_external)+";");
-        w_unit?.add(v_proto+" {");
-        for (string v_check in s_checks) { w_unit?.add("    _Static_assert("+v_check+", \""+v_name+" ABI changed\");"); }
-        w_unit?.add("    if ("+s_guards.join(" || ")+") return 0;");
-        w_unit?.add("    "+v_write);
-        w_unit?.add("    return 1;");
-        w_unit?.add("}");
+        string externalValue = "meo_field_"+nameValue;
+        string proto = "int "+externalValue+"("+paramsValue+")";
+        headersOwner.add(proto+";");
+        moreOwner.add("extern \"C\" c_int "+nameValue+"("+args+") as "+quoted(externalValue)+";");
+        unitView?.add(proto+" {");
+        for (string checkValue in checksOwner) { unitView?.add("    _Static_assert("+checkValue+", \""+nameValue+" ABI changed\");"); }
+        unitView?.add("    if ("+guards.join(" || ")+") return 0;");
+        unitView?.add("    "+write);
+        unitView?.add("    return 1;");
+        unitView?.add("}");
     }
-    return ",\"additional\":"+lineArray(w_more)+",\"headers\":"+lineArray(w_headers)+",\"exports\":"+part(w_doc,field(w_doc,w_entry,"binding"),"exports");
+    return ",\"additional\":"+lineArray(moreView)+",\"headers\":"+lineArray(headersView)+",\"exports\":"+part(doc,field(doc,entryView,"binding"),"exports");
 }

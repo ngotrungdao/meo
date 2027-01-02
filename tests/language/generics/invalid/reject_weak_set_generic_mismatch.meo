@@ -2,8 +2,8 @@ class Number {}
 class Text {}
 class Box<T : object> {}
 void main() {
-    Set<weak Box<Number>> s_numbers = new Set<weak Box<Number>>();
-    Box<Text> s_text = new Box<Text>();
-    Box<Text> w_text = s_text;
-    s_numbers.add(w_text);
+    own Set<weak Box<Number>> numbers = new Set<weak Box<Number>>();
+    own Box<Text> textOwner = new Box<Text>();
+    weak Box<Text> textView = &textOwner;
+    numbers.add(textView);
 }

@@ -10,6 +10,8 @@
 void discover(Expression *e, Type expected, Class *weak);
 
 /* sema_destinations.c */
+void require_projection(Expression *e);
+void check_weak_destination(Expression *value, Class *owner, int list_type);
 void check_operand(Expression *input, Type expected);
 void discover_binary(Expression *e, Type expected);
 void discover_destination(Expression *e, Type expected, Class *weak, const char *role);

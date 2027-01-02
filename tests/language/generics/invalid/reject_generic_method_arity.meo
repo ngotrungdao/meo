@@ -1,5 +1,5 @@
-interface Caller { T call<T : value>(T v_value); }
+interface Caller { T call<T : value>(T valueData); }
 class Bad implements Caller {
-    T call<T : value, U : value>(T v_value) { return v_value; }
+    T call<T : value, U : value>(T valueData) { return valueData; }
 }
 void main() {}

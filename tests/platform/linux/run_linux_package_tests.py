@@ -148,7 +148,7 @@ def main():
         write("app/src/app/main.meo", app_source)
         write("lib/meo.toml", lib_manifest)
         write("lib/src/lib/main.meo", "module lib; public int64 value() { return 42; }")
-        write("app/src/app/main.meo", "module app; class Item {} void main() { Set<weak Item> s_items = new Set<weak Item>(); }")
+        write("app/src/app/main.meo", "module app; class Item {} void main() { own Set<weak Item> items = new Set<weak Item>(); }")
         run("app", "build", "--no-weak-sets", status=1, contains="weak sets are disabled")
         write("app/src/app/main.meo", app_source)
         run("app", "build", "--locked", status=1, contains="meo.lock is missing")
@@ -224,7 +224,7 @@ def main():
                                    "libraries = ['common.a']\n")
         write("nativeapp/meo.toml", native_app)
         write("nativeapp/src/nativeapp/main.meo",
-              'module nativeapp; import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module nativeapp; import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); '
               'void main() { unsafe { print(add(1, 2)); } }')
         for package, text in (("left", left_manifest), ("right", right_manifest),
                               ("nativecommon", common_manifest)):
@@ -325,7 +325,7 @@ def main():
         native_failure("could not verify native symbol providers")
         write("nativeapp/meo.toml", native_app)
         write("nativeapp/src/nativeapp/main.meo",
-              'module nativeapp; import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module nativeapp; import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); '
               'void main() { unsafe { print(add(1, 2)); } }')
         write("nativecommon/api mèo.h", "#include <stdint.h>\nint64_t add(int64_t, int64_t);\n")
         write("nativecommon/meo.toml", manifest("common",

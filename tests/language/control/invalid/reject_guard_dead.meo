@@ -1,2 +1,2 @@
-void check() { return; int64 v_bad = "bad"; }
+void check() { return; int64 badValue = "bad"; }
 void main() {}

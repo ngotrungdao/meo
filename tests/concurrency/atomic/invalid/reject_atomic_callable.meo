@@ -1,4 +1,4 @@
 alias Action = void Function();
 void pause() { yield(); }
-void invoke(Action v_job) { v_job(); }
+void invoke(Action jobValue) { jobValue(); }
 void main() { atomic { invoke(pause); } }

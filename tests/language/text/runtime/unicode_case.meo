@@ -1,5 +1,5 @@
-import std.console { print }; string convert(string v_text) {
-    return v_text.toUpper().toLower();
+import std.console { print }; string convert(string textValue2) {
+    return textValue2.toUpper().toLower();
 }
 
 void main() {
@@ -27,7 +27,7 @@ void main() {
     print("B".compare("a") == -1);
     print("é".compare("é") == 0);
 
-    string v_text = ("Straße".toUpper() + " ").repeat(8);
-    v_text = convert(v_text);
-    print(v_text == "strasse ".repeat(8));
+    string textValue2 = ("Straße".toUpper() + " ").repeat(8);
+    textValue2 = convert(textValue2);
+    print(textValue2 == "strasse ".repeat(8));
 }

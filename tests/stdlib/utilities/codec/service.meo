@@ -7,34 +7,34 @@ import std.filesystem;
 
 exception Stop {}
 
-void setup(string v_dir) { filesystem.writeText(v_dir + "/test.txt", "ready"); }
-void useFile(string v_dir) { testing.equalText("ready", filesystem.readText(v_dir + "/test.txt")); }
-void failAfterWrite(string v_dir) { setup(v_dir); throw Stop(); }
+void setup(string dir) { filesystem.writeText(dir + "/test.txt", "ready"); }
+void useFile(string dir) { testing.equalText("ready", filesystem.readText(dir + "/test.txt")); }
+void failAfterWrite(string dir) { setup(dir); throw Stop(); }
 
 void main() {
-    cli.Parser s_parser = new cli.Parser("demo");
-    s_parser.command("generate-support");
-    s_parser.option("prefix", "", true, false, null);
-    s_parser.option("slots", "", true, false, null);
-    s_parser.parse();
-    if (s_parser.wantsHelp()) { console.writeExact(s_parser.help()); return; }
-    testing.equalText("generate-support", s_parser.selected());
-    testing.equalText("Probe", s_parser.value("prefix", 0) ?? "");
-    testing.equalText("2", s_parser.value("slots", 0) ?? "");
-    testing.equalText("support.h", s_parser.argument(0));
+    own cli.Parser parser = new cli.Parser("demo");
+    parser.command("generate-support");
+    parser.option("prefix", "", true, false);
+    parser.option("slots", "", true, false);
+    parser.parse();
+    if (parser.wantsHelp()) { console.writeExact(parser.help()); return; }
+    testing.equalText("generate-support", parser.selected());
+    testing.equalText("Probe", parser.valueOr("prefix", 0, ""));
+    testing.equalText("2", parser.valueOr("slots", 0, ""));
+    testing.equalText("support.h", parser.argument(0));
     testing.fixture(".", setup, useFile);
     try { testing.withTemp(".", failAfterWrite); throw testing.AssertionError("missing failure"); }
-    catch (Stop v_stop) {}
-    log.Logger s_file = new log.Logger(log.Level.Info, log.Destination.File, "events.jsonl", 512);
-    List<embed log.Field> s_fields = new List<embed log.Field>();
-    List<embed log.Field> w_fields = s_fields;
-    s_fields.add(new log.Field("token", "never-print", true));
-    s_fields.add(new log.Field("name", "A\nB", false));
-    s_file.write(log.Level.Debug, "skip", w_fields);
-    s_file.write(log.Level.Info, "first", w_fields);
-    s_file.write(log.Level.Warn, "second", w_fields);
-    log.Logger s_err = new log.Logger(log.Level.Error, log.Destination.ErrorStream, "", 512);
-    s_err.write(log.Level.Error, "error", w_fields);
-    log.Logger s_out = new log.Logger(log.Level.Info, log.Destination.Output, "", 512);
-    s_out.write(log.Level.Info, "output", w_fields);
+    catch (Stop stopValue) {}
+    own log.Logger fileOwner = new log.Logger(log.Level.Info, log.Destination.File, "events.jsonl", 512);
+    own List<embed log.Field> fieldsOwner = new List<embed log.Field>();
+    weak List<embed log.Field> fieldsView = &fieldsOwner;
+    fieldsOwner.add(new log.Field("token", "never-print", true));
+    fieldsOwner.add(new log.Field("name", "A\nB", false));
+    fileOwner.write(log.Level.Debug, "skip", fieldsView);
+    fileOwner.write(log.Level.Info, "first", fieldsView);
+    fileOwner.write(log.Level.Warn, "second", fieldsView);
+    own log.Logger errOwner = new log.Logger(log.Level.Error, log.Destination.ErrorStream, "", 512);
+    errOwner.write(log.Level.Error, "error", fieldsView);
+    own log.Logger outOwner = new log.Logger(log.Level.Info, log.Destination.Output, "", 512);
+    outOwner.write(log.Level.Info, "output", fieldsView);
 }

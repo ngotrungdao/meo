@@ -1,5 +1,5 @@
-class Hidden { int64 _v_secret; }
+class Hidden { int64 _secret; }
 void main() {
-    Hidden s_value = new Hidden();
-    switch (s_value._v_secret) { case 1: break; }
+    own Hidden valueOwner = new Hidden();
+    switch (valueOwner._secret) { case 1: break; }
 }

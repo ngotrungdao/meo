@@ -1,9 +1,9 @@
 alias Check = bool Function();
 class Item {}
 void main() {
-    Check s_outer = () {
-        Item s_item = new Item();
-        Check s_inner = () { return s_item == null; };
-        return s_inner();
+    own Check outerOwner = () {
+        own Item itemOwner = new Item();
+        own Check innerOwner = () { return itemOwner == null; };
+        return innerOwner();
     };
 }

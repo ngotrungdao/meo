@@ -1,56 +1,57 @@
 import std.console { print }; enum Status { Ready, Done }
-T copy<T : unmanaged>(T v_value) { return v_value; }
-T sum<T : numeric>(T v_first, T v_second) { return v_first + v_second; }
-T double_value<T : integer>(T v_value) { return v_value + v_value; }
-T? optional<T : numeric>(T? v_value) { return v_value; }
-T zero<T : numeric>() { T v_value; return v_value; }
-T forward<T : integer>(T v_value) { return double_value<T>(v_value); }
-U label<T : unmanaged, U : value>(T v_unused, U v_value) { return v_value; }
+T copy<T : unmanaged>(T valueData) { return valueData; }
+T sum<T : numeric>(T firstValue, T secondValue) { return firstValue + secondValue; }
+T double_value<T : integer>(T valueData) { return valueData + valueData; }
+T optional<T : numeric>(T valueData) { return valueData; }
+T zero<T : numeric>() { T valueData; return valueData; }
+T forward<T : integer>(T valueData) { return double_value<T>(valueData); }
+U label<T : unmanaged, U : value>(T unusedValue, U valueData) { return valueData; }
 
 class Note {}
 class Calculator<T : object> {
-    U sum<U : numeric>(U v_first, U v_second) { return v_first + v_second; }
-    U copy<U : unmanaged>(U v_value) { return v_value; }
+    U sum<U : numeric>(U firstValue, U secondValue) { return firstValue + secondValue; }
+    U copy<U : unmanaged>(U valueData) { return valueData; }
 }
-T update<T : integer>(T v_counter, T v_new) {
-    v_counter = v_new;
-    return v_counter;
+T update<T : integer>(T counter, T newValue) {
+    counter = newValue;
+    return counter;
 }
 
 void main() {
+    own Map<int64,int64> missingNumbers = new Map<int64,int64>();
     print(sum(2, 3));
     print(sum<float64>(1.5, 2.5) == 4.0);
-    float32 v_single = 1.5;
-    print(sum(v_single, v_single) == 3.0);
-    print(sum<float32>(v_single, v_single) == 3.0);
+    float32 single = 1.5;
+    print(sum(single, single) == 3.0);
+    print(sum<float32>(single, single) == 3.0);
     print(sum(1.5, 2.5) == 4.0);
-    float32 v_zero = zero();
-    print(v_zero == 0.0);
+    float32 zeroValue = zero();
+    print(zeroValue == 0.0);
     print(double_value(6));
     print(forward(7));
-    int64? v_optional = 7;
-    print(optional(v_optional) ?? -1);
-    print(optional<int64>(null) ?? -1);
-    int64 v_point = copy(8);
-    print(v_point);
-    int64 v_location = copy(v_point);
-    print(v_location);
+    int64 optionalValue = 7;
+    print(optional(optionalValue));
+    print(optional<int64>(missingNumbers[0] ?? -1));
+    int64 pointValue = copy(8);
+    print(pointValue);
+    int64 locationValue = copy(pointValue);
+    print(locationValue);
     print(copy<bool>(true));
     print(copy(false) == false);
-    int64? v_nullable = copy<int64?>(null);
-    print(v_nullable == null);
-    Status? v_status = Status.Ready;
+    int64 nullableValue = copy<int64>(missingNumbers[0] ?? 0);
+    print(nullableValue == 0);
+    Status statusValue = Status.Ready;
     print(copy(Status.Ready) == Status.Ready);
-    Status? v_status_copy = copy(v_status);
-    Status? v_status_explicit = copy<Status?>(v_status);
-    print(v_status_copy == Status.Ready && v_status_explicit == Status.Ready);
-    print(label(v_point, `item:${9}`));
-    Calculator<Note> s_calculator = new Calculator<Note>();
-    print(s_calculator.sum(4, 5));
-    print(s_calculator.copy(v_point));
-    int64 v_counter = (1);
+    Status status_copy = copy(statusValue);
+    Status status_explicit = copy<Status>(statusValue);
+    print(status_copy == Status.Ready && status_explicit == Status.Ready);
+    print(label(pointValue, `item:${9}`));
+    own Calculator<Note> calculator = new Calculator<Note>();
+    print(calculator.sum(4, 5));
+    print(calculator.copy(pointValue));
+    int64 counter = (1);
     print(double_value<int64>(10));
-    v_counter = update(v_counter, 11);
-    print(v_counter);
-    print(copy(v_counter));
+    counter = update(counter, 11);
+    print(counter);
+    print(copy(counter));
 }

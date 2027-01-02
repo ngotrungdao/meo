@@ -1,74 +1,76 @@
 import std.console { print }; interface Describer { string describe(); }
 class Note {
-    int64 v_number;
-    constructor(int64 v_number) { this.v_number = v_number; }
+    int64 numberValue;
+    constructor(int64 numberValue) { this.numberValue = numberValue; }
 }
 class Other {
-    int64 v_number;
-    constructor(int64 v_number) { this.v_number = v_number + 1; }
+    int64 numberValue;
+    constructor(int64 numberValue) { this.numberValue = numberValue + 1; }
 }
 
 class Leaf<T : object> extends Middle<T> {
-    constructor(int64 v_number) { super(v_number); }
-    override string describe() { return `leaf:${this?.v_label}:${this?.e_item?.v_number}`; }
-    override int64 read(T w_value) { return (w_value?.v_number ?? -1) + 100; }
+    constructor(int64 numberValue) { super(numberValue); }
+    override string describe() { return `leaf:${this?.labelValue}:${this?.itemChild?.numberValue ?? 0}`; }
+    override int64 read(weak T valueView) { return (valueView?.numberValue ?? -1) + 100; }
 }
 class Middle<T : object> extends Box<T> {
-    constructor(int64 v_number) { super(v_number); }
+    constructor(int64 numberValue) { super(numberValue); }
 }
 class Box<T : object> implements Describer {
-    T e_item;
-    protected string v_label;
-    constructor(int64 v_number) {
-        this.e_item = new T(v_number);
-        this.v_label = `box:${v_number}`;
+    embed T itemChild;
+    protected string labelValue;
+    constructor(int64 numberValue) {
+        this.itemChild = new T(numberValue);
+        this.labelValue = `box:${numberValue}`;
     }
-    virtual string describe() { return this?.v_label ?? "expired"; }
-    virtual int64 read(T w_value) { return w_value?.v_number ?? -1; }
-    U value<U : value>(U v_value) { return v_value; }
+    virtual string describe() { return this?.labelValue ?? "expired"; }
+    virtual int64 read(weak T valueView) { return valueView?.numberValue ?? -1; }
+    U value<U : value>(U valueData) { return valueData; }
 }
 abstract class Marker { abstract int64 code(); }
 class Tagged<T : object> extends Marker { override int64 code() { return 10; } }
 class ReadyBox<T : object> {
-    string v_message;
-    constructor() { this.v_message = "ready"; }
+    string messageValue;
+    constructor() { this.messageValue = "ready"; }
 }
 class Ready extends ReadyBox<Note> {}
 class NoteBox extends Box<Note> {
-    constructor(int64 v_number) { super(v_number); }
-    override string describe() { return `note:${this?.e_item?.v_number}`; }
+    constructor(int64 numberValue) { super(numberValue); }
+    override string describe() { return `note:${this?.itemChild?.numberValue ?? 0}`; }
 }
 
-string late<U : object>(U w_unused) {
-    Leaf<U> s_leaf = new Leaf<U>(8);
-    Box<U> w_box = s_leaf;
-    return w_box?.describe() ?? "expired";
+string late<U : object>(weak U unused) {
+    own Leaf<U> leafOwner = new Leaf<U>(8);
+    weak Box<U> boxView = &leafOwner;
+    return boxView?.describe() ?? "expired";
 }
 
 void main() {
-    Note w_child;
-    Box<Note> w_box;
-    Describer w_view;
+    weak Note childView;
+    weak Box<Note> boxView;
+    weak Describer viewData;
     {
-        NoteBox s_box = new NoteBox(3);
-        w_box = s_box;
-        w_view = s_box;
-        w_child = s_box.e_item;
-        print(w_box?.describe());
-        print(w_view?.describe());
-        print(w_box?.value(`value:${4}`));
-        Leaf<Note> s_leaf = new Leaf<Note>(5);
-        Box<Note> w_leaf = s_leaf;
-        print(w_leaf?.describe());
-        print(w_leaf?.value<int64>(6));
-        print(w_leaf?.read(w_child));
+        own NoteBox boxOwner = new NoteBox(3);
+        boxView = &boxOwner;
+        viewData = &boxOwner;
+        childView = &boxOwner.itemChild;
+        print((boxView?.describe()) ?? throw MissingResult());
+        print((viewData?.describe()) ?? throw MissingResult());
+        print((boxView?.value(`value:${4}`)) ?? throw MissingResult());
+        own Leaf<Note> leafOwner = new Leaf<Note>(5);
+        weak Box<Note> leafView = &leafOwner;
+        print((leafView?.describe()) ?? throw MissingResult());
+        print((leafView?.value<int64>(6)) ?? throw MissingResult());
+        print((leafView?.read(childView)) ?? throw MissingResult());
     }
-    print(w_child == null && w_box == null && w_view == null);
-    Tagged<Note> s_tagged = new Tagged<Note>();
-    Marker w_marker = s_tagged;
-    print(w_marker?.code());
-    Ready s_ready = new Ready();
-    print(s_ready.v_message);
-    Other w_other;
-    print(late(w_other));
+    print(childView == null && boxView == null && viewData == null);
+    own Tagged<Note> tagged = new Tagged<Note>();
+    weak Marker marker = &tagged;
+    print((marker?.code()) ?? throw MissingResult());
+    own Ready readyOwner = new Ready();
+    print(readyOwner.messageValue);
+    weak Other otherView;
+    print(late(otherView));
 }
+
+exception MissingResult {}

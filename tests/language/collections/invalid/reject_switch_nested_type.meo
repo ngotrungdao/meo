@@ -1,8 +1,8 @@
-import std.console { print }; struct Inner { int64 v_number; }
-struct Outer { int64 v_number; }
+import std.console { print }; struct Inner { int64 numberValue; }
+struct Outer { int64 numberValue; }
 void main() {
-    Outer v_value = Outer(1);
-    switch (v_value) {
-        case Outer(Inner(v_nested)): print(v_nested);
+    Outer valueData = Outer(1);
+    switch (valueData) {
+        case Outer(Inner(nestedValue)): print(nestedValue);
     }
 }

@@ -45,8 +45,8 @@ def check(root, installed, cc, sanitize):
     both = '''import std.text as t;
 exception Wrong {}
 void main() {
-    string v_s = "é".repeat(4);
-    if (v_s.count("éé") != 2 || t.count(v_s, "éé") != 2) { throw Wrong(); }
+    string s = "é".repeat(4);
+    if (s.count("éé") != 2 || t.count(s, "éé") != 2) { throw Wrong(); }
 }'''
     probe('''exception Wrong {}
 void main() {
@@ -69,10 +69,10 @@ void main() {
     }"""))
     probe("""exception Wrong {}
 void main() {
-    bool v_caught = false;
+    bool caught = false;
     try { "abc".repeat(40).count("a"); }
-    catch (OutOfMemoryException v_error) { v_caught = true; }
-    if (!v_caught || "aba".count("a") != 2) { throw Wrong(); }
+    catch (OutOfMemoryException errorValue) { caught = true; }
+    if (!caught || "aba".count("a") != 2) { throw Wrong(); }
 }""", "meo_text_count")
     operations.write_bytes(saved)
     probe('''import std.text as t;
@@ -81,32 +81,32 @@ exception Wrong {}
 exception Failed {}
 string failPart() { throw Failed(); }
 class Order {
-    int64 v_calls;
+    int64 callsValue;
     string next() {
-        this?.v_calls = this?.v_calls + 1;
-        if ((this?.v_calls ?? 0) == 1) { return "abab"; }
+        this?.callsValue = this?.callsValue + 1;
+        if ((this?.callsValue ?? 0) == 1) { return "abab"; }
         return "ab";
     }
 }
 void main() {
-    NativeBuffer s_data = new NativeBuffer(3);
-    NativeBuffer w_data = s_data;
-    s_data[0] = 97; s_data[1] = 0; s_data[2] = 97;
-    string v_text = t.decodeUtf8(w_data, 0, 3);
-    if (v_text.count(t.decodeUtf8(w_data, 1, 1)) != 1 ||
-        t.count(v_text, "a") != 2) { throw Wrong(); }
-    Order s_order = new Order();
-    if (s_order.next().count(s_order.next()) != 2 || s_order.v_calls != 2) { throw Wrong(); }
+    own NativeBuffer dataOwner = new NativeBuffer(3);
+    weak NativeBuffer dataView = dataOwner;
+    dataOwner[0] = 97; dataOwner[1] = 0; dataOwner[2] = 97;
+    string textValue2 = t.decodeUtf8(dataView, 0, 3);
+    if (textValue2.count(t.decodeUtf8(dataView, 1, 1)) != 1 ||
+        t.count(textValue2, "a") != 2) { throw Wrong(); }
+    own Order orderOwner = new Order();
+    if (orderOwner.next().count(orderOwner.next()) != 2 || orderOwner.callsValue != 2) { throw Wrong(); }
     try { "abc".repeat(40).count(failPart()); }
-    catch (Failed v_error) { return; }
+    catch (Failed errorValue) { return; }
     throw Wrong();
 }''', "meo_text_count")
     probe('int64 dead() { return "a".count(""); } void main() {}', None)
-    wrapper.write_text(original.split("extern")[0] + "public int64 count(string v_receiver, "
-                       "string v_part) { return 123; }")
+    wrapper.write_text(original.split("extern")[0] + "public int64 count(string receiverValue, "
+                       "string partValue) { return 123; }")
     probe(both.replace("!= 2", "!= 123"), None)
-    wrapper.write_text(original.replace("meo_text_count(v_receiver, v_part)",
-                                        "meo_text_count(v_receiver, true)"))
+    wrapper.write_text(original.replace("meo_text_count(receiverValue, partValue)",
+                                        "meo_text_count(receiverValue, true)"))
     source.write_text(both, encoding="utf-8")
     run(root, compiler, "--emit-c", source, output, error="expected string")
     wrapper.write_text(original)
@@ -115,8 +115,8 @@ void main() {
                         encoding="utf-8")
     probe(both, "sampleCount")
 
-    dep = package(root, "views", '''extern "C" int64 sampleBytes(c_in string v_s);
-public int64 size(string v_s) { unsafe { return sampleBytes(v_s); } }''')
+    dep = package(root, "views", '''extern "C" int64 sampleBytes(c_in string s);
+public int64 size(string s) { unsafe { return sampleBytes(s); } }''')
     with (dep / "meo.toml").open("a") as manifest:
         manifest.write('[native]\nsource="views.h"\n')
     (dep / "views.h").write_text(

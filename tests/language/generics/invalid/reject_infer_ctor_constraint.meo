@@ -1,2 +1,2 @@
-T cell<T : integer>(T v_item) { return v_item; }
+T cell<T : integer>(T itemValue) { return itemValue; }
 void main() { cell("bad"); }

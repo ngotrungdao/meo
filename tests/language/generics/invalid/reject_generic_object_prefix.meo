@@ -1,2 +1,2 @@
-void invalid<T : object>(T e_item) {}
+void invalid<T : object>(embed T itemChild) {}
 void main() {}

@@ -1,4 +1,4 @@
-class Note { string v_text; }
+class Note { string textValue2; }
 void main() {
-    Note s_note = new Note();
+    own Note noteOwner = new Note();
     /* block comment intentionally has no closing delimiter

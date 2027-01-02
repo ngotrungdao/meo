@@ -92,8 +92,8 @@ Meo reference or second event loop is needed. The [desktop loop](../../applicati
 owns the strong session and view separately. Application state stays in the
 view and survives renderer recreation.
 
-1. Create `sdl.Event s_event = new sdl.Event();` once, then poll the single
-   SDL queue with `s_app.nextEvent(v_wait, s_text, s_event)` on the creating thread.
+1. Create `sdl.Event eventOwner = new sdl.Event();` once, then poll the single
+   SDL queue with `app.nextEvent(waitValue, textOwner, eventOwner)` on the creating thread.
    Text is copied into a caller-owned buffer and decoded to an independent
    string before returning. Route each event to its window in order. Pass
    quit to every session. An empty event is an explicit request to redraw.
@@ -105,7 +105,7 @@ view and survives renderer recreation.
    cancellation and suspension clear held input. Focus loss and suspension
    also stop text input. A focused restore restarts it if requested.
 3. The session opens the top-level panel, lends its context and input to
-   `View.layout(ui.Context w_ui, gui.Input w_input)` and ends the panel.
+   `View.layout(ui.Context uiView, gui.Input inputView)` and ends the panel.
    Use only layout, widget and nested scope methods inside that call.
    Keep both weak parameters local. The input expires after layout. End every
    opened inner scope normally. Early return from a complete layout is safe.

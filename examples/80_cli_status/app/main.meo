@@ -11,10 +11,10 @@ void main() {
             return;
         }
 
-        string v_name = process.argumentAt(0) ?? "";
-        print(`Hello, ${v_name}!`);
-    } catch (process.ProcessError v_error) {
+        string nameValue = process.argumentOr(0, "");
+        print(`Hello, ${nameValue}!`);
+    } catch (process.ProcessError errorValue) {
         process.setExitCode(1);
-        console.writeError(`Process error: ${v_error.v_operation} (code ${v_error.v_code})\n`);
+        console.writeError(`Process error: ${errorValue.operationValue} (code ${errorValue.codeValue})\n`);
     }
 }

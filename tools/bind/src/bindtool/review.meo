@@ -8,452 +8,455 @@ import std.order;
 import std.process;
 import std.text;
 
-string compactObject(string v_data) {
-    return authorJson(v_data, false, v_data.byteLength() * 6 + 16);
+string compactObject(string dataValue) {
+    return authorJson(dataValue, false, dataValue.byteLength() * 6 + 16);
 }
 
-void keyList(json.Document w_doc, json.Node w_parent, List<string> w_keys) {
-    if (w_doc?.kind(w_parent) != json.Kind.Object) { throw ReviewError("expected object"); }
-    json.Node w_it = w_doc?.first(w_parent);
-    while (w_it != null) {
-        json.Node w_row = w_it;
-        w_keys?.add(w_doc?.key(w_row) ?? throw ReviewError("expired document"));
-        w_it = w_doc?.next(w_parent, w_row);
+void keyList(weak json.Document doc, weak json.Node parentView, weak List<string> keysView) {
+    if ((doc?.kind(parentView) ?? throw ReviewError("expired input")) != json.Kind.Object) { throw ReviewError("expected object"); }
+    weak json.Node itView = doc?.first(parentView);
+    while (itView != null) {
+        weak json.Node row = itView;
+        keysView?.add(doc?.key(row) ?? throw ReviewError("expired document"));
+        itView = doc?.next(parentView, row);
     }
-    order.sortStrings(w_keys);
+    order.sortStrings(keysView);
 }
 
 // The fresh serialization gives an exact upper bound for a matching report.
 // A larger submitted document is a mismatch and still receives a full diff.
-bool matchesReport(json.Document w_doc,json.Node w_report,string v_fresh) {
-    try { return w_doc?.encodeNode(w_report,false,v_fresh.byteLength()) == v_fresh; }
-    catch (json.JsonError v_error) {
-        if (v_error.v_reason != "output limit") { throw v_error; }
+bool matchesReport(weak json.Document doc,weak json.Node reportView,string freshValue) {
+    try { return (doc?.encodeNode(reportView,false,freshValue.byteLength()) ?? throw ReviewError("expired input")) == freshValue; }
+    catch (json.JsonError errorValue) {
+        if (errorValue.reasonValue != "output limit") { throw errorValue; }
         return false;
     }
 }
 
-string replayReport(Command w_cmd, string v_root, json.Document w_doc, json.Node w_report, string? v_header) {
-    if (w_doc?.child(w_report, "inspection") == null || w_doc?.child(w_report, "provider") == null) {
+string replayReport(weak Command cmd, string rootValue, weak json.Document doc, weak json.Node reportView, bool hasHeader, string headerValue) {
+    if (doc?.child(reportView, "inspection") == null || doc?.child(reportView, "provider") == null) {
         throw ReviewError("inspect with --provider-version-file before author review");
     }
-    json.Node w_surface = field(w_doc, w_report, "discovery");
-    List<string> s_symbols = new List<string>();
-    List<string> w_symbols = s_symbols;
-    keyList(w_doc, field(w_doc, w_surface, "requested"), w_symbols);
-    string v_version = property(w_doc, field(w_doc, w_report, "provider"), "path");
-    List<string> s_constants = new List<string>();
-    List<string> w_constants = s_constants;
-    if (w_doc?.child(w_report, "constants") != null) { keyList(w_doc, field(w_doc, w_report, "constants"), w_constants); }
-    List<string> s_roots = new List<string>();
-    List<string> w_roots = s_roots;
-    json.Node w_dirs = field(w_doc, w_surface, "public_roots");
-    json.Node w_it = w_doc?.first(w_dirs);
-    while (w_it != null) {
-        json.Node w_dir = w_it;
-        s_roots.add(w_doc?.value(w_dir) ?? throw ReviewError("invalid public root"));
-        w_it = w_doc?.next(w_dirs, w_dir);
+    weak json.Node surface = field(doc, reportView, "discovery");
+    own List<string> symbolsOwner = new List<string>();
+    weak List<string> symbolsView = &symbolsOwner;
+    keyList(doc, field(doc, surface, "requested"), symbolsView);
+    string versionValue = property(doc, field(doc, reportView, "provider"), "path");
+    own List<string> constantsOwner = new List<string>();
+    weak List<string> constantsView = &constantsOwner;
+    if (doc?.child(reportView, "constants") != null) { keyList(doc, field(doc, reportView, "constants"), constantsView); }
+    own List<string> roots = new List<string>();
+    weak List<string> rootsView = &roots;
+    weak json.Node dirs = field(doc, surface, "public_roots");
+    weak json.Node itView = doc?.first(dirs);
+    while (itView != null) {
+        weak json.Node dirView = itView;
+        roots.add(doc?.value(dirView) ?? throw ReviewError("invalid public root"));
+        itView = doc?.next(dirs, dirView);
     }
-    string? v_delivery = null;
-    if (w_doc?.child(w_report, "delivery") != null) { v_delivery = property(w_doc,field(w_doc,w_report,"delivery"),"config"); }
-    string v_text = inspectHeader(v_root, w_cmd?.v_compiler ?? "", v_header ?? property(w_doc, w_surface, "entry"), v_version, w_symbols, w_constants, w_roots, v_delivery);
-    string v_fresh = authorJson(v_text, false, v_documentLimit);
-    if (!matchesReport(w_doc,w_report,v_fresh)) {
-        json.Document s_after = new json.Document(v_fresh, v_documentLimit, v_documentLimit, 100);
-        json.Document w_after = s_after;
-        throw ReviewError("inspection changed, review affected contracts again: " + changes(w_doc, w_after));
+    string deliveryValue = "";
+    if (doc?.child(reportView, "delivery") != null) { deliveryValue = property(doc,field(doc,reportView,"delivery"),"config"); }
+    if (!hasHeader) { headerValue = property(doc, surface, "entry"); }
+    string textValue2 = inspectHeader(rootValue, cmd?.compilerValue ?? "", headerValue, true, versionValue, symbolsView, constantsView, rootsView, doc?.child(reportView, "delivery") != null, deliveryValue);
+    string freshValue = authorJson(textValue2, false, documentLimit);
+    if (!matchesReport(doc,reportView,freshValue)) {
+        own json.Document afterOwner = new json.Document(freshValue, documentLimit, documentLimit, 100);
+        weak json.Document afterView = &afterOwner;
+        throw ReviewError("inspection changed, review affected contracts again: " + changes(doc, afterView));
     }
-    return v_fresh;
+    return freshValue;
 }
 
-string valueSlot(string v_type, string? v_param, bool v_draft) {
-    string v_kind = "value";
-    string v_promise = "Pass by value without retaining storage.";
-    if (v_type == "void") { v_kind = "void"; v_promise = "No result."; }
-    string v_decision = "{\"kind\":" + quoted(v_kind) + "}";
-    if (v_draft) { return v_decision; }
-    string v_extra = "";
-    if (v_param != null) { v_extra = ",\"name\":" + (v_param ?? "null"); }
-    return "{\"decision\":" + v_decision + ",\"promise\":" + quoted(v_promise) + ",\"type\":" + quoted(v_type) + v_extra + "}";
+string valueSlot(string typeValue, string paramValue, bool draftValue) {
+    string kindValue = "value";
+    string promiseValue = "Pass by value without retaining storage.";
+    if (typeValue == "void") { kindValue = "void"; promiseValue = "No result."; }
+    string decisionValue = "{\"kind\":" + quoted(kindValue) + "}";
+    if (draftValue) { return decisionValue; }
+    string extraValue = "";
+    if (paramValue != "") { extraValue = ",\"name\":" + paramValue; }
+    return "{\"decision\":" + decisionValue + ",\"promise\":" + quoted(promiseValue) + ",\"type\":" + quoted(typeValue) + extraValue + "}";
 }
 
-void selectedNames(json.Document w_doc,json.Node w_report,List<string> w_names) {
-    json.Node w_scope = field(w_doc,w_report,"discovery");
-    json.Node w_requested = field(w_doc,w_scope,"requested");
-    if (w_doc?.first(w_requested) != null) { keyList(w_doc,w_requested,w_names); }
-    else { keyList(w_doc,field(w_doc,w_report,"declarations"),w_names); }
+void selectedNames(weak json.Document doc,weak json.Node reportView,weak List<string> namesView) {
+    weak json.Node scopeView = field(doc,reportView,"discovery");
+    weak json.Node requestedView = field(doc,scopeView,"requested");
+    if (doc?.first(requestedView) != null) { keyList(doc,requestedView,namesView); }
+    else { keyList(doc,field(doc,reportView,"declarations"),namesView); }
 }
 
-string draftSlot(json.Document w_doc, json.Node w_node, bool v_result) {
-    if (part(w_doc,w_node,"pointer_depth") == "0" && w_doc?.child(w_node,"base") != null) {
-        string v_type = property(w_doc,w_node,"base");
-        if (v_type != "void" || v_result) { return valueSlot(v_type,null,true); }
+string draftSlot(weak json.Document doc, weak json.Node nodeView, bool resultValue) {
+    if (part(doc,nodeView,"pointer_depth") == "0" && doc?.child(nodeView,"base") != null) {
+        string typeValue = property(doc,nodeView,"base");
+        if (typeValue != "void" || resultValue) { return valueSlot(typeValue,"",true); }
     }
     return "{\"kind\":\"?\"}";
 }
 
-string draftChoices(json.Document w_doc, json.Node w_report) {
-    List<string> s_names = new List<string>();
-    List<string> w_ref_names = s_names;
-    selectedNames(w_doc,w_report,w_ref_names);
-    json.Node w_api = field(w_doc, field(w_doc, w_report, "discovery"), "api");
-    List<embed Option> s_rows = new List<embed Option>();
-    List<embed Option> w_rows = s_rows;
-    for (string v_name in s_names) {
-        if (w_doc?.child(w_api,v_name) == null) { s_rows.add(new Option(v_name,"{}")); continue; }
-        json.Node w_function = field(w_doc,w_api,v_name);
-        if (property(w_doc,w_function,"kind") != "FunctionDecl" || part(w_doc,w_function,"prototype") != "true" ||
-            part(w_doc,w_function,"variadic") == "true" || property(w_doc,w_function,"convention") != "cdecl") {
-            s_rows.add(new Option(v_name,"{}"));
+string draftChoices(weak json.Document doc, weak json.Node reportView) {
+    own List<string> namesOwner = new List<string>();
+    weak List<string> ref_names = &namesOwner;
+    selectedNames(doc,reportView,ref_names);
+    weak json.Node apiView = field(doc, field(doc, reportView, "discovery"), "api");
+    own List<embed Option> rowsOwner = new List<embed Option>();
+    weak List<embed Option> rowsView = &rowsOwner;
+    for (string nameValue in namesOwner) {
+        if (doc?.child(apiView,nameValue) == null) { rowsOwner.add(new Option(nameValue,"{}")); continue; }
+        weak json.Node functionView = field(doc,apiView,nameValue);
+        if (property(doc,functionView,"kind") != "FunctionDecl" || part(doc,functionView,"prototype") != "true" ||
+            part(doc,functionView,"variadic") == "true" || property(doc,functionView,"convention") != "cdecl") {
+            rowsOwner.add(new Option(nameValue,"{}"));
             continue;
         }
-        json.Node w_args = field(w_doc,w_function,"parameters");
-        json.Node w_next = w_doc?.first(w_args);
-        List<string> s_slots = new List<string>();
-        while (w_next != null) {
-            json.Node w_arg = w_next;
-            s_slots.add(draftSlot(w_doc,w_arg,false));
-            w_next = w_doc?.next(w_args,w_arg);
+        weak json.Node argsView = field(doc,functionView,"parameters");
+        weak json.Node nextView = doc?.first(argsView);
+        own List<string> slots = new List<string>();
+        while (nextView != null) {
+            weak json.Node arg = nextView;
+            slots.add(draftSlot(doc,arg,false));
+            nextView = doc?.next(argsView,arg);
         }
-        s_rows.add(new Option(v_name, "{\"call\":{\"blocking\":\"?\",\"errors\":\"?\",\"thread\":\"?\"},\"result\":" +
-            draftSlot(w_doc,field(w_doc,w_function,"result"),true) + ",\"parameters\":[" + s_slots.join(",") + "]}"));
+        rowsOwner.add(new Option(nameValue, "{\"call\":{\"blocking\":\"?\",\"errors\":\"?\",\"thread\":\"?\"},\"result\":" +
+            draftSlot(doc,field(doc,functionView,"result"),true) + ",\"parameters\":[" + slots.join(",") + "]}"));
     }
-    return "{\"schema\":1,\"inspection\":" + part(w_doc, w_report, "inspection") + ",\"rules\":{},\"functions\":" + pairsObject(w_rows) + "}";
+    return "{\"schema\":1,\"inspection\":" + part(doc, reportView, "inspection") + ",\"rules\":{},\"functions\":" + pairsObject(rowsView) + "}";
 }
 
 class Resolution {
-    string v_value;
-    string v_provenance;
+    string valueData;
+    string provenance;
 
-    void assign(string v_value, string v_provenance) {
-        this?.v_value = v_value;
-        this?.v_provenance = v_provenance;
+    void assign(string valueData, string provenance) {
+        this?.valueData = valueData;
+        this?.provenance = provenance;
     }
 }
 
-void resolveChoice(json.Document w_doc, json.Node w_spec, json.Node w_rules, Set<string> w_used, Resolution w_output) {
-    if (w_doc?.kind(w_spec) != json.Kind.Object) { throw ReviewError("expected an explicit decision"); }
-    if (w_doc?.child(w_spec, "use") == null) { w_output?.assign(fragment(w_doc, w_spec), ""); return; }
-    string v_name = property(w_doc, w_spec, "use");
-    if (part(w_doc, w_spec, "use") != quoted(v_name)) { throw ReviewError("expected rule name"); }
-    json.Node w_rule = requiredNode(w_doc?.child(w_rules, v_name), "unknown rule '" + v_name + "'");
-    if (!cIdentifier(v_name) || w_doc?.kind(w_rule) != json.Kind.Object || w_doc?.first(w_rule) == null ||
-        w_doc?.child(w_rule,"use") != null || w_doc?.child(w_rule,"override") != null || w_doc?.child(w_rule,"reason") != null) {
-        throw ReviewError(v_name + ": expected a named, non-recursive decision rule");
+void resolveChoice(weak json.Document doc, weak json.Node spec, weak json.Node rulesView, weak Set<string> usedView, weak Resolution outputView) {
+    if ((doc?.kind(spec) ?? throw ReviewError("expired input")) != json.Kind.Object) { throw ReviewError("expected an explicit decision"); }
+    if (doc?.child(spec, "use") == null) { outputView?.assign(fragment(doc, spec), ""); return; }
+    string nameValue = property(doc, spec, "use");
+    if (part(doc, spec, "use") != quoted(nameValue)) { throw ReviewError("expected rule name"); }
+    weak json.Node ruleView = requiredNode(doc?.child(rulesView, nameValue), "unknown rule '" + nameValue + "'");
+    if (!cIdentifier(nameValue) || (doc?.kind(ruleView) ?? throw ReviewError("expired input")) != json.Kind.Object || doc?.first(ruleView) == null ||
+        doc?.child(ruleView,"use") != null || doc?.child(ruleView,"override") != null || doc?.child(ruleView,"reason") != null) {
+        throw ReviewError(nameValue + ": expected a named, non-recursive decision rule");
     }
-    w_used?.add(v_name);
-    string v_prefix = ",\"rule\":" + quoted(v_name);
-    string v_base = "{\"use\":" + quoted(v_name);
-    if (w_doc?.child(w_spec, "override") == null) {
-        if (fragment(w_doc, w_spec) != compactObject(v_base + "}")) { throw ReviewError("reason without override"); }
-        w_output?.assign(fragment(w_doc, w_rule), v_prefix); return;
+    usedView?.add(nameValue);
+    string prefixValue = ",\"rule\":" + quoted(nameValue);
+    string baseValue = "{\"use\":" + quoted(nameValue);
+    if (doc?.child(spec, "override") == null) {
+        if (fragment(doc, spec) != compactObject(baseValue + "}")) { throw ReviewError("reason without override"); }
+        outputView?.assign(fragment(doc, ruleView), prefixValue); return;
     }
-    string v_reason = property(w_doc, w_spec, "reason");
-    string v_token = v_reason.trim().toLower();
-    if (v_token == "" || v_token == "unknown" || v_token == "?" || v_token == "todo" || v_token == "unspecified") {
+    string reasonValue = property(doc, spec, "reason");
+    string tokenValue = reasonValue.trim().toLower();
+    if (tokenValue == "" || tokenValue == "unknown" || tokenValue == "?" || tokenValue == "todo" || tokenValue == "unspecified") {
         throw ReviewError("a specific reason is required");
     }
-    json.Node w_patch = field(w_doc, w_spec, "override");
-    List<string> s_keys = new List<string>();
-    List<string> w_ref_keys = s_keys;
-    keyList(w_doc, w_patch, w_ref_keys);
-    if (s_keys.count() == 0) { throw ReviewError("empty rule override"); }
-    if (fragment(w_doc, w_spec) != compactObject(v_base + ",\"override\":" + fragment(w_doc,w_patch) +
-        ",\"reason\":" + quoted(v_reason) + "}")) { throw ReviewError("unknown or conflicting review fields"); }
-    List<embed Option> s_pairs = new List<embed Option>();
-    List<embed Option> w_pairs = s_pairs;
-    List<string> s_fields = new List<string>();
-    List<string> w_fields = s_fields;
-    keyList(w_doc, w_rule, w_fields);
-    for (string v_field in s_fields) {
-        if (!s_keys.contains(v_field)) { s_pairs.add(new Option(v_field,part(w_doc,w_rule,v_field))); }
+    weak json.Node patch = field(doc, spec, "override");
+    own List<string> keysOwner = new List<string>();
+    weak List<string> ref_keys = &keysOwner;
+    keyList(doc, patch, ref_keys);
+    if (keysOwner.count() == 0) { throw ReviewError("empty rule override"); }
+    if (fragment(doc, spec) != compactObject(baseValue + ",\"override\":" + fragment(doc,patch) +
+        ",\"reason\":" + quoted(reasonValue) + "}")) { throw ReviewError("unknown or conflicting review fields"); }
+    own List<embed Option> pairs = new List<embed Option>();
+    weak List<embed Option> pairsView = &pairs;
+    own List<string> fieldsOwner = new List<string>();
+    weak List<string> fieldsView = &fieldsOwner;
+    keyList(doc, ruleView, fieldsView);
+    for (string fieldValue in fieldsOwner) {
+        if (!keysOwner.contains(fieldValue)) { pairs.add(new Option(fieldValue,part(doc,ruleView,fieldValue))); }
     }
-    for (string v_key in s_keys) { s_pairs.add(new Option(v_key,part(w_doc,w_patch,v_key))); }
-    w_output?.assign(compactObject(pairsObject(w_pairs)), v_prefix + ",\"overridden\":" + textArray(w_ref_keys) + ",\"reason\":" + quoted(v_reason));
+    for (string keyValue in keysOwner) { pairs.add(new Option(keyValue,part(doc,patch,keyValue))); }
+    outputView?.assign(compactObject(pairsObject(pairsView)), prefixValue + ",\"overridden\":" + textArray(ref_keys) + ",\"reason\":" + quoted(reasonValue));
 }
 
-string decisionOrigin(json.Document w_doc,json.Node w_surface,json.Node w_api,string v_name) {
-    json.Node w_requests = field(w_doc,w_surface,"requested");
-    json.Node w_request = w_doc?.child(w_requests,v_name);
-    json.Node w_where = null;
-    if (w_request != null) { w_where = w_doc?.child(w_request,"location"); }
-    if (w_where == null && w_doc?.child(w_api,"sites") != null) {
-        json.Node w_site = requiredNode(w_doc?.first(field(w_doc,w_api,"sites")), "missing declaration site");
-        w_where = field(w_doc,w_site,"location");
+string decisionOrigin(weak json.Document doc,weak json.Node surface,weak json.Node apiView,string nameValue) {
+    weak json.Node requestsView = field(doc,surface,"requested");
+    weak json.Node requestView = doc?.child(requestsView,nameValue);
+    weak json.Node whereView = null;
+    if (requestView != null) { whereView = doc?.child(requestView,"location"); }
+    if (whereView == null && doc?.child(apiView,"sites") != null) {
+        weak json.Node siteView = requiredNode(doc?.first(field(doc,apiView,"sites")), "missing declaration site");
+        whereView = field(doc,siteView,"location");
     }
-    if (w_where == null) { return property(w_doc,w_surface,"entry"); }
-    json.Node w_loc = nodeOr(w_where, w_surface);
-    return property(w_doc,w_loc,"file") + ":" + property(w_doc,w_loc,"line") + ":" + property(w_doc,w_loc,"column");
+    if (whereView == null) { return property(doc,surface,"entry"); }
+    weak json.Node loc = nodeOr(whereView, surface);
+    return property(doc,loc,"file") + ":" + property(doc,loc,"line") + ":" + property(doc,loc,"column");
 }
 
-string reviewedDirect(json.Document w_report, json.Node w_api, string v_name, json.Document w_doc, json.Node w_choice,
-                      List<string> w_selected, json.Node w_rules, Set<string> w_used,string v_origin,
-                      Set<string> w_locals, Set<string> w_externals,json.Node w_surfaceApi) {
-    string v_source = "{\"source\":" + quoted(v_origin);
-    string v_skip = "exclude";
-    string v_outcome = "rejection";
-    if (w_doc?.child(w_choice, "manual") != null) { v_skip = "manual"; v_outcome = "manual adapter"; }
-    if (w_doc?.child(w_choice, v_skip) != null) {
-        string v_reason = property(w_doc, w_choice, v_skip);
-        string v_test = v_reason.trim().toLower();
-        if (v_test == "" || v_test == "?" || v_test == "unknown" || v_test == "todo" || v_test == "unspecified" ||
-            fragment(w_doc, w_choice) != compactObject("{" + quoted(v_skip) + ":" + quoted(v_reason) + "}")) {
+string reviewedDirect(weak json.Document reportView, weak json.Node apiView, string nameValue, weak json.Document doc, weak json.Node choice,
+                      weak List<string> selectedView, weak json.Node rulesView, weak Set<string> usedView,string originValue,
+                      weak Set<string> locals, weak Set<string> externals,weak json.Node surfaceApi) {
+    string sourceValue = "{\"source\":" + quoted(originValue);
+    string skip = "exclude";
+    string outcomeValue = "rejection";
+    if (doc?.child(choice, "manual") != null) { skip = "manual"; outcomeValue = "manual adapter"; }
+    if (doc?.child(choice, skip) != null) {
+        string reasonValue = property(doc, choice, skip);
+        string test = reasonValue.trim().toLower();
+        if (test == "" || test == "?" || test == "unknown" || test == "todo" || test == "unspecified" ||
+            fragment(doc, choice) != compactObject("{" + quoted(skip) + ":" + quoted(reasonValue) + "}")) {
             throw ReviewError("a specific reason is required");
         }
-        return v_source + "," + quoted(v_skip) + ":" + quoted(v_reason) + ",\"binding\":{\"reason\":" + quoted(v_reason) +
-            ",\"outcome\":" + quoted(v_outcome) + "}}";
+        return sourceValue + "," + quoted(skip) + ":" + quoted(reasonValue) + ",\"binding\":{\"reason\":" + quoted(reasonValue) +
+            ",\"outcome\":" + quoted(outcomeValue) + "}}";
     }
-    if (w_doc?.child(w_choice,"accessors") != null) {
-        obligation(w_doc?.child(w_choice,"owner") == null && w_doc?.child(w_choice,"byte_adapter") == null,"conflicting adapter settings");
+    if (doc?.child(choice,"accessors") != null) {
+        obligation(doc?.child(choice,"owner") == null && doc?.child(choice,"byte_adapter") == null,"conflicting adapter settings");
     }
-    Resolution s_resolved = new Resolution();
-    Resolution w_resolved = s_resolved;
-    resolveChoice(w_doc,field(w_doc,w_choice,"call"),w_rules,w_used, w_resolved);
-    json.Document s_call = new json.Document(s_resolved.v_value, v_documentLimit, v_documentLimit, 100);
-    json.Document w_ref_call = s_call;
-    obligation(part(w_report,w_api,"prototype") == "true" && part(w_report,w_api,"variadic") != "true" &&
-        property(w_report,w_api,"convention") == "cdecl","expected a fixed C prototype");
-    json.Node w_call = s_call.root();
-    string v_block = property(w_ref_call, w_call, "blocking");
-    string v_thread = property(w_ref_call, w_call, "thread");
-    string v_errors = "";
-    string v_errorJson = part(w_ref_call,w_call,"errors");
-    json.Node w_status = field(w_report,w_api,"result");
-    if (v_errorJson.startsWith("{")) {
-        json.Node w_errorNode = field(w_ref_call,w_call,"errors");
-        json.Node w_list = field(w_ref_call,w_errorNode,"success");
-        obligation(property(w_report,w_status,"base") == "int" && part(w_report,w_status,"pointer_depth") == "0" &&
-            s_call.kind(w_list) == json.Kind.Array && v_errorJson == "{\"success\":" + fragment(w_ref_call,w_list) + "}","expected C int result codes");
-        Set<int64> s_codes = new Set<int64>();
-        json.Node w_nextCode = s_call.first(w_list);
-        while (w_nextCode != null) {
-            json.Node w_node = w_nextCode;
-            int64 v_code = fragment(w_ref_call,w_node).tryParseInt64() ?? throw ReviewError("expected C int");
-            obligation(v_code >= -2147483648 && v_code <= 2147483647 && !s_codes.contains(v_code),"invalid or duplicate C int");
-            s_codes.add(v_code);
-            w_nextCode = s_call.next(w_list,w_node);
+    own Resolution resolved = new Resolution();
+    weak Resolution resolvedView = &resolved;
+    resolveChoice(doc,field(doc,choice,"call"),rulesView,usedView, resolvedView);
+    own json.Document callOwner = new json.Document(resolved.valueData, documentLimit, documentLimit, 100);
+    weak json.Document ref_call = &callOwner;
+    obligation(part(reportView,apiView,"prototype") == "true" && part(reportView,apiView,"variadic") != "true" &&
+        property(reportView,apiView,"convention") == "cdecl","expected a fixed C prototype");
+    weak json.Node callView = callOwner.root();
+    string blockValue = property(ref_call, callView, "blocking");
+    string threadValue = property(ref_call, callView, "thread");
+    string errorsValue = "";
+    string errorJson = part(ref_call,callView,"errors");
+    weak json.Node statusView = field(reportView,apiView,"result");
+    if (errorJson.startsWith("{")) {
+        weak json.Node errorNode = field(ref_call,callView,"errors");
+        weak json.Node listView = field(ref_call,errorNode,"success");
+        obligation(property(reportView,statusView,"base") == "int" && part(reportView,statusView,"pointer_depth") == "0" &&
+            callOwner.kind(listView) == json.Kind.Array && errorJson == "{\"success\":" + fragment(ref_call,listView) + "}","expected C int result codes");
+        own Set<int64> codesOwner = new Set<int64>();
+        weak json.Node nextCode = callOwner.first(listView);
+        while (nextCode != null) {
+            weak json.Node nodeView = nextCode;
+            int64 codeValue = requiredNumber(fragment(ref_call,nodeView), "expected C int");
+            obligation(codeValue >= -2147483648 && codeValue <= 2147483647 && !codesOwner.contains(codeValue),"invalid or duplicate C int");
+            codesOwner.add(codeValue);
+            nextCode = callOwner.next(listView,nodeView);
         }
-        obligation(s_codes.count() != 0,"missing success codes");
+        obligation(codesOwner.count() != 0,"missing success codes");
     } else {
-        v_errors = property(w_ref_call,w_call,"errors");
-        obligation(v_errorJson == quoted(v_errors),"expected error policy");
-        reviewedPredicate(w_report,w_status,v_errors,false);
+        errorsValue = property(ref_call,callView,"errors");
+        obligation(errorJson == quoted(errorsValue),"expected error policy");
+        reviewedPredicate(reportView,statusView,errorsValue,false);
     }
-    string v_local = v_name;
-    string v_alias = "";
-    if (w_doc?.child(w_choice,"name") != null) {
-        v_local = property(w_doc,w_choice,"name");
-        obligation(identifier(v_local),"expected a Meo binding name");
-        v_alias = ",\"name\":" + quoted(v_local);
+    string localValue = nameValue;
+    string aliasValue = "";
+    if (doc?.child(choice,"name") != null) {
+        localValue = property(doc,choice,"name");
+        obligation(identifier(localValue),"expected a Meo binding name");
+        aliasValue = ",\"name\":" + quoted(localValue);
     }
-    if (w_doc?.child(w_choice,"accessors") != null) { v_alias = v_alias + ",\"accessors\":" + part(w_doc,w_choice,"accessors"); }
-    if (w_doc?.child(w_choice,"macro") != null) { v_alias = v_alias + ",\"macro\":" + part(w_doc,w_choice,"macro"); }
-    if (w_doc?.child(w_choice,"variadic") != null) { v_alias = v_alias + ",\"variadic\":" + part(w_doc,w_choice,"variadic"); }
-    if (w_doc?.child(w_choice,"owner") != null) { v_alias = v_alias + ",\"owner\":" + part(w_doc,w_choice,"owner"); }
-    if (w_doc?.child(w_choice,"byte_adapter") != null) { v_alias = v_alias + ",\"byte_adapter\":" + part(w_doc,w_choice,"byte_adapter"); }
-    if (v_block != "never" && v_block != "may-block") { throw ReviewError("invalid blocking"); }
-    if (v_thread != "owner" && v_thread != "any" && v_thread != "main") { throw ReviewError("invalid thread"); }
-    string v_policy = "{\"errors\":" + v_errorJson + ",\"thread\":" + quoted(v_thread) + ",\"blocking\":" + quoted(v_block) + "}";
-    if (s_resolved.v_value != compactObject(v_policy) ||
-        fragment(w_doc,w_choice) != compactObject("{\"call\":" + part(w_doc,w_choice,"call") +
-        ",\"parameters\":" + part(w_doc,w_choice,"parameters") + ",\"result\":" + part(w_doc,w_choice,"result") + v_alias + "}")) {
+    if (doc?.child(choice,"accessors") != null) { aliasValue = aliasValue + ",\"accessors\":" + part(doc,choice,"accessors"); }
+    if (doc?.child(choice,"macro") != null) { aliasValue = aliasValue + ",\"macro\":" + part(doc,choice,"macro"); }
+    if (doc?.child(choice,"variadic") != null) { aliasValue = aliasValue + ",\"variadic\":" + part(doc,choice,"variadic"); }
+    if (doc?.child(choice,"owner") != null) { aliasValue = aliasValue + ",\"owner\":" + part(doc,choice,"owner"); }
+    if (doc?.child(choice,"byte_adapter") != null) { aliasValue = aliasValue + ",\"byte_adapter\":" + part(doc,choice,"byte_adapter"); }
+    if (blockValue != "never" && blockValue != "may-block") { throw ReviewError("invalid blocking"); }
+    if (threadValue != "owner" && threadValue != "any" && threadValue != "main") { throw ReviewError("invalid thread"); }
+    string policyValue = "{\"errors\":" + errorJson + ",\"thread\":" + quoted(threadValue) + ",\"blocking\":" + quoted(blockValue) + "}";
+    if (resolved.valueData != compactObject(policyValue) ||
+        fragment(doc,choice) != compactObject("{\"call\":" + part(doc,choice,"call") +
+        ",\"parameters\":" + part(doc,choice,"parameters") + ",\"result\":" + part(doc,choice,"result") + aliasValue + "}")) {
         throw ReviewError("expected explicit value decisions");
     }
-    CheckedSlots s_slots = new CheckedSlots();
-    CheckedSlots w_slots = s_slots;
-    reviewedSlots(w_report,w_api,w_doc,w_choice,w_rules,w_used,v_errors, w_slots);
-    string v_scalar = "false";
-    if (property(w_report,w_api,"classification") == "scalar-candidate") { v_scalar = "true"; }
-    string v_out = "direct binding";
-    if (part(w_report,w_api,"requires_wrapper") == "true") { v_out = "generated adapter"; }
-    if (s_slots.v_wrapper) { v_out = "generated adapter"; }
-    if (w_doc?.child(w_choice,"byte_adapter") != null) {
-        v_out = "generated adapter";
-        try { bytePlan(w_doc,field(w_doc,w_choice,"byte_adapter"),w_report,w_api,s_slots.v_json,v_errors); s_slots.v_reason = ""; }
-        catch (ReviewError v_byte) { s_slots.v_reason = v_byte.v_message; }
+    own CheckedSlots slots = new CheckedSlots();
+    weak CheckedSlots slotsView = &slots;
+    reviewedSlots(reportView,apiView,doc,choice,rulesView,usedView,errorsValue, slotsView);
+    string scalarValue = "false";
+    if (property(reportView,apiView,"classification") == "scalar-candidate") { scalarValue = "true"; }
+    string outValue = "direct binding";
+    if (part(reportView,apiView,"requires_wrapper") == "true") { outValue = "generated adapter"; }
+    if (slots.wrapperValue2) { outValue = "generated adapter"; }
+    if (doc?.child(choice,"byte_adapter") != null) {
+        outValue = "generated adapter";
+        try { bytePlan(doc,field(doc,choice,"byte_adapter"),reportView,apiView,slots.jsonValue,errorsValue); slots.reasonValue = ""; }
+        catch (ReviewError byteValue) { slots.reasonValue = byteValue.message; }
     }
-    string v_external = v_name;
-    if (v_out == "generated adapter") { v_external = "meo_wrap_" + v_name; }
-    string v_binding = "{\"outcome\":" + quoted(v_out) + ",\"local\":" + quoted(v_local) + ",\"external\":" + quoted(v_external) + "}";
-    if (!identifier(v_local)) {
-        v_binding = "{\"outcome\":\"rejection\",\"reason\":\"supply a valid local name\"}";
-    } else if (w_report?.child(w_api,"attributes") != null || w_report?.child(w_api,"parameter_attributes") != null) {
-        v_binding = "{\"outcome\":\"rejection\",\"reason\":\"unreviewed ABI attributes\"}";
-    } else if (s_slots.v_reason != "") { v_binding = "{\"outcome\":\"rejection\",\"reason\":" + quoted(s_slots.v_reason) + "}"; }
+    string externalValue = nameValue;
+    if (outValue == "generated adapter") { externalValue = "meo_wrap_" + nameValue; }
+    string bindingValue = "{\"outcome\":" + quoted(outValue) + ",\"local\":" + quoted(localValue) + ",\"external\":" + quoted(externalValue) + "}";
+    if (!identifier(localValue)) {
+        bindingValue = "{\"outcome\":\"rejection\",\"reason\":\"supply a valid local name\"}";
+    } else if (reportView?.child(apiView,"attributes") != null || reportView?.child(apiView,"parameter_attributes") != null) {
+        bindingValue = "{\"outcome\":\"rejection\",\"reason\":\"unreviewed ABI attributes\"}";
+    } else if (slots.reasonValue != "") { bindingValue = "{\"outcome\":\"rejection\",\"reason\":" + quoted(slots.reasonValue) + "}"; }
     else {
-        List<embed Option> s_exports = new List<embed Option>();
-        List<embed Option> w_exports = s_exports;
-        s_exports.add(new Option(v_local,v_external));
-        string v_extra = "";
-        string v_failed = "";
-        try { v_extra = recordPreview(w_report,w_surfaceApi,w_api,w_doc,w_choice,s_slots.v_json,w_exports); }
-        catch (ReviewError v_layout) { v_failed = v_layout.v_message; }
-        if (v_failed != "") { v_binding = "{\"outcome\":\"rejection\",\"reason\":" + quoted(v_failed) + "}"; }
+        own List<embed Option> exportsOwner = new List<embed Option>();
+        weak List<embed Option> exportsView = &exportsOwner;
+        exportsOwner.add(new Option(localValue,externalValue));
+        string extraValue = "";
+        string failedValue = "";
+        try { extraValue = recordPreview(reportView,surfaceApi,apiView,doc,choice,slots.jsonValue,exportsView); }
+        catch (ReviewError layoutValue) { failedValue = layoutValue.message; }
+        if (failedValue != "") { bindingValue = "{\"outcome\":\"rejection\",\"reason\":" + quoted(failedValue) + "}"; }
         else {
-            if (v_extra != "") { v_binding = v_binding.slice(0,v_binding.lastIndexOf("}")) + v_extra + "}"; }
-            for (Option w_export in s_exports) {
-                obligation(w_locals?.contains((w_export?.v_key ?? throw ReviewError("expired Option"))) == false && w_externals?.contains((w_export?.v_value ?? throw ReviewError("expired Option"))) == false,"duplicate binding name");
-                w_locals?.add((w_export?.v_key ?? throw ReviewError("expired Option")));
-                w_externals?.add((w_export?.v_value ?? throw ReviewError("expired Option")));
+            if (extraValue != "") { bindingValue = bindingValue.slice(0,bindingValue.lastIndexOf("}")) + extraValue + "}"; }
+            for (weak Option exportView in exportsOwner) {
+                obligation((locals?.contains((exportView?.keyValue ?? throw ReviewError("expired Option"))) ?? true) == false && (externals?.contains((exportView?.valueData ?? throw ReviewError("expired Option"))) ?? true) == false,"duplicate binding name");
+                locals?.add((exportView?.keyValue ?? throw ReviewError("expired Option")));
+                externals?.add((exportView?.valueData ?? throw ReviewError("expired Option")));
             }
         }
     }
-    w_selected?.add(v_name);
-    return v_source + v_alias + ",\"signature\":" + part(w_report, w_api, "spelling") + ",\"scalar_candidate\":" + v_scalar + ",\"call\":{\"decision\":" +
-        v_policy + s_resolved.v_provenance + "}," + s_slots.v_json + ",\"binding\":" + v_binding + "}";
+    selectedView?.add(nameValue);
+    return sourceValue + aliasValue + ",\"signature\":" + part(reportView, apiView, "spelling") + ",\"scalar_candidate\":" + scalarValue + ",\"call\":{\"decision\":" +
+        policyValue + resolved.provenance + "}," + slots.jsonValue + ",\"binding\":" + bindingValue + "}";
 }
 
-string expandDirect(json.Document w_report, json.Node w_reportNode, json.Document w_doc, json.Node w_choices, List<string> w_selected) {
-    string v_id = part(w_report, w_reportNode, "inspection");
-    if (part(w_doc,w_choices,"schema") != "1") { throw ReviewError("expected review schema 1"); }
-    if (part(w_doc, w_choices, "inspection") != v_id) { throw ReviewError("decisions refer to a different inspection, review changes before updating"); }
-    json.Node w_functions = field(w_doc, w_choices, "functions");
-    json.Node w_rules = field(w_doc,w_choices,"rules");
-    List<string> s_keys = new List<string>();
-    List<string> w_ref_keys = s_keys;
-    keyList(w_doc,w_rules,w_ref_keys);
-    Set<string> s_used = new Set<string>();
-    Set<string> w_ref_used = s_used;
-    if (fragment(w_doc, w_choices) != compactObject("{\"schema\":1,\"inspection\":" + v_id + ",\"rules\":" + fragment(w_doc,w_rules) + ",\"functions\":" +
-        fragment(w_doc, w_functions) + "}")) { throw ReviewError("unknown or conflicting review fields"); }
-    List<string> s_names = new List<string>();
-    List<string> w_ref_names = s_names;
-    List<string> s_choices = new List<string>();
-    List<string> w_ref_choices = s_choices;
-    selectedNames(w_report,w_reportNode,w_ref_names);
-    keyList(w_doc, w_functions, w_ref_choices);
-    if (s_names.count() == 0) { throw ReviewError("no selected functions, inspect with --symbols"); }
-    Set<string> s_selectedNames = new Set<string>();
-    for (string v_selected in s_names) { s_selectedNames.add(v_selected); }
-    for (string v_supplied in s_choices) {
-        if (!s_selectedNames.contains(v_supplied)) { throw ReviewError("unrequested decision " + v_supplied); }
+string expandDirect(weak json.Document reportView, weak json.Node reportNode, weak json.Document doc, weak json.Node choices, weak List<string> selectedView) {
+    string idValue = part(reportView, reportNode, "inspection");
+    if (part(doc,choices,"schema") != "1") { throw ReviewError("expected review schema 1"); }
+    if (part(doc, choices, "inspection") != idValue) { throw ReviewError("decisions refer to a different inspection, review changes before updating"); }
+    weak json.Node functionsView = field(doc, choices, "functions");
+    weak json.Node rulesView = field(doc,choices,"rules");
+    own List<string> keysOwner = new List<string>();
+    weak List<string> ref_keys = &keysOwner;
+    keyList(doc,rulesView,ref_keys);
+    own Set<string> usedOwner = new Set<string>();
+    weak Set<string> ref_used = &usedOwner;
+    if (fragment(doc, choices) != compactObject("{\"schema\":1,\"inspection\":" + idValue + ",\"rules\":" + fragment(doc,rulesView) + ",\"functions\":" +
+        fragment(doc, functionsView) + "}")) { throw ReviewError("unknown or conflicting review fields"); }
+    own List<string> namesOwner = new List<string>();
+    weak List<string> ref_names = &namesOwner;
+    own List<string> choicesOwner = new List<string>();
+    weak List<string> ref_choices = &choicesOwner;
+    selectedNames(reportView,reportNode,ref_names);
+    keyList(doc, functionsView, ref_choices);
+    if (namesOwner.count() == 0) { throw ReviewError("no selected functions, inspect with --symbols"); }
+    own Set<string> selectedNamesOwner = new Set<string>();
+    for (string selectedValue in namesOwner) { selectedNamesOwner.add(selectedValue); }
+    for (string supplied in choicesOwner) {
+        if (!selectedNamesOwner.contains(supplied)) { throw ReviewError("unrequested decision " + supplied); }
     }
-    json.Node w_api = field(w_report, field(w_report, w_reportNode, "discovery"), "api");
-    List<embed Option> s_entries = new List<embed Option>();
-    List<embed Option> w_entries = s_entries;
-    Set<string> s_locals = new Set<string>();
-    Set<string> w_ref_locals = s_locals;
-    Map<string,string> s_textLayouts = new Map<string,string>();
-    Map<string,string> w_textLayouts = s_textLayouts;
-    Set<string> s_externals = new Set<string>();
-    Set<string> w_ref_externals = s_externals;
-    json.Node w_surface = field(w_report,w_reportNode,"discovery");
-    for (string v_name in s_names) {
-        json.Node w_item = nodeOr(w_report?.child(w_api,v_name), w_surface);
-        string v_origin = decisionOrigin(w_report,w_surface,w_item,v_name);
+    weak json.Node apiView = field(reportView, field(reportView, reportNode, "discovery"), "api");
+    own List<embed Option> entriesOwner = new List<embed Option>();
+    weak List<embed Option> entriesView = &entriesOwner;
+    own Set<string> localsOwner = new Set<string>();
+    weak Set<string> ref_locals = &localsOwner;
+    own Map<string,string> textLayouts = new Map<string,string>();
+    weak Map<string,string> textLayoutsView = &textLayouts;
+    own Set<string> externalsOwner = new Set<string>();
+    weak Set<string> ref_externals = &externalsOwner;
+    weak json.Node surface = field(reportView,reportNode,"discovery");
+    for (string nameValue in namesOwner) {
+        weak json.Node itemView = nodeOr(reportView?.child(apiView,nameValue), surface);
+        string originValue = decisionOrigin(reportView,surface,itemView,nameValue);
         try {
-            json.Node w_choice = requiredNode(w_doc?.child(w_functions,v_name), "missing explicit function decision or exclusion");
-            if (w_doc?.child(w_choice,"macro") != null || w_doc?.child(w_choice,"variadic") != null) {
-                obligation(w_doc?.child(w_choice,"accessors") == null && w_doc?.child(w_choice,"owner") == null &&
-                    w_doc?.child(w_choice,"byte_adapter") == null && (w_doc?.child(w_choice,"macro") == null || w_doc?.child(w_choice,"variadic") == null),"conflicting adapter settings");
-                json.Document s_fixed = new json.Document(fixedProfile(w_report,w_surface,w_item,v_name,w_doc,w_choice),v_documentLimit,v_documentLimit,100);
-                json.Document w_fixed = s_fixed;
-                s_entries.add(new Option(v_name,reviewedDirect(w_fixed,s_fixed.root(),v_name,w_doc,w_choice,w_selected,w_rules,w_ref_used,v_origin,w_ref_locals,w_ref_externals,s_fixed.root())));
+            weak json.Node choice = requiredNode(doc?.child(functionsView,nameValue), "missing explicit function decision or exclusion");
+            if (doc?.child(choice,"macro") != null || doc?.child(choice,"variadic") != null) {
+                obligation(doc?.child(choice,"accessors") == null && doc?.child(choice,"owner") == null &&
+                    doc?.child(choice,"byte_adapter") == null && (doc?.child(choice,"macro") == null || doc?.child(choice,"variadic") == null),"conflicting adapter settings");
+                own json.Document fixedOwner = new json.Document(fixedProfile(reportView,surface,itemView,nameValue,doc,choice),documentLimit,documentLimit,100);
+                weak json.Document fixedView = &fixedOwner;
+                entriesOwner.add(new Option(nameValue,reviewedDirect(fixedView,fixedOwner.root(),nameValue,doc,choice,selectedView,rulesView,ref_used,originValue,ref_locals,ref_externals,fixedOwner.root())));
                 continue;
             }
-            if (w_doc?.child(w_choice,"reply") != null) {
-                string v_reply = replyPreview(w_doc,w_choice,v_name,w_report,w_api,v_origin,w_textLayouts);
-                reserveExport(w_ref_locals,w_ref_externals,v_name,v_name);
-                s_entries.add(new Option(v_name,v_reply));
-                w_selected?.add(v_name);
+            if (doc?.child(choice,"reply") != null) {
+                string replyValue = replyPreview(doc,choice,nameValue,reportView,apiView,originValue,textLayoutsView);
+                reserveExport(ref_locals,ref_externals,nameValue,nameValue);
+                entriesOwner.add(new Option(nameValue,replyValue));
+                selectedView?.add(nameValue);
                 continue;
             }
-            string v_protocol = "";
-            if (w_doc?.child(w_choice,"events") != null) { v_protocol = "events"; }
-            if (w_doc?.child(w_choice,"worker") != null) { v_protocol = "worker"; }
-            if (w_doc?.child(w_choice,"event_for") != null) { v_protocol = "event_for"; }
-            if (w_doc?.child(w_choice,"worker_for") != null) { v_protocol = "worker_for"; }
-            if (v_protocol != "") {
-                s_entries.add(new Option(v_name,protocolPreview(w_doc,w_functions,w_choice,v_name,v_protocol,
-                    w_report,w_api,v_origin,w_ref_locals,w_ref_externals)));
-                w_selected?.add(v_name);
+            string protocol = "";
+            if (doc?.child(choice,"events") != null) { protocol = "events"; }
+            if (doc?.child(choice,"worker") != null) { protocol = "worker"; }
+            if (doc?.child(choice,"event_for") != null) { protocol = "event_for"; }
+            if (doc?.child(choice,"worker_for") != null) { protocol = "worker_for"; }
+            if (protocol != "") {
+                entriesOwner.add(new Option(nameValue,protocolPreview(doc,functionsView,choice,nameValue,protocol,
+                    reportView,apiView,originValue,ref_locals,ref_externals)));
+                selectedView?.add(nameValue);
                 continue;
             }
-            s_entries.add(new Option(v_name, reviewedDirect(w_report,w_item,v_name,w_doc,field(w_doc,w_functions,v_name),
-                w_selected,w_rules,w_ref_used,v_origin,w_ref_locals,w_ref_externals,w_api)));
-        } catch (ReviewError v_error) {
-            throw ReviewError(v_origin + ": " + v_name + ": " + v_error.v_message);
+            entriesOwner.add(new Option(nameValue, reviewedDirect(reportView,itemView,nameValue,doc,field(doc,functionsView,nameValue),
+                selectedView,rulesView,ref_used,originValue,ref_locals,ref_externals,apiView)));
+        } catch (ReviewError errorValue) {
+            throw ReviewError(originValue + ": " + nameValue + ": " + errorValue.message);
         }
     }
-    if (s_used.count() != s_keys.count()) { throw ReviewError("unused decision rules"); }
-    string v_contracts = pairsObject(w_entries);
-    checkReleaseGraph(v_contracts,w_report,w_api,w_ref_names,w_ref_locals);
-    return v_contracts;
+    if (usedOwner.count() != keysOwner.count()) { throw ReviewError("unused decision rules"); }
+    string contractsValue = pairsObject(entriesView);
+    checkReleaseGraph(contractsValue,reportView,apiView,ref_names,ref_locals);
+    return contractsValue;
 }
 
-void authorCommand(Command w_cmd, string v_root) {
-    string v_action = w_cmd?.v_action ?? "";
-    string v_input = w_cmd?.e_args?.[0] ?? "";
-    string v_output = w_cmd?.e_args?.[1] ?? "";
-    string? v_header = null;
-    if (v_action == "generate" || v_action == "generate-package") {
-        v_header = v_input;
-        v_input = w_cmd?.get("review") ?? throw ReviewError("missing field review");
+void authorCommand(weak Command cmd, string rootValue) {
+    string actionValue = cmd?.actionValue ?? "";
+    string inputValue = cmd?.argsChild?.[0] ?? "";
+    string outputValue = cmd?.argsChild?.[1] ?? "";
+    bool hasHeader = false;
+    string headerValue = "";
+    if (actionValue == "generate" || actionValue == "generate-package") {
+        hasHeader = true;
+        headerValue = inputValue;
+        inputValue = cmd?.get("review")?.valueData ?? throw ReviewError("missing field review");
     }
-    json.Document s_doc = new json.Document(filesystem.readText(v_input, v_documentLimit), v_documentLimit, v_documentLimit, 100);
-    json.Document w_ref_doc = s_doc;
-    json.Node w_top = s_doc.root();
-    checkNumbers(w_ref_doc, w_top);
-    json.Node w_report = w_top;
-    if (v_header != null) {
-        if (s_doc.child(w_top, "review_id") == null) { throw ReviewError("run review first, the old header-wide answers are insufficient"); }
-        List<string> s_fields = new List<string>();
-        List<string> w_fields = s_fields;
-        keyList(w_ref_doc,w_top,w_fields);
-        obligation(s_fields.join(" ") == "contracts decisions report review_id schema","unknown or conflicting review fields");
-        obligation(part(w_ref_doc,w_top,"schema") == "1","expected review schema 1");
-        w_report = field(w_ref_doc, w_top, "report");
+    own json.Document docOwner = new json.Document(filesystem.readText(inputValue, documentLimit), documentLimit, documentLimit, 100);
+    weak json.Document ref_doc = &docOwner;
+    weak json.Node topView = docOwner.root();
+    checkNumbers(ref_doc, topView);
+    weak json.Node reportView = topView;
+    if (hasHeader) {
+        if (docOwner.child(topView, "review_id") == null) { throw ReviewError("run review first, the old header-wide answers are insufficient"); }
+        own List<string> fieldsOwner = new List<string>();
+        weak List<string> fieldsView = &fieldsOwner;
+        keyList(ref_doc,topView,fieldsView);
+        obligation(fieldsOwner.join(" ") == "contracts decisions report review_id schema","unknown or conflicting review fields");
+        obligation(part(ref_doc,topView,"schema") == "1","expected review schema 1");
+        reportView = field(ref_doc, topView, "report");
     }
-    string v_fresh = replayReport(w_cmd, v_root, w_ref_doc, w_report, v_header);
-    if (v_action == "draft") {
-        string v_draft = authorJson(draftChoices(w_ref_doc, w_report), true, v_documentLimit);
+    string freshValue = replayReport(cmd, rootValue, ref_doc, reportView, hasHeader, headerValue);
+    if (actionValue == "draft") {
+        string draftValue = authorJson(draftChoices(ref_doc, reportView), true, documentLimit);
         obligation(!publicationHook("MEO_BIND_FAIL_ALLOCATION"),"allocation failed");
         obligation(!publicationHook("MEO_BIND_INTERRUPT_PUBLICATION"),"interrupted before draft publication");
-        try { putText(v_output, v_draft, true); }
-        catch (filesystem.FileError v_write) { throw ReviewError("cannot create draft, choose a new output path"); }
+        try { putText(outputValue, draftValue, true); }
+        catch (filesystem.FileError write) { throw ReviewError("cannot create draft, choose a new output path"); }
         return;
     }
-    string v_data = "";
-    if (v_header == null) { v_data = filesystem.readText(w_cmd?.get("decisions") ?? throw ReviewError("missing field decisions"), v_documentLimit); }
-    else { v_data = part(w_ref_doc, w_top, "decisions"); }
-    json.Document s_choices = new json.Document(v_data, v_documentLimit, v_documentLimit, 100);
-    json.Document w_ref_choices = s_choices;
-    checkNumbers(w_ref_choices, s_choices.root());
-    List<string> s_symbols = new List<string>();
-    List<string> w_symbols = s_symbols;
-    string v_contracts = expandDirect(w_ref_doc, w_report, w_ref_choices, s_choices.root(), w_symbols);
+    string dataValue = "";
+    if (!hasHeader) { dataValue = filesystem.readText(cmd?.get("decisions")?.valueData ?? throw ReviewError("missing field decisions"), documentLimit); }
+    else { dataValue = part(ref_doc, topView, "decisions"); }
+    own json.Document choicesOwner = new json.Document(dataValue, documentLimit, documentLimit, 100);
+    weak json.Document ref_choices = &choicesOwner;
+    checkNumbers(ref_choices, choicesOwner.root());
+    own List<string> symbolsOwner = new List<string>();
+    weak List<string> symbolsView = &symbolsOwner;
+    string contractsValue = expandDirect(ref_doc, reportView, ref_choices, choicesOwner.root(), symbolsView);
     // Each component is already canonical. Preserve sorted top-level keys
     // without parsing and encoding the entire Clang report a second time.
-    string v_checkedContracts = authorJson(v_contracts,false,v_documentLimit);
-    string v_body = "{\"contracts\":"+v_checkedContracts+",\"decisions\":"+fragment(w_ref_choices,s_choices.root())+
-        ",\"report\":"+v_fresh+",\"schema\":1}";
-    obligation(v_body.byteLength() <= v_documentLimit,"document too large");
-    string v_reviewId = quoted(hash.sha256(v_body));
-    if (v_header == null) {
-        string v_approved = v_body.slice(0,v_body.codePointCount()-1)+",\"review_id\":"+v_reviewId+"}";
-        string v_stdout = authorJson(v_contracts, true, v_documentLimit);
-        putText(v_output, authorJson(v_approved, true, v_documentLimit), false);
-        console.writeExact(v_stdout);
+    string checkedContracts = authorJson(contractsValue,false,documentLimit);
+    string bodyValue = "{\"contracts\":"+checkedContracts+",\"decisions\":"+fragment(ref_choices,choicesOwner.root())+
+        ",\"report\":"+freshValue+",\"schema\":1}";
+    obligation(bodyValue.byteLength() <= documentLimit,"document too large");
+    string reviewId = quoted(hash.sha256(bodyValue));
+    if (!hasHeader) {
+        string approvedValue = bodyValue.slice(0,bodyValue.codePointCount()-1)+",\"review_id\":"+reviewId+"}";
+        string stdoutValue = authorJson(contractsValue, true, documentLimit);
+        putText(outputValue, authorJson(approvedValue, true, documentLimit), false);
+        console.writeExact(stdoutValue);
         return;
     }
     // The closed envelope and schema were checked before replay. The report
     // matched fresh discovery and the submitted decisions drove expansion.
-    if (part(w_ref_doc,w_top,"contracts") != v_checkedContracts) { throw ReviewError("expanded contracts changed"); }
-    if (part(w_ref_doc,w_top,"review_id") != v_reviewId) { throw ReviewError("approved review changed"); }
-    if (v_action == "generate-package") {
-        generatePackage(w_cmd,v_root,v_header ?? throw ReviewError("missing header"),v_output,w_ref_doc,w_top);
+    if (part(ref_doc,topView,"contracts") != checkedContracts) { throw ReviewError("expanded contracts changed"); }
+    if (part(ref_doc,topView,"review_id") != reviewId) { throw ReviewError("approved review changed"); }
+    if (actionValue == "generate-package") {
+        generatePackage(cmd,rootValue,headerValue,outputValue,ref_doc,topView);
         return;
     }
-    if (s_symbols.count() == 0) { throw ReviewError("no reviewed scalar declarations"); }
-    json.Node w_decls = field(w_ref_doc, w_report, "declarations");
-    List<string> s_lines = new List<string>();
-    for (string v_name in s_symbols) {
-        json.Node w_entry = field(w_ref_doc,field(w_ref_doc,w_top,"contracts"),v_name);
-        if (part(w_ref_doc,w_entry,"scalar_candidate") != "true" || s_doc.child(w_entry,"name") != null ||
-            property(w_ref_doc,field(w_ref_doc,w_entry,"binding"),"outcome") != "direct binding" || s_doc.child(w_decls,v_name) == null) {
-            throw ReviewError(property(w_ref_doc,w_entry,"source") + ": " + v_name + ": reviewed contract requires an adapter, cannot emit scalar binding");
+    if (symbolsOwner.count() == 0) { throw ReviewError("no reviewed scalar declarations"); }
+    weak json.Node decls = field(ref_doc, reportView, "declarations");
+    own List<string> linesOwner = new List<string>();
+    for (string nameValue in symbolsOwner) {
+        weak json.Node entryView = field(ref_doc,field(ref_doc,topView,"contracts"),nameValue);
+        if (part(ref_doc,entryView,"scalar_candidate") != "true" || docOwner.child(entryView,"name") != null ||
+            property(ref_doc,field(ref_doc,entryView,"binding"),"outcome") != "direct binding" || docOwner.child(decls,nameValue) == null) {
+            throw ReviewError(property(ref_doc,entryView,"source") + ": " + nameValue + ": reviewed contract requires an adapter, cannot emit scalar binding");
         }
-        s_lines.add(property(w_ref_doc, w_decls, v_name));
+        linesOwner.add(property(ref_doc, decls, nameValue));
     }
-    putText(v_output, s_lines.join("\n") + "\n", false);
+    putText(outputValue, linesOwner.join("\n") + "\n", false);
 }

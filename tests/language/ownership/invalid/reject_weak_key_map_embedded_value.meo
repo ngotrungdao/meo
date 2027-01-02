@@ -1,8 +1,8 @@
 class Item {}
 class Other {}
 void main() {
-    Item s_key = new Item();
-    Item w_key = s_key;
-    Map<weak Item, embed Item> s_map = new Map<weak Item, embed Item>();
-    s_map.insert(w_key, new Other());
+    own Item keyOwner = new Item();
+    weak Item keyView = &keyOwner;
+    own Map<weak Item, embed Item> map = new Map<weak Item, embed Item>();
+    map.insert(keyView, new Other());
 }

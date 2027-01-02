@@ -1,37 +1,37 @@
 module genann;
-public exception ModelError { string v_reason; }
+public exception ModelError { string reasonValue; }
 extern "C" c_owned uint8 ga_new();
-extern "C" void ga_drop(c_inout uint8 v_owner);
-extern "C" int64 ga_weight(nativeresource v_owner, int64 v_index, float64 v_value);
-extern "C" float64 ga_run(nativeresource v_owner, float64 v_x, float64 v_y);
+extern "C" void ga_drop(c_inout uint8 ownerValue);
+extern "C" int64 ga_weight(nativeresource ownerValue, int64 indexValue, float64 valueData);
+extern "C" float64 ga_run(nativeresource ownerValue, float64 xValue, float64 yValue);
 
 public class Model {
-    NativeResource<ga_drop> _e_model;
-    bool _v_cancelled;
+    embed NativeResource<ga_drop> _model;
+    bool _cancelled;
 
-    constructor(List<float64> w_weights) {
-        if (w_weights?.count() != 9) { throw ModelError("shape"); }
+    constructor(weak List<float64> weightsView) {
+        if (weightsView?.count() != 9) { throw ModelError("shape"); }
         unsafe {
-            NativeResource s_owner = new NativeResource(ga_new(), ga_drop);
-            if (!s_owner.isOpen()) { throw ModelError("allocation"); }
-            int64 v_i = 0;
-            while (v_i < 9) {
-                if (ga_weight(s_owner, v_i, w_weights?.[v_i] ?? throw ModelError("expired")) != 0) {
+            own NativeResource ownerData = new NativeResource(ga_new(), ga_drop);
+            if (!ownerData.isOpen()) { throw ModelError("allocation"); }
+            int64 iValue = 0;
+            while (iValue < 9) {
+                if (ga_weight(ownerData, iValue, weightsView?.[iValue] ?? throw ModelError("expired")) != 0) {
                     throw ModelError("weight");
                 }
-                v_i = v_i + 1;
+                iValue = iValue + 1;
             }
-            this._e_model = transfer s_owner;
+            this._model = transfer ownerData;
         }
     }
-    void close() { this?._e_model.close(); }
-    void cancel() { this?._v_cancelled = true; }
-    float64 predict(float64 v_x, float64 v_y) {
-        if (!this?._e_model.isOpen()) { throw ModelError("closed"); }
-        if (this?._v_cancelled == true) { throw ModelError("cancelled"); }
-        if (!(v_x >= -10000.0 && v_x <= 10000.0 && v_y >= -10000.0 && v_y <= 10000.0)) {
+    void close() { this?._model.close(); }
+    void cancel() { this?._cancelled = true; }
+    float64 predict(float64 xValue, float64 yValue) {
+        if (!this?._model.isOpen()) { throw ModelError("closed"); }
+        if (this?._cancelled == true) { throw ModelError("cancelled"); }
+        if (!(xValue >= -10000.0 && xValue <= 10000.0 && yValue >= -10000.0 && yValue <= 10000.0)) {
             throw ModelError("input");
         }
-        unsafe { return ga_run(this?._e_model, v_x, v_y); }
+        unsafe { return ga_run(this?._model, xValue, yValue); }
     }
 }

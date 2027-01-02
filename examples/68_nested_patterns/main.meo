@@ -1,24 +1,24 @@
 import std.console { print };
 class Address {
-    string v_city;
-    string v_street;
-    constructor(string v_city, string v_street) {
-        this.v_city = v_city;
-        this.v_street = v_street;
+    string city;
+    string street;
+    constructor(string city, string street) {
+        this.city = city;
+        this.street = street;
     }
 }
 
 class Delivery {
-    string v_reference;
-    Address e_address;
-    constructor(string v_reference, string v_city, string v_street) {
-        this.v_reference = v_reference;
-        this.e_address = new Address(v_city, v_street);
+    string reference;
+    embed Address address;
+    constructor(string reference, string city, string street) {
+        this.reference = reference;
+        this.address = new Address(city, street);
     }
 }
 
 void main() {
-    Delivery s_delivery = new Delivery("order-42", "Hanoi", "Lake Road");
-    print(s_delivery.v_reference);
-    print(s_delivery.e_address?.v_city ?? "unknown");
+    own Delivery delivery = new Delivery("order-42", "Hanoi", "Lake Road");
+    print(delivery.reference);
+    print(delivery.address?.city ?? "unknown");
 }

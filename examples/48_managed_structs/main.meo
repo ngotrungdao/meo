@@ -1,17 +1,17 @@
 import std.console { print };
 class Note {
-    string v_title;
-    constructor(string v_title) {
-        this.v_title = v_title;
+    string title;
+    constructor(string title) {
+        this.title = title;
     }
 }
 
 void main() {
-    Note s_original = new Note(`Title ${42}`);
-    Note w_copySource_original = s_original;
-    Note s_copy = new Note.copy(w_copySource_original) ?? new Note(`Title ${42}`);
-    s_copy.v_title = "Revised";
+    own Note original = new Note(`Title ${42}`);
+    weak Note copySource_original = &original;
+    own Note copyValue = new Note.copy(copySource_original) ?? new Note(`Title ${42}`);
+    copyValue.title = "Revised";
 
-    print(s_original.v_title);
-    print(s_copy.v_title);
+    print(original.title);
+    print(copyValue.title);
 }

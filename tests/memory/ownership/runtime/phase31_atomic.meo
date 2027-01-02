@@ -1,67 +1,67 @@
-extern "C" atomic_safe c_owned uint8 field_open(int64 v_id);
-extern "C" atomic_safe void field_drop(c_inout uint8 v_item);
+extern "C" atomic_safe c_owned uint8 field_open(int64 idValue);
+extern "C" atomic_safe void field_drop(c_inout uint8 itemValue);
 extern "C" atomic_safe int64 field_opens();
 extern "C" atomic_safe int64 field_drops();
 
-exception Wrong { int64 v_step; }
+exception Wrong { int64 stepValue; }
 exception Failed {}
-void check(bool v_ok, int64 v_step) {
-    if (!v_ok) { throw Wrong(v_step); }
+void check(bool okValue, int64 stepValue) {
+    if (!okValue) { throw Wrong(stepValue); }
 }
-void balanced(int64 v_count) {
-    unsafe { check(field_opens() == v_count && field_drops() == v_count, v_count); }
+void balanced(int64 countValue) {
+    unsafe { check(field_opens() == countValue && field_drops() == countValue, countValue); }
 }
 class Ticket {
-    NativeResource<field_drop> e_item;
-    constructor(int64 v_id) {
-        unsafe { this.e_item = new NativeResource(field_open(v_id), field_drop); }
-        if (v_id == 11) { throw Failed(); }
+    embed NativeResource<field_drop> itemChild;
+    constructor(int64 idValue) {
+        unsafe { this.itemChild = new NativeResource(field_open(idValue), field_drop); }
+        if (idValue == 11) { throw Failed(); }
     }
 }
 class Owner {
-    Task<void> e_job;
-    bool v_started;
-    bool v_wrong;
-    int64 v_cleanups;
+    embed Task<void> jobChild; constructor() { this.jobChild = async {}; }
+    bool started;
+    bool wrongValue;
+    int64 cleanups;
 }
 int64 early() {
     atomic {
-        Ticket s_outer = new Ticket(1);
+        own Ticket outerOwner = new Ticket(1);
         atomic {
-            Ticket s_inner = new Ticket(2);
+            own Ticket innerOwner = new Ticket(2);
             return 42;
         }
     }
 }
 void main() {
-    Owner s_owner = new Owner();
-    Owner w_owner = s_owner;
+    own Owner ownerData = new Owner();
+    weak Owner ownerView = &ownerData;
     atomic {
         atomic {
-            Task<void> s_short = async { w_owner?.v_wrong = true; };
-            s_owner.e_job = async { w_owner?.v_started = true; };
+            own Task<void> shortOwner = async { ownerView?.wrongValue = true; };
+            ownerData.jobChild = async { ownerView?.started = true; };
         }
         check(early() == 42, 20);
         balanced(2);
         // Cross several implicit scheduling polls after the nested return.
-        int64 v_polls = 0;
-        while (v_polls < 2000) { v_polls = v_polls + 1; }
-        check(!s_owner.v_started, 21);
+        int64 pollsValue = 0;
+        while (pollsValue < 2000) { pollsValue = pollsValue + 1; }
+        check(!ownerData.started, 21);
     }
-    await s_owner.e_job;
-    check(s_owner.v_started && !s_owner.v_wrong, 22);
-    s_owner.e_job = null;
+    await ownerData.jobChild;
+    check(ownerData.started && !ownerData.wrongValue, 22);
+    ownerData.jobChild = async {};
 
-    int64 v_pass = 0;
+    int64 pass = 0;
     while (true) {
-        balanced(2 + v_pass * 2);
+        balanced(2 + pass * 2);
         yield();
         atomic {
-            Ticket s_loopOuter = new Ticket(3);
+            own Ticket loopOuter = new Ticket(3);
             atomic {
-                Ticket s_loopInner = new Ticket(4);
-                v_pass = v_pass + 1;
-                if (v_pass == 1) { continue; }
+                own Ticket loopInner = new Ticket(4);
+                pass = pass + 1;
+                if (pass == 1) { continue; }
                 break;
             }
         }
@@ -70,41 +70,41 @@ void main() {
     yield();
     try {
         atomic {
-            Ticket s_throwOuter = new Ticket(5);
+            own Ticket throwOuter = new Ticket(5);
             atomic {
-                Ticket s_throwInner = new Ticket(6);
-                v_pass = v_pass + 1;
+                own Ticket throwInner = new Ticket(6);
+                pass = pass + 1;
                 throw Failed();
             }
         }
-    } catch (Failed v_error) { check(v_pass == 3, 23); }
+    } catch (Failed errorValue) { check(pass == 3, 23); }
     balanced(8);
     yield();
-    s_owner.e_job = async {
+    ownerData.jobChild = async {
         try {
             atomic {
-                Ticket s_cancelOuter = new Ticket(7);
+                own Ticket cancelOuter = new Ticket(7);
                 atomic {
-                    Ticket s_cancelInner = new Ticket(8);
-                    w_owner?.e_job = null;
-                    w_owner?.v_wrong = true;
+                    own Ticket cancelInner = new Ticket(8);
+                    ownerView?.jobChild = async {};
+                    ownerView?.wrongValue = true;
                 }
             }
-        } finally { w_owner?.v_cleanups = (w_owner?.v_cleanups ?? 0) + 1; }
+        } finally { ownerView?.cleanups = (ownerView?.cleanups ?? 0) + 1; }
     };
     // Bind before the child runs. A persistent allocation denial inside it
     // must still allow observation of its original exception.
-    Task<void> w_cancel = s_owner.e_job;
+    weak Task<void> cancelView = &ownerData.jobChild;
     yield();
-    if (w_cancel != null) {
-        await w_cancel;
+    if (cancelView != null) {
+        await cancelView;
         throw Wrong(24);
     }
-    check(s_owner.e_job == null && s_owner.v_cleanups == 1 && !s_owner.v_wrong, 24);
+    check(cancelView == null && ownerData.cleanups == 1 && !ownerData.wrongValue, 24);
     balanced(10);
     try {
-        atomic { atomic { Ticket s_failed = new Ticket(11); } }
+        atomic { atomic { own Ticket failedOwner = new Ticket(11); } }
         throw Wrong(25);
-    } catch (Failed v_expected) { balanced(11); }
+    } catch (Failed expectedValue) { balanced(11); }
     yield();
 }

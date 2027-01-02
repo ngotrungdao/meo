@@ -39,7 +39,7 @@ int main(void) {
     meo_p6_inputs_struct_Point point = {3, 0xd800};
     meo_i6_inputs_1_0_lookup_view rows[] = {{&point, 1}};
     if (meo_p6_inputs_lookup(ctx, names, 1, rows, 1, &result) != MEO_INVALID_ARGUMENT || result) return 6;
-    point.v_label = 'a';
+    point.labelValue = 'a';
     if (meo_p6_inputs_lookup(ctx, names, 1, rows, 1, &result) || result != 42) return 7;
     if (meo_p6_inputs_inspect(ctx, groups, 1, ids, 1, &flag, 1, ids) || ids[0] != 2) return 8;
     unsigned char bytes[] = "red";

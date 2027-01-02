@@ -1,13 +1,13 @@
 import std.console { print };
-string lời_chào(string v_tên) {
-    return `Xin chào, ${v_tên}!`;
+string lời_chào(string tên) {
+    return `Xin chào, ${tên}!`;
 }
 
 void main() {
-    string v_tên = "Bình";
-    string v_thông_điệp = lời_chào(v_tên);
-    print(v_thông_điệp);
-    v_tên = "An";
-    v_thông_điệp = `${v_thông_điệp} Xin chào, ${v_tên}!`;
-    print(v_thông_điệp);
+    string tên = "Bình";
+    string thông_điệp = lời_chào(tên);
+    print(thông_điệp);
+    tên = "An";
+    thông_điệp = `${thông_điệp} Xin chào, ${tên}!`;
+    print(thông_điệp);
 }

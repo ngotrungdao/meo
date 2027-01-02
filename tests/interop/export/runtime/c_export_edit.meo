@@ -1,47 +1,50 @@
 module edit;
 
-exception EditError { int32 v_code; }
-class State { static int32 v_calls = 0; }
+exception EditError { int32 codeValue; }
+class State { static int32 callsValue = 0; }
 enum Mode : int8 { Low = -1, High = 5 }
 flags Bits : uint8 { A, B }
-record Point { Mode v_mode; Bits v_bits; char4 v_label; }
+record Point { Mode modeValue; Bits bitsValue; char4 labelValue; }
 
-export "C" int32 calls() { return State.v_calls; }
+record MaybeInt32 { bool present; int32 value; }
+record MaybePoint { bool present; Point value; }
 
-export "C" int32 update(c_array_inout List<embed List<int32>> w_rows,
-                        c_array_inout Map<int32, embed List<int32?>> w_groups,
-                        c_array_inout Set<int32> w_ids,
-                        c_array_inout Map<int32?, int32> w_pairs,
-                        c_array_inout List<int32> w_flat,
-                        c_array_out List<int32> w_out, int32 v_action) {
-    State.v_calls = State.v_calls + 1;
-    w_rows?.[0]?.[0] = 42;
-    w_groups?.[7]?.[0] = 0;
-    w_groups?.[7]?.[1] = null;
-    w_ids?.remove(2);
-    w_ids?.add(9);
-    w_pairs?.[null] = 88;
-    w_flat?.[0] = 66;
-    w_out?.add(77);
-    if (v_action == 1) { w_groups?.[7]?.add(4); }
-    if (v_action == 2) { w_rows?.add(new List<int32>()); }
-    if (v_action == 3) { w_pairs?.remove(null); w_pairs?.insert(null, 88); }
-    if (v_action == 4) { w_pairs?.remove(3); w_pairs?.insert(5, 44); }
-    if (v_action == 5) { w_ids?.add(10); }
-    if (v_action == 6) { throw EditError(1); }
+export "C" int32 calls() { return State.callsValue; }
+
+export "C" int32 update(c_array_inout weak List<embed List<int32>> rowsView,
+                        c_array_inout weak Map<int32, embed List<MaybeInt32>> groupsView,
+                        c_array_inout weak Set<int32> ids,
+                        c_array_inout weak Map<MaybeInt32, int32> pairsView,
+                        c_array_inout weak List<int32> flat,
+                        c_array_out weak List<int32> outView, int32 actionValue) {
+    State.callsValue = State.callsValue + 1;
+    rowsView?.[0]?.[0] = 42;
+    groupsView?.[7]?.[0] = MaybeInt32(true, 0);
+    groupsView?.[7]?.[1] = MaybeInt32(false, 0);
+    ids?.remove(2);
+    ids?.add(9);
+    pairsView?.[MaybeInt32(false, 0)] = 88;
+    flat?.[0] = 66;
+    outView?.add(77);
+    if (actionValue == 1) { groupsView?.[7]?.add(MaybeInt32(true, 4)); }
+    if (actionValue == 2) { rowsView?.add(new List<int32>()); }
+    if (actionValue == 3) { pairsView?.remove(MaybeInt32(false, 0)); pairsView?.insert(MaybeInt32(false, 0), 88); }
+    if (actionValue == 4) { pairsView?.remove(MaybeInt32(true, 3)); pairsView?.insert(MaybeInt32(true, 5), 44); }
+    if (actionValue == 5) { ids?.add(10); }
+    if (actionValue == 6) { throw EditError(1); }
     return 123;
 }
 
-export "C" void points(c_array_inout List<embed List<embed List<Point?>>> w_data) {
-    w_data?.[0]?.[0]?.[0] = Point(Mode.High, Bits.A | Bits.B, 'Z');
+export "C" void points(c_array_inout weak List<embed List<embed List<MaybePoint>>> dataView) {
+    dataView?.[0]?.[0]?.[0] = MaybePoint(true, Point(Mode.High, Bits.A | Bits.B, 'Z'));
 }
 
-export "C" void clearFirst(c_array_inout List<int32?> w_items) {
-    if ((w_items?.count() ?? 0) > 0) { w_items?.[0] = null; }
+export "C" void clearFirst(c_array_inout weak List<MaybeInt32> itemsView) {
+    if ((itemsView?.count() ?? 0) > 0) { itemsView?.[0] = MaybeInt32(false, 0); }
 }
 
-export "C" void replace(c_array_inout List<embed Map<int32, embed Set<int32?>>> w_data) {
-    Set<int32?> w_ids = w_data?.[0]?.[7];
-    w_ids?.remove(null);
-    w_ids?.add(8);
+export "C" void replace(c_array_inout weak List<embed Map<int32, embed Set<MaybeInt32>>> dataView) {
+    weak Set<MaybeInt32> ids = dataView?.[0]?.[7];
+    ids?.remove(MaybeInt32(false, 0));
+    ids?.add(MaybeInt32(true, 8));
 }

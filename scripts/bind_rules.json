@@ -56,7 +56,7 @@
       "target": "r_integer"
     },
     "bindings.lower": {
-      "body": "a829c5df1fc18d2325cf9a80b6aa379f2d1374819f5d47aab70f282784697569",
+      "body": "a965e72e4f21e106cf2eee8adcb54c529801224e69e536678b155a0831686c71",
       "implementation": "review.reviewedDirect",
       "line": 232,
       "nested": [],
@@ -96,7 +96,7 @@
       "target": "r_member"
     },
     "bindings.ordered_binding": {
-      "body": "6a28f57726a2f6d965d4216c6e32b07e47669d9708b3f2e8170a719972c2c5ee",
+      "body": "c4fc564bb4a43cef34e225f703b857295f5492aab132d60f738017161026e1aa",
       "implementation": "replies.replyAbi",
       "line": 157,
       "nested": [],
@@ -183,7 +183,7 @@
       "target": "r_render"
     },
     "bindings.reply_binding": {
-      "body": "bc2ae02d194d23d350b680cf9dfbea5b52daaee432221b1cdadcc6ef5b516cfc",
+      "body": "058143476ef70b0af609c01c610e4b3981c7f5038d28876bbc0fd18b3d935101",
       "implementation": "replies.replyPreview",
       "line": 203,
       "nested": [
@@ -524,7 +524,7 @@
       "target": "r_fields"
     },
     "contracts.final_declarations": {
-      "body": "9ca6f9318553350471b9afd3ab9288452902b3e7c3b3fd8a234f11bc517412eb",
+      "body": "209f330024396c453a94d75e03d9fb1b985dc8c26b38e29e0274dc697de64f51",
       "implementation": "constants.finalDeclaration",
       "line": 439,
       "nested": [],
@@ -564,7 +564,7 @@
       "target": "r_macro_prototype"
     },
     "contracts.ordered_reply": {
-      "body": "51a0906eac0ee6b9eee4efd568ebb946c1a909a831f1cf1cb8d8ef383dea6936",
+      "body": "3efb0981729940e0b3cf2b161bbb83ab8c76b009fce98892d2cc96b652530bb5",
       "implementation": "replies.orderedReply",
       "line": 56,
       "nested": [],
@@ -887,7 +887,7 @@
       "target": "r_where"
     },
     "events.adapter": {
-      "body": "af7f5d1405b19a30f9fa914d6e4d500447395d43b805b0f463c88cd32628b770",
+      "body": "b34322027028f0bda434f9e69215917083c60fcd0e0769c36bd7b98708622541",
       "implementation": "protocols.eventPlan",
       "line": 246,
       "nested": [],
@@ -1009,7 +1009,7 @@
       "target": "r_review"
     },
     "records.add_accessors": {
-      "body": "cc6f6fdbdd6d51da1af353022894a84d71aeaff42ecfc05f62f464daf398149b",
+      "body": "d3e0ed922a670fe37a0e004bd6ac5c1b98bf6fbed7c05da80618cac306e1213c",
       "implementation": "record_policy.planAccessors",
       "line": 108,
       "nested": [],
@@ -1038,7 +1038,7 @@
       "target": "r_checked_path"
     },
     "records.declare": {
-      "body": "13428f359d761862c2b33e1c04b405c2b1e8961362479cb504b170bf53d0eb9a",
+      "body": "53b64bd77ea06d34f8b5511286aa50747bc11e45a31c9677f2bbfdf11cc6d14b",
       "implementation": "record_policy.declareRecord",
       "line": 21,
       "nested": [],
@@ -1074,7 +1074,7 @@
       "target": "r_record_name"
     },
     "resources.byte_adapter": {
-      "body": "133c1d3869db3aa055f4a3913cd886e9ef30c947570544feae5c2c2ce726539c",
+      "body": "c867475acc3b9ac804aa022977411f30fa9da70c6511f2bf179a8f10e0566920",
       "implementation": "resources.bytePlan",
       "line": 74,
       "nested": [],
@@ -1101,7 +1101,7 @@
       "target": "r_identifier"
     },
     "resources.owner_class": {
-      "body": "ce84353c49223b8b21fc83abcc1c0f36946f955362173f974c5e3c8ab5064b66",
+      "body": "fd8bed5031e7a831b51913406c0aacfa5500365ccf698e59d39e19341518d4c3",
       "implementation": "resources.ownerPlan",
       "line": 12,
       "nested": [],
@@ -1109,7 +1109,6 @@
       "primitives": [
         "bool",
         "enumerate",
-        "len",
         "reversed",
         "zip"
       ],
@@ -1119,7 +1118,7 @@
     "resources.support_header": {
       "body": "be9550d2cc99fbf31074bf9061d4d73e4dff9e5d3e28df3f5aaf1edca098d677",
       "implementation": "main.support",
-      "line": 152,
+      "line": 155,
       "nested": [],
       "patterns": [],
       "primitives": [
@@ -1130,7 +1129,7 @@
       "target": "r_support_header"
     },
     "review.signature": {
-      "body": "ab5c1d72f3f3d091421b77618d58744fd68bc23ae49b536eb134a956c23c8b41",
+      "body": "d15cd83d80fe4a98582d74bbd6407543f9cf882fcb796d8c49d788bfae72d93a",
       "implementation": "discovery.measuredFunction",
       "line": 50,
       "nested": [],
@@ -1223,7 +1222,7 @@
       "target": "r_type_nodes"
     },
     "workers.adapter": {
-      "body": "d9b55621b2d571c686f114cb29d69d48f9ee47dbd1623b3a527d75d57c4cae92",
+      "body": "6370f779dbca8df3dda1f56d17531f6c157b9b3e0b63147e5323ea84b6cdbd75",
       "implementation": "protocols.workerPlan",
       "line": 13,
       "nested": [],

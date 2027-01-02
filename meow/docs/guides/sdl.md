@@ -94,11 +94,11 @@ thread. Callers are responsible for choosing the actual entry thread.
 // requires: SDL package and desktop session
 import sdl;
 void main() {
-    sdl.Window s_view = new sdl.Window("Méo", 320, 200, false);
-    s_view.clear(0);
-    s_view.fillRect(20, 30, 60, 40, 16711680);
-    s_view.present();
-    s_view.close();
+    own sdl.Window viewOwner = new sdl.Window("Méo", 320, 200, false);
+    viewOwner.clear(0);
+    viewOwner.fillRect(20, 30, 60, 40, 16711680);
+    viewOwner.present();
+    viewOwner.close();
 }
 ```
 
@@ -111,34 +111,34 @@ release path. An operation after close throws `SdlError` before native access.
 
 ### Display and input
 
-`display(s_display)` fills a caller-owned `sdl.Display` snapshot. It includes the display ID, desktop bounds,
+`display(display)` fills a caller-owned `sdl.Display` snapshot. It includes the display ID, desktop bounds,
 logical window dimensions, pixel dimensions, pixel density, display scale
 and fullscreen and minimized flags. Use `displayCount()` and the zero-based
 `centerOnDisplay(index)` to request a move. The return value is the target
 display ID. The display list is acquired and freed on each call.
 `resize(width, height)`, `fullscreen(on)`, `minimize()`, `restore()` and
 centering synchronize with SDL. A window manager can constrain a request or
-finish it after a timeout. Call `display(s_display)` again for the actual result.
+finish it after a timeout. Call `display(display)` again for the actual result.
 An unsupported operation or synchronization failure throws `SdlError` and
 leaves ownership unchanged. `renderScale(x, y)` accepts factors from 1/256
 through 256. Read back pixels in physical coordinates before presenting.
 
 Use one event loop for all live windows. Pass a caller-owned `sdl.Event` to
-`nextEvent(ms, s_text, s_event)`. The Boolean indicates whether the
-destination was live. Check `s_event.v_kind` for `EventKind.None` to
+`nextEvent(ms, textOwner, eventOwner)`. The Boolean indicates whether the
+destination was live. Check `eventOwner.kindValue` for `EventKind.None` to
 detect an empty queue. Reuse the event once dispatch finishes. Each call consumes at
 most one event from the shared queue. Zero polls and 1–1000 waits for up
-to that many milliseconds. Route by `v_windowId` against live window IDs.
+to that many milliseconds. Route by `windowId` against live window IDs.
 Discard events for closed windows. A global quit applies to all windows.
 No callback is registered. Closing the last window shuts down the queue.
 
 | Event fields | Meaning |
 | --- | --- |
-| `v_kind`, `v_nativeType`, `v_timestampNs` | `EventKind.None` means no event. `Unknown` preserves the SDL type and timestamp. Window events include resize, pixel size, scale, exposure, focus, blur, minimize, restore and close. Query the current display on changes. |
-| `v_key`, `v_scan`, `v_modifiers`, `v_repeat` | SDL keycode, scancode, modifier mask and repeat flag for key transitions. |
-| `v_text`, `v_start`, `v_length` | `Text` carries committed UTF-8. `Edit` carries composition text and SDL's selection offsets. Pair `textInput(true)` with `textInput(false)`. Window teardown stops active input. |
-| `v_x`, `v_y`, `v_dx`, `v_dy` | Mouse coordinates are relative to the window. Touch coordinates are normalized. Wheel deltas account for SDL's flipped direction. |
-| `v_button`, `v_clicks`, `v_device`, `v_finger`, `v_synthetic` | Button and click counts, device and finger IDs. Ignore synthetic mouse or touch duplicates when handling both sources. Cancel pending interaction on `TouchCancel` or `Blur`. |
+| `kindValue`, `nativeType`, `timestampNs` | `EventKind.None` means no event. `Unknown` preserves the SDL type and timestamp. Window events include resize, pixel size, scale, exposure, focus, blur, minimize, restore and close. Query the current display on changes. |
+| `keyValue`, `scanValue`, `modifiersValue`, `repeatValue` | SDL keycode, scancode, modifier mask and repeat flag for key transitions. |
+| `textValue2`, `startValue`, `lengthValue` | `Text` carries committed UTF-8. `Edit` carries composition text and SDL's selection offsets. Pair `textInput(true)` with `textInput(false)`. Window teardown stops active input. |
+| `xValue`, `yValue`, `dxValue`, `dyValue` | Mouse coordinates are relative to the window. Touch coordinates are normalized. Wheel deltas account for SDL's flipped direction. |
+| `buttonValue`, `clicksValue`, `deviceValue`, `fingerValue`, `syntheticValue` | Button and click counts, device and finger IDs. Ignore synthetic mouse or touch duplicates when handling both sources. Cancel pending interaction on `TouchCancel` or `Blur`. |
 
 Pass a reusable `NativeBuffer` to `nextEvent` and `clipboardText`.
 The adapter copies borrowed event text before the next pump and always
@@ -157,20 +157,20 @@ Copying an ID does not copy the image or extend its lifetime.
 // requires: SDL package and desktop session
 import sdl;
 void main() {
-    sdl.Window s_view = new sdl.Window("Pixels", 320, 200, false);
-    NativeBuffer s_rgba = new NativeBuffer(4);
-    s_rgba[0] = 255;
-    s_rgba[3] = 255;
-    int64 v_dot = s_view.createTexture(sdl.TextureFormat.Rgba8, 1, 1, s_rgba, 4);
-    s_view.clear(0);
-    s_view.drawTexture(v_dot, 20, 20);
-    s_rgba[0] = 0;
-    s_rgba[2] = 255;
-    s_view.updateTexture(v_dot, s_rgba, 4);
-    s_view.drawTexture(v_dot, 21, 20);
-    s_view.present();
-    s_view.destroyTexture(v_dot);
-    s_view.close();
+    own sdl.Window viewOwner = new sdl.Window("Pixels", 320, 200, false);
+    own NativeBuffer rgba = new NativeBuffer(4);
+    rgba[0] = 255;
+    rgba[3] = 255;
+    int64 dot = viewOwner.createTexture(sdl.TextureFormat.Rgba8, 1, 1, rgba, 4);
+    viewOwner.clear(0);
+    viewOwner.drawTexture(dot, 20, 20);
+    rgba[0] = 0;
+    rgba[2] = 255;
+    viewOwner.updateTexture(dot, rgba, 4);
+    viewOwner.drawTexture(dot, 21, 20);
+    viewOwner.present();
+    viewOwner.destroyTexture(dot);
+    viewOwner.close();
 }
 ```
 
@@ -193,7 +193,7 @@ of the ID. A repeated release or a foreign ID raises `SdlError`.
 Closing the window frees all remaining textures before its renderer.
 
 On `EventKind.RenderReset` or `EventKind.RenderLost`, route the event
-to its window using `v_windowId`. Both event readers invalidate that
+to its window using `windowId`. Both event readers invalidate that
 window's native textures and renderer immediately, even if a different
 window read the event. Use `nextEvent` to observe the notification.
 Call `recreateRenderer()`, reapply the scale and upload the images again

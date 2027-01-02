@@ -1,46 +1,46 @@
 // Both stages execute in a child with two live, unpaired rendezvous.
 // If copying throws, leaving the try block must retire both waiters.
-void copyWhileParked(Sender<Parcel> v_tx, Receiver<Parcel> v_rx, bool v_sending) {
-    Channel<Parcel> s_full = new Channel<Parcel>(0, 65536);
-    Channel<Parcel> s_empty = new Channel<Parcel>(0, 65536);
-    Sender<Parcel> v_block = s_full.sender();
-    Receiver<Parcel> v_wait = s_empty.receiver();
+void copyWhileParked(Sender<Parcel> tx, Receiver<Parcel> rx, bool sending) {
+    own Channel<Parcel> fullOwner = new Channel<Parcel>(0, 65536);
+    own Channel<Parcel> emptyOwner = new Channel<Parcel>(0, 65536);
+    Sender<Parcel> blockValue = fullOwner.sender();
+    Receiver<Parcel> waitValue = emptyOwner.receiver();
     try {
-        Task<void> s_sender = async {
-            v_block.send(parcel(80));
+        own Task<void> senderOwner = async {
+            blockValue.send(parcel(80));
             print("unexpected sender");
         };
-        Task<void> s_receiver = async {
-            ReceiveResult<Parcel> v_unwanted = v_wait.receive();
+        own Task<void> receiverOwner = async {
+            ReceiveResult<Parcel> unwanted = waitValue.receive();
             print("unexpected receiver");
         };
         yield();
-        if (v_sending) {
+        if (sending) {
             // @track unsafe { queues(1, 1, 0, 0); }
-            post(v_tx, 81);
+            post(tx, 81);
         } else {
             // @track unsafe { queues(1, 1, 1, 0); }
-            takeParcel(v_rx, 81);
+            takeParcel(rx, 81);
         }
     } finally {
         // @track unsafe { queues(0, 0, -1, 0); }
-        s_full.close();
-        s_empty.close();
+        fullOwner.close();
+        emptyOwner.close();
     }
     yield();
 }
 
 void transferParcel() {
-    Channel<Parcel> s_box = new Channel<Parcel>(1, 65536);
-    Sender<Parcel> v_tx = s_box.sender();
-    Receiver<Parcel> v_rx = s_box.receiver();
-    Isolate<void> s_writer = isolate { copyWhileParked(v_tx, v_rx, true); };
-    await s_writer;
+    own Channel<Parcel> boxOwner = new Channel<Parcel>(1, 65536);
+    Sender<Parcel> tx = boxOwner.sender();
+    Receiver<Parcel> rx = boxOwner.receiver();
+    own Isolate<void> writer = isolate { copyWhileParked(tx, rx, true); };
+    await writer;
     // @track unsafe { queues(0, 0, 1, 0); }
-    s_box.close();
-    Isolate<void> s_reader = isolate { copyWhileParked(v_tx, v_rx, false); };
-    await s_reader;
-    ReceiveResult<Parcel> v_end = v_rx.tryReceive();
-    verify(v_end.status == ChannelStatus.Closed, 301);
+    boxOwner.close();
+    own Isolate<void> readerOwner = isolate { copyWhileParked(tx, rx, false); };
+    await readerOwner;
+    ReceiveResult<Parcel> endValue = rx.tryReceive();
+    verify(endValue.status == ChannelStatus.Closed, 301);
     // @track unsafe { queues(0, 0, 0, 0); }
 }

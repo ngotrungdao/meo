@@ -1,115 +1,115 @@
 module order;
 import std.native;
 
-public exception OrderError { string v_reason; }
+public exception OrderError { string reasonValue; }
 
-public int64 lowerBound(List<string> w_values, string v_key) {
-    int64 v_lo = 0;
-    int64 v_hi = w_values?.count() ?? -1;
-    if (v_hi < 0) { throw OrderError("missing list"); }
-    while (v_lo < v_hi) {
-        int64 v_mid = v_lo + (v_hi - v_lo) / 2;
-        if ((w_values?.[v_mid] ?? "").compare(v_key) < 0) { v_lo = v_mid + 1; }
-        else { v_hi = v_mid; }
+public int64 lowerBound(weak List<string> values, string keyValue) {
+    int64 lo = 0;
+    int64 hi = values?.count() ?? -1;
+    if (hi < 0) { throw OrderError("missing list"); }
+    while (lo < hi) {
+        int64 mid = lo + (hi - lo) / 2;
+        if ((values?.[mid] ?? "").compare(keyValue) < 0) { lo = mid + 1; }
+        else { hi = mid; }
     }
-    return v_lo;
+    return lo;
 }
 
 // Bottom-up stable merge. Sorting scratch never points into list storage.
-public void sortStrings(List<string> w_values) {
-    int64 v_n = w_values?.count() ?? -1;
-    if (v_n < 0) { throw OrderError("missing list"); }
-    if (v_n < 2) { return; }
-    List<string> s_tmp = new List<string>();
-    int64 v_width = 1;
-    while (v_width < v_n) {
-        int64 v_start = 0;
-        while (v_start < v_n) {
-            int64 v_mid = v_start + v_width;
-            if (v_mid > v_n) { v_mid = v_n; }
-            int64 v_end = v_mid + v_width;
-            if (v_end > v_n) { v_end = v_n; }
-            int64 v_left = v_start;
-            int64 v_right = v_mid;
-            while (v_left < v_mid || v_right < v_end) {
-                if (v_right == v_end || (v_left < v_mid &&
-                    (w_values?.[v_left] ?? "").compare(w_values?.[v_right] ?? "") <= 0)) {
-                    s_tmp.add(w_values?.[v_left] ?? "");
-                    v_left = v_left + 1;
+public void sortStrings(weak List<string> values) {
+    int64 nValue = values?.count() ?? -1;
+    if (nValue < 0) { throw OrderError("missing list"); }
+    if (nValue < 2) { return; }
+    own List<string> tmpOwner = new List<string>();
+    int64 widthValue = 1;
+    while (widthValue < nValue) {
+        int64 startValue = 0;
+        while (startValue < nValue) {
+            int64 mid = startValue + widthValue;
+            if (mid > nValue) { mid = nValue; }
+            int64 endValue = mid + widthValue;
+            if (endValue > nValue) { endValue = nValue; }
+            int64 leftValue = startValue;
+            int64 rightValue = mid;
+            while (leftValue < mid || rightValue < endValue) {
+                if (rightValue == endValue || (leftValue < mid &&
+                    (values?.[leftValue] ?? "").compare(values?.[rightValue] ?? "") <= 0)) {
+                    tmpOwner.add(values?.[leftValue] ?? "");
+                    leftValue = leftValue + 1;
                 } else {
-                    s_tmp.add(w_values?.[v_right] ?? "");
-                    v_right = v_right + 1;
+                    tmpOwner.add(values?.[rightValue] ?? "");
+                    rightValue = rightValue + 1;
                 }
             }
-            v_start = v_end;
+            startValue = endValue;
         }
-        int64 v_i = 0;
-        while (v_i < v_n) {
-            w_values?.[v_i] = s_tmp[v_i];
-            v_i = v_i + 1;
+        int64 iValue = 0;
+        while (iValue < nValue) {
+            values?.[iValue] = tmpOwner[iValue];
+            iValue = iValue + 1;
         }
-        s_tmp.clear();
-        v_width = v_width * 2;
+        tmpOwner.clear();
+        widthValue = widthValue * 2;
     }
 }
 
 // Canonical signed decimal strings retain precision beyond uint64.
-string _magnitude(string v_number, int64 v_limit) {
-    if (v_limit < 1 || v_number.byteLength() > v_limit) { throw OrderError("limit"); }
-    string v_n = v_number.trimPrefix("-");
-    if (v_n == "" || (v_n.byteLength() > 1 && v_n.slice(0, 1) == "0") || v_number == "-0") {
+string _magnitude(string numberValue, int64 limitValue) {
+    if (limitValue < 1 || numberValue.byteLength() > limitValue) { throw OrderError("limit"); }
+    string nValue = numberValue.trimPrefix("-");
+    if (nValue == "" || (nValue.byteLength() > 1 && nValue.slice(0, 1) == "0") || numberValue == "-0") {
         throw OrderError("integer");
     }
-    int64 v_i = 0;
-    NativeBuffer s_digits = new NativeBuffer(v_n.byteLength());
-    int64 v_size = s_digits.writeUtf8(v_n, 0, 0);
-    while (v_i < v_size) {
-        if (s_digits[v_i] < 48 || s_digits[v_i] > 57) { throw OrderError("integer"); }
-        v_i = v_i + 1;
+    int64 iValue = 0;
+    own NativeBuffer digitsOwner = new NativeBuffer(nValue.byteLength());
+    int64 sizeValue = digitsOwner.writeUtf8(nValue, 0, 0);
+    while (iValue < sizeValue) {
+        if (digitsOwner[iValue] < 48 || digitsOwner[iValue] > 57) { throw OrderError("integer"); }
+        iValue = iValue + 1;
     }
-    return v_n;
+    return nValue;
 }
 
-public int64 compareInteger(string v_a, string v_b, int64 v_limit) {
-    string v_x = _magnitude(v_a, v_limit);
-    string v_y = _magnitude(v_b, v_limit);
-    int64 v_sign = 1;
-    if (v_x != v_a) { v_sign = -1; }
-    if ((v_x == v_a) != (v_y == v_b)) { return v_sign; }
-    if (v_x.byteLength() < v_y.byteLength()) { return 0 - v_sign; }
-    if (v_x.byteLength() > v_y.byteLength()) { return v_sign; }
-    return v_sign * v_x.compare(v_y);
+public int64 compareInteger(string aValue, string bValue, int64 limitValue) {
+    string xValue = _magnitude(aValue, limitValue);
+    string yValue = _magnitude(bValue, limitValue);
+    int64 signValue = 1;
+    if (xValue != aValue) { signValue = -1; }
+    if ((xValue == aValue) != (yValue == bValue)) { return signValue; }
+    if (xValue.byteLength() < yValue.byteLength()) { return 0 - signValue; }
+    if (xValue.byteLength() > yValue.byteLength()) { return signValue; }
+    return signValue * xValue.compare(yValue);
 }
 
 // Multiply a canonical signed decimal by 2^places without narrowing to a
 // machine integer. The caller bounds both the sign and the result digits.
-public string scaleInteger(string v_number, int64 v_places, int64 v_limit) {
-    if (v_places < 0 || v_places > 64) { throw OrderError("scale"); }
-    string v_n = _magnitude(v_number, v_limit);
-    int64 v_sign = v_number.byteLength() - v_n.byteLength();
+public string scaleInteger(string numberValue, int64 placesValue, int64 limitValue) {
+    if (placesValue < 0 || placesValue > 64) { throw OrderError("scale"); }
+    string nValue = _magnitude(numberValue, limitValue);
+    int64 signValue = numberValue.byteLength() - nValue.byteLength();
     // At most one new digit per doubling, even with a very large caller limit.
-    int64 v_capacity = v_n.byteLength() + v_places;
-    if (v_capacity > v_limit - v_sign) { v_capacity = v_limit - v_sign; }
-    NativeBuffer s_digits = new NativeBuffer(v_capacity);
-    int64 v_start = v_capacity - v_n.byteLength();
-    int64 v_written = s_digits.writeUtf8(v_n, 0, v_start);
-    while (v_places > 0) {
-        int64 v_carry = 0;
-        int64 v_pos = v_capacity;
-        while (v_pos > v_start) {
-            v_pos = v_pos - 1;
-            int64 v_next = (s_digits[v_pos] - 48) * 2 + v_carry;
-            s_digits[v_pos] = 48 + v_next % 10;
-            v_carry = v_next / 10;
+    int64 capacityValue = nValue.byteLength() + placesValue;
+    if (capacityValue > limitValue - signValue) { capacityValue = limitValue - signValue; }
+    own NativeBuffer digitsOwner = new NativeBuffer(capacityValue);
+    int64 startValue = capacityValue - nValue.byteLength();
+    int64 written = digitsOwner.writeUtf8(nValue, 0, startValue);
+    while (placesValue > 0) {
+        int64 carryValue = 0;
+        int64 pos = capacityValue;
+        while (pos > startValue) {
+            pos = pos - 1;
+            int64 nextValue = (digitsOwner[pos] - 48) * 2 + carryValue;
+            digitsOwner[pos] = 48 + nextValue % 10;
+            carryValue = nextValue / 10;
         }
-        if (v_carry != 0) {
-            if (v_start == 0) { throw OrderError("overflow"); }
-            v_start = v_start - 1;
-            s_digits[v_start] = 48 + v_carry;
+        if (carryValue != 0) {
+            if (startValue == 0) { throw OrderError("overflow"); }
+            startValue = startValue - 1;
+            digitsOwner[startValue] = 48 + carryValue;
         }
-        v_places = v_places - 1;
+        placesValue = placesValue - 1;
     }
-    string v_result = s_digits.readUtf8(v_start, v_capacity - v_start);
-    if (v_sign == 1) { return "-" + v_result; }
-    return v_result;
+    string resultValue = digitsOwner.readUtf8(startValue, capacityValue - startValue);
+    if (signValue == 1) { return "-" + resultValue; }
+    return resultValue;
 }

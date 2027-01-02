@@ -1,52 +1,52 @@
 module buttons;
 import std.console { print };
 
-extern "C" NativePtr button_open(c_int v_fail);
-extern "C" void button_close(NativePtr v_session);
+extern "C" NativePtr button_open(c_int failValue);
+extern "C" void button_close(NativePtr sessionValue);
 extern "C" c_int button_live();
 exception StopButton {}
 
 void interrupted() {
     unsafe {
-        NativeResource s_session = new NativeResource(button_open(0), button_close);
-        if (s_session.isOpen()) { throw StopButton(); }
+        own NativeResource session = new NativeResource(button_open(0), button_close);
+        if (session.isOpen()) { throw StopButton(); }
     }
 }
 
-public int64 exercise(bool v_show) {
+public int64 exercise(bool showValue) {
     unsafe {
-        NativeResource s_nil = new NativeResource(button_open(1), button_close);
-        NativeResource s_failed = new NativeResource(button_open(2), button_close);
-        if (s_nil.isOpen() || s_failed.isOpen() || button_live() != 0) { return -1; }
-        NativeResource s_session = new NativeResource(button_open(0), button_close);
-        if (!s_session.isOpen()) { return -2; }
-        MbAnswer v_default = mb_DemoButton_c_defaultValue();
-        MbAnswer v_first = mb_DemoButton_i_value(s_session);
-        MbAnswer v_put = mb_DemoButton_i_setValue_(s_session, 41);
-        MbAnswer v_read = mb_DemoButton_i_value(s_session);
-        MbAnswer v_add = mb_DemoButton_i_add_to_(s_session, -1, 43);
-        MbAnswer v_true = mb_DemoButton_i_matchesNumber_(s_session, 41);
-        MbAnswer v_false = mb_DemoButton_i_matchesNumber_(s_session, -1);
-        MbAnswer v_scale = mb_DemoButton_i_scale_by_(s_session, (1.625).toFloat32(), 2.0);
-        MbAnswer v_overflow = mb_DemoButton_i_add_to_(s_session, 1, 9223372036854775807);
-        MbAnswer v_retry = mb_DemoButton_i_value(s_session);
-        if (v_default.v_status != 0 || v_first.v_status != 0 || v_put.v_status != 0
-            || v_read.v_status != 0 || v_add.v_status != 0 || v_true.v_status != 0
-            || v_false.v_status != 0 || v_scale.v_status != 0 || v_overflow.v_status != -4
-            || v_overflow.v_integer != 0 || v_retry.v_status != 0 || v_retry.v_integer != 41) { return -3; }
-        s_session.close();
-        s_session.close();
-        if (v_show) {
-            print(v_default.v_integer);
-            print(v_first.v_integer);
-            print(v_read.v_integer);
-            print(v_add.v_integer);
-            print(v_true.v_integer);
-            print(v_false.v_integer);
-            print(v_scale.v_real);
-            print(v_overflow.v_status);
+        own NativeResource nil = new NativeResource(button_open(1), button_close);
+        own NativeResource failedOwner = new NativeResource(button_open(2), button_close);
+        if (nil.isOpen() || failedOwner.isOpen() || button_live() != 0) { return -1; }
+        own NativeResource session = new NativeResource(button_open(0), button_close);
+        if (!session.isOpen()) { return -2; }
+        MbAnswer defaultValue = mb_DemoButton_c_defaultValue();
+        MbAnswer firstValue = mb_DemoButton_i_value(session);
+        MbAnswer put = mb_DemoButton_i_setValue_(session, 41);
+        MbAnswer readValue = mb_DemoButton_i_value(session);
+        MbAnswer addValue = mb_DemoButton_i_add_to_(session, -1, 43);
+        MbAnswer trueValue = mb_DemoButton_i_matchesNumber_(session, 41);
+        MbAnswer falseValue = mb_DemoButton_i_matchesNumber_(session, -1);
+        MbAnswer scaleValue = mb_DemoButton_i_scale_by_(session, (1.625).toFloat32(), 2.0);
+        MbAnswer overflowValue = mb_DemoButton_i_add_to_(session, 1, 9223372036854775807);
+        MbAnswer retryValue = mb_DemoButton_i_value(session);
+        if (defaultValue.statusValue != 0 || firstValue.statusValue != 0 || put.statusValue != 0
+            || readValue.statusValue != 0 || addValue.statusValue != 0 || trueValue.statusValue != 0
+            || falseValue.statusValue != 0 || scaleValue.statusValue != 0 || overflowValue.statusValue != -4
+            || overflowValue.integerValue != 0 || retryValue.statusValue != 0 || retryValue.integerValue != 41) { return -3; }
+        session.close();
+        session.close();
+        if (showValue) {
+            print(defaultValue.integerValue);
+            print(firstValue.integerValue);
+            print(readValue.integerValue);
+            print(addValue.integerValue);
+            print(trueValue.integerValue);
+            print(falseValue.integerValue);
+            print(scaleValue.realValue);
+            print(overflowValue.statusValue);
         }
-        try { interrupted(); } catch (StopButton v_error) { return button_live(); }
+        try { interrupted(); } catch (StopButton errorValue) { return button_live(); }
         return -5;
     }
 }

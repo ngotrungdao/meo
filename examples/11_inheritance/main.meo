@@ -1,31 +1,31 @@
 import std.console { print };
 class ĐộngVật {
-    string _v_tên;
+    string _tên;
 
-    constructor(string v_tên) {
-        this._v_tên = v_tên;
+    constructor(string tênValue) {
+        this._tên = tênValue;
     }
 
     string tên() {
-        return this?._v_tên ?? "";
+        return this?._tên ?? "";
     }
 }
 
 class ConChó extends ĐộngVật {
-    int64 v_tuổi;
+    int64 tuổi;
 
-    constructor(string v_tên, int64 v_tuổi) {
-        super(v_tên);
-        this.v_tuổi = v_tuổi;
+    constructor(string tênValue, int64 tuổi) {
+        super(tênValue);
+        this.tuổi = tuổi;
     }
 }
 
 void main() {
-    ĐộngVật w_động_vật;
+    weak ĐộngVật động_vật;
     {
-        ConChó s_chó = new ConChó("Mực", 3);
-        w_động_vật = s_chó;
-        print(`${w_động_vật?.tên()}, ${s_chó.v_tuổi} tuổi`);
+        own ConChó chó = new ConChó("Mực", 3);
+        động_vật = &chó;
+        print(`${động_vật?.tên() ?? "expired"}, ${chó.tuổi} tuổi`);
     }
-    print(`Đã hết phạm vi: ${w_động_vật == null}`);
+    print(`Đã hết phạm vi: ${động_vật == null}`);
 }

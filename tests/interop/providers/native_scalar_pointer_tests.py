@@ -25,72 +25,72 @@ LOW = ("INT8_MIN", "INT16_MIN", "INT32_MIN", "INT64_MIN", "0", "0", "0", "0")
 HIGH = ("INT8_MAX", "INT16_MAX", "INT32_MAX", "INT64_MAX",
         "UINT8_MAX", "UINT16_MAX", "UINT32_MAX", "UINT64_MAX")
 DECL = "import std.console { print }; " + "".join(
-    f'extern "C" c_int f_{vo}(c_inout {vo} v_a, c_in {vo} v_b, c_inout {vo} v_c);\n'
+    f'extern "C" c_int f_{vo}(c_inout {vo} aValue, c_in {vo} bValue, c_inout {vo} cValue);\n'
     for vo, _, _, _ in WIDTHS)
 DECL += '''\
-extern "C" struct BorrowResult { int32 v_value as "value"; }
-extern "C" BorrowResult borrow_result(c_inout c_int v_value);
-extern "C" void bool_borrow(c_in bool v_a, c_inout bool v_b);
-extern "C" void bool_input(c_in bool v_a);
-extern "C" void guard(cstring v_text, c_in c_int v_number);
-extern "C" void exception_guard(cstring v_first, c_inout c_int v_number, cstring v_last);
-extern "C" void late_borrow(c_inout c_int v_value, c_int v_marker);
-extern "C" void guard_unsigned(c_in c_unsigned_char v_number);
-extern "C" void incompatible(c_in c_int v_a, c_inout c_long v_b);
-extern "C" void incompatible_fixed(c_in int64 v_a, c_in c_long v_b);
-extern "C" NativePtr open_alias(c_inout c_int v_value);
-extern "C" c_int floats(c_inout float32 v_a, c_in float32 v_alias, c_inout float64 v_b);
-extern "C" void change(c_inout char4 v_a, c_in char4 v_alias, c_int v_kind);
-extern "C" void change_two(c_inout char4 v_a, c_inout char4 v_b, c_int v_kind);
-extern "C" c_int change_result(c_inout char4 v_a, c_int v_kind);
-extern "C" NativePtr open_mutate(c_inout char4 v_a, c_int v_kind);
+extern "C" struct BorrowResult { int32 valueData as "value"; }
+extern "C" BorrowResult borrow_result(c_inout c_int valueData);
+extern "C" void bool_borrow(c_in bool aValue, c_inout bool bValue);
+extern "C" void bool_input(c_in bool aValue);
+extern "C" void guard(cstring textValue2, c_in c_int numberValue);
+extern "C" void exception_guard(cstring firstValue, c_inout c_int numberValue, cstring lastValue);
+extern "C" void late_borrow(c_inout c_int valueData, c_int markerValue);
+extern "C" void guard_unsigned(c_in c_unsigned_char numberValue);
+extern "C" void incompatible(c_in c_int aValue, c_inout c_long bValue);
+extern "C" void incompatible_fixed(c_in int64 aValue, c_in c_long bValue);
+extern "C" NativePtr open_alias(c_inout c_int valueData);
+extern "C" c_int floats(c_inout float32 aValue, c_in float32 aliasValue, c_inout float64 bValue);
+extern "C" void change(c_inout char4 aValue, c_in char4 aliasValue, c_int kindValue);
+extern "C" void change_two(c_inout char4 aValue, c_inout char4 bValue, c_int kindValue);
+extern "C" c_int change_result(c_inout char4 aValue, c_int kindValue);
+extern "C" NativePtr open_mutate(c_inout char4 aValue, c_int kindValue);
 extern "C" NativePtr open_resource();
-extern "C" void release_resource(NativePtr v_pointer);
+extern "C" void release_resource(NativePtr pointerValue);
 extern "C" c_int releases();
 '''
 DECL += "".join(
-    f'extern "C" c_int alias_{vo}(c_in {vo} v_a, c_inout {vo} v_b, c_inout {vo} v_c);\n'
+    f'extern "C" c_int alias_{vo}(c_in {vo} aValue, c_inout {vo} bValue, c_inout {vo} cValue);\n'
     f'extern "C" {vo} min_{vo}(); extern "C" {vo} max_{vo}();\n'
-    f'extern "C" void limits_{vo}(c_inout {vo} v_a);\n'
+    f'extern "C" void limits_{vo}(c_inout {vo} aValue);\n'
     for vo, *_ in ALIASES)
 SCALARS = [(vo, c) for vo, c, _, _ in WIDTHS] + [
     ("float32", "float"), ("float64", "double"), ("bool", "_Bool"), ("char4", "uint32_t")
 ] + [(vo, c) for vo, c, *_ in ALIASES]
 DECL += "".join(
-    f'extern "C" c_int nullable_{vo}(c_in {vo}? v_a, c_inout {vo}? v_b, c_inout {vo}? v_c);\n'
+    f'extern "C" c_int nullable_{vo}(c_in {vo}? aValue, c_inout {vo}? bValue, c_inout {vo}? cValue);\n'
     for vo, _ in SCALARS)
 DECL += "".join(
-    f'extern "C" c_int widen_first_{vo}(c_in {vo}? v_a, c_inout {vo} v_b);\n'
-    f'extern "C" c_int widen_last_{vo}(c_in {vo} v_a, c_inout {vo}? v_b);\n'
-    f'extern "C" c_int widen_mut_first_{vo}(c_inout {vo}? v_a, c_in {vo} v_b);\n'
-    f'extern "C" c_int widen_mut_last_{vo}(c_inout {vo} v_a, c_in {vo}? v_b);\n'
+    f'extern "C" c_int widen_first_{vo}(c_in {vo}? aValue, c_inout {vo} bValue);\n'
+    f'extern "C" c_int widen_last_{vo}(c_in {vo} aValue, c_inout {vo}? bValue);\n'
+    f'extern "C" c_int widen_mut_first_{vo}(c_inout {vo}? aValue, c_in {vo} bValue);\n'
+    f'extern "C" c_int widen_mut_last_{vo}(c_inout {vo} aValue, c_in {vo}? bValue);\n'
     for vo, _ in SCALARS)
 DECL += '''\
-extern "C" c_int nullable_mark(c_inout c_int? v_a);
-extern "C" void nullable_late(c_inout c_int? v_a, c_int v_marker);
-extern "C" const c_borrow c_int nullable_result(c_inout c_int? v_a);
-extern "C" NativePtr nullable_open(c_inout char4? v_a);
-extern "C" void nullable_input(c_in bool? v_a);
-extern "C" void nullable_mixed(c_in int8? v_a, c_inout int8? v_b, c_in int8? v_c);
-extern "C" void nullable_bad(c_inout char4? v_a, c_inout char4? v_b, c_int v_kind);
-extern "C" void widen_bad(c_in char4 v_a, c_inout char4? v_b, c_int v_kind);
-extern "C" NativePtr widen_open(c_in char4? v_a, c_inout char4 v_b);
-extern "C" void widen_late(c_in c_int? v_a, c_inout c_int v_b, c_int v_marker);
-extern "C" void widen_guard(cstring v_text, c_inout c_int? v_a);
-extern "C" void widen_exception(cstring v_first, c_inout c_int? v_a, cstring v_last);
+extern "C" c_int nullable_mark(c_inout c_int? aValue);
+extern "C" void nullable_late(c_inout c_int? aValue, c_int markerValue);
+extern "C" const c_borrow c_int nullable_result(c_inout c_int? aValue);
+extern "C" NativePtr nullable_open(c_inout char4? aValue);
+extern "C" void nullable_input(c_in bool? aValue);
+extern "C" void nullable_mixed(c_in int8? aValue, c_inout int8? bValue, c_in int8? cValue);
+extern "C" void nullable_bad(c_inout char4? aValue, c_inout char4? bValue, c_int kindValue);
+extern "C" void widen_bad(c_in char4 aValue, c_inout char4? bValue, c_int kindValue);
+extern "C" NativePtr widen_open(c_in char4? aValue, c_inout char4 bValue);
+extern "C" void widen_late(c_in c_int? aValue, c_inout c_int bValue, c_int markerValue);
+extern "C" void widen_guard(cstring textValue2, c_inout c_int? aValue);
+extern "C" void widen_exception(cstring firstValue, c_inout c_int? aValue, cstring lastValue);
 '''
-DECL += "".join(f'extern "C" void nullable_limit_{vo}(c_inout {vo}? v_a);\n'
+DECL += "".join(f'extern "C" void nullable_limit_{vo}(c_inout {vo}? aValue);\n'
                 for vo, *_ in WIDTHS + ALIASES)
-DECL += "".join(f'extern "C" const c_borrow {vo} result_{vo}(c_int v_mode);\n'
+DECL += "".join(f'extern "C" const c_borrow {vo} result_{vo}(c_int modeValue);\n'
                 for vo, _ in SCALARS)
 DECL += '''\
 extern "C" c_borrow int32 mutable_result();
 extern "C" void change_result_storage();
-extern "C" const c_borrow c_int result_alias(c_inout c_int v_value);
-extern "C" const c_borrow bool result_bool_alias(c_inout bool v_value);
-extern "C" const c_borrow c_char result_text(cstring v_text);
+extern "C" const c_borrow c_int result_alias(c_inout c_int valueData);
+extern "C" const c_borrow bool result_bool_alias(c_inout bool valueData);
+extern "C" const c_borrow c_char result_text(cstring textValue2);
 extern "C" c_int result_next();
-extern "C" const c_borrow int32 ordered_result(c_int v_a, c_int v_b);
+extern "C" const c_borrow int32 ordered_result(c_int aValue, c_int bValue);
 extern "C" c_int result_calls();
 '''
 HEADER = "#include <stdint.h>\n#include <stddef.h>\n#include <limits.h>\n" + "".join(
@@ -313,26 +313,26 @@ def main():
 
         body = ""
         for vo, _, low, high in WIDTHS:
-            body += (f"{vo} v_{vo} = {low}; unsafe {{ print(f_{vo}(v_{vo}, v_{vo}, v_{vo})); }} "
-                     f"print(v_{vo} == {high}); ")
+            body += (f"{vo} field{vo} = {low}; unsafe {{ print(f_{vo}(field{vo}, field{vo}, field{vo})); }} "
+                     f"print(field{vo} == {high}); ")
         for vo, _, _, _, signed in ALIASES:
             typ = "int64" if signed else "uint64"
-            body += (f"{typ} v_{vo} = 0; unsafe {{ print(alias_{vo}(v_{vo}, v_{vo}, v_{vo})); }} "
-                     f"print(v_{vo} == 1); "
-                     f"unsafe {{ v_{vo} = min_{vo}(); limits_{vo}(v_{vo}); "
-                     f"print(v_{vo} == max_{vo}()); }} ")
-        body += ("float32 v_f = 0.1; float64 v_d = 0.125; "
-                 "unsafe { print(floats(v_f, v_f, v_d)); } "
-                 "print(v_f == (0.1 + 0.25).toFloat32()); print(v_d == -123.5); "
-                 "char4 v_c = 'a'; unsafe { change(v_c, v_c, 0); } "
-                 "print(v_c.toInt64() == 1114111); "
-                 "bool v_b = true; unsafe { bool_input(v_b); } print(v_b); "
-                 "unsafe { bool_borrow(v_b, v_b); } print(v_b); "
-                 "int64 v_result = 1; unsafe { BorrowResult v_r = borrow_result(v_result); "
-                 "print(v_r.v_value); } print(v_result); "
-                 "unsafe { NativeResource s_owner = new NativeResource(open_alias(v_result), release_resource); } "
-                 "print(v_result); int64 v_late = 0; unsafe { "
-                 "late_borrow(v_late, alias_c_int(v_late, v_late, v_late)); } print(v_late);")
+            body += (f"{typ} field{vo} = 0; unsafe {{ print(alias_{vo}(field{vo}, field{vo}, field{vo})); }} "
+                     f"print(field{vo} == 1); "
+                     f"unsafe {{ field{vo} = min_{vo}(); limits_{vo}(field{vo}); "
+                     f"print(field{vo} == max_{vo}()); }} ")
+        body += ("float32 f = 0.1; float64 dValue = 0.125; "
+                 "unsafe { print(floats(f, f, dValue)); } "
+                 "print(f == (0.1 + 0.25).toFloat32()); print(dValue == -123.5); "
+                 "char4 cValue = 'a'; unsafe { change(cValue, cValue, 0); } "
+                 "print(cValue.toInt64() == 1114111); "
+                 "bool bValue = true; unsafe { bool_input(bValue); } print(bValue); "
+                 "unsafe { bool_borrow(bValue, bValue); } print(bValue); "
+                 "int64 resultValue = 1; unsafe { BorrowResult rValue = borrow_result(resultValue); "
+                 "print(rValue.valueData); } print(resultValue); "
+                 "unsafe { own NativeResource ownerData = new NativeResource(open_alias(resultValue), release_resource); } "
+                 "print(resultValue); int64 lateValue = 0; unsafe { "
+                 "late_borrow(lateValue, alias_c_int(lateValue, lateValue, lateValue)); } print(lateValue);")
         for vo, _ in SCALARS:
             body += (f"unsafe {{ print(result_{vo}(0) == null); "
                      f"print(result_{vo}(1) != null); }} ")
@@ -340,42 +340,42 @@ def main():
             alias = next((entry for entry in ALIASES if entry[0] == vo), None)
             typ = ("int64" if alias[4] else "uint64") if alias else vo
             zero = "false" if vo == "bool" else "result_char4(1)" if vo == "char4" else "0"
-            check = (f"(v_n_{vo} ?? false)" if vo == "bool" else
-                     f"(v_n_{vo} ?? 'a').toInt64() == 1" if vo == "char4" else
-                     f"(v_n_{vo} ?? 0) == 1")
-            body += (f"{typ}? v_n_{vo} = null; unsafe {{ "
+            check = (f"(n_{vo} ?? false)" if vo == "bool" else
+                     f"(n_{vo} ?? 'a').toInt64() == 1" if vo == "char4" else
+                     f"(n_{vo} ?? 0) == 1")
+            body += (f"{typ}? n_{vo} = null; unsafe {{ "
                      f"print(nullable_{vo}(null, null, null)); "
-                     f"print(nullable_{vo}(v_n_{vo}, v_n_{vo}, v_n_{vo})); "
-                     f"v_n_{vo} = {zero}; print(nullable_{vo}(v_n_{vo}, v_n_{vo}, v_n_{vo})); }} "
-                     f"print(v_n_{vo} != null); print({check}); ")
+                     f"print(nullable_{vo}(n_{vo}, n_{vo}, n_{vo})); "
+                     f"n_{vo} = {zero}; print(nullable_{vo}(n_{vo}, n_{vo}, n_{vo})); }} "
+                     f"print(n_{vo} != null); print({check}); ")
         for vo, _ in SCALARS:
             alias = next((entry for entry in ALIASES if entry[0] == vo), None)
             typ = ("int64" if alias[4] else "uint64") if alias else vo
             zero = "false" if vo == "bool" else "(result_char4(1) ?? 'a')" if vo == "char4" else "0"
-            check = (f"v_w_{vo}" if vo == "bool" else
-                     f"v_w_{vo}.toInt64() == 1" if vo == "char4" else f"v_w_{vo} == 1")
-            body += (f"unsafe {{ {typ} v_w_{vo} = {zero}; "
-                     f"print(widen_first_{vo}(v_w_{vo}, v_w_{vo})); print({check}); "
-                     f"v_w_{vo} = {zero}; print(widen_last_{vo}(v_w_{vo}, v_w_{vo})); "
-                     f"print({check}); v_w_{vo} = {zero}; "
-                     f"print(widen_mut_first_{vo}(v_w_{vo}, v_w_{vo})); print({check}); "
-                     f"v_w_{vo} = {zero}; print(widen_mut_last_{vo}(v_w_{vo}, v_w_{vo})); "
+            check = (f"view{vo}" if vo == "bool" else
+                     f"view{vo}.toInt64() == 1" if vo == "char4" else f"view{vo} == 1")
+            body += (f"unsafe {{ {typ} view{vo} = {zero}; "
+                     f"print(widen_first_{vo}(view{vo}, view{vo})); print({check}); "
+                     f"view{vo} = {zero}; print(widen_last_{vo}(view{vo}, view{vo})); "
+                     f"print({check}); view{vo} = {zero}; "
+                     f"print(widen_mut_first_{vo}(view{vo}, view{vo})); print({check}); "
+                     f"view{vo} = {zero}; print(widen_mut_last_{vo}(view{vo}, view{vo})); "
                      f"print({check}); }} ")
-        body += ("int64? v_n_late = 0; bool? v_n_input = true; int8? v_n_mix = 0; unsafe { "
-                 "nullable_mixed(null, v_n_mix, v_n_mix); print(v_n_mix ?? 0); "
-                 "nullable_input(v_n_input); nullable_late(v_n_late, nullable_mark(v_n_late)); "
-                 "print(v_n_late ?? 0); print(nullable_result(v_n_late) ?? 0); } "
-                 "print(v_n_late ?? 0); print(v_n_input ?? false); "
-                 "int64 v_w_late = 0; unsafe { widen_late(v_w_late, v_w_late, "
-                 "nullable_mark(v_w_late)); print(nullable_result(v_w_late) ?? 0); } "
-                 "print(v_w_late); bool v_w_const = true; unsafe { nullable_input(v_w_const); } "
-                 "print(v_w_const); ")
+        body += ("int64? n_late = 0; bool? n_input = true; int8? n_mix = 0; unsafe { "
+                 "nullable_mixed(null, n_mix, n_mix); print(n_mix ?? 0); "
+                 "nullable_input(n_input); nullable_late(n_late, nullable_mark(n_late)); "
+                 "print(n_late ?? 0); print(nullable_result(n_late) ?? 0); } "
+                 "print(n_late ?? 0); print(n_input ?? false); "
+                 "int64 itemW_lateValue = 0; unsafe { widen_late(itemW_lateValue, itemW_lateValue, "
+                 "nullable_mark(itemW_lateValue)); print(nullable_result(itemW_lateValue) ?? 0); } "
+                 "print(itemW_lateValue); bool itemW_constValue = true; unsafe { nullable_input(itemW_constValue); } "
+                 "print(itemW_constValue); ")
         for vo, _, _, high in WIDTHS:
-            body += (f"unsafe {{ v_n_{vo} = result_{vo}(4); nullable_limit_{vo}(v_n_{vo}); "
-                     f"print((v_n_{vo} ?? 0) == {high}); }} ")
+            body += (f"unsafe {{ n_{vo} = result_{vo}(4); nullable_limit_{vo}(n_{vo}); "
+                     f"print((n_{vo} ?? 0) == {high}); }} ")
         for vo, *_ in ALIASES:
-            body += (f"unsafe {{ v_n_{vo} = result_{vo}(4); nullable_limit_{vo}(v_n_{vo}); "
-                     f"print((v_n_{vo} ?? 0) == max_{vo}()); }} ")
+            body += (f"unsafe {{ n_{vo} = result_{vo}(4); nullable_limit_{vo}(n_{vo}); "
+                     f"print((n_{vo} ?? 0) == max_{vo}()); }} ")
         for vo, _ in SCALARS:
             if vo not in ("bool", "char4"):
                 body += (f"unsafe {{ print((result_{vo}(0) ?? 77) == 77); "
@@ -387,11 +387,11 @@ def main():
         for vo, *_ in ALIASES:
             body += (f"unsafe {{ print((result_{vo}(4) ?? 0) == min_{vo}()); "
                      f"print((result_{vo}(5) ?? 0) == max_{vo}()); }} ")
-        body += ("unsafe { int32? v_copy = mutable_result(); change_result_storage(); mutable_result(); "
-                 "print(v_copy ?? 0); print(ordered_result(result_next(), result_next()) ?? 0); "
+        body += ("unsafe { int32? copyValue = mutable_result(); change_result_storage(); mutable_result(); "
+                 "print(copyValue ?? 0); print(ordered_result(result_next(), result_next()) ?? 0); "
                  "print(result_calls()); "
-                 "int64 v_alias = 1; print(result_alias(v_alias) ?? 0); print(v_alias); "
-                 "bool v_alias_bool = true; print(result_bool_alias(v_alias_bool) ?? true); print(v_alias_bool); "
+                 "int64 aliasValue = 1; print(result_alias(aliasValue) ?? 0); print(aliasValue); "
+                 "bool alias_bool = true; print(result_bool_alias(alias_bool) ?? true); print(alias_bool); "
                  'print(result_text("A") ?? 0); '
                  "print(result_bool(1) ?? true); print(result_bool(2) ?? false); "
                  "print(result_char4(2) != null); print((result_char4(8) ?? 'a').toInt64()); }")
@@ -409,8 +409,8 @@ def main():
 
         for operation in ("result_char4(3);", "print(result_char4(3) != null);",
                           "result_char4(6);", "result_char4(7);"):
-            emit("NativeBuffer s_buffer = new NativeBuffer(3); unsafe { "
-                 "NativeResource s_owner = new NativeResource(open_resource(), release_resource); "
+            emit("own NativeBuffer buffer = new NativeBuffer(3); unsafe { "
+                 "own NativeResource ownerData = new NativeResource(open_resource(), release_resource); "
                  + operation + ' print("UNREACHABLE"); }')
             result = run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
             if "UNREACHABLE" in result.stdout:
@@ -428,29 +428,29 @@ def main():
             raise RuntimeError("borrowed result allocation sweep exceeded limit")
 
         for kind in (1, 2, 3):
-            for operation in (f"change(v_c, v_c, {kind});",
-                              f"change_two(v_c, v_other, {kind});",
-                              f"change_two(v_c, v_c, {kind});",
-                              f"print(change_result(v_c, {kind}));",
-                              f"NativeResource s_other = new NativeResource(open_mutate(v_c, {kind}), release_resource);"):
-                emit("NativeBuffer s_buffer = new NativeBuffer(3); char4 v_c = 'a'; char4 v_other = 'b'; "
-                     "unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); "
+            for operation in (f"change(cValue, cValue, {kind});",
+                              f"change_two(cValue, otherValue, {kind});",
+                              f"change_two(cValue, cValue, {kind});",
+                              f"print(change_result(cValue, {kind}));",
+                              f"NativeResource otherOwner = new NativeResource(open_mutate(cValue, {kind}), release_resource);"):
+                emit("own NativeBuffer buffer = new NativeBuffer(3); char4 cValue = 'a'; char4 otherValue = 'b'; "
+                     "unsafe { own NativeResource ownerData = new NativeResource(open_resource(), release_resource); "
                      + operation + ' print("UNREACHABLE"); }')
                 result = run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
                 if "UNREACHABLE" in result.stdout:
                     raise RuntimeError("invalid scalar reached Meo")
-        emit("char4? v_c = 'a'; unsafe { NativeResource s_owner = "
-             "new NativeResource(open_resource(), release_resource); NativeResource s_other = "
-             "new NativeResource(nullable_open(v_c), release_resource); }")
+        emit("char4? cValue = 'a'; unsafe { own NativeResource ownerData = "
+             "new NativeResource(open_resource(), release_resource); own NativeResource otherOwner = "
+             "new NativeResource(nullable_open(cValue), release_resource); }")
         run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
         for kind in (1, 2, 3):
-            emit("char4 v_c = 'a'; unsafe { NativeResource s_owner = "
+            emit("char4 cValue = 'a'; unsafe { own NativeResource ownerData = "
                  "new NativeResource(open_resource(), release_resource); "
-                 f"widen_bad(v_c, v_c, {kind}); }}")
+                 f"widen_bad(cValue, cValue, {kind}); }}")
             run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
-        emit("char4 v_c = 'a'; unsafe { NativeResource s_owner = "
-             "new NativeResource(open_resource(), release_resource); NativeResource s_other = "
-             "new NativeResource(widen_open(v_c, v_c), release_resource); }")
+        emit("char4 cValue = 'a'; unsafe { own NativeResource ownerData = "
+             "new NativeResource(open_resource(), release_resource); own NativeResource otherOwner = "
+             "new NativeResource(widen_open(cValue, cValue), release_resource); }")
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
             text = result.stdout + result.stderr
@@ -463,13 +463,13 @@ def main():
         else:
             raise RuntimeError("widened allocation sweep exceeded limit")
         for kind in (1, 2, 3):
-            emit("char4? v_c = 'a'; char4? v_other = 'b'; unsafe { NativeResource s_owner = "
+            emit("char4? cValue = 'a'; char4? otherValue = 'b'; unsafe { own NativeResource ownerData = "
                  "new NativeResource(open_resource(), release_resource); "
-                 f"nullable_bad(v_c, v_other, {kind}); }}")
+                 f"nullable_bad(cValue, otherValue, {kind}); }}")
             run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
-        emit("char4? v_c = 'a'; unsafe { NativeResource s_owner = "
-             "new NativeResource(open_resource(), release_resource); NativeResource s_other = "
-             "new NativeResource(nullable_open(v_c), release_resource); }")
+        emit("char4? cValue = 'a'; unsafe { own NativeResource ownerData = "
+             "new NativeResource(open_resource(), release_resource); own NativeResource otherOwner = "
+             "new NativeResource(nullable_open(cValue), release_resource); }")
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
             text = result.stdout + result.stderr
@@ -493,13 +493,13 @@ def main():
         else:
             raise RuntimeError("allocation sweep exceeded limit")
 
-        emit("NativeBuffer s_buffer = new NativeBuffer(3); int64 v_large = 2147483648; "
-             "unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); "
-             'guard("staged", v_large); print("UNREACHABLE"); }')
+        emit("own NativeBuffer buffer = new NativeBuffer(3); int64 largeValue = 2147483648; "
+             "unsafe { own NativeResource ownerData = new NativeResource(open_resource(), release_resource); "
+             'guard("staged", largeValue); print("UNREACHABLE"); }')
         run(executable, status=1, contains="MEO c_int argument out of range")
-        emit("int64 v_large = 2147483648; unsafe { NativeResource s_owner = "
+        emit("int64 largeValue = 2147483648; unsafe { own NativeResource ownerData = "
              "new NativeResource(open_resource(), release_resource); "
-             'widen_guard("held", v_large); }')
+             'widen_guard("held", largeValue); }')
         run(executable, status=1, contains="MEO c_int argument out of range")
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
@@ -513,22 +513,22 @@ def main():
         else:
             raise RuntimeError("input conversion allocation sweep exceeded limit")
         for value in ("2147483648", "-2147483649"):
-            emit(f'int64 v_large = {value}; unsafe {{ guard("staged", v_large); }}')
+            emit(f'int64 largeValue = {value}; unsafe {{ guard("staged", largeValue); }}')
             run(executable, status=1, contains="MEO c_int argument out of range")
-        emit("uint64 v_large = 256; unsafe { guard_unsigned(v_large); }")
+        emit("uint64 largeValue = 256; unsafe { guard_unsigned(largeValue); }")
         run(executable, status=1, contains="MEO c_unsigned_char argument out of range")
-        emit("int64? v_large = 2147483648; unsafe { NativeResource s_owner = "
+        emit("int64? largeValue = 2147483648; unsafe { own NativeResource ownerData = "
              "new NativeResource(open_resource(), release_resource); "
-             "nullable_c_int(v_large, v_large, v_large); }")
+             "nullable_c_int(largeValue, largeValue, largeValue); }")
         run(executable, status=1, contains="MEO c_int argument out of range")
         for function in ("exception_guard", "widen_exception"):
             source.write_text(
-                DECL + 'exception Failure { int64 v_code; } '
+                DECL + 'exception Failure { int64 codeValue; } '
                 'string fail_argument() { throw Failure(7); } '
-                'void main() { int64 v_x = 3; unsafe { '
-                'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-                f'try {{ {function}("held", v_x, fail_argument()); }} '
-                'catch (Failure v_error) { print(v_error.v_code); print(v_x); } } }', encoding="utf-8")
+                'void main() { int64 xValue = 3; unsafe { '
+                'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+                f'try {{ {function}("held", xValue, fail_argument()); }} '
+                'catch (Failure errorValue) { print(errorValue.codeValue); print(xValue); } } }', encoding="utf-8")
             run(*command)
             run(*build)
             if run(executable).stdout.splitlines() != ["7", "3"]:
@@ -564,35 +564,35 @@ def main():
                                encoding="utf-8")
         run(cc, *flags, "-std=c99", "-fsyntax-only", const_probe, status=1)
         for program, diagnostic in (
-            (DECL + "void main() { int64 v_x = 1; unsafe { incompatible(v_x, v_x); } }",
+            (DECL + "void main() { int64 xValue = 1; unsafe { incompatible(xValue, xValue); } }",
              "identical native pointee types"),
-            (DECL + "void main() { int64 v_x = 1; unsafe { incompatible_fixed(v_x, v_x); } }",
+            (DECL + "void main() { int64 xValue = 1; unsafe { incompatible_fixed(xValue, xValue); } }",
              "identical native pointee types"),
-            (DECL + "void main() { int32 v_x = 1; unsafe { alias_c_int(v_x, v_x, v_x); } }",
+            (DECL + "void main() { int32 xValue = 1; unsafe { alias_c_int(xValue, xValue, xValue); } }",
              "matching non-null local"),
-            ('extern "C" void f(c_in uint8?[] v_x); void main() {}', "cannot be nullable"),
+            ('extern "C" void f(c_in uint8?[] xValue); void main() {}', "cannot be nullable"),
             (DECL + "void main() { unsafe { nullable_int8(0, null, null); } }",
              "matching local"),
-            ('extern "C" void f(c_in c_int? v_a, c_in c_long? v_b); '
-             'void main() { int64? v_x = 0; unsafe { f(v_x, v_x); } }',
+            ('extern "C" void f(c_in c_int? aValue, c_in c_long? bValue); '
+             'void main() { int64? xValue = 0; unsafe { f(xValue, xValue); } }',
              "identical native pointee types"),
-            (DECL + "void main() { int8? v_x = 1; if (v_x != null) { unsafe { f_int8(v_x, v_x, v_x); } } }",
+            (DECL + "void main() { int8? xValue = 1; if (xValue != null) { unsafe { f_int8(xValue, xValue, xValue); } } }",
              "matching non-null local"),
-            (DECL + "void main() { int8? v_x = null; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
-            (DECL + "void main() { int8? v_x = 1; unsafe { widen_first_int8(v_x, v_x); } }", "matching non-null local"),
-            (DECL + "void main() { int8? v_x = 1; unsafe { widen_last_int8(v_x, v_x); } }", "matching non-null local"),
-            ('extern "C" void f(c_in c_int? v_a, c_in c_long v_b); '
-             'void main() { int64 v_x = 0; unsafe { f(v_x, v_x); } }',
+            (DECL + "void main() { int8? xValue = null; unsafe { f_int8(xValue, xValue, xValue); } }", "matching non-null local"),
+            (DECL + "void main() { int8? xValue = 1; unsafe { widen_first_int8(xValue, xValue); } }", "matching non-null local"),
+            (DECL + "void main() { int8? xValue = 1; unsafe { widen_last_int8(xValue, xValue); } }", "matching non-null local"),
+            ('extern "C" void f(c_in c_int? aValue, c_in c_long bValue); '
+             'void main() { int64 xValue = 0; unsafe { f(xValue, xValue); } }',
              "identical native pointee types"),
             (DECL + "void main() { unsafe { f_int8(1, 1, 1); } }", "matching non-null local"),
-            (DECL + "class S { int8 v_x; } void main() { S s_item = new S(); unsafe { f_int8(s_item.v_x, s_item.v_x, s_item.v_x); } }", "matching non-null local"),
-            (DECL + "void main() { int16 v_x; unsafe { f_int8(v_x, v_x, v_x); } }", "matching non-null local"),
-            (DECL + "void main() { int8 v_x; f_int8(v_x, v_x, v_x); }", "requires an unsafe block"),
+            (DECL + "class S { int8 xValue; } void main() { own S itemOwner = new S(); unsafe { f_int8(itemOwner.xValue, itemOwner.xValue, itemOwner.xValue); } }", "matching non-null local"),
+            (DECL + "void main() { int16 xValue; unsafe { f_int8(xValue, xValue, xValue); } }", "matching non-null local"),
+            (DECL + "void main() { int8 xValue; f_int8(xValue, xValue, xValue); }", "requires an unsafe block"),
             (DECL + "void main() { result_int8(0); }", "requires an unsafe block"),
             ('extern "C" c_borrow int8? f(); void main() {}', "cannot be marked nullable"),
             ('extern "C" c_borrow NativePtr f(); void main() {}', "requires a supported scalar"),
             ('extern "C" int8? f(); void main() {}', "expected"),
-            ('extern "C" void f(c_borrow int8 v_x); void main() {}', "expected"),
+            ('extern "C" void f(c_borrow int8 xValue); void main() {}', "expected"),
         ):
             source.write_text(program, encoding="utf-8")
             run(*command, status=1, contains=diagnostic)
@@ -616,23 +616,23 @@ def main():
             f"[native]\nheaders = ['api.h']\nlibraries = ['{native.name}']\n", encoding="utf-8")
         (module / "main.meo").write_text(
             "module lib; " + DECL +
-            'export "C" int64 run(int64 v_kind, bool v_factory) { char4 v_c = \'a\'; '
-            'unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'if (v_factory) { NativeResource s_other = new NativeResource(open_mutate(v_c, v_kind), release_resource); } '
-            'else { change(v_c, v_c, v_kind); } } return 99; } '
-            'export "C" int64 input_failure(int64 v_number) { unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'guard("staged", v_number); } return 99; } '
+            'export "C" int64 run(int64 kindValue, bool factoryValue) { char4 cValue = \'a\'; '
+            'unsafe { own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            'if (factoryValue) { own NativeResource otherOwner = new NativeResource(open_mutate(cValue, kindValue), release_resource); } '
+            'else { change(cValue, cValue, kindValue); } } return 99; } '
+            'export "C" int64 input_failure(int64 numberValue) { unsafe { '
+            'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            'guard("staged", numberValue); } return 99; } '
             'export "C" int64 result_failure() { unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
             'result_char4(3); } return 99; } '
-            'export "C" int64 nullable_failure() { char4? v_c = \'a\'; unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'NativeResource s_other = new NativeResource(nullable_open(v_c), release_resource); '
+            'export "C" int64 nullable_failure() { char4? cValue = \'a\'; unsafe { '
+            'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            'own NativeResource otherOwner = new NativeResource(nullable_open(cValue), release_resource); '
             '} return 99; } '
-            'export "C" int64 widen_failure() { char4 v_c = \'a\'; unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'NativeResource s_other = new NativeResource(widen_open(v_c, v_c), release_resource); '
+            'export "C" int64 widen_failure() { char4 cValue = \'a\'; unsafe { '
+            'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            'own NativeResource otherOwner = new NativeResource(widen_open(cValue, cValue), release_resource); '
             '} return 99; } '
             'export "C" int64 count() { unsafe { return releases(); } }', encoding="utf-8")
         bundle = Path(run(compiler, "build", cwd=package).stdout.strip())

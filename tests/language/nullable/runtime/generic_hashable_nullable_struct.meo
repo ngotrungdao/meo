@@ -1,5 +1,6 @@
-import std.console { print }; T copy<T : hashable>(T v_value) { return v_value; }
+import std.console { print }; T copy<T : hashable>(T valueData) { return valueData; }
 void main() {
-    int64? v_value = null;
-    print(copy(v_value) == v_value);
+    own Map<int64,int64> missingNumbers = new Map<int64,int64>();
+    int64 valueData = missingNumbers[0] ?? 0;
+    print(copy(valueData) == valueData);
 }

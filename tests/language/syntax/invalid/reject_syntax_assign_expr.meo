@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
-    int64 v_n = 0;
-    print((v_n = 2));
+    int64 nValue = 0;
+    print((nValue = 2));
 }

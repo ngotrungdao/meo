@@ -1,51 +1,53 @@
 import std.console { print }; class Leaf extends Middle {
-    string v_suffix;
+    string suffixValue;
 
     constructor() {
-        this.v_suffix = `leaf:${this.v_number}`;
+        this.suffixValue = `leaf:${this.numberValue}`;
     }
 }
 
 class Middle extends Base {}
 
 class Base {
-    int64 v_number;
-    string _v_name;
-    Child e_child;
+    int64 numberValue;
+    string _name;
+    embed Child childData;
 
     constructor() {
-        this.v_number = 3;
-        this._v_name = `base:${this.v_number}`;
-        this.e_child = new Child();
-        this.e_child?.v_text = `child:${4}`;
+        this.numberValue = 3;
+        this._name = `base:${this.numberValue}`;
+        this.childData = new Child();
+        this.childData?.textValue2 = `child:${4}`;
     }
 
-    string name() { return this?._v_name ?? ""; }
+    string name() { return this?._name ?? ""; }
 }
 
-class Child { string v_text; }
+class Child { string textValue2; }
 
-int64 read(Base w_base) {
-    return w_base?.v_number ?? -1;
+int64 read(weak Base baseView) {
+    return baseView?.numberValue ?? -1;
 }
 
 void main() {
-    Base w_base;
-    Middle w_middle;
-    Leaf w_leaf;
-    Child w_child;
+    weak Base baseView;
+    weak Middle middle;
+    weak Leaf leafView;
+    weak Child childView;
     {
-        Leaf s_leaf = new Leaf();
-        Leaf w_ref_leaf = s_leaf;
-        w_base = s_leaf;
-        w_middle = s_leaf;
-        w_leaf = s_leaf;
-        w_child = s_leaf.e_child;
-        w_base?.v_number = 8;
-        print(read(w_ref_leaf));
-        print(w_middle?.name());
-        print(w_leaf?.v_suffix);
-        print(w_child?.v_text);
+        own Leaf leafOwner = new Leaf();
+        weak Leaf ref_leaf = &leafOwner;
+        baseView = &leafOwner;
+        middle = &leafOwner;
+        leafView = &leafOwner;
+        childView = &leafOwner.childData;
+        baseView?.numberValue = 8;
+        print(read(ref_leaf));
+        print((middle?.name()) ?? throw MissingResult());
+        print((leafView?.suffixValue) ?? throw MissingResult());
+        print((childView?.textValue2) ?? throw MissingResult());
     }
-    print(w_base == null && w_middle == null && w_leaf == null && w_child == null);
+    print(baseView == null && middle == null && leafView == null && childView == null);
 }
+
+exception MissingResult {}

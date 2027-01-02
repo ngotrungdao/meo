@@ -1,6 +1,6 @@
 import std.console { print }; interface Reader { int64 read(); }
 interface Named { string name(); }
-interface Handler<T : object> { int64 handle(T w_value); }
+interface Handler<T : object> { int64 handle(weak T valueView); }
 class Base { virtual int64 number() { return 3; } }
 class Item extends Base implements Reader, Named {
     override int64 number() { return 7; }
@@ -9,60 +9,62 @@ class Item extends Base implements Reader, Named {
 }
 class Derived extends Item {}
 class ItemHandler extends Base implements Handler<Item> {
-    int64 handle(Item w_value) { return w_value?.read() ?? -1; }
+    int64 handle(weak Item valueView) { return valueView?.read() ?? -1; }
 }
 
-int64 read<T : Base & Reader & Named>(T w_item) {
-    return (w_item?.number() ?? -1) + (w_item?.read() ?? -1);
+int64 read<T : Base & Reader & Named>(weak T itemView) {
+    return (itemView?.number() ?? -1) + (itemView?.read() ?? -1);
 }
-T twice<T : numeric & integer & unmanaged>(T v_value) { return v_value + v_value; }
-T copy<T : value & unmanaged>(T v_value) { return v_value; }
-int64 handle<T : Handler<U> & Base, U : object>(T w_handler, U w_value) {
-    return w_handler?.handle(w_value) ?? -1;
+T twice<T : numeric & integer & unmanaged>(T valueData) { return valueData + valueData; }
+T copy<T : value & unmanaged>(T valueData) { return valueData; }
+int64 handle<T : Handler<U> & Base, U : object>(weak T handlerView, weak U valueView) {
+    return handlerView?.handle(valueView) ?? -1;
 }
 
 class Holder<T : Named & Base & Reader> {
-    T w_item;
-    constructor(T w_item) { this.w_item = w_item; }
-    string describe() { return this?.w_item?.name() ?? "expired"; }
-    int64 read<U : Reader & Base>(U w_value) { return w_value?.read() ?? -1; }
+    weak T itemView;
+    constructor(weak T itemView) { this.itemView = itemView; }
+    string describe() { return this?.itemView?.name() ?? "expired"; }
+    int64 read<U : Reader & Base>(weak U valueView) { return valueView?.read() ?? -1; }
 }
-U twiceWith<T : unmanaged & numeric, U : integer & numeric>(T v_number, U v_value) {
-    return v_value + v_value;
+U twiceWith<T : unmanaged & numeric, U : integer & numeric>(T numberValue, U valueData) {
+    return valueData + valueData;
 }
-int64 readWith<T : unmanaged & numeric, U : Reader & Base>(T v_number, U w_value) {
-    return w_value?.read() ?? -1;
+int64 readWith<T : unmanaged & numeric, U : Reader & Base>(T numberValue, weak U valueView) {
+    return valueView?.read() ?? -1;
 }
-interface Viewer<T : object & Named & Reader> { int64 read(T w_value); }
+interface Viewer<T : object & Named & Reader> { int64 read(weak T valueView); }
 class View implements Viewer<Item> {
-    int64 read(Item w_value) { return w_value?.read() ?? -1; }
+    int64 read(weak Item valueView) { return valueView?.read() ?? -1; }
 }
 
 void main() {
-    Derived w_expired;
+    weak Derived expiredView;
     {
-        Derived s_item = new Derived();
-        Derived w_ref_item = s_item;
-        w_expired = s_item;
-        print(read(w_ref_item));
-        print(read<Derived>(w_ref_item));
-        Holder<Derived> s_holder = new Holder<Derived>(w_ref_item);
-        print(s_holder.describe());
-        print(s_holder.read(w_ref_item));
-        int64 v_inner_number = (1);
-        print(readWith(v_inner_number, w_ref_item));
-        View s_view = new View();
-        Viewer<Item> w_view = s_view;
-        Item s_other = new Item();
-        Item w_other = s_other;
-        print(w_view?.read(w_other));
-        ItemHandler s_handler = new ItemHandler();
-        ItemHandler w_ref_handler = s_handler;
-        print(handle<ItemHandler, Item>(w_ref_handler, w_other));
+        own Derived itemOwner = new Derived();
+        weak Derived ref_item = &itemOwner;
+        expiredView = &itemOwner;
+        print(read(ref_item));
+        print(read<Derived>(ref_item));
+        own Holder<Derived> holder = new Holder<Derived>(ref_item);
+        print(holder.describe());
+        print(holder.read(ref_item));
+        int64 inner_number = (1);
+        print(readWith(inner_number, ref_item));
+        own View viewOwner = new View();
+        weak Viewer<Item> viewData = &viewOwner;
+        own Item otherOwner = new Item();
+        weak Item otherView = &otherOwner;
+        print((viewData?.read(otherView)) ?? throw MissingResult());
+        own ItemHandler handler = new ItemHandler();
+        weak ItemHandler ref_handler = &handler;
+        print(handle<ItemHandler, Item>(ref_handler, otherView));
     }
-    print(read(w_expired));
+    print(read(expiredView));
     print(twice(6));
     print(copy<bool>(true));
-    float32 v_number = (1.5);
-    print(twiceWith(v_number, 7));
+    float32 numberValue = (1.5);
+    print(twiceWith(numberValue, 7));
 }
+
+exception MissingResult {}

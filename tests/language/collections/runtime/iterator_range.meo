@@ -1,30 +1,30 @@
 import std.console { print }; class Range iterates RangeCursor {
-    int64 v_start;
-    int64 v_end;
-    constructor(int64 v_start, int64 v_end) {
-        this.v_start = v_start;
-        this.v_end = v_end;
+    int64 startValue;
+    int64 endValue;
+    constructor(int64 startValue, int64 endValue) {
+        this.startValue = startValue;
+        this.endValue = endValue;
     }
 }
 class RangeCursor {
-    int64 v_next;
-    int64 v_limit;
-    int64 v_item;
-    constructor(Range w_range) {
-        this.v_next = w_range?.v_start ?? 0;
-        this.v_limit = w_range?.v_end ?? 0;
+    int64 nextValue;
+    int64 limitValue;
+    int64 itemValue;
+    constructor(weak Range rangeView) {
+        this.nextValue = rangeView?.startValue ?? 0;
+        this.limitValue = rangeView?.endValue ?? 0;
     }
     bool moveNext() {
-        if (this?.v_next >= this?.v_limit) { return false; }
-        this?.v_item = this?.v_next;
-        this?.v_next = this?.v_next + 1;
+        if (this?.nextValue >= this?.limitValue) { return false; }
+        this?.itemValue = this?.nextValue;
+        this?.nextValue = this?.nextValue + 1;
         return true;
     }
-    int64 current() { return this?.v_item; }
+    int64 current() { return this?.itemValue; }
 }
 void main() {
-    Range s_numbers = new Range(1, 5);
-    for (int64 v_number in s_numbers) {
-        print(v_number);
+    own Range numbers = new Range(1, 5);
+    for (int64 numberValue in numbers) {
+        print(numberValue);
     }
 }

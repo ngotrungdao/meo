@@ -167,7 +167,7 @@
         },
         {
           "name": "storage.modifier.meo",
-          "match": "\\bfinal\\b(?=\\s+[\\w.]+\\??\\s+v_\\w+)"
+          "match": "\\bfinal\\b(?=\\s+[\\w.]+\\??\\s+\\w+)"
         },
         {
           "name": "storage.modifier.meo",
@@ -175,7 +175,7 @@
         },
         {
           "name": "storage.modifier.meo",
-          "match": "\\b(?:atomic_safe|protected|required|atomic|public|const)\\b"
+          "match": "\\b(?:atomic_safe|protected|required|atomic|public|const|own)\\b"
         },
         {
           "name": "constant.language.meo",

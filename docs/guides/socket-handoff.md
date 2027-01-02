@@ -25,13 +25,13 @@ move an existing strong local. The note service still uses local streams.
 This fragment illustrates the proposed syntax. It is invalid Meo.
 
 ```meo
-net.TcpStream s_peer = s_listener.acceptAsync(250);
-Task<void> s_job = async (transfer s_peer) {
-    NativeBuffer s_bytes = new NativeBuffer(2048);
-    int64 v_n = s_peer.readAsync(s_bytes, 0, 2048, 1200);
+own net.TcpStream peerOwner = listener.acceptAsync(250);
+own Task<void> job = async (transfer peerOwner) {
+    own NativeBuffer bytesOwner = new NativeBuffer(2048);
+    int64 nValue = peerOwner.readAsync(bytesOwner, 0, 2048, 1200);
     // Parse only the returned prefix here.
 };
-await s_job;
+await job;
 ```
 
 The experiment tested whether a single owner could close the stream

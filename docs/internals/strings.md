@@ -2,12 +2,14 @@
 
 > **Status:** current · **Authority:** implementation · **Owner:** compiler team
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Temporary guarded text needs a presence test and a single cleanup owner, including on exceptions. The earlier examples below describe the Phase 47 baseline.
+
 ## Value and lifetime
 
 A Meo string is an immutable UTF-8 value. A [MeoString](../../runtime/memory/string_runtime.h)
 stores a byte pointer, byte length and capacity. Length excludes the
 terminator and can include embedded NULs. All-zero storage is a valid
-empty string. Absence uses separate nullable state.
+empty string. A skipped read carries transient presence. Stored strings always hold a value.
 
 | Storage | Permitted use | Lifetime |
 | --- | --- | --- |
@@ -122,11 +124,20 @@ trailing data, including embedded zero bytes. It checks the magnitude
 before multiplication. Unsigned parsing accepts negative zero. Signed
 parsing handles the minimum separately to avoid signed overflow.
 
-As of revision 36,
-[std.text](../../stdlib/text/src/text/parse_integer.meo) checks narrower
-target ranges and returns null for failed `tryParse` calls. The strict
-Meo wrappers throw `ConversionError` at the original method site.
-Parsing itself performs no allocations.
+In revision 73 the [status adapters](../../stdlib/text/src/text/api.meo)
+read the native parser's success flag directly. An unsuccessful parse produces
+`success == false`. Narrow integer adapters check that converting the result
+back to the parsed width reproduces the input. A parsed zero is valid.
+The scalar adapters borrow the counted input for the synchronous native
+call. The lowering check requires a single string parameter, a local status
+slot and a scalar result. It rejects uses of the input after the call,
+including captures and interpolation. Creating a heap-backed input can
+allocate, but parsing it through these adapters adds no managed allocation.
+
+The [throwing methods](../../stdlib/text/src/text/parse_integer.meo) raise
+`ConversionError` in the package. The trace includes the caller's active
+statement. Flow analysis treats package methods like ordinary calls, so
+a catch that falls through still runs the enclosing scope's cleanup.
 
 Formatting uses unsigned arithmetic for the signed minimum. One local
 20-byte array holds either the longest unsigned decimal or the signed
@@ -158,7 +169,7 @@ Revision 24 adds [floating.h](../../stdlib/text/native/floating.h) to
 standard library together. Existing Float32 and Float64 methods and
 interpolation keep their syntax. No new imports or public C ABI changes
 are required. The compiler retains literal handling, numeric casts,
-evaluation order, nullable results and call-site conversion exceptions.
+evaluation order, guarded conversion results and call-site conversion exceptions.
 
 The package reads a scoped UTF-8 span and consumes the entire decimal.
 Fixed-size arithmetic rounds directly to the requested binary precision,

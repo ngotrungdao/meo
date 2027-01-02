@@ -1,59 +1,59 @@
-import std.console { print }; class Box { List<embed Node> e_nodes; }
-class Child { string v_label; }
+import std.console { print }; class Box { embed List<embed Node> nodesChild = new List<embed Node>(); }
+class Child { string labelValue; }
 class Empty {}
 
 class Node {
-    string v_label;
-    Child e_child;
+    string labelValue;
+    embed Child childData;
 
-    constructor(string v_label, Box w_box) {
-        this.v_label = v_label + ":node";
-        this.e_child = new Child();
-        this.e_child?.v_label = v_label + ":child";
-        if (w_box != null) { w_box?.e_nodes = null; }
+    constructor(string labelValue, weak Box boxView) {
+        this.labelValue = labelValue + ":node";
+        this.childData = new Child();
+        this.childData?.labelValue = labelValue + ":child";
+        if (boxView != null) { boxView?.nodesChild = new List<embed Node>(); }
     }
 }
 
 void main() {
-    List<string> s_words = new List<string>();
-    s_words.add("old:" + "word");
-    s_words.add("tail");
-    for (string v_word in s_words) {
-        s_words.replaceAt(0, "new:" + "word");
-        print(v_word == "old:word" && s_words.join("|") == "new:word|tail");
+    own List<string> wordsOwner = new List<string>();
+    wordsOwner.add("old:" + "word");
+    wordsOwner.add("tail");
+    for (string wordValue in wordsOwner) {
+        wordsOwner.replaceAt(0, "new:" + "word");
+        print(wordValue == "old:word" && wordsOwner.join("|") == "new:word|tail");
         break;
     }
 
-    List<weak Empty> s_weak = new List<weak Empty>();
-    Empty s_first = new Empty();
-    Empty w_first = s_first;
-    Empty s_second = new Empty();
-    Empty w_second = s_second;
-    s_weak.add(w_first);
-    s_weak.replaceAt(0, w_second);
-    print(s_weak.count() == 1 && s_weak[0] != null);
-    s_weak.removeAt(0);
-    print(s_weak.count() == 0 && s_weak.isEmpty());
+    own List<weak Empty> weakOwner = new List<weak Empty>();
+    own Empty firstOwner = new Empty();
+    weak Empty firstView = &firstOwner;
+    own Empty secondOwner = new Empty();
+    weak Empty secondView = &secondOwner;
+    weakOwner.add(firstView);
+    weakOwner.replaceAt(0, secondView);
+    print(weakOwner.count() == 1 && weakOwner[0] != null);
+    weakOwner.removeAt(0);
+    print(weakOwner.count() == 0 && weakOwner.isEmpty());
 
-    List<embed Empty> s_simple = new List<embed Empty>();
-    s_simple.add(new Empty());
-    Empty w_previous = s_simple[0];
-    s_simple.replaceAt(0, new Empty());
-    print(w_previous == null && s_simple.count() == 1);
+    own List<embed Empty> simple = new List<embed Empty>();
+    simple.add(new Empty());
+    weak Empty previousView = &simple[0];
+    simple.replaceAt(0, new Empty());
+    print(previousView == null && simple.count() == 1);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_nodes = new List<embed Node>();
-    List<embed Node> w_nodes = s_box.e_nodes;
-    w_nodes?.add(new Node("old", null));
-    w_nodes?.add(new Node("tail", null));
-    Node w_old = w_nodes?.[0];
-    Child w_old_child = w_old?.e_child;
-    Node w_tail = w_nodes?.[1];
-    w_nodes?.replaceAt(0, new Node("fresh:" + "value", null));
-    print(w_old == null && w_old_child == null);
-    print((w_nodes?.count() ?? 0) == 2 && (w_tail?.v_label ?? "") == "tail:node");
-    print((w_nodes?.[0]?.e_child?.v_label ?? "") == "fresh:value:child");
-    w_nodes?.replaceAt(0, new Node("discarded", w_ref_box));
-    print(w_nodes == null && w_tail == null);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.nodesChild = new List<embed Node>();
+    weak List<embed Node> nodesView = &boxOwner.nodesChild;
+    nodesView?.add(new Node("old", null));
+    nodesView?.add(new Node("tail", null));
+    weak Node oldView = nodesView?.[0];
+    weak Child old_child = oldView?.childData;
+    weak Node tailView = nodesView?.[1];
+    nodesView?.replaceAt(0, new Node("fresh:" + "value", null));
+    print(oldView == null && old_child == null);
+    print((nodesView?.count() ?? 0) == 2 && (tailView?.labelValue ?? "") == "tail:node");
+    print((nodesView?.[0]?.childData?.labelValue ?? "") == "fresh:value:child");
+    nodesView?.replaceAt(0, new Node("discarded", ref_box));
+    print(nodesView == null && tailView == null);
 }

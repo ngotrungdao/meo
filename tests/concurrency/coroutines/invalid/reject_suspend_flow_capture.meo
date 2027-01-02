@@ -2,8 +2,8 @@ alias Action = void Function();
 void safe() {}
 void pause() { yield(); }
 void main() {
-    Action v_job = pause;
-    Action s_closure = () { v_job(); };
-    v_job = safe;
-    try {} finally { s_closure(); }
+    Action jobValue = pause;
+    own Action closure = () { jobValue(); };
+    jobValue = safe;
+    try {} finally { closure(); }
 }

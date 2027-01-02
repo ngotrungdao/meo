@@ -4,235 +4,235 @@ import std.text;
 
 // Encode inclusive endpoints as one sortable key. Both endpoints are
 // Unicode scalars, so even the largest key fits comfortably in int64.
-final int64 v_scalarCount = 1114112;
+final int64 scalarCount = 1114112;
 
 // One set occupies four integer cells: first interval, past the last,
 // negation flag, and compilation cost including discarded overlaps.
-final int64 v_setWidth = 4;
+final int64 setWidth = 4;
 
 class Atom {
-    int64 v_op;
-    int64 v_arg;
-    int64 v_next;
+    int64 opValue;
+    int64 argValue;
+    int64 nextValue;
 }
 
-void _setAtom(Atom w_result, int64 v_op, int64 v_arg, int64 v_next) {
-    w_result?.v_op = v_op;
-    w_result?.v_arg = v_arg;
-    w_result?.v_next = v_next;
+void _setAtom(weak Atom resultView, int64 opValue, int64 argValue, int64 nextValue) {
+    resultView?.opValue = opValue;
+    resultView?.argValue = argValue;
+    resultView?.nextValue = nextValue;
 }
 
-int64 _classAt(List<int64> w_data, int64 v_i) {
-    if (v_i >= (w_data?.count() ?? 0)) { return -1; }
-    return w_data?.[v_i] ?? -1;
+int64 _classAt(weak List<int64> dataView, int64 iValue) {
+    if (iValue >= (dataView?.count() ?? 0)) { return -1; }
+    return dataView?.[iValue] ?? -1;
 }
 
-void _escapedScalar(List<int64> w_data, int64 v_at, int64 v_digits, Atom w_result) {
-    int64 v_i = v_at + 2;
-    bool v_braces = v_digits == 4 && _classAt(w_data, v_i) == 123;
-    if (v_braces) { v_i = v_i + 1; v_digits = 6; }
-    int64 v_start = v_i;
-    int64 v_n = 0;
-    while (v_i - v_start < v_digits) {
-        int64 v_c = _classAt(w_data, v_i);
-        if (v_braces && v_c == 125 && v_i > v_start) { break; }
-        if (v_c >= 48 && v_c <= 57) { v_c = v_c - 48; }
-        else if (v_c >= 65 && v_c <= 70) { v_c = v_c - 55; }
-        else if (v_c >= 97 && v_c <= 102) { v_c = v_c - 87; }
-        else { throw PatternError("expected hex digit", v_i); }
-        v_n = v_n * 16 + v_c;
-        v_i = v_i + 1;
+void _escapedScalar(weak List<int64> dataView, int64 atValue, int64 digitsValue, weak Atom resultView) {
+    int64 iValue = atValue + 2;
+    bool braces = digitsValue == 4 && _classAt(dataView, iValue) == 123;
+    if (braces) { iValue = iValue + 1; digitsValue = 6; }
+    int64 startValue = iValue;
+    int64 nValue = 0;
+    while (iValue - startValue < digitsValue) {
+        int64 cValue = _classAt(dataView, iValue);
+        if (braces && cValue == 125 && iValue > startValue) { break; }
+        if (cValue >= 48 && cValue <= 57) { cValue = cValue - 48; }
+        else if (cValue >= 65 && cValue <= 70) { cValue = cValue - 55; }
+        else if (cValue >= 97 && cValue <= 102) { cValue = cValue - 87; }
+        else { throw PatternError("expected hex digit", iValue); }
+        nValue = nValue * 16 + cValue;
+        iValue = iValue + 1;
     }
-    if (v_braces) {
-        if (_classAt(w_data, v_i) != 125) { throw PatternError("expected }", v_i); }
-        v_i = v_i + 1;
+    if (braces) {
+        if (_classAt(dataView, iValue) != 125) { throw PatternError("expected }", iValue); }
+        iValue = iValue + 1;
     }
-    if (v_n > 0x10ffff || (v_n >= 0xd800 && v_n <= 0xdfff)) {
-        throw PatternError("invalid scalar", v_at);
+    if (nValue > 0x10ffff || (nValue >= 0xd800 && nValue <= 0xdfff)) {
+        throw PatternError("invalid scalar", atValue);
     }
-    _setAtom(w_result, 1, v_n, v_i);
+    _setAtom(resultView, 1, nValue, iValue);
 }
 
 // Internally 1 denotes a scalar, 2 a property, 3 its complement.
-void _classItem(List<int64> w_data, int64 v_at, Atom w_result) {
-    int64 v_c = _classAt(w_data, v_at);
-    if (v_c < 0) { throw PatternError("missing character", v_at); }
-    if (v_c != 92) { _setAtom(w_result, 1, v_c, v_at + 1); return; }
-    v_c = _classAt(w_data, v_at + 1);
-    if (v_c < 0) { throw PatternError("trailing backslash", v_at); }
-    if (v_c == 120) { _escapedScalar(w_data, v_at, 2, w_result); return; }
-    if (v_c == 117) { _escapedScalar(w_data, v_at, 4, w_result); return; }
-    if (v_c == 100 || v_c == 115 || v_c == 119) { _setAtom(w_result, 2, v_c, v_at + 2); return; }
-    if (v_c == 68 || v_c == 83 || v_c == 87) { _setAtom(w_result, 3, v_c + 32, v_at + 2); return; }
-    if (v_c == 112 || v_c == 80) {
-        int64 v_op = 2;
-        if (v_c == 80) { v_op = 3; }
-        if (_classAt(w_data, v_at + 2) != 123) { throw PatternError("expected {", v_at + 2); }
-        int64 v_key = _classAt(w_data, v_at + 3);
-        int64 v_close = v_at + 4;
-        if (v_key == 78 && _classAt(w_data, v_close) == 100) { v_close = v_close + 1; }
-        else if (v_key != 76) { throw PatternError("unknown property", v_at + 3); }
-        if (_classAt(w_data, v_close) != 125) { throw PatternError("expected }", v_close); }
-        _setAtom(w_result, v_op, v_key, v_close + 1);
+void _classItem(weak List<int64> dataView, int64 atValue, weak Atom resultView) {
+    int64 cValue = _classAt(dataView, atValue);
+    if (cValue < 0) { throw PatternError("missing character", atValue); }
+    if (cValue != 92) { _setAtom(resultView, 1, cValue, atValue + 1); return; }
+    cValue = _classAt(dataView, atValue + 1);
+    if (cValue < 0) { throw PatternError("trailing backslash", atValue); }
+    if (cValue == 120) { _escapedScalar(dataView, atValue, 2, resultView); return; }
+    if (cValue == 117) { _escapedScalar(dataView, atValue, 4, resultView); return; }
+    if (cValue == 100 || cValue == 115 || cValue == 119) { _setAtom(resultView, 2, cValue, atValue + 2); return; }
+    if (cValue == 68 || cValue == 83 || cValue == 87) { _setAtom(resultView, 3, cValue + 32, atValue + 2); return; }
+    if (cValue == 112 || cValue == 80) {
+        int64 opValue = 2;
+        if (cValue == 80) { opValue = 3; }
+        if (_classAt(dataView, atValue + 2) != 123) { throw PatternError("expected {", atValue + 2); }
+        int64 keyValue = _classAt(dataView, atValue + 3);
+        int64 closeValue = atValue + 4;
+        if (keyValue == 78 && _classAt(dataView, closeValue) == 100) { closeValue = closeValue + 1; }
+        else if (keyValue != 76) { throw PatternError("unknown property", atValue + 3); }
+        if (_classAt(dataView, closeValue) != 125) { throw PatternError("expected }", closeValue); }
+        _setAtom(resultView, opValue, keyValue, closeValue + 1);
         return;
     }
-    if (v_c == 110) { v_c = 10; }
-    else if (v_c == 114) { v_c = 13; }
-    else if (v_c == 116) { v_c = 9; }
-    else if (v_c == 102) { v_c = 12; }
-    else if (v_c == 118) { v_c = 11; }
-    else if (v_c == 97) { v_c = 7; }
-    else if (v_c >= 48 && v_c <= 57) { throw PatternError("unsupported backreference", v_at); }
-    else if (!(v_c == 36 || (v_c >= 40 && v_c <= 43) || v_c == 45 || v_c == 46 ||
-               v_c == 63 || (v_c >= 91 && v_c <= 94) || (v_c >= 123 && v_c <= 125))) {
-        throw PatternError("unknown escape", v_at);
+    if (cValue == 110) { cValue = 10; }
+    else if (cValue == 114) { cValue = 13; }
+    else if (cValue == 116) { cValue = 9; }
+    else if (cValue == 102) { cValue = 12; }
+    else if (cValue == 118) { cValue = 11; }
+    else if (cValue == 97) { cValue = 7; }
+    else if (cValue >= 48 && cValue <= 57) { throw PatternError("unsupported backreference", atValue); }
+    else if (!(cValue == 36 || (cValue >= 40 && cValue <= 43) || cValue == 45 || cValue == 46 ||
+               cValue == 63 || (cValue >= 91 && cValue <= 94) || (cValue >= 123 && cValue <= 125))) {
+        throw PatternError("unknown escape", atValue);
     }
-    _setAtom(w_result, 1, v_c, v_at + 2);
+    _setAtom(resultView, 1, cValue, atValue + 2);
 }
 
-void _addRange(List<int64> w_raw, int64 v_max, int64 v_lo, int64 v_hi, int64 v_pos) {
-    if ((w_raw?.count() ?? v_max) >= v_max) { throw LimitError("ranges", v_pos); }
-    w_raw?.add(v_lo * v_scalarCount + v_hi);
+void _addRange(weak List<int64> rawView, int64 max, int64 lo, int64 hi, int64 pos) {
+    if ((rawView?.count() ?? max) >= max) { throw LimitError("ranges", pos); }
+    rawView?.add(lo * scalarCount + hi);
 }
 
 // Decode the bounded gap/length stream only at compile time. A complemented
 // property contributes its gaps to the union inside a bracket expression.
-void _propertyRanges(List<int64> w_raw, int64 v_max, int64 v_op, int64 v_arg, int64 v_pos) {
-    string v_data = _rangeData(v_arg);
-    NativeBuffer s_table = new NativeBuffer(v_data.byteLength());
-    NativeBuffer w_table = s_table;
-    text.encodeUtf8(v_data, w_table, 0);
-    int64 v_i = 0;
-    int64 v_start = 0;
-    int64 v_previous = 0;
-    bool v_gap = true;
-    while (v_i < s_table.count()) {
-        int64 v_n = 0;
-        int64 v_base = 1;
+void _propertyRanges(weak List<int64> rawView, int64 max, int64 opValue, int64 argValue, int64 pos) {
+    string dataValue = _rangeData(argValue);
+    own NativeBuffer tableOwner = new NativeBuffer(dataValue.byteLength());
+    weak NativeBuffer table = tableOwner;
+    text.encodeUtf8(dataValue, table, 0);
+    int64 iValue = 0;
+    int64 startValue = 0;
+    int64 previous = 0;
+    bool gapValue = true;
+    while (iValue < tableOwner.count()) {
+        int64 nValue = 0;
+        int64 baseValue = 1;
         while (true) {
-            int64 v_digit = s_table[v_i] - 48;
-            v_i = v_i + 1;
-            v_n = v_n + v_digit % 16 * v_base;
-            if (v_digit < 16) { break; }
-            v_base = v_base * 16;
+            int64 digitValue = tableOwner[iValue] - 48;
+            iValue = iValue + 1;
+            nValue = nValue + digitValue % 16 * baseValue;
+            if (digitValue < 16) { break; }
+            baseValue = baseValue * 16;
         }
-        if (v_gap) {
-            v_start = v_previous + v_n;
-            if (v_op == 3 && v_n > 0) {
-                _addRange(w_raw, v_max, v_previous, v_start - 1, v_pos);
+        if (gapValue) {
+            startValue = previous + nValue;
+            if (opValue == 3 && nValue > 0) {
+                _addRange(rawView, max, previous, startValue - 1, pos);
             }
         } else {
-            if (v_op == 2) { _addRange(w_raw, v_max, v_start, v_start + v_n, v_pos); }
-            v_previous = v_start + v_n + 1;
+            if (opValue == 2) { _addRange(rawView, max, startValue, startValue + nValue, pos); }
+            previous = startValue + nValue + 1;
         }
-        v_gap = !v_gap;
+        gapValue = !gapValue;
     }
-    if (v_op == 3 && v_previous <= 0x10ffff) {
-        _addRange(w_raw, v_max, v_previous, 0x10ffff, v_pos);
+    if (opValue == 3 && previous <= 0x10ffff) {
+        _addRange(rawView, max, previous, 0x10ffff, pos);
     }
 }
 
-int64 _compareRange(int64 v_left, int64 v_right) {
-    return v_left - v_right;
+int64 _compareRange(int64 leftValue, int64 rightValue) {
+    return leftValue - rightValue;
 }
 
-void _atom(List<int64> w_data, int64 v_at, List<int64> w_sets, List<int64> w_ranges, Atom w_result) {
-    int64 v_index = (w_sets?.count() ?? throw PatternError("missing sets", v_at)) / v_setWidth;
-    int64 v_cost = 0;
-    if (v_index > 0) {
-        v_cost = w_sets?.[v_index * v_setWidth - 1] ?? throw PatternError("missing set", v_at);
+void _atom(weak List<int64> dataView, int64 atValue, weak List<int64> setsView, weak List<int64> rangesView, weak Atom resultView) {
+    int64 indexValue = (setsView?.count() ?? throw PatternError("missing sets", atValue)) / setWidth;
+    int64 costValue = 0;
+    if (indexValue > 0) {
+        costValue = setsView?.[indexValue * setWidth - 1] ?? throw PatternError("missing set", atValue);
     }
-    int64 v_max = 8192 - v_cost;
-    int64 v_i = v_at;
-    bool v_negated = false;
-    List<int64> s_raw = new List<int64>();
-    List<int64> w_ref_raw = s_raw;
-    Atom s_left = new Atom();
-    Atom w_left = s_left;
-    Atom s_right = new Atom();
-    Atom w_right = s_right;
-    if (_classAt(w_data, v_i) == 91) {
-        v_i = v_i + 1;
-        v_negated = _classAt(w_data, v_i) == 94;
-        if (v_negated) { v_i = v_i + 1; }
-        while (_classAt(w_data, v_i) != 93) {
-            if (_classAt(w_data, v_i) < 0) { throw PatternError("unclosed class", v_at); }
-            int64 v_begin = v_i;
-            _classItem(w_data, v_i, w_left);
-            v_i = s_left.v_next;
-            if (_classAt(w_data, v_i) == 45 && _classAt(w_data, v_i + 1) != 93) {
-                if (s_left.v_op != 1) { throw PatternError("range endpoint", v_begin); }
-                _classItem(w_data, v_i + 1, w_right);
-                if (s_right.v_op != 1) { throw PatternError("range endpoint", v_i + 1); }
-                if (s_right.v_arg < s_left.v_arg) { throw PatternError("reversed range", v_i + 1); }
-                _addRange(w_ref_raw, v_max, s_left.v_arg, s_right.v_arg, v_begin);
-                v_i = s_right.v_next;
-            } else if (s_left.v_op == 1) {
-                _addRange(w_ref_raw, v_max, s_left.v_arg, s_left.v_arg, v_begin);
-            } else { _propertyRanges(w_ref_raw, v_max, s_left.v_op, s_left.v_arg, v_begin); }
+    int64 max = 8192 - costValue;
+    int64 iValue = atValue;
+    bool negated = false;
+    own List<int64> rawOwner = new List<int64>();
+    weak List<int64> ref_raw = &rawOwner;
+    own Atom leftOwner = new Atom();
+    weak Atom leftView = &leftOwner;
+    own Atom rightOwner = new Atom();
+    weak Atom rightView = &rightOwner;
+    if (_classAt(dataView, iValue) == 91) {
+        iValue = iValue + 1;
+        negated = _classAt(dataView, iValue) == 94;
+        if (negated) { iValue = iValue + 1; }
+        while (_classAt(dataView, iValue) != 93) {
+            if (_classAt(dataView, iValue) < 0) { throw PatternError("unclosed class", atValue); }
+            int64 begin = iValue;
+            _classItem(dataView, iValue, leftView);
+            iValue = leftOwner.nextValue;
+            if (_classAt(dataView, iValue) == 45 && _classAt(dataView, iValue + 1) != 93) {
+                if (leftOwner.opValue != 1) { throw PatternError("range endpoint", begin); }
+                _classItem(dataView, iValue + 1, rightView);
+                if (rightOwner.opValue != 1) { throw PatternError("range endpoint", iValue + 1); }
+                if (rightOwner.argValue < leftOwner.argValue) { throw PatternError("reversed range", iValue + 1); }
+                _addRange(ref_raw, max, leftOwner.argValue, rightOwner.argValue, begin);
+                iValue = rightOwner.nextValue;
+            } else if (leftOwner.opValue == 1) {
+                _addRange(ref_raw, max, leftOwner.argValue, leftOwner.argValue, begin);
+            } else { _propertyRanges(ref_raw, max, leftOwner.opValue, leftOwner.argValue, begin); }
         }
-        if (s_raw.isEmpty()) { throw PatternError("empty class", v_at); }
-        v_i = v_i + 1;
+        if (rawOwner.isEmpty()) { throw PatternError("empty class", atValue); }
+        iValue = iValue + 1;
     } else {
-        _classItem(w_data, v_i, w_left);
-        if (s_left.v_op == 1) {
-            _setAtom(w_result, 1, s_left.v_arg, s_left.v_next);
+        _classItem(dataView, iValue, leftView);
+        if (leftOwner.opValue == 1) {
+            _setAtom(resultView, 1, leftOwner.argValue, leftOwner.nextValue);
             return;
         }
-        _propertyRanges(w_ref_raw, v_max, s_left.v_op, s_left.v_arg, v_i);
-        v_i = s_left.v_next;
+        _propertyRanges(ref_raw, max, leftOwner.opValue, leftOwner.argValue, iValue);
+        iValue = leftOwner.nextValue;
     }
-    int64 v_start = w_ranges?.count() ?? throw PatternError("missing ranges", v_at);
-    int64 v_j = 1;
-    while (v_j < s_raw.count()) {
-        if (s_raw[v_j] < s_raw[v_j - 1]) {
-            order.sort(w_ref_raw, _compareRange);
+    int64 startValue = rangesView?.count() ?? throw PatternError("missing ranges", atValue);
+    int64 j = 1;
+    while (j < rawOwner.count()) {
+        if (rawOwner[j] < rawOwner[j - 1]) {
+            order.sort(ref_raw, _compareRange);
             break;
         }
-        v_j = v_j + 1;
+        j = j + 1;
     }
-    int64 v_lo = s_raw[0] / v_scalarCount;
-    int64 v_hi = s_raw[0] % v_scalarCount;
-    v_j = 1;
-    while (v_j < s_raw.count()) {
-        int64 v_itemLo = s_raw[v_j] / v_scalarCount;
-        int64 v_itemHi = s_raw[v_j] % v_scalarCount;
-        if (v_itemLo > v_hi + 1) {
-            w_ranges?.add(v_lo * v_scalarCount + v_hi);
-            v_lo = v_itemLo;
-            v_hi = v_itemHi;
-        } else if (v_itemHi > v_hi) { v_hi = v_itemHi; }
-        v_j = v_j + 1;
+    int64 lo = rawOwner[0] / scalarCount;
+    int64 hi = rawOwner[0] % scalarCount;
+    j = 1;
+    while (j < rawOwner.count()) {
+        int64 itemLo = rawOwner[j] / scalarCount;
+        int64 itemHi = rawOwner[j] % scalarCount;
+        if (itemLo > hi + 1) {
+            rangesView?.add(lo * scalarCount + hi);
+            lo = itemLo;
+            hi = itemHi;
+        } else if (itemHi > hi) { hi = itemHi; }
+        j = j + 1;
     }
-    w_ranges?.add(v_lo * v_scalarCount + v_hi);
-    int64 v_end = w_ranges?.count() ?? throw PatternError("missing ranges", v_at);
-    w_sets?.add(v_start);
-    w_sets?.add(v_end);
-    if (v_negated) { w_sets?.add(1); } else { w_sets?.add(0); }
-    w_sets?.add(v_cost + s_raw.count());
-    _setAtom(w_result, 3, v_index, v_i);
+    rangesView?.add(lo * scalarCount + hi);
+    int64 endValue = rangesView?.count() ?? throw PatternError("missing ranges", atValue);
+    setsView?.add(startValue);
+    setsView?.add(endValue);
+    if (negated) { setsView?.add(1); } else { setsView?.add(0); }
+    setsView?.add(costValue + rawOwner.count());
+    _setAtom(resultView, 3, indexValue, iValue);
 }
 
 // The caller reuses this slot for every lookup during a search.
-class Membership { int64 v_probes; }
+class Membership { int64 probes; }
 
-bool _inSet(List<int64> w_ranges, List<int64> w_sets, int64 v_set, int64 v_c, Membership w_result) {
-    int64 v_probes = 0;
-    int64 v_at = v_set * v_setWidth;
-    int64 v_lo = w_sets?.[v_at] ?? throw PatternError("class", -1);
-    int64 v_hi = w_sets?.[v_at + 1] ?? throw PatternError("class", -1);
-    bool v_negated = w_sets?.[v_at + 2] == 1;
-    while (v_lo < v_hi) {
-        int64 v_mid = v_lo + (v_hi - v_lo) / 2;
-        v_probes = v_probes + 1;
-        int64 v_range = w_ranges?.[v_mid] ?? throw PatternError("missing interval", 0);
-        if (v_c < v_range / v_scalarCount) { v_hi = v_mid; }
-        else if (v_c > v_range % v_scalarCount) { v_lo = v_mid + 1; }
+bool _inSet(weak List<int64> rangesView, weak List<int64> setsView, int64 setValue, int64 cValue, weak Membership resultView) {
+    int64 probes = 0;
+    int64 atValue = setValue * setWidth;
+    int64 lo = setsView?.[atValue] ?? throw PatternError("class", -1);
+    int64 hi = setsView?.[atValue + 1] ?? throw PatternError("class", -1);
+    bool negated = (setsView?.[atValue + 2] ?? throw PatternError("expired", -1)) == 1;
+    while (lo < hi) {
+        int64 mid = lo + (hi - lo) / 2;
+        probes = probes + 1;
+        int64 rangeValue = rangesView?.[mid] ?? throw PatternError("missing interval", 0);
+        if (cValue < rangeValue / scalarCount) { hi = mid; }
+        else if (cValue > rangeValue % scalarCount) { lo = mid + 1; }
         else {
-            w_result?.v_probes = v_probes;
-            return !v_negated;
+            resultView?.probes = probes;
+            return !negated;
         }
     }
-    w_result?.v_probes = v_probes;
-    return v_negated;
+    resultView?.probes = probes;
+    return negated;
 }

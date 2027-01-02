@@ -1,10 +1,10 @@
 class Item {
-    constructor(int64 v_number) {}
+    constructor(int64 numberValue) {}
 }
 
 int64 must_skip() { return 1 / 0; }
 
 void main() {
-    Map<string, embed Item> s_items = new Map<string, embed Item>();
-    s_items.replace("missing:" + "key", new Item(must_skip()));
+    own Map<string, embed Item> items = new Map<string, embed Item>();
+    items.replace("missing:" + "key", new Item(must_skip()));
 }

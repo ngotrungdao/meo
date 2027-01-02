@@ -12,43 +12,43 @@ import std.toml;
 import std.cli;
 void main() {
     try {
-        string v_home = common.home();
-        string v_command = process.argumentAt(0) ?? "help";
-        if (v_command == "help" || v_command == "--help" || v_command == "-h") { commands.help(v_home); return; }
-        if (v_command == "--version") { console.write("Meow 0.1.0-dev\n"); return; }
-        if (v_command == "targets") { commands.targets(v_home); return; }
-        if (v_command == "commands") { commands.inventory(v_home); return; }
-        List<string> s_helpTokens = new List<string>(); List<string> w_helpTokens = s_helpTokens;
-        int64 v_helpIndex = 0;
-        while (v_helpIndex < process.argumentCount()) { s_helpTokens.add(process.argumentAt(v_helpIndex) ?? ""); v_helpIndex = v_helpIndex + 1; }
-        if (commands.commandHelp(v_home, w_helpTokens)) { return; }
-        process.InterruptScope s_interrupts = new process.InterruptScope();
-        bootstrap.Store s_store = new bootstrap.Store(v_home, v_command != "bootstrap");
-        s_store.recover();
-        if (v_command == "bootstrap") {
-            string v_action = process.argumentAt(1) ?? "status";
-            if (v_action == "install") {
+        string home = common.home();
+        string command = process.argumentOr(0, "help");
+        if (command == "help" || command == "--help" || command == "-h") { commands.help(home); return; }
+        if (command == "--version") { console.write("Meow 0.1.0-dev\n"); return; }
+        if (command == "targets") { commands.targets(home); return; }
+        if (command == "commands") { commands.inventory(home); return; }
+        own List<string> helpTokensOwner = new List<string>(); weak List<string> helpTokensView = &helpTokensOwner;
+        int64 helpIndex = 0;
+        while (helpIndex < process.argumentCount()) { helpTokensOwner.add(process.argumentOr(helpIndex, "")); helpIndex = helpIndex + 1; }
+        if (commands.commandHelp(home, helpTokensView)) { return; }
+        own process.InterruptScope interruptsOwner = new process.InterruptScope();
+        own bootstrap.Store storeOwner = new bootstrap.Store(home, command != "bootstrap");
+        storeOwner.recover();
+        if (command == "bootstrap") {
+            string action = process.argumentOr(1, "status");
+            if (action == "install") {
                 common.require(process.argumentCount() == 3, "usage: meow bootstrap install <compiler-directory>");
-                s_store.install(paths.canonical(process.argumentAt(2) ?? ""));
-            } else { common.require(v_action == "status", "unknown bootstrap action"); }
-            json.Writer s_status = new json.Writer(4096);
-            s_status.beginObject(null); s_status.writeInteger("schema", 1);
-            s_status.writeString("host", s_store.v_host); s_status.writeString("pin", s_store.v_id);
-            s_status.writeString("active", s_store.v_active); s_status.writeString("rollback", s_store.v_rollback);
-            s_status.writeString("cache", s_store.v_cache); s_status.end();
-            console.write(s_status.snapshot() + "\n"); return;
+                storeOwner.install(paths.canonical(process.argumentOr(2, "")));
+            } else { common.require(action == "status", "unknown bootstrap action"); }
+            own json.Writer statusOwner = new json.Writer(4096);
+            statusOwner.beginObject(); statusOwner.writeInteger("schema", 1);
+            statusOwner.writeString("host", storeOwner.host); statusOwner.writeString("pin", storeOwner.id);
+            statusOwner.writeString("active", storeOwner.active); statusOwner.writeString("rollback", storeOwner.rollback);
+            statusOwner.writeString("cache", storeOwner.cache); statusOwner.end();
+            console.write(statusOwner.snapshot() + "\n"); return;
         }
-        List<string> s_args = new List<string>(); List<string> w_args = s_args;
-        int64 v_i = 1;
-        while (v_i < process.argumentCount()) { s_args.add(process.argumentAt(v_i) ?? ""); v_i = v_i + 1; }
-        bootstrap.Store w_store = s_store;
-        process.setExitCode(commands.execute(v_home, w_store, v_command, w_args));
-    } catch (common.Error v_error14) { console.writeError("meow: " + v_error14.v_message + "\n"); process.setExitCode(1); }
-    catch (json.JsonError v_error15) { console.writeError("meow JSON: " + v_error15.v_reason + "\n"); process.setExitCode(1); }
-    catch (fs.FileError v_error16) { console.writeError("meow file: " + v_error16.v_operation + "\n"); process.setExitCode(1); }
-    catch (paths.PathError v_error17) { console.writeError("meow path: " + v_error17.v_path + ": " + v_error17.v_reason + " (host code " + v_error17.v_code.toString() + ")\n"); process.setExitCode(1); }
-    catch (hash.HashError v_error18) { console.writeError("meow digest: " + v_error18.v_operation + "\n"); process.setExitCode(1); }
-    catch (process.ProcessError v_error19) { console.writeError("meow process: " + v_error19.v_operation + "\n"); process.setExitCode(1); }
-    catch (toml.TomlError v_toml) { console.writeError("meow TOML: " + v_toml.v_path + ": " + v_toml.v_reason + "\n"); process.setExitCode(1); }
-    catch (cli.CliError v_cli) { console.writeError("meow arguments: " + v_cli.v_message + "\n"); process.setExitCode(2); }
+        own List<string> argsOwner = new List<string>(); weak List<string> argsView = &argsOwner;
+        int64 i = 1;
+        while (i < process.argumentCount()) { argsOwner.add(process.argumentOr(i, "")); i = i + 1; }
+        weak bootstrap.Store storeView = &storeOwner;
+        process.setExitCode(commands.execute(home, storeView, command, argsView));
+    } catch (common.Error error14) { console.writeError("meow: " + error14.message + "\n"); process.setExitCode(1); }
+    catch (json.JsonError error15) { console.writeError("meow JSON: " + error15.reasonValue + "\n"); process.setExitCode(1); }
+    catch (fs.FileError error16) { console.writeError("meow file: " + error16.operationValue + "\n"); process.setExitCode(1); }
+    catch (paths.PathError error17) { console.writeError("meow path: " + error17.pathValue + ": " + error17.reasonValue + " (host code " + error17.codeValue.toString() + ")\n"); process.setExitCode(1); }
+    catch (hash.HashError error18) { console.writeError("meow digest: " + error18.operationValue + "\n"); process.setExitCode(1); }
+    catch (process.ProcessError error19) { console.writeError("meow process: " + error19.operationValue + "\n"); process.setExitCode(1); }
+    catch (toml.TomlError tomlValue) { console.writeError("meow TOML: " + tomlValue.pathValue + ": " + tomlValue.reasonValue + "\n"); process.setExitCode(1); }
+    catch (cli.CliError cliValue) { console.writeError("meow arguments: " + cliValue.message + "\n"); process.setExitCode(2); }
 }

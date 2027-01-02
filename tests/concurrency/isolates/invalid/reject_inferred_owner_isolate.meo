@@ -1,5 +1,5 @@
-void inspect<T : object>(T w_item) {}
+void inspect<T : object>(weak T itemView) {}
 void main() {
-    Isolate<void> s_item = isolate {};
-    inspect(s_item);
+    own Isolate<void> itemOwner = isolate {};
+    inspect(itemOwner);
 }

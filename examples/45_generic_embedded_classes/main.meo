@@ -1,20 +1,20 @@
 import std.console { print };
 class Note {
-    int64 v_value;
-    constructor(int64 v_value) { this.v_value = v_value; }
+    int64 value;
+    constructor(int64 value) { this.value = value; }
 }
 
 class Owner<T : object> {
-    T e_item;
-    constructor(int64 v_value) { this.e_item = new T(v_value); }
+    embed T item;
+    constructor(int64 value) { this.item = new T(value); }
 }
 
 void main() {
-    Note w_note;
+    weak Note note;
     {
-        Owner<Note> s_owner = new Owner<Note>(42);
-        w_note = s_owner.e_item;
-        print(w_note?.v_value ?? -1);
+        own Owner<Note> owner = new Owner<Note>(42);
+        note = &owner.item;
+        print(note?.value ?? -1);
     }
-    print(w_note == null);
+    print(note == null);
 }

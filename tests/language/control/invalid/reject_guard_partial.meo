@@ -1,2 +1,2 @@
-int64 value(bool v_flag) { if (v_flag) { return 1; } }
+int64 value(bool flagValue) { if (flagValue) { return 1; } }
 void main() {}

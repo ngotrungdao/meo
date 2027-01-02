@@ -1,12 +1,12 @@
 class Item {}
 void main() {
-    Item s_live = new Item();
-    Item w_live = s_live;
-    Item w_dead;
-    { Item s_temp = new Item(); w_dead = s_temp; }
-    Map<embed Item, weak Item> s_map = new Map<embed Item, weak Item>();
-    s_map.insert(new Item(), w_live);
-    Item w_key;
-    for (Item w_entry in s_map) { w_key = w_entry; }
-    s_map[w_key] = w_dead;
+    own Item liveOwner = new Item();
+    weak Item liveView = &liveOwner;
+    weak Item dead;
+    { own Item temp = new Item(); dead = &temp; }
+    own Map<embed Item, weak Item> map = new Map<embed Item, weak Item>();
+    map.insert(new Item(), liveView);
+    weak Item keyView;
+    for (weak Item entryView in map) { keyView = entryView; }
+    map[keyView] = dead;
 }

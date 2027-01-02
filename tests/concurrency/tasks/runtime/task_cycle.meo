@@ -1,19 +1,20 @@
 class Pair {
-    Task<void> e_first;
-    Task<void> e_second;
+    embed Task<void> firstChild;
+    embed Task<void> secondChild;
+    constructor() { this.firstChild = async {}; this.secondChild = async {}; }
 }
 void main() {
-    Pair s_pair = new Pair();
-    Pair w_pair = s_pair;
+    own Pair pairOwner = new Pair();
+    weak Pair pairView = &pairOwner;
     atomic {
-        s_pair.e_first = async {
-            Task<void> w_next = w_pair?.e_second;
-            await w_next;
+        pairOwner.firstChild = async {
+            weak Task<void> nextView = pairView?.secondChild;
+            await nextView;
         };
-        s_pair.e_second = async {
-            Task<void> w_previous = w_pair?.e_first;
-            await w_previous;
+        pairOwner.secondChild = async {
+            weak Task<void> previousView = pairView?.firstChild;
+            await previousView;
         };
     }
-    await s_pair.e_first;
+    await pairOwner.firstChild;
 }

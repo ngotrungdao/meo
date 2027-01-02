@@ -1,0 +1,775 @@
+{
+  "schema": 1,
+  "purpose": "Observed behavior, including known erroneous acceptances. Not conformance expectations.",
+  "compilerInputs": "11d96951e014b2c917dda3fadb2550cd4db8fe0ca03db7c39ffcfac4ebdb5bdc",
+  "stdlib": 72,
+  "hosts": [
+    "windows-x64",
+    "linux-x64-wsl"
+  ],
+  "cases": [
+    {
+      "id": "asyncAtomic",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<void> t=async {atomic {yield();}};\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: yield is not allowed in atomic blocks"
+    },
+    {
+      "id": "asyncFinally",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\ntry {} finally { own Task<void> i = async { yield(); }; }\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "asyncGuard",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); if(r.status == ChannelStatus.Received){ own Task<void> t=async { print(r.value); }; }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: cannot capture ReceiveResult; copy a checked payload first"
+    },
+    {
+      "id": "asyncNative",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native();\nvoid main() {\nown Task<void> t = async { unsafe { native(); } };\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "asyncNull",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; own Task<void> t=async { yield(); int64 n=view?.x; };\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: expected non-null int64, got nullable int64"
+    },
+    {
+      "id": "asyncOwner",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; own Task<void> t = async { take(&box); };\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: closure cannot capture strong owner 'box'; capture a weak reference and check for expiry or copy a value. The owner declared on line 5 ends with its scope"
+    },
+    {
+      "id": "asyncShadow",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; own Task<void> t=async { view?.x = 1; };\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "asyncUnsafeLambda",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native(); alias Action = void Function();\nvoid main() {\nunsafe { own Action a = () { native(); }; }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to external function 'native' requires an unsafe block"
+    },
+    {
+      "id": "asyncVoid",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<void> t=async {yield();}; await t;\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": ""
+    },
+    {
+      "id": "asyncWeak",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; own Task<void> t = async { take(view); };\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "atomCallback",
+      "source": "module audit;\nimport std.console { print };\nalias Action = void Function(); void pause(){yield();} void run(Action a){a();}\nvoid main() {\natomic {run(pause);}\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'run' may suspend via 'yield' and is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomDirect",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); atomic {print(rx.tryReceive().value);}\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "atomGeneric",
+      "source": "module audit;\nimport std.console { print };\nvoid work<T : value>(T x){ yield(); }\nvoid main() {\natomic { work(1); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'work' may suspend via 'yield' and is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicClosure",
+      "source": "module audit;\nimport std.console { print };\nalias Action = void Function(); void pause(){yield();} void run(Action a){a();}\nvoid main() {\nown Action a = () {yield();}; Action v = a; atomic {v();}\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'Action' may suspend via 'yield' and is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicCtor",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native(); class Worker { constructor(){unsafe{native();}} }\nvoid main() {\natomic {own Worker w=new Worker();}\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'constructor' reaches native call 'native' without atomic_safe and is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicGetter",
+      "source": "module audit;\nimport std.console { print };\nclass Table indexed { int64 get(int64 i){yield(); return 1;} }\nvoid main() {\nown Table tab=new Table();atomic { print(tab[0]); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'get' may suspend via 'yield' and is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicIndirect",
+      "source": "module audit;\nimport std.console { print };\nvoid pause(){ yield(); }\nvoid main() {\natomic { pause(); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'pause' may suspend via 'yield' and is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicIso",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\natomic { own Isolate<void> t = isolate {}; }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: isolate creation is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicIsoHelper",
+      "source": "module audit;\nimport std.console { print };\nvoid launch(){own Isolate<void> i=isolate {};}\nvoid main() {\natomic { launch(); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'launch' reaches isolate creation and is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicNative",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native();\nvoid main() {\natomic { unsafe { native(); } }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: native call 'native' without atomic_safe is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicPromise",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" atomic_safe void native();\nvoid main() {\nunsafe { atomic {native();} }\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "atomicSafe",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" atomic_safe void native();\nvoid main() {\natomic { native(); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to external function 'native' requires an unsafe block"
+    },
+    {
+      "id": "atomicSendHelper",
+      "source": "module audit;\nimport std.console { print };\nvoid f(Sender<int64> tx) { tx.send(1); }\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); atomic { f(tx); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'f' may suspend via 'send' and is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicSpawn",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\natomic { own Task<void> t = async { yield(); }; }\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "atomicStatic",
+      "source": "module audit;\nimport std.console { print };\nclass State { static int64 n = pause(); } int64 pause(){ yield(); return 1; }\nvoid main() {\natomic { print(State.n); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: call to 'pause' may suspend via 'yield' and is not allowed in static initialization"
+    },
+    {
+      "id": "atomicTrySendHelper",
+      "source": "module audit;\nimport std.console { print };\nvoid f(Sender<int64> tx) { tx.trySend(1); }\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); atomic { f(tx); }\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "atomicUnsafe",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native();\nvoid main() {\nunsafe { atomic {native();} }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: native call 'native' without atomic_safe is not allowed in atomic blocks"
+    },
+    {
+      "id": "atomicYield",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\natomic { yield(); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: yield is not allowed in atomic blocks"
+    },
+    {
+      "id": "awaitFinally",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<int64> t=async {return 42;}; weak Task<int64> w = &t; try {} finally {print(await t);}\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: await is not allowed in finally"
+    },
+    {
+      "id": "awaitIsolate",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Isolate<int64> t = isolate { return 42; }; atomic { print(await t); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: await is not allowed in atomic blocks"
+    },
+    {
+      "id": "castIndex",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown List<embed Box> l = new List<embed Box>(); l.add(new Box()); take(l[0] as Box);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "channelNullable",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<Sender<int64>?> bad = new Channel<Sender<int64>?>(1,1024);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: expected '>', got '?'"
+    },
+    {
+      "id": "closedDirect",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ch.close(); print(rx.receive().value);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "closedGuard",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ch.close(); ReceiveResult<int64> r=rx.receive(); if(r.status==ChannelStatus.Closed){ print(r.value); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: check 'r.status == ChannelStatus.Received' before reading value"
+    },
+    {
+      "id": "coerceR",
+      "source": "module audit;\nimport std.console { print };\nT identity<T : value>(T x){ return x; }\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r=rx.tryReceive(); print(identity(r).status == ChannelStatus.Empty);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "ctorAs",
+      "source": "module audit;\nimport std.console { print };\nclass Box { constructor(){ take(this as? Box); } } void take(weak Box b){}\nvoid main() {\nown Box box = new Box();\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: constructor 'this' cannot escape"
+    },
+    {
+      "id": "ctorCast",
+      "source": "module audit;\nimport std.console { print };\nclass Box { constructor(){ weak Box v = this as Box; } }\nvoid main() {\nown Box box = new Box();\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: constructor 'this' cannot escape"
+    },
+    {
+      "id": "ctorExplicit",
+      "source": "module audit;\nimport std.console { print };\nclass Box { constructor(){ weak Box v = &this; } }\nvoid main() {\nown Box box = new Box();\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: constructor 'this' cannot escape"
+    },
+    {
+      "id": "ctorThisProjection",
+      "source": "module audit;\nimport std.console { print };\nclass Box { constructor(){ this.child = new Box(1); take(&this.child); } constructor(int64 x){} embed Box child; } void take(weak Box b){}\nvoid main() {\nown Box box = new Box();\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "directAwait",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<int64> t = async { return 42; }; print(await &t);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "directConditional",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); print((switch (true) { case true => r, default => r }).value);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "directEndpoint",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); print(ch.receiver().tryReceive().value);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: struct '<Receiver:2>' has no method 'tryReceive'"
+    },
+    {
+      "id": "directRead",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); print(rx.tryReceive().value);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "directStatus",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); print(rx.tryReceive().status == ChannelStatus.Empty);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "directWeak",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; take((&box)?.child);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "embedAwait",
+      "source": "module audit;\nimport std.console { print };\nclass Box { embed Task<int64> work; }\nvoid main() {\nown Box b=new Box(); int64 x=await b.work;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: expected non-null int64, got nullable int64"
+    },
+    {
+      "id": "escapeCtorAsync",
+      "source": "module audit;\nimport std.console { print };\nclass Box { constructor(){ own Task<void> t=async { print(this.x); }; } int64 x; }\nvoid main() {\nown Box box = new Box();\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: closure cannot capture strong owner 'this'; capture a weak reference"
+    },
+    {
+      "id": "finally",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); try {} finally { tx.send(2); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: blocking channel operations are not allowed in finally"
+    },
+    {
+      "id": "finallyIndirect",
+      "source": "module audit;\nimport std.console { print };\nvoid pause(){yield();}\nvoid main() {\ntry {} finally { pause(); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to 'pause' may suspend via 'yield' and is not allowed in finally"
+    },
+    {
+      "id": "finalWeak",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; final weak Box w=&box;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: final applies only to value bindings"
+    },
+    {
+      "id": "genericChannel",
+      "source": "module audit;\nimport std.console { print };\nvoid send<T : value>(T x){own Channel<T> c=new Channel<T>(1,1024); }\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); send(r);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: channel messages require values without references, handles or endpoints"
+    },
+    {
+      "id": "genericCopy",
+      "source": "module audit;\nimport std.console { print };\nvoid consume<T : value>(T x){ T y=x; y.status=ChannelStatus.Received; if(y.status==ChannelStatus.Received){print(y.value);} }\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); consume(r);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "genericGuard",
+      "source": "module audit;\nimport std.console { print };\nvoid store<T : value>(T x){own Task<void> t=async {print(x.status==ChannelStatus.Received);};}\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r=rx.tryReceive(); store(r);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: cannot capture ReceiveResult; copy a checked payload first"
+    },
+    {
+      "id": "genericIndex",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {} void takeGeneric<T : object>(weak T b){}\nvoid main() {\nown List<embed Box> items=new List<embed Box>(); items.add(new Box()); takeGeneric(items[0]);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: strong or embedded argument cannot cross a Meo call boundary; use a compatible weak argument"
+    },
+    {
+      "id": "genericMutate",
+      "source": "module audit;\nimport std.console { print };\nvoid consume<T : value>(T x){ x.status=ChannelStatus.Received; if(x.status==ChannelStatus.Received){print(x.value);} }\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); consume(r);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "genericParam",
+      "source": "module audit;\nimport std.console { print };\nvoid consume<T : value>(T x){ print(x.value); }\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); consume(r);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: check 'x.status == ChannelStatus.Received' before reading value"
+    },
+    {
+      "id": "genericRead",
+      "source": "module audit;\nimport std.console { print };\nT identity<T : value>(T x) {return x;}\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); print(identity(r).value);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "genericReceive",
+      "source": "module audit;\nimport std.console { print };\nT identity<T : value>(T x) {return x;}\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); print(identity(rx.tryReceive()).value);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "genericVar",
+      "source": "module audit;\nimport std.console { print };\nT identity<T : value>(T x) {return x;}\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); ReceiveResult<int64> s = identity(r); if(s.status==ChannelStatus.Received){print(s.value);}\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "guarded",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); if(r.status == ChannelStatus.Received){ print(r.value); }\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": ""
+    },
+    {
+      "id": "guardStatus",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); if(r.status!=ChannelStatus.Received){return;} print(r.value);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "identityHidden",
+      "source": "module audit;\nimport std.console { print };\nvoid store<T : value>(T x){own List<T> xs=new List<T>(); xs.add(x); print(xs[0].value);}\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r=rx.tryReceive(); store(r);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "indexedTaskResult",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown List<embed Box> items=new List<embed Box>(); items.add(new Box()); own Task<void> t=async {print(1);}; atomic { await t; }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: await is not allowed in atomic blocks"
+    },
+    {
+      "id": "indexWeak",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown List<embed Box> l = new List<embed Box>(); l.add(new Box()); own List<weak Box> w = new List<weak Box>(); w.add(l[0]);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: strong or embedded source requires '&' for a weak observation"
+    },
+    {
+      "id": "isoEndpointNullable",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); Sender<int64>? opt = tx; own Isolate<void> i = isolate { print(opt == null); };\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "isolateFinally",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\ntry {} finally { own Isolate<void> i = isolate {}; }\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "isoReturn",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); own Isolate<Sender<int64>> t = isolate { return tx; };\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: isolate result must be a plain value or string"
+    },
+    {
+      "id": "isoSender",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); own Isolate<void> t = isolate { tx.trySend(1); };\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "isoWeak",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; own Isolate<void> t = isolate { take(view); };\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: isolate capture 'view' must be a plain value or string"
+    },
+    {
+      "id": "iterExpired",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown List<embed Box> items=new List<embed Box>(); items.add(new Box()); weak Box v = &items[0]; items.removeAt(0); print(v == null);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "true"
+    },
+    {
+      "id": "lateBound",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; void go(){yield(); int64 n=this?.x;} }\nvoid main() {\nown Box b = new Box(); b.go();\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: expected non-null int64, got nullable int64"
+    },
+    {
+      "id": "listArg",
+      "source": "module audit;\nimport std.console { print };\nvoid use(weak List<int64> l) {}\nvoid main() {\nown List<embed List<int64>> rows = new List<embed List<int64>>(); rows.add(new List<int64>()); use(rows[0]);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: strong or embedded argument cannot cross a Meo call boundary; use a compatible weak argument"
+    },
+    {
+      "id": "listCapture",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown List<embed Box> l = new List<embed Box>(); l.add(new Box()); own Task<void> t=async { take(&l[0]); };\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: closure cannot capture strong owner 'l'; capture a weak reference and check for expiry or copy a value. The owner declared on line 5 ends with its scope"
+    },
+    {
+      "id": "listDirect",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown List<embed List<int64>> rows = new List<embed List<int64>>(); rows.add(new List<int64>()); weak List<int64> v = rows[0];\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: strong or embedded source requires '&' for a weak observation"
+    },
+    {
+      "id": "listProjected",
+      "source": "module audit;\nimport std.console { print };\nvoid use(weak List<int64> l) {}\nvoid main() {\nown List<embed List<int64>> rows = new List<embed List<int64>>(); rows.add(new List<int64>()); use(&rows[0]);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "listReturn",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {} weak Box get(){ own List<embed Box> v=new List<embed Box>(); v.add(new Box()); return &v[0]; }\nvoid main() {\ntake(get());\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: cannot return a weak reference whose owner expires on return"
+    },
+    {
+      "id": "namedIndex",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown List<embed Box> items=new List<embed Box>(); items.add(new Box()); take(b = items[0]);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: unknown named argument 'b' to 'take'"
+    },
+    {
+      "id": "namedSend",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); tx.trySend(value = 1);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: trySend requires one positional argument"
+    },
+    {
+      "id": "nativeFinal",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nfinal NativePtr a = null; a = null;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: cannot modify final 'a' declared at src/audit/main.meo:5"
+    },
+    {
+      "id": "nativeGeneric",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native(); void use<T : value>(T x){native();}\nvoid main() {\nuse(1);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: call to external function 'native' requires an unsafe block"
+    },
+    {
+      "id": "optionalObserve",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; weak Box w = &view?.child;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: '&' requires a strong owner or embedded field or directly indexed embedded element"
+    },
+    {
+      "id": "ownerReturn",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {} weak Box get(){ own Box v = new Box(); return v as Box; }\nvoid main() {\nown Box box = new Box(); weak Box view = &box; take(get());\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: cannot return a weak reference whose owner expires on return"
+    },
+    {
+      "id": "projectAwait",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<int64> t=async {return 42;}; weak Task<int64> w = &t; int64 x=await &t;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: expected non-null int64, got nullable int64"
+    },
+    {
+      "id": "rawCh",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); weak Channel<int64> ref = &ch;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: Channel<T> requires a strong local owner"
+    },
+    {
+      "id": "rawWeakNull",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; if(view != null){int64 x=view?.x;}\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: expected non-null int64, got nullable int64"
+    },
+    {
+      "id": "rCopy",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); ReceiveResult<int64> s = r;\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "recordCap",
+      "source": "module audit;\nimport std.console { print };\nrecord Row { int64 x; }\nvoid main() {\nRow a=Row(1); own Task<void> t=async {print(a.x);};\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: record 'Row' must be used by a channel, C export or c_reply text row"
+    },
+    {
+      "id": "recordDirect",
+      "source": "module audit;\nimport std.console { print };\nrecord Row { int64 x; }\nvoid main() {\nown Channel<Row> ch = new Channel<Row>(1,1024); Receiver<Row> rx=ch.receiver(); print(rx.tryReceive().value.x);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "0"
+    },
+    {
+      "id": "recordGeneric",
+      "source": "module audit;\nimport std.console { print };\nrecord Row { int64 x; } void consume<T : value>(T x){print(x.status==ChannelStatus.Empty);}\nvoid main() {\nown Channel<Row> ch = new Channel<Row>(1,1024); Receiver<Row> rx=ch.receiver(); ReceiveResult<Row> r=rx.tryReceive(); consume(r);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "recordGuard",
+      "source": "module audit;\nimport std.console { print };\nrecord Row { int64 x; }\nvoid main() {\nown Channel<Row> ch = new Channel<Row>(1,1024); Receiver<Row> rx=ch.receiver(); ReceiveResult<Row> r=rx.tryReceive(); if(r.status==ChannelStatus.Received){print(r.value.x);}\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "recordIso",
+      "source": "module audit;\nimport std.console { print };\nrecord Row { int64 x; }\nvoid main() {\nown Channel<Row> ch = new Channel<Row>(1,1024); Receiver<Row> rx=ch.receiver(); Row v=Row(2); own Isolate<void> t=isolate {print(v.x);};\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: record 'Row' cannot be captured by a closure"
+    },
+    {
+      "id": "recordResult",
+      "source": "module audit;\nimport std.console { print };\nrecord Row {int64 x;}\nvoid main() {\nown Task<Row> t=async {return Row(1);};\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: record 'Row' cannot be a task or isolate result. Use a channel"
+    },
+    {
+      "id": "recordTask",
+      "source": "module audit;\nimport std.console { print };\nrecord Row { int64 x; }\nvoid main() {\nown Channel<Row> ch = new Channel<Row>(1,1024); Receiver<Row> rx=ch.receiver(); Row v=Row(2); own Task<void> t=async {print(v.x);};\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: record 'Row' cannot be captured by a closure"
+    },
+    {
+      "id": "rGeneric",
+      "source": "module audit;\nimport std.console { print };\nvoid ignore<T : value>(T value) {}\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); ignore(r);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "rStatus",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); r.status=ChannelStatus.Received; print(r.value);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: cannot modify final 'r' declared at src/audit/main.meo:5"
+    },
+    {
+      "id": "send",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); atomic { tx.send(1); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: send is not allowed in atomic blocks"
+    },
+    {
+      "id": "setDest",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a = new Set<int64>(); own List<embed Set<int64>> sets = new List<embed Set<int64>>(); sets.add(new Set<int64>()); a.union(&a, sets[0]);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": ""
+    },
+    {
+      "id": "setGood",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a = new Set<int64>(); own List<embed Set<int64>> sets = new List<embed Set<int64>>(); sets.add(new Set<int64>()); a.union(&sets[0], &a);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "setGuarded",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a=new Set<int64>(); own List<embed Set<int64>> sets=new List<embed Set<int64>>(); sets.add(new Set<int64>()); weak List<embed Set<int64>> w=&sets; a.union(w?.[0],&a);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "setGuardedDouble",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a=new Set<int64>(); own List<embed Set<int64>> sets=new List<embed Set<int64>>(); sets.add(new Set<int64>()); weak List<embed Set<int64>> w=&sets; a.union(&w?.[0],&a);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: '&' requires a strong owner or embedded field or directly indexed embedded element"
+    },
+    {
+      "id": "setMap",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a = new Set<int64>(); own Map<int64,embed Set<int64>> m = new Map<int64,embed Set<int64>>(); m.insert(1, new Set<int64>()); a.difference(m[1], &a);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": ""
+    },
+    {
+      "id": "setMapDst",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a = new Set<int64>(); own Map<int64,embed Set<int64>> m = new Map<int64,embed Set<int64>>(); m.insert(1, new Set<int64>()); a.intersection(&a, m[1]);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": ""
+    },
+    {
+      "id": "setSrc",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a = new Set<int64>(); own List<embed Set<int64>> sets = new List<embed Set<int64>>(); sets.add(new Set<int64>()); a.union(sets[0], &a);\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": ""
+    },
+    {
+      "id": "setStrong",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a = new Set<int64>(); own List<embed Set<int64>> sets = new List<embed Set<int64>>(); sets.add(new Set<int64>()); a.union(a,&a);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: strong argument 'a' cannot cross a Meo call boundary; use a compatible weak argument"
+    },
+    {
+      "id": "setStrongControl",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Set<int64> a=new Set<int64>(); own List<embed Set<int64>> sets=new List<embed Set<int64>>(); sets.add(new Set<int64>()); weak List<embed Set<int64>> w=&sets; a.union(&sets[0],&a);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "setUser",
+      "source": "module audit;\nimport std.console { print };\nvoid other(weak Set<int64> s) {}\nvoid main() {\nown Set<int64> a = new Set<int64>(); own Map<int64,embed Set<int64>> m = new Map<int64,embed Set<int64>>(); m.insert(1, new Set<int64>()); other(m[1]);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: strong or embedded argument cannot cross a Meo call boundary; use a compatible weak argument"
+    },
+    {
+      "id": "stringDirect",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<string> ch = new Channel<string>(1,1024); Sender<string> tx = ch.sender(); Receiver<string> rx = ch.receiver(); print(rx.tryReceive().value == \"\");\n}\n\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "true"
+    },
+    {
+      "id": "strongAwait",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<int64> t=async {return 42;}; weak Task<int64> w = &t; int64 x=await t;\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "strongAwaitNullable",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<int64?> t=async {return null;}; int64 x=await t;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: expected non-null int64, got nullable int64"
+    },
+    {
+      "id": "taskCap",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<int64> t = async {return 42;}; own Task<void> a=async {print(await &t);};\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: closure cannot capture strong owner 't'; capture a weak reference and check for expiry or copy a value. The owner declared on line 5 ends with its scope"
+    },
+    {
+      "id": "taskNullable",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nweak Task<int64?> w; int64? x=await w;\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "taskReturn",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); own Task<Sender<int64>> t = async { return tx; };\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: task result must be a value without object references"
+    },
+    {
+      "id": "taskWeak",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nweak Task<Sender<int64>> t;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: task result must be a value without object references"
+    },
+    {
+      "id": "try",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); atomic { tx.trySend(1); ReceiveResult<int64> r = rx.tryReceive(); }\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "tryFinally",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); try {} finally { tx.trySend(2); }\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "unguarded",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); print(r.value);\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: check 'r.status == ChannelStatus.Received' before reading value"
+    },
+    {
+      "id": "unsafeAsync",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native();\nvoid main() {\nunsafe { own Task<void> t = async { native(); }; }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to external function 'native' requires an unsafe block"
+    },
+    {
+      "id": "unsafeBorrow",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native();\nvoid main() {\nunsafe { own Task<void> t = async { unsafe { native(); } }; }\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "unsafeGeneric",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native(); void use<T : value>(T x){native();}\nvoid main() {\nunsafe {use(1);}\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: call to external function 'native' requires an unsafe block"
+    },
+    {
+      "id": "unsafeIso",
+      "source": "module audit;\nimport std.console { print };\nextern \"C\" void native();\nvoid main() {\nunsafe { own Isolate<void> t = isolate { native(); }; }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: call to external function 'native' requires an unsafe block"
+    },
+    {
+      "id": "unsafePtrCapture",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nNativePtr a=null; unsafe {own Task<void> t=async {print(a==null);};}\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: closure cannot capture native pointer 'a'"
+    },
+    {
+      "id": "weakAs",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {}\nvoid main() {\nown Box box = new Box(); weak Box view = &box; take(box as Box);\n}\n\n",
+      "checkExit": 0
+    },
+    {
+      "id": "weakAwait",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Task<int64> t=async {return 42;}; weak Task<int64> w = &t; int64 x=await w;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: expected non-null int64, got nullable int64"
+    },
+    {
+      "id": "weakCh",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nweak Channel<int64> w;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: Channel<T> requires a strong local owner"
+    },
+    {
+      "id": "weakIso",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nweak Isolate<int64> w; int64 x=await w;\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: expected non-null int64, got nullable int64"
+    },
+    {
+      "id": "weakReturn",
+      "source": "module audit;\nimport std.console { print };\nclass Box { int64 x; embed Box child; } void take(weak Box b) {} weak Box get(){ own Box v = new Box(); v.child=new Box(); weak Box w=&v; return w?.child; }\nvoid main() {\ntake(get());\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "3: cannot return a weak reference whose owner expires on return"
+    },
+    {
+      "id": "wrong",
+      "source": "module audit;\nimport std.console { print };\n\nvoid main() {\nown Channel<int64> ch = new Channel<int64>(1,1024); Sender<int64> tx = ch.sender(); Receiver<int64> rx = ch.receiver(); ReceiveResult<int64> r = rx.tryReceive(); ReceiveResult<int64> s = rx.tryReceive(); if(r.status == ChannelStatus.Received){ print(s.value); }\n}\n\n",
+      "checkExit": 1,
+      "diagnostic": "5: check 's.status == ChannelStatus.Received' before reading value"
+    }
+  ]
+}

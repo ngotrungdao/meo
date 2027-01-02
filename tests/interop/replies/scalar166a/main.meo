@@ -1,22 +1,22 @@
 module checks;
 import std.console { print };
-extern "C" bool accept(int64 v_seed, c_reply<int64, bool> v_policy) as "scalar_accept";
-extern "C" uint32 bits(uint32 v_seed, c_reply<uint32, uint32> v_policy);
-extern "C" char4 letter(char4 v_seed, c_reply<char4, char4> v_policy);
-extern "C" float64 fraction(float64 v_seed, c_reply<float64, float64> v_policy);
+extern "C" bool accept(int64 seedValue, c_reply<int64, bool> policyValue) as "scalar_accept";
+extern "C" uint32 bits(uint32 seedValue, c_reply<uint32, uint32> policyValue);
+extern "C" char4 letter(char4 seedValue, c_reply<char4, char4> policyValue);
+extern "C" float64 fraction(float64 seedValue, c_reply<float64, float64> policyValue);
 extern "C" int64 settled();
 
 exception Stop {}
-bool positive(int64 v_x) {
-    if (v_x == 13) { throw Stop(); }
-    return greater(v_x);
+bool positive(int64 xValue) {
+    if (xValue == 13) { throw Stop(); }
+    return greater(xValue);
 }
-bool greater(int64 v_x) { return v_x > 0; }
-uint32 word(uint32 v_x) { return v_x; }
-char4 echo(char4 v_x) { return v_x; }
-float64 same(float64 v_x) {
-    float64 v_copy = v_x;
-    return v_copy;
+bool greater(int64 xValue) { return xValue > 0; }
+uint32 word(uint32 xValue) { return xValue; }
+char4 echo(char4 xValue) { return xValue; }
+float64 same(float64 xValue) {
+    float64 copyValue = xValue;
+    return copyValue;
 }
 void main() {
     unsafe {
@@ -24,7 +24,7 @@ void main() {
         try {
             accept(13, positive);
             return;
-        } catch (Stop v_failure) {
+        } catch (Stop failureValue) {
             if (settled() != 1) { return; }
         }
         if (bits(1114112, word) != 1114112) { return; }

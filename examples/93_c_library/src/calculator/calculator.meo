@@ -1,26 +1,26 @@
 module calculator;
 
 exception CalculatorError {
-    int64 v_code;
+    int64 codeValue;
 }
 
 class Counter {
-    static int64 v_value = 0;
+    static int64 valueData = 0;
 }
 
-export "C" int64 add(int64 v_left, int64 v_right) {
-    return v_left + v_right;
+export "C" int64 add(int64 leftValue, int64 rightValue) {
+    return leftValue + rightValue;
 }
 
-export "C" string greet(string v_name) {
-    return `Hello, ${v_name}!`;
+export "C" string greet(string nameValue) {
+    return `Hello, ${nameValue}!`;
 }
 
-export "C" void invert_bytes(NativeBuffer s_bytes) {
-    int64 v_index = 0;
-    while (v_index < s_bytes.count()) {
-        s_bytes[v_index] = 255 - s_bytes[v_index];
-        v_index = v_index + 1;
+export "C" void invert_bytes(own NativeBuffer bytesOwner) {
+    int64 indexValue = 0;
+    while (indexValue < bytesOwner.count()) {
+        bytesOwner[indexValue] = 255 - bytesOwner[indexValue];
+        indexValue = indexValue + 1;
     }
 }
 
@@ -29,6 +29,6 @@ export "C" void fail() {
 }
 
 export "C" int64 next() {
-    Counter.v_value = Counter.v_value + 1;
-    return Counter.v_value;
+    Counter.valueData = Counter.valueData + 1;
+    return Counter.valueData;
 }

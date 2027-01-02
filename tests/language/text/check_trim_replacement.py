@@ -13,10 +13,10 @@ import tempfile
 
 def emit(compiler, cc, root, expected):
     source, generated, executable = (root / name for name in ("main.meo", "main.c", "main-check" + compiler.suffix))
-    source.write_text('exception Wrong {} void main() { string v_a = " x ".trim(); '
-                      'string v_b = " y ".trimSpace(); '
-                      f'if (v_a != "{expected}x{expected}" || '
-                      f'v_b != "{expected}y{expected}") {{ throw Wrong(); }} }}', encoding="utf-8")
+    source.write_text('exception Wrong {} void main() { string aValue = " x ".trim(); '
+                      'string bValue = " y ".trimSpace(); '
+                      f'if (aValue != "{expected}x{expected}" || '
+                      f'bValue != "{expected}y{expected}") {{ throw Wrong(); }} }}', encoding="utf-8")
     result = subprocess.run([compiler, "--emit-c", source, generated], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     code = generated.read_text(encoding="utf-8")

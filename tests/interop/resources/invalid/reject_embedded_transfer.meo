@@ -1,7 +1,8 @@
-class Node { Node e_child; }
+class Node { }
+class Parent { embed Node childData = new Node(); }
 
 void main() {
-    Node s_root = new Node();
-    Node s_child = new Node();
-    s_root.e_child = s_child;
+    own Parent rootOwner = new Parent();
+    own Node childOwner = new Node();
+    rootOwner.childData = childOwner;
 }

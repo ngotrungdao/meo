@@ -1,20 +1,20 @@
 import std.console { print };
 alias Reader = int64 Function();
 class Shared {
-    static Map<string?, string?> s_map = new Map<string?, string?>();
-    static string? v_label;
+    static own Map<string, string> map = new Map<string, string>();
+    static string labelValue;
 }
 void main() {
-    string? v_item = `owned label ${123}`;
-    string? v_snapshot = v_item;
-    Shared.v_label = v_item;
-    Shared.s_map.insert(v_item, v_snapshot);
-    Reader s_reader = () {
-        if (v_snapshot == null) { return 0; }
+    string itemValue = `owned label ${123}`;
+    string snapshotValue = itemValue;
+    Shared.labelValue = itemValue;
+    Shared.map.insert(itemValue, snapshotValue);
+    own Reader readerOwner = () {
+        if (snapshotValue == "") { return 0; }
         return 1;
     };
-    switch (v_snapshot) {
-        case null: print("missing");
-        default: int64 v_fault = s_reader() / 0;
+    switch (snapshotValue) {
+        case "": print("missing");
+        default: int64 fault = readerOwner() / 0;
     }
 }

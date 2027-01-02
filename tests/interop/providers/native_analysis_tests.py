@@ -19,7 +19,7 @@ from tests.tooling.lsp.lsp_reuse_tests import frame
 
 ENTRY = Path("src/addapp/main.meo")
 APP = """module addapp;
-extern "C" c_int simple_add(c_int v_a, c_int v_b);
+extern "C" c_int simple_add(c_int aValue, c_int bValue);
 void main() {
     unsafe { simple_add(4, 5); }
 }
@@ -27,11 +27,11 @@ void main() {
 LIBRARY = APP.replace("void main()", "public void library_entry()")
 TEST = APP.replace("module addapp;", "module addapp_test;").replace(
     "void main()", "public bool test_sum()").replace("\n}", "\n    return true;\n}")
-CLOSED = APP.replace("void main()", """extern "C" void release(c_inout uint8 v_p);
-extern "C" c_int read_byte(c_in uint8 v_p);
+CLOSED = APP.replace("void main()", """extern "C" void release(c_inout uint8 p);
+extern "C" c_int read_byte(c_in uint8 p);
 void main()""").replace("simple_add(4, 5);", """simple_add(4, 5);
-        NativeResource s_r = new NativeResource(null, release);
-        read_byte(s_r);""")
+        own NativeResource rOwner = new NativeResource(null, release);
+        read_byte(rOwner);""")
 ARITY = "too many arguments to 'simple_add'"
 UNSAFE = "call to external function 'simple_add' requires an unsafe block"
 
@@ -148,7 +148,7 @@ def verify_analysis(compiler, project, env=None):
         bad = APP.replace("4, 5", "4, 5, 6")
         wrong_type = APP.replace("4, 5", '"bad", 5')
         safe = APP.replace("unsafe { simple_add(4, 5); }", "simple_add(4, 5);")
-        closed = "NativeResource 's_r' is closed"
+        closed = "NativeResource 'rOwner' is closed"
         _check(exe, app, isolated, bad, ARITY, "6)")
         _check(exe, app, isolated, APP.replace("4, 5", ""), "too few arguments to 'simple_add'", "simple_add()")
         _check(exe, app, isolated, wrong_type, "expected int64, got string", '"bad"')
@@ -158,8 +158,8 @@ def verify_analysis(compiler, project, env=None):
         _check(exe, app, isolated, discarded.replace("simple_add(4, 5);", "acquire();"),
                "owned C pointer result requires a NativeResource constructor", "acquire(); }")
         _check(exe, app, isolated, safe, UNSAFE, "simple_add(4")
-        _check(exe, app, isolated, CLOSED, closed, "s_r);")
-        _check(exe, app, isolated, CLOSED.replace("read_byte(s_r);", "if (s_r.isOpen()) { read_byte(s_r); }"))
+        _check(exe, app, isolated, CLOSED, closed, "rOwner);")
+        _check(exe, app, isolated, CLOSED.replace("read_byte(rOwner);", "if (rOwner.isOpen()) { read_byte(rOwner); }"))
         _check(exe, app, isolated, APP)
         _check(exe, lib, isolated, LIBRARY)
         before = _snapshot(app), _snapshot(lib)
@@ -174,7 +174,7 @@ def verify_analysis(compiler, project, env=None):
             _symbols(right, b, "library_entry", cancel=True)
             _edit(right, b, 2, LIBRARY.replace("4, 5", "4, 5, 6"), ARITY, "6)")
             _edit(left, a, 3, safe, UNSAFE, "simple_add(4")
-            _edit(left, a, 4, CLOSED, closed, "s_r);")
+            _edit(left, a, 4, CLOSED, closed, "rOwner);")
             _edit(left, a, 5, APP)
             _symbols(left, a, "main", cancel=True)
             _edit(left, a, 5, None)

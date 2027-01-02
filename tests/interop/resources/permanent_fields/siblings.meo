@@ -1,36 +1,35 @@
-extern "C" c_owned uint8 field_copy(nativeresource v_item, int64 v_delta);
-extern "C" int64 field_pair(c_inout uint8 v_data, int64 v_size, c_in uint8 v_left, c_in uint8 v_right);
+extern "C" c_owned uint8 field_copy(nativeresource itemValue, int64 deltaValue);
+extern "C" int64 field_pair(c_inout uint8 dataValue, int64 sizeValue, c_in uint8 leftValue, c_in uint8 rightValue);
 
 class Pair {
-    NativeResource<field_drop> e_first;
-    NativeResource<field_drop> e_second;
-    constructor() {
-        unsafe { this.e_first = new NativeResource(field_open(20), field_drop); }
+    embed NativeResource<field_drop> firstChild;
+    embed NativeResource<field_drop> secondChild;
+    constructor(int64 initial) {
+        unsafe { this.firstChild = new NativeResource(field_open(initial), field_drop); }
     }
 }
-class Group { Pair e_pair; }
+class Group { embed Pair pair = new Pair(20); }
 
-int64 detach(Group w_group) {
-    w_group?.e_pair = null;
+int64 detach(weak Group groupView) {
+    groupView?.pair = new Pair(0);
     return 1;
 }
 
 void main() {
-    Group s_group = new Group();
-    Group w_ref_group = s_group;
-    s_group.e_pair = new Pair();
-    Pair w_pair = s_group.e_pair;
-    NativeBuffer s_data = new NativeBuffer(1);
+    own Group group = new Group();
+    weak Group ref_group = &group;
+    weak Pair pairView = &group.pair;
+    own NativeBuffer dataOwner = new NativeBuffer(1);
     unsafe {
         // Distinct expressions for the same owner must unwind partial admission.
-        int64 v_busy = s_data.runAsync(field_pair, w_pair?.e_first, s_group.e_pair?.e_first, -1);
-        verify(v_busy == -1, 16);
-        w_pair?.e_second = new NativeResource(field_copy(w_pair?.e_first, 1), field_drop);
-        int64 v_result = s_data.runAsync(field_pair, w_pair?.e_first, w_pair?.e_second, -1);
-        verify(v_result == 1 && s_data[0] == 41, 17);
-        w_pair?.e_second.close();
+        int64 busyValue = dataOwner.runAsync(field_pair, pairView?.firstChild, group.pair?.firstChild, -1);
+        verify(busyValue == -1, 16);
+        pairView?.secondChild = new NativeResource(field_copy(pairView?.firstChild, 1), field_drop);
+        int64 resultValue = dataOwner.runAsync(field_pair, pairView?.firstChild, pairView?.secondChild, -1);
+        verify(resultValue == 1 && dataOwner[0] == 41, 17);
+        pairView?.secondChild.close();
         // A later argument destroys both fields before native staging.
-        w_pair?.e_second = new NativeResource(field_copy(w_pair?.e_first, detach(w_ref_group)), field_drop);
-        verify(w_pair == null && field_opens() == 2 && field_drops() == 2, 18);
+        pairView?.secondChild = new NativeResource(field_copy(pairView?.firstChild, detach(ref_group)), field_drop);
+        verify(pairView == null && field_opens() == 2 && field_drops() == 2, 18);
     }
 }

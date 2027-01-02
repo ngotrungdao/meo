@@ -43,7 +43,7 @@ exports.run = async function () {
     assert(session);
     const stack = await session.customRequest("stackTrace", { threadId: stopped.body.threadId });
     assert.strictEqual(stack.stackFrames[0].source.path.toLowerCase(), uri.fsPath.toLowerCase());
-    const value = await session.customRequest("evaluate", { frameId: stack.stackFrames[0].id, expression: "v_value", context: "watch" });
+    const value = await session.customRequest("evaluate", { frameId: stack.stackFrames[0].id, expression: "answer", context: "watch" });
     assert(value.result.includes("42"));
     report.watch = value.result;
     await session.customRequest("continue", { threadId: stopped.body.threadId });

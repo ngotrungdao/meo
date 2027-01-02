@@ -1,20 +1,20 @@
 module catalog;
 
 public class Entry<K : hashable, V : value> {
-    K v_key;
-    V v_value;
-    constructor(K v_key, V v_value) {
-        this.v_key = v_key;
-        this.v_value = v_value;
+    K keyValue;
+    V valueData;
+    constructor(K keyValue, V valueData) {
+        this.keyValue = keyValue;
+        this.valueData = valueData;
     }
 }
 
-public void add<K : hashable, V : value>(Map<K, V> w_index, K v_key, V v_value) {
-    w_index?.insert(v_key, v_value);
+public void add<K : hashable, V : value>(weak Map<K, V> indexView, K keyValue, V valueData) {
+    indexView?.insert(keyValue, valueData);
 }
 
 public class Selection<T : object> {
-    T w_item;
-    constructor(T w_item) { this.w_item = w_item; }
-    weak T current() { return this?.w_item; }
+    weak T itemView;
+    constructor(weak T itemView) { this.itemView = itemView; }
+    weak T current() { return this?.itemView; }
 }

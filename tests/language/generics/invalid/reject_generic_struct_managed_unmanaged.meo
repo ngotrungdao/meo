@@ -1,2 +1,2 @@
 void plain<U : unmanaged>() {}
-void main() { plain<string?>(); }
+void main() { plain<string>(); }

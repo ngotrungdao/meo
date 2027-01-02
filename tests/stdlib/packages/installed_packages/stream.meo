@@ -7,42 +7,42 @@ exception Failed {}
 
 void main() {
     filesystem.saveText("sample", "abcde");
-    NativeBuffer s_out = new NativeBuffer(3);
-    NativeBuffer w_out = s_out;
-    NativeBuffer s_err = new NativeBuffer(0);
-    NativeBuffer w_err = s_err;
-    NativeBuffer s_in = new NativeBuffer(0);
-    NativeBuffer w_in = s_in;
-    filesystem.FileReader s_file = new filesystem.FileReader("sample");
-    try { s_file.read(w_err); throw Failed(); }
-    catch (filesystem.FileError v_empty) { if (v_empty.v_operation != "length") { throw Failed(); } }
-    if (s_file.read(w_out) != 3 || s_out[0] != 97 || s_file.read(w_out) != 2 ||
-        s_out[0] != 100 || s_file.read(w_out) != 0) { throw Failed(); }
-    s_file.close();
-    try { s_file.read(w_out); throw Failed(); }
-    catch (filesystem.FileError v_closed) { if (v_closed.v_operation != "closed") { throw Failed(); } }
+    own NativeBuffer outOwner = new NativeBuffer(3);
+    weak NativeBuffer outView = outOwner;
+    own NativeBuffer errOwner = new NativeBuffer(0);
+    weak NativeBuffer err = errOwner;
+    own NativeBuffer inOwner = new NativeBuffer(0);
+    weak NativeBuffer inView = inOwner;
+    own filesystem.FileReader fileOwner = new filesystem.FileReader("sample");
+    try { fileOwner.read(err); throw Failed(); }
+    catch (filesystem.FileError emptyValue) { if (emptyValue.operationValue != "length") { throw Failed(); } }
+    if (fileOwner.read(outView) != 3 || outOwner[0] != 97 || fileOwner.read(outView) != 2 ||
+        outOwner[0] != 100 || fileOwner.read(outView) != 0) { throw Failed(); }
+    fileOwner.close();
+    try { fileOwner.read(outView); throw Failed(); }
+    catch (filesystem.FileError closedValue) { if (closedValue.operationValue != "closed") { throw Failed(); } }
     filesystem.saveText("empty", "");
     if (hash.fileDigest("empty", 0) != hash.sha256("")) { throw Failed(); }
 
-    string v_tool = filesystem.readText("tool.path");
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("plain");
-    process.TextCapture s_ok = new process.TextCapture();
-    process.TextCapture w_ok = s_ok;
-    process.captureText(v_tool, w_args, ".", null, w_in, w_out, w_err, 5000, 9, 7, w_ok);
-    if (s_ok.v_status != 0 || s_ok.v_stdoutBytes != 9 ||
-        s_ok.v_stderrBytes != 7 || s_ok.v_text != "abé12345") { throw Failed(); }
-    s_args.clear();
-    s_args.add("diagnostic");
-    process.TextCapture s_bad = new process.TextCapture();
-    process.TextCapture w_bad = s_bad;
-    process.captureText(v_tool, w_args, ".", null, w_in, w_out, w_err, 5000, 9, 7, w_bad);
-    if (s_bad.v_status != 9 || s_bad.v_text != "1234567" ||
-        s_out.count() != 3 || s_err.count() != 0) { throw Failed(); }
-    try { process.captureText(v_tool, w_args, ".", null, w_in, w_out, w_err, 5000, 8, 7, w_bad); throw Failed(); }
-    catch (process.ProcessError v_out) { if (v_out.v_operation != "outLimit") { throw Failed(); } }
-    try { process.captureText(v_tool, w_args, ".", null, w_in, w_out, w_err, 5000, 9, 6, w_bad); throw Failed(); }
-    catch (process.ProcessError v_err) { if (v_err.v_operation != "errLimit") { throw Failed(); } }
+    string toolValue = filesystem.readText("tool.path");
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("plain");
+    own process.TextCapture ok = new process.TextCapture();
+    weak process.TextCapture okView = &ok;
+    process.captureText(toolValue, argsView, ".", null, inView, outView, err, 5000, 9, 7, okView);
+    if (ok.statusValue != 0 || ok.stdoutBytes != 9 ||
+        ok.stderrBytes != 7 || ok.textValue2 != "abé12345") { throw Failed(); }
+    argsOwner.clear();
+    argsOwner.add("diagnostic");
+    own process.TextCapture badOwner = new process.TextCapture();
+    weak process.TextCapture bad = &badOwner;
+    process.captureText(toolValue, argsView, ".", null, inView, outView, err, 5000, 9, 7, bad);
+    if (badOwner.statusValue != 9 || badOwner.textValue2 != "1234567" ||
+        outOwner.count() != 3 || errOwner.count() != 0) { throw Failed(); }
+    try { process.captureText(toolValue, argsView, ".", null, inView, outView, err, 5000, 8, 7, bad); throw Failed(); }
+    catch (process.ProcessError outValue) { if (outValue.operationValue != "outLimit") { throw Failed(); } }
+    try { process.captureText(toolValue, argsView, ".", null, inView, outView, err, 5000, 9, 6, bad); throw Failed(); }
+    catch (process.ProcessError errValue) { if (errValue.operationValue != "errLimit") { throw Failed(); } }
     print(42);
 }

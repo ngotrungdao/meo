@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
-    List<int64> s_numbers = new List<int64>();
-    print(s_numbers.join(","));
+    own List<int64> numbers = new List<int64>();
+    print(numbers.join(","));
 }

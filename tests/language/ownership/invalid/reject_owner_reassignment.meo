@@ -1,6 +1,6 @@
 class Nút {}
 
 void main() {
-    Nút s_nút = new Nút();
-    s_nút = s_nút;
+    own Nút nútOwner = new Nút();
+    nútOwner = nútOwner;
 }

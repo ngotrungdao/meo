@@ -5,250 +5,250 @@ module regex;
 // The width includes every copy of the body and every control instruction.
 // A child reference is the offset of its first cell, or -1 for no child.
 // Cells hold op, argument, left, right, minimum, maximum, lazy flag and width.
-final int64 v_nodeWidth = 8;
+final int64 nodeWidth = 8;
 
 class ParseFrame {
-    final int64 v_open;
-    final int64 v_group;
-    int64 v_choice;
-    int64 v_chain;
+    final int64 openValue;
+    final int64 groupValue;
+    int64 choiceValue;
+    int64 chain;
 
-    constructor(int64 v_open, int64 v_group) {
-        this.v_open = v_open;
-        this.v_group = v_group;
-        this.v_choice = -1;
-        this.v_chain = -1;
+    constructor(int64 openValue, int64 groupValue) {
+        this.openValue = openValue;
+        this.groupValue = groupValue;
+        this.choiceValue = -1;
+        this.chain = -1;
     }
 }
 
-class Quantifier { int64 v_min; int64 v_max; bool v_lazy; int64 v_next; }
+class Quantifier { int64 min; int64 max; bool lazyValue; int64 nextValue; }
 
-int64 _rxPeek(List<int64> w_data, int64 v_index) {
-    if (v_index >= (w_data?.count() ?? 0)) { return -1; }
-    return w_data?.[v_index] ?? -1;
+int64 _rxPeek(weak List<int64> dataView, int64 indexValue) {
+    if (indexValue >= (dataView?.count() ?? 0)) { return -1; }
+    return dataView?.[indexValue] ?? -1;
 }
 
-bool _rxDigit(int64 v_c) { return v_c >= 48 && v_c <= 57; }
+bool _rxDigit(int64 cValue) { return cValue >= 48 && cValue <= 57; }
 
-int64 _rxCount(List<int64> w_data, int64 v_at, Quantifier w_result) {
-    int64 v_c = _rxPeek(w_data, v_at);
-    if (!_rxDigit(v_c)) { throw PatternError("expected repeat count", v_at); }
-    int64 v_count = 0;
-    while (_rxDigit(v_c)) {
-        int64 v_digit = v_c - 48;
-        if (v_count > (1000 - v_digit) / 10) { throw LimitError("repeat count", v_at); }
-        v_count = v_count * 10 + v_digit;
-        v_at = v_at + 1;
-        v_c = _rxPeek(w_data, v_at);
+int64 _rxCount(weak List<int64> dataView, int64 atValue, weak Quantifier resultView) {
+    int64 cValue = _rxPeek(dataView, atValue);
+    if (!_rxDigit(cValue)) { throw PatternError("expected repeat count", atValue); }
+    int64 countValue = 0;
+    while (_rxDigit(cValue)) {
+        int64 digitValue = cValue - 48;
+        if (countValue > (1000 - digitValue) / 10) { throw LimitError("repeat count", atValue); }
+        countValue = countValue * 10 + digitValue;
+        atValue = atValue + 1;
+        cValue = _rxPeek(dataView, atValue);
     }
-    w_result?.v_next = v_at;
-    return v_count;
+    resultView?.nextValue = atValue;
+    return countValue;
 }
 
-bool _rxRepeat(int64 v_c) {
-    return v_c == 42 || v_c == 43 || v_c == 63 || v_c == 123;
+bool _rxRepeat(int64 cValue) {
+    return cValue == 42 || cValue == 43 || cValue == 63 || cValue == 123;
 }
 
-void _rxQuantifier(List<int64> w_data, int64 v_at, Quantifier w_result) {
-    int64 v_c = _rxPeek(w_data, v_at);
-    int64 v_i = v_at + 1;
-    int64 v_min = 0;
-    int64 v_max = -1;
-    if (v_c == 43) { v_min = 1; }
-    if (v_c == 63) { v_max = 1; }
-    if (v_c == 123) {
-        v_min = _rxCount(w_data, v_i, w_result);
-        v_max = v_min;
-        v_i = w_result?.v_next ?? v_i;
-        if (_rxPeek(w_data, v_i) == 44) {
-            v_i = v_i + 1;
-            v_max = -1;
-            if (_rxPeek(w_data, v_i) != 125) {
-                v_max = _rxCount(w_data, v_i, w_result);
-                if (v_max < v_min) { throw PatternError("reversed repeat", v_i); }
-                v_i = w_result?.v_next ?? v_i;
+void _rxQuantifier(weak List<int64> dataView, int64 atValue, weak Quantifier resultView) {
+    int64 cValue = _rxPeek(dataView, atValue);
+    int64 iValue = atValue + 1;
+    int64 min = 0;
+    int64 max = -1;
+    if (cValue == 43) { min = 1; }
+    if (cValue == 63) { max = 1; }
+    if (cValue == 123) {
+        min = _rxCount(dataView, iValue, resultView);
+        max = min;
+        iValue = resultView?.nextValue ?? iValue;
+        if (_rxPeek(dataView, iValue) == 44) {
+            iValue = iValue + 1;
+            max = -1;
+            if (_rxPeek(dataView, iValue) != 125) {
+                max = _rxCount(dataView, iValue, resultView);
+                if (max < min) { throw PatternError("reversed repeat", iValue); }
+                iValue = resultView?.nextValue ?? iValue;
             }
         }
-        if (_rxPeek(w_data, v_i) != 125) { throw PatternError("expected }", v_i); }
-        v_i = v_i + 1;
+        if (_rxPeek(dataView, iValue) != 125) { throw PatternError("expected }", iValue); }
+        iValue = iValue + 1;
     }
-    bool v_lazy = _rxPeek(w_data, v_i) == 63;
-    if (v_lazy) { v_i = v_i + 1; }
-    if (_rxRepeat(_rxPeek(w_data, v_i))) { throw PatternError("multiple quantifiers", v_i); }
-    w_result?.v_min = v_min;
-    w_result?.v_max = v_max;
-    w_result?.v_lazy = v_lazy;
-    w_result?.v_next = v_i;
+    bool lazyValue = _rxPeek(dataView, iValue) == 63;
+    if (lazyValue) { iValue = iValue + 1; }
+    if (_rxRepeat(_rxPeek(dataView, iValue))) { throw PatternError("multiple quantifiers", iValue); }
+    resultView?.min = min;
+    resultView?.max = max;
+    resultView?.lazyValue = lazyValue;
+    resultView?.nextValue = iValue;
 }
 
 // The input has already passed the byte cap. Only named groups need
 // source slices. All cursor positions refer to Unicode scalars.
-int64 _rxNameEnd(List<int64> w_data, int64 v_start) {
-    int64 v_i = v_start;
+int64 _rxNameEnd(weak List<int64> dataView, int64 startValue) {
+    int64 iValue = startValue;
     while (true) {
-        int64 v_c = _rxPeek(w_data, v_i);
-        if (v_c == 62 && v_i > v_start) { break; }
-        if (!(v_c == 95 || (v_c >= 65 && v_c <= 90) || (v_c >= 97 && v_c <= 122) ||
-              (v_i > v_start && _rxDigit(v_c)))) {
-            throw PatternError("invalid group name", v_i);
+        int64 cValue = _rxPeek(dataView, iValue);
+        if (cValue == 62 && iValue > startValue) { break; }
+        if (!(cValue == 95 || (cValue >= 65 && cValue <= 90) || (cValue >= 97 && cValue <= 122) ||
+              (iValue > startValue && _rxDigit(cValue)))) {
+            throw PatternError("invalid group name", iValue);
         }
-        if (v_i - v_start >= 64) { throw LimitError("group name", v_i); }
-        v_i = v_i + 1;
+        if (iValue - startValue >= 64) { throw LimitError("group name", iValue); }
+        iValue = iValue + 1;
     }
-    return v_i;
+    return iValue;
 }
 
-int64 _rxWidth(List<int64> w_tree, int64 v_node) {
-    return w_tree?.[v_node + v_nodeWidth - 1] ?? throw PatternError("missing expression", 0);
+int64 _rxWidth(weak List<int64> treeView, int64 nodeValue) {
+    return treeView?.[nodeValue + nodeWidth - 1] ?? throw PatternError("missing expression", 0);
 }
 
-int64 _rxPush(List<int64> w_tree, int64 v_op, int64 v_arg, int64 v_left, int64 v_right,
-              int64 v_min, int64 v_max, bool v_lazy, int64 v_width, int64 v_at) {
+int64 _rxPush(weak List<int64> treeView, int64 opValue, int64 argValue, int64 leftValue, int64 rightValue,
+              int64 min, int64 max, bool lazyValue, int64 widthValue, int64 atValue) {
     // The final accept instruction needs its own slot.
-    if (v_width > 4095) { throw LimitError("instructions", v_at); }
-    int64 v_index = w_tree?.count() ?? throw PatternError("missing tree", v_at);
-    w_tree?.add(v_op);
-    w_tree?.add(v_arg);
-    w_tree?.add(v_left);
-    w_tree?.add(v_right);
-    w_tree?.add(v_min);
-    w_tree?.add(v_max);
-    int64 v_flag = 0;
-    if (v_lazy) { v_flag = 1; }
-    w_tree?.add(v_flag);
-    w_tree?.add(v_width);
-    return v_index;
+    if (widthValue > 4095) { throw LimitError("instructions", atValue); }
+    int64 indexValue = treeView?.count() ?? throw PatternError("missing tree", atValue);
+    treeView?.add(opValue);
+    treeView?.add(argValue);
+    treeView?.add(leftValue);
+    treeView?.add(rightValue);
+    treeView?.add(min);
+    treeView?.add(max);
+    int64 flagValue = 0;
+    if (lazyValue) { flagValue = 1; }
+    treeView?.add(flagValue);
+    treeView?.add(widthValue);
+    return indexValue;
 }
 
-int64 _rxJoin(List<int64> w_tree, int64 v_op, int64 v_left, int64 v_right, int64 v_at) {
-    if (v_left < 0) { return v_right; }
-    int64 v_width = _rxWidth(w_tree, v_left) + _rxWidth(w_tree, v_right);
-    if (v_op == 5) { v_width = v_width + 1; }
-    return _rxPush(w_tree, v_op, 0, v_left, v_right, 0, 0, false, v_width, v_at);
+int64 _rxJoin(weak List<int64> treeView, int64 opValue, int64 leftValue, int64 rightValue, int64 atValue) {
+    if (leftValue < 0) { return rightValue; }
+    int64 widthValue = _rxWidth(treeView, leftValue) + _rxWidth(treeView, rightValue);
+    if (opValue == 5) { widthValue = widthValue + 1; }
+    return _rxPush(treeView, opValue, 0, leftValue, rightValue, 0, 0, false, widthValue, atValue);
 }
 
-int64 _rxFinish(List<int64> w_tree, ParseFrame w_frame, int64 v_at) {
-    int64 v_chain = w_frame?.v_chain ?? -1;
-    if (v_chain < 0) {
-        v_chain = _rxPush(w_tree, 4, 0, -1, -1, 0, 0, false, 1, v_at);
+int64 _rxFinish(weak List<int64> treeView, weak ParseFrame frameView, int64 atValue) {
+    int64 chain = frameView?.chain ?? -1;
+    if (chain < 0) {
+        chain = _rxPush(treeView, 4, 0, -1, -1, 0, 0, false, 1, atValue);
     }
-    return _rxJoin(w_tree, 5, w_frame?.v_choice ?? -1, v_chain, v_at);
+    return _rxJoin(treeView, 5, frameView?.choiceValue ?? -1, chain, atValue);
 }
 
-int64 _rxExpand(List<int64> w_tree, int64 v_body, Quantifier w_q, int64 v_at) {
-    int64 v_min = w_q?.v_min ?? 0;
-    int64 v_max = w_q?.v_max ?? 0;
-    if (v_max == 0) {
-        return _rxPush(w_tree, 4, 0, -1, -1, 0, 0, false, 1, v_at);
+int64 _rxExpand(weak List<int64> treeView, int64 bodyValue, weak Quantifier qView, int64 atValue) {
+    int64 min = qView?.min ?? 0;
+    int64 max = qView?.max ?? 0;
+    if (max == 0) {
+        return _rxPush(treeView, 4, 0, -1, -1, 0, 0, false, 1, atValue);
     }
-    int64 v_copies = v_max;
-    int64 v_splits = v_max - v_min;
-    if (v_max < 0) {
-        v_copies = v_min;
-        v_splits = 1;
-        if (v_copies == 0) { v_copies = 1; v_splits = 2; }
+    int64 copies = max;
+    int64 splits = max - min;
+    if (max < 0) {
+        copies = min;
+        splits = 1;
+        if (copies == 0) { copies = 1; splits = 2; }
     }
-    int64 v_width = _rxWidth(w_tree, v_body);
-    if (v_width > (4095 - v_splits) / v_copies) { throw LimitError("instructions", v_at); }
-    return _rxPush(w_tree, 10, 0, v_body, -1, v_min, v_max,
-        w_q?.v_lazy == true, v_width * v_copies + v_splits, v_at);
+    int64 widthValue = _rxWidth(treeView, bodyValue);
+    if (widthValue > (4095 - splits) / copies) { throw LimitError("instructions", atValue); }
+    return _rxPush(treeView, 10, 0, bodyValue, -1, min, max,
+        (qView?.lazyValue ?? false) == true, widthValue * copies + splits, atValue);
 }
 
 // Each frame holds the completed alternatives and current concatenation.
 // Only a closed group can be appended to its parent, so no recursive calls
 // or weak edges between syntax nodes are needed.
-int64 _rxParse(string v_source, List<int64> w_data, List<int64> w_tree,
-               List<string> w_names, List<int64> w_sets, List<int64> w_ranges) {
-    List<embed ParseFrame> s_stack = new List<embed ParseFrame>();
-    s_stack.add(new ParseFrame(-1, 0));
-    ParseFrame w_frame = s_stack[0];
-    Atom s_atom = new Atom();
-    Atom w_atom = s_atom;
-    Quantifier s_repeat = new Quantifier();
-    Quantifier w_repeat = s_repeat;
-    int64 v_i = 0;
-    int64 v_n = w_data?.count() ?? 0;
-    while (v_i < v_n) {
-        int64 v_start = v_i;
-        int64 v_c = _rxPeek(w_data, v_i);
-        v_i = v_i + 1;
-        if (v_c == 40) {
-            if (s_stack.count() > 64) { throw LimitError("nesting", v_start); }
-            bool v_capture = true;
-            string v_name = "";
-            if (_rxPeek(w_data, v_i) == 63) {
-                v_i = v_i + 1;
-                if (_rxPeek(w_data, v_i) == 58) {
-                    v_capture = false;
-                    v_i = v_i + 1;
+int64 _rxParse(string sourceValue, weak List<int64> dataView, weak List<int64> treeView,
+               weak List<string> namesView, weak List<int64> setsView, weak List<int64> rangesView) {
+    own List<embed ParseFrame> stack = new List<embed ParseFrame>();
+    stack.add(new ParseFrame(-1, 0));
+    weak ParseFrame frameView = &stack[0];
+    own Atom atom = new Atom();
+    weak Atom atomView = &atom;
+    own Quantifier repeatOwner = new Quantifier();
+    weak Quantifier repeatView = &repeatOwner;
+    int64 iValue = 0;
+    int64 nValue = dataView?.count() ?? 0;
+    while (iValue < nValue) {
+        int64 startValue = iValue;
+        int64 cValue = _rxPeek(dataView, iValue);
+        iValue = iValue + 1;
+        if (cValue == 40) {
+            if (stack.count() > 64) { throw LimitError("nesting", startValue); }
+            bool captureValue = true;
+            string nameValue = "";
+            if (_rxPeek(dataView, iValue) == 63) {
+                iValue = iValue + 1;
+                if (_rxPeek(dataView, iValue) == 58) {
+                    captureValue = false;
+                    iValue = iValue + 1;
                 } else {
-                    if (_rxPeek(w_data, v_i) == 80) { v_i = v_i + 1; }
-                    if (_rxPeek(w_data, v_i) != 60 || _rxPeek(w_data, v_i + 1) == 61 ||
-                        _rxPeek(w_data, v_i + 1) == 33) {
-                        throw PatternError("unsupported group", v_start);
+                    if (_rxPeek(dataView, iValue) == 80) { iValue = iValue + 1; }
+                    if (_rxPeek(dataView, iValue) != 60 || _rxPeek(dataView, iValue + 1) == 61 ||
+                        _rxPeek(dataView, iValue + 1) == 33) {
+                        throw PatternError("unsupported group", startValue);
                     }
-                    int64 v_end = _rxNameEnd(w_data, v_i + 1);
-                    v_name = v_source.slice(v_i + 1, v_end);
-                    if (w_names?.contains(v_name) == true) {
-                        throw PatternError("duplicate group name", v_i + 1);
+                    int64 endValue = _rxNameEnd(dataView, iValue + 1);
+                    nameValue = sourceValue.slice(iValue + 1, endValue);
+                    if ((namesView?.contains(nameValue) ?? false) == true) {
+                        throw PatternError("duplicate group name", iValue + 1);
                     }
-                    v_i = v_end + 1;
+                    iValue = endValue + 1;
                 }
             }
-            int64 v_group = 0;
-            if (v_capture) {
-                v_group = w_names?.count() ?? 0;
-                if (v_group > 32) { throw LimitError("captures", v_start); }
-                w_names?.add(v_name);
+            int64 groupValue = 0;
+            if (captureValue) {
+                groupValue = namesView?.count() ?? 0;
+                if (groupValue > 32) { throw LimitError("captures", startValue); }
+                namesView?.add(nameValue);
             }
-            s_stack.add(new ParseFrame(v_start, v_group));
-            w_frame = s_stack[s_stack.count() - 1];
+            stack.add(new ParseFrame(startValue, groupValue));
+            frameView = &stack[stack.count() - 1];
             continue;
         }
-        if (v_c == 124) {
-            w_frame?.v_choice = _rxFinish(w_tree, w_frame, v_start);
-            w_frame?.v_chain = -1;
+        if (cValue == 124) {
+            frameView?.choiceValue = _rxFinish(treeView, frameView, startValue);
+            frameView?.chain = -1;
             continue;
         }
-        int64 v_body = -1;
-        if (v_c == 41) {
-            if (s_stack.count() == 1) { throw PatternError("unmatched )", v_start); }
-            v_body = _rxFinish(w_tree, w_frame, v_start);
-            int64 v_captureIndex = w_frame?.v_group ?? 0;
-            if (v_captureIndex > 0) {
-                v_body = _rxPush(w_tree, 8, v_captureIndex, v_body, -1, 0, 0,
-                    false, _rxWidth(w_tree, v_body) + 2, v_start);
+        int64 bodyValue = -1;
+        if (cValue == 41) {
+            if (stack.count() == 1) { throw PatternError("unmatched )", startValue); }
+            bodyValue = _rxFinish(treeView, frameView, startValue);
+            int64 captureIndex = frameView?.groupValue ?? 0;
+            if (captureIndex > 0) {
+                bodyValue = _rxPush(treeView, 8, captureIndex, bodyValue, -1, 0, 0,
+                    false, _rxWidth(treeView, bodyValue) + 2, startValue);
             }
-            s_stack.removeAt(s_stack.count() - 1);
-            w_frame = s_stack[s_stack.count() - 1];
+            stack.removeAt(stack.count() - 1);
+            frameView = &stack[stack.count() - 1];
         } else {
-            if (_rxRepeat(v_c)) { throw PatternError("missing repeat operand", v_start); }
-            if (v_c == 93 || v_c == 125) { throw PatternError("unmatched delimiter", v_start); }
-            s_atom.v_op = 1;
-            s_atom.v_arg = v_c;
-            s_atom.v_next = v_i;
-            if (v_c == 91 || v_c == 92) {
-                _atom(w_data, v_start, w_sets, w_ranges, w_atom);
-            } else if (v_c == 46) {
-                s_atom.v_op = 2;
-                s_atom.v_arg = 0;
-            } else if (v_c == 94 || v_c == 36) {
-                int64 v_assertion = 6;
-                if (v_c == 36) { v_assertion = 7; }
-                s_atom.v_op = v_assertion;
-                s_atom.v_arg = 0;
+            if (_rxRepeat(cValue)) { throw PatternError("missing repeat operand", startValue); }
+            if (cValue == 93 || cValue == 125) { throw PatternError("unmatched delimiter", startValue); }
+            atom.opValue = 1;
+            atom.argValue = cValue;
+            atom.nextValue = iValue;
+            if (cValue == 91 || cValue == 92) {
+                _atom(dataView, startValue, setsView, rangesView, atomView);
+            } else if (cValue == 46) {
+                atom.opValue = 2;
+                atom.argValue = 0;
+            } else if (cValue == 94 || cValue == 36) {
+                int64 assertionValue = 6;
+                if (cValue == 36) { assertionValue = 7; }
+                atom.opValue = assertionValue;
+                atom.argValue = 0;
             }
-            v_i = s_atom.v_next;
-            v_body = _rxPush(w_tree, s_atom.v_op, s_atom.v_arg, -1, -1, 0, 0, false, 1, v_start);
+            iValue = atom.nextValue;
+            bodyValue = _rxPush(treeView, atom.opValue, atom.argValue, -1, -1, 0, 0, false, 1, startValue);
         }
-        if (_rxRepeat(_rxPeek(w_data, v_i))) {
-            if (v_c == 94 || v_c == 36) { throw PatternError("repeated assertion", v_i); }
-            _rxQuantifier(w_data, v_i, w_repeat);
-            v_body = _rxExpand(w_tree, v_body, w_repeat, v_i);
-            v_i = s_repeat.v_next;
+        if (_rxRepeat(_rxPeek(dataView, iValue))) {
+            if (cValue == 94 || cValue == 36) { throw PatternError("repeated assertion", iValue); }
+            _rxQuantifier(dataView, iValue, repeatView);
+            bodyValue = _rxExpand(treeView, bodyValue, repeatView, iValue);
+            iValue = repeatOwner.nextValue;
         }
-        w_frame?.v_chain = _rxJoin(w_tree, 9, w_frame?.v_chain ?? -1, v_body, v_start);
+        frameView?.chain = _rxJoin(treeView, 9, frameView?.chain ?? -1, bodyValue, startValue);
     }
-    if (s_stack.count() != 1) { throw PatternError("unclosed group", w_frame?.v_open ?? -1); }
-    return _rxFinish(w_tree, w_frame, v_n);
+    if (stack.count() != 1) { throw PatternError("unclosed group", frameView?.openValue ?? -1); }
+    return _rxFinish(treeView, frameView, nValue);
 }

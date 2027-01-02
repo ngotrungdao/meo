@@ -4,185 +4,185 @@ module regex;
 // 7 end, 8 save. Split tries x before y. All other edges use x.
 // Four cells per instruction: operation, argument and outgoing x, y edges.
 // PCs remain instruction indices. Flat storage avoids a weak acquisition per step.
-final int64 v_instructionWidth = 4;
+final int64 instructionWidth = 4;
 
-void _instruction(List<int64> w_code, int64 v_pc, int64 v_op, int64 v_arg, int64 v_x, int64 v_y) {
-    int64 v_at = v_pc * v_instructionWidth;
-    w_code?.[v_at] = v_op;
-    w_code?.[v_at + 1] = v_arg;
-    w_code?.[v_at + 2] = v_x;
-    w_code?.[v_at + 3] = v_y;
+void _instruction(weak List<int64> code, int64 pcValue, int64 opValue, int64 argValue, int64 xValue, int64 yValue) {
+    int64 atValue = pcValue * instructionWidth;
+    code?.[atValue] = opValue;
+    code?.[atValue + 1] = argValue;
+    code?.[atValue + 2] = xValue;
+    code?.[atValue + 3] = yValue;
 }
 
-void _rxSplit(List<int64> w_code, int64 v_pc, int64 v_enter, int64 v_leave, bool v_lazy) {
-    if (v_lazy) { _instruction(w_code, v_pc, 5, 0, v_leave, v_enter); }
-    else { _instruction(w_code, v_pc, 5, 0, v_enter, v_leave); }
+void _rxSplit(weak List<int64> code, int64 pcValue, int64 enter, int64 leave, bool lazyValue) {
+    if (lazyValue) { _instruction(code, pcValue, 5, 0, leave, enter); }
+    else { _instruction(code, pcValue, 5, 0, enter, leave); }
 }
 
 // Each pending job is a triple of node, pre-sized fragment start, continuation.
-void _queue(List<int64> w_jobs, int64 v_node, int64 v_base, int64 v_after) {
-    w_jobs?.add(v_node);
-    w_jobs?.add(v_base);
-    w_jobs?.add(v_after);
+void _queue(weak List<int64> jobsView, int64 nodeValue, int64 baseValue, int64 afterValue) {
+    jobsView?.add(nodeValue);
+    jobsView?.add(baseValue);
+    jobsView?.add(afterValue);
 }
 
-void _rxLowerRepeat(List<int64> w_code, List<int64> w_jobs, int64 v_base, int64 v_exit,
-                    int64 v_body, List<int64> w_tree, int64 v_node, int64 v_stride) {
-    int64 v_max = w_tree?.[v_node + 5] ?? -1;
-    int64 v_min = w_tree?.[v_node + 4] ?? 0;
-    bool v_lazy = w_tree?.[v_node + 6] == 1;
-    if (v_max < 0 && v_min == 0) {
+void _rxLowerRepeat(weak List<int64> code, weak List<int64> jobsView, int64 baseValue, int64 exitValue,
+                    int64 bodyValue, weak List<int64> treeView, int64 nodeValue, int64 stride) {
+    int64 max = treeView?.[nodeValue + 5] ?? -1;
+    int64 min = treeView?.[nodeValue + 4] ?? 0;
+    bool lazyValue = (treeView?.[nodeValue + 6] ?? throw PatternError("expired", -1)) == 1;
+    if (max < 0 && min == 0) {
         // Treat star as optional plus. With one shared split the visited
         // check would discard a preferred empty first match and its saves.
-        int64 v_loop = v_base + 1 + v_stride;
-        _rxSplit(w_code, v_base, v_base + 1, v_exit, v_lazy);
-        _rxSplit(w_code, v_loop, v_base + 1, v_exit, v_lazy);
-        _queue(w_jobs, v_body, v_base + 1, v_loop);
+        int64 loopValue = baseValue + 1 + stride;
+        _rxSplit(code, baseValue, baseValue + 1, exitValue, lazyValue);
+        _rxSplit(code, loopValue, baseValue + 1, exitValue, lazyValue);
+        _queue(jobsView, bodyValue, baseValue + 1, loopValue);
         return;
     }
-    int64 v_i = 0;
-    int64 v_next = 0;
-    while (v_i < v_min) {
-        v_next = v_base + v_stride;
-        if (v_i + 1 == v_max) { v_next = v_exit; }
-        _queue(w_jobs, v_body, v_base, v_next);
-        v_base = v_base + v_stride;
-        v_i = v_i + 1;
+    int64 iValue = 0;
+    int64 nextValue = 0;
+    while (iValue < min) {
+        nextValue = baseValue + stride;
+        if (iValue + 1 == max) { nextValue = exitValue; }
+        _queue(jobsView, bodyValue, baseValue, nextValue);
+        baseValue = baseValue + stride;
+        iValue = iValue + 1;
     }
-    if (v_max < 0) {
+    if (max < 0) {
         // Plus and {m,} loop back to the last mandatory copy.
-        _rxSplit(w_code, v_base, v_base - v_stride, v_exit, v_lazy);
+        _rxSplit(code, baseValue, baseValue - stride, exitValue, lazyValue);
         return;
     }
-    while (v_i < v_max) {
+    while (iValue < max) {
         // A skipped optional copy exits the entire repetition.
-        _rxSplit(w_code, v_base, v_base + 1, v_exit, v_lazy);
-        v_base = v_base + 1;
-        v_next = v_base + v_stride;
-        if (v_i + 1 == v_max) { v_next = v_exit; }
-        _queue(w_jobs, v_body, v_base, v_next);
-        v_base = v_base + v_stride;
-        v_i = v_i + 1;
+        _rxSplit(code, baseValue, baseValue + 1, exitValue, lazyValue);
+        baseValue = baseValue + 1;
+        nextValue = baseValue + stride;
+        if (iValue + 1 == max) { nextValue = exitValue; }
+        _queue(jobsView, bodyValue, baseValue, nextValue);
+        baseValue = baseValue + stride;
+        iValue = iValue + 1;
     }
 }
 
 // Child regions are disjoint. Every pending edge can be resolved when
 // its instruction is written, including forward edges and loop backedges.
-void _rxLower(List<int64> w_tree, int64 v_root, List<int64> w_code) {
-    int64 v_width = _rxWidth(w_tree, v_root);
-    _fill(w_code, (v_width + 1) * v_instructionWidth);
-    List<int64> s_jobs = new List<int64>();
-    List<int64> w_ref_jobs = s_jobs;
-    s_jobs.reserve(v_width * 3);
-    _queue(w_ref_jobs, v_root, 0, v_width);
-    while (!s_jobs.isEmpty()) {
-        int64 v_last = s_jobs.count() - 3;
-        int64 v_node = s_jobs[v_last];
-        int64 v_at = s_jobs[v_last + 1];
-        int64 v_exit = s_jobs[v_last + 2];
-        s_jobs.removeAt(v_last + 2);
-        s_jobs.removeAt(v_last + 1);
-        s_jobs.removeAt(v_last);
-        int64 v_op = w_tree?.[v_node] ?? throw PatternError("missing fragment", 0);
-        int64 v_left = w_tree?.[v_node + 2] ?? -1;
-        int64 v_arg = w_tree?.[v_node + 1] ?? -1;
-        if (v_op == 9) {
-            int64 v_right = v_at + _rxWidth(w_tree, v_left);
-            _queue(w_ref_jobs, v_left, v_at, v_right);
-            _queue(w_ref_jobs, w_tree?.[v_node + 3] ?? -1, v_right, v_exit);
-        } else if (v_op == 5) {
-            int64 v_branch = v_at + 1 + _rxWidth(w_tree, v_left);
-            _instruction(w_code, v_at, 5, 0, v_at + 1, v_branch);
-            _queue(w_ref_jobs, v_left, v_at + 1, v_exit);
-            _queue(w_ref_jobs, w_tree?.[v_node + 3] ?? -1, v_branch, v_exit);
-        } else if (v_op == 8) {
-            int64 v_end = v_at + _rxWidth(w_tree, v_node) - 1;
-            int64 v_slot = 2 * v_arg;
-            _instruction(w_code, v_at, 8, v_slot, v_at + 1, -1);
-            _queue(w_ref_jobs, v_left, v_at + 1, v_end);
-            _instruction(w_code, v_end, 8, v_slot + 1, v_exit, -1);
-        } else if (v_op == 10) {
-            _rxLowerRepeat(w_code, w_ref_jobs, v_at, v_exit, v_left, w_tree, v_node, _rxWidth(w_tree, v_left));
+void _rxLower(weak List<int64> treeView, int64 rootValue, weak List<int64> code) {
+    int64 widthValue = _rxWidth(treeView, rootValue);
+    _fill(code, (widthValue + 1) * instructionWidth);
+    own List<int64> jobsOwner = new List<int64>();
+    weak List<int64> ref_jobs = &jobsOwner;
+    jobsOwner.reserve(widthValue * 3);
+    _queue(ref_jobs, rootValue, 0, widthValue);
+    while (!jobsOwner.isEmpty()) {
+        int64 lastValue = jobsOwner.count() - 3;
+        int64 nodeValue = jobsOwner[lastValue];
+        int64 atValue = jobsOwner[lastValue + 1];
+        int64 exitValue = jobsOwner[lastValue + 2];
+        jobsOwner.removeAt(lastValue + 2);
+        jobsOwner.removeAt(lastValue + 1);
+        jobsOwner.removeAt(lastValue);
+        int64 opValue = treeView?.[nodeValue] ?? throw PatternError("missing fragment", 0);
+        int64 leftValue = treeView?.[nodeValue + 2] ?? -1;
+        int64 argValue = treeView?.[nodeValue + 1] ?? -1;
+        if (opValue == 9) {
+            int64 rightValue = atValue + _rxWidth(treeView, leftValue);
+            _queue(ref_jobs, leftValue, atValue, rightValue);
+            _queue(ref_jobs, treeView?.[nodeValue + 3] ?? -1, rightValue, exitValue);
+        } else if (opValue == 5) {
+            int64 branch = atValue + 1 + _rxWidth(treeView, leftValue);
+            _instruction(code, atValue, 5, 0, atValue + 1, branch);
+            _queue(ref_jobs, leftValue, atValue + 1, exitValue);
+            _queue(ref_jobs, treeView?.[nodeValue + 3] ?? -1, branch, exitValue);
+        } else if (opValue == 8) {
+            int64 endValue = atValue + _rxWidth(treeView, nodeValue) - 1;
+            int64 slotValue = 2 * argValue;
+            _instruction(code, atValue, 8, slotValue, atValue + 1, -1);
+            _queue(ref_jobs, leftValue, atValue + 1, endValue);
+            _instruction(code, endValue, 8, slotValue + 1, exitValue, -1);
+        } else if (opValue == 10) {
+            _rxLowerRepeat(code, ref_jobs, atValue, exitValue, leftValue, treeView, nodeValue, _rxWidth(treeView, leftValue));
         } else {
-            _instruction(w_code, v_at, v_op, v_arg, v_exit, -1);
+            _instruction(code, atValue, opValue, argValue, exitValue, -1);
         }
     }
 }
 
-void _rxVerify(List<int64> w_code, List<int64> w_sets, List<int64> w_ranges,
-               int64 v_start, int64 v_slots) {
-    int64 v_count = (w_code?.count() ?? 0) / v_instructionWidth;
-    int64 v_classes = (w_sets?.count() ?? 0) / v_setWidth;
-    int64 v_ranges = w_ranges?.count() ?? 0;
-    if (v_start < 0 || v_start >= v_count || v_count > 4096 || v_slots < 2 || v_slots > 66) {
+void _rxVerify(weak List<int64> code, weak List<int64> setsView, weak List<int64> rangesView,
+               int64 startValue, int64 slotsValue) {
+    int64 countValue = (code?.count() ?? 0) / instructionWidth;
+    int64 classes = (setsView?.count() ?? 0) / setWidth;
+    int64 rangesValue = rangesView?.count() ?? 0;
+    if (startValue < 0 || startValue >= countValue || countValue > 4096 || slotsValue < 2 || slotsValue > 66) {
         throw PatternError("invalid program", 0);
     }
-    int64 v_i = 0;
-    while (v_i < v_count) {
-        int64 v_pos = v_i * v_instructionWidth;
-        int64 v_op = w_code?.[v_pos] ?? -1;
-        int64 v_arg = w_code?.[v_pos + 1] ?? -1;
-        int64 v_x = w_code?.[v_pos + 2] ?? -1;
-        int64 v_y = w_code?.[v_pos + 3] ?? -1;
-        if ((v_op == 0) != (v_i == v_count - 1) || v_op < 0 || v_op > 8 ||
-            (v_op != 0 && (v_x < 0 || v_x >= v_count)) ||
-            (v_op == 5 && (v_y < 0 || v_y >= v_count)) ||
-            (v_op == 3 && (v_arg < 0 || v_arg >= v_classes)) ||
-            (v_op == 8 && (v_arg < 2 || v_arg >= v_slots))) {
+    int64 iValue = 0;
+    while (iValue < countValue) {
+        int64 pos = iValue * instructionWidth;
+        int64 opValue = code?.[pos] ?? -1;
+        int64 argValue = code?.[pos + 1] ?? -1;
+        int64 xValue = code?.[pos + 2] ?? -1;
+        int64 yValue = code?.[pos + 3] ?? -1;
+        if ((opValue == 0) != (iValue == countValue - 1) || opValue < 0 || opValue > 8 ||
+            (opValue != 0 && (xValue < 0 || xValue >= countValue)) ||
+            (opValue == 5 && (yValue < 0 || yValue >= countValue)) ||
+            (opValue == 3 && (argValue < 0 || argValue >= classes)) ||
+            (opValue == 8 && (argValue < 2 || argValue >= slotsValue))) {
             throw PatternError("invalid instruction", 0);
         }
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
-    int64 v_set = 0;
-    while (v_set < v_classes) {
-        int64 v_first = w_sets?.[v_set * v_setWidth] ?? -1;
-        int64 v_end = w_sets?.[v_set * v_setWidth + 1] ?? -1;
-        if (v_first < 0 || v_first > v_end || v_end > v_ranges) {
+    int64 setValue = 0;
+    while (setValue < classes) {
+        int64 firstValue = setsView?.[setValue * setWidth] ?? -1;
+        int64 endValue = setsView?.[setValue * setWidth + 1] ?? -1;
+        if (firstValue < 0 || firstValue > endValue || endValue > rangesValue) {
             throw PatternError("invalid class", 0);
         }
-        int64 v_previous = -1;
-        v_i = v_first;
-        while (v_i < v_end) {
-            int64 v_range = w_ranges?.[v_i] ?? throw PatternError("missing interval", 0);
-            int64 v_lo = v_range / v_scalarCount;
-            int64 v_hi = v_range % v_scalarCount;
-            if (v_lo <= v_previous || v_hi < v_lo || v_hi > 1114111) {
+        int64 previous = -1;
+        iValue = firstValue;
+        while (iValue < endValue) {
+            int64 rangeValue = rangesView?.[iValue] ?? throw PatternError("missing interval", 0);
+            int64 lo = rangeValue / scalarCount;
+            int64 hi = rangeValue % scalarCount;
+            if (lo <= previous || hi < lo || hi > 1114111) {
                 throw PatternError("invalid interval", 0);
             }
-            v_previous = v_hi;
-            v_i = v_i + 1;
+            previous = hi;
+            iValue = iValue + 1;
         }
-        v_set = v_set + 1;
+        setValue = setValue + 1;
     }
 }
 
 // The program owns only the verified lists. Syntax nodes, parser frames,
 // pending jobs and decoded pattern text die before construction returns.
 class Program {
-    List<int64> e_code;
-    List<int64> e_sets;
-    List<int64> e_ranges;
-    List<string> e_names;
-    int64 v_start;
+    embed List<int64> codeChild;
+    embed List<int64> setsChild;
+    embed List<int64> ranges;
+    embed List<string> names;
+    int64 startValue;
 
-    constructor(string v_source) {
-        if (v_source.byteLength() > 16384) { throw LimitError("pattern bytes", 0); }
-        this.e_code = new List<int64>();
-        this.e_sets = new List<int64>();
-        this.e_ranges = new List<int64>();
-        this.e_names = new List<string>();
-        this.e_names?.add("");
-        this.v_start = 0;
-        Scalars s_source = new Scalars(v_source);
-        List<int64> s_tree = new List<int64>();
-        List<int64> w_ref_tree = s_tree;
-        List<int64> w_view_data = s_source.e_data;
-        List<string> w_view_names = this.e_names;
-        List<int64> w_view_sets = this.e_sets;
-        List<int64> w_view_ranges = this.e_ranges;
-        int64 v_root = _rxParse(v_source, w_view_data, w_ref_tree, w_view_names, w_view_sets, w_view_ranges);
-        List<int64> w_view_code = this.e_code;
-        _rxLower(w_ref_tree, v_root, w_view_code);
-        _rxVerify(w_view_code, w_view_sets, w_view_ranges, 0, 2 * (this.e_names?.count() ?? 0));
+    constructor(string sourceValue) {
+        if (sourceValue.byteLength() > 16384) { throw LimitError("pattern bytes", 0); }
+        this.codeChild = new List<int64>();
+        this.setsChild = new List<int64>();
+        this.ranges = new List<int64>();
+        this.names = new List<string>();
+        this.names?.add("");
+        this.startValue = 0;
+        own Scalars sourceOwner = new Scalars(sourceValue);
+        own List<int64> tree = new List<int64>();
+        weak List<int64> ref_tree = &tree;
+        weak List<int64> view_data = &sourceOwner.data;
+        weak List<string> view_names = &this.names;
+        weak List<int64> view_sets = &this.setsChild;
+        weak List<int64> view_ranges = &this.ranges;
+        int64 rootValue = _rxParse(sourceValue, view_data, ref_tree, view_names, view_sets, view_ranges);
+        weak List<int64> view_code = &this.codeChild;
+        _rxLower(ref_tree, rootValue, view_code);
+        _rxVerify(view_code, view_sets, view_ranges, 0, 2 * (this.names?.count() ?? 0));
     }
 }

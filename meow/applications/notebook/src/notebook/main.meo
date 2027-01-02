@@ -4,58 +4,58 @@ import notes;
 import std.console { print };
 import std.process;
 
-exception Failed { int64 v_step; }
+exception Failed { int64 stepValue; }
 
-void verify(sqlite.Database w_db) {
-    int64 v_before = notes.count(w_db);
-    w_db?.begin();
+void verify(weak sqlite.Database dbView) {
+    int64 beforeValue = notes.count(dbView);
+    dbView?.begin();
     try {
-        w_db?.prepare("INSERT INTO notes(id,body) VALUES (?,?)");
+        dbView?.prepare("INSERT INTO notes(id,body) VALUES (?,?)");
         try {
-            w_db?.bindInt(1, -1);
-            w_db?.bindNull(2);
-            w_db?.step();
-            w_db?.reset();
-            w_db?.bindInt(1, -2);
-            w_db?.bindText(2, "snow ' 雪");
-            w_db?.step();
-        } finally { w_db?.finish(); }
-        w_db?.prepare("SELECT id,body,NULL FROM notes WHERE id<0 ORDER BY id DESC");
+            dbView?.bindInt(1, -1);
+            dbView?.bindNull(2);
+            dbView?.step();
+            dbView?.reset();
+            dbView?.bindInt(1, -2);
+            dbView?.bindText(2, "snow ' 雪");
+            dbView?.step();
+        } finally { dbView?.finish(); }
+        dbView?.prepare("SELECT id,body,NULL FROM notes WHERE id<0 ORDER BY id DESC");
         try {
-            if (w_db?.step() != true || w_db?.integer(0) != -1 || w_db?.stringAt(1, 32) != null ||
-                w_db?.integer(2) != null) { throw Failed(1); }
-            if (w_db?.step() != true || w_db?.stringAt(1, 32) != "snow ' 雪") { throw Failed(2); }
-            try { w_db?.stringAt(1, 2); throw Failed(3); }
-            catch (sqlite.SqlError v_small) { if (v_small.v_code != 18) { rethrow; } }
-            if (w_db?.step() != false) { throw Failed(4); }
-        } finally { w_db?.finish(); }
-        try { w_db?.execute("INSERT INTO notes(id) VALUES (-1)"); throw Failed(5); }
-        catch (sqlite.SqlError v_duplicate) { if (v_duplicate.v_code != 19) { rethrow; } }
-    } finally { w_db?.rollback(); }
-    if (notes.count(w_db) != v_before) { throw Failed(6); }
-    try { w_db?.prepare("SELECT 1; SELECT 2"); throw Failed(7); }
-    catch (sqlite.SqlError v_many) { if (v_many.v_code != 21) { rethrow; } }
+            if ((dbView?.step() ?? false) != true || (dbView?.integer(0) ?? throw Failed(1)) != -1 || sqlite.readString(dbView, 1, 32).present ||
+                sqlite.readInteger(dbView, 2).present) { throw Failed(1); }
+            if ((dbView?.step() ?? false) != true || (dbView?.stringAt(1, 32) ?? throw Failed(1)) != "snow ' 雪") { throw Failed(2); }
+            try { dbView?.stringAt(1, 2); throw Failed(3); }
+            catch (sqlite.SqlError small) { if (small.codeValue != 18) { rethrow; } }
+            if ((dbView?.step() ?? true) != false) { throw Failed(4); }
+        } finally { dbView?.finish(); }
+        try { dbView?.execute("INSERT INTO notes(id) VALUES (-1)"); throw Failed(5); }
+        catch (sqlite.SqlError duplicateValue) { if (duplicateValue.codeValue != 19) { rethrow; } }
+    } finally { dbView?.rollback(); }
+    if (notes.count(dbView) != beforeValue) { throw Failed(6); }
+    try { dbView?.prepare("SELECT 1; SELECT 2"); throw Failed(7); }
+    catch (sqlite.SqlError manyValue) { if (manyValue.codeValue != 21) { rethrow; } }
 }
 
-string execute(string v_file, string v_op, string v_note) {
-    sqlite.Database s_db = new sqlite.Database(v_file);
-    sqlite.Database w_ref_db = s_db;
-    notes.initialize(w_ref_db);
-    if (v_op == "verify") { verify(w_ref_db); }
-    else if (v_op == "add") { notes.append(w_ref_db, v_note, true); }
-    else if (v_op != "list") { throw Failed(9); }
-    string v_result = notes.count(w_ref_db).toString() + " " + notes.latest(w_ref_db);
-    s_db.close();
-    try { s_db.prepare("SELECT 1"); throw Failed(10); }
-    catch (sqlite.SqlError v_closed) { if (v_closed.v_code != 21) { rethrow; } }
-    return v_result;
+string execute(string fileValue, string opValue, string noteValue) {
+    own sqlite.Database db = new sqlite.Database(fileValue);
+    weak sqlite.Database ref_db = &db;
+    notes.initialize(ref_db);
+    if (opValue == "verify") { verify(ref_db); }
+    else if (opValue == "add") { notes.append(ref_db, noteValue, true); }
+    else if (opValue != "list") { throw Failed(9); }
+    string resultValue = notes.count(ref_db).toString() + " " + notes.latest(ref_db);
+    db.close();
+    try { db.prepare("SELECT 1"); throw Failed(10); }
+    catch (sqlite.SqlError closedValue) { if (closedValue.codeValue != 21) { rethrow; } }
+    return resultValue;
 }
 
 void main() {
-    string v_file = process.argumentAt(0) ?? ":memory:";
-    string v_op = process.argumentAt(1) ?? "verify";
-    string v_note = "";
-    if (v_op == "add") { v_note = process.argumentAt(2) ?? throw Failed(8); }
-    Isolate<string> s_query = isolate { return execute(v_file, v_op, v_note); };
-    print(await s_query);
+    string fileValue = process.argumentOr(0, ":memory:");
+    string opValue = process.argumentOr(1, "verify");
+    string noteValue = "";
+    if (opValue == "add") { if (process.argumentCount() < 3) { throw Failed(8); } noteValue = process.argumentAt(2); }
+    own Isolate<string> query = isolate { return execute(fileValue, opValue, noteValue); };
+    print(await query);
 }

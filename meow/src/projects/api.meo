@@ -11,230 +11,230 @@ import services;
 import std.hash;
 import std.cli;
 
-void clearSource(string v_backend) {
-    common.require(fs.readText(v_backend + "/.meow-project", 64) == "meow-project-v1\n", "unowned backend directory");
-    string v_src = v_backend + "/src";
-    if (!fs.exists(v_src)) { return; }
-    paths.identity(v_src); paths.relative(v_backend, v_src);
-    List<string> s_entries = new List<string>(); List<string> w_entries = s_entries;
-    paths.walk(v_src, w_entries, 32, 4096, 1048576);
-    int64 v_i = s_entries.count();
-    while (v_i > 0) {
-        v_i = v_i - 1; string v_item = s_entries[v_i];
-        string v_file = v_src + "/" + v_item.trimSuffix("/");
-        paths.identity(v_file); paths.relative(v_src, v_file);
-        if (v_item.endsWith("/")) { fs.removeDirectory(v_file); } else { fs.removeFile(v_file); }
+void clearSource(string backend) {
+    common.require(fs.readText(backend + "/.meow-project", 64) == "meow-project-v1\n", "unowned backend directory");
+    string src = backend + "/src";
+    if (!fs.exists(src)) { return; }
+    paths.identity(src); paths.relative(backend, src);
+    own List<string> entriesOwner = new List<string>(); weak List<string> entriesView = &entriesOwner;
+    paths.walk(src, entriesView, 32, 4096, 1048576);
+    int64 i = entriesOwner.count();
+    while (i > 0) {
+        i = i - 1; string item = entriesOwner[i];
+        string file = src + "/" + item.trimSuffix("/");
+        paths.identity(file); paths.relative(src, file);
+        if (item.endsWith("/")) { fs.removeDirectory(file); } else { fs.removeFile(file); }
     }
-    fs.removeDirectory(v_src);
+    fs.removeDirectory(src);
 }
-public string prepare(string v_root) {
-    string v_verified = services.verifyProject(v_root);
-    toml.Document s_config = new toml.Document(fs.readText(v_root + "/meow.toml", 1048576), 1048576);
-    common.require(s_config.integerAt("/schema") == 1, "unsupported Meow project schema");
-    toml.Document w_config = s_config;
-    string v_name = s_config.stringAt("/project/name");
-    string v_kind = s_config.stringAt("/project/kind");
-    common.require(v_kind == "cli" || v_kind == "app" || v_kind == "package" || v_kind == "c-library", "project template requires an installed SDK provider: " + v_kind);
-    paths.join("", v_name);
-    string v_backend = v_root + "/.meow/backend";
-    if (!fs.exists(v_backend)) {
-        common.directory(v_backend);
-        fs.writeText(v_backend + "/.meow-project", "meow-project-v1\n");
+public string prepare(string rootPath) {
+    string verified = services.verifyProject(rootPath);
+    own toml.Document configOwner = new toml.Document(fs.readText(rootPath + "/meow.toml", 1048576), 1048576);
+    common.require(configOwner.integerAt("/schema") == 1, "unsupported Meow project schema");
+    weak toml.Document configView = &configOwner;
+    string name = configOwner.stringAt("/project/name");
+    string kind = configOwner.stringAt("/project/kind");
+    common.require(kind == "cli" || kind == "app" || kind == "package" || kind == "c-library", "project template requires an installed SDK provider: " + kind);
+    paths.join("", name);
+    string backend = rootPath + "/.meow/backend";
+    if (!fs.exists(backend)) {
+        common.directory(backend);
+        fs.writeText(backend + "/.meow-project", "meow-project-v1\n");
     }
-    paths.identity(v_backend); paths.relative(v_root, v_backend);
-    common.require(fs.readText(v_backend + "/.meow-project", 64) == "meow-project-v1\n", "unowned backend directory");
-    if (!fs.exists(v_backend + "/src")) { fs.createDirectory(v_backend + "/src"); }
-    string v_meoKind = "application";
-    if (v_kind == "package") { v_meoKind = "package"; }
-    if (v_kind == "c-library") { v_meoKind = "library"; }
-    string v_manifest = "[package]\nname = " + json.quote(v_name, 4096) + "\nkind = " + json.quote(v_meoKind, 128) + "\nsource_directory = \"../../src\"\nnative_directory = \"../..\"\ndebug_directory = \"../..\"\n";
-    if (common.has(w_config, "/project", "artifact")) { v_manifest = v_manifest + "artifact = " + json.quote(s_config.stringAt("/project/artifact"), 128) + "\n"; }
-    if (common.has(w_config, "/project", "entry")) { v_manifest = v_manifest + "entry = " + json.quote(s_config.stringAt("/project/entry"), 4096) + "\n"; }
-    int64 v_section = 0;
-    while (v_section < s_config.count("")) {
-        string v_key = s_config.keyAt("", v_section);
-        if (v_key == "dependencies") {
-            v_manifest = v_manifest + "\n[dependencies]\n";
-            int64 v_dep = 0;
-            while (v_dep < s_config.count("/dependencies")) {
-                string v_alias = s_config.keyAt("/dependencies", v_dep);
-                string v_entry = "/dependencies/" + common.pointer(v_alias);
-                if (common.has(w_config, v_entry, "git")) {
-                    v_manifest = v_manifest + json.quote(v_alias, 4096) + " = " + common.nativeValue(w_config, v_entry, 0) + "\n";
-                    v_dep = v_dep + 1; continue;
+    paths.identity(backend); paths.relative(rootPath, backend);
+    common.require(fs.readText(backend + "/.meow-project", 64) == "meow-project-v1\n", "unowned backend directory");
+    if (!fs.exists(backend + "/src")) { fs.createDirectory(backend + "/src"); }
+    string meoKind = "application";
+    if (kind == "package") { meoKind = "package"; }
+    if (kind == "c-library") { meoKind = "library"; }
+    string manifestName = "[package]\nname = " + json.quote(name, 4096) + "\nkind = " + json.quote(meoKind, 128) + "\nsource_directory = \"../../src\"\nnative_directory = \"../..\"\ndebug_directory = \"../..\"\n";
+    if (common.has(configView, "/project", "artifact")) { manifestName = manifestName + "artifact = " + json.quote(configOwner.stringAt("/project/artifact"), 128) + "\n"; }
+    if (common.has(configView, "/project", "entry")) { manifestName = manifestName + "entry = " + json.quote(configOwner.stringAt("/project/entry"), 4096) + "\n"; }
+    int64 section = 0;
+    while (section < configOwner.count("")) {
+        string key = configOwner.keyAt("", section);
+        if (key == "dependencies") {
+            manifestName = manifestName + "\n[dependencies]\n";
+            int64 dep = 0;
+            while (dep < configOwner.count("/dependencies")) {
+                string aliasValue = configOwner.keyAt("/dependencies", dep);
+                string entry = "/dependencies/" + common.pointer(aliasValue);
+                if (common.has(configView, entry, "git")) {
+                    manifestName = manifestName + json.quote(aliasValue, 4096) + " = " + common.nativeValue(configView, entry, 0) + "\n";
+                    dep = dep + 1; continue;
                 }
-                string v_path = s_config.stringAt(v_entry + "/path");
-                common.require(!v_path.startsWith("/") && !v_path.containsAny("\\:"), "dependency paths must be relative forward-slash paths");
-                v_manifest = v_manifest + json.quote(v_alias, 4096) + " = { path = " + json.quote("../../" + v_path, 4096) + " }\n";
-                v_dep = v_dep + 1;
+                string path = configOwner.stringAt(entry + "/path");
+                common.require(!path.startsWith("/") && !path.containsAny("\\:"), "dependency paths must be relative forward-slash paths");
+                manifestName = manifestName + json.quote(aliasValue, 4096) + " = { path = " + json.quote("../../" + path, 4096) + " }\n";
+                dep = dep + 1;
             }
         }
-        v_section = v_section + 1;
+        section = section + 1;
     }
-    if (common.has(w_config, "", "native")) {
-        v_manifest = v_manifest + "\n[native]\n";
-        int64 v_nativeIndex = 0;
-        while (v_nativeIndex < s_config.count("/native")) {
-            string v_nativeKey = s_config.keyAt("/native", v_nativeIndex);
-            v_manifest = v_manifest + json.quote(v_nativeKey, 4096) + " = " + common.nativeValue(w_config, "/native/" + common.pointer(v_nativeKey), 0) + "\n";
-            v_nativeIndex = v_nativeIndex + 1;
+    if (common.has(configView, "", "native")) {
+        manifestName = manifestName + "\n[native]\n";
+        int64 nativeIndex = 0;
+        while (nativeIndex < configOwner.count("/native")) {
+            string nativeKey = configOwner.keyAt("/native", nativeIndex);
+            manifestName = manifestName + json.quote(nativeKey, 4096) + " = " + common.nativeValue(configView, "/native/" + common.pointer(nativeKey), 0) + "\n";
+            nativeIndex = nativeIndex + 1;
         }
     }
-    if (fs.exists(v_root + "/meo.sources.lock")) {
-        string v_sources = fs.readText(v_root + "/meo.sources.lock", 16777216);
-        common.require(v_sources.startsWith("format = 1\nbase = \".\"\n"), "unsupported package source lock");
-        string v_projection = v_sources.replaceAll("base = \".\"\n", "base = \"../..\"\n");
-        if (!fs.exists(v_backend + "/meo.sources.lock") || fs.readText(v_backend + "/meo.sources.lock", 16777216) != v_projection) { fs.saveText(v_backend + "/meo.sources.lock", v_projection); }
+    if (fs.exists(rootPath + "/meo.sources.lock")) {
+        string sources = fs.readText(rootPath + "/meo.sources.lock", 16777216);
+        common.require(sources.startsWith("format = 1\nbase = \".\"\n"), "unsupported package source lock");
+        string projection = sources.replaceAll("base = \".\"\n", "base = \"../..\"\n");
+        if (!fs.exists(backend + "/meo.sources.lock") || fs.readText(backend + "/meo.sources.lock", 16777216) != projection) { fs.saveText(backend + "/meo.sources.lock", projection); }
     }
-    v_manifest = v_manifest + v_verified;
-    if (!fs.exists(v_backend + "/meo.toml") || fs.readText(v_backend + "/meo.toml", 1048576) != v_manifest) { fs.saveText(v_backend + "/meo.toml", v_manifest); }
-    return v_backend;
+    manifestName = manifestName + verified;
+    if (!fs.exists(backend + "/meo.toml") || fs.readText(backend + "/meo.toml", 1048576) != manifestName) { fs.saveText(backend + "/meo.toml", manifestName); }
+    return backend;
 }
-public int64 create(string v_compiler, List<string> w_args) {
-    common.require((w_args?.count() ?? 0) == 2, "usage: meow create <cli|package> <name>");
-    string v_template = w_args?.[0] ?? "";
-    string v_catalogue = common.env("MEOW_TEMPLATES");
-    if (v_catalogue == "") { v_catalogue = common.home() + "/catalogue/templates.toml"; }
-    toml.Document s_templates = new toml.Document(fs.readText(v_catalogue, 1048576), 1048576);
-    common.require(s_templates.integerAt("/schema") == 1, "unsupported template catalogue");
-    toml.Document w_templates = s_templates;
-    string v_sdk = "";
-    string v_kind = ""; string v_backendTemplate = ""; string v_sourceTemplate = ""; int64 v_templateIndex = 0;
-    Set<string> s_ids = new Set<string>();
-    while (v_templateIndex < s_templates.count("/templates")) {
-        string v_item = "/templates/" + v_templateIndex.toString();
-        string v_id = s_templates.stringAt(v_item + "/id");
-        common.require(!s_ids.contains(v_id), "duplicate template id"); s_ids.add(v_id);
-        if (v_id == v_template) { v_kind = s_templates.stringAt(v_item + "/kind"); v_backendTemplate = s_templates.stringAt(v_item + "/backend_template");
-            if (common.has(w_templates, v_item, "source_file")) { v_sourceTemplate = s_templates.stringAt(v_item + "/source_file"); }
-            if (common.has(w_templates, v_item, "sdk")) { v_sdk = s_templates.stringAt(v_item + "/sdk"); }
+public int64 create(string compiler, weak List<string> argsView) {
+    common.require((argsView?.count() ?? 0) == 2, "usage: meow create <cli|package> <name>");
+    string template = argsView?.[0] ?? "";
+    string catalogue = common.env("MEOW_TEMPLATES");
+    if (catalogue == "") { catalogue = common.home() + "/catalogue/templates.toml"; }
+    own toml.Document templatesOwner = new toml.Document(fs.readText(catalogue, 1048576), 1048576);
+    common.require(templatesOwner.integerAt("/schema") == 1, "unsupported template catalogue");
+    weak toml.Document templatesView = &templatesOwner;
+    string sdk = "";
+    string kind = ""; string backendTemplate = ""; string sourceTemplate = ""; int64 templateIndex = 0;
+    own Set<string> idsOwner = new Set<string>();
+    while (templateIndex < templatesOwner.count("/templates")) {
+        string item = "/templates/" + templateIndex.toString();
+        string id = templatesOwner.stringAt(item + "/id");
+        common.require(!idsOwner.contains(id), "duplicate template id"); idsOwner.add(id);
+        if (id == template) { kind = templatesOwner.stringAt(item + "/kind"); backendTemplate = templatesOwner.stringAt(item + "/backend_template");
+            if (common.has(templatesView, item, "source_file")) { sourceTemplate = templatesOwner.stringAt(item + "/source_file"); }
+            if (common.has(templatesView, item, "sdk")) { sdk = templatesOwner.stringAt(item + "/sdk"); }
         }
-        v_templateIndex = v_templateIndex + 1;
+        templateIndex = templateIndex + 1;
     }
-    string v_name = w_args?.[1] ?? "";
-    common.require(v_kind == "cli" || v_kind == "app" || v_kind == "package" || v_kind == "c-library", "template is not installed: " + v_kind);
-    paths.join("", v_name);
-    string v_root = paths.workingDirectory();
-    common.require(!fs.exists(v_root + "/" + v_name), "project destination already exists");
-    List<string> s_sdkSettings = new List<string>(); List<string> w_sdkSettings = s_sdkSettings;
-    Map<string,string> s_sdkFiles = new Map<string,string>(); Map<string,string> w_sdkFiles = s_sdkFiles;
-    if (v_sdk != "") { services.assets(v_sdk, w_sdkSettings, w_sdkFiles); }
-    paths.TemporaryTree s_work = new paths.TemporaryTree(v_root);
-    List<string> s_args = new List<string>(); List<string> w_create = s_args;
-    common.require(v_backendTemplate == "cli" || v_backendTemplate == "lib" || v_backendTemplate == "package", "template requires an unavailable backend provider");
-    s_args.add("create"); s_args.add(v_backendTemplate);
-    s_args.add(v_name);
-    int64 v_status = common.runQuiet(v_compiler, w_create, s_work.v_path);
-    if (v_status != 0) { return v_status; }
-    string v_project = s_work.v_path + "/" + v_name;
-    paths.identity(v_project); paths.relative(s_work.v_path, v_project);
-    if (v_sourceTemplate != "") {
-        string v_asset = common.home() + "/" + v_sourceTemplate;
-        paths.relative(common.home(), v_asset); paths.identity(v_asset);
-        fs.writeText(v_project + "/src/" + v_name + "/main.meo", fs.readText(v_asset, 1048576).replaceAll("@NAME@", v_name));
+    string name = argsView?.[1] ?? "";
+    common.require(kind == "cli" || kind == "app" || kind == "package" || kind == "c-library", "template is not installed: " + kind);
+    paths.join("", name);
+    string rootPath = paths.workingDirectory();
+    common.require(!fs.exists(rootPath + "/" + name), "project destination already exists");
+    own List<string> sdkSettingsOwner = new List<string>(); weak List<string> sdkSettingsView = &sdkSettingsOwner;
+    own Map<string,string> sdkFilesOwner = new Map<string,string>(); weak Map<string,string> sdkFilesView = &sdkFilesOwner;
+    if (sdk != "") { services.assets(sdk, sdkSettingsView, sdkFilesView); }
+    own paths.TemporaryTree workOwner = new paths.TemporaryTree(rootPath);
+    own List<string> argsOwner = new List<string>(); weak List<string> createView = &argsOwner;
+    common.require(backendTemplate == "cli" || backendTemplate == "lib" || backendTemplate == "package", "template requires an unavailable backend provider");
+    argsOwner.add("create"); argsOwner.add(backendTemplate);
+    argsOwner.add(name);
+    int64 status = common.runQuiet(compiler, createView, workOwner.pathValue);
+    if (status != 0) { return status; }
+    string projectValue = workOwner.pathValue + "/" + name;
+    paths.identity(projectValue); paths.relative(workOwner.pathValue, projectValue);
+    if (sourceTemplate != "") {
+        string asset = common.home() + "/" + sourceTemplate;
+        paths.relative(common.home(), asset); paths.identity(asset);
+        fs.writeText(projectValue + "/src/" + name + "/main.meo", fs.readText(asset, 1048576).replaceAll("@NAME@", name));
     }
-    if (v_sdk != "") {
-        common.copyTree(s_sdkSettings[0], "vendor", v_project + "/vendor", w_sdkFiles);
-        common.copyInput(s_sdkSettings[0], "LICENSE", v_project + "/SDK-LICENSE", w_sdkFiles);
-        services.projectLock(v_project, v_sdk, w_sdkFiles);
+    if (sdk != "") {
+        common.copyTree(sdkSettingsOwner[0], "vendor", projectValue + "/vendor", sdkFilesView);
+        common.copyInput(sdkSettingsOwner[0], "LICENSE", projectValue + "/SDK-LICENSE", sdkFilesView);
+        services.projectLock(projectValue, sdk, sdkFilesView);
     }
-    fs.removeFile(v_project + "/meo.toml");
-    if (fs.exists(v_project + "/meo.lock")) { fs.removeFile(v_project + "/meo.lock"); }
-    fs.writeText(v_project + "/meow.toml", "schema = 1\n[project]\nname = " + json.quote(v_name, 4096) + "\nkind = " + json.quote(v_kind, 128) + "\n");
-    if (v_sdk != "") {
-        fs.saveText(v_project + "/meow.toml", fs.readText(v_project + "/meow.toml", 1048576) + s_sdkSettings[1]);
-        string v_checked = prepare(v_project);
-        List<string> s_check = new List<string>(); List<string> w_check = s_check; s_check.add("check");
-        int64 v_checkStatus = common.runQuiet(v_compiler, w_check, v_checked);
-        if (v_checkStatus != 0) { return v_checkStatus; }
+    fs.removeFile(projectValue + "/meo.toml");
+    if (fs.exists(projectValue + "/meo.lock")) { fs.removeFile(projectValue + "/meo.lock"); }
+    fs.writeText(projectValue + "/meow.toml", "schema = 1\n[project]\nname = " + json.quote(name, 4096) + "\nkind = " + json.quote(kind, 128) + "\n");
+    if (sdk != "") {
+        fs.saveText(projectValue + "/meow.toml", fs.readText(projectValue + "/meow.toml", 1048576) + sdkSettingsOwner[1]);
+        string checked = prepare(projectValue);
+        own List<string> checkOwner = new List<string>(); weak List<string> checkView = &checkOwner; checkOwner.add("check");
+        int64 checkStatus = common.runQuiet(compiler, checkView, checked);
+        if (checkStatus != 0) { return checkStatus; }
     }
-    fs.writeText(v_project + "/.gitignore", ".meow/\n.meo/\nbuild/\n");
-    fs.writeText(v_project + "/README.md", "# " + v_name + "\n\nCreated by Meow. Run meow check, meow build, or meow run.\n");
-    fs.rename(v_project, v_root + "/" + v_name);
-    console.write("Created Meow project " + v_name + "\n");
+    fs.writeText(projectValue + "/.gitignore", ".meow/\n.meo/\nbuild/\n");
+    fs.writeText(projectValue + "/README.md", "# " + name + "\n\nCreated by Meow. Run meow check, meow build, or meow run.\n");
+    fs.rename(projectValue, rootPath + "/" + name);
+    console.write("Created Meow project " + name + "\n");
     return 0;
 }
-string lockPath(string v_root) {
-    common.directory(v_root + "/.meow");
-    return v_root + "/.meow/.lock";
+string lockPath(string rootPath) {
+    common.directory(rootPath + "/.meow");
+    return rootPath + "/.meow/.lock";
 }
-public int64 bundle(string v_compiler, string v_operation, cli.Parser w_parser) {
-    string v_root = paths.workingDirectory();
-    meowhost.Lock s_lock = new meowhost.Lock(lockPath(v_root), false);
-    string v_backend = prepare(v_root);
-    return services.invoke(v_operation, w_parser, v_compiler, v_backend);
+public int64 bundle(string compiler, string operation, weak cli.Parser parserView) {
+    string rootPath = paths.workingDirectory();
+    own meowhost.Lock lockOwner = new meowhost.Lock(lockPath(rootPath), false);
+    string backend = prepare(rootPath);
+    return services.invoke(operation, parserView, compiler, backend);
 }
-public int64 execute(string v_compiler, string v_verb, List<string> w_args, string v_root) {
-    meowhost.Lock s_lock = new meowhost.Lock(lockPath(v_root), false);
-    string v_backend = prepare(v_root);
+public int64 execute(string compiler, string verb, weak List<string> argsView, string rootPath) {
+    own meowhost.Lock lockOwner = new meowhost.Lock(lockPath(rootPath), false);
+    string backend = prepare(rootPath);
 
-    toml.Document s_config = new toml.Document(fs.readText(v_root + "/meow.toml", 1048576), 1048576);
-    string v_name = s_config.stringAt("/project/name");
-    string v_kind = s_config.stringAt("/project/kind");
-    toml.Document w_config = s_config;
-    runtimeFiles(v_root, v_backend, w_config);
-    Map<string,string> s_environmentValues = new Map<string,string>(); Map<string,string> w_environmentValues = s_environmentValues;
-    if (common.has(w_config, "", "environment")) {
-        int64 v_envIndex = 0;
-        while (v_envIndex < s_config.count("/environment")) {
-            string v_key = s_config.keyAt("/environment", v_envIndex);
-            s_environmentValues[v_key] = s_config.stringAt("/environment/" + common.pointer(v_key)).replaceAll("{project}", v_root);
-            v_envIndex = v_envIndex + 1;
+    own toml.Document configOwner = new toml.Document(fs.readText(rootPath + "/meow.toml", 1048576), 1048576);
+    string name = configOwner.stringAt("/project/name");
+    string kind = configOwner.stringAt("/project/kind");
+    weak toml.Document configView = &configOwner;
+    runtimeFiles(rootPath, backend, configView);
+    own Map<string,string> environmentValuesOwner = new Map<string,string>(); weak Map<string,string> environmentValuesView = &environmentValuesOwner;
+    if (common.has(configView, "", "environment")) {
+        int64 envIndex = 0;
+        while (envIndex < configOwner.count("/environment")) {
+            string key = configOwner.keyAt("/environment", envIndex);
+            environmentValuesOwner[key] = configOwner.stringAt("/environment/" + common.pointer(key)).replaceAll("{project}", rootPath);
+            envIndex = envIndex + 1;
         }
     }
-    List<string> s_environment = new List<string>(); List<string> w_environment = s_environment;
-    common.environment(w_environmentValues, w_environment);
-    List<string> s_args = new List<string>(); List<string> w_forward = s_args;
-    string v_command = v_verb;
-    if (v_verb == "run") { common.require(v_kind == "cli" || v_kind == "app", "package projects cannot run"); v_command = "build"; }
-    if (v_verb == "build" && v_kind == "package") { v_command = "check"; }
-    s_args.add(v_command);
-    if (v_verb != "run") { for (string v_arg in w_args) { s_args.add(v_arg); } }
-    int64 v_status = 0;
-    if (v_verb == "run") { v_status = common.runQuiet(v_compiler, w_forward, v_backend); }
-    else if (v_verb == "debug" || v_verb == "test") { v_status = meowhost.configured(v_compiler, w_forward, v_backend, w_environment); }
-    else { v_status = common.run(v_compiler, w_forward, v_backend); }
-    if (v_status != 0 || v_verb != "run") { return v_status; }
-    List<string> s_program = new List<string>(); List<string> w_program = s_program;
-    bool v_first = true;
-    for (string v_programArg in w_args) { if (!(v_first && v_programArg == "--")) { s_program.add(v_programArg); } v_first = false; }
-    string v_extension = paths.extension(v_compiler);
-    return meowhost.configured(v_backend + "/build/" + v_name + v_extension, w_program, v_root, w_environment);
+    own List<string> environmentOwner = new List<string>(); weak List<string> environmentView = &environmentOwner;
+    common.environment(environmentValuesView, environmentView);
+    own List<string> argsOwner = new List<string>(); weak List<string> forwardView = &argsOwner;
+    string command = verb;
+    if (verb == "run") { common.require(kind == "cli" || kind == "app", "package projects cannot run"); command = "build"; }
+    if (verb == "build" && kind == "package") { command = "check"; }
+    argsOwner.add(command);
+    if (verb != "run") { for (string arg in argsView) { argsOwner.add(arg); } }
+    int64 status = 0;
+    if (verb == "run") { status = common.runQuiet(compiler, forwardView, backend); }
+    else if (verb == "debug" || verb == "test") { status = meowhost.configured(compiler, forwardView, backend, environmentView); }
+    else { status = common.run(compiler, forwardView, backend); }
+    if (status != 0 || verb != "run") { return status; }
+    own List<string> programOwner = new List<string>(); weak List<string> programView = &programOwner;
+    bool first = true;
+    for (string programArg in argsView) { if (!(first && programArg == "--")) { programOwner.add(programArg); } first = false; }
+    string extension = paths.extension(compiler);
+    return meowhost.configured(backend + "/build/" + name + extension, programView, rootPath, environmentView);
 }
-void runtimeFiles(string v_root, string v_backend, toml.Document w_config) {
-    if (!common.has(w_config, "/project", "runtime_files")) { return; }
-    common.require((w_config?.count("/project/runtime_files") ?? 0) <= 32, "runtime sidecar limit");
-    int64 v_i = 0;
-    while (v_i < (w_config?.count("/project/runtime_files") ?? 0)) {
-        string v_relative = w_config?.stringAt("/project/runtime_files/" + v_i.toString()) ?? "";
-        string v_file = v_root + "/" + v_relative; paths.relative(v_root, v_file); paths.identity(v_file);
-        Map<string,string> s_expected = new Map<string,string>(); Map<string,string> w_expected = s_expected;
-        string v_digest = hash.fileDigest(v_file, 268435456); s_expected[v_relative] = v_digest;
-        List<string> s_folders = new List<string>(); s_folders.add(v_backend + "/build"); s_folders.add(v_backend + "/build/debug");
-        for (string v_folder in s_folders) {
-            common.directory(v_folder);
-            string v_target = v_folder + "/" + paths.name(v_file);
-            if (fs.exists(v_target)) {
-                paths.identity(v_target); common.require(hash.fileDigest(v_target, 268435456) == v_digest, "runtime sidecar differs; clean the owned build output explicitly: " + v_target);
+void runtimeFiles(string rootPath, string backend, weak toml.Document configView) {
+    if (!common.has(configView, "/project", "runtime_files")) { return; }
+    common.require((configView?.count("/project/runtime_files") ?? 0) <= 32, "runtime sidecar limit");
+    int64 i = 0;
+    while (i < (configView?.count("/project/runtime_files") ?? 0)) {
+        string relativePath = configView?.stringAt("/project/runtime_files/" + i.toString()) ?? "";
+        string file = rootPath + "/" + relativePath; paths.relative(rootPath, file); paths.identity(file);
+        own Map<string,string> expectedOwner = new Map<string,string>(); weak Map<string,string> expectedView = &expectedOwner;
+        string digest = hash.fileDigest(file, 268435456); expectedOwner[relativePath] = digest;
+        own List<string> foldersOwner = new List<string>(); foldersOwner.add(backend + "/build"); foldersOwner.add(backend + "/build/debug");
+        for (string folder in foldersOwner) {
+            common.directory(folder);
+            string target = folder + "/" + paths.name(file);
+            if (fs.exists(target)) {
+                paths.identity(target); common.require(hash.fileDigest(target, 268435456) == digest, "runtime sidecar differs; clean the owned build output explicitly: " + target);
             } else {
-                paths.TemporaryTree s_stage = new paths.TemporaryTree(v_folder);
-                common.copyInput(v_root, v_relative, s_stage.v_path + "/runtime", w_expected);
-                fs.rename(s_stage.v_path + "/runtime", v_target);
+                own paths.TemporaryTree stageOwner = new paths.TemporaryTree(folder);
+                common.copyInput(rootPath, relativePath, stageOwner.pathValue + "/runtime", expectedView);
+                fs.rename(stageOwner.pathValue + "/runtime", target);
             }
         }
-        v_i = v_i + 1;
+        i = i + 1;
     }
 }
 
-public string prepareLocked(string v_root) {
-    meowhost.Lock s_lock = new meowhost.Lock(lockPath(v_root), false);
-    return prepare(v_root);
+public string prepareLocked(string rootPath) {
+    own meowhost.Lock lockOwner = new meowhost.Lock(lockPath(rootPath), false);
+    return prepare(rootPath);
 }
-public void describe(string v_compiler, string v_root) {
-    string v_backend = prepareLocked(v_root);
-    json.Writer s_out = new json.Writer(16384);
-    s_out.beginObject(null); s_out.writeInteger("schema", 1);
-    s_out.writeString("projectRoot", v_root); s_out.writeString("backendRoot", v_backend);
-    s_out.writeString("compiler", v_compiler); s_out.end();
-    console.write(s_out.snapshot() + "\n");
+public void describe(string compiler, string rootPath) {
+    string backend = prepareLocked(rootPath);
+    own json.Writer outOwner = new json.Writer(16384);
+    outOwner.beginObject(); outOwner.writeInteger("schema", 1);
+    outOwner.writeString("projectRoot", rootPath); outOwner.writeString("backendRoot", backend);
+    outOwner.writeString("compiler", compiler); outOwner.end();
+    console.write(outOwner.snapshot() + "\n");
 }

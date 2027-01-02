@@ -1,2 +1,2 @@
-void s_() {}
-void main() {}
+class Item {}
+void main() { own int64 number = 0; }

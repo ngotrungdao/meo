@@ -1,15 +1,15 @@
 module sample;
 public int64 verify() {
     unsafe {
-        NativeBuffer s_data = new NativeBuffer(4);
-        s_data[0] = 40;
-        s_data[3] = 7;
-        NativeResource s_port = new NativeResource(openPort(0), closePort);
-        if (s_data.runAsync(work, s_port, -1) != 1 || s_data[0] != 42 ||
-            s_data[3] != 7 || samplePort(s_port) != 42) { return -1; }
-        NativeResource s_rejected = new NativeResource(openPort(1), closePort);
-        if (s_data.runAsync(work, s_rejected, -1) != -6 || s_data[0] != 42 ||
-            s_data[3] != 7) { return -2; }
+        own NativeBuffer dataOwner = new NativeBuffer(4);
+        dataOwner[0] = 40;
+        dataOwner[3] = 7;
+        own NativeResource port = new NativeResource(openPort(0), closePort);
+        if (dataOwner.runAsync(work, port, -1) != 1 || dataOwner[0] != 42 ||
+            dataOwner[3] != 7 || samplePort(port) != 42) { return -1; }
+        own NativeResource rejectedOwner = new NativeResource(openPort(1), closePort);
+        if (dataOwner.runAsync(work, rejectedOwner, -1) != -6 || dataOwner[0] != 42 ||
+            dataOwner[3] != 7) { return -2; }
         return 42;
     }
 }

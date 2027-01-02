@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "baseline": "Phase 45 / 6180340d8d10",
+  "proposal": "Phase 46 approved",
+  "fixtures": [
+    {
+      "prefix": "module access;\nimport std.console { print };\nclass Report { int64 physicGrade = 42; }\nclass Student { embed Report report; constructor() { this.report = new Report(); } }\nclass Person { embed Student student; embed List<embed Student> students; }\nvoid show(weak Student child) { print(child?.report?.physicGrade ?? -1); }\nvoid main() {\n    own Person person = new Person();\n    person.student = new Student();\n    person.students = new List<embed Student>();\n    person.students?.add(new Student());\n    weak Person parent = &person;\n    weak Student student = &person.student;\n",
+      "suffix": "\n}\n",
+      "cases": [
+        {
+          "id": 1,
+          "body": "print(person.student.report.physicGrade);",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 2,
+          "body": "int64 grade = person.student?.report?.physicGrade;",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 3,
+          "body": "int64? grade = person.student?.report?.physicGrade;",
+          "check45": true,
+          "check46": true
+        },
+        {
+          "id": 4,
+          "body": "show(person.student);",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 5,
+          "body": "show(&person.student);",
+          "check45": true,
+          "check46": true
+        },
+        {
+          "id": 6,
+          "body": "show(parent?.student);",
+          "check45": false,
+          "check46": true
+        },
+        {
+          "id": 7,
+          "body": "show(&parent?.student);",
+          "migratedBody46": "show(parent?.student);",
+          "check45": true,
+          "check46": false
+        },
+        {
+          "id": 8,
+          "body": "weak Report report = student?.report;",
+          "check45": false,
+          "check46": true
+        },
+        {
+          "id": 9,
+          "body": "weak Report report = &student?.report;",
+          "migratedBody46": "weak Report report = student?.report;",
+          "check45": true,
+          "check46": false
+        },
+        {
+          "id": 10,
+          "body": "show(person.students[0]);",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 11,
+          "body": "show(person.students?.[0]);",
+          "check45": true,
+          "check46": true
+        },
+        {
+          "id": 12,
+          "body": "show(&person.students?.[0]);",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 13,
+          "body": "weak Report report = &person.students?.[0]?.report;",
+          "migratedBody46": "weak Report report = person.students?.[0]?.report;",
+          "check45": true,
+          "check46": false
+        },
+        {
+          "id": 14,
+          "body": "print(person.students?.[0]?.report?.physicGrade ?? -1);",
+          "check45": true,
+          "check46": true,
+          "stdout45": "42"
+        },
+        {
+          "id": 15,
+          "body": "print(person.students?[0]?.report?.physicGrade ?? -1);",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 16,
+          "body": "own List<embed Student> items = new List<embed Student>(); show(&items[0]);",
+          "check45": false,
+          "check46": true
+        },
+        {
+          "id": 17,
+          "body": "own List<embed Student> items = new List<embed Student>(); show(items[0]);",
+          "migratedBody46": "own List<embed Student> items = new List<embed Student>(); show(&items[0]);",
+          "check45": true,
+          "check46": false
+        },
+        {
+          "id": 18,
+          "body": "person.students = null; show(person.students?.[123]); person.student = null; print(student?.report?.physicGrade ?? -1);",
+          "check45": true,
+          "check46": true,
+          "stdout45": "-1\n-1"
+        },
+        {
+          "id": 19,
+          "body": "show(person.students?.[999]);",
+          "check45": true,
+          "check46": true,
+          "runtime_error45": "MEO list index out of bounds"
+        }
+      ]
+    },
+    {
+      "prefix": "module access;\nimport std.console { print };\nclass Report { int64 physicGrade = 42; }\nclass Student { embed Report report; constructor() { this.report = new Report(); } }\nclass Person { embed Student student; embed List<embed Student> students; }\nvoid show(weak Student child) { print(child?.report?.physicGrade ?? -1); }\nvoid main() {\n    own Person person = new Person();\n    person.student = new Student();\n    person.students = new List<embed Student>();\n    person.students?.add(new Student());\n    weak Person parent = &person;\n    weak Student student = &person.student;\n",
+      "suffix": "\n}\n",
+      "cases": [
+        {
+          "id": 20,
+          "body": "own List<embed Student> items = new List<embed Student>(); print(items[0].report?.physicGrade ?? 0);",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 21,
+          "body": "own List<embed Student> items = new List<embed Student>(); weak Report r = items[0]?.report;",
+          "check45": false,
+          "check46": true
+        },
+        {
+          "id": 22,
+          "body": "own List<weak Student> watchers = new List<weak Student>(); watchers.add(&person.student); show(watchers[0]);",
+          "check45": true,
+          "check46": true
+        },
+        {
+          "id": 23,
+          "body": "own Map<int64, embed Student> map = new Map<int64, embed Student>(); show(map[1]);",
+          "migratedBody46": "own Map<int64, embed Student> map = new Map<int64, embed Student>(); show(&map[1]);",
+          "check45": true,
+          "check46": false,
+          "stdout45": "-1"
+        },
+        {
+          "id": 24,
+          "body": "own Map<int64, embed Student> map = new Map<int64, embed Student>(); show(&map[1]);",
+          "check45": false,
+          "check46": true
+        },
+        {
+          "id": 25,
+          "body": "own Map<int64, int64> map = new Map<int64, int64>(); int64 score = map[1];",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 26,
+          "body": "person.student?.report = null; print(person.student?.report?.physicGrade ?? -1);",
+          "check45": true,
+          "check46": true,
+          "stdout45": "-1"
+        },
+        {
+          "id": 27,
+          "body": "student?.report = new Report(); print(student?.report?.physicGrade ?? -1);",
+          "check45": true,
+          "check46": true
+        },
+        {
+          "id": 28,
+          "body": "weak Report r = &parent?.student?.report;",
+          "migratedBody46": "weak Report r = parent?.student?.report;",
+          "check45": true,
+          "check46": false
+        },
+        {
+          "id": 29,
+          "body": "weak List<embed Student> roster = parent?.students;",
+          "check45": false,
+          "check46": true
+        },
+        {
+          "id": 30,
+          "body": "weak List<embed Student> roster = &parent?.students;",
+          "migratedBody46": "weak List<embed Student> roster = parent?.students;",
+          "check45": true,
+          "check46": false
+        },
+        {
+          "id": 31,
+          "body": "weak Report r = &student;",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 32,
+          "body": "weak Student observer = person.students?.[0]; observer?.report?.physicGrade = 99; print(observer?.report?.physicGrade ?? -1);",
+          "check45": true,
+          "check46": true,
+          "stdout45": "99"
+        }
+      ]
+    },
+    {
+      "prefix": "module access;\nimport std.console { print };\nclass Report { int64 physicGrade = 42; }\nclass Student { embed Report report; constructor() { this.report = new Report(); } }\nclass Person { embed Student student; embed List<embed Student> students; }\nvoid show(weak Student child) { print(child?.report?.physicGrade ?? -1); }\nclass School { embed List<embed Person> classes; }\nweak T first<T : object>(weak List<embed T> items) { return items?.[0]; }\nclass Roster indexed { weak Student get(int64 i) { return null; } }\nvoid main() {\n    own School school = new School();\n    own Roster roster = new Roster();\n    own Person person = new Person();\n    person.student = new Student();\n    person.students = new List<embed Student>();\n    person.students?.add(new Student());\n    weak Person parent = &person;\n    weak Student student = &person.student;\n",
+      "suffix": "\n}\n",
+      "cases": [
+        {
+          "id": 33,
+          "body": "int64? grade = school.classes?.[0]?.students?.[2]?.report?.physicGrade; print(grade ?? -1);",
+          "check45": true,
+          "check46": true,
+          "stdout45": "-1"
+        },
+        {
+          "id": 34,
+          "body": "int64 grade = school.classes[0].students[2].report.physicGrade;",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 35,
+          "body": "show(first(&person.students));",
+          "check45": true,
+          "check46": true,
+          "stdout45": "42"
+        },
+        {
+          "id": 36,
+          "body": "show(first<Student>(&person.students));",
+          "check45": true,
+          "check46": true
+        },
+        {
+          "id": 37,
+          "body": "show(roster[0]);",
+          "check45": true,
+          "check46": true,
+          "stdout45": "-1"
+        },
+        {
+          "id": 38,
+          "body": "show(&roster[0]);",
+          "check45": false,
+          "check46": false
+        },
+        {
+          "id": 39,
+          "body": "weak Report r = &student?.report; student?.report = new Report(); print(r == null); print(student?.report?.physicGrade ?? -1);",
+          "migratedBody46": "weak Report r = student?.report; student?.report = new Report(); print(r == null); print(student?.report?.physicGrade ?? -1);",
+          "check45": true,
+          "check46": false,
+          "stdout45": "true\n42"
+        },
+        {
+          "id": 40,
+          "body": "weak Student saved = person.students?.[0]; person.students?.replaceAt(0, new Student()); print(saved == null);",
+          "check45": true,
+          "check46": true,
+          "stdout45": "true"
+        },
+        {
+          "id": 41,
+          "body": "weak Report r = &person.student?.report; person.student = null; print(r == null);",
+          "migratedBody46": "weak Report r = person.student?.report; person.student = null; print(r == null);",
+          "check45": true,
+          "check46": false,
+          "stdout45": "true"
+        }
+      ]
+    }
+  ]
+}

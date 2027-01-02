@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** navigation · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Remove the value suffix `T?`. Keep `as?`, `?.`, `?.[`, `?.(`, `??` and weak `??=`. Keep native pointer annotations. The earlier examples below describe the Phase 47 baseline.
+
 Search for the literal spelling. This includes contextual words and lexer
 spellings. Follow each link for where the form is legal. For a method
 name use the [collection index](collections.md#built-in-method-index).
@@ -25,12 +27,13 @@ name use the [collection index](collections.md#built-in-method-index).
 
 ## Values and punctuation
 
-- `v_` `w_` `e_` `s_` `_v_` `_w_` `_e_` `_s_` — [Values, weak views, embedded slots and strong roots at call sites](type-capabilities.md#parameters-and-results)
-- `weak` `embed` `List` `Map` `Set` — [Element roles and collection methods](collections.md#built-in-method-index)
+- `own` `weak` `embed` — [Ownership and observation](../memory/ownership.md)
+- `List` `Map` `Set` — [Element roles and collection methods](collections.md#built-in-method-index)
 - `bool` `true` `false` `enum` `flags` `none` `all` `char4` `float32` `float64` `int8` `int16` `int32` `int64` `uint8` `uint16` `uint32` `uint64` — [Scalar types, flags and constants](types.md)
 - `string` — [Text and interpolation](strings.md)
 - `?` `null` `??` `??=` `?.` `?.[` `?.(` — [Optional values, fallback and guarded access](nullable.md)
-- `==` `!=` `<=` `>=` `<` `>` `+` `-` `*` `/` `%` `&&` `||` `!` `&` `^` `~` `=` `|` — [Comparison, arithmetic, logic, flags and assignment](operators.md)
+- `&` — [Explicit weak projection](variables.md) in prefix position and [bitwise AND](operators.md) between operands
+- `==` `!=` `<=` `>=` `<` `>` `+` `-` `*` `/` `%` `&&` `||` `!` `^` `~` `=` `|` — [Comparison, arithmetic, logic, flags and assignment](operators.md)
 - `{` `}` `(` `)` `,` `;` `:` — [Blocks, grouping, separators and terminators](lexical.md)
 - `[` `]` — [Subscripts](iteration.md#indexing-syntax)
 - `.` — [Member access and calls](functions.md)

@@ -2,37 +2,37 @@ import std.console { print };
 
 class Item {}
 class Flags {
-    bool v_inner;
-    bool v_outer;
-    bool v_reset;
-    Item w_item;
+    bool innerValue;
+    bool outerValue;
+    bool resetValue;
+    weak Item itemView;
 }
 
 void cancelOne() {
-    Flags s_flags = new Flags();
-    Flags w_flags = s_flags;
+    own Flags flagsOwner = new Flags();
+    weak Flags flagsView = &flagsOwner;
     {
-        Task<void> s_child = async {
-            Item s_item = new Item();
-            Item w_item = s_item;
-            w_flags?.w_item = w_item;
+        own Task<void> childOwner = async {
+            own Item itemOwner = new Item();
+            weak Item itemView = &itemOwner;
+            flagsView?.itemView = itemView;
             // Each finally consumes one entry checkpoint and one assignment.
             try {
                 try { while (true) { yield(); } }
-                finally { w_flags?.v_inner = true; }
+                finally { flagsView?.innerValue = true; }
             } finally {
-                w_flags?.v_outer = true;
-                w_flags?.v_reset = true;
+                flagsView?.outerValue = true;
+                flagsView?.resetValue = true;
             }
         };
         yield();
-        if (s_flags.w_item == null) { print("missing child"); }
+        if (flagsOwner.itemView == null) { print("missing child"); }
     }
     yield();
-    if (s_flags.v_inner) { print("inner"); }
-    if (s_flags.v_outer) { print("outer"); }
-    if (s_flags.v_reset) { print("unexpected reset"); }
-    if (s_flags.w_item != null) { print("owner still live"); }
+    if (flagsOwner.innerValue) { print("inner"); }
+    if (flagsOwner.outerValue) { print("outer"); }
+    if (flagsOwner.resetValue) { print("unexpected reset"); }
+    if (flagsOwner.itemView != null) { print("owner still live"); }
 }
 
 void main() {

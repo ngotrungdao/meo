@@ -1,49 +1,49 @@
 import std.console { print }; interface Label { string label(); }
 interface Score<T : value> { T score(); }
-class Base { int64 v_id; int64 id() { return 9; } }
+class Base { int64 idValue; int64 id() { return 9; } }
 class Item<T : value> extends Base implements Label, Score<T> {
     string label() { return "item"; }
-    T score() { T v_value; return v_value; }
+    T score() { T valueData; return valueData; }
     bool ready() { return true; }
 }
-class Box { Item<int64> e_item; }
-void clear(Box w_box) { w_box?.e_item = null; }
-string name(Label w_named) { return w_named?.label() ?? "gone"; }
-T read<T : value>(Score<T> w_score) { T v_zero; return w_score?.score() ?? v_zero; }
-void check(Base w_base, Box w_box) {
-    if (w_base is Score<int64>) {
-        if (w_base is Label) {
-            print(w_base?.id() ?? -1);
-            print(w_base?.v_id ?? -1);
-            print(name(w_base));
-            print(read(w_base));
-            print(read<int64>(w_base));
-            print(w_base?.score() ?? -1);
-            if (w_base is Item<int64>) {
-                print(w_base?.ready() ?? false);
-                clear(w_box);
-                print(name(w_base));
-                print(w_base?.ready() ?? false);
+class Box { embed Item<int64> itemChild = new Item<int64>(); }
+void clear(weak Box boxView) { boxView?.itemChild = new Item<int64>(); }
+string name(weak Label named) { return named?.label() ?? "gone"; }
+T read<T : value>(weak Score<T> scoreView) { T zeroValue; return scoreView?.score() ?? zeroValue; }
+void check(weak Base baseView, weak Box boxView) {
+    if (baseView is Score<int64>) {
+        if (baseView is Label) {
+            print(baseView?.id() ?? -1);
+            print(baseView?.idValue ?? -1);
+            print(name(baseView));
+            print(read(baseView));
+            print(read<int64>(baseView));
+            print(baseView?.score() ?? -1);
+            if (baseView is Item<int64>) {
+                print(baseView?.ready() ?? false);
+                clear(boxView);
+                print(name(baseView));
+                print(baseView?.ready() ?? false);
             }
         }
     }
 }
 void main() {
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_item = new Item<int64>();
-    Label w_named = s_box.e_item;
-    if (w_named is Score<int64>) {
-        print(name(w_named));
-        print(read(w_named));
-        w_named = null;
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.itemChild = new Item<int64>();
+    weak Label named = &boxOwner.itemChild;
+    if (named is Score<int64>) {
+        print(name(named));
+        print(read(named));
+        named = null;
     }
-    Base w_value = s_box.e_item;
-    if (w_value is Item<int64>) {
-        Base s_other = new Base();
-        w_value = s_other;
-        print(w_value?.id() ?? -1);
+    weak Base valueView = &boxOwner.itemChild;
+    if (valueView is Item<int64>) {
+        own Base otherOwner = new Base();
+        valueView = &otherOwner;
+        print(valueView?.id() ?? -1);
     }
-    Item<int64> w_view_item = s_box.e_item;
-    check(w_view_item, w_ref_box);
+    weak Item<int64> view_item = &boxOwner.itemChild;
+    check(view_item, ref_box);
 }

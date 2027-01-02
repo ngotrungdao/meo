@@ -3,7 +3,7 @@ import std.console { print }; class Note {}
 void main() {
     try {
         print("unused");
-    } catch (Note v_note) {
+    } catch (Note noteValue) {
         print("unreachable");
     }
 }

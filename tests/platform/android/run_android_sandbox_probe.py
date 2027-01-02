@@ -121,14 +121,14 @@ module app; import std.filesystem as fs; import std.process as p;
 void main() {
     fs.writeText("meo-write-text-example.txt", "Hello, Meo!");
     try {
-        List<string> s_args = new List<string>();
-        List<string> w_args = s_args;
-        p.ChildProcess s_child = new p.ChildProcess("/system/bin/true", w_args);
-        s_child.wait(p.StreamReady.Exit, -1);
-        if ((s_child.exitCode() ?? -1) == 0) { fs.writeText("child-status", "ok"); }
+        own List<string> argsOwner = new List<string>();
+        weak List<string> argsView = &argsOwner;
+        own p.ChildProcess childOwner = new p.ChildProcess("/system/bin/true", argsView);
+        childOwner.wait(p.StreamReady.Exit, -1);
+        if ((childOwner.exitCode()) == 0) { fs.writeText("child-status", "ok"); }
         else { fs.writeText("child-status", "nonzero"); }
-    } catch (p.ProcessError v_error) {
-        fs.writeText("child-status", `error:${v_error.v_operation}:${v_error.v_code}`);
+    } catch (p.ProcessError errorValue) {
+        fs.writeText("child-status", `error:${errorValue.operationValue}:${errorValue.codeValue}`);
     }
 }
 """, encoding="utf-8")

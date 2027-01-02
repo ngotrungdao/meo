@@ -1,72 +1,72 @@
 import std.console { print };
 class Card {
-    string _v_title;
-    constructor(string v_title) { this._v_title = v_title; }
-    string title() { return this?._v_title; }
+    string _title;
+    constructor(string titleValue) { this._title = titleValue; }
+    string title() { return this?._title; }
 }
 
 // Both views expose weak observations, regardless of who owns the cards.
 interface Cards iterates CardCursor indexed {
     int64 count();
-    weak Card get(int64 v_index);
+    weak Card get(int64 index);
 }
 class CardCursor {
-    Cards _w_source;
-    int64 _v_index;
-    constructor(Cards w_source) {
-        this._w_source = w_source;
-        this._v_index = -1;
+    weak Cards _source;
+    int64 _index;
+    constructor(weak Cards source) {
+        this._source = source;
+        this._index = -1;
     }
     bool moveNext() {
-        int64 v_next = this?._v_index + 1;
-        if (v_next >= (this?._w_source?.count() ?? 0)) { return false; }
-        this?._v_index = v_next;
+        int64 next = this?._index + 1;
+        if (next >= (this?._source?.count() ?? 0)) { return false; }
+        this?._index = next;
         return true;
     }
-    weak Card current() { return this?._w_source?.[this?._v_index ?? 0]; }
+    weak Card current() { return this?._source?.[this?._index ?? 0]; }
 }
 
 class Bookmarks implements Cards {
-    List<weak Card> _e_links;
-    constructor() { this._e_links = new List<weak Card>(); }
-    void add(Card w_card) {
-        if (w_card != null) { this?._e_links?.add(w_card); }
+    embed List<weak Card> _links;
+    constructor() { this._links = new List<weak Card>(); }
+    void add(weak Card card) {
+        if (card != null) { this?._links?.add(card); }
     }
-    int64 count() { return this?._e_links?.count() ?? 0; }
-    weak Card get(int64 v_index) { return this?._e_links?.[v_index]; }
+    int64 count() { return this?._links?.count() ?? 0; }
+    weak Card get(int64 index) { return this?._links?.[index]; }
 }
 
 class Board implements Cards {
-    List<embed Card> _e_cards;
-    constructor() { this._e_cards = new List<embed Card>(); }
-    void add(string v_title) { this?._e_cards?.add(new Card(v_title)); }
-    void remove(int64 v_index) { this?._e_cards?.removeAt(v_index); }
-    int64 count() { return this?._e_cards?.count() ?? 0; }
-    weak Card get(int64 v_index) { return this?._e_cards?.[v_index]; }
+    embed List<embed Card> _cards;
+    constructor() { this._cards = new List<embed Card>(); }
+    void add(string titleValue) { this?._cards?.add(new Card(titleValue)); }
+    void remove(int64 index) { this?._cards?.removeAt(index); }
+    int64 count() { return this?._cards?.count() ?? 0; }
+    weak Card get(int64 index) { return this?._cards?.[index]; }
 }
 
-void display(Cards w_cards) {
-    for (Card w_card in w_cards) { print(w_card?.title() ?? "gone"); }
+void display(weak Cards cards) {
+    for (weak Card card in cards) { print(card?.title() ?? "gone"); }
 }
 void main() {
-    Bookmarks s_saved = new Bookmarks();
-    Bookmarks w_ref_saved = s_saved;
+    own Bookmarks saved = new Bookmarks();
+    weak Bookmarks ref_saved = &saved;
     {
-        Board s_board = new Board();
-        Board w_board = s_board;
-        s_board.add("draft");
-        s_board.add("final");
-        display(w_board);
-        Card w_first = s_board[0];
-        s_saved.add(w_first);
-        s_saved.add(s_board[1]);
+        own Board board = new Board();
+        weak Board boardView = &board;
+        board.add("draft");
+        board.add("final");
+        display(boardView);
+        weak Card first = board[0];
+        saved.add(first);
+        saved.add(board[1]);
         // Removing the owner invalidates the active bookmarks cursor.
-        for (Card w_saved in s_saved) {
-            print(w_saved?.title() ?? "gone");
-            s_board.remove(0);
+        for (weak Card savedView in saved) {
+            print(savedView?.title() ?? "gone");
+            board.remove(0);
         }
-        print(w_first == null);
-        display(w_ref_saved);
+        print(first == null);
+        display(ref_saved);
     }
-    print(s_saved.count());
+    print(saved.count());
 }

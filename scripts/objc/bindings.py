@@ -78,8 +78,8 @@ def render(spec, selected):
               '#elif defined(MB_BUILD)', '#define MB_API __attribute__((visibility("default")))',
               '#else', '#define MB_API', '#endif']
     meo = [f'module {spec["module"]};', '', 'extern "C" struct MbAnswer {',
-           '    c_int v_status as "status";', '    int64 v_integer as "integer";',
-           '    float64 v_real as "real";', '}']
+           '    c_int statusValue as "status";', '    int64 integerValue as "integer";',
+           '    float64 realValue as "real";', '}']
     native = [f'#import "{name}"' for name in spec["headers"]]
     native.extend(['#include "bindings.h"', '#include "dispatch.h"'])
     managed = bool(spec.get("owners") or spec.get("blocks"))
@@ -109,15 +109,15 @@ def render(spec, selected):
         instance = row["receiver"] == "instance"
         kind = "MD_INSTANCE" if instance else "MD_CLASS_METHOD"
         arguments = ["void *session"] if instance else []
-        meo_args = ["nativeresource v_session"] if instance else []
+        meo_args = ["nativeresource sessionValue"] if instance else []
         if row.get("managed_receiver"):
             arguments = [f"struct MbOwner_{owner} *session"]
-            meo_args = [f"c_inout MbOwner_{owner} v_session"]
+            meo_args = [f"c_inout MbOwner_{owner} sessionValue"]
         inputs = [".shape = " + row["shape"]]
         for i, param in enumerate(row["parameters"]):
             c, meo_type, field = TYPES[param["type"]["canonical"]]
             arguments.append(f"{c} a{i}")
-            meo_args.append(f"{meo_type} v_arg{i}")
+            meo_args.append(f"{meo_type} argValue{i}")
             inputs.append(f".{field} = a{i}")
         proto = f'MB_API struct MbAnswer {name}({", ".join(arguments) or "void"})'
         if instance and not row.get("managed_receiver"):

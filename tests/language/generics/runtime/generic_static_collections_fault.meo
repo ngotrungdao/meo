@@ -1,17 +1,17 @@
 class Item {
-    string v_name;
-    constructor() { this.v_name = "owned:" + "item"; }
+    string nameValue;
+    constructor() { this.nameValue = "owned:" + "item"; }
 }
 class Registry<T : object> {
-    static List<embed T> s_list = new List<embed T>();
-    static Map<weak T, embed T> s_map = new Map<weak T, embed T>();
-    static Set<embed T> s_set = new Set<embed T>();
+    static own List<embed T> listOwner = new List<embed T>();
+    static own Map<weak T, embed T> map = new Map<weak T, embed T>();
+    static own Set<embed T> setOwner = new Set<embed T>();
 }
 void main() {
-    Item s_key = new Item();
-    Item w_key = s_key;
-    Registry<Item>.s_list.add(new Item());
-    Registry<Item>.s_map.insert(w_key, new Item());
-    Registry<Item>.s_set.add(new Item());
-    int64 v_fault = 1 / 0;
+    own Item keyOwner = new Item();
+    weak Item keyView = &keyOwner;
+    Registry<Item>.listOwner.add(new Item());
+    Registry<Item>.map.insert(keyView, new Item());
+    Registry<Item>.setOwner.add(new Item());
+    int64 fault = 1 / 0;
 }

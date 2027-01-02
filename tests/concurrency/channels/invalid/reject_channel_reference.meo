@@ -1,7 +1,7 @@
 class Item {}
 record Batch {
-    List<weak Item> e_items;
+    embed List<weak Item> itemsChild;
 }
 void main() {
-    Channel<Batch> s_invalid = new Channel<Batch>(1, 64);
+    own Channel<Batch> invalidOwner = new Channel<Batch>(1, 64);
 }

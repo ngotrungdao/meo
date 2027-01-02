@@ -1,42 +1,44 @@
-import std.console { print }; class Item { int64 v_number; }
+import std.console { print }; class Item { int64 numberValue; }
 
-int64 prune(List<weak Item> w_items) {
-    return w_items?.removeExpired() ?? -1;
+int64 prune(weak List<weak Item> itemsView) {
+    return itemsView?.removeExpired() ?? -1;
 }
 
 void main() {
-    List<weak Item> s_items = new List<weak Item>();
-    List<weak Item> w_ref_items = s_items;
-    Item w_saved;
-    Item s_survivor = new Item();
-    Item w_survivor = s_survivor;
-    s_survivor.v_number = 8;
+    own List<weak Item> items = new List<weak Item>();
+    weak List<weak Item> ref_items = &items;
+    weak Item saved;
+    own Item survivorOwner = new Item();
+    weak Item survivor = &survivorOwner;
+    survivorOwner.numberValue = 8;
     {
-        Item s_target = new Item();
-        Item w_target = s_target;
-        s_target.v_number = 4;
-        s_items.add(w_target);
-        s_items.add(w_target);
-        s_items.add(w_survivor);
-        s_items.add(w_survivor);
-        w_saved = s_items[0];
-        print(s_items[1]?.v_number ?? 0);
+        own Item targetOwner = new Item();
+        weak Item target = &targetOwner;
+        targetOwner.numberValue = 4;
+        items.add(target);
+        items.add(target);
+        items.add(survivor);
+        items.add(survivor);
+        saved = items[0];
+        print(items[1]?.numberValue ?? 0);
     }
-    print(w_saved == null && s_items.count() == 2);
-    for (Item w_item in s_items) {
-        if (w_item == null) { continue; }
-        print(w_item?.v_number);
+    print(saved == null && items.count() == 2);
+    for (weak Item itemView in items) {
+        if (itemView == null) { continue; }
+        print((itemView?.numberValue) ?? throw MissingResult());
     }
-    print(prune(w_ref_items));
-    print(s_items[0]?.v_number);
-    print(s_items[1]?.v_number);
-    s_items.removeAt(1);
-    s_items.removeAt(0);
-    print(prune(w_ref_items));
+    print(prune(ref_items));
+    print((items[0]?.numberValue) ?? throw MissingResult());
+    print((items[1]?.numberValue) ?? throw MissingResult());
+    items.removeAt(1);
+    items.removeAt(0);
+    print(prune(ref_items));
 
     {
-        List<weak Item> s_temporary = new List<weak Item>();
-        s_temporary.add(w_survivor);
+        own List<weak Item> temporary = new List<weak Item>();
+        temporary.add(survivor);
     }
-    print(s_survivor.v_number);
+    print(survivorOwner.numberValue);
 }
+
+exception MissingResult {}

@@ -103,125 +103,125 @@ API = """module lifetest;
 import std.console { print };
 extern "C" c_int sqlite_lifetime();
 extern "C" struct DemoOwner;
-extern "C" c_owned DemoOwner demo_start(c_int v_fault);
-extern "C" c_int demo_work(c_inout DemoOwner v_owner);
-extern "C" void demo_final(c_inout DemoOwner v_owner);
-extern "C" c_int demo_result(c_int v_fault);
+extern "C" c_owned DemoOwner demo_start(c_int fault);
+extern "C" c_int demo_work(c_inout DemoOwner ownerValue);
+extern "C" void demo_final(c_inout DemoOwner ownerValue);
+extern "C" c_int demo_result(c_int fault);
 extern "C" struct Db;
 extern "C" struct Stmt;
 extern "C" c_ptr Db raw_db();
-extern "C" c_int raw_stmt(c_ptr Stmt v_s);
-extern "C" c_int checked_slot(c_inout c_ptr Stmt? v_s);
-extern "C" c_int open_db(c_owned_out Db v_db);
-extern "C" void dispose_db(c_inout Db v_db);
-extern "C" void prepare_stmt(c_inout Db v_db, c_owned_out Stmt v_s, c_int v_i);
-extern "C" void dispose_stmt(c_inout Stmt v_s);
-extern "C" void prepare_readonly(c_inout Db v_db, const c_owned_out Stmt v_s);
-extern "C" c_int parent_count(c_in Stmt v_s);
-extern "C" void dispose_readonly(c_in Stmt v_s);
+extern "C" c_int raw_stmt(c_ptr Stmt s);
+extern "C" c_int checked_slot(c_inout c_ptr Stmt? s);
+extern "C" c_int open_db(c_owned_out Db dbValue);
+extern "C" void dispose_db(c_inout Db dbValue);
+extern "C" void prepare_stmt(c_inout Db dbValue, c_owned_out Stmt s, c_int iValue);
+extern "C" void dispose_stmt(c_inout Stmt s);
+extern "C" void prepare_readonly(c_inout Db dbValue, const c_owned_out Stmt s);
+extern "C" c_int parent_count(c_in Stmt s);
+extern "C" void dispose_readonly(c_in Stmt s);
 extern "C" c_int ledger();
 extern "C" c_int calls();
-extern "C" c_int entered(c_int v_byte);
-extern "C" c_int codec(c_inout uint8[] v_out, c_inout c_int v_written,
-    c_in uint8[] v_in, c_in uint8[] v_same, c_int v_n, c_int v_mode);
+extern "C" c_int entered(c_int byteValue);
+extern "C" c_int codec(c_inout uint8[] outValue, c_inout c_int written,
+    c_in uint8[] inValue, c_in uint8[] sameValue, c_int nValue, c_int modeValue);
 """
 
 PROGRAM = """
 exception Stop {}
 class Session {
-    NativeResource<dispose_db> e_db;
-    NativeResource<dispose_stmt> e_first dependsOn e_db;
-    NativeResource<dispose_stmt> e_second dependsOn e_db;
-    constructor(bool v_partial) { unsafe {
-        print(open_db(this.e_db));
-        prepare_stmt(this.e_db, this.e_first, 0);
-        if (v_partial) { throw Stop(); }
-        prepare_stmt(this.e_db, this.e_second, 1);
+    embed NativeResource<dispose_db> dbChild;
+    embed NativeResource<dispose_stmt> firstChild dependsOn dbChild;
+    embed NativeResource<dispose_stmt> secondChild dependsOn dbChild;
+    constructor(bool partial) { unsafe {
+        print(open_db(this.dbChild));
+        prepare_stmt(this.dbChild, this.firstChild, 0);
+        if (partial) { throw Stop(); }
+        prepare_stmt(this.dbChild, this.secondChild, 1);
     } }
 }
-void exercise(bool v_partial) {
-    Session s_session = new Session(v_partial);
+void exercise(bool partial) {
+    own Session session = new Session(partial);
     throw Stop();
 }
 class ReadSession {
-    NativeResource<dispose_db> e_db;
-    NativeResource<dispose_readonly> e_stmt dependsOn e_db;
+    embed NativeResource<dispose_db> dbChild;
+    embed NativeResource<dispose_readonly> stmtChild dependsOn dbChild;
     constructor() { unsafe {
-        open_db(this.e_db);
-        prepare_readonly(this.e_db, this.e_stmt);
-        print(parent_count(this.e_stmt));
+        open_db(this.dbChild);
+        prepare_readonly(this.dbChild, this.stmtChild);
+        print(parent_count(this.stmtChild));
     } }
 }
 void read_session() {
-    ReadSession s_session = new ReadSession();
+    own ReadSession session = new ReadSession();
 }
-int64 convert(NativeBuffer w_input, NativeBuffer w_dest, int64 v_at,
-              int64 v_n, int64 v_cap, int64 v_mode) {
-    if (v_at < 0 || v_at > w_input.count() || v_n <= 0 ||
-        v_n > w_input.count() - v_at || v_n > 2147483647 ||
-        v_cap <= 0 || v_cap > w_dest.count() || v_cap > 2147483647) { return -1; }
-    NativeBuffer s_copy = new NativeBuffer(v_n);
-    NativeBuffer w_copy = s_copy;
-    NativeBuffer s_stage = new NativeBuffer(v_cap);
-    NativeBuffer w_stage = s_stage;
-    int64 v_i = 0;
-    while (v_i < v_n) { s_copy[v_i] = w_input[v_at + v_i]; v_i = v_i + 1; }
-    int64 v_written = v_cap;
+int64 convert(weak NativeBuffer inputView, weak NativeBuffer destView, int64 atValue,
+              int64 nValue, int64 capValue, int64 modeValue) {
+    if (atValue < 0 || atValue > inputView.count() || nValue <= 0 ||
+        nValue > inputView.count() - atValue || nValue > 2147483647 ||
+        capValue <= 0 || capValue > destView.count() || capValue > 2147483647) { return -1; }
+    own NativeBuffer copyOwner = new NativeBuffer(nValue);
+    weak NativeBuffer copyView = copyOwner;
+    own NativeBuffer stageOwner = new NativeBuffer(capValue);
+    weak NativeBuffer stageView = stageOwner;
+    int64 iValue = 0;
+    while (iValue < nValue) { copyOwner[iValue] = inputView[atValue + iValue]; iValue = iValue + 1; }
+    int64 written = capValue;
     unsafe {
-        int64 v_rc = codec(w_stage, v_written, w_copy, w_copy, v_n, v_mode);
-        if (v_rc != 0) { return v_rc; }
+        int64 rc = codec(stageView, written, copyView, copyView, nValue, modeValue);
+        if (rc != 0) { return rc; }
     }
-    if (v_written < 0 || v_written > v_cap) { return -2; }
-    v_i = 0;
-    while (v_i < v_written) { w_dest[v_i] = s_stage[v_i]; v_i = v_i + 1; }
-    return v_written;
+    if (written < 0 || written > capValue) { return -2; }
+    iValue = 0;
+    while (iValue < written) { destView[iValue] = stageOwner[iValue]; iValue = iValue + 1; }
+    return written;
 }
 int64 offset() { print(71); return 1; }
-void registry(int64 v_fault) { unsafe {
-    NativeResource s_owner = new NativeResource(demo_start(v_fault), demo_final);
-    if (s_owner.isOpen()) {
-        if (demo_work(s_owner) != 0) { throw Stop(); }
-        s_owner.close();
+void registry(int64 fault) { unsafe {
+    own NativeResource ownerData = new NativeResource(demo_start(fault), demo_final);
+    if (ownerData.isOpen()) {
+        if (demo_work(ownerData) != 0) { throw Stop(); }
+        ownerData.close();
     }
 } }
 void main() { unsafe {
     print(sqlite_lifetime());
-    int64 v_fault = 0;
-    while (v_fault <= 8) {
-        try { registry(v_fault); } catch (Stop v_error) {}
-        print(demo_result(v_fault));
-        v_fault = v_fault + 1;
+    int64 fault = 0;
+    while (fault <= 8) {
+        try { registry(fault); } catch (Stop errorValue) {}
+        print(demo_result(fault));
+        fault = fault + 1;
     }
-    NativePtr v_raw = raw_db();
-    print(raw_stmt(v_raw));
-    NativePtr v_empty;
-    print(checked_slot(null)); print(checked_slot(v_empty)); print(checked_slot(v_raw));
+    NativePtr raw = raw_db();
+    print(raw_stmt(raw));
+    NativePtr emptyValue;
+    print(checked_slot(null)); print(checked_slot(emptyValue)); print(checked_slot(raw));
     print(calls());
-    try { exercise(true); } catch (Stop v_e) { print(ledger()); }
-    try { exercise(false); } catch (Stop v_second) { print(ledger()); }
+    try { exercise(true); } catch (Stop e) { print(ledger()); }
+    try { exercise(false); } catch (Stop secondValue) { print(ledger()); }
     read_session();
     print(ledger());
-    NativeBuffer s_src = new NativeBuffer(1);
-    NativeBuffer w_src = s_src;
-    NativeBuffer s_dst = new NativeBuffer(2);
-    NativeBuffer w_dst = s_dst;
-    s_dst[0] = 99;
-    print(convert(w_src, w_dst, 0, 1, 0, 0));
-    print(convert(w_src, w_dst, 1, 9223372036854775807, 2, 0));
-    print(convert(w_src, w_dst, -1, 1, 2, 0));
-    print(convert(w_src, w_dst, 0, 1, 3, 0));
+    own NativeBuffer srcOwner = new NativeBuffer(1);
+    weak NativeBuffer srcView = srcOwner;
+    own NativeBuffer dst = new NativeBuffer(2);
+    weak NativeBuffer dstView = dst;
+    dst[0] = 99;
+    print(convert(srcView, dstView, 0, 1, 0, 0));
+    print(convert(srcView, dstView, 1, 9223372036854775807, 2, 0));
+    print(convert(srcView, dstView, -1, 1, 2, 0));
+    print(convert(srcView, dstView, 0, 1, 3, 0));
     print(calls());
-    int64 v_offset = offset();
+    int64 offsetValue = offset();
     print(72);
-    s_src.resize(3);
-    s_src[1] = 65;
-    s_src[2] = 66;
-    print(convert(w_src, w_dst, v_offset, 2, 1, 0));
-    print(convert(w_src, w_dst, 1, 2, 2, 1));
-    print(convert(w_src, w_dst, 1, 2, 2, 2));
-    print(s_dst[0]);
-    print(convert(w_src, w_dst, 1, 2, 2, 0));
-    print(s_dst.readUtf8(0, 2)); print(calls());
+    srcOwner.resize(3);
+    srcOwner[1] = 65;
+    srcOwner[2] = 66;
+    print(convert(srcView, dstView, offsetValue, 2, 1, 0));
+    print(convert(srcView, dstView, 1, 2, 2, 1));
+    print(convert(srcView, dstView, 1, 2, 2, 2));
+    print(dst[0]);
+    print(convert(srcView, dstView, 1, 2, 2, 0));
+    print(dst.readUtf8(0, 2)); print(calls());
 } }
 """
 
@@ -268,44 +268,44 @@ def main():
                 raise RuntimeError((expected, actual))
         saved = published(app)
         put(source, """module lifetest;
-export "C" void grow(NativeBuffer s_data) { s_data.resize(3); }
+export "C" void grow(own NativeBuffer dataOwner) { dataOwner.resize(3); }
 void main() {
-    NativeBuffer s_data = new NativeBuffer(1);
-    NativeBuffer w_data = s_data;
-    grow(w_data);
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    weak NativeBuffer dataView = dataOwner;
+    grow(dataView);
 }
 """)
         for cmd in ("check", "build"):
             run(cmd, reject="cannot forward a scoped buffer to a C export")
             if published(app) != saved:
                 raise RuntimeError("failed scoped forward replaced output")
-        db = "NativeResource s_db = new NativeResource(null, dispose_db); open_db(s_db); "
-        mutable = "NativeResource s_stmt = new NativeResource(null, dispose_stmt); "
-        readonly = "NativeResource s_stmt = new NativeResource(null, dispose_readonly); "
+        db = "own NativeResource db = new NativeResource(null, dispose_db); open_db(db); "
+        mutable = "own NativeResource stmt = new NativeResource(null, dispose_stmt); "
+        readonly = "own NativeResource stmt = new NativeResource(null, dispose_readonly); "
         for body, diagnostic in [
-            (mutable + "open_db(s_stmt);", "identical native pointee"),
-            (db + mutable + "prepare_readonly(s_db, s_stmt);", "identical native pointee"),
-            (db + readonly + "prepare_stmt(s_db, s_stmt, 0);", "identical native pointee"),
-            (db + readonly + "prepare_readonly(s_db, s_stmt); dispose_stmt(s_stmt);",
+            (mutable + "open_db(stmt);", "identical native pointee"),
+            (db + mutable + "prepare_readonly(db, stmt);", "identical native pointee"),
+            (db + readonly + "prepare_stmt(db, stmt, 0);", "identical native pointee"),
+            (db + readonly + "prepare_readonly(db, stmt); dispose_stmt(stmt);",
              "const NativeResource cannot be passed to mutable C pointer"),
-            ("NativeConstPtr v_slot; checked_slot(v_slot);",
+            ("NativeConstPtr slotValue; checked_slot(slotValue);",
              "C pointer-to-pointer argument requires a matching"),
-            ("NativePtr v_ptr = raw_db(); Check s_fn = () { return v_ptr == null; };",
+            ("NativePtr ptr = raw_db(); own Check fnOwner = () { return ptr == null; };",
              "closure cannot capture native pointer"),
         ]:
             put(source, API + "alias Check = bool Function();\nvoid main() { unsafe { " + body + " } }")
             run("build", reject=diagnostic)
             if published(app) != saved:
                 raise RuntimeError("failed handle check replaced output: " + body)
-        put(source, API + 'extern "C" struct Bad { c_ptr Db v_parent as "parent"; } void main() {}')
+        put(source, API + 'extern "C" struct Bad { c_ptr Db parentValue as "parent"; } void main() {}')
         run("build", reject="C struct fields must be")
         if published(app) != saved:
             raise RuntimeError("unsupported pointer member replaced output")
         put(source, API + """void main() { unsafe {
-            NativeBuffer s_buf = new NativeBuffer(2);
-            NativeView s_view = new NativeView(s_buf, 0, 2);
-            s_buf.resize(4);
-            print(entered(s_view[0]));
+            own NativeBuffer bufOwner = new NativeBuffer(2);
+            own NativeView viewOwner = new NativeView(bufOwner, 0, 2);
+            bufOwner.resize(4);
+            print(entered(viewOwner[0]));
         } }""")
         run("run", reject="MEO native view invalid")
         print("PASS SQLite, registry, private pointer members, typed slots, view expiry, dependencies and staged byte counts")

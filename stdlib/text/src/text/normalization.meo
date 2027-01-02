@@ -1,25 +1,25 @@
 module text;
 
-extern "C" atomic_safe c_out string meo_text_nfc(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_nfc(c_in string receiverValue);
 
-public string normalizeNFC(string v_receiver) {
-    unsafe { return meo_text_nfc(v_receiver); }
+public string normalizeNFC(string receiverValue) {
+    unsafe { return meo_text_nfc(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_nfd(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_nfd(c_in string receiverValue);
 
-public string normalizeNFD(string v_receiver) {
-    unsafe { return meo_text_nfd(v_receiver); }
+public string normalizeNFD(string receiverValue) {
+    unsafe { return meo_text_nfd(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_nfkc(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_nfkc(c_in string receiverValue);
 
-public string normalizeNFKC(string v_receiver) {
-    unsafe { return meo_text_nfkc(v_receiver); }
+public string normalizeNFKC(string receiverValue) {
+    unsafe { return meo_text_nfkc(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_nfkd(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_nfkd(c_in string receiverValue);
 
-public string normalizeNFKD(string v_receiver) {
-    unsafe { return meo_text_nfkd(v_receiver); }
+public string normalizeNFKD(string receiverValue) {
+    unsafe { return meo_text_nfkd(receiverValue); }
 }

@@ -1,8 +1,8 @@
 class Item {}
 class Box<T : object> {}
 class OtherBox<T : object> {}
-void inspect<T : object>(List<weak Box<T>> w_items) {}
+void inspect<T : object>(weak List<weak Box<T>> itemsView) {}
 void main() {
-    List<weak OtherBox<Item>> s_items = new List<weak OtherBox<Item>>();
-    inspect(s_items);
+    own List<weak OtherBox<Item>> items = new List<weak OtherBox<Item>>();
+    inspect(items);
 }

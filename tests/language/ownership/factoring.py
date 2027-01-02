@@ -26,48 +26,48 @@ static void owned(int **a) {}
 '''
 
 GOOD = '''import std.console { print };
-extern "C" struct Record { int64 v_n as "n"; }
-extern "C" void pair(c_in c_int v_a, c_in c_long v_b);
-extern "C" void slots(c_inout c_ptr c_int v_a);
-string nested(int64 v_n) { return `${v_n}`; }
+extern "C" struct Record { int64 nValue as "n"; }
+extern "C" void pair(c_in c_int aValue, c_in c_long bValue);
+extern "C" void slots(c_inout c_ptr c_int aValue);
+string nested(int64 nValue) { return `${nValue}`; }
 void main() {
-    NativeBuffer s_b = new NativeBuffer(8);
-    s_b.resize(4);
-    s_b.writeUtf8("a", 0, 0);
-    print(s_b.readUtf8(0, 1));
-    NativeView s_v = new NativeView(s_b, 0, 1);
-    if (s_v.count() != 1) { print("bad view"); }
-    Record v_r = Record(1);
-    v_r.v_n = 42;
-    Record v_copy = v_r;
-    int64 v_other = 2;
-    NativePtr v_p = null;
-    int64 v_n = v_copy.v_n;
-    unsafe { pair(v_n, v_other); slots(v_p); }
-    print(`answer ${nested(v_r.v_n)}${"!"}`);
-    int64? v_some = 7;
-    int64? v_none = null;
-    print(`${v_some}:${v_none}`);
+    own NativeBuffer bOwner = new NativeBuffer(8);
+    bOwner.resize(4);
+    bOwner.writeUtf8("a", 0, 0);
+    print(bOwner.readUtf8(0, 1));
+    own NativeView v = new NativeView(bOwner, 0, 1);
+    if (v.count() != 1) { print("bad view"); }
+    Record rValue = Record(1);
+    rValue.nValue = 42;
+    Record copyValue = rValue;
+    int64 otherValue = 2;
+    NativePtr p = null;
+    int64 nValue = copyValue.nValue;
+    unsafe { pair(nValue, otherValue); slots(p); }
+    print(`answer ${nested(rValue.nValue)}${"!"}`);
+    own Map<int64, int64> values = new Map<int64, int64>();
+    values[0] = 7;
+    print(`${values[0] ?? 0}:${values[1] ?? -1}`);
 }
 '''
-OUTPUT = 'a\nanswer 42!\n7:null'
+OUTPUT = 'a\nanswer 42!\n7:-1'
 
 INTRINSICS = '''import std.console {print};
 import std.net;
-enum Color : uint8 { Red, Blue static int64 twice(int64 v_n){return v_n * 2;} }
+enum Color : uint8 { Red, Blue static int64 twice(int64 nValue){return nValue * 2;} }
 flags Access : uint8 { Read, Write }
-class Server { static Map<int64, embed net.TcpStream> s_peers = new Map<int64, embed net.TcpStream>(); }
+class Server { static own Map<int64, embed net.TcpStream> peers = new Map<int64, embed net.TcpStream>(); }
 int64 skipped(){print("unexpected argument evaluation");return 0;}
 void main(){
     print(Color.count);
     print(Color.count());
     print(Color.twice(21));
-    Access v_flags = Access.Read | Access.Write;
-    print(v_flags.has(Access.Read));
-    print(v_flags.has(Access.none));
-    NativeBuffer s_bytes = new NativeBuffer(8);
-    print(Server.s_peers[1]?.readAsync(s_bytes, skipped(), 1, 1) ?? -1);
-    print(Server.s_peers[1]?.writeAsync(s_bytes, skipped(), 1, 1) ?? -1);
+    Access flagsValue = Access.Read | Access.Write;
+    print(flagsValue.has(Access.Read));
+    print(flagsValue.has(Access.none));
+    own NativeBuffer bytesOwner = new NativeBuffer(8);
+    print(Server.peers[1]?.readAsync(bytesOwner, skipped(), 1, 1) ?? -1);
+    print(Server.peers[1]?.writeAsync(bytesOwner, skipped(), 1, 1) ?? -1);
 }
 '''
 
@@ -105,23 +105,23 @@ def aliases(compiler, app, source, debug):
     provider.write_text('''module callbacks;
 public alias F = int64 Function();
 alias Hidden = int64 Function();
-public F forward(F v_fn) { return v_fn; }
+public F forward(F fnValue) { return fnValue; }
 ''', encoding='utf8')
     for name, imported, alias, forward in (
             ('selective', 'import callbacks { F, forward };', 'F', 'forward'),
             ('qualified', 'import callbacks as cb;', 'cb.F', 'cb.forward'),
             ('local-later', '', 'F', 'forward')):
-        later = ('alias F = int64 Function(); F forward(F v_f){return v_f;}'
+        later = ('alias F = int64 Function(); F forward(F f){return f;}'
                  if name == 'local-later' else '')
         program = f'''module factoring;
 import std.console {{print}};
 {imported}
 void main() {{
-    int64 v_n = 42;
-    {alias} s_f = () {{ return v_n; }};
-    {alias} w_f = s_f;
-    {alias} v_f = {forward}(w_f);
-    print(v_f() ?? -1);
+    int64 nValue = 42;
+    own {alias} fOwner = () {{ return nValue; }};
+    weak {alias} fView = fOwner;
+    {alias} f = {forward}(fView);
+    print(f() ?? -1);
 }}
 {later}
 '''
@@ -129,7 +129,7 @@ void main() {{
         check_lsp(compiler, app, source, program)
         if debug:
             from tests.tooling.debugger.debug_stepping_tests import StepSession
-            line = next(i for i, s in enumerate(program.splitlines(), 1) if 'print(v_f()' in s)
+            line = next(i for i, s in enumerate(program.splitlines(), 1) if 'print(f()' in s)
             session = StepSession(compiler, app, source, line)
             try:
                 assert session.frames[0]['line'] == line
@@ -141,9 +141,9 @@ void main() {{
             # those bytes before testing subsequent rejected compilations.
             published = PublishedProject(app, compiler, app / 'build' / ('factoring' + compiler.suffix))
     for name, body, error in (
-            ('private', 'import callbacks as cb; void main(){cb.Hidden s_f=(){return 1;};}', 'private to module'),
-            ('signature', 'import callbacks as cb; void main(){cb.F s_f=(){return true;};}', 'expected int64, got bool'),
-            ('class-lambda', 'class Item {} void main(){Item s_i=(){return 1;};}', "expected 'new'")):
+            ('private', 'import callbacks as cb; void main(){own cb.Hidden fOwner=(){return 1;};}', 'private to module'),
+            ('signature', 'import callbacks as cb; void main(){own cb.F fOwner=(){return true;};}', 'expected int64, got bool'),
+            ('class-lambda', 'class Item {} void main(){own Item i=(){return 1;};}', "expected 'new'")):
         text = 'module factoring;\n' + body
         source.write_text(text, encoding='utf8')
         published.reject('alias-' + name, error)
@@ -197,7 +197,7 @@ def main():
             if args.debug_launches:
                 reject_launch(compiler, app, expected, saved)
         print('PASS late-specialized and virtual cursor proofs across CLI, LSP and rollback')
-        unicode_line = 'void main(){string v_雪="😀";NativeBuffer s_b=new NativeBuffer(8);s_b.resize(true);}'
+        unicode_line = 'void main(){string 雪="😀";own NativeBuffer bOwner=new NativeBuffer(8);bOwner.resize(true);}'
         unicode_source = prefix + unicode_line
         rows = check_lsp(compiler, app, source, unicode_source, 'expected int64, got bool')
         start = len(unicode_line[:unicode_line.index('true')].encode('utf-16-le')) // 2
@@ -206,11 +206,11 @@ def main():
         assert rows[0].get('code'), rows
         print('PASS runtime-argument diagnostic code and UTF-16 range after Unicode text')
         for line, marker, expected in (
-                ('alias F=int64 Function();void main(){string v_雪="😀";F s_f=(){};}',
+                ('alias F=int64 Function();void main(){string 雪="😀";own F fOwner=(){};}',
                  '()', 'must return int64'),
-                ('void main(){string v_雪="😀";Task<int64> s_t=async {};}',
+                ('void main(){string 雪="😀";own Task<int64> t=async {};}',
                  'async', 'must return int64'),
-                ('flags F {A}void main(){string v_雪="😀";F v_f=F.A;v_f.has(true);}',
+                ('flags F {A}void main(){string 雪="😀";F f=F.A;f.has(true);}',
                  'true', 'expected F, got bool')):
             rows = check_lsp(compiler, app, source, prefix + line, expected)
             begin = line.rindex(marker)
@@ -222,7 +222,7 @@ def main():
         print('PASS closure, task and flags diagnostic spans after Unicode text')
         prior.verify(OUTPUT)
         PublishedProject.publish(app, compiler, source,
-                                 prefix + replace_once(good, 'v_r.v_n = 42;', 'v_r.v_n = 43;'),
+                                 prefix + replace_once(good, 'rValue.nValue = 42;', 'rValue.nValue = 43;'),
                                  OUTPUT.replace('42', '43'))
         aliases(compiler, app, source, args.debug_launches)
         PublishedProject.publish(app, compiler, source, prefix + INTRINSICS,
@@ -233,10 +233,10 @@ def main():
             valid = temp / 'valid.meo'
             # Probe the portable template/buffer path without a provider resolver.
             valid.write_text('import std.console {print}; enum E {A,B} flags F {A,B} '
-                             'void main(){NativeBuffer s_b=new NativeBuffer(8);'
-                             's_b.resize(4);s_b.writeUtf8("a",0,0);F v_f=F.A;'
-                             'if(E.count()!=2 || !v_f.has(F.A)){return;}'
-                             'print(`${s_b.readUtf8(0,1)}:${42}`);}', encoding='utf8')
+                             'void main(){own NativeBuffer bOwner=new NativeBuffer(8);'
+                             'bOwner.resize(4);bOwner.writeUtf8("a",0,0);F f=F.A;'
+                             'if(E.count()!=2 || !f.has(F.A)){return;}'
+                             'print(`${bOwner.readUtf8(0,1)}:${42}`);}', encoding='utf8')
             rejected = []
             for name, body, _ in cases:
                 path = temp / (name + '.meo')

@@ -1,52 +1,53 @@
 exception Wrong {}
 exception Stop {}
-class Trace { static int64 v_calls = 0; }
-class Box { List<string> e_words; }
-void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
-string separator() { Trace.v_calls = Trace.v_calls + 1; return ":"; }
+class Trace { static int64 callsValue = 0; }
+class Box { embed List<string> wordsChild = new List<string>(); }
+void check(bool okValue) { if (!okValue) { throw Wrong(); } }
+string separator() { Trace.callsValue = Trace.callsValue + 1; return ":"; }
 string stop() { separator(); throw Stop(); }
-string mutate(List<string> w_words) {
-    w_words?.add("b");
+string mutate(weak List<string> words) {
+    words?.add("b");
     return separator();
 }
-string replace(Box w_box) {
-    w_box?.e_words = new List<string>();
-    w_box?.e_words?.add("new");
+string replace(weak Box boxView) {
+    boxView?.wordsChild = new List<string>();
+    boxView?.wordsChild?.add("new");
     return separator();
 }
-string clear(Box w_box) {
-    w_box?.e_words = null;
+string clear(weak Box boxView) {
+    boxView?.wordsChild = new List<string>();
     return separator();
 }
 void main() {
-    List<string> s_words = new List<string>();
-    List<string> w_ref_words = s_words;
-    check(s_words.join(separator()) == "" && Trace.v_calls == 1);
-    s_words.add("a");
-    check(s_words.join(mutate(w_ref_words)) == "a:b" && Trace.v_calls == 2);
-    try { string v_bad = s_words.join(stop()); throw Wrong(); }
-    catch (Stop v_error) { check(Trace.v_calls == 3 && s_words.count() == 2); }
-    string v_nul = (0).toChar4().toString();
-    s_words.add(v_nul);
-    s_words.add((128512).toChar4().toString());
-    string v_saved = s_words.join(v_nul);
-    check(v_saved.byteLength() == 10);
-    s_words.clear();
-    check(v_saved == "a" + v_nul + "b" + v_nul + v_nul + v_nul + (128512).toChar4().toString());
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    check(s_box.e_words?.join(stop()) == null && Trace.v_calls == 3);
-    s_box.e_words = new List<string>();
-    s_box.e_words?.add("old");
-    List<string> w_old = s_box.e_words;
-    check(w_old?.join(replace(w_ref_box)) == null && Trace.v_calls == 4);
-    check((s_box.e_words?.join(separator()) ?? "") == "new" && Trace.v_calls == 5);
-    check(s_box.e_words?.join(clear(w_ref_box)) == null && Trace.v_calls == 6);
-    check(w_old?.join(stop()) == null && Trace.v_calls == 6);
-    s_words.add("a".repeat(31));
-    s_words.add("b".repeat(64));
-    s_words.add("c".repeat(128));
-    try { check(s_words.join("--").byteLength() == 227); }
-    catch (OutOfMemoryException v_oom) { check(s_words.count() == 3 && s_words[0].byteLength() == 31); }
-    s_words.clear();
+    own List<string> wordsOwner = new List<string>();
+    weak List<string> ref_words = &wordsOwner;
+    check(wordsOwner.join(separator()) == "" && Trace.callsValue == 1);
+    wordsOwner.add("a");
+    check(wordsOwner.join(mutate(ref_words)) == "a:b" && Trace.callsValue == 2);
+    try { string badValue = wordsOwner.join(stop()); throw Wrong(); }
+    catch (Stop errorValue) { check(Trace.callsValue == 3 && wordsOwner.count() == 2); }
+    string nul = (0).toChar4().toString();
+    wordsOwner.add(nul);
+    wordsOwner.add((128512).toChar4().toString());
+    string savedValue = wordsOwner.join(nul);
+    check(savedValue.byteLength() == 10);
+    wordsOwner.clear();
+    check(savedValue == "a" + nul + "b" + nul + nul + nul + (128512).toChar4().toString());
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    weak List<string> absent;
+    check((absent?.join(stop()) ?? "skipped") == "skipped" && Trace.callsValue == 3);
+    boxOwner.wordsChild = new List<string>();
+    boxOwner.wordsChild?.add("old");
+    weak List<string> oldView = &boxOwner.wordsChild;
+    check((oldView?.join(replace(ref_box)) ?? "skipped") == "skipped" && Trace.callsValue == 4);
+    check((boxOwner.wordsChild?.join(separator()) ?? "") == "new" && Trace.callsValue == 5);
+    check((boxOwner.wordsChild?.join(clear(ref_box)) ?? "skipped") == "skipped" && Trace.callsValue == 6);
+    check((oldView?.join(stop()) ?? "skipped") == "skipped" && Trace.callsValue == 6);
+    wordsOwner.add("a".repeat(31));
+    wordsOwner.add("b".repeat(64));
+    wordsOwner.add("c".repeat(128));
+    try { check(wordsOwner.join("--").byteLength() == 227); }
+    catch (OutOfMemoryException oom) { check(wordsOwner.count() == 3 && wordsOwner[0].byteLength() == 31); }
+    wordsOwner.clear();
 }

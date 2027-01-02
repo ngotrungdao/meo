@@ -1,26 +1,26 @@
 import std.console { print };
 alias Action = void Function();
 class Box {
-    Action v_job;
-    constructor(bool v_flag, Action v_action) {
-        if (v_flag) { this.v_job = v_action; }
-        else { this.v_job = other; }
+    Action jobValue;
+    constructor(bool flagValue, Action actionValue) {
+        if (flagValue) { this.jobValue = actionValue; }
+        else { this.jobValue = other; }
     }
 }
 void safe() { print("safe"); }
 void other() { print("other"); }
-void inspect(Box w_box) { Action v_copy = w_box?.v_job ?? other; }
-void execute(Action v_run) {
-    atomic { v_run(); }
+void inspect(weak Box boxView) { Action copyValue = boxView?.jobValue ?? other; }
+void execute(Action run) {
+    atomic { run(); }
 }
 void main() {
-    Box s_box = new Box(true, safe);
-    Action v_local = s_box.v_job;
-    try {} finally { v_local(); }
-    execute(v_local);
-    Box s_other = new Box(false, safe);
-    execute(s_other.v_job);
-    Box s_observed = new Box(true, safe);
-    Box w_observed = s_observed;
-    inspect(w_observed);
+    own Box boxOwner = new Box(true, safe);
+    Action localValue = boxOwner.jobValue;
+    try {} finally { localValue(); }
+    execute(localValue);
+    own Box otherOwner = new Box(false, safe);
+    execute(otherOwner.jobValue);
+    own Box observedOwner = new Box(true, safe);
+    weak Box observed = &observedOwner;
+    inspect(observed);
 }

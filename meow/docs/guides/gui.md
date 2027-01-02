@@ -76,7 +76,7 @@ bundled runtime directory for that invocation.
 
 For source debugging, install [LLDB DAP](../../../docs/getting-started/installation.md). Configure
 a DAP client to launch `meo debug --dap` from the project, using the
-launcher above on Linux. Set a breakpoint at `s_app.theme(false)`.
+launcher above on Linux. Set a breakpoint at `app.theme(false)`.
 The standard Meo debug command builds and publishes the debug artifacts.
 
 Keep `vendor`, `gui.lock` and `LICENSE` with the project. The lock records

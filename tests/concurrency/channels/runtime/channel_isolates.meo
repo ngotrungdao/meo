@@ -1,18 +1,18 @@
 import std.console { print }; void main() {
-    Channel<string> s_jobs = new Channel<string>(0, 8);
-    Sender<string> v_tx = s_jobs.sender();
-    Receiver<string> v_rx = s_jobs.receiver();
-    print(v_tx.trySend("now") == ChannelStatus.Full);
-    print(v_tx.trySend("too many bytes") == ChannelStatus.TooLarge);
-    Isolate<string> s_consumer = isolate {
-        string v_text = "old" + " text";
-        ReceiveResult<string> v_delivery1 = v_rx.receive();
-        if (v_delivery1.status == ChannelStatus.Received) { v_text = v_delivery1.value; }
-        return v_text;
+    own Channel<string> jobsOwner = new Channel<string>(0, 8);
+    Sender<string> tx = jobsOwner.sender();
+    Receiver<string> rx = jobsOwner.receiver();
+    print(tx.trySend("now") == ChannelStatus.Full);
+    print(tx.trySend("too many bytes") == ChannelStatus.TooLarge);
+    own Isolate<string> consumer = isolate {
+        string textValue2 = "old" + " text";
+        ReceiveResult<string> delivery1 = rx.receive();
+        if (delivery1.status == ChannelStatus.Received) { textValue2 = delivery1.value; }
+        return textValue2;
     };
-    Isolate<void> s_producer = isolate {
-        v_tx.send("one" + " two");
+    own Isolate<void> producerOwner = isolate {
+        tx.send("one" + " two");
     };
-    await s_producer;
-    print(await s_consumer);
+    await producerOwner;
+    print(await consumer);
 }

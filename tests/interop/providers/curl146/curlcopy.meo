@@ -1,40 +1,40 @@
 module curlcopy;
 
-extern "C" c_int curl_copy(c_int v_real, c_int v_mode,
-    c_inout uint8[] v_bytes, c_int v_capacity);
+extern "C" c_int curl_copy(c_int realValue, c_int modeValue,
+    c_inout uint8[] bytesValue, c_int capacityValue);
 
 // The output is borrowed only until curl_copy returns. No callback ever
 // sees the Meo buffer, including on short writes and cancellation.
-public int64 verify(int64 v_real) {
-    NativeBuffer s_bytes = new NativeBuffer(5);
-    int64 v_mode = 0;
-    while (v_mode <= 7) {
+public int64 verify(int64 realValue) {
+    own NativeBuffer bytesOwner = new NativeBuffer(5);
+    int64 modeValue = 0;
+    while (modeValue <= 7) {
         // Only the deterministic chunk fixture can force size_t overflow.
-        if (v_real == 1 && v_mode == 7) { break; }
-        int64 v_i = 0;
-        while (v_i < s_bytes.count()) {
-            s_bytes[v_i] = 99;
-            v_i = v_i + 1;
+        if (realValue == 1 && modeValue == 7) { break; }
+        int64 iValue = 0;
+        while (iValue < bytesOwner.count()) {
+            bytesOwner[iValue] = 99;
+            iValue = iValue + 1;
         }
-        int64 v_status = 0;
-        unsafe { v_status = curl_copy(v_real, v_mode, s_bytes, s_bytes.count()); }
-        if (v_status <= -80) { return v_status; }
-        if (v_mode == 0) {
-            if (v_status != 5 || s_bytes[0] != 65 || s_bytes[1] != 0 ||
-                s_bytes[2] != 66 || s_bytes[3] != 67 || s_bytes[4] != 68) { return -10; }
+        int64 statusValue = 0;
+        unsafe { statusValue = curl_copy(realValue, modeValue, bytesOwner, bytesOwner.count()); }
+        if (statusValue <= -80) { return statusValue; }
+        if (modeValue == 0) {
+            if (statusValue != 5 || bytesOwner[0] != 65 || bytesOwner[1] != 0 ||
+                bytesOwner[2] != 66 || bytesOwner[3] != 67 || bytesOwner[4] != 68) { return -10; }
         } else {
-            if (v_status != 0 - v_mode) { return -20 - v_mode; }
-            v_i = 0;
-            while (v_i < s_bytes.count()) {
-                if (s_bytes[v_i] != 99) { return -30 - v_mode; }
-                v_i = v_i + 1;
+            if (statusValue != 0 - modeValue) { return -20 - modeValue; }
+            iValue = 0;
+            while (iValue < bytesOwner.count()) {
+                if (bytesOwner[iValue] != 99) { return -30 - modeValue; }
+                iValue = iValue + 1;
             }
         }
-        v_mode = v_mode + 1;
+        modeValue = modeValue + 1;
     }
-    NativeBuffer s_short = new NativeBuffer(4);
+    own NativeBuffer shortOwner = new NativeBuffer(4);
     unsafe {
-        if (curl_copy(v_real, 0, s_short, s_short.count()) != -84) { return -40; }
-        return curl_copy(v_real, 0, s_bytes, s_bytes.count());
+        if (curl_copy(realValue, 0, shortOwner, shortOwner.count()) != -84) { return -40; }
+        return curl_copy(realValue, 0, bytesOwner, bytesOwner.count());
     }
 }

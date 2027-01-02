@@ -1,54 +1,54 @@
 extern "C" c_int ticket_trial_mode();
-class Host { Task<void> e_task; }
+class Host { embed Task<void> taskChild; }
 
 void main() { unsafe {
-    int64 v_mode = ticket_trial_mode();
-    if (v_mode == 0) {
+    int64 modeValue = ticket_trial_mode();
+    if (modeValue == 0) {
         if (exercise(false) != 0) { throw StopTicket(12); }
         return;
     }
     ticket_fault(-1);
-    if (v_mode == 1) { leave(false); return; }
-    if (v_mode == 2) {
+    if (modeValue == 1) { leave(false); return; }
+    if (modeValue == 2) {
         try { leave(true); }
-        catch (StopTicket v_error) { print(v_error.v_code); }
+        catch (StopTicket errorValue) { print(errorValue.codeValue); }
         return;
     }
-    if (v_mode == 3) {
-        Host s_host = new Host();
-        s_host.e_task = async {
-            Pair s_pair = new Pair();
+    if (modeValue == 3) {
+        own Host host = new Host();
+        host.taskChild = async {
+            own Pair pairOwner = new Pair();
             try { yield(); print("unexpected"); }
             finally { print("cancelled"); }
         };
         yield();
-        s_host.e_task = null;
+        host.taskChild = null;
         yield();
         return;
     }
-    if (v_mode == 4) {
-        Pair s_blocked = new Pair();
-        s_blocked.e_parent.close();
+    if (modeValue == 4) {
+        own Pair blocked = new Pair();
+        blocked.parent.close();
         return;
     }
-    NativeResource s_ticket = new NativeResource(null, mb_release_DemoTicket);
-    mb_DemoTicket_c_newTicket_(5, s_ticket);
-    if (v_mode == 7) {
-        print(s_ticket.close());
-        print(s_ticket.close() == null);
+    own NativeResource ticket = new NativeResource(null, mb_release_DemoTicket);
+    mb_DemoTicket_c_newTicket_(5, ticket);
+    if (modeValue == 7) {
+        print(ticket.close());
+        print(ticket.close() == null);
         return;
     }
-    NativeResource s_dest = new NativeResource(null, mb_free_bytes);
-    NativeResource s_source = new NativeResource(null, mb_free_bytes);
+    own NativeResource destOwner = new NativeResource(null, mb_free_bytes);
+    own NativeResource sourceOwner = new NativeResource(null, mb_free_bytes);
     ticket_reuse_buffer();
-    mb_DemoTicket_i_bytes(s_ticket, s_dest);
-    NativeView s_old = new NativeView(s_dest, 0, 3);
-    if (v_mode == 5) {
-        mb_DemoTicket_i_bytes(s_ticket, s_source);
-        s_dest = transfer s_source;
+    mb_DemoTicket_i_bytes(ticket, destOwner);
+    own NativeView old = new NativeView(destOwner, 0, 3);
+    if (modeValue == 5) {
+        mb_DemoTicket_i_bytes(ticket, sourceOwner);
+        destOwner = transfer sourceOwner;
     } else {
-        s_dest.close();
-        mb_DemoTicket_i_bytes(s_ticket, s_dest);
+        destOwner.close();
+        mb_DemoTicket_i_bytes(ticket, destOwner);
     }
-    print(s_old[0]);
+    print(old[0]);
 } }

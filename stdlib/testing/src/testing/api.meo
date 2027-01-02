@@ -2,61 +2,61 @@ module testing;
 import std.math;
 import std.paths;
 
-public exception AssertionError { string v_message; }
+public exception AssertionError { string message; }
 public alias Action = void Function();
 public alias TempAction = void Function(string);
 
-public void check(bool v_ok, string v_message) {
-    if (!v_ok) { throw AssertionError(v_message); }
+public void check(bool okValue, string messageValue) {
+    if (!okValue) { throw AssertionError(messageValue); }
 }
 
-public void equal(int64 v_expected, int64 v_actual) {
-    if (v_expected != v_actual) {
-        throw AssertionError("expected " + v_expected.toString() + ", got " + v_actual.toString());
+public void equal(int64 expectedValue, int64 actualValue) {
+    if (expectedValue != actualValue) {
+        throw AssertionError("expected " + expectedValue.toString() + ", got " + actualValue.toString());
     }
 }
 
-public void equalText(string v_expected, string v_actual) {
-    if (v_expected != v_actual) { throw AssertionError("expected [" + v_expected + "], got [" + v_actual + "]"); }
+public void equalText(string expectedValue, string actualValue) {
+    if (expectedValue != actualValue) { throw AssertionError("expected [" + expectedValue + "], got [" + actualValue + "]"); }
 }
 
-public void near(float64 v_expected, float64 v_actual, float64 v_tolerance) {
-    if (!math.near(v_expected, v_actual, v_tolerance)) {
-        throw AssertionError("expected " + v_expected.toString() + " within " + v_tolerance.toString() +
-            ", got " + v_actual.toString());
+public void near(float64 expectedValue, float64 actualValue, float64 toleranceValue) {
+    if (!math.near(expectedValue, actualValue, toleranceValue)) {
+        throw AssertionError("expected " + expectedValue.toString() + " within " + toleranceValue.toString() +
+            ", got " + actualValue.toString());
     }
 }
 
-public void equalStrings(List<string> w_expected, List<string> w_actual) {
-    int64 v_n = w_expected?.count() ?? throw AssertionError("missing expected list");
-    equal(v_n, w_actual?.count() ?? throw AssertionError("missing actual list"));
-    int64 v_i = 0;
-    while (v_i < v_n) {
-        if (w_expected?.[v_i] != w_actual?.[v_i]) {
-            throw AssertionError("index " + v_i.toString() + ": expected [" + (w_expected?.[v_i] ?? "") +
-                "], got [" + (w_actual?.[v_i] ?? "") + "]");
+public void equalStrings(weak List<string> expectedView, weak List<string> actualView) {
+    int64 nValue = expectedView?.count() ?? throw AssertionError("missing expected list");
+    equal(nValue, actualView?.count() ?? throw AssertionError("missing actual list"));
+    int64 iValue = 0;
+    while (iValue < nValue) {
+        if (expectedView?.[iValue] != actualView?.[iValue]) {
+            throw AssertionError("index " + iValue.toString() + ": expected [" + (expectedView?.[iValue] ?? "") +
+                "], got [" + (actualView?.[iValue] ?? "") + "]");
         }
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
 }
 
 // For a specific exception type use a typed catch around the operation.
-public void expectThrows(Action v_action) {
-    try { v_action(); }
-    catch (OutOfMemoryException v_memory) { rethrow; }
-    catch (AssertionError v_assertion) { rethrow; }
+public void expectThrows(Action actionValue) {
+    try { actionValue(); }
+    catch (OutOfMemoryException memory) { rethrow; }
+    catch (AssertionError assertionValue) { rethrow; }
     catch { return; }
     throw AssertionError("expected an exception");
 }
 
-public void fixture(string v_parent, TempAction v_setup, TempAction v_body) {
-    paths.TemporaryTree s_dir = new paths.TemporaryTree(v_parent);
-    v_setup(s_dir.v_path);
-    v_body(s_dir.v_path);
-    s_dir.clear();
+public void fixture(string parentValue, TempAction setup, TempAction bodyValue) {
+    own paths.TemporaryTree dirOwner = new paths.TemporaryTree(parentValue);
+    setup(dirOwner.pathValue);
+    bodyValue(dirOwner.pathValue);
+    dirOwner.clear();
 }
-public void withTemp(string v_parent, TempAction v_body) {
-    paths.TemporaryTree s_dir = new paths.TemporaryTree(v_parent);
-    v_body(s_dir.v_path);
-    s_dir.clear();
+public void withTemp(string parentValue, TempAction bodyValue) {
+    own paths.TemporaryTree dirOwner = new paths.TemporaryTree(parentValue);
+    bodyValue(dirOwner.pathValue);
+    dirOwner.clear();
 }

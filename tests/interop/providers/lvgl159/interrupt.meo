@@ -1,58 +1,58 @@
 // Called from the checked copy of the generated dispatch's Meo receiver.
 class Handler {
-    static bool v_fail = false;
-    static int64 v_cancel = 0;
+    static bool failValue = false;
+    static int64 cancelValue = 0;
 }
 exception Rejected {}
 void checkpoint() {
-    if (Handler.v_fail) { throw Rejected(); }
+    if (Handler.failValue) { throw Rejected(); }
 }
 
 void partial() {
     unsafe {
-        NativeCallback s_owner = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
-        if (!s_owner.isOpen()) { throw DisplayError(); }
-        Handler.v_cancel = 1;
+        own NativeCallback ownerData = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
+        if (!ownerData.isOpen()) { throw DisplayError(); }
+        Handler.cancelValue = 1;
         yield();
-        Handler.v_cancel = 2;
+        Handler.cancelValue = 2;
         treeBuild();
     }
 }
 
 int64 verify() {
     {
-        Task<void> s_partial = async { partial(); };
+        own Task<void> partialOwner = async { partial(); };
         yield();
     }
     yield();
     unsafe {
-        if (Handler.v_cancel != 1 || treeBalanced() != 1 || ClicksPending() != -2) { return -1; }
-        NativeCallback s_owner = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
-        if (!s_owner.isOpen()) { return -2; }
-        int64 v_old = treeBuild();
-        if (v_old <= 0 || treeLabel(v_old, "0") != 1 || settle() <= 0) { return -3; }
+        if (Handler.cancelValue != 1 || treeBalanced() != 1 || ClicksPending() != -2) { return -1; }
+        own NativeCallback ownerData = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
+        if (!ownerData.isOpen()) { return -2; }
+        int64 oldValue = treeBuild();
+        if (oldValue <= 0 || treeLabel(oldValue, "0") != 1 || settle() <= 0) { return -3; }
         click(); click(); click(); click(); click();
-        if (ClicksOverflow() != 1 || ClicksPending() != 1 || treeDelete(v_old) != 1) { return -4; }
-        int64 v_new = treeBuild();
-        if (v_new <= v_old || treeLabel(v_old, "bad") != 0 || treeDelete(v_old) != 0) { return -5; }
-        int64 v_left = 4;
-        while (v_left > 0) {
-            if (ClicksPending() != 1 || !s_owner.dispatchAsync() || Delivery.v_generation != 0) { return -6; }
-            v_left = v_left - 1;
+        if (ClicksOverflow() != 1 || ClicksPending() != 1 || treeDelete(oldValue) != 1) { return -4; }
+        int64 newValue = treeBuild();
+        if (newValue <= oldValue || treeLabel(oldValue, "bad") != 0 || treeDelete(oldValue) != 0) { return -5; }
+        int64 leftValue = 4;
+        while (leftValue > 0) {
+            if (ClicksPending() != 1 || !ownerData.dispatchAsync() || Delivery.generation != 0) { return -6; }
+            leftValue = leftValue - 1;
         }
-        if (ClicksPending() != 0 || treeLabel(v_new, "0") != 1 || settle() <= 0) { return -7; }
-        Handler.v_fail = true;
+        if (ClicksPending() != 0 || treeLabel(newValue, "0") != 1 || settle() <= 0) { return -7; }
+        Handler.failValue = true;
         click();
-        try { s_owner.dispatchAsync(); return -8; } catch (Rejected v_error) {}
-        Handler.v_fail = false;
-        if (ClicksPending() != 0 || Delivery.v_generation != 0) { return -9; }
+        try { ownerData.dispatchAsync(); return -8; } catch (Rejected errorValue) {}
+        Handler.failValue = false;
+        if (ClicksPending() != 0 || Delivery.generation != 0) { return -9; }
         click();
-        if (!s_owner.dispatchAsync() || Delivery.v_generation != v_new) { return -10; }
+        if (!ownerData.dispatchAsync() || Delivery.generation != newValue) { return -10; }
         // Close while the current tree and an undelivered click are still live.
         click();
         if (ClicksPending() != 1) { return -11; }
-        s_owner.close();
-        s_owner.close();
+        ownerData.close();
+        ownerData.close();
         if (treeBalanced() != 1 || ClicksPending() != -2) { return -12; }
     }
     return 42;

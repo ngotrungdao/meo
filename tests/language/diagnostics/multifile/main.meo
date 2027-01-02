@@ -2,20 +2,20 @@ import std.console { print };
 void main() {
     print(total(4));
     print(total(4, 5));
-    int64 v_dividend = 12;
-    print(total(v_dividend/3));
-    print(combine(1, v_right = tick(3), v_left = tick(2)));
+    int64 dividend = 12;
+    print(total(dividend/3));
+    print(combine(1, rightValue = tick(3), leftValue = tick(2)));
     print(even(6));
     print(odd(6));
-    Counter s_counter = new Counter();
-    print(s_counter.recurse(v_n = 4));
-    Total s_total = new Total();
-    Total w_total = s_total;
-    count(w_total, 4);
-    print(s_total.v_value);
+    own Counter counterOwner = new Counter();
+    print(counterOwner.recurse(nValue = 4));
+    own Total totalOwner = new Total();
+    weak Total totalView = &totalOwner;
+    count(totalView, 4);
+    print(totalOwner.valueData);
 }
 
-bool odd(int64 v_n) {
-    if (v_n == 0) { return false; }
-    return even(v_n - 1);
+bool odd(int64 nValue) {
+    if (nValue == 0) { return false; }
+    return even(nValue - 1);
 }

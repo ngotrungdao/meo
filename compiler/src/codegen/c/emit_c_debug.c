@@ -417,7 +417,7 @@ void emit_c_debug_statement_begin(EmitCContext *ctx, Statement *statement) {
                     size_t message_index = 0, index = 0;
                     Binding *message_field = NULL;
                     for (Binding *field = exception_struct->fields; field; field = field->next) {
-                        if (field->name && !strcmp(field->name, "v_message")) {
+                        if (field == exception_struct->message_field) {
                             message_field = field;
                             break;
                         }
@@ -503,7 +503,7 @@ static MeoDebugOwnership debug_binding_ownership(Binding *binding) {
 #include "../../debug/scalar_facts.h"
 
 static unsigned debug_scalar_kind(Type type) {
-#define MEO_SCALAR_KIND(storage, spelling, kind, primitive) if (type == storage) return kind;
+#define MEO_SCALAR_KIND(storage, spelling, kind, primitive, width) if (type == storage) return kind;
     MEO_DEBUG_SCALARS(MEO_SCALAR_KIND)
 #undef MEO_SCALAR_KIND
     StructType *st = struct_for_type(type);
@@ -521,6 +521,17 @@ static void debug_fields_for(Binding *owner, const char *prefix, unsigned depth,
                              MeoDebugField *rows, size_t *count, int tasks) {
     if (depth == 6 || *count >= 128)
         return;
+    /* A collection's class describes the leaf, never the list header.
+       Mark an element hop explicitly so a field cannot bypass indexing. */
+    if (owner->list_type && (!tasks || owner->class_type)) {
+        int tag = owner->list_type;
+        if (map_or_set_tag(tag) || value_list(tag) || weak_list(tag) ||
+            nested_list(tag) || !owner->class_type) return;
+        Binding item = {.type = EMBEDDED, .class_type = owner->class_type};
+        debug_fields_for(&item, prefix ? emit_c_format("%s.[]", prefix) : "[]",
+                         depth + 1, rows, count, tasks);
+        return;
+    }
     Binding *fields = NULL;
     Type storage = owner->type;
     if (tasks) {
@@ -594,8 +605,7 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope, Statement *la
         if (ctx->debug_tasks) {
             size_t type_id = debug_task_type(debug, binding);
             size_t head = debug_task_head(debug);
-            int named = (!strncmp(binding->name, "v_", 2) || !strncmp(binding->name, "s_", 2) ||
-                         !strncmp(binding->name, "w_", 2) ||
+            int named = (parameter || binding->declaration.range.file ||
                          (!strcmp(binding->name, "this") && binding->type == WEAK)) &&
                          !binding->native_pointer &&
                          !binding->static_member && !binding->exception_value;
@@ -615,7 +625,10 @@ void emit_c_debug_locals_sync(EmitCContext *ctx, Statement *scope, Statement *la
             local.c_name = emit_c_name("meo_closure_", binding->name);
         if (parameter ? parameter->exception_frame_storage : binding->exception_frame_storage)
             local.c_name = emit_c_name("meo_frame_", binding->name);
-        local.type = type_text;
+        StructType *layout = struct_for_type(binding->type);
+        local.type = layout && layout->receive_payload
+            ? emit_c_format(MEO_DEBUG_RECEIVE_PREFIX "%s>", type_name(layout->receive_payload))
+            : type_text;
         local.ownership = debug_binding_ownership(binding);
         local.parameter = parameter != NULL;
         local.field_count = field_count;

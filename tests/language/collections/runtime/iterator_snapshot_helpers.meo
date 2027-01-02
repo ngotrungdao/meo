@@ -1,40 +1,40 @@
 import std.console { print };
 
-string readLabel(string v_text) { return v_text; }
-int64 increment(int64 v_n) { return v_n + 1; }
-int64 nextItem(int64 v_n) { return increment(v_n); }
+string readLabel(string textValue2) { return textValue2; }
+int64 increment(int64 nValue) { return nValue + 1; }
+int64 nextItem(int64 nValue) { return increment(nValue); }
 
 class Words iterates Cursor {
-    string v_text;
-    int64 v_count;
+    string textValue2;
+    int64 countValue;
 }
 class Cursor {
-    string v_text;
-    int64 v_limit;
-    int64 v_index;
-    constructor(Words w_words) {
-        this.v_text = w_words?.v_text ?? "";
-        this.v_limit = w_words?.v_count ?? 0;
+    string textValue2;
+    int64 limitValue;
+    int64 indexValue;
+    constructor(weak Words words) {
+        this.textValue2 = words?.textValue2 ?? "";
+        this.limitValue = words?.countValue ?? 0;
     }
     bool advance() {
-        int64 v_limit = this?.v_limit;
-        if (this?.v_index >= v_limit) { return false; }
-        this?.v_index = nextItem(this?.v_index);
+        int64 limitValue = this?.limitValue;
+        if (this?.indexValue >= limitValue) { return false; }
+        this?.indexValue = nextItem(this?.indexValue);
         return true;
     }
     bool moveNext() { return this?.advance() ?? false; }
-    string label() { return readLabel(this?.v_text); }
+    string label() { return readLabel(this?.textValue2); }
     string current() { return this?.label() ?? ""; }
 }
 void main() {
-    Words s_words = new Words();
-    Words w_alias = s_words;
-    s_words.v_count = 2;
-    s_words.v_text = "old" + " value";
-    for (string v_item in s_words) {
-        w_alias?.v_count = 1;
-        w_alias?.v_text = "new" + " value";
-        print(v_item);
+    own Words wordsOwner = new Words();
+    weak Words aliasView = &wordsOwner;
+    wordsOwner.countValue = 2;
+    wordsOwner.textValue2 = "old" + " value";
+    for (string itemValue in wordsOwner) {
+        aliasView?.countValue = 1;
+        aliasView?.textValue2 = "new" + " value";
+        print(itemValue);
     }
-    for (string v_last in s_words) { print(v_last); }
+    for (string lastValue in wordsOwner) { print(lastValue); }
 }

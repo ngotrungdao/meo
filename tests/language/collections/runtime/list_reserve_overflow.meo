@@ -1,7 +1,7 @@
 class Note {}
 
 void main() {
-    List<embed Note> s_notes = new List<embed Note>();
-    s_notes.add(new Note());
-    s_notes.reserve(9223372036854775807);
+    own List<embed Note> notes = new List<embed Note>();
+    notes.add(new Note());
+    notes.reserve(9223372036854775807);
 }

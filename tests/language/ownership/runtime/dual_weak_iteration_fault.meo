@@ -1,7 +1,7 @@
 class Item {}
 void main() {
-    Map<weak Item, weak Item> s_map = new Map<weak Item, weak Item>();
-    Item s_item = new Item();
-    s_map[s_item] = s_item;
-    for (Item w_item in s_map) { s_map.remove(w_item); }
+    own Map<weak Item, weak Item> map = new Map<weak Item, weak Item>();
+    own Item itemOwner = new Item();
+    map[&itemOwner] = &itemOwner;
+    for (weak Item itemView in map) { map.remove(itemView); }
 }

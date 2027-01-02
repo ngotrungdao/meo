@@ -5,17 +5,17 @@ extern "C" void trial_launch();
 extern "C" int64 trial_early();
 
 void main() {
-    net.TcpListener s_listener = net.listen("127.0.0.1", 0);
-    net.TcpStream s_client = net.connectAsync("127.0.0.1", s_listener.localPort(), 3000);
-    net.TcpStream s_source = s_listener.acceptAsync(3000);
-    s_listener.close();
-    int64 v_early = 0;
-    unsafe { v_early = trial_early(); }
-    if (v_early == 1) { s_client.close(); }
+    own net.TcpListener listener = net.listen("127.0.0.1", 0);
+    own net.TcpStream client = net.connectAsync("127.0.0.1", listener.localPort(), 3000);
+    own net.TcpStream sourceOwner = listener.acceptAsync(3000);
+    listener.close();
+    int64 early = 0;
+    unsafe { early = trial_early(); }
+    if (early == 1) { client.close(); }
     unsafe { trial_launch(); }
-    if (v_early == 1) { return; }
-    // No access to s_source after this point.
-    NativeBuffer s_byte = new NativeBuffer(1);
-    NativeBuffer w_byte = s_byte;
-    if (s_client.readAsync(w_byte, 0, 1, 3000) != 0) { throw net.NetworkError("EOF", 1); }
+    if (early == 1) { return; }
+    // No access to sourceOwner after this point.
+    own NativeBuffer byteOwner = new NativeBuffer(1);
+    weak NativeBuffer byteView = byteOwner;
+    if (client.readAsync(byteView, 0, 1, 3000) != 0) { throw net.NetworkError("EOF", 1); }
 }

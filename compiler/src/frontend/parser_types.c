@@ -90,7 +90,7 @@ TypePattern *parser_type_pattern(Parser *p, int object_qualifier) {
         require(p, ">");
         p->type_depth--;
     }
-    pattern->nullable = take(p, "?");
+    parser_check_value_suffix(p);
     return pattern;
 }
 
@@ -131,17 +131,11 @@ Token parser_named_type(Parser *p) {
     return name;
 }
 
-Type parser_nullable_named_struct(Token name) {
-    if ((!name.generic_type && find_class(name)) || generic_class_export(name) >= 0)
-        fail("only value types can be marked nullable");
-    StructType *structure = intern_struct(name);
-    structure->value_use = name;
-    if (structure->native_opaque)
-        fail("opaque C struct '%s' cannot be a nullable value", name.text);
-    Type type = nullable_type(structure->type);
-    if (!type)
-        fail("only value types can be marked nullable");
-    return type;
+void parser_check_value_suffix(Parser *p) {
+    if (equal(p->token.text, "?")) {
+        locate(p->token);
+        fail("nullable value types were removed; resolve guarded values with ?? or use a status record");
+    }
 }
 
 static StructType *receive_result(Type message, Token use) {
@@ -224,13 +218,7 @@ Type parser_type(Parser *p) {
         if (structure->native_opaque)
             fail("opaque C struct '%s' cannot be used as a value or collection element", structure->name.text);
     }
-    if (take(p, "?")) {
-        if (is_native_pointer(type))
-            fail("%s is already nullable", type_name(type));
-        type = nullable_type(type);
-        if (!type)
-            fail("only value types can be marked nullable");
-    }
+    parser_check_value_suffix(p);
     return type;
 }
 
@@ -486,6 +474,7 @@ void parser_deferred_field(Parser *p, GenericClass *owner) {
     if (!take(&type, "public")) take(&type, "protected");
     take(&type, "static");
     parser_final(&type);
+    parser_role(&type);
     type.type_parameters = owner->parameters;
     DeferredFieldType *fields = owner->field_types;
     if (skip_type(&type, 0, &fields) && type.token.kind == NAME) {
@@ -553,13 +542,8 @@ TypeArgument *parser_type_list(Parser *p, int call) {
             Token unresolved = reference_name(p, &runtime);
             check_generic_reference(unresolved, runtime, NULL, LIST_NONE, 0);
             argument->unresolved_name = parser_generic_suffix(p, unresolved);
-            if (take(p, "?")) {
-                argument->type = parser_nullable_named_struct(argument->unresolved_name);
-                argument->unresolved_name = (Token){0};
-            }
         }
-        if (equal(p->token.text, "?"))
-            fail("only value types can be marked nullable");
+        parser_check_value_suffix(p);
         if (argument->type && argument->type != OBJECT && !value_type_candidate(argument->type)) {
             locate(name);
             require_generic_pointer_free(argument->type);

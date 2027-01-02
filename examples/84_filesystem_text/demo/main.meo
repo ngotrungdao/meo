@@ -4,16 +4,16 @@ import std.filesystem as fs;
 
 void main() {
     try {
-        string v_message = fs.readText("message.txt");
-        print(v_message.trim());
-        print(v_message.byteLength() > 0);
-    } catch (fs.FileError v_limitError) {
-        print(v_limitError.v_operation);
+        string messageValue = fs.readText("message.txt");
+        print(messageValue.trim());
+        print(messageValue.byteLength() > 0);
+    } catch (fs.FileError limitError) {
+        print(limitError.operationValue);
     }
 
     try {
         fs.readText("message.txt", 3);
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
     }
 }

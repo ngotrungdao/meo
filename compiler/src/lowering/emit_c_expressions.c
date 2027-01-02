@@ -203,6 +203,13 @@ Value emit_c_lowering_lower(EmitCContext *ctx, Expression *e, Type expected) {
     expected = base_value_type(expected);
     locate(e->token);
     switch (e->kind) {
+    case PROJECT_WEAK: {
+        Binding *view = lookup_binding(e);
+        Value held = emit_c_lowering_weak_result_temporary(ctx);
+        const char *handle = emit_c_lowering_acquire_weak(ctx, e->left, view->class_type, view->list_type);
+        fprintf(ctx->output, "    %s = %s;\n", held.code, handle);
+        return held;
+    }
     case CAST:
         return lower_cast(ctx, e);
     case TYPE_TEST:

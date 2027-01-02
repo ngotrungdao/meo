@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Retain native pointer nullability metadata and omission policies. They do not authorize optional Meo value storage. The earlier examples below describe the Phase 47 baseline.
+
 ## Generate private calls and child constructors
 
 Use [reviewed_calls](../../scripts/native_bindings.py) in a local Python
@@ -261,7 +263,7 @@ before accepting a header.
 
 For [lists of text records](../../tests/interop/replies/native_reply_text_tests.py),
 set `inputs` to `["copy List<Label>"]` and add
-`"text_records":{"Label":["v_title","v_detail"]}` inside `reply`.
+`"text_records":{"Label":["title","detail"]}` inside `reply`.
 Keep the `text` and `snapshots` contracts. The generator emits
 `record Label` once with non-null string fields in that exact
 order. Every use of the same name must agree. The C count is the total
@@ -303,7 +305,7 @@ The [C prototype](../../tests/interop/replies/scalar166a/scalar.h) must match
 The generator emits a direct binding.
 
 ```meo
-extern "C" bool scalar_accept(int64 v_seed, c_reply<int64, bool> v_policy);
+extern "C" bool scalar_accept(int64 seedValue, c_reply<int64, bool> policyValue);
 ```
 
 Specify both `input` and `output` using the exact [Meo scalar names](callbacks.md#synchronous-scalar-replies). Use `uint32` for

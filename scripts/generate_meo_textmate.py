@@ -137,7 +137,7 @@ def render():
                     {"name": "keyword.declaration.meo",
                      "match": word_pattern(words["DECLARATION"])},
                     {"name": "storage.modifier.meo",
-                     "match": r"\bfinal\b(?=\s+[\w.]+\??\s+v_\w+)"},
+                     "match": r"\bfinal\b(?=\s+[\w.]+\??\s+\w+)"},
                     {"name": "storage.modifier.meo",
                      "match": r"\bnoncopyable\b(?=\s+(?:abstract\s+)?class\b)"},
                     {"name": "storage.modifier.meo",

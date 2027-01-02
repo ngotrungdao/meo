@@ -1,8 +1,8 @@
 interface Job { void work(); }
 class Worker implements Job { void work() { yield(); } }
-void run(Job w_job) { w_job?.work(); }
+void run(weak Job jobView) { jobView?.work(); }
 void main() {
-    Worker s_worker = new Worker();
-    Worker w_worker = s_worker;
-    try {} finally { run(w_worker); }
+    own Worker workerOwner = new Worker();
+    weak Worker worker = &workerOwner;
+    try {} finally { run(worker); }
 }

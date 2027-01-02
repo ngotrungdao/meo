@@ -1,5 +1,5 @@
-import std.console { print }; class Counter { int64 v_number; }
+import std.console { print }; class Counter { int64 numberValue; }
 void main() {
-    Counter w_counter;
-    print(w_counter.v_number);
+    weak Counter counterView;
+    print(counterView.numberValue);
 }

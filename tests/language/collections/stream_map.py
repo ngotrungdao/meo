@@ -27,18 +27,18 @@ def project(root, compiler, live):
         raise RuntimeError("missing connection did not short-circuit")
     old = exe.read_bytes()
     print("PASS static map initialization and absent key skips arguments", flush=True)
-    site = "Server.s_peers.insert(1, s_listener.acceptAsync(3000));"
+    site = "Server.peers.insert(1, listener.acceptAsync(3000));"
     for replacement, reason in [
-        ("Server.s_peers.insert(1, s_client);", "direct listener.acceptAsync"),
-        ('Server.s_peers.insert(1, net.connectAsync("127.0.0.1", 0));', "direct listener.acceptAsync"),
-        ("Server.s_peers.replace(1, s_listener.acceptAsync(10));", "require removal"),
-        ("Server.s_peers[1].readAsync(s_data, 0, 1, 10);", "map[key]?."),
-        ("Server.s_peers[1]?.close();", "only readAsync and writeAsync"),
-        ("bool v_bad = Server.s_peers[1] == null;", "do not expose"),
-        ("Task<void> s_bad = async { " + site + " };", "cannot capture strong owner"),
+        ("Server.peers.insert(1, client);", "direct listener.acceptAsync"),
+        ('Server.peers.insert(1, net.connectAsync("127.0.0.1", 0));', "direct listener.acceptAsync"),
+        ("Server.peers.replace(1, listener.acceptAsync(10));", "require removal"),
+        ("Server.peers[1].readAsync(dataOwner, 0, 1, 10);", "map[key]?."),
+        ("Server.peers[1]?.close();", "only readAsync and writeAsync"),
+        ("bool badValue = Server.peers[1] == null;", "do not expose"),
+        ("own Task<void> badOwner = async { " + site + " };", "cannot capture strong owner"),
         ("atomic { " + site + " }", "atomic"),
-        ("atomic { Server.s_peers[1]?.readAsync(s_data, 0, 1, 1); }", "atomic"),
-        ("Map<int64, embed net.TcpStream> s_local = new Map<int64, embed net.TcpStream>();", "TcpStream"),
+        ("atomic { Server.peers[1]?.readAsync(dataOwner, 0, 1, 1); }", "atomic"),
+        ("own Map<int64, embed net.TcpStream> local = new Map<int64, embed net.TcpStream>();", "TcpStream"),
     ]:
         src.write_text(body.replace(site, replacement), encoding="utf8")
         p = run(app, compiler, "check", status=1)

@@ -1,30 +1,31 @@
 exception Wrong {}
 exception Stop {}
-class Trace { static int64 v_order = 0; }
-void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
-int64 step(int64 v_n) {
-    Trace.v_order = Trace.v_order * 10 + v_n;
-    return v_n;
+class Trace { static int64 order = 0; }
+void check(bool okValue) { if (!okValue) { throw Wrong(); } }
+int64 step(int64 nValue) {
+    Trace.order = Trace.order * 10 + nValue;
+    return nValue;
 }
 string make() { step(1); return "first" + " part"; }
 string stop() { step(2); throw Stop(); }
-string nested(int64 v_n) { return `[${v_n}]`; }
+string nested(int64 nValue) { return `[${nValue}]`; }
 void main() {
     check(`` == "" && `literal` == "literal");
     check(`${make()}:${nested(step(2))}:${step(3)}` == "first part:[2]:3");
-    check(Trace.v_order == 123);
-    Trace.v_order = 0;
+    check(Trace.order == 123);
+    Trace.order = 0;
     try {
-        string v_unused = `${make()}${stop()}${step(3)}`;
+        string unusedValue = `${make()}${stop()}${step(3)}`;
         throw Wrong();
-    } catch (Stop v_error) { check(Trace.v_order == 12); }
-    int64? v_none = null;
-    int64? v_some = 9;
-    string? v_text = null;
-    check(`${null}:${v_none}:${v_text}:${v_some}` == "null:null:null:9");
-    string v_zero = (0).toChar4().toString();
-    string v_long = "abcdef".repeat(200);
-    string v_result = `${v_long}${v_zero}${true}${v_long}`;
-    check(v_result == v_long + v_zero + "true" + v_long);
-    check(v_result.byteLength() == 2405);
+    } catch (Stop errorValue) { check(Trace.order == 12); }
+    own Map<int64,string> texts = new Map<int64,string>();
+    string none = texts[0] ?? "null";
+    int64 some = 9;
+    string textValue2 = texts[1] ?? "null";
+    check(`null:${none}:${textValue2}:${some}` == "null:null:null:9");
+    string zeroValue = (0).toChar4().toString();
+    string longValue = "abcdef".repeat(200);
+    string resultValue = `${longValue}${zeroValue}${true}${longValue}`;
+    check(resultValue == longValue + zeroValue + "true" + longValue);
+    check(resultValue.byteLength() == 2405);
 }

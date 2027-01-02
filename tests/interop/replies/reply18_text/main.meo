@@ -1,15 +1,15 @@
 module captions;
 import std.console { print };
 record Label {
-    string v_title;
-    string v_detail;
+    string title;
+    string detail;
 }
-extern "C" int64 labels(int64 v_mode, c_reply<(copy List<Label>), int64> limits(168, 4) v_handler);
-int64 readLabels(List<Label> w_rows) {
-    if ((w_rows?.count() ?? 0) == 0) { return 17; }
-    Label v_a = w_rows?.[0] ?? Label("", "");
-    Label v_b = w_rows?.[1] ?? Label("", "");
-    if (v_a.v_title == v_b.v_title && v_a.v_title != "a" && v_a.v_detail == "" && v_b.v_detail == "ok") {
+extern "C" int64 labels(int64 modeValue, c_reply<(copy List<Label>), int64> limits(168, 4) handlerValue);
+int64 readLabels(weak List<Label> rowsView) {
+    if ((rowsView?.count() ?? 0) == 0) { return 17; }
+    Label aValue = rowsView?.[0] ?? Label("", "");
+    Label bValue = rowsView?.[1] ?? Label("", "");
+    if (aValue.title == bValue.title && aValue.title != "a" && aValue.detail == "" && bValue.detail == "ok") {
         return 42;
     }
     return 0;

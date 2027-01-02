@@ -74,12 +74,12 @@ def direct(compiler, root):
     header = h.read_text()
     spans = {}
     for record, field, before, after in (
-            ("Point", "v_x", "Coordinate x;", "Coordinate missing;"),
-            ("Point", "v_x", "Coordinate x;", "unsigned int x;"),
-            ("Point", "v_x", "Coordinate x; unsigned int y;", "unsigned int y; Coordinate x;"),
-            ("LocalPair", "v_delta", "int delta;", "int missing;"),
-            ("LocalPair", "v_delta", "int delta;", "unsigned int delta;"),
-            ("LocalPair", "v_first", "struct Point first; int delta;", "int delta; struct Point first;"),
+            ("Point", "xValue", "Coordinate x;", "Coordinate missing;"),
+            ("Point", "xValue", "Coordinate x;", "unsigned int x;"),
+            ("Point", "xValue", "Coordinate x; unsigned int y;", "unsigned int y; Coordinate x;"),
+            ("LocalPair", "deltaValue", "int delta;", "int missing;"),
+            ("LocalPair", "deltaValue", "int delta;", "unsigned int delta;"),
+            ("LocalPair", "firstValue", "struct Point first; int delta;", "int delta; struct Point first;"),
             ("Point", "", "unsigned int y;", "unsigned int y; int extra;"),
             ("LocalPair", "", "int delta;", "int delta; int extra;")):
         put(h, header.replace(before, after))
@@ -94,10 +94,10 @@ def direct(compiler, root):
     put(h, header)
     print("PASS direct calls and header rollback", spans, flush=True)
     for original, replacement, message in (
-            ("c_int v_x", "int32[3] v_x", "C struct array fields require uint8 or c_int elements"),
+            ("c_int xValue", "int32[3] xValue", "C struct array fields require uint8 or c_int elements"),
             ("int64 later()", 'extern "C" c_short other() as "invocations";\nint64 later()',
              "conflicting external declarations"),
-            ("v_box, v_box, 65", "v_pair, v_box, 65", "C pointer argument requires a matching non-null local")):
+            ("boxValue, boxValue, 65", "pairValue, boxValue, 65", "C pointer argument requires a matching non-null local")):
         put(path, program.replace(original, replacement))
         first = None
         for cmd in ("check", "build"):
@@ -114,7 +114,7 @@ def direct(compiler, root):
         lsp_rejection(compiler, app, path, message, line)
         print("PASS check/build/LSP", message, flush=True)
     for code, message in ((32768, "c_short argument out of range"), (-1, "invalid Unicode scalar")):
-        put(path, program.replace("v_box, 65", f"v_box, {code}"))
+        put(path, program.replace("boxValue, 65", f"boxValue, {code}"))
         run(compiler, "run", cwd=app, error=message)
     put(path, program)
     require(run(compiler, "run", cwd=app).splitlines() == expected, "repaired direct project")

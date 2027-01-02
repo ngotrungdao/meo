@@ -1,134 +1,134 @@
 import std.console { print }; alias Selector<T : object> = weak T Function(weak T);
 alias BoxReader<T : object> = weak Box<T> Function();
 alias Reader = weak Item Function();
-exception Failure { int64 v_code; }
+exception Failure { int64 codeValue; }
 
 class Item {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
     weak Item self() { return this; }
 }
 
 interface Source { weak Item get(); }
 class Box<T : object> {}
 class Viewer<T : unmanaged> {
-    T v_tag;
-    weak Item read(Item w_item) { return w_item; }
-    weak U keep<U : object>(U w_item) { return w_item; }
+    T tagValue;
+    weak Item read(weak Item itemView) { return itemView; }
+    weak U keep<U : object>(weak U itemView) { return itemView; }
 }
 
 class Shelf implements Source {
-    Item e_item;
+    embed Item itemChild = new Item("initial");
 
-    virtual weak Item get() { return this?.e_item; }
-    weak T echo<T : object>(T w_value) { return w_value; }
+    virtual weak Item get() { return this?.itemChild; }
+    weak T echo<T : object>(weak T valueView) { return valueView; }
     weak Box<T> emptyBox<T : object>() { return null; }
     static weak T none<T : object>() { return null; }
 }
 
 class Registry {
-    static Item w_saved;
-    static Item w_none = none();
-    static int64 v_finally;
+    static weak Item saved;
+    static weak Item noneView = none();
+    static int64 finallyValue;
 }
 
-weak Item identity(Item w_item) { return w_item; }
-weak T keep<T : object>(T w_value) { return w_value; }
+weak Item identity(weak Item itemView) { return itemView; }
+weak T keep<T : object>(weak T valueView) { return valueView; }
 weak T none<T : object>() { return null; }
 weak Box<T> noBox<T : object>() { return null; }
-weak Source source(Source w_source) { return w_source; }
-weak Item replaceAndReturn(Item w_item, Shelf w_shelf) {
-    w_shelf?.e_item = new Item("coffee");
-    return w_item;
+weak Source source(weak Source sourceView) { return sourceView; }
+weak Item replaceAndReturn(weak Item itemView, weak Shelf shelfView) {
+    shelfView?.itemChild = new Item("coffee");
+    return itemView;
 }
 
-weak Item finish(Item w_item) {
-    try { return w_item; }
-    finally { Registry.v_finally = Registry.v_finally + 1; }
+weak Item finish(weak Item itemView) {
+    try { return itemView; }
+    finally { Registry.finallyValue = Registry.finallyValue + 1; }
 }
 
-weak Item failFinally(Item w_item) {
-    try { return w_item; }
+weak Item failFinally(weak Item itemView) {
+    try { return itemView; }
     finally { throw Failure(7); }
 }
 
-weak Item recover(Item w_first, Item w_second) {
+weak Item recover(weak Item firstView, weak Item secondView) {
     try {
-        try { return w_first; }
+        try { return firstView; }
         finally { throw Failure(8); }
-    } catch (Failure v_error) {
-        return w_second;
+    } catch (Failure errorValue) {
+        return secondView;
     }
 }
 
 void main() {
     // The return cleanup increments an already initialized static.
-    Registry.v_finally = 0;
-    Item w_expired;
-    Reader v_expiredReader;
+    Registry.finallyValue = 0;
+    weak Item expiredView;
+    Reader expiredReader;
     {
-        Shelf s_shelf = new Shelf();
-        Shelf w_ref_shelf = s_shelf;
-        s_shelf.e_item = new Item(`tea ${42}`);
-        Shelf w_shelf = s_shelf;
-        Source w_source = s_shelf;
-        Source w_returnedSource = source(w_ref_shelf);
-        Item w_child = s_shelf.e_item;
-        Item w_item = identity(w_child);
-        print(w_item?.v_name == "tea 42");
-        print(identity(w_item)?.v_name == "tea 42");
-        print(w_item?.self()?.v_name == "tea 42");
-        Viewer<int64> s_viewer = new Viewer<int64>();
-        s_viewer.v_tag = 1;
-        print(s_viewer.read(w_item)?.v_name == "tea 42");
-        print(s_viewer.keep(w_item)?.v_name == "tea 42");
-        print(w_shelf?.get()?.v_name == "tea 42");
-        print(w_source?.get()?.v_name == "tea 42");
-        print(w_returnedSource?.get()?.v_name == "tea 42" && Registry.w_none == null);
-        Item w_generic = keep(w_child);
-        print(w_generic?.v_name == "tea 42");
-        Item w_none = none();
-        Item w_staticNone = Shelf.none();
-        print(w_none == null && w_staticNone == null);
-        Box<Item> w_box = noBox();
-        BoxReader<Item> v_emptyBox = s_shelf.emptyBox;
-        Box<Item> w_boundBox = v_emptyBox();
-        print(w_box == null && w_boundBox == null);
+        own Shelf shelf = new Shelf();
+        weak Shelf ref_shelf = &shelf;
+        shelf.itemChild = new Item(`tea ${42}`);
+        weak Shelf shelfView = &shelf;
+        weak Source sourceView = &shelf;
+        weak Source returnedSource = source(ref_shelf);
+        weak Item childView = &shelf.itemChild;
+        weak Item itemView = identity(childView);
+        print((itemView?.nameValue ?? "") == "tea 42");
+        print((identity(itemView)?.nameValue ?? "") == "tea 42");
+        print((itemView?.self()?.nameValue ?? "") == "tea 42");
+        own Viewer<int64> viewer = new Viewer<int64>();
+        viewer.tagValue = 1;
+        print((viewer.read(itemView)?.nameValue ?? "") == "tea 42");
+        print((viewer.keep(itemView)?.nameValue ?? "") == "tea 42");
+        print((shelfView?.get()?.nameValue ?? "") == "tea 42");
+        print((sourceView?.get()?.nameValue ?? "") == "tea 42");
+        print((returnedSource?.get()?.nameValue ?? "") == "tea 42" && Registry.noneView == null);
+        weak Item generic = keep(childView);
+        print((generic?.nameValue ?? "") == "tea 42");
+        weak Item noneView = none();
+        weak Item staticNone = Shelf.none();
+        print(noneView == null && staticNone == null);
+        weak Box<Item> boxView = noBox();
+        BoxReader<Item> emptyBoxValue = shelf.emptyBox;
+        weak Box<Item> boundBox = emptyBoxValue();
+        print(boxView == null && boundBox == null);
 
-        Selector<Item> v_identity = identity;
-        Item w_callable = v_identity(w_item);
-        print(w_callable?.v_name == "tea 42");
-        Selector<Item> v_bound = s_shelf.echo;
-        print(v_bound(w_item)?.v_name == "tea 42");
-        Selector<Item> s_closure = (Item w_value) { return w_value; };
-        print(s_closure(w_item)?.v_name == "tea 42");
-        identity(w_item);
-        Reader v_reader = w_shelf?.get;
-        print(v_reader()?.v_name == "tea 42");
-        v_expiredReader = v_reader;
-        Registry.w_saved = finish(w_item);
-        print(Registry.w_saved?.v_name == "tea 42" && Registry.v_finally == 1);
+        Selector<Item> identityValue = identity;
+        weak Item callable = identityValue(itemView);
+        print((callable?.nameValue ?? "") == "tea 42");
+        Selector<Item> boundValue = shelf.echo;
+        print((boundValue(itemView)?.nameValue ?? "") == "tea 42");
+        own Selector<Item> closure = (weak Item valueView) { return valueView; };
+        print((closure(itemView)?.nameValue ?? "") == "tea 42");
+        identity(itemView);
+        Reader readerValue = shelfView?.get;
+        print((readerValue()?.nameValue ?? "") == "tea 42");
+        expiredReader = readerValue;
+        Registry.saved = finish(itemView);
+        print((Registry.saved?.nameValue ?? "") == "tea 42" && Registry.finallyValue == 1);
         try {
-            Item w_failed = failFinally(w_item);
+            weak Item failed = failFinally(itemView);
             print(false);
-        } catch (Failure v_error) {
-            print(v_error.v_code == 7);
+        } catch (Failure errorValue) {
+            print(errorValue.codeValue == 7);
         }
-        Item s_other = new Item("other");
-        Item w_other = s_other;
-        print(recover(w_item, w_other)?.v_name == "other");
-        w_expired = w_item;
-        Item w_replaced = replaceAndReturn(w_item, w_ref_shelf);
-        print(w_item == null && w_expired == null && w_replaced == null);
-        print(w_shelf?.get()?.v_name == "coffee");
-        print(Registry.w_saved == null);
+        own Item otherOwner = new Item("other");
+        weak Item otherView = &otherOwner;
+        print((recover(itemView, otherView)?.nameValue ?? "") == "other");
+        expiredView = itemView;
+        weak Item replaced = replaceAndReturn(itemView, ref_shelf);
+        print(itemView == null && expiredView == null && replaced == null);
+        print((shelfView?.get()?.nameValue ?? "") == "coffee");
+        print(Registry.saved == null);
     }
-    print(v_expiredReader() == null);
-    Item w_expiredLocal;
+    print(expiredReader() == null);
+    weak Item expiredLocal;
     {
-        Item s_local = new Item(`temporary ${1}`);
-        Item w_local = s_local;
-        w_expiredLocal = identity(w_local);
+        own Item local = new Item(`temporary ${1}`);
+        weak Item localView = &local;
+        expiredLocal = identity(localView);
     }
-    print(w_expiredLocal == null);
+    print(expiredLocal == null);
 }

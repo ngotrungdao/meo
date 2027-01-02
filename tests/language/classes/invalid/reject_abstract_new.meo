@@ -1,4 +1,4 @@
 abstract class Animal { abstract void speak(); }
 void main() {
-    Animal s_animal = new Animal();
+    own Animal animalOwner = new Animal();
 }

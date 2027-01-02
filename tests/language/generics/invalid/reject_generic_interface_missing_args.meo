@@ -1,2 +1,2 @@
 interface Reader<T : value> { T read(); }
-void main() { Reader w_reader; }
+void main() { weak Reader reader; }

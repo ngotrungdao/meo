@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** package API · **Owner:** standard library
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Keep a missing group distinct from a successful empty match. The earlier examples below describe the Phase 47 baseline.
+
 Use the current `std.regex` package and its [caller-owned results](../guides/migration.md). For a fixed
 delimiter or exact text search, keep using `std.text` or the ordinary
 [string operations](../language/strings.md#string-values). They avoid the
@@ -20,18 +22,18 @@ import std.regex;
 import std.console { print };
 
 void main() {
-    regex.Pattern s_id = new regex.Pattern("(?<name>\\p{L}+)-([0-9]+)");
-    print(s_id.matches("Café-42"));
-    regex.Pattern w_id = s_id;
-    regex.Results s_hits = new regex.Results(w_id, "🙂 Café-42", 4);
-    if (s_hits.count() > 0) {
-        regex.Span s_whole = new regex.Span();
-        regex.Span w_whole = s_whole;
-        s_hits.at(0, w_whole);
-        print(s_whole.v_start);
-        print(s_hits.text(0, 1) ?? "");
+    own regex.Pattern id = new regex.Pattern("(?<name>\\p{L}+)-([0-9]+)");
+    print(id.matches("Café-42"));
+    weak regex.Pattern idView = &id;
+    own regex.Results hits = new regex.Results(idView, "🙂 Café-42", 4);
+    if (hits.count() > 0) {
+        own regex.Span whole = new regex.Span();
+        weak regex.Span wholeView = &whole;
+        hits.at(0, wholeView);
+        print(whole.startValue);
+        print(hits.text(0, 1));
     }
-    print(s_id.expandAll("Café-42", "$2/${name}", 80));
+    print(id.expandAll("Café-42", "$2/${name}", 80));
 }
 ```
 
@@ -43,12 +45,12 @@ their scalar spans into one document. The search reuses a compiled pattern
 and drops each file's results before opening the next file.
 
 - `regex.matches(text, pattern)` compiles once per call. Reuse a local
-  `regex.Pattern s_p = new regex.Pattern(pattern);` for repeated work.
-  Pass a weak view such as `regex.Pattern w_p = s_p;` to a constructor.
+  `regex.Pattern pOwner = new regex.Pattern(pattern);` for repeated work.
+  Pass a weak view such as `regex.Pattern pView = pOwner;` to a constructor.
   Use weak views of caller-owned spans, statistics and lists for output parameters.
-- `s_p.matches(text)` requires the **whole** input. `s_p.find(text, w_span)`
+- `pOwner.matches(text)` requires the **whole** input. `pOwner.find(text, spanView)`
   fills a caller-owned `regex.Span` and returns true for a match.
-  The fields `v_start` and `v_end` are
+  The fields `startValue` and `endValue` are
   zero-based `int64` scalar indices. The start is inclusive, the end exclusive.
   An empty span is a successful match.
 - Search prefers the earliest start and then the first successful alternative.
@@ -86,33 +88,33 @@ assertion, lookaround, recursion, backreference or embedded code.
 
 ## Captures and output
 
-Create `new regex.Results(w_p, text, maxMatches)` in a strong local or
+Create `new regex.Results(pView, text, maxMatches)` in a strong local or
 embedded field. It owns the input value, names and spans independently of the
-compiled pattern. `count()` returns the match count. `at(i, w_span)` writes
-group zero into a caller-owned `regex.Span`. `group(i, g, w_span)` and
-`named(i, name, w_span)` return true for participating captures.
+compiled pattern. `count()` returns the match count. `at(i, spanView)` writes
+group zero into a caller-owned `regex.Span`. `group(i, g, spanView)` and
+`named(i, name, spanView)` return true for participating captures.
 `text(i, g)` explicitly
 copies the substring, so request it only for groups you need. Group zero is
 the entire match. Groups are numbered from one in opening order. Names are
 unique ASCII identifiers, starting with a letter or underscore.
 
-An unmatched group yields false and `text(i, g)` returns null. A participating empty group yields a span
+An unmatched group yields false and `text(i, g)` throws `PatternError`. A participating empty group yields a span
 of length zero and text `""`. Repetition records the last successful capture
 along the winning path. A zero-width loop stops when it would revisit the
-same instruction at the same input position. `s_p.groupCount()` includes
-group zero. `s_p.groupName(g)` returns an empty string for unnamed groups.
+same instruction at the same input position. `pOwner.groupCount()` includes
+group zero. `pOwner.groupName(g)` returns an empty string for unnamed groups.
 
 | Operation | Behavior |
 | --- | --- |
-| `s_p.replaceFirst(text, literal, maxBytes)` | Replace just the first match |
-| `s_p.replaceAll(text, literal, maxBytes)` | Replace every match with literal text, including literal dollar signs |
-| `s_p.expandAll(text, template, maxBytes)` | Expand `$0`, numbered groups, `${name}` and `$$`. Validate references even on a miss. Unmatched captures contribute empty text. |
-| `new regex.Parts(w_p, text, maxItems)` | Owned split with `count()` and `at(i)`. Keep leading, trailing and adjacent empty fields. Omit separators and their captures. |
+| `pOwner.replaceFirst(text, literal, maxBytes)` | Replace just the first match |
+| `pOwner.replaceAll(text, literal, maxBytes)` | Replace every match with literal text, including literal dollar signs |
+| `pOwner.expandAll(text, template, maxBytes)` | Expand `$0`, numbered groups, `${name}` and `$$`. Validate references even on a miss. Unmatched captures contribute empty text. |
+| `new regex.Parts(pView, text, maxItems)` | Owned split with `count()` and `at(i)`. Keep leading, trailing and adjacent empty fields. Omit separators and their captures. |
 
-For an existing list, `s_p.appendSpans(text, w_spans, maxMatches)` appends
+For an existing list, `pOwner.appendSpans(text, spansView, maxMatches)` appends
 `List<embed regex.Span>` entries in group order for each hit.
-Check `v_matched` for each entry before reading its bounds. The stride is
-`groupCount()`. `s_p.appendParts(text, w_strings, maxItems)` appends to a
+Check `matched` for each entry before reading its bounds. The stride is
+`groupCount()`. `pOwner.appendParts(text, stringsView, maxItems)` appends to a
 `List<string>`. The caller owns the lists. An error rolls back appended items.
 A list can retain increased capacity. Do not append during iteration.
 
@@ -135,7 +137,7 @@ items without truncation. Splitting always produces at least the tail field.
 
 `regex.PatternError` covers invalid syntax, invalid references, expired arguments
 and bad indices. `regex.LimitError` reports a resource bound. Both have
-`v_reason` and `v_offset`. An offset identifies a scalar in the relevant pattern,
+`reasonValue` and `offsetValue`. An offset identifies a scalar in the relevant pattern,
 template or input, with `-1` for errors without a position. Whole-pattern size
 rejection is reported at zero. Catch each with a typed Meo catch. Ordinary
 misses do not throw. Allocation failure follows [Meo's cleanup rules](../memory/ownership.md).
@@ -164,9 +166,9 @@ For a fixed pattern, a single search or full match takes linear work in the
 input length. Each instruction is visited at most once per position. Class
 membership uses binary search. Capture copying adds work proportional to the
 group count. Repeated searches may rescan a suffix after a higher-priority
-branch fails. The operation shares a finite work budget. `s_p.measure(text, w_stats)`
+branch fails. The operation shares a finite work budget. `pOwner.measure(text, statsView)`
 runs a first search and fills a caller-owned `regex.Stats` with instruction visits
-(`v_visits`), interval probes (`v_classes`) and metered work (`v_work`,
+(`visits`), interval probes (`classes`) and metered work (`workValue`,
 including state-slot copies). These are counters, not elapsed times.
 
 All regex code ships as Meo. The [Unicode table](../../stdlib/regex/src/regex/unicode.meo)

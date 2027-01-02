@@ -44,6 +44,7 @@ typedef struct {
     GenericTypeUse *generic_type;
     SourceRange range;
     int final_decl;
+    char written_role;
 } Token;
 typedef struct ImportSelection {
     Token name;
@@ -304,7 +305,7 @@ ReferenceTraits reference_traits(int tag, RuntimeType runtime);
 int map_key_supported(Type type);
 typedef enum {
     LITERAL, VARIABLE, CALL, NEGATE, BINARY, FIELD, NEW_OBJECT, INDEX, METHOD, SWITCH_EXPRESSION,
-    LAMBDA, CAST, TYPE_TEST, TRANSFER, AWAIT, LOGICAL_NOT
+    LAMBDA, CAST, TYPE_TEST, TRANSFER, AWAIT, LOGICAL_NOT, PROJECT_WEAK
 } ExpressionKind;
 typedef enum { SWITCH_CONSTANT, SWITCH_NULL, SWITCH_TYPE, SWITCH_DEFAULT } SwitchPatternKind;
 typedef struct SwitchPattern {
@@ -491,6 +492,7 @@ struct StructType {
     int exception_type;
     Token catch_use;
     int enum_type, flags_type;
+    int operation_result; /* Returned by an ordinary top-level function. */
     int boundary_record; /* A source record, distinct from native and compiler-defined types. */
     int channel_payload; /* Visiting (-1) or validated height of a channel payload. */
     int library_depth; /* Export dependencies include collection elements, unlike native layout. */
@@ -506,6 +508,7 @@ struct StructType {
     int exported;
     Module *module;
     Binding *fields;
+    Binding *message_field;
     struct EnumMember *enum_members;
     struct EnumMember *flags_none, *flags_all;
     struct Function *methods; /* Enum methods only. */
@@ -534,6 +537,7 @@ typedef struct Class {
     int indexed;
     struct Class *base;
     int ordered;
+    int finite_children; /* A finite tree can satisfy all mandatory child slots. */
     int abstract_class, interface_type, noncopyable;
     int generated_closure;
     int copy_depth; /* 0 unchecked, -1 visiting, positive verified ownership depth */
@@ -881,7 +885,9 @@ int flow_receiver_boundary(Expression *e);
 Binding *flow_read(Binding *declared);
 int binding_assignable(Binding *source, Class *expected);
 int flow_present(Binding *binding);
-void require_received(Binding *binding);
+int receive_member_available(StructType *result, const char *name, Binding *binding);
+void require_received(Expression *field);
+void require_argument_role(Expression *arg, Binding *source, unsigned role);
 void flow_local_initializer(Binding *dest, Expression *value);
 void flow_stored(Statement *statement);
 FlowState flow_snapshot(void);

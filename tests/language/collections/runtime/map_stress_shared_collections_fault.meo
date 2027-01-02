@@ -1,25 +1,25 @@
-class Child { string v_label; }
+class Child { string labelValue; }
 class Item {
-    Child e_child;
+    embed Child childData;
     constructor() {
-        this.e_child = new Child();
-        this.e_child?.v_label = "owned:" + "child";
+        this.childData = new Child();
+        this.childData?.labelValue = "owned:" + "child";
     }
 }
 
 void main() {
-    Map<string, embed Item> s_owner = new Map<string, embed Item>();
-    Map<string, weak Child> s_map = new Map<string, weak Child>();
-    List<weak Child> s_list = new List<weak Child>();
-    Item s_live = new Item();
-    s_owner.insert("one", new Item());
-    s_map.insert("owned:" + "key", s_owner["one"]?.e_child);
-    Child w_view_child = s_live.e_child;
-    s_map.insert("live", w_view_child);
-    s_list.add(s_owner["one"]?.e_child);
-    s_list.reserve(48);
-    for (string v_key, Child w_child in s_map) {
-        s_owner.clear();
-        s_map.remove("live");
+    own Map<string, embed Item> ownerData = new Map<string, embed Item>();
+    own Map<string, weak Child> map = new Map<string, weak Child>();
+    own List<weak Child> listOwner = new List<weak Child>();
+    own Item liveOwner = new Item();
+    ownerData.insert("one", new Item());
+    map.insert("owned:" + "key", ownerData["one"]?.childData);
+    weak Child view_child = &liveOwner.childData;
+    map.insert("live", view_child);
+    listOwner.add(ownerData["one"]?.childData);
+    listOwner.reserve(48);
+    for (string keyValue, weak Child childView in map) {
+        ownerData.clear();
+        map.remove("live");
     }
 }

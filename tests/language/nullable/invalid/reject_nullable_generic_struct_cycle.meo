@@ -1,2 +1,2 @@
-struct Box<T : unmanaged> { Box<T>? v_next; }
-void main() { Box<int64> v_box; }
+struct Box<T : unmanaged> { Box<T>? nextValue; }
+void main() { Box<int64> boxValue; }

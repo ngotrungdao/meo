@@ -1,13 +1,13 @@
 class Item {}
-class Holder { Item e_item; }
-string expire(Holder w_holder) {
-    w_holder?.e_item = null;
+class Holder { embed Item itemChild = new Item(); }
+string expire(weak Holder holderView) {
+    holderView?.itemChild = new Item();
     return "value:" + "after expiration";
 }
 void main() {
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_item = new Item();
-    Map<weak Item, string> s_map = new Map<weak Item, string>();
-    s_map[s_holder.e_item] = expire(w_ref_holder);
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    holder.itemChild = new Item();
+    own Map<weak Item, string> map = new Map<weak Item, string>();
+    map[&holder.itemChild] = expire(ref_holder);
 }

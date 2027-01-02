@@ -1,2 +1,2 @@
-class Outer { static Channel<int64> w_jobs; }
+class Outer { static weak Channel<int64> jobsView; }
 void main() {}

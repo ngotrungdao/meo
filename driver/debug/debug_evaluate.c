@@ -10,6 +10,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../../compiler/src/debug/scalar_facts.h"
+#include "../../compiler/src/debug/task_layout.h"
+
+/* Only flat scalars have a fixed stride. A string needs its own checked
+   descriptor read and must never be interpreted as an integer. */
+const MeoDebugElement *meo_debug_list_element(const char *type) {
+#define MEO_ELEMENT(storage, spelling, tag, primitive, bytes) \
+    if (bytes && !strcmp(type, "List<" spelling ">")) { \
+        static const MeoDebugElement item = { spelling, tag, bytes }; \
+        return &item; \
+    }
+    MEO_DEBUG_SCALARS(MEO_ELEMENT)
+#undef MEO_ELEMENT
+    return NULL;
+}
 
 
 static void evaluate_error(char *error, size_t capacity, const char *format, ...) {
@@ -39,6 +54,12 @@ static int generated_name(const char *s, size_t n) {
         if ((unsigned char)s[i] >= 128 || !evaluate_identifier_continue(s[i]))
             return 0;
     return 1;
+}
+
+int meo_debug_receive_local(const MeoDebugLocal *local) {
+    return local && local->type &&
+        (!strncmp(local->type, MEO_DEBUG_RECEIVE_PREFIX, sizeof(MEO_DEBUG_RECEIVE_PREFIX)-1) ||
+         !strncmp(local->type, "<ReceiveResult:", sizeof("<ReceiveResult:")-1));
 }
 
 int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uint64_t offset,
@@ -109,7 +130,10 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uin
     unsigned depth = 0;
     char member_path[513];
     size_t length = 0;
-    while (cursor < end && (*cursor == '.' || *cursor == '?')) {
+    while (cursor < end) {
+        const char *receiver = field ? field->type : length ? NULL : local->type;
+        int list = receiver && !strncmp(receiver, "List<embed ", 11);
+        if (*cursor != '.' && *cursor != '?' && !(list && *cursor == '[')) break;
         int optional = *cursor == '?';
         if (optional && (++cursor == end || *cursor != '.' ||
             (ownership != MEO_DEBUG_OWNERSHIP_WEAK && ownership != MEO_DEBUG_OWNERSHIP_EMBEDDED)))
@@ -123,7 +147,42 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uin
             strcpy(parent, path);
             result->checking_parent = ownership == MEO_DEBUG_OWNERSHIP_WEAK ? 2 : optional ? 3 : 1;
         }
-        if (++cursor == end || !evaluate_identifier_start(*cursor))
+        if (list && !optional && *cursor == '.') goto invalid_index;
+        if (*cursor == '.') ++cursor;
+        if (cursor == end) goto unavailable;
+        if (list) {
+            if ((ownership == MEO_DEBUG_OWNERSHIP_STRONG) == optional ||
+                *cursor++ != '[' || cursor == end || *cursor < '0' || *cursor > '9')
+                goto invalid_index;
+            unsigned index = 0;
+            while (cursor < end && *cursor >= '0' && *cursor <= '9') {
+                index = index * 10 + (*cursor++ - '0');
+                if (index >= 4096) goto invalid_index;
+            }
+            if (cursor == end || *cursor++ != ']' || end - cursor < 3 ||
+                cursor[0] != '?' || cursor[1] != '.') goto invalid_index;
+            int n = snprintf(next, sizeof(next), "((struct MeoEmbeddedList *)(%s%s))",
+                             path, ownership == MEO_DEBUG_OWNERSHIP_WEAK ? "->object" : "");
+            if (n < 0 || (size_t)n >= sizeof(next)) goto unavailable;
+            /* Check the paused header before issuing any slot read. Only a
+               bounded integer and validated generated names enter the request. */
+            if (pointer_count++ == checked) {
+                n = snprintf(parent, sizeof(parent),
+                    "(int)(%s->items != 0 && %s->count <= %s->capacity && %s->count > %u)",
+                    next, next, next, next, index);
+                if (n < 0 || (size_t)n >= sizeof(parent)) goto unavailable;
+                result->checking_parent = MEO_DEBUG_CHECK_LIST;
+            }
+            n = snprintf(path, sizeof(path), "%s->items[%u]", next, index);
+            if (n < 0 || (size_t)n >= sizeof(path)) goto unavailable;
+            if (length) member_path[length++] = '.';
+            member_path[length++] = '[';
+            member_path[length++] = ']';
+            ownership = MEO_DEBUG_OWNERSHIP_EMBEDDED;
+            field = NULL;
+            continue;
+        }
+        if (!evaluate_identifier_start(*cursor))
             goto unavailable;
         if (length)
             member_path[length++] = '.';
@@ -139,6 +198,14 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uin
         }
         if (!field || !field->c_name)
             goto unavailable;
+        if (meo_debug_receive_local(local) && field == local->fields + 1 &&
+            pointer_count++ == checked) {
+            const char *status = local->fields[0].c_name;
+            if (!status || !generated_name(status, strlen(status)) ||
+                snprintf(parent, sizeof(parent), "%s.%s", path, status) >= (int)sizeof(parent))
+                goto unavailable;
+            result->checking_parent = MEO_DEBUG_CHECK_RECEIVE;
+        }
         const char *name = field->c_name, *tag = strchr(name, ':');
         int written;
         if (tag) {
@@ -166,7 +233,7 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uin
     if (cursor < end && *cursor == '[') {
         unsigned index = 0;
         ++cursor;
-        if (field || ownership != MEO_DEBUG_OWNERSHIP_STRONG || strcmp(type, "List<int64>") ||
+        if (field || ownership != MEO_DEBUG_OWNERSHIP_STRONG || !meo_debug_list_element(type) ||
             cursor == end || *cursor < '0' || *cursor > '9')
             goto invalid_index;
         while (cursor < end && *cursor >= '0' && *cursor <= '9') {

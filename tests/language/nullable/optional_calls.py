@@ -19,7 +19,9 @@ PROJECT = VALID.read_text(encoding="utf-8")
 EXPECTED = "true\ntrue\ntrue\nmismatch\n-1\n3\n3\nlive!\ngone\n-2\n3\n4\n65\n17\n7\n10\n10"
 DECL = """alias Read = int64 Function();
 class Cell { int64 get() { return 1; } }
-class Holder { Cell e_child; Read e_fn; }
+class Holder { embed Cell childData = new Cell(); embed Read fnChild;
+    constructor() { this.fnChild.create(() { return 0; }); }
+}
 """
 
 
@@ -27,36 +29,36 @@ def invalid():
     for _, program, error in lifetime_cases():
         yield program, error
     for body in (
-        "Cell s_cell = new Cell(); return s_cell.get;",
-        "Cell s_cell = new Cell(); Read v_fn; v_fn = s_cell.get; return v_fn;",
-        "Cell s_cell = new Cell(); Read v_fn = s_cell.get; return v_fn;",
-        "Cell s_cell = new Cell(); Cell w_cell = s_cell; return w_cell?.get;",
-        "int64 v_x = 1; Read s_fn = () { return v_x; }; Read w_fn = s_fn; return w_fn;",
-        "Holder s_box = new Holder(); s_box.e_fn.create(() { return 1; }); return s_box.e_fn;",
-        "Holder s_box = new Holder(); s_box.e_child = new Cell(); return s_box.e_child?.get;",
+        "own Cell cell = new Cell(); return cell.get;",
+        "own Cell cell = new Cell(); Read fnValue; fnValue = cell.get; return fnValue;",
+        "own Cell cell = new Cell(); Read fnValue = cell.get; return fnValue;",
+        "own Cell cell = new Cell(); weak Cell cellView = &cell; return cellView?.get;",
+        "int64 xValue = 1; own Read fnOwner = () { return xValue; }; weak Read fn = fnOwner; return fn;",
+        "own Holder boxOwner = new Holder(); boxOwner.fnChild.create(() { return 1; }); return boxOwner.fnChild;",
+        "own Holder boxOwner = new Holder(); boxOwner.childData = new Cell(); return boxOwner.childData?.get;",
     ):
         yield DECL + "Read bad() { " + body + " }\nvoid main() {}", "expires on return"
     for body in (
-        "Cell s_local = new Cell(); return s_local;",
-        "Cell s_local = new Cell(); Cell w_copy = s_local; return w_copy;",
-        "Holder s_box = new Holder(); s_box.e_child = new Cell(); return s_box.e_child;",
-        "List<embed Cell> s_cells = new List<embed Cell>(); s_cells.add(new Cell()); return s_cells[0];",
-        "Cell s_local = new Cell(); Cell w_copy; w_copy = s_local; return w_copy;",
+        "own Cell local = new Cell(); return &local;",
+        "own Cell local = new Cell(); weak Cell copyView = &local; return copyView;",
+        "own Holder boxOwner = new Holder(); boxOwner.childData = new Cell(); return &boxOwner.childData;",
+        "own List<embed Cell> cells = new List<embed Cell>(); cells.add(new Cell()); return &cells[0];",
+        "own Cell local = new Cell(); weak Cell copyView; copyView = &local; return copyView;",
     ):
         yield DECL + "weak Cell bad() { " + body + " }\nvoid main() {}", "expires on return"
     for body in (
-        "int64 v_n = 0; Read s_fn = () { v_n = 2; return v_n; };",
-        "Cell w_cell; Read s_fn = () { w_cell = null; return 1; };",
-        "int64 v_n = 0; Isolate<void> s_job = isolate { v_n = 2; };",
-        "int64 v_n = 0; Task<void> s_job = async { v_n = 2; };",
+        "int64 nValue = 0; own Read fnOwner = () { nValue = 2; return nValue; };",
+        "weak Cell cellView; own Read fnOwner = () { cellView = null; return 1; };",
+        "int64 nValue = 0; own Isolate<void> job = isolate { nValue = 2; };",
+        "int64 nValue = 0; own Task<void> job = async { nValue = 2; };",
     ):
         yield DECL + "void main() { " + body + " }", "cannot modify captured binding"
-    for label, message in (("v_bad", "unknown named argument"), ("v_a", "duplicate argument")):
-        yield ("void f({int64 v_a, int64 v_b}) {}\nvoid main() { f(v_a = 1,\n"
+    for label, message in (("badValue", "unknown named argument"), ("aValue", "duplicate argument")):
+        yield ("void f({int64 aValue, int64 bValue}) {}\nvoid main() { f(aValue = 1,\n"
                + label + " =\n 2); }"), message
-    yield ("void f(int64 v_n) {}\nvoid f<T : value>(T v_n) {}\n"
+    yield ("void f(int64 nValue) {}\nvoid f<T : value>(T nValue) {}\n"
            "void main() { f(\"bad\"); }"), "expected int64"
-    yield ("T f<T : value>(T v_x, T v_y) { return v_x; }\n"
+    yield ("T f<T : value>(T xValue, T yValue) { return xValue; }\n"
            "void main() { f(true, \"bad\"); }"), "conflicting inferred types"
 
 

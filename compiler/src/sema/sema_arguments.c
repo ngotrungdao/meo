@@ -1,7 +1,6 @@
 #include "sema_discovery.h"
 
-/* Check the argument itself. An optional field read still names an owned
-   slot. A weak result, cast or index observation has no owner to pass. */
+/* Check direct arguments before inference, then verify resolved roles. */
 static void require_explicit_reference(Expression *arg) {
     if (arg->kind == SWITCH_EXPRESSION) {
         for (SwitchArm *arm = arg->switch_arms; arm; arm = arm->next)
@@ -14,26 +13,14 @@ static void require_explicit_reference(Expression *arg) {
         return;
     }
     if (arg->kind != VARIABLE && arg->kind != FIELD) return;
-    /* Preserve the early, named diagnostic. Resolved result capabilities
-       below are authoritative for composed expressions and borrowed slots. */
-    const char *name = arg->token.text;
-    if (*name == '_') ++name;
-    if ((name[0] != 's' && name[0] != 'e') || name[1] != '_') return;
+    /* Enum constants and module-qualified values are not receiver slots.
+       The resolved expression still goes through require_argument_ownership. */
+    if (arg->kind == FIELD && arg->left->kind == VARIABLE &&
+        !find_local(arg->left->token.text) && !find_class(arg->left->token)) return;
+    Binding *receiver = NULL;
+    if (arg->kind == FIELD && resolve_bound_method(arg, &receiver)) return;
     Binding *source = arg->kind == VARIABLE ? find_local(arg->token.text) : lookup_binding(arg);
-    unsigned role = binding_ownership(source);
-    if (role & EXPR_EMBEDDED) {
-        locate(arg->token);
-        fail("embedded argument '%s' cannot cross a Meo call boundary; use a compatible weak argument",
-             arg->token.text);
-    }
-    if (role & EXPR_STRONG) {
-        locate(arg->token);
-        if (source->runtime_type == RT_NATIVE_RESOURCE)
-            fail("strong argument '%s' cannot cross a Meo call boundary; NativeResource does not support local weak aliases",
-                 arg->token.text);
-        fail("strong argument '%s' cannot cross a Meo call boundary; use a compatible weak argument",
-             arg->token.text);
-    }
+    require_argument_role(arg, source, read_ownership(arg, source));
 }
 
 void require_meo_arguments(Expression *args) {

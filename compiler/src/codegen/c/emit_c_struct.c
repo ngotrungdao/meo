@@ -508,13 +508,7 @@ void emit_c_exception_type(FILE *output, StructType *structure) {
                         "}\n\n",
                 drop, emit_c_struct_helper(structure->type, "meo_struct_drop_"), type);
     }
-    Binding *debug_message_field = NULL;
-    for (Binding *field = structure->fields; field; field = field->next)
-        if (field->name && !strcmp(field->name, "v_message") &&
-            !strcmp(type_name(field->type), "string")) {
-            debug_message_field = field;
-            break;
-        }
+    Binding *debug_message_field = structure->message_field;
     fprintf(output,
             "static void %s(%s value, const char *path, int line) {\n"
             "    size_t storage_size = meo_throw_storage_size();\n"

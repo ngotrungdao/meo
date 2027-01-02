@@ -53,9 +53,9 @@ int main(int argc, char **argv) {
         meo_weak_release(moved);
         meo_weak_release(retired);
     }
-    MeoOwner b_owner, v_owner, other_owner;
+    MeoOwner b_owner, ownerValue, other_owner;
     MeoNativeBuffer *b = meo_native_buffer_new(&b_owner, 16);
-    MeoNativeView *v = meo_native_view_new(&v_owner, (MeoObject *)b, 0, 0, 0, 16);
+    MeoNativeView *v = meo_native_view_new(&ownerValue, (MeoObject *)b, 0, 0, 0, 16);
     meo_native_view_set(v, 0, 17);
     unsigned char *bytes = b->bytes;
     fail_calloc = 1;

@@ -1,6 +1,6 @@
 interface Reader<T : value> { T read(); }
 class TextReader implements Reader<string> { string read() { return "text"; } }
 void main() {
-    TextReader s_reader = new TextReader();
-    Reader<int64> w_reader = s_reader;
+    own TextReader readerOwner = new TextReader();
+    weak Reader<int64> reader = &readerOwner;
 }

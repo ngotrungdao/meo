@@ -9,41 +9,41 @@ import std.order;
 
 exception Rejected {}
 
-string field(json.Document w_doc, string v_name) {
-    json.Node w_root = w_doc?.root();
-    json.Node w_node = w_doc?.child(w_root, v_name);
-    return w_doc?.value(w_node) ?? "";
+string field(weak json.Document doc, string nameValue) {
+    weak json.Node rootView = doc?.root();
+    weak json.Node nodeView = doc?.child(rootView, nameValue);
+    return doc?.value(nodeView) ?? "";
 }
 
 void main() {
-    json.Document s_old = new json.Document(filesystem.readText("before.json", 4096), 4096, 64, 8);
-    json.Document w_old = s_old;
-    json.Document s_new = new json.Document(filesystem.readText("after.json", 4096), 4096, 64, 8);
-    json.Document w_new = s_new;
-    if (field(w_old, "name") != "data.bin" || field(w_new, "name") != "data.bin" ||
-        order.compareInteger(field(w_old, "version"), field(w_new, "version"), 40) >= 0) {
+    own json.Document old = new json.Document(filesystem.readText("before.json", 4096), 4096, 64, 8);
+    weak json.Document oldView = &old;
+    own json.Document newOwner = new json.Document(filesystem.readText("after.json", 4096), 4096, 64, 8);
+    weak json.Document newView = &newOwner;
+    if (field(oldView, "name") != "data.bin" || field(newView, "name") != "data.bin" ||
+        order.compareInteger(field(oldView, "version"), field(newView, "version"), 40) >= 0) {
         throw Rejected();
     }
-    NativeBuffer s_payload = new NativeBuffer(4096);
-    NativeBuffer w_payload = s_payload;
-    int64 v_n = filesystem.readBytes("data.bin", w_payload);
-    hash.Sha256 s_digest = new hash.Sha256();
-    s_digest.update(w_payload, 0, v_n);
-    if (s_digest.finish() != field(w_new, "digest")) { throw Rejected(); }
-    List<embed zip.Entry> s_entries = new List<embed zip.Entry>();
-    List<embed zip.Entry> w_entries = s_entries;
-    s_entries.add(new zip.Entry("empty/", 0, 0));
-    s_entries.add(new zip.Entry("data.bin", 0, v_n));
-    NativeBuffer s_out = new NativeBuffer(8192);
-    NativeBuffer w_out = s_out;
-    int64 v_size = zip.store(w_entries, w_payload, w_out);
-    hash.Sha256 s_zip = new hash.Sha256();
-    s_zip.update(w_out, 0, v_size);
-    final string v_sha = s_zip.finish();
-    final string v_image = paths.join("images", v_sha + ".zip");
-    if (!filesystem.exists(v_image)) { filesystem.publishNew(v_image, w_out, v_size); }
-    if (paths.linkCount(v_image) != 1 || hash.fileDigest(v_image, 8192) != v_sha) { throw Rejected(); }
+    own NativeBuffer payloadOwner = new NativeBuffer(4096);
+    weak NativeBuffer payloadView = payloadOwner;
+    int64 nValue = filesystem.readBytes("data.bin", payloadView);
+    own hash.Sha256 digestOwner = new hash.Sha256();
+    digestOwner.update(payloadView, 0, nValue);
+    if (digestOwner.finish() != field(newView, "digest")) { throw Rejected(); }
+    own List<embed zip.Entry> entriesOwner = new List<embed zip.Entry>();
+    weak List<embed zip.Entry> entriesView = &entriesOwner;
+    entriesOwner.add(new zip.Entry("empty/", 0, 0));
+    entriesOwner.add(new zip.Entry("data.bin", 0, nValue));
+    own NativeBuffer outOwner = new NativeBuffer(8192);
+    weak NativeBuffer outView = outOwner;
+    int64 sizeValue = zip.store(entriesView, payloadView, outView);
+    own hash.Sha256 zipOwner = new hash.Sha256();
+    zipOwner.update(outView, 0, sizeValue);
+    final string sha = zipOwner.finish();
+    final string imageValue = paths.join("images", sha + ".zip");
+    if (!filesystem.exists(imageValue)) { filesystem.publishNew(imageValue, outView, sizeValue); }
+    if (paths.linkCount(imageValue) != 1 || hash.fileDigest(imageValue, 8192) != sha) { throw Rejected(); }
     if (filesystem.exists("interrupt")) { throw Rejected(); }
-    filesystem.saveText("current.json", "{\"sha256\":\"" + v_sha + "\"}\n");
+    filesystem.saveText("current.json", "{\"sha256\":\"" + sha + "\"}\n");
     print(42);
 }

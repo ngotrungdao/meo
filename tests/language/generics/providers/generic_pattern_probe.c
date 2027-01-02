@@ -19,54 +19,54 @@ static int check_patterns(void) {
         "class GenericGrandchild<X : object> extends GenericChild<X> {} "
         "class Owner<X : object> { "
         "Pair<U, V> apply<U : value, V : value>("
-        "Pair<U, V> v_pair, List<U> w_list, Map<U, V> w_map, "
-        "X w_owner, U? v_optional, {V v_named}) { return v_pair; } "
+        "Pair<U, V> pairValue, weak List<U> listView, weak Map<U, V> mapView, "
+        "weak X ownerView, U optionalValue, {V namedValue}) { return pairValue; } "
         "Pair<Pair<U, V>, V> nested<U : value, V : value>("
-        "Pair<Pair<V, U>, V> v_pair) { return v_pair; } "
+        "Pair<Pair<V, U>, V> pairValue) { return pairValue; } "
         "void bound<T : GenericReader<X>>() {} "
-        "int64 inspect<U : object>(List<weak Node> w_list, "
-        "Map<int64, embed Node> w_map, other.Item w_item, U w_object) { return 0; } "
+        "int64 inspect<U : object>(weak List<weak Node> listView, "
+        "weak Map<int64, embed Node> mapView, weak other.Item itemView, weak U objectView) { return 0; } "
         "} "
         "class Compare<X : object> { "
         "Pair<A, B> apply<A : value, B : value>("
-        "Pair<A, B> v_pair, List<A> w_list, Map<A, B> w_map, "
-        "Node w_owner, A? v_optional, {B v_named}) { return v_pair; } "
+        "Pair<A, B> pairValue, weak List<A> listView, weak Map<A, B> mapView, "
+        "weak Node ownerView, A optionalValue, {B namedValue}) { return pairValue; } "
         "Pair<A, B> swapped<A : value, B : value>("
-        "Pair<B, A> v_pair, List<A> w_list, Map<A, B> w_map, "
-        "Node w_owner, A? v_optional, {B v_named}) { return v_pair; } "
-        "Pair<A, B> nonnullable<A : value, B : value>("
-        "Pair<A, B> v_pair, List<A> w_list, Map<A, B> w_map, "
-        "Node w_owner, A v_optional, {B v_named}) { return v_pair; } "
+        "Pair<B, A> pairValue, weak List<A> listView, weak Map<A, B> mapView, "
+        "weak Node ownerView, A optionalValue, {B namedValue}) { return pairValue; } "
+        "Pair<A, B> wrongParameter<A : value, B : value>("
+        "Pair<A, B> pairValue, weak List<A> listView, weak Map<A, B> mapView, "
+        "weak Node ownerView, B optionalValue, {B namedValue}) { return pairValue; } "
         "Pair<A, B> renamed<A : value, B : value>("
-        "Pair<A, B> v_pair, List<A> w_list, Map<A, B> w_map, "
-        "Node w_owner, A? v_optional, {B v_other}) { return v_pair; } "
+        "Pair<A, B> pairValue, weak List<A> listView, weak Map<A, B> mapView, "
+        "weak Node ownerView, A optionalValue, {B otherValue}) { return pairValue; } "
         "Pair<B, A> result<A : value, B : value>("
-        "Pair<A, B> v_pair, List<A> w_list, Map<A, B> w_map, "
-        "Node w_owner, A? v_optional, {B v_named}) { return v_pair; } "
+        "Pair<A, B> pairValue, weak List<A> listView, weak Map<A, B> mapView, "
+        "weak Node ownerView, A optionalValue, {B namedValue}) { return pairValue; } "
         "void bound<U : GenericReader<Node>>() {} "
-        "int64 objectList<U : object>(List<embed Node> w_list, "
-        "Map<int64, embed Node> w_map, other.Item w_item, U w_object) { return 0; } "
+        "int64 objectList<U : object>(weak List<embed Node> listView, "
+        "weak Map<int64, embed Node> mapView, weak other.Item itemView, weak U objectView) { return 0; } "
         "} "
         "class Holder<X : unmanaged> { "
-        "X v_field; X value<T : value>(X v_input, T v_other) { return v_input; } "
+        "X fieldValue; X value<T : value>(X inputValue, T otherValue) { return inputValue; } "
         "} "
         "alias Inner<X : unmanaged> = X Function(); "
         "class NestedHolder<X : value> { "
-        "X v_field; X value<T : value>(X v_input, T v_other) { return v_input; } "
+        "X fieldValue; X value<T : value>(X inputValue, T otherValue) { return inputValue; } "
         "} "
         "class GenericObject<X : object> { "
-        "void use<T : value>(X w_input, T v_other) {} } "
-        "class ObjectRef { void use<T : value>(GenericParent<Node> w_input, T v_other) {} } "
+        "void use<T : value>(weak X inputView, T otherValue) {} } "
+        "class ObjectRef { void use<T : value>(weak GenericParent<Node> inputView, T otherValue) {} } "
         "class ValueRef { "
-        "Inner<int64> value<T : value>(Inner<int64> v_input, T v_other) { return v_input; } } "
-        "class Concrete { int64 value<T : value>(int64 v_input, T v_other) { return v_input; } } "
+        "Inner<int64> value<T : value>(Inner<int64> inputValue, T otherValue) { return inputValue; } } "
+        "class Concrete { int64 value<T : value>(int64 inputValue, T otherValue) { return inputValue; } } "
         "class Bounds { "
         "void integer<T : integer>() {} void numeric<T : numeric>() {} "
         "void unmanaged<T : unmanaged>() {} void hashable<T : hashable>() {} "
         "void value<T : value>() {} void object<T : object>() {} "
         "void numericHash<T : numeric & hashable>() {} "
-        "void list<T : value>(List<T> w_list) {} "
-        "void node<T : value>(Node w_item) {} "
+        "void list<T : value>(weak List<T> listView) {} "
+        "void node<T : value>(weak Node itemView) {} "
         "void named<T : Node>() {} void renamed<U : Node>() {} "
         "void child<T : Child>() {} void parent<T : Parent>() {} void reader<T : Readable>() {} "
         "void grandchild<T : GenericGrandchild<U>, U : object>() {} "
@@ -77,13 +77,13 @@ static int check_patterns(void) {
         "void dependentRenamed<A : Mark<B>, B : value>() {} "
         "void dependentDifferent<A : Mark<int64>, B : value>() {} "
         "} "
-        "T? optional<T : value>(T? v_item) { return v_item; } "
-        "T named<T : value>(weak w_item, T v_item) { return v_item; } "
-        "void main() { Owner<Node> s_owner = new Owner<Node>(); "
-        "Compare<Node> s_compare = new Compare<Node>(); "
-        "Holder<int64> s_holder = new Holder<int64>(); "
-        "NestedHolder<Inner<int64>> s_inner = new NestedHolder<Inner<int64>>(); "
-        "GenericObject<GenericParent<Node>> s_nested = new GenericObject<GenericParent<Node>>(); }";
+        "T optional<T : value>(T itemValue) { return itemValue; } "
+        "T named<T : value>(weak itemView, T itemValue) { return itemValue; } "
+        "void main() { own Owner<Node> ownerData = new Owner<Node>(); "
+        "own Compare<Node> compareOwner = new Compare<Node>(); "
+        "own Holder<int64> holder = new Holder<int64>(); "
+        "own NestedHolder<Inner<int64>> innerOwner = new NestedHolder<Inner<int64>>(); "
+        "own GenericObject<GenericParent<Node>> nestedOwner = new GenericObject<GenericParent<Node>>(); }";
     SourceUnit unit = {0};
     Parser parser = {0};
     unit.path = "generic-pattern.meo";
@@ -99,9 +99,9 @@ static int check_patterns(void) {
     other_parser.path = other_unit.path;
     other_parser.unit = &other_unit;
     other_parser.rest = "module lib; import app; class Node {} class Check { "
-                        "void list<U : value>(List<U> w_list) {} "
-                        "void node<U : value>(Node w_item) {} "
-                        "void imported<U : value>(app.Node w_item) {} }";
+                        "void list<U : value>(weak List<U> listView) {} "
+                        "void node<U : value>(weak Node itemView) {} "
+                        "void imported<U : value>(weak app.Node itemView) {} }";
     other_parser.line = 1;
     parse_program(&other_parser);
     specialize_functions();
@@ -179,8 +179,8 @@ static int check_patterns(void) {
         return 1;
     parameter = parameter->next;
     pattern = parameter->type_pattern;
-    if (!check(pattern && pattern->parameter == 1 && pattern->nullable,
-               "nullable type parameter"))
+    if (!check(pattern && pattern->parameter == 1 && !pattern->nullable,
+               "plain value type parameter"))
         return 1;
     parameter = parameter->next;
     pattern = parameter->type_pattern;
@@ -232,8 +232,8 @@ static int check_patterns(void) {
     signature = generic_signature(optional);
     if (!check(signature && signature->result_pattern &&
                signature->result_pattern->parameter == 1 &&
-               signature->result_pattern->nullable &&
-               signature->function.parameters->type_pattern->nullable,
+               !signature->result_pattern->nullable &&
+               !signature->function.parameters->type_pattern->nullable,
                "top-level generic signature"))
         return 1;
     Token named = {NAME, "named", 1, unit.path, &unit};
@@ -247,10 +247,10 @@ static int check_patterns(void) {
                "alpha-renamed signature and enclosing class argument"))
         return 1;
     if (!check(!generic_method_signature_matches(required, find_method(compare, "swapped")) &&
-               !generic_method_signature_matches(required, find_method(compare, "nonnullable")) &&
+               !generic_method_signature_matches(required, find_method(compare, "wrongParameter")) &&
                !generic_method_signature_matches(required, find_method(compare, "renamed")) &&
                !generic_method_signature_matches(required, find_method(compare, "result")),
-               "incompatible nested, nullable, named, or result type"))
+               "incompatible nested, positional, named, or result type"))
         return 1;
     if (!check(!generic_method_signature_matches(find_method(owner, "inspect"),
                                                   find_method(compare, "objectList")),

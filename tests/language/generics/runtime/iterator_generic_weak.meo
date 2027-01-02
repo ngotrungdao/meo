@@ -1,36 +1,36 @@
-import std.console { print }; class Item { string v_label; }
-class Items<T : object> iterates Cursor<T> { T e_item; }
+import std.console { print }; class Item { string labelValue; }
+class Items<T : object> iterates Cursor<T> { embed T itemChild = new T(); weak T selected; }
 class Derived<T : object> extends Items<T> {}
 class Cursor<T : object> {
-    Items<T> w_source;
-    bool v_done;
-    constructor(Items<T> w_source) { this.w_source = w_source; }
+    weak Items<T> sourceView;
+    bool done;
+    constructor(weak Items<T> sourceView) { this.sourceView = sourceView; }
     bool moveNext() {
-        if (this?.v_done) { return false; }
-        this?.v_done = true;
+        if (this?.done) { return false; }
+        this?.done = true;
         return true;
     }
-    weak T current() { return this?.w_source?.e_item; }
+    weak T current() { return this?.sourceView?.selected; }
 }
-void visit<T : object, S : iterable<T>>(S w_source) {
-    for (T w_item in w_source) { print(w_item != null); }
+void visit<T : object, S : iterable<T>>(weak S sourceView) {
+    for (weak T itemView in sourceView) { print(itemView != null); }
 }
 void main() {
-    Items<Item> s_items = new Items<Item>();
-    Items<Item> w_items = s_items;
-    s_items.e_item = new Item();
-    visit(w_items);
-    Derived<Item> s_empty = new Derived<Item>();
-    Derived<Item> w_empty = s_empty;
-    visit(w_empty);
-    List<weak Item> s_weak = new List<weak Item>();
-    List<weak Item> w_weak = s_weak;
-    Item w_view_item = s_items.e_item;
-    s_weak.add(w_view_item);
-    visit(w_weak);
-    visit<Item, List<weak Item>>(w_weak);
-    List<embed Item> s_owned = new List<embed Item>();
-    List<embed Item> w_owned = s_owned;
-    s_owned.add(new Item());
-    visit(w_owned);
+    own Items<Item> items = new Items<Item>();
+    weak Items<Item> itemsView = &items;
+    items.selected = &items.itemChild;
+    visit(itemsView);
+    own Derived<Item> emptyOwner = new Derived<Item>();
+    weak Derived<Item> emptyView = &emptyOwner;
+    visit(emptyView);
+    own List<weak Item> weakOwner = new List<weak Item>();
+    weak List<weak Item> weakView = &weakOwner;
+    weak Item view_item = &items.itemChild;
+    weakOwner.add(view_item);
+    visit(weakView);
+    visit<Item, List<weak Item>>(weakView);
+    own List<embed Item> ownedOwner = new List<embed Item>();
+    weak List<embed Item> ownedView = &ownedOwner;
+    ownedOwner.add(new Item());
+    visit(ownedView);
 }

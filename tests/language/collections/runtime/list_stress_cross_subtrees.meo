@@ -1,46 +1,46 @@
-import std.console { print }; class Record { string v_label; }
+import std.console { print }; class Record { string labelValue; }
 
 class Group {
-    List<embed Record> e_records;
-    List<weak Record> e_watch;
+    embed List<embed Record> records;
+    embed List<weak Record> watch;
 
-    constructor(bool v_watch_first) {
-        if (v_watch_first) {
-            this.e_watch = new List<weak Record>();
-            this.e_records = new List<embed Record>();
+    constructor(bool watch_first) {
+        if (watch_first) {
+            this.watch = new List<weak Record>();
+            this.records = new List<embed Record>();
         } else {
-            this.e_records = new List<embed Record>();
-            this.e_watch = new List<weak Record>();
+            this.records = new List<embed Record>();
+            this.watch = new List<weak Record>();
         }
-        this.e_records?.add(new Record());
+        this.records?.add(new Record());
     }
 }
 
 void main() {
-    List<embed Group> s_groups = new List<embed Group>();
-    s_groups.add(new Group(true));
-    s_groups.add(new Group(false));
-    Group w_left = s_groups[0];
-    Group w_right = s_groups[1];
-    Record w_left_record = w_left?.e_records?.[0];
-    Record w_right_record = w_right?.e_records?.[0];
-    w_left_record?.v_label = "left:" + "owned";
-    w_right_record?.v_label = "right:" + "owned";
+    own List<embed Group> groupsOwner = new List<embed Group>();
+    groupsOwner.add(new Group(true));
+    groupsOwner.add(new Group(false));
+    weak Group leftView = &groupsOwner[0];
+    weak Group rightView = &groupsOwner[1];
+    weak Record left_record = leftView?.records?.[0];
+    weak Record right_record = rightView?.records?.[0];
+    left_record?.labelValue = "left:" + "owned";
+    right_record?.labelValue = "right:" + "owned";
 
-    List<weak Record> w_left_watch = w_left?.e_watch;
-    List<weak Record> w_right_watch = w_right?.e_watch;
-    w_left_watch?.add(w_right_record);
-    w_right_watch?.add(w_left_record);
-    w_left_watch?.add(w_left_record);
-    w_right_watch?.add(w_right_record);
-    List<weak Record> s_external = new List<weak Record>();
-    s_external.add(w_left_record);
-    s_external.add(w_right_record);
-    print((w_left_watch?.[0]?.v_label ?? "") == "right:owned");
-    print((w_right_watch?.[0]?.v_label ?? "") == "left:owned");
+    weak List<weak Record> left_watch = leftView?.watch;
+    weak List<weak Record> right_watch = rightView?.watch;
+    left_watch?.add(right_record);
+    right_watch?.add(left_record);
+    left_watch?.add(left_record);
+    right_watch?.add(right_record);
+    own List<weak Record> externalOwner = new List<weak Record>();
+    externalOwner.add(left_record);
+    externalOwner.add(right_record);
+    print((left_watch?.[0]?.labelValue ?? "") == "right:owned");
+    print((right_watch?.[0]?.labelValue ?? "") == "left:owned");
 
-    s_groups.clear();
-    print(w_left == null && w_right == null && w_left_watch == null && w_right_watch == null);
-    print(w_left_record == null && w_right_record == null && s_external.isEmpty());
-    print(s_external.removeExpired() == 0 && s_external.isEmpty());
+    groupsOwner.clear();
+    print(leftView == null && rightView == null && left_watch == null && right_watch == null);
+    print(left_record == null && right_record == null && externalOwner.isEmpty());
+    print(externalOwner.removeExpired() == 0 && externalOwner.isEmpty());
 }

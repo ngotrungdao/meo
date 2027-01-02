@@ -1,2 +1,2 @@
-class Pair<T : unmanaged> { T v_item; T w_note; }
-void main() { Pair<int64> s_pair = new Pair<int64>(); }
+class Pair<T : unmanaged> { T itemValue; weak T noteView; }
+void main() { own Pair<int64> pairOwner = new Pair<int64>(); }

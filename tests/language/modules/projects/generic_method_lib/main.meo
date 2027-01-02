@@ -1,20 +1,20 @@
 module generic_method_lib;
 
 public class Helper {
-    T identity<T : value>(T v_value) { return v_value; }
-    static T echo<T : value>(T v_value) { return v_value; }
-    T _private<T : value>(T v_value) { return v_value; }
+    T identity<T : value>(T valueData) { return valueData; }
+    static T echo<T : value>(T valueData) { return valueData; }
+    T _private<T : value>(T valueData) { return valueData; }
 }
 
-public T wrapperValue<T : value>(string v_wrapper, T v_value) { return v_value; }
+public T wrapperValue<T : value>(string wrapperValue2, T valueData) { return valueData; }
 
-public class Item { int64 v_number; }
+public class Item { int64 numberValue; }
 public class GenericHolder<T : object> {
-    U value<U : value>(T w_item, U v_value) { return v_value; }
-    static U echo<U : value>(U v_value) { return v_value; }
-    U _private<U : value>(U v_value) { return v_value; }
+    U value<U : value>(weak T itemView, U valueData) { return valueData; }
+    static U echo<U : value>(U valueData) { return valueData; }
+    U _private<U : value>(U valueData) { return valueData; }
 }
 
-public U genericValue<T : unmanaged, U : value>(T v_wrapper, T v_number, U v_value) {
-    return v_value;
+public U genericValue<T : unmanaged, U : value>(T wrapperValue2, T numberValue, U valueData) {
+    return valueData;
 }

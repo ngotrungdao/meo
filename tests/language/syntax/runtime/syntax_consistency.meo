@@ -1,38 +1,40 @@
 import std.console { print };
-class Record { int64 v_ignored; int64 v_public; }
+class Record { int64 ignored; int64 publicValue; }
 class Trace {
-    static int64 v_steps = 0;
-    static int64 mark(int64 v_digit) {
-        Trace.v_steps = Trace.v_steps * 10 + v_digit;
-        return v_digit;
+    static int64 stepsValue = 0;
+    static int64 mark(int64 digitValue) {
+        Trace.stepsValue = Trace.stepsValue * 10 + digitValue;
+        return digitValue;
     }
 }
-int64 combine(int64 v_first, {int64 v_second, int64 v_third}) {
-    return v_first * 100 + v_second * 10 + v_third;
+int64 combine(int64 firstValue, {int64 secondValue, int64 third}) {
+    return firstValue * 100 + secondValue * 10 + third;
 }
 void main() {
     print(24 / 3 * 2 + 1 == 17 && !false || false);
-    int64 v_result = combine(Trace.mark(1), v_third = Trace.mark(2), v_second = Trace.mark(3));
-    print(v_result == 132 && Trace.v_steps == 123);
-    int64? v_empty = null;
-    int64? v_some = 8;
-    int64 v_number = v_empty ?? v_some ?? Trace.mark(4);
-    print(v_number == 8 || Trace.mark(4) == 4);
-    List<int64> s_items = new List<int64>();
-    s_items.add(0);
-    s_items[Trace.mark(0)] = Trace.mark(5);
-    print(Trace.v_steps == 12305);
-    for (int64 v_item in s_items) {
-        int64 v_choice = switch (Trace.mark(v_item)) {
+    int64 resultValue = combine(Trace.mark(1), third = Trace.mark(2), secondValue = Trace.mark(3));
+    print(resultValue == 132 && Trace.stepsValue == 123);
+    own Map<int64,int64> values = new Map<int64,int64>();
+    values[1] = 8;
+    int64 numberValue = values[0] ?? values[1] ?? Trace.mark(4);
+    print(numberValue == 8 || Trace.mark(4) == 4);
+    own List<int64> items = new List<int64>();
+    items.add(0);
+    items[Trace.mark(0)] = Trace.mark(5);
+    print(Trace.stepsValue == 12305);
+    for (int64 itemValue in items) {
+        int64 choiceValue = switch (Trace.mark(itemValue)) {
             case 5 => 1,
             default => Trace.mark(6)
         };
-        print(v_choice == 1 && Trace.v_steps == 123055);
+        print(choiceValue == 1 && Trace.stepsValue == 123055);
     }
-    Record s_record = new Record();
-    Record w_record = s_record;
-    s_record.v_public = 9;
-    switch (w_record) {
-        case is Record w_visible: print(w_visible?.v_public == 9);
+    own Record recordOwner = new Record();
+    weak Record recordView = &recordOwner;
+    recordOwner.publicValue = 9;
+    switch (recordView) {
+        case is weak Record visible: print((visible?.publicValue ?? throw MissingResult()) == 9);
     }
 }
+
+exception MissingResult {}

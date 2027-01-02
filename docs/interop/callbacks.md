@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Preserve callback lifetime, capture restrictions and revalidation across reentrant calls. The earlier examples below describe the Phase 47 baseline.
+
 ## Synchronous scalar replies
 
 A C provider may ask a named Meo handler for an immediate scalar answer
@@ -11,10 +13,10 @@ predicate returns a Boolean for an integer input. The explicit symbol
 mapping avoids the system socket function named `accept`.
 
 ```meo
-extern "C" bool accept(int64 v_seed, c_reply<int64, bool> v_policy) as "scalar_accept";
+extern "C" bool accept(int64 seedValue, c_reply<int64, bool> policyValue) as "scalar_accept";
 
-bool positive(int64 v_input) {
-    return v_input > 0;
+bool positive(int64 inputValue) {
+    return inputValue > 0;
 }
 
 bool permitted() {
@@ -51,7 +53,7 @@ distinguish a successful `false` answer from a request to stop.
 The existing declaration remains valid.
 
 ```meo
-extern "C" int64 query(int64 v_seed, c_reply_int64 v_policy);
+extern "C" int64 query(int64 seedValue, c_reply_int64 policyValue);
 ```
 
 `c_reply_int64` and `c_reply<int64, int64>` select the same C signature,
@@ -67,9 +69,9 @@ applicable. This allows 30 scalar seeds and 30 scalar inputs independently.
 The unparenthesized forms retain their original constraints.
 
 ```meo
-extern "C" int64 decide(int64 v_seed, c_reply<(int64, int64), bool> v_policy);
+extern "C" int64 decide(int64 seedValue, c_reply<(int64, int64), bool> policyValue);
 
-bool less(int64 v_a, int64 v_b) { return v_a < v_b; }
+bool less(int64 aValue, int64 bValue) { return aValue < bValue; }
 
 int64 checkOrder() {
     unsafe { return decide(2, less); }
@@ -79,7 +81,7 @@ int64 checkOrder() {
 The provider can compare the seed with a computed value, make another
 comparison or stop. Only the provider arguments are expressions. Evaluate
 each once in order before entering C. Pass a visible non-generic top-level
-function or an enclosing `s_` callable local initialized directly by a
+function or an enclosing `own` callable local initialized directly by a
 closure literal. Parameter types and order must match exactly. A scoped
 closure can capture scalar, string and verified record copies or weak class
 observations. The invoking task owns the closure for the entire call.
@@ -88,16 +90,16 @@ from `finally` remain invalid. The provider call requires `unsafe`.
 
 | Marker slot | Handler binding | Permitted answer |
 | --- | --- | --- |
-| Any scalar from the scalar form above | Ordinary `v_` value | Scalar, approved record or copied string |
-| Complete pointer-free `extern "C" struct` | Independent `v_` record, including nested records and checked fixed fields | Same choices as scalars |
+| Any scalar from the scalar form above | Ordinary value | Scalar, approved record or copied string |
+| Complete pointer-free `extern "C" struct` | Independent record, including nested records and checked fixed fields | Same choices as scalars |
 | `copy string` | Owned UTF-8 string value, with local copies and comparisons | Use `copy string` to return text |
-| `borrow bytes` (sole input) | `const NativeView s_bytes`, read only during dispatch | Scalar only |
-| `copy List<T>` | Read-only `w_` snapshot of scalars, verified C records, strings or plain text records | Scalar or explicit collection output |
+| `borrow bytes` (sole input) | `const NativeView bytesOwner`, read only during dispatch | Scalar only |
+| `copy List<T>` | Read-only `weak` snapshot of scalars, verified C records, strings or plain text records | Scalar or explicit collection output |
 | `copy Map<K, V>`, `copy Set<K>` | Hashable scalar keys and scalar map values | Scalar or explicit collection output |
 | `copy List<embed List<T>>` | One level of embedded scalar rows | Scalar or explicit collection output |
 | `weak Item`, `copy List<weak Item>` | Existing weak observations via call-only IDs | Scalar or explicit collection output |
 
-An ordered handler may use `for (int64 v_item in w_values)` on a direct
+An ordered handler may use `for (int64 itemValue in values)` on a direct
 `copy List<int64>` input, and likewise for other primitive scalar elements.
 The snapshot is private and read-only. Ordinary labels, `break`, `continue`,
 return and throw retain their cleanup rules. Sequential loops are allowed.
@@ -107,7 +109,7 @@ make work quadratic. Helpers must form an acyclic graph without loops.
 Nested loops, iteration over captures or outputs, and other loop forms
 are rejected. These bounds apply per dispatch, not to C provider behavior.
 
-A borrowed view permits only `s_bytes.count()` and checked `s_bytes[i]`
+A borrowed view permits only `bytesOwner.count()` and checked `bytesOwner[i]`
 reads. Never assign, pass on, capture or store the view. A failed range
 check stops publication. See the [ABI](#ordered-reply-abi).
 
@@ -125,7 +127,7 @@ a local and compare its fields. A missing field, nullable field, nested
 record, weak reference or owner is ineligible. This encoding is input-only.
 See the [complete example](../../tests/interop/replies/reply18_text/main.meo).
 
-A collection answer adds a final `w_` parameter to a Boolean handler.
+A collection answer adds a final `weak` parameter to a Boolean handler.
 The bridge owns this initially empty list, map or set. Only its handler
 may populate it by guarded addition or insertion. Returning `true`
 requests publication. Returning `false` discards all staged changes.
@@ -135,10 +137,10 @@ eligible. Nested, string and embedded-object results need explicit
 adapters. Construct fresh children under their destination owner.
 
 ```meo
-extern "C" int64 collect(c_reply<(int64), copy List<int64>> limits(2048, 64) v_policy);
+extern "C" int64 collect(c_reply<(int64), copy List<int64>> limits(2048, 64) policyValue);
 
-bool fill(int64 v_n, List<int64> w_out) {
-    w_out?.add(v_n);
+bool fill(int64 nValue, weak List<int64> outView) {
+    outView?.add(nValue);
     return true;
 }
 ```
@@ -153,9 +155,9 @@ is a separate transaction. Direct weak assignment and shared static
 mutation remain invalid.
 
 ```meo
-class Item { int64 v_number; }
-extern "C" int64 consult(weak Item w_source, c_reply<(weak Item), int64> v_read);
-int64 number(Item w_item) { return w_item?.v_number ?? -1; }
+class Item { int64 numberValue; }
+extern "C" int64 consult(weak Item sourceView, c_reply<(weak Item), int64> readValue);
+int64 number(weak Item itemView) { return itemView?.numberValue ?? -1; }
 ```
 
 Pass a matching existing local owner or weak local. Observe an embedded
@@ -172,19 +174,19 @@ task. There is no background Meo handler.
 ```meo
 // requires: matching C header and native provider
 import std.console { print };
-extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
-extern "C" void unsubscribe(NativePtr v_handle);
+extern "C" NativePtr subscribe(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);
+extern "C" void unsubscribe(NativePtr handleValue);
 
-void onValue(int64 v_value) {
-    print(v_value);
+void onValue(int64 valueData) {
+    print(valueData);
 }
 
 void main() {
     unsafe {
-        NativeCallback s_events = new NativeCallback(subscribe, unsubscribe, onValue);
-        if (s_events.isOpen()) {
-            s_events.dispatchAsync();
-            s_events.close();
+        own NativeCallback events = new NativeCallback(subscribe, unsubscribe, onValue);
+        if (events.isOpen()) {
+            events.dispatchAsync();
+            events.close();
         } else {
             print("registration failed");
         }

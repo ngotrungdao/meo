@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** tutorial · **Owner:** onboarding
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Match project templates and library revisions to the compiler. Rebuild generated examples before upgrading project dependencies. The earlier examples below describe the Phase 47 baseline.
+
 ## Write a source package and try the consumer
 
 ```text
@@ -24,14 +26,14 @@ Rebuild from source. There is no recursive workspace clean command.
 
 ## Ownership recipes
 
-- Keep plain data in `v_` values. The arithmetic example passes and returns
+- Keep plain data in values. The arithmetic example passes and returns
   integers by value. Checked multiplication can fail on overflow.
-- Create an `s_` owner in the smallest scope that covers each use. Pass a
-  `w_` observation to code that does not own it. Handle expiry with the
+- Create an owner with `own` in the smallest scope that covers each use. Pass a
+  `weak` observation to code that does not own it. Handle expiry with the
   language's checked nullable access. See the
   [generic consumer](../../examples/97_generic_catalog/app/src/app/main.meo)
   for a map, a caller-owned book and expiry after scope exit.
-- Use an `e_` embedded child when the enclosing object owns the lifetime.
+- Use an `embed` child when the enclosing object owns the lifetime.
   Keep independent objects under separate owners. Never cache a borrowed
   address or rely on a weak reference to extend a lifetime.
 - For native integrations document who releases each handle, failed

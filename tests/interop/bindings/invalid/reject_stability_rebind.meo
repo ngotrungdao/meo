@@ -1,6 +1,8 @@
-import std.console { print }; alias Reader = string Function();
-string read(string v_text) { return v_text; }
+import std.console { print };
+class Text { string valueData; }
+alias Reader = string Function();
+string read(string textValue2) { return textValue2; }
 void main() {
-    string? v_text = "ok";
-    if (v_text != null) { yield(); v_text = null; print(read(v_text)); }
+    own Text ownerText = new Text(); weak Text textValue2 = &ownerText;
+    if (textValue2 != null) { yield(); textValue2 = null; print(read(textValue2?.valueData)); }
 }

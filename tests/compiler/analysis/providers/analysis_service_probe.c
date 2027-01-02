@@ -46,13 +46,13 @@ int main(void) {
     if (atexit(check_cleanup)) return 90;
     report_attempts = 1;
     const char *valid =
-        "module app; class Box { int64 v_n; } "
-        "void main() { Box s_b = new Box(); s_b.v_n = 4; }";
+        "module app; class Box { int64 nValue; } "
+        "void main() { own Box bOwner = new Box(); bOwner.nValue = 4; }";
     const char *invalid =
         "module app; void main() { missing(); }";
     const char *override =
-        "module app; class OverrideBox { int64 v_answer; } "
-        "void main() { OverrideBox s_b = new OverrideBox(); s_b.v_answer = 42; }";
+        "module app; class OverrideBox { int64 answerValue; } "
+        "void main() { own OverrideBox bOwner = new OverrideBox(); bOwner.answerValue = 42; }";
     MeoSource good = {"app/main.meo", valid};
     MeoSource bad = {"app/main.meo", invalid};
     MeoSource overridden = {"app/main.meo", override};

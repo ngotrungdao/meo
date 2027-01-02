@@ -1,35 +1,35 @@
-import std.console { print }; class Note { int64 v_value; }
-class Observer { Note w_note; }
+import std.console { print }; class Note { int64 valueData; }
+class Observer { weak Note noteView; }
 
-int64 early(Observer w_observer) {
+int64 early(weak Observer observerView) {
     unsafe {
-        Note s_note = new Note();
-        w_observer?.w_note = s_note;
+        own Note noteOwner = new Note();
+        observerView?.noteView = &noteOwner;
         return 42;
     }
 }
 
 void main() {
-    Note w_note;
+    weak Note noteView;
     unsafe {
-        Note s_note = new Note();
-        w_note = s_note;
+        own Note noteOwner = new Note();
+        noteView = &noteOwner;
         unsafe {
-            print(w_note != null);
+            print(noteView != null);
         }
     }
-    print(w_note == null);
-    Observer s_observer = new Observer();
-    Observer w_ref_observer = s_observer;
-    print(early(w_ref_observer));
-    print(s_observer.w_note == null);
-    int64 v_count = 0;
+    print(noteView == null);
+    own Observer observer = new Observer();
+    weak Observer ref_observer = &observer;
+    print(early(ref_observer));
+    print(observer.noteView == null);
+    int64 countValue = 0;
     while (true) {
         unsafe {
-            v_count = v_count + 1;
-            if (v_count < 2) { continue; }
+            countValue = countValue + 1;
+            if (countValue < 2) { continue; }
             break;
         }
     }
-    print(v_count);
+    print(countValue);
 }

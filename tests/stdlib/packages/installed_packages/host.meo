@@ -9,68 +9,68 @@ exception Failed {}
 
 void main() {
     if (hash.fileDigest("large.bin", 1048580) != filesystem.readText("large.sha")) { throw Failed(); }
-    final string v_home = paths.workingDirectory();
-    string v_stage = "";
+    final string home = paths.workingDirectory();
+    string stage = "";
     try {
-        paths.TemporaryDirectory s_temp = new paths.TemporaryDirectory(v_home);
-        v_stage = s_temp.v_path;
-        if (!filesystem.exists(v_stage)) { return; }
+        own paths.TemporaryDirectory temp = new paths.TemporaryDirectory(home);
+        stage = temp.pathValue;
+        if (!filesystem.exists(stage)) { return; }
         throw Failed();
-    } catch (Failed v_expected) {}
-    if (filesystem.exists(v_stage)) { throw Failed(); }
+    } catch (Failed expectedValue) {}
+    if (filesystem.exists(stage)) { throw Failed(); }
     if (paths.executable() == "" || paths.name("a/b.c") != "b.c" ||
         paths.extension(".x") != "" || paths.parent("C:/x") != "C:/" ||
         paths.parent("//host/share") != "//host/share" ||
         paths.relative(".", "src") != "src" || !paths.equivalentName("Straße", "STRASSE")) { throw Failed(); }
-    string v_file = paths.join("src", paths.randomName());
-    if (paths.name(v_file).byteLength() != 32) { throw Failed(); }
-    try { paths.join(".", "../x"); throw Failed(); } catch (paths.PathError v_escape) {}
-    try { paths.relative("src", "."); throw Failed(); } catch (paths.PathError v_outside) {}
-    List<string> s_tree = new List<string>();
-    List<string> w_tree = s_tree;
-    paths.walk("src", w_tree, 3, 16, 1024);
-    if (s_tree.join(",") != "probe/,probe/main.meo") { throw Failed(); }
-    try { paths.walk("src", w_tree, 0, 16, 1024); throw Failed(); } catch (paths.PathError v_depth) {}
-    if (s_tree.count() != 2) { throw Failed(); }
-    final string v_tool = filesystem.readText("tool.path");
-    NativeBuffer s_in = new NativeBuffer(3);
-    NativeBuffer w_in = s_in;
-    s_in[0] = 255;
-    s_in[1] = 0;
-    s_in[2] = 10;
-    NativeBuffer s_out = new NativeBuffer(3);
-    NativeBuffer w_out = s_out;
-    NativeBuffer s_err = new NativeBuffer(2);
-    NativeBuffer w_err = s_err;
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("two words");
-    s_args.add("");
-    s_args.add("quoted\"é");
-    List<string> s_env = new List<string>();
-    List<string> w_env = s_env;
-    s_env.add("MEO_PRIVATE=child");
-    process.Capture s_capture = new process.Capture();
-    process.Capture w_capture = s_capture;
-    process.capture(v_tool, w_args, paths.canonical("src"), w_env, w_in, w_out, w_err, 5000, w_capture);
-    if (s_capture.v_status != 7 || s_capture.v_stdoutBytes != 3 || s_capture.v_stderrBytes != 2 ||
-        s_out[0] != 255 || s_out[1] != 0 || s_out[2] != 10 || text.decodeUtf8(w_err, 0, 2) != "ok") { throw Failed(); }
-    s_args.clear();
-    s_args.add("overflow");
-    NativeBuffer s_no = new NativeBuffer(0);
-    NativeBuffer w_no = s_no;
-    try { process.capture(v_tool, w_args, ".", null, w_no, w_out, w_err, 5000, w_capture); throw Failed(); }
-    catch (process.ProcessError v_over) { if (v_over.v_operation != "outLimit") { throw Failed(); } }
-    s_args.clear();
-    s_args.add("error");
-    try { process.capture(v_tool, w_args, ".", null, w_no, w_out, w_err, 5000, w_capture); throw Failed(); }
-    catch (process.ProcessError v_err) { if (v_err.v_operation != "errLimit") { throw Failed(); } }
-    s_args.clear();
-    try { process.capture(v_tool + ".missing", w_args, ".", null, w_no, w_out, w_err, 5000, w_capture); throw Failed(); }
-    catch (process.ProcessError v_missing) { if (v_missing.v_operation != "start") { throw Failed(); } }
-    s_args.add("wait");
-    try { process.capture(v_tool, w_args, ".", null, w_no, w_out, w_err, 900, w_capture); throw Failed(); }
-    catch (process.ProcessError v_timeout) { if (v_timeout.v_operation != "timeout") { throw Failed(); } }
-    if (!filesystem.exists("started") || paths.workingDirectory() != v_home) { throw Failed(); }
+    string fileValue = paths.join("src", paths.randomName());
+    if (paths.name(fileValue).byteLength() != 32) { throw Failed(); }
+    try { paths.join(".", "../x"); throw Failed(); } catch (paths.PathError escape) {}
+    try { paths.relative("src", "."); throw Failed(); } catch (paths.PathError outside) {}
+    own List<string> tree = new List<string>();
+    weak List<string> treeView = &tree;
+    paths.walk("src", treeView, 3, 16, 1024);
+    if (tree.join(",") != "probe/,probe/main.meo") { throw Failed(); }
+    try { paths.walk("src", treeView, 0, 16, 1024); throw Failed(); } catch (paths.PathError depthValue) {}
+    if (tree.count() != 2) { throw Failed(); }
+    final string toolValue = filesystem.readText("tool.path");
+    own NativeBuffer inOwner = new NativeBuffer(3);
+    weak NativeBuffer inView = inOwner;
+    inOwner[0] = 255;
+    inOwner[1] = 0;
+    inOwner[2] = 10;
+    own NativeBuffer outOwner = new NativeBuffer(3);
+    weak NativeBuffer outView = outOwner;
+    own NativeBuffer errOwner = new NativeBuffer(2);
+    weak NativeBuffer err = errOwner;
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("two words");
+    argsOwner.add("");
+    argsOwner.add("quoted\"é");
+    own List<string> envOwner = new List<string>();
+    weak List<string> env = &envOwner;
+    envOwner.add("MEO_PRIVATE=child");
+    own process.Capture captureOwner = new process.Capture();
+    weak process.Capture captureView = &captureOwner;
+    process.capture(toolValue, argsView, paths.canonical("src"), env, inView, outView, err, 5000, captureView);
+    if (captureOwner.statusValue != 7 || captureOwner.stdoutBytes != 3 || captureOwner.stderrBytes != 2 ||
+        outOwner[0] != 255 || outOwner[1] != 0 || outOwner[2] != 10 || text.decodeUtf8(err, 0, 2) != "ok") { throw Failed(); }
+    argsOwner.clear();
+    argsOwner.add("overflow");
+    own NativeBuffer no = new NativeBuffer(0);
+    weak NativeBuffer noView = no;
+    try { process.capture(toolValue, argsView, ".", null, noView, outView, err, 5000, captureView); throw Failed(); }
+    catch (process.ProcessError over) { if (over.operationValue != "outLimit") { throw Failed(); } }
+    argsOwner.clear();
+    argsOwner.add("error");
+    try { process.capture(toolValue, argsView, ".", null, noView, outView, err, 5000, captureView); throw Failed(); }
+    catch (process.ProcessError errValue) { if (errValue.operationValue != "errLimit") { throw Failed(); } }
+    argsOwner.clear();
+    try { process.capture(toolValue + ".missing", argsView, ".", null, noView, outView, err, 5000, captureView); throw Failed(); }
+    catch (process.ProcessError missingValue) { if (missingValue.operationValue != "start") { throw Failed(); } }
+    argsOwner.add("wait");
+    try { process.capture(toolValue, argsView, ".", null, noView, outView, err, 900, captureView); throw Failed(); }
+    catch (process.ProcessError timeoutValue) { if (timeoutValue.operationValue != "timeout") { throw Failed(); } }
+    if (!filesystem.exists("started") || paths.workingDirectory() != home) { throw Failed(); }
     print(42);
 }

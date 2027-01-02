@@ -1,36 +1,36 @@
 import std.console { print };
 
-string entry(string v_key, string v_value) { return `${v_key}:${v_value}`; }
+string entry(string keyValue, string valueData) { return `${keyValue}:${valueData}`; }
 
 void main() {
-    string v_source = entry(`key:${1}`, `value:${2}`);
-    string v_new = entry(`key:${3}`, `value:${4}`);
+    string sourceValue = entry(`key:${1}`, `value:${2}`);
+    string newValue = entry(`key:${3}`, `value:${4}`);
 
-    List<string> s_list = new List<string>();
-    s_list.add(v_source);
-    s_list.replaceAt(0, v_new);
-    print(s_list[0] == v_new);
-    for (string v_record in s_list) {
-        v_record = "copied";
-        print(s_list[0] == v_new);
+    own List<string> listOwner = new List<string>();
+    listOwner.add(sourceValue);
+    listOwner.replaceAt(0, newValue);
+    print(listOwner[0] == newValue);
+    for (string recordValue in listOwner) {
+        recordValue = "copied";
+        print(listOwner[0] == newValue);
     }
 
-    Map<string, string> s_map = new Map<string, string>();
-    s_map.insert(v_source, v_new);
-    s_map[v_source] = v_source;
-    print((s_map[v_source] ?? v_new) == v_source);
-    for (string v_key, string v_data in s_map) {
-        v_data = "copied";
-        print(v_key == v_source && (s_map[v_key] ?? v_new) == v_source);
+    own Map<string, string> map = new Map<string, string>();
+    map.insert(sourceValue, newValue);
+    map[sourceValue] = sourceValue;
+    print((map[sourceValue] ?? newValue) == sourceValue);
+    for (string keyValue, string dataValue in map) {
+        dataValue = "copied";
+        print(keyValue == sourceValue && (map[keyValue] ?? newValue) == sourceValue);
     }
 
-    Set<string> s_set = new Set<string>();
-    Set<string> w_set = s_set;
-    Set<string> s_other = new Set<string>();
-    Set<string> w_other = s_other;
-    s_set.add(v_source);
-    s_other.add(v_new);
-    s_set.union(w_other, w_set);
-    print(s_set.contains(v_source) && s_set.contains(v_new));
-    print(s_other.count() == 1);
+    own Set<string> setOwner = new Set<string>();
+    weak Set<string> setView = &setOwner;
+    own Set<string> otherOwner = new Set<string>();
+    weak Set<string> otherView = &otherOwner;
+    setOwner.add(sourceValue);
+    otherOwner.add(newValue);
+    setOwner.union(otherView, setView);
+    print(setOwner.contains(sourceValue) && setOwner.contains(newValue));
+    print(otherOwner.count() == 1);
 }

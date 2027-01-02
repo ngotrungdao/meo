@@ -2,5 +2,5 @@ module private_type_app;
 import geometry;
 
 void main() {
-    geometry._Hidden w_hidden;
+    weak geometry._Hidden hiddenView;
 }

@@ -1,24 +1,24 @@
-class Host { Task<void> e_job; }
+class Host { embed Task<void> jobChild; }
 void main() { unsafe {
     if (trial_mode() == 0) { verify(exercise(0)==16534); return; }
     if (trial_mode() == 1) {
-        Host s_parent = new Host();
-        s_parent.e_job = async {
-            Lease s_item = new Lease(0);
-            verify(s_item.draw() == 4);
+        own Host parentOwner = new Host();
+        parentOwner.jobChild = async {
+            own Lease itemOwner = new Lease(0);
+            verify(itemOwner.draw() == 4);
             print("ready");
             yield();
             print("unexpected");
         };
         yield();
-        s_parent.e_job = null;
+        parentOwner.jobChild = null;
         yield();
         return;
     }
-    Lease s_live = new Lease(0);
-    s_live.perform(4);
+    own Lease liveOwner = new Lease(0);
+    liveOwner.perform(4);
     if (trial_mode() == 2) {
-        NativeBuffer s_bad = new NativeBuffer(1);
-        print(s_bad[9]);
+        own NativeBuffer badOwner = new NativeBuffer(1);
+        print(badOwner[9]);
     }
 } }

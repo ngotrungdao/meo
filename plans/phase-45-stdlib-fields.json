@@ -1,0 +1,202 @@
+{
+  "address.AddressError": {
+    "v_code": "codeValue"
+  },
+  "address.Endpoint": {
+    "v_port": "portValue"
+  },
+  "address.Ip": {
+    "v_family": "family",
+    "v_text": "textValue2"
+  },
+  "builder.Line": {
+    "v_next": "nextValue",
+    "v_text": "textValue2"
+  },
+  "builder.TextLimit": {
+    "v_limit": "limitValue"
+  },
+  "bytes.ByteError": {
+    "v_offset": "offsetValue",
+    "v_operation": "operationValue"
+  },
+  "console.ConsoleError": {
+    "v_code": "codeValue",
+    "v_offset": "offsetValue",
+    "v_operation": "operationValue"
+  },
+  "encoding.EncodingError": {
+    "v_offset": "offsetValue",
+    "v_reason": "reasonValue"
+  },
+  "filesystem.FileError": {
+    "v_closeCode": "closeCode",
+    "v_closeFailed": "closeFailed",
+    "v_code": "codeValue",
+    "v_operation": "operationValue"
+  },
+  "filesystem.FileInfo": {
+    "v_exists": "existsValue",
+    "v_kind": "kindValue",
+    "v_size": "sizeValue"
+  },
+  "format.FormatError": {
+    "v_reason": "reasonValue"
+  },
+  "hash.HashError": {
+    "v_operation": "operationValue"
+  },
+  "http.Event": {
+    "v_opcode": "opcode",
+    "v_size": "sizeValue",
+    "v_used": "used"
+  },
+  "http.HttpError": {
+    "v_code": "codeValue",
+    "v_stage": "stage"
+  },
+  "http.Request": {
+    "v_host": "hostValue",
+    "v_key": "keyValue",
+    "v_length": "lengthValue",
+    "v_method": "method",
+    "v_target": "targetValue"
+  },
+  "http.Response": {
+    "v_close": "closeValue",
+    "v_length": "lengthValue",
+    "v_location": "locationValue",
+    "v_status": "statusValue"
+  },
+  "http.Url": {
+    "v_authority": "authority",
+    "v_fragment": "fragmentValue",
+    "v_hostname": "hostname",
+    "v_port": "portValue",
+    "v_scheme": "scheme",
+    "v_target": "targetValue"
+  },
+  "io.StreamError": {
+    "v_reason": "reasonValue"
+  },
+  "json.JsonError": {
+    "v_offset": "offsetValue",
+    "v_reason": "reasonValue"
+  },
+  "json.Node": {
+    "v_at": "atValue",
+    "v_index": "indexValue",
+    "v_key": "keyValue",
+    "v_kind": "kindValue",
+    "v_parent": "parentValue",
+    "v_text": "textValue2"
+  },
+  "log.Field": {
+    "v_key": "keyValue",
+    "v_sensitive": "sensitive",
+    "v_value": "valueData"
+  },
+  "math.MathError": {
+    "v_operation": "operationValue"
+  },
+  "native.NativeStringError": {
+    "v_offset": "offsetValue",
+    "v_reason": "reasonValue"
+  },
+  "net.NetworkError": {
+    "v_code": "codeValue",
+    "v_operation": "operationValue"
+  },
+  "order.OrderError": {
+    "v_reason": "reasonValue"
+  },
+  "paths.PathError": {
+    "v_code": "codeValue",
+    "v_path": "pathValue",
+    "v_reason": "reasonValue"
+  },
+  "process.Capture": {
+    "v_status": "statusValue",
+    "v_stderrBytes": "stderrBytes",
+    "v_stdoutBytes": "stdoutBytes"
+  },
+  "process.ProcessError": {
+    "v_code": "codeValue",
+    "v_operation": "operationValue"
+  },
+  "process.TextCapture": {
+    "v_text": "textValue2"
+  },
+  "random.RandomError": {
+    "v_reason": "reasonValue"
+  },
+  "regex.LimitError": {
+    "v_offset": "offsetValue",
+    "v_reason": "reasonValue"
+  },
+  "regex.PatternError": {
+    "v_offset": "offsetValue",
+    "v_reason": "reasonValue"
+  },
+  "regex.Span": {
+    "v_end": "endValue",
+    "v_matched": "matched",
+    "v_start": "startValue"
+  },
+  "regex.Stats": {
+    "v_classes": "classes",
+    "v_visits": "visits",
+    "v_work": "workValue"
+  },
+  "text.TextError": {
+    "v_offset": "offsetValue",
+    "v_reason": "reasonValue"
+  },
+  "text.Token": {
+    "v_next": "nextValue",
+    "v_text": "textValue2"
+  },
+  "time.Date": {
+    "v_day": "dayValue",
+    "v_month": "month",
+    "v_year": "yearValue"
+  },
+  "time.DateTime": {
+    "v_hour": "hour",
+    "v_millis": "millis",
+    "v_minute": "minuteValue",
+    "v_offsetMinutes": "offsetMinutes",
+    "v_second": "secondValue"
+  },
+  "time.TimeError": {
+    "v_reason": "reasonValue"
+  },
+  "tls.TransportError": {
+    "v_code": "codeValue",
+    "v_stage": "stage"
+  },
+  "toml.Calendar": {
+    "v_day": "dayValue",
+    "v_hour": "hour",
+    "v_kind": "kindValue",
+    "v_microseconds": "microseconds",
+    "v_minute": "minuteValue",
+    "v_month": "month",
+    "v_offsetMinutes": "offsetMinutes",
+    "v_second": "secondValue",
+    "v_year": "yearValue"
+  },
+  "toml.TomlError": {
+    "v_path": "pathValue",
+    "v_reason": "reasonValue"
+  },
+  "zip.Entry": {
+    "v_length": "lengthValue",
+    "v_name": "nameValue",
+    "v_offset": "offsetValue"
+  },
+  "zip.ZipError": {
+    "v_name": "nameValue",
+    "v_reason": "reasonValue"
+  }
+}

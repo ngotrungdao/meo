@@ -1,33 +1,35 @@
 import std.console { print }; void main() {
-    Map<int32, embed List<weak Set<string>>> s_groups =
+    own Map<int32, embed List<weak Set<string>>> groupsOwner =
         new Map<int32, embed List<weak Set<string>>>();
-    s_groups.insert(1, new List<weak Set<string>>());
-    List<weak Set<string>> w_group = s_groups[1];
-    Set<weak List<weak Set<string>>> s_watch = new Set<weak List<weak Set<string>>>();
-    s_watch.add(w_group);
+    groupsOwner.insert(1, new List<weak Set<string>>());
+    weak List<weak Set<string>> groupView = &groupsOwner[1];
+    own Set<weak List<weak Set<string>>> watchOwner = new Set<weak List<weak Set<string>>>();
+    watchOwner.add(groupView);
     {
-        Set<string> s_tags = new Set<string>();
-        Set<string> w_ref_tags = s_tags;
-        w_group?.add(w_ref_tags);
-        w_group?.add(w_ref_tags);
-        for (Set<string> w_tags in w_group) {
-            w_tags?.add("blue");
+        own Set<string> tagsOwner = new Set<string>();
+        weak Set<string> ref_tags = &tagsOwner;
+        groupView?.add(ref_tags);
+        groupView?.add(ref_tags);
+        for (weak Set<string> tagsView in groupView) {
+            tagsView?.add("blue");
         }
-        print(s_tags.contains("blue"));
-        print(w_group?.lastIndexOf(w_ref_tags) ?? -1);
+        print(tagsOwner.contains("blue"));
+        print(groupView?.lastIndexOf(ref_tags) ?? -1);
     }
-    print(w_group?.isEmpty() ?? false);
-    print(w_group?.removeExpired() ?? -1);
-    s_groups.clear();
-    print(s_watch.isEmpty() && w_group == null);
+    print(groupView?.isEmpty() ?? false);
+    print(groupView?.removeExpired() ?? -1);
+    groupsOwner.clear();
+    print(watchOwner.isEmpty() && groupView == null);
 
-    List<embed List<weak Map<int32, string>>> s_rows =
+    own List<embed List<weak Map<int32, string>>> rowsOwner =
         new List<embed List<weak Map<int32, string>>>();
-    s_rows.add(new List<weak Map<int32, string>>());
-    Map<int32, string> s_values = new Map<int32, string>();
-    Map<int32, string> w_values = s_values;
-    s_rows[0]?.add(w_values);
-    s_rows[0]?.[0]?.insert(2, "kept");
-    s_rows.clear();
-    print(s_values[2]);
+    rowsOwner.add(new List<weak Map<int32, string>>());
+    own Map<int32, string> valuesOwner = new Map<int32, string>();
+    weak Map<int32, string> values = &valuesOwner;
+    rowsOwner[0]?.add(values);
+    rowsOwner[0]?.[0]?.insert(2, "kept");
+    rowsOwner.clear();
+    print((valuesOwner[2]) ?? throw MissingResult());
 }
+
+exception MissingResult {}

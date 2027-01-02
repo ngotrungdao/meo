@@ -2,71 +2,75 @@ module resources;
 exception Stop {}
 
 void interrupted() {
-    Session s_group = new Session();
-    if (s_group.acquire(0, 0, 0) == 0) { throw Stop(); }
+    own Session group = new Session();
+    if (group.acquire(0, 0, 0) == 0) { throw Stop(); }
 }
 
 int64 owners() {
-    Session s_group = new Session();
+    own Session group = new Session();
     unsafe {
-        if (s_group.acquire(1, 0, 0) != 11 || released() != 0) { return 1; }
-        if (s_group.acquire(2, 0, 0) != 12 || released() != 1) { return 2; }
-        if (s_group.acquire(0, 1, 0) != 11 || released() != 1) { return 3; }
-        if (s_group.acquire(0, 2, 0) != 12 || released() != 21) { return 4; }
-        if (s_group.acquire(0, 0, 1) != 11 || released() != 21) { return 5; }
-        if (s_group.acquire(0, 0, 2) != 12 || released() != 321) { return 6; }
-        if (s_group.acquire(0, 0, 3) != -2147483649 || released() != 21) { return 7; }
-        if (s_group.acquire(0, 0, 0) != 0 || s_group.acquire(0, 0, 0) != -2147483650) { return 8; }
-        if (read_node(s_group.e_tip) != 3) { return 9; }
-        s_group.close();
-        s_group.close();
+        if (group.acquire(1, 0, 0) != 11 || released() != 0) { return 1; }
+        if (group.acquire(2, 0, 0) != 12 || released() != 1) { return 2; }
+        if (group.acquire(0, 1, 0) != 11 || released() != 1) { return 3; }
+        if (group.acquire(0, 2, 0) != 12 || released() != 21) { return 4; }
+        if (group.acquire(0, 0, 1) != 11 || released() != 21) { return 5; }
+        if (group.acquire(0, 0, 2) != 12 || released() != 321) { return 6; }
+        if (group.acquire(0, 0, 3) != -2147483649 || released() != 21) { return 7; }
+        if (group.acquire(0, 0, 0) != 0 || group.acquire(0, 0, 0) != -2147483650) { return 8; }
+        if (read_node(group.tip) != 3) { return 9; }
+        group.close();
+        group.close();
         if (released() != 321) { return 10; }
-        try { interrupted(); } catch (Stop v_stop) {}
+        try { interrupted(); } catch (Stop stopValue) {}
         if (released() != 321) { return 11; }
-        NativeResource s_item = new NativeResource(null, release_node);
-        if (open_root(s_item, 0) != 0 || !s_item.isOpen()) { return 12; }
-        if (consume_node(transfer s_item, 1) != 17 || !s_item.isOpen()) { return 13; }
-        if (read_node(s_item) != 1) { return 14; }
-        if (consume_node(transfer s_item, 0) != 0 || s_item.isOpen()) { return 15; }
-        s_item.close();
+        own NativeResource itemOwner = new NativeResource(null, release_node);
+        if (open_root(itemOwner, 0) != 0 || !itemOwner.isOpen()) { return 12; }
+        if (consume_node(transfer itemOwner, 1) != 17 || !itemOwner.isOpen()) { return 13; }
+        if (read_node(itemOwner) != 1) { return 14; }
+        if (consume_node(transfer itemOwner, 0) != 0 || itemOwner.isOpen()) { return 15; }
+        itemOwner.close();
         if (released() != 1) { return 16; }
     }
     return 0;
 }
 
 int64 buffers() {
-    NativeBuffer s_src = new NativeBuffer(8);
-    NativeBuffer w_src = s_src;
-    NativeBuffer s_dst = new NativeBuffer(8);
-    NativeBuffer w_dst = s_dst;
-    s_src[4] = 42;
-    s_dst[4] = 99;
-    s_dst[5] = 88;
-    if (transform(w_src, -1, 1, w_dst, 4, 1, 0).v_status != -2147483649) { return 20; }
-    if (transform(w_src, 1, 1, w_dst, 4, 1, 0).v_status != -2147483649) { return 21; }
-    if (transform(w_src, 4, 1, w_dst, 2, 1, 0).v_status != -2147483649) { return 22; }
-    if (transform(w_src, 4, 9223372036854775807, w_dst, 4, 1, 0).v_status != -2147483649) { return 23; }
-    if (transform(w_src, 4, 1, w_dst, 4, 5, 0).v_status != -2147483649) { return 24; }
-    if (transform(w_src, 4, 1, w_dst, 4, -1, 0).v_status != -2147483649) { return 25; }
+    own NativeBuffer srcOwner = new NativeBuffer(8);
+    weak NativeBuffer srcView = srcOwner;
+    own NativeBuffer dst = new NativeBuffer(8);
+    weak NativeBuffer dstView = dst;
+    own Result_transform result = new Result_transform();
+    srcOwner[4] = 42;
+    dst[4] = 99;
+    dst[5] = 88;
+    if (result.transform(srcView, -1, 1, dstView, 4, 1, 0) != -2147483649) { return 20; }
+    if (result.transform(srcView, 1, 1, dstView, 4, 1, 0) != -2147483649) { return 21; }
+    if (result.transform(srcView, 4, 1, dstView, 2, 1, 0) != -2147483649) { return 22; }
+    if (result.transform(srcView, 4, 9223372036854775807, dstView, 4, 1, 0) != -2147483649) { return 23; }
+    if (result.transform(srcView, 4, 1, dstView, 4, 5, 0) != -2147483649) { return 24; }
+    if (result.transform(srcView, 4, 1, dstView, 4, -1, 0) != -2147483649) { return 25; }
     unsafe { if (calls() != 0) { return 26; } }
-    if (transform(w_src, 4, 1, w_dst, 4, 0, 0).v_status != 5) { return 27; }
-    Result_transform v_error = transform(w_src, 4, 1, w_dst, 4, 2, 1);
-    if (v_error.v_status != 7 || v_error.v_written != 0) { return 28; }
-    if (transform(w_src, 4, 1, w_dst, 4, 2, 2).v_status != -2147483651) { return 29; }
-    if (transform(w_src, 4, 1, w_dst, 4, 2, 3).v_status != -2147483651) { return 30; }
-    if (transform(w_src, 4, 1, w_dst, 4, 2, 4).v_status != -2147483651) { return 31; }
-    if (s_dst[4] != 99 || s_dst[5] != 88) { return 32; }
-    Result_transform v_ok = transform(w_src, 4, 1, w_dst, 4, 2, 0);
-    if (v_ok.v_status != 0 || v_ok.v_written != 1 || s_dst[4] != 42 || s_dst[5] != 88) { return 33; }
-    if (transform(w_src, 8, 0, w_dst, 8, 0, 0).v_status != 0) { return 34; }
+    if (result.transform(srcView, 4, 1, dstView, 4, 0, 0) != 5) { return 27; }
+    int64 error = result.transform(srcView, 4, 1, dstView, 4, 2, 1);
+    if (error != 7 || result.written != 0) { return 28; }
+    if (result.transform(srcView, 4, 1, dstView, 4, 2, 2) != -2147483651) { return 29; }
+    if (result.transform(srcView, 4, 1, dstView, 4, 2, 3) != -2147483651) { return 30; }
+    if (result.transform(srcView, 4, 1, dstView, 4, 2, 4) != -2147483651) { return 31; }
+    if (dst[4] != 99 || dst[5] != 88) { return 32; }
+    int64 ok = result.transform(srcView, 4, 1, dstView, 4, 2, 0);
+    if (ok != 0 || result.written != 1 || dst[4] != 42 || dst[5] != 88) { return 33; }
+    if (result.transform(srcView, 8, 0, dstView, 8, 0, 0) != 0) { return 34; }
+    if (result.written != 0) { return 37; }
+    if (result.transform(srcView, 4, 1, dstView, 4, 2, 0) != 0 || result.written != 1) { return 38; }
+    if (result.transform(srcView, 4, 1, dstView, 4, 2, 1) != 7 || result.written != 0) { return 39; }
     return 0;
 }
 
 public int64 verify() {
-    int64 v_rc = owners();
-    if (v_rc != 0) { return v_rc; }
-    v_rc = buffers();
-    if (v_rc != 0) { return v_rc; }
+    int64 rc = owners();
+    if (rc != 0) { return rc; }
+    rc = buffers();
+    if (rc != 0) { return rc; }
     unsafe {
         if (registry_test() != 1) { return 35; }
         if (storage_test("hello") != 1) { return 36; }

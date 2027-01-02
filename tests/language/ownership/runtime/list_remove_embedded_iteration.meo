@@ -1,14 +1,14 @@
 class Item {}
 
-void remove_item(List<embed Item> w_list, Item w_item) {
-    w_list?.remove(w_item);
+void remove_item(weak List<embed Item> listView, weak Item itemView) {
+    listView?.remove(itemView);
 }
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    List<embed Item> w_items = s_items;
-    s_items.add(new Item());
-    for (Item w_item in s_items) {
-        remove_item(w_items, w_item);
+    own List<embed Item> items = new List<embed Item>();
+    weak List<embed Item> itemsView = &items;
+    items.add(new Item());
+    for (weak Item itemView in items) {
+        remove_item(itemsView, itemView);
     }
 }

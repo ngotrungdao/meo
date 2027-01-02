@@ -1,40 +1,40 @@
 import std.console { print };
-class School { string v_name; }
+class School { string nameValue; }
 class Student {
-    string v_name;
-    List<string> e_scores;
-    List<string> w_original;
-    School w_school;
-    void update() { this?.e_scores?.add("B"); }
+    string nameValue;
+    embed List<string> scores = new List<string>();
+    weak List<string> originalView;
+    weak School schoolView;
+    void update() { this?.scores?.add("B"); }
 }
-class District { School e_school; }
+class District { embed School school = new School(); }
 
 void main() {
-    District s_district = new District();
-    s_district.e_school = new School();
-    s_district.e_school?.v_name = "West";
-    Student s_student = new Student();
-    Student w_copySource_student = s_student;
-    s_student.v_name = "student";
-    s_student.w_school = s_district.e_school;
-    s_student.e_scores = new List<string>();
-    s_student.w_original = s_student.e_scores;
-    s_student.e_scores?.add("A");
-    Student s_copy = new Student.copy(w_copySource_student) ?? new Student();
-    Student w_copySource_copy = s_copy;
-    s_copy.update();
-    print(s_student.e_scores?.count() ?? -1);
-    print(s_copy.e_scores?.join(",") ?? "");
-    print(s_copy.w_school?.v_name ?? "");
-    s_student.e_scores?.add("C");
-    print(s_copy.w_original?.join(",") ?? "");
-    s_student.e_scores = null;
-    print(s_copy.w_original == null);
-    s_district.e_school = null;
-    print(s_copy.w_school == null);
-    List<string> w_old = s_copy.e_scores;
-    Student s_saved = new Student.copy(w_copySource_copy) ?? new Student();
-    s_copy.e_scores = null;
-    print(w_old == null);
-    print(s_saved.e_scores?.join(",") ?? "");
+    own District district = new District();
+    district.school = new School();
+    district.school?.nameValue = "West";
+    own Student studentOwner = new Student();
+    weak Student copySource_student = &studentOwner;
+    studentOwner.nameValue = "student";
+    studentOwner.schoolView = &district.school;
+    studentOwner.scores = new List<string>();
+    studentOwner.originalView = &studentOwner.scores;
+    studentOwner.scores?.add("A");
+    own Student copyOwner = new Student.copy(copySource_student) ?? new Student();
+    weak Student copySource_copy = &copyOwner;
+    copyOwner.update();
+    print(studentOwner.scores?.count() ?? -1);
+    print(copyOwner.scores?.join(",") ?? "");
+    print(copyOwner.schoolView?.nameValue ?? "");
+    studentOwner.scores?.add("C");
+    print(copyOwner.originalView?.join(",") ?? "");
+    studentOwner.scores = new List<string>();
+    print(copyOwner.originalView == null);
+    district.school = new School();
+    print(copyOwner.schoolView == null);
+    weak List<string> oldView = &copyOwner.scores;
+    own Student savedOwner = new Student.copy(copySource_copy) ?? new Student();
+    copyOwner.scores = new List<string>();
+    print(oldView == null);
+    print(savedOwner.scores?.join(",") ?? "");
 }

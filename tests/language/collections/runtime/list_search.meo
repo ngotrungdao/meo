@@ -1,69 +1,70 @@
 import std.console { print };
-string point(int64 v_x, int64? v_y) { return `${v_x}:${v_y}`; }
+string point(int64 xValue, int64 yValue) { return `${xValue}:${yValue}`; }
 
-class Box { List<string> e_words; }
+class Box { embed List<string> wordsChild = new List<string>(); }
 
-string retarget(Box w_box) {
-    w_box?.e_words = new List<string>();
-    w_box?.e_words?.add("new");
+string retarget(weak Box boxView) {
+    boxView?.wordsChild = new List<string>();
+    boxView?.wordsChild?.add("new");
     return "discarded:" + "needle";
 }
 
-string update(List<string> w_words) {
-    w_words?.reserve(25);
-    w_words?.replaceAt(0, "updated");
+string update(weak List<string> words) {
+    words?.reserve(25);
+    words?.replaceAt(0, "updated");
     return "updated";
 }
 
-int64 find_owned(List<string> w_words) {
-    string v_needle = "dynamic:" + "match";
-    return w_words?.indexOf(v_needle) ?? -2;
+int64 find_owned(weak List<string> words) {
+    string needleValue = "dynamic:" + "match";
+    return words?.indexOf(needleValue) ?? -2;
 }
 
 void main() {
-    List<int64> s_numbers = new List<int64>();
-    print(s_numbers.contains(0) == false && s_numbers.indexOf(0) == -1);
-    s_numbers.add(0);
-    s_numbers.add(9);
-    s_numbers.add(0);
-    print(s_numbers.contains(9) && s_numbers.indexOf(0) == 0 && s_numbers.indexOf(9) == 1);
+    own List<int64> numbers = new List<int64>();
+    print(numbers.contains(0) == false && numbers.indexOf(0) == -1);
+    numbers.add(0);
+    numbers.add(9);
+    numbers.add(0);
+    print(numbers.contains(9) && numbers.indexOf(0) == 0 && numbers.indexOf(9) == 1);
 
-    List<bool> s_flags = new List<bool>();
-    s_flags.add(false);
-    print(s_flags.indexOf(false) == 0 && s_flags.contains(true) == false);
-    List<float64> s_floats = new List<float64>();
-    s_floats.add(-0.0);
-    print(s_floats.contains(0.0) && s_floats.indexOf(0.0) == 0);
+    own List<bool> flagsOwner = new List<bool>();
+    flagsOwner.add(false);
+    print(flagsOwner.indexOf(false) == 0 && flagsOwner.contains(true) == false);
+    own List<float64> floats = new List<float64>();
+    floats.add(-0.0);
+    print(floats.contains(0.0) && floats.indexOf(0.0) == 0);
 
-    List<string?> s_nullable = new List<string?>();
-    s_nullable.add(null);
-    s_nullable.add("");
-    s_nullable.add("dynamic:" + "match");
-    print(s_nullable.contains(null) && s_nullable.indexOf(null) == 0);
-    print(s_nullable.indexOf("") == 1 && s_nullable.indexOf("dynamic:" + "match") == 2);
-    print(s_nullable.contains("missing") == false);
-    s_nullable.clear();
+    own List<string> nullable = new List<string>();
+    nullable.add("distinct");
+    nullable.add("");
+    nullable.add("dynamic:" + "match");
+    print(nullable.contains("distinct") && nullable.indexOf("distinct") == 0);
+    print(nullable.indexOf("") == 1 && nullable.indexOf("dynamic:" + "match") == 2);
+    print(nullable.contains("missing") == false);
+    nullable.clear();
 
-    List<string> s_points = new List<string>();
-    s_points.add(point(7, null));
-    s_points.add(point(7, 1));
-    print(s_points.indexOf(point(7, null)) == 0 && s_points.contains(point(7, 1)));
-    print(s_points.contains(point(7, 2)) == false);
+    own List<string> points = new List<string>();
+    points.add(point(7, 0));
+    points.add(point(7, 1));
+    print(points.indexOf(point(7, 0)) == 0 && points.contains(point(7, 1)));
+    print(points.contains(point(7, 2)) == false);
 
-    List<string> s_words = new List<string>();
-    List<string> w_ref_words = s_words;
-    s_words.add("é");
-    s_words.add("dynamic:" + "match");
-    print(s_words.contains("é") == false && find_owned(w_ref_words) == 1);
-    print(s_words.indexOf(update(w_ref_words)) == 0 && s_words.capacity() == 25);
+    own List<string> wordsOwner = new List<string>();
+    weak List<string> ref_words = &wordsOwner;
+    wordsOwner.add("é");
+    wordsOwner.add("dynamic:" + "match");
+    print(wordsOwner.contains("é") == false && find_owned(ref_words) == 1);
+    print(wordsOwner.indexOf(update(ref_words)) == 0 && wordsOwner.capacity() == 25);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    print(s_box.e_words?.indexOf(retarget(w_ref_box)) == null && s_box.e_words?.contains("new") == null);
-    s_box.e_words = new List<string>();
-    s_box.e_words?.add("old");
-    List<string> w_old = s_box.e_words;
-    print(w_old?.contains(retarget(w_ref_box)) == null);
-    print((s_box.e_words?.indexOf("new") ?? -1) == 0);
-    print((s_box.e_words?.indexOf("missing") ?? -2) == -1);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    weak List<string> absent;
+    print((absent?.indexOf(retarget(ref_box)) ?? -2) == -2 && (boxOwner.wordsChild?.isEmpty() ?? false));
+    boxOwner.wordsChild = new List<string>();
+    boxOwner.wordsChild?.add("old");
+    weak List<string> oldView = &boxOwner.wordsChild;
+    print(!(oldView?.contains(retarget(ref_box)) ?? false) && oldView == null);
+    print((boxOwner.wordsChild?.indexOf("new") ?? -1) == 0);
+    print((boxOwner.wordsChild?.indexOf("missing") ?? -2) == -1);
 }

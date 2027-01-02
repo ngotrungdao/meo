@@ -7,128 +7,128 @@ extern "C" int64 lake_cpu_ns();
 extern "C" int64 lake_cycles();
 extern "C" int64 lake_peak_bytes();
 
-exception SampleError { string v_stage; }
+exception SampleError { string stage; }
 
 int64 wall() {
     unsafe {
-        int64 v_now = lake_wall_ns();
-        if (v_now < 0) { throw SampleError("wall clock"); }
-        return v_now;
+        int64 nowValue = lake_wall_ns();
+        if (nowValue < 0) { throw SampleError("wall clock"); }
+        return nowValue;
     }
 }
 
 int64 cpu() {
     unsafe {
-        int64 v_now = lake_cpu_ns();
-        if (v_now < 0) { throw SampleError("CPU clock"); }
-        return v_now;
+        int64 nowValue = lake_cpu_ns();
+        if (nowValue < 0) { throw SampleError("CPU clock"); }
+        return nowValue;
     }
 }
 
-void checkDisplay(sdl.Display w_info) {
-    if (w_info?.v_pixelWidth != 800 || w_info?.v_pixelHeight != 448 || w_info?.v_minimized != false) {
+void checkDisplay(weak sdl.Display infoView) {
+    if (infoView?.pixelWidth != 800 || infoView?.pixelHeight != 448 || infoView?.minimizedValue != false) {
         throw SampleError("expected 800 x 448 pixels");
     }
 }
 
-void checkEvent(sdl.Event w_event) {
-    sdl.EventKind v_kind = w_event?.v_kind ?? throw SampleError("missing event");
-    if (v_kind == sdl.EventKind.Close || v_kind == sdl.EventKind.Quit ||
-        v_kind == sdl.EventKind.RenderLost || v_kind == sdl.EventKind.RenderReset ||
-        v_kind == sdl.EventKind.Minimize) { throw SampleError("scene interrupted"); }
+void checkEvent(weak sdl.Event eventView) {
+    sdl.EventKind kindValue = eventView?.kindValue ?? throw SampleError("missing event");
+    if (kindValue == sdl.EventKind.Close || kindValue == sdl.EventKind.Quit ||
+        kindValue == sdl.EventKind.RenderLost || kindValue == sdl.EventKind.RenderReset ||
+        kindValue == sdl.EventKind.Minimize) { throw SampleError("scene interrupted"); }
 }
 
 void measure() {
     if (sdl.version() != 3004022) { throw SampleError("SDL version"); }
-    sdl.Window s_view = new sdl.Window("Meo lake measurement", 800, 448, false);
-    sdl.Window w_view = s_view;
-    NativeBuffer s_star = new NativeBuffer(196);
-    NativeBuffer w_star = s_star;
-    starPixels(w_star, false);
-    int64 v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, w_star, 28);
-    scene(w_view, false, v_sprite);
-    s_view.present();
+    own sdl.Window viewOwner = new sdl.Window("Meo lake measurement", 800, 448, false);
+    weak sdl.Window viewData = &viewOwner;
+    own NativeBuffer starOwner = new NativeBuffer(196);
+    weak NativeBuffer star = starOwner;
+    starPixels(star, false);
+    int64 spriteValue = viewOwner.createTexture(sdl.TextureFormat.Rgba8, 7, 7, star, 28);
+    scene(viewData, false, spriteValue);
+    viewOwner.present();
     print("present");
 
-    NativeBuffer s_text = new NativeBuffer(4096);
-    NativeBuffer w_text = s_text;
-    sdl.Event s_event = new sdl.Event();
-    sdl.Event w_ref_event = s_event;
-    sdl.Display s_info = new sdl.Display();
-    sdl.Display w_ref_info = s_info;
-    int64 v_n = 0;
-    while (v_n < 5) {
-        s_view.nextEvent(0, w_text, w_ref_event);
-        checkEvent(w_ref_event);
-        scene(w_view, false, v_sprite);
-        if (v_n == 4 && (s_view.pixel(0, 0) != rgb(26, 36, 83) ||
-            s_view.pixel(510, 155) != rgb(255, 219, 149) ||
-            s_view.pixel(1, 287) != rgb(14, 23, 50))) { throw SampleError("reference pixels"); }
-        s_view.present();
-        v_n = v_n + 1;
+    own NativeBuffer textOwner = new NativeBuffer(4096);
+    weak NativeBuffer textView = textOwner;
+    own sdl.Event eventOwner = new sdl.Event();
+    weak sdl.Event ref_event = &eventOwner;
+    own sdl.Display infoOwner = new sdl.Display();
+    weak sdl.Display ref_info = &infoOwner;
+    int64 nValue = 0;
+    while (nValue < 5) {
+        viewOwner.nextEvent(0, textView, ref_event);
+        checkEvent(ref_event);
+        scene(viewData, false, spriteValue);
+        if (nValue == 4 && (viewOwner.pixel(0, 0) != rgb(26, 36, 83) ||
+            viewOwner.pixel(510, 155) != rgb(255, 219, 149) ||
+            viewOwner.pixel(1, 287) != rgb(14, 23, 50))) { throw SampleError("reference pixels"); }
+        viewOwner.present();
+        nValue = nValue + 1;
     }
-    s_view.display(w_ref_info);
-    checkDisplay(w_ref_info);
-    List<int64> s_frames = new List<int64>();
-    while (s_frames.count() < 60) {
-        s_view.nextEvent(0, w_text, w_ref_event);
-        checkEvent(w_ref_event);
-        int64 v_begin = wall();
-        scene(w_view, false, v_sprite);
-        s_view.present();
-        int64 v_end = wall();
-        s_frames.add(v_end - v_begin);
+    viewOwner.display(ref_info);
+    checkDisplay(ref_info);
+    own List<int64> framesOwner = new List<int64>();
+    while (framesOwner.count() < 60) {
+        viewOwner.nextEvent(0, textView, ref_event);
+        checkEvent(ref_event);
+        int64 begin = wall();
+        scene(viewData, false, spriteValue);
+        viewOwner.present();
+        int64 endValue = wall();
+        framesOwner.add(endValue - begin);
     }
-    s_view.display(w_ref_info);
-    checkDisplay(w_ref_info);
+    viewOwner.display(ref_info);
+    checkDisplay(ref_info);
     // Drain startup events outside the idle sample. Bound both loops.
-    int64 v_drain = 0;
-    while (v_drain < 128) {
-        s_view.nextEvent(0, w_text, w_ref_event);
-        checkEvent(w_ref_event);
-        if (s_event.v_kind == sdl.EventKind.None) { break; }
-        v_drain = v_drain + 1;
+    int64 drain = 0;
+    while (drain < 128) {
+        viewOwner.nextEvent(0, textView, ref_event);
+        checkEvent(ref_event);
+        if (eventOwner.kindValue == sdl.EventKind.None) { break; }
+        drain = drain + 1;
     }
-    if (v_drain == 128) { throw SampleError("busy queue"); }
-    int64 v_waits = 0;
-    int64 v_events = 0;
-    int64 v_start = wall();
-    int64 v_cpuStart = cpu();
-    int64 v_first = 0;
-    unsafe { v_first = lake_cycles(); }
-    while (wall() - v_start < 2000000000) {
-        if (v_waits == 256) { throw SampleError("idle interrupted"); }
-        s_view.nextEvent(50, w_text, w_ref_event);
-        checkEvent(w_ref_event);
-        if (s_event.v_kind != sdl.EventKind.None) { v_events = v_events + 1; }
-        v_waits = v_waits + 1;
+    if (drain == 128) { throw SampleError("busy queue"); }
+    int64 waits = 0;
+    int64 eventsValue = 0;
+    int64 startValue = wall();
+    int64 cpuStart = cpu();
+    int64 firstValue = 0;
+    unsafe { firstValue = lake_cycles(); }
+    while (wall() - startValue < 2000000000) {
+        if (waits == 256) { throw SampleError("idle interrupted"); }
+        viewOwner.nextEvent(50, textView, ref_event);
+        checkEvent(ref_event);
+        if (eventOwner.kindValue != sdl.EventKind.None) { eventsValue = eventsValue + 1; }
+        waits = waits + 1;
     }
-    int64 v_last = 0;
-    unsafe { v_last = lake_cycles(); }
-    int64 v_cpuNs = cpu() - v_cpuStart;
-    int64 v_wallNs = wall() - v_start;
-    if (v_first < 0 || v_last < v_first) { throw SampleError("cycle counter"); }
-    s_view.display(w_ref_info);
-    checkDisplay(w_ref_info);
-    s_view.destroyTexture(v_sprite);
-    s_view.close();
-    print(v_wallNs);
-    print(v_cpuNs);
-    print(v_last - v_first);
-    print(v_waits);
-    print(v_events);
-    for (int64 v_frame in s_frames) { print(v_frame); }
+    int64 lastValue = 0;
+    unsafe { lastValue = lake_cycles(); }
+    int64 cpuNs = cpu() - cpuStart;
+    int64 wallNs = wall() - startValue;
+    if (firstValue < 0 || lastValue < firstValue) { throw SampleError("cycle counter"); }
+    viewOwner.display(ref_info);
+    checkDisplay(ref_info);
+    viewOwner.destroyTexture(spriteValue);
+    viewOwner.close();
+    print(wallNs);
+    print(cpuNs);
+    print(lastValue - firstValue);
+    print(waits);
+    print(eventsValue);
+    for (int64 frame in framesOwner) { print(frame); }
 }
 
 void main() {
     try {
         measure();
         unsafe { print(lake_peak_bytes()); }
-    } catch (SampleError v_error) {
-        print(v_error.v_stage);
+    } catch (SampleError errorValue) {
+        print(errorValue.stage);
         rethrow;
-    } catch (sdl.SdlError v_sdl) {
-        print(v_sdl.v_operation + " " + v_sdl.v_detail);
+    } catch (sdl.SdlError sdlValue) {
+        print(sdlValue.operationValue + " " + sdlValue.detail);
         rethrow;
     }
 }

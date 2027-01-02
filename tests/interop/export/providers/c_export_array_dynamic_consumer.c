@@ -67,8 +67,8 @@ int main(int argc, char **argv) {
     if (create_context(&context) || create_context(&other) ||
         create_pair(context, &values, &nested, &result) || result != 2 ||
         values.length != 2 || values.data[0] != 17 || values.data[1] != 19 ||
-        nested.length != 1 || nested.data[0].v_value.v_count != 23 ||
-        nested.data[0].v_marker != UINT32_C(0x71) ||
+        nested.length != 1 || nested.data[0].valueData.countValue != 23 ||
+        nested.data[0].markerValue != UINT32_C(0x71) ||
         destroy_context(context) != MEO_BUSY)
         return 3;
     stale = values;

@@ -1,2 +1,2 @@
-bool accept<T : object & value>(T w_item) { return w_item == null; }
+bool accept<T : object & value>(weak T itemView) { return itemView == null; }
 void main() {}

@@ -1,7 +1,7 @@
 class Key {}
 class Value {}
 void main() {
-    Key w_missing;
-    Map<weak Key, embed Value> s_map = new Map<weak Key, embed Value>();
-    s_map.insert(w_missing, new Value());
+    weak Key missingView;
+    own Map<weak Key, embed Value> map = new Map<weak Key, embed Value>();
+    map.insert(missingView, new Value());
 }

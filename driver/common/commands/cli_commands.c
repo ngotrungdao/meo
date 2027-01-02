@@ -128,7 +128,7 @@ char *meo_cli_template_file(int kind, const char *name, int library) {
                     ? "[package]\nname = \"%s\"\nkind = \"package\"\n"
                     : "[package]\nname = \"%s\"\nkind = \"library\"\n", name);
             case MEO_CLI_TEMPLATE_MAIN:
-                return format_template("module %s;\n\n/// Double a checked integer.\n/// Example: doubleValue(21)\npublic int64 doubleValue(int64 v_value) { return v_value * 2; }\n", name);
+                return format_template("module %s;\n\n/// Double a checked integer.\n/// Example: doubleValue(21)\npublic int64 doubleValue(int64 value) { return value * 2; }\n", name);
             case MEO_CLI_TEMPLATE_README:
                 return format_template(library == MEO_CLI_CREATE_PACKAGE
                     ? "# %s\n\nReusable Meo source package; no standalone DLL is produced.\nAdd a path dependency from your application. Run meo test and meo run from example/.\n"
@@ -151,11 +151,11 @@ char *meo_cli_template_file(int kind, const char *name, int library) {
                 "import std.process as process;\n\n"
                 "void main() {\n"
                 "    try {\n"
-                "        string v_name = process.argumentAt(0) ?? \"world\";\n"
-                "        print(`Hello, ${v_name}!`);\n"
-                "    } catch (process.ProcessError v_error) {\n"
+                "        string name = process.argumentOr(0, \"world\");\n"
+                "        print(`Hello, ${name}!`);\n"
+                "    } catch (process.ProcessError error) {\n"
                 "        process.setExitCode(1);\n"
-                "        print(`argument error: ${v_error.v_operation}: ${v_error.v_code}`);\n"
+                "        print(`argument error: ${error.operationValue}: ${error.codeValue}`);\n"
                 "    }\n"
                 "}\n", name);
         case MEO_CLI_TEMPLATE_README:

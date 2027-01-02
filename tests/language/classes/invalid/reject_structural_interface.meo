@@ -1,6 +1,6 @@
 interface Speaker { void speak(); }
 class Dog { void speak() {} }
 void main() {
-    Dog s_dog = new Dog();
-    Speaker w_speaker = s_dog;
+    own Dog dogOwner = new Dog();
+    weak Speaker speaker = &dogOwner;
 }

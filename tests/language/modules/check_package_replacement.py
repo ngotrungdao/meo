@@ -11,10 +11,10 @@ import tempfile
 def run(compiler, cc, root, answer, explicit="std.text"):
     source, output, executable = root / "main/main.meo", root / "main.c", root / "main-check"
     source.write_text("module main; " + (f'import {explicit} as t; ' if explicit else '') + 'exception Wrong {}\n'
-                      'void main() { bool v_method = "x".containsPilot("y"); ' +
-                      ('bool v_function = t.containsPilot("x", "y"); ' if explicit else '') +
-                      f'if (v_method != {answer} || ' +
-                      (f'v_function != {answer} || ' if explicit else '') +
+                      'void main() { bool method = "x".containsPilot("y"); ' +
+                      ('bool functionValue = t.containsPilot("x", "y"); ' if explicit else '') +
+                      f'if (method != {answer} || ' +
+                      (f'functionValue != {answer} || ' if explicit else '') +
                       '!"ab".contains("b")) { throw Wrong(); } }', encoding="utf-8")
     emitted = subprocess.run([compiler, "--emit-c", source, output], capture_output=True, text=True)
     assert emitted.returncode == 0, emitted.stderr
@@ -51,7 +51,7 @@ def main():
         def write(value):
             implementation.write_text(
                 f'module text;\nbool pilotPrivate() {{ return true; }}\n'
-                'public bool containsPilot(string v_receiver, string v_pattern) '
+                'public bool containsPilot(string receiverValue, string patternValue) '
                 f'{{ return {value}; }}\n', encoding="utf-8")
 
         write("true")
@@ -78,7 +78,7 @@ def main():
         for provider in ("std.text", "builtin.text"):
             reject(f'import {provider} as t; void main() {{ t.pilotPrivate(); }}', "private")
         for call in ('"x".containsPilot(true)', '"x".containsPilot()',
-                     '"x".containsPilot(v_pattern = "y")',
+                     '"x".containsPilot(patternValue = "y")',
                      '"x".containsPilot<int64>("y")'):
             reject(f'void main() {{ {call}; }}', "main.meo:1:")
         trial = 'void main() { "x".containsPilot("y"); }'

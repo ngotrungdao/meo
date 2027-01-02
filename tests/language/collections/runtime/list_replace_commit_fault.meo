@@ -1,20 +1,20 @@
-import std.console { print }; class Child { string v_label; }
+import std.console { print }; class Child { string labelValue; }
 
 class Item {
-    Child e_child;
-    constructor(List<embed Item> w_list) {
-        this.e_child = new Child();
-        this.e_child?.v_label = "child:" + "allocated";
-        if (w_list != null) {
-            w_list?.clear();
-            print(this.e_child?.v_label ?? "");
+    embed Child childData;
+    constructor(weak List<embed Item> listView) {
+        this.childData = new Child();
+        this.childData?.labelValue = "child:" + "allocated";
+        if (listView != null) {
+            listView?.clear();
+            print(this.childData?.labelValue ?? "");
         }
     }
 }
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    List<embed Item> w_items = s_items;
-    s_items.add(new Item(null));
-    s_items.replaceAt(0, new Item(w_items));
+    own List<embed Item> items = new List<embed Item>();
+    weak List<embed Item> itemsView = &items;
+    items.add(new Item(null));
+    items.replaceAt(0, new Item(itemsView));
 }

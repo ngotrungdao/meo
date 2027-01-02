@@ -1,6 +1,6 @@
 void main() {
-    List<embed List<string>> s_rows = new List<embed List<string>>();
-    s_rows.add(new List<string>());
-    s_rows[0]?.add("keep" + "alive");
-    s_rows[0]?.removeAt(1);
+    own List<embed List<string>> rowsOwner = new List<embed List<string>>();
+    rowsOwner.add(new List<string>());
+    rowsOwner[0]?.add("keep" + "alive");
+    rowsOwner[0]?.removeAt(1);
 }

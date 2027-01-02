@@ -1,15 +1,15 @@
-class Box { Node e_node; }
+class Box { embed Node nodeChild = new Node(); }
 
-void clear(Box w_box) {
-    w_box?.e_node = null;
+void clear(weak Box boxView) {
+    boxView?.nodeChild = new Node();
 }
 
 class Node {
-    string v_name;
+    string nameValue;
 
-    string name(Box w_box) {
-        clear(w_box);
-        return this?.v_name;
+    string name(weak Box boxView) {
+        clear(boxView);
+        return this?.nameValue;
     }
 }
 

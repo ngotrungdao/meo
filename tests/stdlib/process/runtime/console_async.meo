@@ -2,12 +2,12 @@ module app;
 import std.console as io;
 
 void main() {
-    Task<void> s_prompt = async {
+    own Task<void> prompt = async {
         yield();
         io.writeAsync("ready>");
     };
-    string? v_line = io.readLineAsync();
-    await s_prompt;
-    io.printAsync(v_line ?? "EOF");
+    io.LineResult lineValue = io.readLineAsync();
+    await prompt;
+    if (lineValue.available) { io.printAsync(lineValue.value); } else { io.printAsync("EOF"); }
     io.writeErrorAsync("done");
 }

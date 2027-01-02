@@ -2,82 +2,82 @@ import std.console { print }; alias Transform<T : value> = T Function(T);
 alias Convert<T : value, U : value> = U Function(T);
 alias Source<T : value> = T Function();
 alias Read<T : object> = int64 Function(weak T);
-class Note { int64 v_n; }
+class Note { int64 nValue; }
 alias WeakId<T : object> = weak T Function(weak T);
-weak T weakIdentity<T : object>(T w_input) { return w_input; }
-interface Mapper { T map<T : value>(T v_input); }
+weak T weakIdentity<T : object>(weak T inputView) { return inputView; }
+interface Mapper { T map<T : value>(T inputValue); }
 class MapperImpl implements Mapper {
-    T map<T : value>(T v_input) { return v_input; }
+    T map<T : value>(T inputValue) { return inputValue; }
 }
-T identity<T : value>(T v_input) { return v_input; }
-int64 identity(int64 v_input) { return v_input + 1; }
-T copy<T : value>(T v_input) { return v_input; }
-string label(int64 v_n) { return `label:${v_n}`; }
+T identity<T : value>(T inputValue) { return inputValue; }
+int64 identity(int64 inputValue) { return inputValue + 1; }
+T copy<T : value>(T inputValue) { return inputValue; }
+string label(int64 nValue) { return `label:${nValue}`; }
 bool label() { return true; }
-int64 inspect<T : value>(Transform<T> v_fn) { return 1; }
-int64 identify<T : value, U : value>(Convert<T, U> v_fn) { return 2; }
-int64 source<T : value>(Source<T> v_fn) { return 3; }
-int64 observe<T : object>(Read<T> v_fn) { return 4; }
-T apply<T : value>(Transform<T> v_fn, T v_input) { return v_fn(v_input) ?? v_input; }
+int64 inspect<T : value>(Transform<T> fnValue) { return 1; }
+int64 identify<T : value, U : value>(Convert<T, U> fnValue) { return 2; }
+int64 source<T : value>(Source<T> fnValue) { return 3; }
+int64 observe<T : object>(Read<T> fnValue) { return 4; }
+T apply<T : value>(Transform<T> fnValue, T inputValue) { return fnValue(inputValue) ?? inputValue; }
 class Methods<A : value> {
-    static T echo<T : value>(T v_input) { return v_input; }
-    T pass<T : value>(T v_input) { return v_input; }
-    U convert<U : value>(A v_input) { U v_out; return v_out; }
-    string describe(int64 v_n) { return label(v_n); }
+    static T echo<T : value>(T inputValue) { return inputValue; }
+    T pass<T : value>(T inputValue) { return inputValue; }
+    U convert<U : value>(A inputValue) { U outValue; return outValue; }
+    string describe(int64 nValue) { return label(nValue); }
 }
-int64 anchored<T : value>(Convert<string, T> v_fn) { return 5; }
-T from<T : value>(Source<T> v_fn, T v_fallback) { return v_fn() ?? v_fallback; }
+int64 anchored<T : value>(Convert<string, T> fnValue) { return 5; }
+T from<T : value>(Source<T> fnValue, T fallback) { return fnValue() ?? fallback; }
 void main() {
     print(anchored(copy));
     print(identity<int64>(7));
-    int8 v_small = from(() { return 6; }, 2);
-    print(v_small);
-    int8 v_literal = from(() { return copy(9); }, 3);
-    print(v_literal);
-    print(identify((int64 v_n) { return label(v_n); }));
+    int8 small = from(() { return 6; }, 2);
+    print(small);
+    int8 literalValue = from(() { return copy(9); }, 3);
+    print(literalValue);
+    print(identify((int64 nValue) { return label(nValue); }));
     print(anchored(Methods<int64>.echo));
-    Transform<int64> v_regular = identity;
-    Transform<int64> v_explicit = identity<int64>;
-    Transform<string> v_copy = copy;
-    print(v_regular(7) ?? -1);
-    print(v_explicit(7) ?? -1);
-    print(v_copy(`item:${8}`) ?? "");
+    Transform<int64> regular = identity;
+    Transform<int64> explicit = identity<int64>;
+    Transform<string> copyValue = copy;
+    print(regular(7) ?? -1);
+    print(explicit(7) ?? -1);
+    print(copyValue(`item:${8}`) ?? "");
     print(apply(copy, "inline"));
     print(inspect(copy<string>));
-    print(inspect((string v_s) { return v_s; }));
+    print(inspect((string s) { return s; }));
     print(identify(label));
     print(source(() { return "x"; }));
-    print(observe((Note w_item) { return w_item?.v_n ?? -1; }));
-    Transform<string> v_static = Methods<int64>.echo;
-    print(v_static("static") ?? "");
-    Transform<string> v_nested = copy;
-    string v_result = v_nested(("nested")) ?? ("bad");
-    print(v_result);
-    Transform<string> v_saved;
+    print(observe((weak Note itemView) { return itemView?.nValue ?? -1; }));
+    Transform<string> staticValue = Methods<int64>.echo;
+    print(staticValue("static") ?? "");
+    Transform<string> nestedValue = copy;
+    string resultValue = nestedValue(("nested")) ?? ("bad");
+    print(resultValue);
+    Transform<string> savedValue;
     {
-        Methods<int64> s_methods = new Methods();
-        v_saved = s_methods.pass;
-        print(anchored(s_methods.pass));
-        print(v_saved("live") ?? "");
-        print(identify(s_methods.describe));
-        print(inspect(s_methods.pass<int64>));
-        Convert<int64, string> v_convert = s_methods.convert;
-        print((v_convert(3) ?? "expired") == "");
+        own Methods<int64> methods = new Methods();
+        savedValue = methods.pass;
+        print(anchored(methods.pass));
+        print(savedValue("live") ?? "");
+        print(identify(methods.describe));
+        print(inspect(methods.pass<int64>));
+        Convert<int64, string> convertValue = methods.convert;
+        print((convertValue(3) ?? "expired") == "");
     }
-    print(v_saved("lost") ?? "expired");
-    WeakId<Note> v_weak = weakIdentity;
-    Note w_note;
-    Transform<string> v_dispatch;
+    print(savedValue("lost") ?? "expired");
+    WeakId<Note> weakValue = weakIdentity;
+    weak Note noteView;
+    Transform<string> dispatchValue;
     {
-        Note s_note = new Note();
-        Note w_ref_note = s_note;
-        w_note = v_weak(w_ref_note);
-        print(w_note != null);
-        MapperImpl s_impl = new MapperImpl();
-        Mapper w_impl = s_impl;
-        v_dispatch = w_impl?.map;
-        print(v_dispatch("dispatch") ?? "missing");
+        own Note noteOwner = new Note();
+        weak Note ref_note = &noteOwner;
+        noteView = weakValue(ref_note);
+        print(noteView != null);
+        own MapperImpl impl = new MapperImpl();
+        weak Mapper implView = &impl;
+        dispatchValue = implView?.map;
+        print(dispatchValue("dispatch") ?? "missing");
     }
-    print(w_note == null);
-    print(v_dispatch("after") ?? "expired");
+    print(noteView == null);
+    print(dispatchValue("after") ?? "expired");
 }

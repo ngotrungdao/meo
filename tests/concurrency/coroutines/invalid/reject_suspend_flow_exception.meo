@@ -2,9 +2,9 @@ alias Action = void Function();
 void safe() {}
 void pause() { yield(); }
 void main() {
-    Action v_job = safe;
+    Action jobValue = safe;
     try {
-        v_job = pause;
-        v_job = safe;
-    } finally { v_job(); }
+        jobValue = pause;
+        jobValue = safe;
+    } finally { jobValue(); }
 }

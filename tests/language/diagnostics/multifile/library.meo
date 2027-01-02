@@ -1,34 +1,34 @@
 import std.console { print };
-int64 total(int64 v_n) { return v_n; }
-int64 total(int64 v_a, int64 v_b) { return v_a + v_b; }
+int64 total(int64 nValue) { return nValue; }
+int64 total(int64 aValue, int64 bValue) { return aValue + bValue; }
 
-int64 tick(int64 v_n) {
-    print(v_n);
-    return v_n;
+int64 tick(int64 nValue) {
+    print(nValue);
+    return nValue;
 }
 
-int64 combine(int64 v_base, {required int64 v_left, int64 v_right}) {
-    return 100 * v_base + 10 * v_left + v_right;
+int64 combine(int64 baseValue, {required int64 leftValue, int64 rightValue}) {
+    return 100 * baseValue + 10 * leftValue + rightValue;
 }
 
-bool even(int64 v_n) {
-    if (v_n == 0) { return true; }
-    return odd(v_n - 1);
+bool even(int64 nValue) {
+    if (nValue == 0) { return true; }
+    return odd(nValue - 1);
 }
 
 class Counter {
-    int64 recurse({required int64 v_n}) {
-        if (v_n == 0) { return 0; }
-        return v_n + (this?.recurse(v_n = v_n - 1) ?? 0);
+    int64 recurse({required int64 nValue}) {
+        if (nValue == 0) { return 0; }
+        return nValue + (this?.recurse(nValue = nValue - 1) ?? 0);
     }
 }
 
 class Total {
-    int64 v_value;
+    int64 valueData;
 }
 
-void count(Total w_total, int64 v_n) {
-    if (v_n == 0) { return; }
-    w_total?.v_value = (w_total?.v_value ?? 0) + v_n;
-    count(w_total, v_n - 1);
+void count(weak Total totalView, int64 nValue) {
+    if (nValue == 0) { return; }
+    totalView?.valueData = (totalView?.valueData ?? 0) + nValue;
+    count(totalView, nValue - 1);
 }

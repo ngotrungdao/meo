@@ -26,6 +26,10 @@ implementation fits Meo's C backend and C-library interoperability. Existing
 Meo bindings provide the starting point; any additional higher-level
 widget/layout API requires its own design decision.
 
+The [Meo GUI library proposal](native-gui.md) explores an opt-in alternative
+with shared retained and immediate controls. A change of default requires a
+separate review of compatibility, hardware evidence and maintenance cost.
+
 Nuklear still needs platform display, rendering, input and lifecycle integration.
 Those ports, SDK recipes and framework libraries belong to Meow. A metadata
 entry alone does not establish portability or supported hardware.

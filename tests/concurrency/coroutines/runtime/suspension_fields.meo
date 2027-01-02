@@ -1,22 +1,22 @@
 import std.console { print }; alias Action = void Function();
-class Box { Action v_job; Action v_other; }
+class Box { Action jobValue; Action otherValue; }
 void safe() { print("safe"); }
 void pause() { yield(); }
 void main() {
-    Box s_box = new Box();
-    Box s_other = new Box();
-    s_other.v_job = pause;
-    s_box.v_other = pause;
-    s_box.v_job = pause;
-    s_box.v_job = safe;
-    Action v_copy = s_box.v_job;
+    own Box boxOwner = new Box();
+    own Box otherOwner = new Box();
+    otherOwner.jobValue = pause;
+    boxOwner.otherValue = pause;
+    boxOwner.jobValue = pause;
+    boxOwner.jobValue = safe;
+    Action copyValue = boxOwner.jobValue;
     atomic {
-        Action v_atomic = s_box.v_job;
-        v_atomic();
+        Action atomicValue = boxOwner.jobValue;
+        atomicValue();
     }
     try { yield(); } finally {
-        Action v_read = s_box.v_job;
-        v_read();
-        v_copy();
+        Action readValue = boxOwner.jobValue;
+        readValue();
+        copyValue();
     }
 }

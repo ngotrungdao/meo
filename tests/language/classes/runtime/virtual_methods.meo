@@ -1,60 +1,62 @@
 import std.console { print }; class Leaf extends Dog {}
-class Holder { Leaf e_leaf; }
+class Holder { embed Leaf leafChild = new Leaf(); }
 
 class Animal {
-    protected string v_name;
+    protected string nameValue;
 
-    protected virtual string label(string v_suffix) {
-        return `base:${this?.v_name}:${v_suffix}`;
+    protected virtual string label(string suffixValue) {
+        return `base:${this?.nameValue}:${suffixValue}`;
     }
 
-    virtual void set_name(string v_name, Animal w_source) {
-        this?.v_name = v_name;
+    virtual void set_name(string nameValue, weak Animal sourceView) {
+        this?.nameValue = nameValue;
     }
 
-    string describe(string v_suffix) {
-        return this?.label(v_suffix) ?? "expired";
+    string describe(string suffixValue) {
+        return this?.label(suffixValue) ?? "expired";
     }
 }
 
 class Dog extends Animal {
-    protected override string label(string v_suffix) {
-        return `dog:${this?.v_name}:${v_suffix}`;
+    protected override string label(string suffixValue) {
+        return `dog:${this?.nameValue}:${suffixValue}`;
     }
 
-    override void set_name(string v_name, Animal w_source) {
-        this?.v_name = `${w_source?.describe("source")}:${v_name}`;
+    override void set_name(string nameValue, weak Animal sourceView) {
+        this?.nameValue = `${sourceView?.describe("source") ?? ""}:${nameValue}`;
     }
 }
 
 class Cat extends Animal {
-    protected override string label(string v_suffix) {
-        return `cat:${v_suffix}`;
+    protected override string label(string suffixValue) {
+        return `cat:${suffixValue}`;
     }
 }
 
-string clear_leaf(Holder w_holder) {
-    w_holder?.e_leaf = null;
+string clear_leaf(weak Holder holderView) {
+    holderView?.leafChild = new Leaf();
     return `discard:${1}`;
 }
 
 void main() {
-    Animal s_base = new Animal();
-    Animal w_base = s_base;
-    s_base.set_name("Rex", null);
-    Leaf s_leaf = new Leaf();
-    Animal w_view = s_leaf;
-    w_view?.set_name("Dot", w_base);
-    print(s_base.describe("live"));
-    print(w_view?.describe("weak"));
-    Cat s_cat = new Cat();
-    w_view = s_cat;
-    print(w_view?.describe("sibling"));
+    own Animal baseOwner = new Animal();
+    weak Animal baseView = &baseOwner;
+    baseOwner.set_name("Rex", null);
+    own Leaf leafOwner = new Leaf();
+    weak Animal viewData = &leafOwner;
+    viewData?.set_name("Dot", baseView);
+    print(baseOwner.describe("live"));
+    print((viewData?.describe("weak")) ?? throw MissingResult());
+    own Cat catOwner = new Cat();
+    viewData = &catOwner;
+    print((viewData?.describe("sibling")) ?? throw MissingResult());
 
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_leaf = new Leaf();
-    w_view = s_holder.e_leaf;
-    w_view?.set_name(clear_leaf(w_ref_holder), w_base);
-    print(w_view?.describe("gone") ?? "expired");
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    holder.leafChild = new Leaf();
+    viewData = &holder.leafChild;
+    viewData?.set_name(clear_leaf(ref_holder), baseView);
+    print(viewData?.describe("gone") ?? "expired");
 }
+
+exception MissingResult {}

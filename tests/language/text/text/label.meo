@@ -7,39 +7,39 @@ import nuklear as ui;
 import nuklear_sdl as gui;
 
 class Caption implements gui.View {
-    int64 v_image;
-    int64 v_width;
-    int64 v_height;
-    void layout(ui.Context w_ui, gui.Input w_input) {
-        w_ui?.row(this?.v_height ?? 1, this?.v_width ?? 1, 1);
-        w_ui?.image(this?.v_image ?? (0));
+    int64 imageValue;
+    int64 widthValue;
+    int64 heightValue;
+    void layout(weak ui.Context uiView, weak gui.Input inputView) {
+        uiView?.row(this?.heightValue ?? 1, this?.widthValue ?? 1, 1);
+        uiView?.image(this?.imageValue ?? (0));
     }
 }
 
 void main() {
-    NativeBuffer s_data = new NativeBuffer(1048576);
-    NativeBuffer w_data = s_data;
-    int64 v_bytes = filesystem.readBytes("Amiri-Regular.ttf", w_data);
-    ty.Font s_face = new ty.Font(w_data, v_bytes);
-    ty.Line s_line = new ty.Line();
-    ty.Line w_line = s_line;
-    s_face.render("abc سلام 123", 36, ty.Direction.Auto, w_line);
-    NativeBuffer s_pixels = new NativeBuffer(s_line.v_width * s_line.v_height * 4);
-    NativeBuffer w_pixels = s_pixels;
-    s_face.copyPixels(w_line, w_pixels);
-    s_face.close();
-    gui.Session s_app = new gui.Session("Caption", 400, 200, true);
-    Caption s_view = new Caption();
-    Caption w_view = s_view;
+    own NativeBuffer dataOwner = new NativeBuffer(1048576);
+    weak NativeBuffer dataView = dataOwner;
+    int64 bytesValue = filesystem.readBytes("Amiri-Regular.ttf", dataView);
+    own ty.Font faceOwner = new ty.Font(dataView, bytesValue);
+    own ty.Line line = new ty.Line();
+    weak ty.Line lineView = &line;
+    faceOwner.render("abc سلام 123", 36, ty.Direction.Auto, lineView);
+    own NativeBuffer pixels = new NativeBuffer(line.widthValue * line.heightValue * 4);
+    weak NativeBuffer pixelsView = pixels;
+    faceOwner.copyPixels(lineView, pixelsView);
+    faceOwner.close();
+    own gui.Session app = new gui.Session("Caption", 400, 200, true);
+    own Caption viewOwner = new Caption();
+    weak Caption viewData = &viewOwner;
     try {
-        s_view.v_width = s_line.v_width;
-        s_view.v_height = s_line.v_height;
-        s_view.v_image = s_app.upload(s_line.v_width, s_line.v_height, w_pixels);
-        sdl.Event s_first = new sdl.Event();
-        sdl.Event w_first = s_first;
-        s_app.nextEvent(0, w_data, w_first);
-        if (!s_app.frame(w_view, w_first)) { throw gui.GuiError("early quit"); }
-        s_app.remove(s_view.v_image);
+        viewOwner.widthValue = line.widthValue;
+        viewOwner.heightValue = line.heightValue;
+        viewOwner.imageValue = app.upload(line.widthValue, line.heightValue, pixelsView);
+        own sdl.Event firstOwner = new sdl.Event();
+        weak sdl.Event firstView = &firstOwner;
+        app.nextEvent(0, dataView, firstView);
+        if (!app.frame(viewData, firstView)) { throw gui.GuiError("early quit"); }
+        app.remove(viewOwner.imageValue);
         print("caption OK");
-    } finally { s_app.close(); }
+    } finally { app.close(); }
 }

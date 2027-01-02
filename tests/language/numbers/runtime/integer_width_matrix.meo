@@ -1,28 +1,29 @@
+import std.text as parsing;
 import std.console { print }; void main() {
     print("127".parseInt8().toInt64() == 127);
-    print("-129".tryParseInt8() == null);
+    print(!parsing.tryParseInt8("-129").success);
     print("32767".parseInt16().toInt64() == 32767);
-    print("32768".tryParseInt16() == null);
-    print("-32769".tryParseInt16() == null);
+    print(!parsing.tryParseInt16("32768").success);
+    print(!parsing.tryParseInt16("-32769").success);
     print("2147483647".parseInt32().toInt64() == 2147483647);
-    print("2147483648".tryParseInt32() == null);
-    print("-2147483649".tryParseInt32() == null);
+    print(!parsing.tryParseInt32("2147483648").success);
+    print(!parsing.tryParseInt32("-2147483649").success);
     print("255".parseUInt8().toInt64() == 255);
-    print("256".tryParseUInt8() == null);
+    print(!parsing.tryParseUInt8("256").success);
     print("65535".parseUInt16().toInt64() == 65535);
-    print("65536".tryParseUInt16() == null);
+    print(!parsing.tryParseUInt16("65536").success);
     print("4294967295".parseUInt32().toInt64() == 4294967295);
-    print("4294967296".tryParseUInt32() == null);
-    print((65535).toUInt16().tryToInt16() == null);
+    print(!parsing.tryParseUInt32("4294967296").success);
+    print((((65535).toUInt16().tryToInt16() ?? (1).toInt16()) != ((65535).toUInt16().tryToInt16() ?? (2).toInt16())));
     print((32767).toInt16().toUInt32() == 32767);
     print((4294967295).toUInt32().toUInt64() == 4294967295);
     print((255).toUInt8().toInt16() == 255);
     print(((-128).toInt8() % -1) == 0);
     print(((-32768).toInt16() / 2) == -16384);
-    print((0).toUInt32().tryToInt8() == 0);
-    print("".tryParseUInt64() == null);
+    print(((0).toUInt32().tryToInt8() ?? (1).toInt8()) == 0);
+    print(!parsing.tryParseUInt64("").success);
     print("-0".parseUInt64() == 0);
-    print(" 1".tryParseUInt64() == null);
+    print(!parsing.tryParseUInt64(" 1").success);
     try { print(((-1).toInt8()).toUInt64()); }
-    catch (ConversionError v_error) { print("conversion error"); }
+    catch (ConversionError errorValue) { print("conversion error"); }
 }

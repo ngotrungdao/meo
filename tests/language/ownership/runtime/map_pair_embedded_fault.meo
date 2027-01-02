@@ -1,13 +1,13 @@
 class Item {
-    string v_label;
-    constructor(string v_label) { this.v_label = v_label + ":value"; }
+    string labelValue;
+    constructor(string labelValue) { this.labelValue = labelValue + ":value"; }
 }
 
 void main() {
-    Map<string, embed Item> s_map = new Map<string, embed Item>();
-    s_map.insert("owned:" + "key", new Item("owned"));
-    for (string v_key, Item w_value in s_map) {
-        string v_snapshot = w_value?.v_label ?? "";
-        s_map.remove(v_key);
+    own Map<string, embed Item> map = new Map<string, embed Item>();
+    map.insert("owned:" + "key", new Item("owned"));
+    for (string keyValue, weak Item valueView in map) {
+        string snapshotValue = valueView?.labelValue ?? "";
+        map.remove(keyValue);
     }
 }

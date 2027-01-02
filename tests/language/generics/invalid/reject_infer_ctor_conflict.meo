@@ -1,2 +1,2 @@
-T pair<T : value>(T v_a, T v_b) { return v_a; }
+T pair<T : value>(T aValue, T bValue) { return aValue; }
 void main() { pair("a", true); }

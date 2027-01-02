@@ -1,13 +1,13 @@
 module m6_fault_matrix;
 
-int64 divide(int64 v_a, int64 v_b) {
-    return v_a / v_b;
+int64 divide(int64 aValue, int64 bValue) {
+    return aValue / bValue;
 }
 
 void main() {
     try {
-        int64 v_value = divide(10, 0);
+        int64 valueData = divide(10, 0);
     } finally {
-        int64 v_clean = 1;
+        int64 clean = 1;
     }
 }

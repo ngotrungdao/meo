@@ -42,7 +42,7 @@ def main():
             compilers.append((compiler, output, output.read_bytes()))
         count = 0
         for call, _ in invalid_calls():
-            source.write_text("void main() {\n    string? v_text;\n    " + call + ";\n}", encoding="utf-8")
+            source.write_text("void main() {\n    string textValue2 = \"\"; own Map<int64,string> inputs = new Map<int64,string>();\n    " + call + ";\n}", encoding="utf-8")
             errors = []
             for compiler, output, stable in compilers:
                 result = emit(compiler, source, output)

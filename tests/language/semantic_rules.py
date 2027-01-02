@@ -39,11 +39,11 @@ ERROR = {
     52: "must initialize final", 53: "cannot reinitialize", 55: "capture",
     56: "cannot be used inside a class", 57: "cannot be used inside a class",
     67: "Unicode scalar", 68: "out of range", 69: "final expression",
-    70: "object local 'var'", 71: "object local 'var'", 72: "expected", 73: "expected", 74: "must initialize final",
+    70: "expected ';', got 'aOwner'", 71: "unknown class 'var'", 72: "expected", 73: "expected", 74: "must initialize final",
     77: "static methods require", 78: "Unicode scalar", 81: "cannot match", 83: "capture",
     86: "duplicate switch", 88: "int8 literal is out of range",
     89: "enum value methods do not accept weak access or arguments",
-    90: "embedded field 'e_item' requires new One() or null",
+    90: "embedded field 'itemChild' requires new One()",
     93: "int8 literal is out of range", 94: "cannot construct abstract class",
     95: "expected weak reference to 'Item', got 'Other'", 96: "async requires a strong",
     97: "expected non-null int64, got nullable int64",
@@ -106,22 +106,22 @@ def project(root, compiler, cases, groups):
             publish(case["source"], OUTPUT[n])
     if "project" in groups or "checks" in groups:
         publish("""
-class Box { int64 v_n; }
-T identity<T : value>(T v_input) { return v_input; }
-int64 take(int64 v_n) { return v_n; }
+class Box { int64 nValue; }
+T identity<T : value>(T inputValue) { return inputValue; }
+int64 take(int64 nValue) { return nValue; }
 void main() {
-    int64? v_maybe = null;
-    List<int64> s_values = new List<int64>();
-    s_values.add(identity<int64>(1 + 2));
-    Box s_box = new Box();
-    s_box.v_n = take(v_maybe ?? s_values[0]);
-    bool v_ok = !(s_box.v_n == 0);
-    Task<int64> s_job = async { return 2 + 3; };
-    int64 v_answer = await s_job;
-    print(v_ok);
-    print(s_box.v_n + v_answer);
-    int8 v_min = -128;
-    print(v_min);
+    own Map<int64,int64> missing = new Map<int64,int64>();
+    own List<int64> valuesOwner = new List<int64>();
+    valuesOwner.add(identity<int64>(1 + 2));
+    own Box boxOwner = new Box();
+    boxOwner.nValue = take(missing[0] ?? valuesOwner[0]);
+    bool okValue = !(boxOwner.nValue == 0);
+    own Task<int64> job = async { return 2 + 3; };
+    int64 answerValue = await job;
+    print(okValue);
+    print(boxOwner.nValue + answerValue);
+    int8 min = -128;
+    print(min);
 }
 """, "true\n8\n-128")
     if any(case["id"] == 61 for case in cases):
@@ -133,8 +133,8 @@ void main() {
             "public class Calc { static int64 get() { return 7; } }", encoding="utf8")
         with (app / "meo.toml").open("a", encoding="utf8") as manifest:
             manifest.write('\n[dependencies]\nhelpers={path="../helpers"}\n')
-        imported = ("import helpers as h;\nfinal bool v_same = h.Mode.A == h.Mode.A;\n"
-                    "void main() { if (v_same) { print(h.Calc.get()); } }")
+        imported = ("import helpers as h;\nfinal bool sameValue = h.Mode.A == h.Mode.A;\n"
+                    "void main() { if (sameValue) { print(h.Calc.get()); } }")
         prior = publish(imported, "7")
         src.write_text(PREFIX + imported.replace("Calc.get", "Calc?.get"), encoding="utf8")
         prior.reject("imported", ERROR[15])

@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
         inject_kind = 3;
         if (meo_p5_stage_context_create(&context) != MEO_LIBRARY_OK ||
             meo_p5_stage_update_outer_array(context, input, 1, &a, 1, &out, &result) != MEO_LIBRARY_FAILED ||
-            input[0].v_inner.v_ch != 65 || a != 1 || out.data != &sentinel ||
+            input[0].innerValue.chValue != 65 || a != 1 || out.data != &sentinel ||
             out.length != 13 || result != 55 || array_live[0] || array_live[1] ||
             buffer_live || meo_p5_stage_value(context, &value) != MEO_LIBRARY_OK || value != 42 ||
             meo_p5_stage_context_destroy(context) != MEO_LIBRARY_OK) return 11;
@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
         inject_kind = fail_at - 5;
         if (meo_p5_stage_context_create(&context) != MEO_LIBRARY_OK ||
             meo_p5_stage_nested(context, &outer, &a, 1, &out, &result_outer) != MEO_LIBRARY_FAILED ||
-            outer.v_inner.v_ch != 65 || result_outer.v_inner.v_ch != 66 ||
+            outer.innerValue.chValue != 65 || result_outer.innerValue.chValue != 66 ||
             a != 1 || out.data != &sentinel || out.length != 13 ||
             buffer_attempts != 1 || buffer_frees != 1 || buffer_live ||
             meo_p5_stage_value(context, &value) != MEO_LIBRARY_OK || value != 42 ||
@@ -152,7 +152,7 @@ int main(int argc, char **argv) {
         MeoLibraryBuffer out_a = {&sentinel_a, 13}, out_b = {&sentinel_b, 14};
         if (meo_p5_stage_context_create(&context) != MEO_LIBRARY_OK ||
             meo_p5_stage_combined(context, &box, &a, 1, &out_a, &b, 1, &out_b) != MEO_LIBRARY_FAILED ||
-            box.v_value != 42 || a != 1 || b != 2 ||
+            box.valueData != 42 || a != 1 || b != 2 ||
             out_a.data != &sentinel_a || out_a.length != 13 ||
             out_b.data != &sentinel_b || out_b.length != 14 ||
             buffer_attempts != fail_at - 3 || buffer_frees != fail_at - 4 || buffer_live ||
@@ -170,7 +170,7 @@ int main(int argc, char **argv) {
     }
     if (meo_p5_stage_context_create(&context) != MEO_LIBRARY_OK ||
         meo_p5_stage_exercise(context, &box, &result) != MEO_LIBRARY_FATAL ||
-        result != UINT32_C(0x12345678) || box.v_value != 42) return 2;
+        result != UINT32_C(0x12345678) || box.valueData != 42) return 2;
     int expected_attempts = fail_at ? fail_at : 2;
     int expected_allocations = fail_at ? fail_at - 1 : 2;
     if (attempts != expected_attempts || allocations != expected_allocations ||

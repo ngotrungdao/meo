@@ -5,83 +5,83 @@ import std.json;
 import std.text;
 import std.time;
 
-public exception LogError { string v_message; }
+public exception LogError { string message; }
 public enum Level { Debug, Info, Warn, Error }
 public enum Destination { Output, ErrorStream, File }
 public class Field {
-    final string v_key;
-    final string v_value;
-    final bool v_sensitive;
-    constructor(string v_key, string v_value, bool v_sensitive) {
-        this.v_key = v_key;
-        this.v_value = v_value;
-        this.v_sensitive = v_sensitive;
+    final string keyValue;
+    final string valueData;
+    final bool sensitive;
+    constructor(string keyValue, string valueData, bool sensitive) {
+        this.keyValue = keyValue;
+        this.valueData = valueData;
+        this.sensitive = sensitive;
     }
 }
 
-int64 _rank(Level v_level) {
-    if (v_level == Level.Debug) { return 0; }
-    if (v_level == Level.Info) { return 1; }
-    if (v_level == Level.Warn) { return 2; }
+int64 _rank(Level levelValue) {
+    if (levelValue == Level.Debug) { return 0; }
+    if (levelValue == Level.Info) { return 1; }
+    if (levelValue == Level.Warn) { return 2; }
     return 3;
 }
 
-string _name(Level v_level) {
-    if (v_level == Level.Debug) { return "debug"; }
-    if (v_level == Level.Info) { return "info"; }
-    if (v_level == Level.Warn) { return "warn"; }
+string _name(Level levelValue) {
+    if (levelValue == Level.Debug) { return "debug"; }
+    if (levelValue == Level.Info) { return "info"; }
+    if (levelValue == Level.Warn) { return "warn"; }
     return "error";
 }
 
 public class Logger {
-    final Level _v_threshold;
-    final Destination _v_destination;
-    final string _v_file;
-    final int64 _v_limit;
+    final Level _threshold;
+    final Destination _destination;
+    final string _fileValue;
+    final int64 _limit;
 
-    constructor(Level v_threshold, Destination v_destination, string v_file, int64 v_limit) {
-        if (v_limit < 1 || (v_destination == Destination.File && v_file == "")) {
+    constructor(Level threshold, Destination destinationValue, string fileValue, int64 limitValue) {
+        if (limitValue < 1 || (destinationValue == Destination.File && fileValue == "")) {
             throw LogError("invalid destination or byte limit");
         }
-        this._v_threshold = v_threshold;
-        this._v_destination = v_destination;
-        this._v_file = v_file;
-        this._v_limit = v_limit;
+        this._threshold = threshold;
+        this._destination = destinationValue;
+        this._fileValue = fileValue;
+        this._limit = limitValue;
     }
 
-    bool enabled(Level v_level) { return _rank(v_level) >= _rank(this?._v_threshold ?? Level.Error); }
+    bool enabled(Level levelValue) { return _rank(levelValue) >= _rank(this?._threshold ?? Level.Error); }
 
-    void write(Level v_level, string v_message, List<embed Field> w_fields) {
-        if (this?.enabled(v_level) != true) { return; }
-        json.Writer s_line = new json.Writer((this?._v_limit ?? 1) - 1);
-        s_line.beginObject(null);
-        s_line.writeString("time", time.formatIso(time.now(), 0));
-        s_line.writeString("level", _name(v_level));
-        s_line.writeString("message", v_message);
-        s_line.beginObject("fields");
-        for (Field w_item in w_fields) {
-            string v_key = w_item?.v_key ?? throw LogError("missing key");
-            if (w_item?.v_sensitive == true) { s_line.writeString(v_key, "[redacted]"); }
-            else { s_line.writeString(v_key, w_item?.v_value ?? throw LogError("missing value")); }
+    void write(Level levelValue, string messageValue, weak List<embed Field> fieldsView) {
+        if (this?.enabled(levelValue) != true) { return; }
+        own json.Writer line = new json.Writer((this?._limit ?? 1) - 1);
+        line.beginObject(null);
+        line.writeString("time", time.formatIso(time.now(), 0));
+        line.writeString("level", _name(levelValue));
+        line.writeString("message", messageValue);
+        line.beginObject("fields");
+        for (weak Field itemView in fieldsView) {
+            string keyValue = itemView?.keyValue ?? throw LogError("missing key");
+            if (itemView?.sensitive == true) { line.writeString(keyValue, "[redacted]"); }
+            else { line.writeString(keyValue, itemView?.valueData ?? throw LogError("missing value")); }
         }
-        s_line.end();
-        s_line.end();
-        string v_line = s_line.snapshot() + "\n";
-        if (this?._v_destination == Destination.Output) { console.writeExact(v_line); }
-        else if (this?._v_destination == Destination.ErrorStream) { console.writeError(v_line); }
+        line.end();
+        line.end();
+        string lineValue = line.snapshot() + "\n";
+        if (this?._destination == Destination.Output) { console.writeExact(lineValue); }
+        else if (this?._destination == Destination.ErrorStream) { console.writeError(lineValue); }
         else {
             // Single writer. Each write closes the file before returning.
-            string v_path = this?._v_file ?? throw LogError("expired logger");
-            NativeBuffer s_bytes = new NativeBuffer(v_line.byteLength());
-            NativeBuffer w_bytes = s_bytes;
-            int64 v_n = text.encodeUtf8(v_line, w_bytes, 0);
-            filesystem.FileInfo s_info = new filesystem.FileInfo();
-            filesystem.FileInfo w_info = s_info;
-            filesystem.info(v_path, w_info);
-            if (!s_info.v_exists) { filesystem.publishNew(v_path, w_bytes, v_n); }
+            string pathValue = this?._fileValue ?? throw LogError("expired logger");
+            own NativeBuffer bytesOwner = new NativeBuffer(lineValue.byteLength());
+            weak NativeBuffer bytesView = bytesOwner;
+            int64 nValue = text.encodeUtf8(lineValue, bytesView, 0);
+            own filesystem.FileInfo infoOwner = new filesystem.FileInfo();
+            weak filesystem.FileInfo infoView = &infoOwner;
+            filesystem.info(pathValue, infoView);
+            if (!infoOwner.existsValue) { filesystem.publishNew(pathValue, bytesView, nValue); }
             else {
-                if (s_info.v_kind != filesystem.PathKind.File) { throw LogError("expected file"); }
-                if (filesystem.writeAt(v_path, w_bytes, v_n, s_info.v_size) != v_n) { throw LogError("short write"); }
+                if (infoOwner.kindValue != filesystem.PathKind.File) { throw LogError("expected file"); }
+                if (filesystem.writeAt(pathValue, bytesView, nValue, infoOwner.sizeValue) != nValue) { throw LogError("short write"); }
             }
         }
     }

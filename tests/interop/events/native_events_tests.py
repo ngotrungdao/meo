@@ -118,7 +118,7 @@ def checked(p, image, sanitize, queued=False):
         if name == "production":
             code = (FIXTURE / "api.meo").read_text().split("\n", 1)[1].replace("public int64 verify", "int64 verify")
             code = "import std.console { print };\n" + declarations + code + "\nvoid main() { print(verify()); }\n"
-            sources = [FIXTURE.parent / "allocation_probe.c", image / "bindings.c", image / "provider.c"]
+            sources = [ROOT / "tests/memory/allocations/providers/allocation_probe.c", image / "bindings.c", image / "provider.c"]
             expected = "42"
         else:
             code = declarations + (FIXTURE / "barriers.meo").read_text()

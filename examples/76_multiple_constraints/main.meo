@@ -4,11 +4,11 @@ class Product { int64 number() { return 42; } }
 class Tea extends Product implements Describer {
     string describe() { return "tea"; }
 }
-string label<T : Product & Describer>(T w_item) {
-    return `${w_item?.number() ?? -1}: ${w_item?.describe() ?? "unavailable"}`;
+string label<T : Product & Describer>(weak T item) {
+    return `${item?.number() ?? -1}: ${item?.describe() ?? "unavailable"}`;
 }
 void main() {
-    Tea s_tea = new Tea();
-    Tea w_tea = s_tea;
-    print(label(w_tea));
+    own Tea tea = new Tea();
+    weak Tea teaView = &tea;
+    print(label(teaView));
 }

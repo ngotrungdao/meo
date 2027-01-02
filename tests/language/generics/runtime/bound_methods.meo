@@ -5,153 +5,153 @@ alias Consumer = void Function(string);
 alias PriceReader = int64 Function(weak Product);
 alias Getter<T : value> = T Function();
 alias Action = void Function();
-alias MaybeReader = string? Function(bool);
-class FormatterHolder { Transform<string> v_formatter; }
-exception Failure { int64 v_code; }
+alias MaybeReader = string Function(bool);
+class FormatterHolder { Transform<string> formatterValue; }
+exception Failure { int64 codeValue; }
 interface Describer { string describe(); }
-interface Copier { T copy<T : value>(T v_input); }
+interface Copier { T copy<T : value>(T inputValue); }
 
 class Echo implements Copier {
-    T copy<T : value>(T v_input) { return v_input; }
+    T copy<T : value>(T inputValue) { return inputValue; }
 }
 
 class Box<T : object> {
-    int64 v_value;
-    constructor(int64 v_value) { this.v_value = v_value; }
-    int64 read() { return this?.v_value; }
+    int64 valueData;
+    constructor(int64 valueData) { this.valueData = valueData; }
+    int64 read() { return this?.valueData; }
 }
 
 class Product {
-    int64 v_price;
-    constructor(int64 v_price) { this.v_price = v_price; }
+    int64 priceValue;
+    constructor(int64 priceValue) { this.priceValue = priceValue; }
 }
 
 class Labels implements Describer {
-    string v_prefix;
-    constructor(string v_prefix) { this.v_prefix = v_prefix; }
-    virtual string describe() { return this?.v_prefix ?? "missing"; }
-    string format(string v_name) { return `${this?.v_prefix ?? "missing"}${v_name}`; }
-    void update(string v_prefix) { this?.v_prefix = v_prefix; }
-    T identity<T : value>(T v_value) { return v_value; }
-    string stamp<T : value>(string v_value) { return `${this?.v_prefix ?? ""}${v_value}`; }
-    int64 price(Product w_product) { return w_product?.v_price ?? -1; }
+    string prefixValue;
+    constructor(string prefixValue) { this.prefixValue = prefixValue; }
+    virtual string describe() { return this?.prefixValue ?? "missing"; }
+    string format(string nameValue) { return `${this?.prefixValue ?? "missing"}${nameValue}`; }
+    void update(string prefixValue) { this?.prefixValue = prefixValue; }
+    T identity<T : value>(T valueData) { return valueData; }
+    string stamp<T : value>(string valueData) { return `${this?.prefixValue ?? ""}${valueData}`; }
+    int64 price(weak Product product) { return product?.priceValue ?? -1; }
     void fail() { throw Failure(7); }
-    string? maybe(bool v_present) {
-        if (v_present) { return this?.v_prefix; }
-        return null;
+    string maybe(bool presentValue) {
+        if (presentValue) { return this?.prefixValue ?? "missing"; }
+        return "missing";
     }
 }
 
 class SpecialLabels extends Labels {
-    constructor(string v_prefix) { super(v_prefix); }
-    override string describe() { return `special:${this?.v_prefix ?? "missing"}`; }
+    constructor(string prefixValue) { super(prefixValue); }
+    override string describe() { return `special:${this?.prefixValue ?? "missing"}`; }
 }
 
-class Tray { Labels e_labels; }
+class Tray { embed Labels labelsChild = new Labels(""); }
 
 class Registry {
-    static Transform<string> v_saved;
-    static int64 v_arguments;
-    static T apply<T : value>(Transform<T> v_callback, T v_value) {
-        return v_callback(v_value) ?? v_value;
+    static Transform<string> savedValue;
+    static int64 arguments;
+    static T apply<T : value>(Transform<T> callback, T valueData) {
+        return callback(valueData) ?? valueData;
     }
     static string argument() {
-        Registry.v_arguments = Registry.v_arguments + 1;
+        Registry.arguments = Registry.arguments + 1;
         return "unused";
     }
 }
 
-string apply(Transform<string> v_callback, string v_name) {
-    return v_callback(v_name) ?? "unavailable";
+string apply(Transform<string> callback, string nameValue) {
+    return callback(nameValue) ?? "unavailable";
 }
 
-string replaceLabels(Tray w_tray) {
-    w_tray?.e_labels = new Labels("new: ");
+string replaceLabels(weak Tray trayView) {
+    trayView?.labelsChild = new Labels("new: ");
     return "tea";
 }
 
-Transform<string> formatter(Labels w_labels) { return w_labels?.format; }
+Transform<string> formatter(weak Labels labelsView) { return labelsView?.format; }
 
 void main() {
-    Transform<string> v_expired;
-    Reader v_virtual;
-    Reader v_interface;
-    Consumer v_update;
-    FormatterHolder s_holder = new FormatterHolder();
+    Transform<string> expiredValue;
+    Reader virtualValue;
+    Reader interfaceValue;
+    Consumer updateValue;
+    own FormatterHolder holder = new FormatterHolder();
     {
-        SpecialLabels s_labels = new SpecialLabels(`Order ${42}: `);
-        Labels w_labels = s_labels;
-        Describer w_view = s_labels;
-        Transform<string> v_format = s_labels.format;
-        v_expired = w_labels?.format;
-        v_virtual = w_labels?.describe;
-        v_interface = w_view?.describe;
-        v_update = s_labels.update;
-        s_holder.v_formatter = s_labels.format;
-        Registry.v_saved = v_format;
-        print(apply(v_format, "tea") == "Order 42: tea");
-        print(apply(s_labels.format, "coffee") == "Order 42: coffee");
-        print(Registry.apply(s_labels.format, "water") == "Order 42: water");
-        Transform<string> v_identity = s_labels.identity;
-        Transform<int64> v_numberIdentity = s_labels.identity;
-        print((v_identity("text") ?? "missing") == "text");
-        print((v_numberIdentity(42) ?? -1) == 42);
-        Transform<string> v_stamp = s_labels.stamp<int64>;
-        print(apply(v_stamp, "cake") == "Order 42: cake");
-        print(apply(s_labels.identity<string>, "plain") == "plain");
-        Product s_product = new Product(17);
-        Product w_ref_product = s_product;
-        PriceReader v_price = s_labels.price;
-        print((v_price(w_ref_product) ?? -1) == 17);
-        print(apply(formatter(w_labels), "pie") == "Order 42: pie");
-        MaybeReader v_maybe = s_labels.maybe;
-        print((v_maybe(true) ?? "missing") == "Order 42: ");
-        print((v_maybe(false) ?? "missing") == "missing");
-        Action v_fail = s_labels.fail;
+        own SpecialLabels labels = new SpecialLabels(`Order ${42}: `);
+        weak Labels labelsView = &labels;
+        weak Describer viewData = &labels;
+        Transform<string> formatValue = labels.format;
+        expiredValue = labelsView?.format;
+        virtualValue = labelsView?.describe;
+        interfaceValue = viewData?.describe;
+        updateValue = labels.update;
+        holder.formatterValue = labels.format;
+        Registry.savedValue = formatValue;
+        print(apply(formatValue, "tea") == "Order 42: tea");
+        print(apply(labels.format, "coffee") == "Order 42: coffee");
+        print(Registry.apply(labels.format, "water") == "Order 42: water");
+        Transform<string> identityValue = labels.identity;
+        Transform<int64> numberIdentity = labels.identity;
+        print((identityValue("text") ?? "missing") == "text");
+        print((numberIdentity(42) ?? -1) == 42);
+        Transform<string> stampValue = labels.stamp<int64>;
+        print(apply(stampValue, "cake") == "Order 42: cake");
+        print(apply(labels.identity<string>, "plain") == "plain");
+        own Product productOwner = new Product(17);
+        weak Product ref_product = &productOwner;
+        PriceReader priceValue = labels.price;
+        print((priceValue(ref_product) ?? -1) == 17);
+        print(apply(formatter(labelsView), "pie") == "Order 42: pie");
+        MaybeReader maybeValue = labels.maybe;
+        print((maybeValue(true) ?? "missing") == "Order 42: ");
+        print((maybeValue(false) ?? "missing") == "missing");
+        Action failValue = labels.fail;
         try {
-            v_fail();
-        } catch (Failure v_error) {
-            print(v_error.v_code == 7);
+            failValue();
+        } catch (Failure errorValue) {
+            print(errorValue.codeValue == 7);
         }
-        print((v_virtual() ?? "missing") == "special:Order 42: ");
-        print((v_interface() ?? "missing") == "special:Order 42: ");
-        print(apply(Registry.v_saved, "milk") == "Order 42: milk");
-        v_update("Changed: ");
-        print(apply(v_format, "tea") == "Changed: tea");
+        print((virtualValue() ?? "missing") == "special:Order 42: ");
+        print((interfaceValue() ?? "missing") == "special:Order 42: ");
+        print(apply(Registry.savedValue, "milk") == "Order 42: milk");
+        updateValue("Changed: ");
+        print(apply(formatValue, "tea") == "Changed: tea");
     }
-    print(apply(v_expired, "tea") == "unavailable");
-    print((v_virtual() ?? "expired") == "expired");
-    print((v_interface() ?? "expired") == "expired");
-    print(apply(Registry.v_saved, "tea") == "unavailable");
-    Transform<string> v_held = s_holder.v_formatter;
-    print(apply(v_held, "tea") == "unavailable");
-    v_update(Registry.argument());
-    print(Registry.v_arguments == 1);
-    Labels w_null;
-    Transform<string> v_null = w_null?.format;
-    print(apply(v_null, "tea") == "unavailable");
-    Consumer v_nullUpdate = w_null?.update;
-    v_nullUpdate("missing");
+    print(apply(expiredValue, "tea") == "unavailable");
+    print((virtualValue() ?? "expired") == "expired");
+    print((interfaceValue() ?? "expired") == "expired");
+    print(apply(Registry.savedValue, "tea") == "unavailable");
+    Transform<string> held = holder.formatterValue;
+    print(apply(held, "tea") == "unavailable");
+    updateValue(Registry.argument());
+    print(Registry.arguments == 1);
+    weak Labels nullView;
+    Transform<string> nullValue = nullView?.format;
+    print(apply(nullValue, "tea") == "unavailable");
+    Consumer nullUpdate = nullView?.update;
+    nullUpdate("missing");
 
-    Consumer v_expiredClosure;
+    Consumer expiredClosure;
     {
-        string v_prefix = "temporary";
-        Consumer s_closure = (string v_value) { print(`${v_prefix}${v_value}`); };
-        v_expiredClosure = s_closure;
+        string prefixValue = "temporary";
+        own Consumer closure = (string valueData) { print(`${prefixValue}${valueData}`); };
+        expiredClosure = closure;
     }
-    v_expiredClosure("not printed");
-    Box<Product> s_box = new Box<Product>(43);
-    Getter<int64> v_get = s_box.read;
-    print((v_get() ?? -1) == 43);
-    Tray s_tray = new Tray();
-    Tray w_ref_tray = s_tray;
-    s_tray.e_labels = new Labels("old: ");
-    Transform<string> v_embedded = s_tray.e_labels?.format;
-    print(apply(v_embedded, "tea") == "old: tea");
-    print((v_embedded(replaceLabels(w_ref_tray)) ?? "unavailable") == "unavailable");
-    print(apply(s_tray.e_labels?.format, "tea") == "new: tea");
-    Echo s_echo = new Echo();
-    Copier w_copy = s_echo;
-    Transform<string> v_copy = w_copy?.copy;
-    print((v_copy("tea") ?? "missing") == "tea");
+    expiredClosure("not printed");
+    own Box<Product> boxOwner = new Box<Product>(43);
+    Getter<int64> getValue = boxOwner.read;
+    print((getValue() ?? -1) == 43);
+    own Tray tray = new Tray();
+    weak Tray ref_tray = &tray;
+    tray.labelsChild = new Labels("old: ");
+    Transform<string> embeddedValue = tray.labelsChild?.format;
+    print(apply(embeddedValue, "tea") == "old: tea");
+    print((embeddedValue(replaceLabels(ref_tray)) ?? "unavailable") == "unavailable");
+    print(apply(tray.labelsChild?.format, "tea") == "new: tea");
+    own Echo echoOwner = new Echo();
+    weak Copier copyView = &echoOwner;
+    Transform<string> copyValue = copyView?.copy;
+    print((copyValue("tea") ?? "missing") == "tea");
 }

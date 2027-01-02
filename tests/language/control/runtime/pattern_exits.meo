@@ -1,61 +1,61 @@
 import std.console { print };
 class Pair {
-    string v_name;
-    int64 v_number;
-    constructor(string v_name, int64 v_number) {
-        this.v_name = v_name;
-        this.v_number = v_number;
+    string nameValue;
+    int64 numberValue;
+    constructor(string nameValue, int64 numberValue) {
+        this.nameValue = nameValue;
+        this.numberValue = numberValue;
     }
 }
-T copy<T : value>(T v_value) { return v_value; }
-int64 choose(bool v_flag, int64? v_n) {
-    switch (v_flag) {
-        case true: if (v_n == null) { return 0; } break;
-        case false: v_n ??= 7;
+T copy<T : value>(T valueData) { return valueData; }
+int64 choose(bool flagValue, bool hasNValue, int64 nValue) {
+    switch (flagValue) {
+        case true: if (!hasNValue) { return 0; } break;
+        case false: if (!hasNValue) { nValue = 7; hasNValue = true; }
     }
-    return v_n;
+    return nValue;
 }
-int64 check(int64? v_n) {
-    switch (v_n) { case null: return -1; }
-    return v_n;
+int64 check(bool hasNValue, int64 nValue) {
+    switch (hasNValue) { case false: return -1; }
+    return nValue;
 }
-int64 boolChoice(bool? v_flag) {
-    switch (v_flag) {
-        case true: bool v_yes = v_flag; return 1;
+int64 boolChoice(bool hasFlagValue, bool flagValue) {
+    if (!hasFlagValue) { return 3; }
+    switch (flagValue) {
+        case true: bool yes = flagValue; return 1;
         case false: return 2;
-        case null: return 3;
     }
 }
-string label(string? v_text) {
-    return switch (v_text) { case null => "empty", default => copy(v_text) };
+string label(bool hasTextValue2, string textValue2) {
+    return switch (hasTextValue2) { case false => "empty", default => copy(textValue2) };
 }
-string unpack(Pair w_record) {
-    switch (w_record) {
+string unpack(weak Pair recordView) {
+    switch (recordView) {
         case null: return "none";
-        default: return w_record?.v_name ?? "none";
+        default: return recordView?.nameValue ?? "none";
     }
 }
 void main() {
-    print(choose(true, 4));
-    print(choose(false, null));
-    print(check(null));
-    print(check(9));
-    print(boolChoice(null));
-    print(boolChoice(true));
-    print(boolChoice(false));
-    print(label("hello"));
-    print(label(null));
-    Pair s_pair = new Pair(`saved${3}`, 3);
-    Pair w_pair = s_pair;
-    print(unpack(w_pair));
+    print(choose(true, true, 4));
+    print(choose(false, false, 0));
+    print(check(false, 0));
+    print(check(true, 9));
+    print(boolChoice(false, false));
+    print(boolChoice(true, true));
+    print(boolChoice(true, false));
+    print(label(true, "hello"));
+    print(label(false, ""));
+    own Pair pairOwner = new Pair(`saved${3}`, 3);
+    weak Pair pairView = &pairOwner;
+    print(unpack(pairView));
     print(unpack(null));
-    switch (w_pair) {
-        case is Pair w_live:
-            string v_name = w_live?.v_name ?? "";
-            Pair s_copy = new Pair.copy(w_live) ?? new Pair("missing", 0);
-            w_pair = null;
-            print(v_name);
-            print(s_copy.v_number);
+    switch (pairView) {
+        case is weak Pair liveView:
+            string nameValue = liveView?.nameValue ?? "";
+            own Pair copyOwner = new Pair.copy(liveView) ?? new Pair("missing", 0);
+            pairView = null;
+            print(nameValue);
+            print(copyOwner.numberValue);
             break;
         default: return;
     }

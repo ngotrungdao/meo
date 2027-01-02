@@ -3,13 +3,13 @@ import std.process;
 import std.regex;
 
 void main() {
-    string v_text = process.argumentAt(1) ?? "";
-    regex.Pattern s_p = new regex.Pattern("(?:[a-b]|aa)*z");
-    regex.Stats s_stats = new regex.Stats();
-    regex.Stats w_stats = s_stats;
-    s_p.measure(v_text, w_stats);
-    print(v_text.byteLength());
-    print(s_stats.v_visits);
-    print(s_stats.v_classes);
-    print(s_stats.v_work);
+    string textValue2 = process.argumentOr(1, "");
+    own regex.Pattern pOwner = new regex.Pattern("(?:[a-b]|aa)*z");
+    own regex.Stats stats = new regex.Stats();
+    weak regex.Stats statsView = &stats;
+    pOwner.measure(textValue2, statsView);
+    print(textValue2.byteLength());
+    print(stats.visits);
+    print(stats.classes);
+    print(stats.workValue);
 }

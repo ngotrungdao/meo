@@ -1,6 +1,6 @@
 struct Point {
-    int64 v_x;
-    void bump() { this.v_x = 2; }
+    int64 xValue;
+    void bump() { this.xValue = 2; }
 }
 
 void main() {

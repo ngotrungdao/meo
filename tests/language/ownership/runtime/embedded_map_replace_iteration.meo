@@ -1,9 +1,9 @@
 class Item {}
 
 void main() {
-    Map<string, embed Item> s_items = new Map<string, embed Item>();
-    s_items.insert("key", new Item());
-    for (string v_key in s_items) {
-        s_items.replace(v_key, new Item());
+    own Map<string, embed Item> items = new Map<string, embed Item>();
+    items.insert("key", new Item());
+    for (string keyValue in items) {
+        items.replace(keyValue, new Item());
     }
 }

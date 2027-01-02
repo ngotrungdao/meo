@@ -1,3 +1,3 @@
-T echo<T : value>(T v_x) { return v_x; }
-T first<T : value>(T v_x, {T v_y}) { return v_x; }
-void main() { first(echo("abc"), v_y = echo(true)); }
+T echo<T : value>(T xValue) { return xValue; }
+T first<T : value>(T xValue, {T yValue}) { return xValue; }
+void main() { first(echo("abc"), yValue = echo(true)); }

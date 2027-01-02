@@ -181,11 +181,11 @@ async function main() {
   fs.writeFileSync(source, [
     "module editor_probe;", "import std.console as io;", "import std.process as p;",
     "void main() {", "    try {",
-    "        io.print(p.argumentAt(0) ?? \"missing\");",
-    "        io.print(p.argumentAt(1) ?? \"missing\");",
-    "        io.print(p.argumentAt(2) ?? \"missing\");",
-    "        io.print(io.readLine() ?? \"EOF\");",
-    "    } catch (p.ProcessError v_error) { p.setExitCode(1); }", "}",
+    "        io.print(p.argumentOr(0, \"missing\"));",
+    "        io.print(p.argumentOr(1, \"missing\"));",
+    "        io.print(p.argumentOr(2, \"missing\"));",
+    "        io.LineResult line = io.readLine(); if (line.available) { io.print(line.value); } else { io.print(\"EOF\"); }",
+    "    } catch (p.ProcessError errorValue) { p.setExitCode(1); }", "}",
   ].join("\n"));
   state.args = ["two words", "B\u00ecnh", ""];
   await state.commands.get("meo.run")();

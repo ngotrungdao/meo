@@ -2,96 +2,96 @@ module zip;
 import std.bytes;
 import std.hash;
 
-public exception ZipError { string v_name; string v_reason; }
+public exception ZipError { string nameValue; string reasonValue; }
 
 // Each entry is a checked slice of the caller's source buffer.
 // Directories have a trailing slash and an empty slice.
 public class Entry {
-    final string v_name;
-    final int64 v_offset;
-    final int64 v_length;
-    constructor(string v_name, int64 v_offset, int64 v_length) {
-        this.v_name = v_name;
-        this.v_offset = v_offset;
-        this.v_length = v_length;
+    final string nameValue;
+    final int64 offsetValue;
+    final int64 lengthValue;
+    constructor(string nameValue, int64 offsetValue, int64 lengthValue) {
+        this.nameValue = nameValue;
+        this.offsetValue = offsetValue;
+        this.lengthValue = lengthValue;
     }
 }
 
-void _header(bytes.Cursor w_c, NativeBuffer w_out, Entry w_item, int64 v_crc) {
-    int64 v_length = w_item?.v_length ?? throw ZipError("", "missing entry");
-    string v_name = w_item?.v_name ?? throw ZipError("", "missing entry");
-    w_c?.write(w_out, 20, 2, true);
-    w_c?.write(w_out, 2048, 2, true);
-    w_c?.write(w_out, 0, 2, true);
-    w_c?.write(w_out, 2162688, 4, true);
-    w_c?.write(w_out, v_crc.toUInt64(), 4, true);
-    w_c?.write(w_out, v_length.toUInt64(), 4, true);
-    w_c?.write(w_out, v_length.toUInt64(), 4, true);
-    w_c?.write(w_out, v_name.byteLength().toUInt64(), 2, true);
-    w_c?.write(w_out, 0, 2, true);
+void _header(weak bytes.Cursor c, weak NativeBuffer outView, weak Entry itemView, int64 crc) {
+    int64 lengthValue = itemView?.lengthValue ?? throw ZipError("", "missing entry");
+    string nameValue = itemView?.nameValue ?? throw ZipError("", "missing entry");
+    c?.write(outView, 20, 2, true);
+    c?.write(outView, 2048, 2, true);
+    c?.write(outView, 0, 2, true);
+    c?.write(outView, 2162688, 4, true);
+    c?.write(outView, crc.toUInt64(), 4, true);
+    c?.write(outView, lengthValue.toUInt64(), 4, true);
+    c?.write(outView, lengthValue.toUInt64(), 4, true);
+    c?.write(outView, nameValue.byteLength().toUInt64(), 2, true);
+    c?.write(outView, 0, 2, true);
 }
 
-public int64 store(List<embed Entry> w_items, const NativeBuffer w_data, NativeBuffer w_out) {
-    int64 v_count = w_items?.count() ?? -1;
-    if (v_count < 0 || v_count >= 65535) { throw ZipError("", "entry count"); }
-    int64 v_total = 22;
-    List<int64> s_offsets = new List<int64>();
-    List<int64> s_crc = new List<int64>();
-    Set<string> s_seen = new Set<string>();
-    int64 v_i = 0;
-    while (v_i < v_count) {
-        Entry w_entry = w_items?.[v_i];
-        string v_name = w_entry?.v_name ?? throw ZipError("", "missing entry");
-        int64 v_length = w_entry?.v_length ?? -1;
-        if (v_name == "" || v_name.byteLength() >= 65535 || v_name.startsWith("/") ||
-            v_name.containsAny("\\:") || v_name.containsRune(0) || v_name.contains("//") ||
-            ("/" + v_name + "/").contains("/../") || ("/" + v_name + "/").contains("/./") ||
-            s_seen.contains(v_name.trimSuffix("/"))) { throw ZipError(v_name, "name"); }
-        s_seen.add(v_name.trimSuffix("/"));
-        if (v_length < 0 || v_length > 4294967295 ||
-            (v_name.endsWith("/") && v_length > 0)) { throw ZipError(v_name, "length"); }
-        v_total = v_total + 76 + 2 * v_name.byteLength() + v_length;
-        if (v_total > 4294967295 || v_total > w_out.count()) { throw ZipError(v_name, "capacity"); }
-        s_crc.add(hash.crc32(w_data, w_entry?.v_offset ?? throw ZipError("", "missing entry"), v_length));
-        v_i = v_i + 1;
+public int64 store(weak List<embed Entry> itemsView, const weak NativeBuffer dataView, weak NativeBuffer outView) {
+    int64 countValue = itemsView?.count() ?? -1;
+    if (countValue < 0 || countValue >= 65535) { throw ZipError("", "entry count"); }
+    int64 total = 22;
+    own List<int64> offsets = new List<int64>();
+    own List<int64> crcOwner = new List<int64>();
+    own Set<string> seenOwner = new Set<string>();
+    int64 iValue = 0;
+    while (iValue < countValue) {
+        weak Entry entryView = itemsView?.[iValue];
+        string nameValue = entryView?.nameValue ?? throw ZipError("", "missing entry");
+        int64 lengthValue = entryView?.lengthValue ?? -1;
+        if (nameValue == "" || nameValue.byteLength() >= 65535 || nameValue.startsWith("/") ||
+            nameValue.containsAny("\\:") || nameValue.containsRune(0) || nameValue.contains("//") ||
+            ("/" + nameValue + "/").contains("/../") || ("/" + nameValue + "/").contains("/./") ||
+            seenOwner.contains(nameValue.trimSuffix("/"))) { throw ZipError(nameValue, "name"); }
+        seenOwner.add(nameValue.trimSuffix("/"));
+        if (lengthValue < 0 || lengthValue > 4294967295 ||
+            (nameValue.endsWith("/") && lengthValue > 0)) { throw ZipError(nameValue, "length"); }
+        total = total + 76 + 2 * nameValue.byteLength() + lengthValue;
+        if (total > 4294967295 || total > outView.count()) { throw ZipError(nameValue, "capacity"); }
+        crcOwner.add(hash.crc32(dataView, entryView?.offsetValue ?? throw ZipError("", "missing entry"), lengthValue));
+        iValue = iValue + 1;
     }
-    bytes.Cursor s_c = new bytes.Cursor(v_total);
-    bytes.Cursor w_ref_c = s_c;
-    v_i = 0;
-    while (v_i < v_count) {
-        Entry w_local = w_items?.[v_i];
-        string v_file = w_local?.v_name ?? throw ZipError("", "missing entry");
-        int64 v_fileLength = w_local?.v_length ?? -1;
-        s_offsets.add(s_c.position());
-        s_c.write(w_out, 67324752, 4, true);
-        _header(w_ref_c, w_out, w_local, s_crc[v_i]);
-        s_c.append(w_out, v_file);
-        bytes.copyRange(w_data, w_local?.v_offset ?? throw ZipError("", "missing entry"), w_out, s_c.position(), v_fileLength);
-        s_c.advance(w_out, v_fileLength);
-        v_i = v_i + 1;
+    own bytes.Cursor cOwner = new bytes.Cursor(total);
+    weak bytes.Cursor ref_c = &cOwner;
+    iValue = 0;
+    while (iValue < countValue) {
+        weak Entry localView = itemsView?.[iValue];
+        string fileValue = localView?.nameValue ?? throw ZipError("", "missing entry");
+        int64 fileLength = localView?.lengthValue ?? -1;
+        offsets.add(cOwner.position());
+        cOwner.write(outView, 67324752, 4, true);
+        _header(ref_c, outView, localView, crcOwner[iValue]);
+        cOwner.append(outView, fileValue);
+        bytes.copyRange(dataView, localView?.offsetValue ?? throw ZipError("", "missing entry"), outView, cOwner.position(), fileLength);
+        cOwner.advance(outView, fileLength);
+        iValue = iValue + 1;
     }
-    int64 v_start = s_c.position();
-    v_i = 0;
-    while (v_i < v_count) {
-        Entry w_central = w_items?.[v_i];
-        string v_label = w_central?.v_name ?? throw ZipError("", "missing entry");
-        s_c.write(w_out, 33639248, 4, true);
-        s_c.write(w_out, 788, 2, true);
-        _header(w_ref_c, w_out, w_central, s_crc[v_i]);
-        s_c.write(w_out, 0, 6, true);
-        if (v_label.endsWith("/")) { s_c.write(w_out, 1106051088, 4, true); }
-        else { s_c.write(w_out, 2175008768, 4, true); }
-        s_c.write(w_out, s_offsets[v_i].toUInt64(), 4, true);
-        s_c.append(w_out, v_label);
-        v_i = v_i + 1;
+    int64 startValue = cOwner.position();
+    iValue = 0;
+    while (iValue < countValue) {
+        weak Entry central = itemsView?.[iValue];
+        string labelValue = central?.nameValue ?? throw ZipError("", "missing entry");
+        cOwner.write(outView, 33639248, 4, true);
+        cOwner.write(outView, 788, 2, true);
+        _header(ref_c, outView, central, crcOwner[iValue]);
+        cOwner.write(outView, 0, 6, true);
+        if (labelValue.endsWith("/")) { cOwner.write(outView, 1106051088, 4, true); }
+        else { cOwner.write(outView, 2175008768, 4, true); }
+        cOwner.write(outView, offsets[iValue].toUInt64(), 4, true);
+        cOwner.append(outView, labelValue);
+        iValue = iValue + 1;
     }
-    int64 v_size = s_c.position() - v_start;
-    s_c.write(w_out, 101010256, 4, true);
-    s_c.write(w_out, 0, 4, true);
-    s_c.write(w_out, v_count.toUInt64(), 2, true);
-    s_c.write(w_out, v_count.toUInt64(), 2, true);
-    s_c.write(w_out, v_size.toUInt64(), 4, true);
-    s_c.write(w_out, v_start.toUInt64(), 4, true);
-    s_c.write(w_out, 0, 2, true);
-    return s_c.position();
+    int64 sizeValue = cOwner.position() - startValue;
+    cOwner.write(outView, 101010256, 4, true);
+    cOwner.write(outView, 0, 4, true);
+    cOwner.write(outView, countValue.toUInt64(), 2, true);
+    cOwner.write(outView, countValue.toUInt64(), 2, true);
+    cOwner.write(outView, sizeValue.toUInt64(), 4, true);
+    cOwner.write(outView, startValue.toUInt64(), 4, true);
+    cOwner.write(outView, 0, 2, true);
+    return cOwner.position();
 }

@@ -1,2 +1,2 @@
-void test<T : message>(Sender<T> v_tx) {}
-void main() { Receiver<int64> v_rx; test(v_rx); }
+void test<T : message>(Sender<T> tx) {}
+void main() { Receiver<int64> rx; test(rx); }

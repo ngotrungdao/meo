@@ -1,16 +1,16 @@
-class Source iterates Cursor { int64 v_count; }
-class Link { Source w_source; constructor(Source w_source) { this.w_source = w_source; } }
-int64 readLink(Link w_link) { return w_link?.w_source?.v_count ?? 0; }
+class Source iterates Cursor { int64 countValue; }
+class Link { weak Source sourceView; constructor(weak Source sourceView) { this.sourceView = sourceView; } }
+int64 readLink(weak Link linkView) { return linkView?.sourceView?.countValue ?? 0; }
 class Cursor {
-    Link e_link;
-    constructor(Source w_source) { this.e_link = new Link(w_source); }
+    embed Link linkChild;
+    constructor(weak Source sourceView) { this.linkChild = new Link(sourceView); }
     bool moveNext() { return true; }
-    int64 current() { Link w_view_link = this?.e_link; return readLink(w_view_link); }
+    int64 current() { weak Link view_link = this?.linkChild; return readLink(view_link); }
 }
 void main() {
-    Source s_source = new Source();
-    for (int64 v_item in s_source) {
-        s_source.v_count = 1;
+    own Source sourceOwner = new Source();
+    for (int64 itemValue in sourceOwner) {
+        sourceOwner.countValue = 1;
         break;
     }
 }

@@ -1,61 +1,63 @@
-import std.console { print }; class Note { int64 v_number; }
+import std.console { print }; class Note { int64 numberValue; }
 class Special extends Note {}
-class Box { List<weak Note> e_notes; }
+class Box { embed List<weak Note> notesChild = new List<weak Note>(); }
 
-int64 expire(Box w_box) {
-    w_box?.e_notes = null;
+int64 expire(weak Box boxView) {
+    boxView?.notesChild = new List<weak Note>();
     return 0;
 }
 
 void main() {
-    List<weak Note> s_observers = new List<weak Note>();
-    Note w_expired;
-    Note s_other = new Note();
-    Note w_other = s_other;
-    s_other.v_number = 7;
-    Special s_child = new Special();
-    Special w_child = s_child;
-    s_child.v_number = 7;
-    print(s_observers.indexOf(null) == -1 && s_observers.contains(w_child) == false);
+    own List<weak Note> observers = new List<weak Note>();
+    weak Note expiredView;
+    own Note otherOwner = new Note();
+    weak Note otherView = &otherOwner;
+    otherOwner.numberValue = 7;
+    own Special childOwner = new Special();
+    weak Special childView = &childOwner;
+    childOwner.numberValue = 7;
+    print(observers.indexOf(null) == -1 && observers.contains(childView) == false);
     {
-        Note s_target = new Note();
-        Note w_target = s_target;
-        s_target.v_number = 7;
-        w_expired = s_target;
-        s_observers.add(w_child);
-        s_observers.add(w_target);
-        s_observers.add(w_target);
-        s_observers.reserve(32);
-        print(s_observers.indexOf(w_target) == 1 && s_observers.contains(w_target));
-        print(s_observers.indexOf(w_other) == -1 && s_observers.indexOf(w_child) == 0);
-        print(s_observers.indexOf(null) == -1);
+        own Note targetOwner = new Note();
+        weak Note target = &targetOwner;
+        targetOwner.numberValue = 7;
+        expiredView = &targetOwner;
+        observers.add(childView);
+        observers.add(target);
+        observers.add(target);
+        observers.reserve(32);
+        print(observers.indexOf(target) == 1 && observers.contains(target));
+        print(observers.indexOf(otherView) == -1 && observers.indexOf(childView) == 0);
+        print(observers.indexOf(null) == -1);
     }
-    print(w_expired == null && s_observers.indexOf(w_expired) == -1);
-    print(s_observers.contains(null) == false && s_observers.indexOf(null) == -1 &&
-          s_observers.lastIndexOf(null) == -1 && s_observers.remove(null) == false &&
-          s_observers.removeAll(null) == 0 && s_observers.count() == 1);
-    print(s_observers.removeExpired() == 0 && s_observers.contains(w_expired) == false);
+    print(expiredView == null && observers.indexOf(expiredView) == -1);
+    print(observers.contains(null) == false && observers.indexOf(null) == -1 &&
+          observers.lastIndexOf(null) == -1 && observers.remove(null) == false &&
+          observers.removeAll(null) == 0 && observers.count() == 1);
+    print(observers.removeExpired() == 0 && observers.contains(expiredView) == false);
 
-    List<embed Note> s_owned = new List<embed Note>();
-    s_owned.add(new Note());
-    s_owned.add(new Note());
-    Note w_second = s_owned[1];
-    print(s_owned.indexOf(s_owned[0]) == 0 && s_owned.contains(w_second));
-    print(s_owned.indexOf(null) == -1 && s_owned.lastIndexOf(null) == -1 &&
-          s_owned.contains(null) == false && s_owned.remove(null) == false &&
-          s_owned.removeAll(null) == 0 && s_owned.count() == 2 &&
-          s_owned.contains(w_expired) == false && w_second != null);
-    s_owned.insertAt(0, new Note());
-    s_owned.reserve(24);
-    print(s_owned.indexOf(w_second) == 2);
-    s_owned.replaceAt(2, new Note());
-    print(w_second == null && s_owned.indexOf(w_second) == -1);
+    own List<embed Note> ownedOwner = new List<embed Note>();
+    ownedOwner.add(new Note());
+    ownedOwner.add(new Note());
+    weak Note secondView = &ownedOwner[1];
+    print(ownedOwner.indexOf(&ownedOwner[0]) == 0 && ownedOwner.contains(secondView));
+    print(ownedOwner.indexOf(null) == -1 && ownedOwner.lastIndexOf(null) == -1 &&
+          ownedOwner.contains(null) == false && ownedOwner.remove(null) == false &&
+          ownedOwner.removeAll(null) == 0 && ownedOwner.count() == 2 &&
+          ownedOwner.contains(expiredView) == false && secondView != null);
+    ownedOwner.insertAt(0, new Note());
+    ownedOwner.reserve(24);
+    print(ownedOwner.indexOf(secondView) == 2);
+    ownedOwner.replaceAt(2, new Note());
+    print(secondView == null && ownedOwner.indexOf(secondView) == -1);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    print(s_box.e_notes?.contains(w_child) == null);
-    s_box.e_notes = new List<weak Note>();
-    List<weak Note> w_list = s_box.e_notes;
-    print((w_list?.indexOf(w_child) ?? -2) == -1);
-    print(w_list?.indexOf(s_owned[expire(w_ref_box)]) == null && w_list == null);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    print(!(boxOwner.notesChild?.contains(childView) ?? true));
+    boxOwner.notesChild = new List<weak Note>();
+    weak List<weak Note> listView = &boxOwner.notesChild;
+    print((listView?.indexOf(childView) ?? -2) == -1);
+    print((listView?.indexOf(&ownedOwner[expire(ref_box)]) ?? -2) == -2 && listView == null);
 }
+
+exception MissingResult {}

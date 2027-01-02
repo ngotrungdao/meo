@@ -52,16 +52,16 @@ def handwritten(compiler, root):
         ("c_reply<int64, bool>", "c_reply<int64, int64>", "requires an ordinary extern"),
         ("bool accept(int64", "bool accept(c_in int64", "requires an ordinary extern"),
         ("bool accept(int64", "atomic_safe bool accept(int64", "requires an ordinary extern"),
-        ("void main() {", "bool named({int64 v_x}) { return true; } void main() { unsafe { accept(1, named); }",
+        ("void main() {", "bool named({int64 xValue}) { return true; } void main() { unsafe { accept(1, named); }",
          "named top-level bool(int64)"),
         ("accept(0, positive)", "accept(0, word)", "named top-level bool(int64)"),
         ("letter('a', echo)", "letter('a', word)", "named top-level char4(char4)"),
         ("bits(1114112, word)", "bits(1114112, echo)", "named top-level uint32(uint32)"),
-        ("accept(0, positive)", "accept(0, (int64 v_x) { return true; })", "requires a named"),
-        ("return v_x > 0;", "yield(); return v_x > 0;", "forbids waits"),
-        ("return v_x > 0;", "return positive(v_x);", "forbids recursive"),
-        ("return v_x > 0;", "unsafe { return settled() == 1; }", "c_reply forbids"),
-        ("return v_x > 0;", 'string v_name = "no"; return true;', "non-null scalar locals"),
+        ("accept(0, positive)", "accept(0, (int64 xValue) { return true; })", "requires a named"),
+        ("return xValue > 0;", "yield(); return xValue > 0;", "forbids waits"),
+        ("return xValue > 0;", "return positive(xValue);", "forbids recursive"),
+        ("return xValue > 0;", "unsafe { return settled() == 1; }", "c_reply forbids"),
+        ("return xValue > 0;", 'string nameValue = "no"; return true;', "non-null scalar locals"),
         ("letter('a', echo)", "letter('a')", "too few arguments"),
     ]
     for old, new, message in cases:
@@ -88,8 +88,8 @@ def handwritten(compiler, root):
     require(run(compiler, "run", cwd=app) == "42", "repaired project")
     task = program.replace("void main()", "void exercise()") + """
 void main() {
-    Task<void> s_child = async { exercise(); };
-    await s_child;
+    own Task<void> childOwner = async { exercise(); };
+    await childOwner;
 }
 """
     put(path, task)
@@ -179,12 +179,12 @@ def matrix(compiler, root):
             unit.extend([proto + " {", f"    {co} result;",
                          f"    if (seed != {raw_seed} || reply(id, seed, &result) || result != {raw_answer}) abort();",
                          "    return result;", "}"])
-            declarations.append(f'extern "C" {dest} {symbol}({source} v_seed, c_reply<{source}, {dest}> v_policy);')
-            api.extend([f"{dest} {handler}({source} v_input) {{",
-                        f"    if (v_input != {seed}) {{ throw WrongInput(); }}",
+            declarations.append(f'extern "C" {dest} {symbol}({source} seedValue, c_reply<{source}, {dest}> policyValue);')
+            api.extend([f"{dest} {handler}({source} inputValue) {{",
+                        f"    if (inputValue != {seed}) {{ throw WrongInput(); }}",
                         f"    return {answer};", "}"])
-            tests.extend([f"        {dest} v_result{index} = {symbol}({seed}, {handler});",
-                          f"        if (v_result{index} != {answer}) {{ return -{index+1}; }}"])
+            tests.extend([f"        {dest} resultValue{index} = {symbol}({seed}, {handler});",
+                          f"        if (resultValue{index} != {answer}) {{ return -{index+1}; }}"])
     tests.extend(["    }", "    return 42;", "}"])
     p = Project(compiler, root, "pairs", "matrix.h", "matrix.c", "\n".join(api + tests) + "\n")
     put(p.pkg / "matrix.h", "\n".join(header) + "\n")

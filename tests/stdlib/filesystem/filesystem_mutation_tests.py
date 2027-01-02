@@ -104,7 +104,7 @@ def main():
 module app; import std.console { print }; import std.filesystem { createFile, truncateFile, FileError };
 void main() {
     try { createFile("created.bin"); truncateFile("created.bin", 2); print("ok"); }
-    catch (FileError v_error) { print(v_error.v_operation); }
+    catch (FileError errorValue) { print(errorValue.operationValue); }
 }
 """, encoding="utf-8")
         status, text = run_command([compiler, "build"], package, env)

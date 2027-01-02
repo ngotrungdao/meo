@@ -1,30 +1,30 @@
 import std.console { print };
 class Product {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string name;
+    constructor(string name) { this.name = name; }
 }
 
 class ProductBox<T : object> {
-    T e_product;
-    constructor(string v_name) { this.e_product = new T(v_name); }
-    virtual string label() { return this?.e_product?.v_name ?? "unavailable"; }
+    embed T product;
+    constructor(string name) { this.product = new T(name); }
+    virtual string label() { return this?.product?.name ?? "unavailable"; }
 }
 
 class StoreBox extends ProductBox<Product> {
-    constructor(string v_name) { super(v_name); }
-    override string label() { return `Store: ${this?.e_product?.v_name}`; }
+    constructor(string name) { super(name); }
+    override string label() { return `Store: ${this?.product?.name ?? "expired"}`; }
 }
 
 class ShelfBox<T : object> extends ProductBox<T> {
-    constructor(string v_name) { super(v_name); }
-    override string label() { return `Shelf: ${this?.e_product?.v_name}`; }
+    constructor(string name) { super(name); }
+    override string label() { return `Shelf: ${this?.product?.name ?? "expired"}`; }
 }
 
 void main() {
-    StoreBox s_store = new StoreBox("tea");
-    ShelfBox<Product> s_shelf = new ShelfBox<Product>("coffee");
-    ProductBox<Product> w_box = s_store;
-    print(w_box?.label());
-    w_box = s_shelf;
-    print(w_box?.label());
+    own StoreBox store = new StoreBox("tea");
+    own ShelfBox<Product> shelf = new ShelfBox<Product>("coffee");
+    weak ProductBox<Product> box = &store;
+    print(box?.label() ?? "expired");
+    box = &shelf;
+    print(box?.label() ?? "expired");
 }

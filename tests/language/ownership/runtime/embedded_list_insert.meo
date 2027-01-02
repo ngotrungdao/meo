@@ -1,52 +1,52 @@
-import std.console { print }; class Box { List<embed Node> e_nodes; }
-class Child { string v_label; }
+import std.console { print }; class Box { embed List<embed Node> nodesChild = new List<embed Node>(); }
+class Child { string labelValue; }
 class Empty {}
 
 class Node {
-    int64 v_number;
-    Child e_child;
+    int64 numberValue;
+    embed Child childData;
 
-    constructor(int64 v_number, Box w_box) {
-        this.v_number = v_number;
-        this.e_child = new Child();
-        this.e_child?.v_label = `child:${v_number}`;
-        if (w_box != null) {
-            w_box?.e_nodes = null;
+    constructor(int64 numberValue, weak Box boxView) {
+        this.numberValue = numberValue;
+        this.childData = new Child();
+        this.childData?.labelValue = `child:${numberValue}`;
+        if (boxView != null) {
+            boxView?.nodesChild = new List<embed Node>();
         }
     }
 }
 
-int64 expire(Box w_box) {
-    w_box?.e_nodes = null;
+int64 expire(weak Box boxView) {
+    boxView?.nodesChild = new List<embed Node>();
     return 8;
 }
 
 void main() {
-    List<embed Empty> s_empty = new List<embed Empty>();
-    s_empty.insertAt(0, new Empty());
-    print(s_empty.count() == 1 && s_empty[0] != null);
+    own List<embed Empty> emptyOwner = new List<embed Empty>();
+    emptyOwner.insertAt(0, new Empty());
+    print(emptyOwner.count() == 1 && emptyOwner[0] != null);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_nodes = new List<embed Node>();
-    List<embed Node> w_list = s_box.e_nodes;
-    w_list?.insertAt(0, new Node(1, null));
-    w_list?.insertAt(1, new Node(2, null));
-    w_list?.insertAt(2, new Node(3, null));
-    w_list?.insertAt(3, new Node(4, null));
-    Node w_second = w_list?.[1];
-    Child w_child = w_second?.e_child;
-    w_list?.insertAt(1, new Node(9, null));
-    print((w_list?.count() ?? 0) == 5);
-    print((w_list?.[1]?.v_number ?? 0) == 9 && (w_list?.[2]?.v_number ?? 0) == 2);
-    print((w_second?.v_number ?? 0) == 2 && (w_child?.v_label ?? "") == "child:2");
-    w_list?.removeAt(2);
-    print(w_second == null && w_child == null);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.nodesChild = new List<embed Node>();
+    weak List<embed Node> listView = &boxOwner.nodesChild;
+    listView?.insertAt(0, new Node(1, null));
+    listView?.insertAt(1, new Node(2, null));
+    listView?.insertAt(2, new Node(3, null));
+    listView?.insertAt(3, new Node(4, null));
+    weak Node secondView = listView?.[1];
+    weak Child childView = secondView?.childData;
+    listView?.insertAt(1, new Node(9, null));
+    print((listView?.count() ?? 0) == 5);
+    print((listView?.[1]?.numberValue ?? 0) == 9 && (listView?.[2]?.numberValue ?? 0) == 2);
+    print((secondView?.numberValue ?? 0) == 2 && (childView?.labelValue ?? "") == "child:2");
+    listView?.removeAt(2);
+    print(secondView == null && childView == null);
 
-    w_list?.insertAt(0, new Node(5, w_ref_box));
-    print(w_list == null);
-    s_box.e_nodes = new List<embed Node>();
-    List<embed Node> w_fresh = s_box.e_nodes;
-    w_fresh?.insertAt(0, new Node(expire(w_ref_box), null));
-    print(w_fresh == null);
+    listView?.insertAt(0, new Node(5, ref_box));
+    print(listView == null);
+    boxOwner.nodesChild = new List<embed Node>();
+    weak List<embed Node> freshView = &boxOwner.nodesChild;
+    freshView?.insertAt(0, new Node(expire(ref_box), null));
+    print(freshView == null);
 }

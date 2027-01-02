@@ -1,4 +1,4 @@
 alias Action = void Function();
 void check<T : message>() {}
-void takeValue<T : message>(T v_x) {}
+void takeValue<T : message>(T xValue) {}
 void main() { check<Action>(); }

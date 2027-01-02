@@ -201,7 +201,11 @@ def main():
                        if name in ("async_capacity", "async_relief", "async_stream", "async_library", "async_operation", "async_backend", "async_socket", "retained_callback", "callback_int64",
                                    "atomic_native",
                                    "async_file_pool", "isolate_overlap", "isolate_shutdown",
-                                   "task_stack_growth") else [])
+                                   "task_stack_growth") else
+                       ["--c-header", FIXTURES / "memory/allocations/providers/cleanup_markers.h"]
+                       if case.get("EmptyBeforeCallocAfter") or case.get("OnlyOwnerBeforeWeakAfter") or
+                       name in ("oom_mandatory_cleanup", "oom_recovery", "oom_exception", "oom_payload",
+                                   "oom_task", "oom_exhaustion", "isolate_cleanup_budget") else [])
             status, text = run_command([compiler, "--emit-c", *headers, *sources, "program.c"], scratch)
             if status:
                 raise RuntimeError(f"MEO compilation failed for {name}: {text}")
@@ -303,6 +307,8 @@ def main():
                 defines.append(f"-DMEO_TASK_STACK_CHARGE_KIB={case['TaskStackChargeKiB']}")
             if "ProcessStackChargeKiB" in case:
                 defines.append(f"-DMEO_PROCESS_STACK_CHARGE_KIB={case['ProcessStackChargeKiB']}")
+            if headers and headers[-1].name == "cleanup_markers.h":
+                defines.append("-DMEO_CLEANUP_MARKERS")
             if case.get("EmptyBeforeCallocAfter"):
                 defines.append(f"-DEXPECT_EMPTY_BEFORE_CALLOC_AFTER={case['EmptyBeforeCallocAfter']}")
             if case.get("OnlyOwnerBeforeWeakAfter"):
@@ -535,7 +541,7 @@ def main():
                     if name in ("async_operation", "async_backend"):
                         if status == 0 and text == expected:
                             break
-                        # A failed admission inside s_clock propagates at its await.
+                        # A failed admission inside clock propagates at its await.
                         source = re.escape(sources[0].as_posix())
                         if name == "async_operation" and status == 1 and re.fullmatch(
                                 r"MEO (?:(?:object|task|operation) allocation|weak handle acquisition) failed"

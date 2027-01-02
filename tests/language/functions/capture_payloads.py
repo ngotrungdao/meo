@@ -13,42 +13,47 @@ from tests.support.rollback import PublishedProject
 from tests.support.allocations import audit_allocations, audit_compiler_cleanup
 
 DECL = """import std.console { print };
-exception Problem { int64 v_code; string v_text; }
+exception Problem { int64 codeValue; string textValue2; }
 alias Read = int64 Function();
 alias Label = string Function();
-class Holder { Read e_read; Label e_label; }
+class Holder { embed Read readChild; embed Label label;
+    constructor() {
+        this.readChild.create(() { return 0; });
+        this.label.create(() { return ""; });
+    }
+}
 """
 VALID = DECL + """
 void main() {
-    Holder s_box = new Holder();
-    Read w_later;
+    own Holder boxOwner = new Holder();
+    weak Read later;
     try {
         try { throw Problem(42, "copied" + " text"); }
-        catch (Problem v_error) {
-            final int64 v_code = v_error.v_code;
-            string v_text = v_error.v_text;
-            s_box.e_label.create(() { return v_text; });
-            Read s_read = () { return v_code; };
-            Read w_read = s_read;
-            s_box.e_read.create(() { return w_read() ?? -1; });
-            w_later = s_box.e_read;
-            print(s_read());
-            print(w_later() ?? -2);
+        catch (Problem errorValue) {
+            final int64 codeValue = errorValue.codeValue;
+            string textValue2 = errorValue.textValue2;
+            boxOwner.label.create(() { return textValue2; });
+            own Read readOwner = () { return codeValue; };
+            weak Read readView = readOwner;
+            boxOwner.readChild.create(() { return readView() ?? -1; });
+            later = boxOwner.readChild;
+            print(readOwner());
+            print(later() ?? -2);
             rethrow;
         }
-    } catch (Problem v_again) { print(v_again.v_code); }
-    Label w_label = s_box.e_label;
-    print(w_label() ?? "lost");
-    print(w_later() ?? -2);
+    } catch (Problem again) { print(again.codeValue); }
+    weak Label labelView = boxOwner.label;
+    print(labelView() ?? "lost");
+    print(later() ?? -2);
     {
-        int64 v_n = 7;
-        Read s_source = () { return v_n; };
-        Read v_handle = s_source;
-        s_box.e_read.create(() { return v_handle() ?? -3; });
-        w_later = s_box.e_read;
-        print(w_later() ?? -2);
+        int64 nValue = 7;
+        own Read sourceOwner = () { return nValue; };
+        Read handleValue = sourceOwner;
+        boxOwner.readChild.create(() { return handleValue() ?? -3; });
+        later = boxOwner.readChild;
+        print(later() ?? -2);
     }
-    print(w_later() ?? -2);
+    print(later() ?? -2);
 }
 """
 EXPECTED = "42\n42\n42\ncopied text\n-1\n7\n-3"
@@ -57,68 +62,68 @@ PROJECT = VALID.replace("void main()", "void exercise()") + """
 void main() {
     exercise();
     try { throw Problem(19, "task"); }
-    catch (Problem v_error) {
-        int64 v_code = v_error.v_code;
-        string v_text = v_error.v_text;
-        Read s_read = () { return v_code; };
-        Read w_read = s_read;
-        Task<void> s_job = async {
+    catch (Problem errorValue) {
+        int64 codeValue = errorValue.codeValue;
+        string textValue2 = errorValue.textValue2;
+        own Read readOwner = () { return codeValue; };
+        weak Read readView = readOwner;
+        own Task<void> job = async {
             yield();
-            print(v_text);
-            print(w_read() ?? -1);
+            print(textValue2);
+            print(readView() ?? -1);
         };
-        await s_job;
+        await job;
     }
 }
 """
 PROJECT_EXPECTED = EXPECTED + "\ntask\n19"
 CAUGHT = DECL + """
 void main() {
-    Holder s_box = new Holder();
+    own Holder boxOwner = new Holder();
     try { throw Problem(7, "stop"); }
-    catch (Problem v_error) {
+    catch (Problem errorValue) {
 """
 OWNED = DECL + """
 void main() {
-    Holder s_box = new Holder();
-    int64 v_n = 7;
-    Read s_fn = () { return v_n; };
+    own Holder boxOwner = new Holder();
+    int64 nValue = 7;
+    own Read fnOwner = () { return nValue; };
 """
 
 
 def invalid():
     for body in (
-        "Read s_bad = () {\nreturn v_error.v_code; };",
-        "s_box.e_label.create(() {\nreturn v_error.v_text; });",
-        "Read s_outer = () { Read s_inner = () {\nreturn v_error.v_code; }; return s_inner(); };",
-        "Task<void> s_job = async {\nprint(v_error.v_text); };",
-        "Isolate<void> s_job = isolate {\nprint(v_error.v_code); };",
-        "Read s_bad = () { try { return 0; } finally {\nprint(v_error.v_code); } };",
+        "own Read badOwner = () {\nreturn errorValue.codeValue; };",
+        "boxOwner.label.create(() {\nreturn errorValue.textValue2; });",
+        "own Read outerOwner = () { own Read innerOwner = () {\nreturn errorValue.codeValue; }; return innerOwner(); };",
+        "own Task<void> job = async {\nprint(errorValue.textValue2); };",
+        "own Isolate<void> job = isolate {\nprint(errorValue.codeValue); };",
+        "own Read badOwner = () { try { return 0; } finally {\nprint(errorValue.codeValue); } };",
     ):
         yield CAUGHT + body + "\n    }\n}\n", "cannot capture an exception; copy its fields first", CAUGHT.count("\n") + 2
     # The inner closure sees a handler local from its enclosing closure.
     inside = DECL + """
 void main() {
-    Read s_outer = () {
+    own Read outerOwner = () {
         try { throw Problem(7, "stop"); }
-        catch (Problem v_inner) {
-            Read s_bad = () {
-                return v_inner.v_code;
+        catch (Problem innerValue) {
+            own Read badOwner = () {
+                return innerValue.codeValue;
             };
-            return s_bad();
+            return badOwner();
         }
     };
 }
 """
-    yield inside, "cannot capture an exception", inside[:inside.index("return v_inner")].count("\n") + 1
+    yield inside, "cannot capture an exception", inside[:inside.index("return innerValue")].count("\n") + 1
     for body in (
-        "Read s_bad = () {\nreturn s_fn() ?? -1; };",
-        "s_box.e_read.create(() {\nreturn s_fn() ?? -1; });",
-        "Read s_outer = () { Read s_inner = () {\nreturn s_fn() ?? -1; }; return s_inner(); };",
-        "Task<void> s_job = async {\nprint(s_fn() ?? -1); };",
-        "Read s_bad = () {\nRead w_late = s_fn; return w_late() ?? -1; };",
+        "own Read badOwner = () {\nreturn fnOwner() ?? -1; };",
+        "boxOwner.readChild.create(() {\nreturn fnOwner() ?? -1; });",
+        "own Read outerOwner = () { own Read innerOwner = () {\nreturn fnOwner() ?? -1; }; return innerOwner(); };",
+        "own Task<void> job = async {\nprint(fnOwner() ?? -1); };",
+        "own Read badOwner = () {\nweak Read lateView = fnOwner; return lateView() ?? -1; };",
     ):
-        yield OWNED + body + "\n}\n", "cannot capture strong closure owner 's_fn'", OWNED.count("\n") + 2
+        yield OWNED + body + "\n}\n", "cannot capture strong closure owner 'fnOwner'", OWNED.count("\n") + 2
 
 
 def project(root, c):

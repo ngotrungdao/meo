@@ -1,28 +1,28 @@
-import std.console { print }; exception Failure { string v_message; }
+import std.console { print }; exception Failure { string message; }
 class Note {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
 }
 class Box<T : object> {
-    T e_item;
-    string v_label;
-    constructor(string v_name) {
-        this.e_item = new T(v_name);
-        this.v_label = `base:${v_name}`;
+    embed T itemChild;
+    string labelValue;
+    constructor(string nameValue) {
+        this.itemChild = new T(nameValue);
+        this.labelValue = `base:${nameValue}`;
     }
 }
 class FailingBox extends Box<Note> {
-    string v_extra;
-    constructor(string v_name) {
-        super(v_name);
-        this.v_extra = `child:${v_name}`;
-        throw Failure(this.v_extra);
+    string extraValue;
+    constructor(string nameValue) {
+        super(nameValue);
+        this.extraValue = `child:${nameValue}`;
+        throw Failure(this.extraValue);
     }
 }
 void main() {
     try {
-        FailingBox s_box = new FailingBox(`item:${7}`);
-    } catch (Failure v_error) {
-        print(v_error.v_message);
+        own FailingBox boxOwner = new FailingBox(`item:${7}`);
+    } catch (Failure errorValue) {
+        print(errorValue.message);
     }
 }

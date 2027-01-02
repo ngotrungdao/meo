@@ -1,104 +1,105 @@
-import std.console { print }; class Note { int64 v_value; }
+import std.console { print }; class Note { int64 valueData; }
 class Formatter {
-    T identity<T : value>(T v_value) {
-        return v_value;
+    T identity<T : value>(T valueData) {
+        return valueData;
     }
 
-    static T echo<T : value>(T v_value) {
-        return v_value;
+    static T echo<T : value>(T valueData) {
+        return valueData;
     }
 
-    T defaultValue<T : value>() { T v_value; return v_value; }
-    T same<T : value>(T v_first, T v_second) { return v_first; }
-    T? optional<T : value>(T? v_value) { return v_value; }
+    T defaultValue<T : value>() { T valueData; return valueData; }
+    T same<T : value>(T firstValue, T secondValue) { return firstValue; }
+    T optional<T : value>(T valueData) { return valueData; }
 
-    int64 read<T : object>(T w_value) {
-        return w_value?.v_value ?? -1;
+    int64 read<T : object>(weak T valueView) {
+        return valueView?.valueData ?? -1;
     }
 
-    T withNote<T : value>(T v_value, Note w_note) {
-        return v_value;
+    T withNote<T : value>(T valueData, weak Note noteView) {
+        return valueData;
     }
 
-    T repeat<T : value>(T v_value, int64 v_count) {
-        if (v_count == 0) { return v_value; }
-        return this?.repeat<T>(v_value, v_count - 1) ?? v_value;
+    T repeat<T : value>(T valueData, int64 countValue) {
+        if (countValue == 0) { return valueData; }
+        return this?.repeat<T>(valueData, countValue - 1) ?? valueData;
     }
 
-    T first<T : value, U : value>(T v_value, {U v_other}) {
-        return this?.identity<T>(v_value) ?? v_value;
+    T first<T : value, U : value>(T valueData, {U otherValue}) {
+        return this?.identity<T>(valueData) ?? valueData;
     }
 }
 
 class Settings {
-    static string v_value = Formatter.echo(`static:${12}`);
+    static string valueData = Formatter.echo(`static:${12}`);
 }
 
 class SpecialFormatter extends Formatter {}
 
 class Holder {
-    string v_data;
+    string dataValue;
 
-    T select<T : value>(T v_value) {
-        return v_value;
+    T select<T : value>(T valueData) {
+        return valueData;
     }
 
-    T rename<T : value>(string v_label, T v_value) {
-        this?.v_data = (v_label);
-        return v_value;
+    T rename<T : value>(string labelValue, T valueData) {
+        this?.dataValue = (labelValue);
+        return valueData;
     }
 
-    T change<T : value>(T v_value) {
+    T change<T : value>(T valueData) {
         switch (true) {
-            case true: this?.v_data = ("switch");
-            default: this?.v_data = ("other");
+            case true: this?.dataValue = ("switch");
+            default: this?.dataValue = ("other");
         }
-        return v_value;
+        return valueData;
     }
 
-    int64 readNote<T : object>(T w_note) {
-        return w_note?.v_value ?? -1;
+    int64 readNote<T : object>(weak T noteView) {
+        return noteView?.valueData ?? -1;
     }
 }
 
 void main() {
-    Formatter s_formatter = new Formatter();
-    print(s_formatter.identity(42));
-    print(s_formatter.identity<string>(`item:${7}`));
+    own Map<int64,string> missingNames = new Map<int64,string>();
+    own Formatter formatter = new Formatter();
+    print(formatter.identity(42));
+    print(formatter.identity<string>(`item:${7}`));
     print(Formatter.echo("static"));
-    string v_empty = s_formatter.defaultValue();
-    print(v_empty == "");
-    print(s_formatter.first("named", v_other = 5));
-    print(s_formatter.same(s_formatter.defaultValue(), "inferred") == "");
-    string? v_missing = s_formatter.optional<string>(null);
-    print(v_missing == null);
-    string? v_present = s_formatter.optional("present");
-    print((v_present ?? "") == "present");
-    print(Settings.v_value);
-    Note s_note = new Note();
-    Note w_ref_note = s_note;
-    s_note.v_value = 9;
-    print(s_formatter.read(w_ref_note));
-    print(s_formatter.read<Note>(null));
-    print(s_formatter.withNote("fixed", w_ref_note));
-    print(s_formatter.repeat(`recursive:${2}`, 2));
-    Note w_expired;
+    string emptyValue = formatter.defaultValue();
+    print(emptyValue == "");
+    print(formatter.first("named", otherValue = 5));
+    print(formatter.same(formatter.defaultValue(), "inferred") == "");
+    string missingValue = formatter.optional<string>(missingNames[0] ?? "");
+    print(missingValue == "");
+    string presentValue = formatter.optional("present");
+    print((presentValue) == "present");
+    print(Settings.valueData);
+    own Note noteOwner = new Note();
+    weak Note ref_note = &noteOwner;
+    noteOwner.valueData = 9;
+    print(formatter.read(ref_note));
+    print(formatter.read<Note>(null));
+    print(formatter.withNote("fixed", ref_note));
+    print(formatter.repeat(`recursive:${2}`, 2));
+    weak Note expiredView;
     {
-        Note s_temporary = new Note();
-        w_expired = s_temporary;
+        own Note temporary = new Note();
+        expiredView = &temporary;
     }
-    print(s_formatter.read(w_expired));
-    SpecialFormatter s_special = new SpecialFormatter();
-    print(s_special.identity("inherited"));
-    Holder s_holder = new Holder();
-    s_holder.v_data = ("before");
-    print(s_holder.select<int64>(3));
-    print(s_holder.rename("after", `value:${4}`));
-    print(s_holder.v_data);
-    print(s_holder.change(8));
-    print(s_holder.v_data);
-    print(s_holder.readNote(w_ref_note));
-    string v_copy = s_formatter.identity(s_holder.v_data);
-    s_holder.v_data = "later";
-    print(v_copy);
+    print(formatter.read(expiredView));
+    own SpecialFormatter special = new SpecialFormatter();
+    print(special.identity("inherited"));
+    own Holder holder = new Holder();
+    holder.dataValue = ("before");
+    print(holder.select<int64>(3));
+    print(holder.rename("after", `value:${4}`));
+    print(holder.dataValue);
+    print(holder.change(8));
+    print(holder.dataValue);
+    print(holder.readNote(ref_note));
+    string copyValue = formatter.identity(holder.dataValue);
+    holder.dataValue = "later";
+    print(copyValue);
 }

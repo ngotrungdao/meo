@@ -1,39 +1,39 @@
-extern "C" c_owned uint8 numbered(c_int v_tag);
+extern "C" c_owned uint8 numbered(c_int tagValue);
 extern "C" c_int order();
 exception Stop {}
-class Sequence iterates Cursor { bool v_fail; }
+class Sequence iterates Cursor { bool failValue; }
 class Cursor {
-    NativeResource<release> e_handle;
-    bool v_done;
-    constructor(Sequence w_source) { unsafe {
-        NativeResource s_local = new NativeResource(numbered(7), release);
-        this.e_handle = transfer s_local;
-        if (w_source?.v_fail == true) { throw Stop(); }
+    embed NativeResource<release> handleChild;
+    bool done;
+    constructor(weak Sequence sourceView) { unsafe {
+        own NativeResource local = new NativeResource(numbered(7), release);
+        this.handleChild = transfer local;
+        if (sourceView?.failValue == true) { throw Stop(); }
     } }
     bool moveNext() {
-        if (this?.v_done) { return false; }
-        this?.v_done = true;
+        if (this?.done) { return false; }
+        this?.done = true;
         return true;
     }
     int64 current() { return 1; }
 }
-void first(Sequence w_source) {
-    for (int64 v_first in w_source) { return; }
+void first(weak Sequence sourceView) {
+    for (int64 firstValue in sourceView) { return; }
 }
 void main() { unsafe {
-    Sequence s_source = new Sequence();
-    Sequence w_ref_source = s_source;
-    s_source.v_fail = true;
+    own Sequence sourceOwner = new Sequence();
+    weak Sequence ref_source = &sourceOwner;
+    sourceOwner.failValue = true;
     try {
-        first(w_ref_source);
-    } catch (Stop v_stop) {
+        first(ref_source);
+    } catch (Stop stopValue) {
         print(order());
-        s_source.v_fail = false;
+        sourceOwner.failValue = false;
     }
-    first(w_ref_source);
+    first(ref_source);
     print(order());
-    for (int64 v_outer in s_source) {
-        for (int64 v_inner in s_source) { break; }
+    for (int64 outerValue in sourceOwner) {
+        for (int64 innerValue in sourceOwner) { break; }
         print(order());
     }
     print(order());

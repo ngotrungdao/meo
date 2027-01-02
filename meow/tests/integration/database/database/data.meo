@@ -3,32 +3,32 @@ extern "C" void data_deny();
 exception Failed {}
 void main() {
     unsafe { data_track(); data_deny(); }
-    try { Database s_fail = new Database(":memory:"); throw Failed(); }
-    catch (SqlError v_oom) { if (v_oom.v_code != 7) { rethrow; } }
-    Database s_db = new Database(":memory:");
-    s_db.execute("CREATE TABLE data(x TEXT UNIQUE)");
-    s_db.begin();
-    s_db.prepare("INSERT INTO data(x) VALUES (?)");
-    s_db.bindText(1, "value");
-    s_db.step();
-    s_db.reset();
-    s_db.bindText(1, "value");
-    try { s_db.step(); throw Failed(); }
-    catch (SqlError v_reject) { if (v_reject.v_code != 19) { rethrow; } }
-    s_db.finish();
-    s_db.rollback();
-    s_db.prepare("SELECT 'ok'");
-    if (!s_db.step() || s_db.stringAt(0, 8) != "ok") { throw Failed(); }
-    List<float64> s_weights = new List<float64>();
-    List<float64> w_weights = s_weights;
-    while (s_weights.count() < 9) { s_weights.add(1.0); }
+    try { own Database fail = new Database(":memory:"); throw Failed(); }
+    catch (SqlError oom) { if (oom.codeValue != 7) { rethrow; } }
+    own Database db = new Database(":memory:");
+    db.execute("CREATE TABLE data(x TEXT UNIQUE)");
+    db.begin();
+    db.prepare("INSERT INTO data(x) VALUES (?)");
+    db.bindText(1, "value");
+    db.step();
+    db.reset();
+    db.bindText(1, "value");
+    try { db.step(); throw Failed(); }
+    catch (SqlError reject) { if (reject.codeValue != 19) { rethrow; } }
+    db.finish();
+    db.rollback();
+    db.prepare("SELECT 'ok'");
+    if (!db.step() || db.stringAt(0, 8) != "ok") { throw Failed(); }
+    own List<float64> weightsOwner = new List<float64>();
+    weak List<float64> weightsView = &weightsOwner;
+    while (weightsOwner.count() < 9) { weightsOwner.add(1.0); }
     unsafe { data_deny(); }
-    try { Model s_none = new Model(w_weights); throw Failed(); }
-    catch (ModelError v_denied) { if (v_denied.v_reason != "allocation") { rethrow; } }
-    Model s_model = new Model(w_weights);
-    if (s_model.predict(1.0, 1.0) != 7.0) { throw Failed(); }
-    s_model.cancel();
-    try { s_model.predict(0.0, 0.0); throw Failed(); }
-    catch (ModelError v_cancelled) { if (v_cancelled.v_reason != "cancelled") { rethrow; } }
+    try { own Model noneOwner = new Model(weightsView); throw Failed(); }
+    catch (ModelError denied) { if (denied.reasonValue != "allocation") { rethrow; } }
+    own Model modelOwner = new Model(weightsView);
+    if (modelOwner.predict(1.0, 1.0) != 7.0) { throw Failed(); }
+    modelOwner.cancel();
+    try { modelOwner.predict(0.0, 0.0); throw Failed(); }
+    catch (ModelError cancelledValue) { if (cancelledValue.reasonValue != "cancelled") { rethrow; } }
     // Deliberately leave a live row and both owners to lexical destruction.
 }

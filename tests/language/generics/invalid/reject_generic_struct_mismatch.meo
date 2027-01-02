@@ -1,5 +1,5 @@
-class Pair<T : unmanaged> { T v_item; }
+class Pair<T : unmanaged> { T itemValue; }
 void main() {
-    Pair<bool> s_first = new Pair<bool>();
-    Pair<int64> w_second = s_first;
+    own Pair<bool> firstOwner = new Pair<bool>();
+    weak Pair<int64> secondView = &firstOwner;
 }

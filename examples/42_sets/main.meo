@@ -1,10 +1,10 @@
 import std.console { print };
 void main() {
-    Set<string> s_names = new Set<string>();
-    print(s_names.add("Bình"));
-    print(s_names.add("An"));
-    print(s_names.add("Bình"));
-    for (string v_name in s_names) {
-        print(v_name);
+    own Set<string> names = new Set<string>();
+    print(names.add("Bình"));
+    print(names.add("An"));
+    print(names.add("Bình"));
+    for (string name in names) {
+        print(name);
     }
 }

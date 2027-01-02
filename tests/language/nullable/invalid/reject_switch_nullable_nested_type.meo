@@ -1,10 +1,10 @@
-import std.console { print }; struct Address { string v_city; }
-struct Note { string v_text; }
-struct Order { Address? v_address; }
+import std.console { print }; struct Address { string city; }
+struct Note { string textValue2; }
+struct Order { Address? addressValue; }
 void main() {
-    Order v_order = Order(null);
-    switch (v_order) {
-        case Order(Note(v_text)): print(v_text);
+    Order order = Order(null);
+    switch (order) {
+        case Order(Note(textValue2)): print(textValue2);
         default: print("missing");
     }
 }

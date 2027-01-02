@@ -26,32 +26,32 @@ static _Bool consume_item(uint8_t *item) { drop_item(item); return 1; }
 PREFIX = """module owners;
 import std.console { print };
 extern "C" c_owned uint8 open_item();
-extern "C" void drop_item(c_inout uint8 v_p);
+extern "C" void drop_item(c_inout uint8 p);
 extern "C" c_int drop_count();
-extern "C" bool consume_item(c_take_if_true uint8 v_p);
+extern "C" bool consume_item(c_take_if_true uint8 p);
 NativeResource<drop_item> makeItem() {
     unsafe {
-        NativeResource s_item = new NativeResource(open_item(), drop_item);
-        return transfer s_item;
+        own NativeResource itemOwner = new NativeResource(open_item(), drop_item);
+        return transfer itemOwner;
     }
 }
 class Box {
-    NativeResource<drop_item> e_item;
-    constructor() { unsafe { this.e_item = transfer makeItem(); } }
-    NativeResource<drop_item> take() { unsafe { return transfer this?.e_item; } }
+    embed NativeResource<drop_item> itemChild;
+    constructor() { unsafe { this.itemChild = transfer makeItem(); } }
+    NativeResource<drop_item> take() { unsafe { return transfer this?.itemChild; } }
 }
 """
 
 GOOD = PREFIX + """void useItems() {
-    Box s_box = new Box();
-    NativeResource s_src = new NativeResource(null, drop_item);
-    unsafe { s_src = transfer s_box.take(); }
+    own Box boxOwner = new Box();
+    own NativeResource srcOwner = new NativeResource(null, drop_item);
+    unsafe { srcOwner = transfer boxOwner.take(); }
     unsafe {
-        NativeResource s_dst = new NativeResource(transfer s_src);
-        print(s_src.isOpen());
-        print(s_dst.isOpen());
-        s_dst = transfer makeItem();
-        print(consume_item(transfer s_dst));
+        own NativeResource dst = new NativeResource(transfer srcOwner);
+        print(srcOwner.isOpen());
+        print(dst.isOpen());
+        dst = transfer makeItem();
+        print(consume_item(transfer dst));
     }
 }
 void main() {
@@ -61,40 +61,40 @@ void main() {
 """
 
 EDGE = "transfer requires an unsafe block"
-MOVE = "NativeResource s_dst = new NativeResource(transfer makeItem());"
+MOVE = "own NativeResource dst = new NativeResource(transfer makeItem());"
 BODY = """void main() {
-    Box s_box = new Box();
-    NativeResource s_src = new NativeResource(null, drop_item);
-    unsafe { s_src = transfer makeItem(); }
+    own Box boxOwner = new Box();
+    own NativeResource srcOwner = new NativeResource(null, drop_item);
+    unsafe { srcOwner = transfer makeItem(); }
 """
 
 
 def invalid_programs():
     start = PREFIX + "alias Action = void Function();\n" + BODY
     for statement in (
-        "transfer s_src;",
-        "NativeResource s_dst = new NativeResource(transfer s_src);",
-        "s_src = transfer s_box.e_item;",
-        "s_box.e_item = transfer s_src;",
-        "s_src = transfer s_box.take();",
-        "consume_item(transfer s_src);",
+        "transfer srcOwner;",
+        "own NativeResource dst = new NativeResource(transfer srcOwner);",
+        "srcOwner = transfer boxOwner.itemChild;",
+        "boxOwner.itemChild = transfer srcOwner;",
+        "srcOwner = transfer boxOwner.take();",
+        "consume_item(transfer srcOwner);",
         "if (true) { " + MOVE + " }",
-        "unsafe { Task<void> s_job = async { " + MOVE + " }; }",
-        "unsafe { Isolate<void> s_job = isolate { " + MOVE + " }; }",
-        "unsafe { Action s_call = () { " + MOVE + " }; }",
+        "unsafe { own Task<void> job = async { " + MOVE + " }; }",
+        "unsafe { own Isolate<void> job = isolate { " + MOVE + " }; }",
+        "unsafe { own Action callOwner = () { " + MOVE + " }; }",
     ):
         yield start + statement + "\n}\n", start.count("\n") + 1, EDGE
-    method = PREFIX.replace("unsafe { return transfer this?.e_item; }",
-                            "return transfer this?.e_item;")
+    method = PREFIX.replace("unsafe { return transfer this?.itemChild; }",
+                            "return transfer this?.itemChild;")
     yield method + "void main() {}\n", method.split("return transfer this?")[0].count("\n") + 1, EDGE
     yield (PREFIX + "NativeResource<drop_item> relay() { return transfer makeItem(); }\nvoid main() {}\n",
            PREFIX.count("\n") + 1, EDGE)
-    yield (PREFIX + "void relay<T : value>(T v_n) { " + MOVE + " }\n"
+    yield (PREFIX + "void relay<T : value>(T nValue) { " + MOVE + " }\n"
            "void main() { unsafe { relay<int64>(1); } }\n", PREFIX.count("\n") + 1, EDGE)
-    yield (start + "unsafe { transfer s_src; }\n}\n", start.count("\n") + 1,
+    yield (start + "unsafe { transfer srcOwner; }\n}\n", start.count("\n") + 1,
            "only supported for a native transfer parameter")
     # Unsafe authorizes the expression only. An ordinary object cannot move.
-    yield (start + "unsafe { NativeResource s_dst = new NativeResource(transfer s_box); }\n}\n",
+    yield (start + "unsafe { own NativeResource dst = new NativeResource(transfer boxOwner); }\n}\n",
            start.count("\n") + 1, "requires transfer of a strong NativeResource")
 
 

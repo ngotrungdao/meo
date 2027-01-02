@@ -30,9 +30,9 @@ def decisions():
     buf = dict(kind="buffer", nullable=False, owner="caller", storage="scoped", retention="borrow",
                release="return", units="bytes")
     group = {"class": "Session", "fields": [
-        dict(name="e_root", factory="open_root"),
-        dict(name="e_branch", factory="open_leaf", parent="e_root"),
-        dict(name="e_tip", factory="open_leaf", parent="e_branch")]}
+        dict(name="root", factory="open_root"),
+        dict(name="branchChild", factory="open_leaf", parent="root"),
+        dict(name="tip", factory="open_leaf", parent="branchChild")]}
     return dict(
         open_root=dict(binding(VALUE, output, VALUE, errors="nonzero"), owner=group),
         open_leaf=binding(VALUE, HANDLE, dict(output, parent=0), VALUE, errors="nonzero"),
@@ -73,7 +73,7 @@ def regressions(p, image, rows, app):
     before, author, outputs = tree(p.out), tree(p.pkg), published(app)
     functions = decisions()
     bad = deepcopy(functions)
-    bad["open_root"]["owner"]["fields"][1]["parent"] = "e_tip"
+    bad["open_root"]["owner"]["fields"][1]["parent"] = "tip"
     p.review(bad, error="matching earlier parent")
     bad = deepcopy(functions)
     del bad["open_leaf"]["parameters"][1]["parent"]
@@ -96,7 +96,7 @@ def regressions(p, image, rows, app):
     p.tool("generate-support", header, "--prefix", "ui", "--slots", "2")
     consumer = app.parent / "resources/src/resources/api.meo"
     code = consumer.read_text()
-    put(consumer, code.replace("transform(s_src, 4, 1, s_dst,", "transform(s_src, 4, 1, s_src,"))
+    put(consumer, code.replace("transform(srcView, 4, 1, dstView,", "transform(srcView, 4, 1, srcView,"))
     run(compiler, "build", cwd=app, error="conflicting buffer arguments")
     put(consumer, code)
     require(tree(p.out) == before and tree(p.pkg) == author and published(app) == outputs,

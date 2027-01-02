@@ -1,6 +1,6 @@
 alias Reader<T : value> = T Function();
 class Item {}
 void main() {
-    Item s_item = new Item();
-    Reader<bool> s_callback = () { return s_item == null; };
+    own Item itemOwner = new Item();
+    own Reader<bool> callbackOwner = () { return itemOwner == null; };
 }

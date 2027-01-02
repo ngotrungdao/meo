@@ -6,8 +6,8 @@ void main() {
     try {
         fs.saveText("meo-save-text-example.txt", "Saved safely");
         print(fs.readText("meo-save-text-example.txt"));
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }

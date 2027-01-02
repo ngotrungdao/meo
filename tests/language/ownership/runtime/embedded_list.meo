@@ -1,45 +1,46 @@
-import std.console { print }; class Node { int64 v_value; Node e_child; }
-class Group { List<embed Node> e_nodes; }
+import std.console { print }; class Node { int64 valueData; embed Leaf childData = new Leaf(); }
+class Leaf {}
+class Group { embed List<embed Node> nodesChild = new List<embed Node>(); }
 
-int64 clear_list(Group w_group) {
-    w_group?.e_nodes = null;
+int64 clear_list(weak Group groupView) {
+    groupView?.nodesChild = new List<embed Node>();
     return 0;
 }
 
 int64 must_skip() { return 1 / 0; }
 
 void main() {
-    List<embed Node> s_nodes = new List<embed Node>();
-    s_nodes.add(new Node());
-    Node w_first = s_nodes[0];
-    w_first?.v_value = 41;
-    w_first?.e_child = new Node();
-    Node w_child = w_first?.e_child;
-    int64 v_i = 1;
-    while (v_i < 6) {
-        s_nodes.add(new Node());
-        v_i = v_i + 1;
+    own List<embed Node> nodes = new List<embed Node>();
+    nodes.add(new Node());
+    weak Node firstView = &nodes[0];
+    firstView?.valueData = 41;
+    firstView?.childData = new Leaf();
+    weak Leaf childView = firstView?.childData;
+    int64 iValue = 1;
+    while (iValue < 6) {
+        nodes.add(new Node());
+        iValue = iValue + 1;
     }
-    Node w_second = s_nodes[1];
-    w_second?.v_value = 42;
-    print(s_nodes[0]?.v_value);
-    s_nodes.removeAt(0);
-    print(w_first == null && w_child == null);
-    print(s_nodes[0]?.v_value);
+    weak Node secondView = &nodes[1];
+    secondView?.valueData = 42;
+    print(nodes[0]?.valueData ?? -1);
+    nodes.removeAt(0);
+    print(firstView == null && childView == null);
+    print(nodes[0]?.valueData ?? -1);
 
-    Group s_group = new Group();
-    Group w_ref_group = s_group;
-    s_group.e_nodes = new List<embed Node>();
-    List<embed Node> w_list = s_group.e_nodes;
-    w_list?.add(new Node());
-    Node w_observer = w_list?.[0];
-    w_list?.removeAt(clear_list(w_ref_group));
-    print(w_observer == null && w_list == null);
-    print(w_list?.[must_skip()] == null);
-    w_list?.removeAt(must_skip());
+    own Group group = new Group();
+    weak Group ref_group = &group;
+    group.nodesChild = new List<embed Node>();
+    weak List<embed Node> listView = &group.nodesChild;
+    listView?.add(new Node());
+    weak Node observerView = listView?.[0];
+    listView?.removeAt(clear_list(ref_group));
+    print(observerView == null && listView == null);
+    print(listView?.[must_skip()] == null);
+    listView?.removeAt(must_skip());
 
-    s_group.e_nodes = new List<embed Node>();
-    s_group.e_nodes?.add(new Node());
-    Node w_revalidated = s_group.e_nodes?.[clear_list(w_ref_group)];
-    print(w_revalidated == null);
+    group.nodesChild = new List<embed Node>();
+    group.nodesChild?.add(new Node());
+    weak Node revalidated = group.nodesChild?.[clear_list(ref_group)];
+    print(revalidated == null);
 }

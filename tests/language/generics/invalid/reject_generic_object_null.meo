@@ -1,2 +1,2 @@
-bool expired<T : object>(T w_item) { return w_item == null; }
+bool expired<T : object>(weak T itemView) { return itemView == null; }
 void main() { expired(null); }

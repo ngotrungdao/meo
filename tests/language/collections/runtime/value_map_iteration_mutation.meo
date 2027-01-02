@@ -1,7 +1,7 @@
 void main() {
-    Map<string, string> s_map = new Map<string, string>();
-    s_map.insert("key", "owned:" + "value");
-    for (string v_key in s_map) {
-        s_map.insert("new:" + "key", "new:" + "value");
+    own Map<string, string> map = new Map<string, string>();
+    map.insert("key", "owned:" + "value");
+    for (string keyValue in map) {
+        map.insert("new:" + "key", "new:" + "value");
     }
 }

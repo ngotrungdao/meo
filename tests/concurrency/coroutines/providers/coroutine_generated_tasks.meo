@@ -1,14 +1,14 @@
 class Item {}
 
 exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 extern "C" int64 meo_probe_task_id();
 extern "C" void meo_probe_suspend();
-extern "C" int64 meo_probe_task_check(int64 v_stage);
-extern "C" void meo_probe_task_event(int64 v_event);
-extern "C" void meo_probe_task_result(int64 v_status);
+extern "C" int64 meo_probe_task_check(int64 stage);
+extern "C" void meo_probe_task_event(int64 eventValue);
+extern "C" void meo_probe_task_result(int64 statusValue);
 extern "C" void meo_probe_save_catch();
 
 string task_message() {
@@ -22,40 +22,40 @@ string task_message() {
 }
 
 void main() {
-    int64 v_id;
-    int64 v_status = 0;
+    int64 idValue;
+    int64 statusValue = 0;
     unsafe {
-        v_id = meo_probe_task_id();
+        idValue = meo_probe_task_id();
     }
     try {
-        Item s_item = new Item();
-        Item w_item = s_item;
-        string v_message = task_message();
+        own Item itemOwner = new Item();
+        weak Item itemView = &itemOwner;
+        string messageValue = task_message();
         try {
             unsafe {
                 meo_probe_suspend();
-                v_status = meo_probe_task_check(0);
+                statusValue = meo_probe_task_check(0);
             }
-            if (v_status != 0) {
+            if (statusValue != 0) {
                 unsafe {
-                    meo_probe_task_result(v_status);
+                    meo_probe_task_result(statusValue);
                 }
                 return;
             }
-            throw Failure(v_id + 100);
-        } catch (Failure v_error) {
+            throw Failure(idValue + 100);
+        } catch (Failure errorValue) {
             unsafe {
                 meo_probe_save_catch();
                 meo_probe_suspend();
-                v_status = meo_probe_task_check(1);
+                statusValue = meo_probe_task_check(1);
             }
-            if (v_status != 0) {
+            if (statusValue != 0) {
                 unsafe {
-                    meo_probe_task_result(v_status);
+                    meo_probe_task_result(statusValue);
                 }
                 return;
             }
-            if (w_item != null && v_message == "task data" && v_error.v_code == v_id + 100) {
+            if (itemView != null && messageValue == "task data" && errorValue.codeValue == idValue + 100) {
                 unsafe {
                     meo_probe_task_event(4);
                 }

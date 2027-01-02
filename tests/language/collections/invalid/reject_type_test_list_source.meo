@@ -1,5 +1,5 @@
 import std.console { print }; class Dog {}
 void main() {
-    List<weak Dog> s_dogs = new List<weak Dog>();
-    print(s_dogs is Dog);
+    own List<weak Dog> dogs = new List<weak Dog>();
+    print(dogs is Dog);
 }

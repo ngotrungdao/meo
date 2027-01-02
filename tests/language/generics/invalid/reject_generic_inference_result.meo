@@ -1,2 +1,2 @@
-T default_value<T : value>() { T v_value; return v_value; }
+T default_value<T : value>() { T valueData; return valueData; }
 void main() { default_value(); }

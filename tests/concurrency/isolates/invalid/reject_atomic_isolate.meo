@@ -1,1 +1,1 @@
-void main() { atomic { Isolate<void> s_worker = isolate {}; } }
+void main() { atomic { own Isolate<void> workerOwner = isolate {}; } }

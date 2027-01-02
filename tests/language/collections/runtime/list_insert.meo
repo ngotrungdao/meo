@@ -1,49 +1,49 @@
-import std.console { print }; class Note { int64 v_id; }
-class Box { List<string> e_words; }
+import std.console { print }; class Note { int64 idValue; }
+class Box { embed List<string> wordsChild = new List<string>(); }
 
-string replace_words(Box w_box) {
-    w_box?.e_words = new List<string>();
-    w_box?.e_words?.add("replacement");
+string replace_words(weak Box boxView) {
+    boxView?.wordsChild = new List<string>();
+    boxView?.wordsChild?.add("replacement");
     return "discarded" + " value";
 }
 
 void main() {
-    List<string> s_words = new List<string>();
-    s_words.insertAt(0, "Bình");
-    s_words.insertAt(0, "first");
-    s_words.insertAt(2, "last");
-    s_words.insertAt(1, "dynamic:" + "text");
-    s_words.insertAt(3, "Bình".toUpper());
-    print(s_words.count() == 5 && s_words.join("|") == "first|dynamic:text|Bình|BÌNH|last");
+    own List<string> wordsOwner = new List<string>();
+    wordsOwner.insertAt(0, "Bình");
+    wordsOwner.insertAt(0, "first");
+    wordsOwner.insertAt(2, "last");
+    wordsOwner.insertAt(1, "dynamic:" + "text");
+    wordsOwner.insertAt(3, "Bình".toUpper());
+    print(wordsOwner.count() == 5 && wordsOwner.join("|") == "first|dynamic:text|Bình|BÌNH|last");
 
-    List<string?> s_optional = new List<string?>();
-    s_optional.insertAt(0, null);
-    s_optional.insertAt(0, "nullable:" + "value");
-    print(s_optional[0] == "nullable:value" && s_optional[1] == null);
+    own List<string> optional = new List<string>();
+    optional.insertAt(0, "distinct");
+    optional.insertAt(0, "nullable:" + "value");
+    print(optional[0] == "nullable:value" && optional[1] == "distinct");
 
-    List<weak Note> s_notes = new List<weak Note>();
-    Note s_survivor = new Note();
-    Note w_survivor = s_survivor;
-    s_survivor.v_id = 9;
+    own List<weak Note> notes = new List<weak Note>();
+    own Note survivorOwner = new Note();
+    weak Note survivor = &survivorOwner;
+    survivorOwner.idValue = 9;
     {
-        Note s_target = new Note();
-        Note w_target = s_target;
-        s_target.v_id = 5;
-        s_notes.add(w_target);
-        s_notes.add(w_survivor);
-        s_notes.add(w_target);
-        s_notes.add(w_survivor);
-        s_notes.insertAt(0, w_survivor);
-        print(s_notes.count() == 5 && (s_notes[1]?.v_id ?? 0) == 5 && (s_notes[3]?.v_id ?? 0) == 5);
+        own Note targetOwner = new Note();
+        weak Note target = &targetOwner;
+        targetOwner.idValue = 5;
+        notes.add(target);
+        notes.add(survivor);
+        notes.add(target);
+        notes.add(survivor);
+        notes.insertAt(0, survivor);
+        print(notes.count() == 5 && (notes[1]?.idValue ?? 0) == 5 && (notes[3]?.idValue ?? 0) == 5);
     }
-    print(s_notes.count() == 3);
-    print((s_notes[0]?.v_id ?? 0) == 9 && (s_notes[1]?.v_id ?? 0) == 9 && (s_notes[2]?.v_id ?? 0) == 9);
-    print(s_notes.removeExpired() == 0 && s_notes.count() == 3);
+    print(notes.count() == 3);
+    print((notes[0]?.idValue ?? 0) == 9 && (notes[1]?.idValue ?? 0) == 9 && (notes[2]?.idValue ?? 0) == 9);
+    print(notes.removeExpired() == 0 && notes.count() == 3);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_words = new List<string>();
-    List<string> w_words = s_box.e_words;
-    w_words?.insertAt(0, replace_words(w_ref_box));
-    print(w_words == null && (s_box.e_words?.join(",") ?? "") == "replacement");
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.wordsChild = new List<string>();
+    weak List<string> words = &boxOwner.wordsChild;
+    words?.insertAt(0, replace_words(ref_box));
+    print(words == null && (boxOwner.wordsChild?.join(",") ?? "") == "replacement");
 }

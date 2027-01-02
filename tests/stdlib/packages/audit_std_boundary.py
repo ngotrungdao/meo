@@ -10,18 +10,18 @@ import subprocess
 import tempfile
 
 
-BUFFER = 'NativeBuffer s_b = new NativeBuffer(1); s_b.readUtf8(0, 1);'
+BUFFER = 'own NativeBuffer bOwner = new NativeBuffer(1); bOwner.readUtf8(0, 1);'
 CASES = {
     "empty": "void main() {}",
     "byte length": 'void main() { "x".byteLength(); }',
     "checked conversion": "void main() { (42).toInt8(); }",
     "bool formatting": "void main() { true.toString(); }",
     "integer formatting": "void main() { (42).toString(); }",
-    "integer interpolation": 'void main() { string v_s = `${42}`; }',
+    "integer interpolation": 'void main() { string s = `${42}`; }',
     "trim": 'void main() { " x ".trim(); }',
     "dead trim": 'void f() { " x ".trim(); } void main() {}',
     "uppercase": 'void main() { "x".toUpper(); }',
-    "join": 'void main() { List<string> s_l = new List<string>(); s_l.join(","); }',
+    "join": 'void main() { own List<string> l = new List<string>(); l.join(","); }',
     "implicit native": "void main() { " + BUFFER + " }",
     "explicit native": "import std.native; void main() { " + BUFFER + " }",
     "unused text import": "import std.text; void main() {}",
@@ -46,9 +46,9 @@ def compare_arguments(compiler, cc, root):
     shutil.copyfile(TESTS / "memory/allocations/providers/allocation_probe.c",
                     root / "probe.c")
     probe = root / "probe.exe"
-    for call in ("v_s.byteLength()", "t.probeLength(v_s)"):
+    for call in ("s.byteLength()", "t.probeLength(s)"):
         program = ('import std.text as t; exception Wrong {} void main() { '
-                   'string v_s = "abc".repeat(10); '
+                   'string s = "abc".repeat(10); '
                    'if (' + call + ' != 30) { throw Wrong(); } }')
         if not emit(compiler, root, call, program):
             raise RuntimeError(call)
@@ -101,7 +101,7 @@ def main():
 
         # Compare two spellings against exactly the same added declaration.
         with (library / "text/src/text/api.meo").open("a", encoding="utf-8") as api:
-            api.write("\npublic int64 probeLength(string v_s) { return v_s.byteLength(); }\n")
+            api.write("\npublic int64 probeLength(string s) { return s.byteLength(); }\n")
         direct = 'import std.text as t; void main() { t.probeLength("abc"); }'
         if not emit(compiler, root, "qualified", direct):
             raise RuntimeError("The added package function failed the control")

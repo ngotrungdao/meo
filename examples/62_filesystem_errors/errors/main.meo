@@ -3,29 +3,29 @@ import std.console { print };
 import std.filesystem as fs;
 
 void main() {
-    NativeBuffer s_empty = new NativeBuffer(0);
-    NativeBuffer w_empty = s_empty;
-    NativeBuffer s_bytes = new NativeBuffer(4);
-    NativeBuffer w_bytes = s_bytes;
+    own NativeBuffer emptyOwner = new NativeBuffer(0);
+    weak NativeBuffer emptyView = emptyOwner;
+    own NativeBuffer bytesOwner = new NativeBuffer(4);
+    weak NativeBuffer bytesView = bytesOwner;
     try {
-        print(fs.readAt("errors/main.meo", w_empty, 0));
-    } catch (fs.FileError v_emptyError) {
-        print(v_emptyError.v_operation);
+        print(fs.readAt("errors/main.meo", emptyView, 0));
+    } catch (fs.FileError emptyError) {
+        print(emptyError.operationValue);
     }
     try {
-        fs.readAt("missing-meo-example.bin", w_bytes, 0);
-    } catch (fs.FileError v_openError) {
-        print(v_openError.v_operation);
-        print(v_openError.v_closeFailed);
+        fs.readAt("missing-meo-example.bin", bytesView, 0);
+    } catch (fs.FileError openError) {
+        print(openError.operationValue);
+        print(openError.closeFailed);
     }
     try {
-        fs.readAt("errors/main.meo", w_bytes, -1);
-    } catch (fs.FileError v_offsetError) {
-        print(v_offsetError.v_operation);
+        fs.readAt("errors/main.meo", bytesView, -1);
+    } catch (fs.FileError offsetError) {
+        print(offsetError.operationValue);
     }
     try {
-        fs.readAt(".", w_bytes, 0);
-    } catch (fs.FileError v_typeError) {
-        print(v_typeError.v_operation);
+        fs.readAt(".", bytesView, 0);
+    } catch (fs.FileError typeError) {
+        print(typeError.operationValue);
     }
 }

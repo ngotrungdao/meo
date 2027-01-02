@@ -1,5 +1,5 @@
-interface PairReader { void read<T : value, U : value>(List<T> w_first, List<U> w_second); }
+interface PairReader { void read<T : value, U : value>(weak List<T> firstView, weak List<U> secondView); }
 class Bad implements PairReader {
-    void read<T : value, U : value>(List<U> w_first, List<T> w_second) {}
+    void read<T : value, U : value>(weak List<U> firstView, weak List<T> secondView) {}
 }
 void main() {}

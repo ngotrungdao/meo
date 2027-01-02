@@ -1,66 +1,69 @@
-import std.console { print }; interface Labeled { string? label(); }
+import std.console { print }; interface Labeled { string label(); }
 class Entry implements Labeled {
-    string? v_name;
-    int64? v_score;
+    string nameValue;
+    int64 score;
 
-    string? label() { return this?.v_name; }
+    string label() { return this?.nameValue; }
 }
-class Box { Entry e_entry; }
+class Box { embed Entry entryChild = new Entry(); }
 
-int64? pass_score(int64? v_score) {
-    return v_score;
-}
-
-string? pass_text(string? v_text, bool v_keep) {
-    if (v_keep) { return v_text; }
-    v_text = null;
-    return v_text;
+int64 pass_score(int64 score) {
+    return score;
 }
 
-string? remove_entry(Box w_box) {
-    w_box?.e_entry = null;
+string pass_text(string textValue2, bool keepValue) {
+    if (keepValue) { return textValue2; }
+    textValue2 = "";
+    return textValue2;
+}
+
+string remove_entry(weak Box boxView) {
+    boxView?.entryChild = new Entry();
     return `discard:${3}`;
 }
 
 void main() {
-    int64? v_score;
-    print(v_score == null);
-    v_score = pass_score(0);
-    print(v_score == 0 && v_score != null);
-    v_score = pass_score(null);
-    print(v_score ?? 9);
-    bool? v_flag = false;
-    print(v_flag ?? true);
-    float32? v_ratio = 2.5;
-    float64? v_empty_ratio;
-    print(v_ratio ?? 0.0);
-    print(v_empty_ratio ?? 1.5);
+    own Map<int64,int64> scores = new Map<int64,int64>();
+    print(!scores.containsKey(0));
+    scores[0] = pass_score(0);
+    print(scores.containsKey(0) && (scores[0] ?? 1) == 0);
+    scores.remove(0);
+    print(scores[0] ?? 9);
+    own Map<int64,bool> flagsMap = new Map<int64,bool>();
+    flagsMap[0] = false;
+    print(flagsMap[0] ?? true);
+    float32 ratio = 2.5;
+    own Map<int64,float64> ratios = new Map<int64,float64>();
+    print(ratio);
+    print(ratios[0] ?? 1.5);
 
-    string? v_blank = "";
-    print(v_blank != null);
-    string? v_name = `name:${4}`;
-    v_name = v_name;
-    string? v_copy = pass_text(v_name, true);
-    print(v_copy == v_name);
-    print(pass_text(v_name, false) == null);
-    print(v_name ?? "missing");
-    v_name = null;
-    print(v_name ?? v_copy ?? "missing");
-    v_copy = null;
-    print((v_name ?? v_copy) == null);
+    own Map<int64,string> names = new Map<int64,string>();
+    names[0] = "";
+    print(names.containsKey(0));
+    names[1] = `name:${4}`;
+    string nameValue = names[1] ?? "missing";
+    nameValue = nameValue;
+    names[2] = pass_text(nameValue, true);
+    print((names[2] ?? "") == nameValue);
+    print(pass_text(nameValue, false) == "");
+    print(names[1] ?? "missing");
+    names.remove(1);
+    print(names[1] ?? names[2] ?? "missing");
+    names.remove(2);
+    print(!names.containsKey(1) && !names.containsKey(2));
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_entry = new Entry();
-    Entry w_entry = s_box.e_entry;
-    Labeled w_view = w_entry;
-    print(w_view?.label() == null);
-    w_entry?.v_name = `entry:${5}`;
-    w_entry?.v_score = 0;
-    print(w_view?.label() ?? "missing");
-    print(w_entry?.v_score ?? 9);
-    w_entry?.v_name = null;
-    print(w_view?.label() == null);
-    w_entry?.v_name = remove_entry(w_ref_box);
-    print(w_view?.label() ?? "expired");
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.entryChild = new Entry();
+    weak Entry entryView = &boxOwner.entryChild;
+    weak Labeled viewData = entryView;
+    print((viewData?.label() ?? "expired") == "");
+    entryView?.nameValue = `entry:${5}`;
+    entryView?.score = 0;
+    print(viewData?.label() ?? "missing");
+    print(entryView?.score ?? 9);
+    entryView?.nameValue = "";
+    print((viewData?.label() ?? "expired") == "");
+    entryView?.nameValue = remove_entry(ref_box);
+    print(viewData?.label() ?? "expired");
 }

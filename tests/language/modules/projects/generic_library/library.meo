@@ -1,12 +1,12 @@
 module generic_library;
 
 
-public T copy_value<T : value>(T v_input) { return _copy<T>(v_input); }
-T _copy<T : value>(T v_input) { return v_input; }
+public T copy_value<T : value>(T inputValue) { return _copy<T>(inputValue); }
+T _copy<T : value>(T inputValue) { return inputValue; }
 
-public class Pair<T : unmanaged> { T v_item; constructor(T v_item) { this.v_item = v_item; } }
+public class Pair<T : unmanaged> { T itemValue; constructor(T itemValue) { this.itemValue = itemValue; } }
 
-public T unpack<T : unmanaged>(Pair<T> w_pair, T v_default) { return w_pair?.v_item ?? v_default; }
+public T unpack<T : unmanaged>(weak Pair<T> pairView, T defaultValue) { return pairView?.itemValue ?? defaultValue; }
 public class Note {}
-public bool expired<T : object>(T w_item) { return w_item == null; }
-public T project<T : value>(Note w_note, T v_input) { return v_input; }
+public bool expired<T : object>(weak T itemView) { return itemView == null; }
+public T project<T : value>(weak Note noteView, T inputValue) { return inputValue; }

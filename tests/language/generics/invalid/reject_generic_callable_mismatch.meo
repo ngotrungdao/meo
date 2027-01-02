@@ -1,4 +1,4 @@
 alias Transform<T : value> = T Function(T);
 void main() {
-    Transform<int64> s_callback = (string v_value) { return v_value; };
+    own Transform<int64> callbackOwner = (string valueData) { return valueData; };
 }

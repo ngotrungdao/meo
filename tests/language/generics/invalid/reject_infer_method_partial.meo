@@ -1,4 +1,4 @@
 class Ops {
-    static U blank<T : value, U : value>(T v_input) { U v_result; return v_result; }
+    static U blank<T : value, U : value>(T inputValue) { U resultValue; return resultValue; }
 }
 void main() { Ops.blank("typed"); }

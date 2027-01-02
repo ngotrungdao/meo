@@ -3,52 +3,52 @@ import std.console { print };
 import jobs;
 
 void main() {
-    Task<string> s_load = async { return jobs.loadAsync("async-input.txt"); };
-    Channel<string> s_jobs = new Channel<string>(1, 16);
-    Sender<string> v_tx = s_jobs.sender();
-    Receiver<string> v_rx = s_jobs.receiver();
-    Isolate<string> s_worker = isolate {
-        string v_item = "";
-        ReceiveResult<string> v_delivery1 = v_rx.receive();
-        if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
-        if (v_delivery1.status != ChannelStatus.Received) { return "missing"; }
-        return v_item + " worker";
+    own Task<string> load = async { return jobs.loadAsync("async-input.txt"); };
+    own Channel<string> jobsOwner = new Channel<string>(1, 16);
+    Sender<string> tx = jobsOwner.sender();
+    Receiver<string> rx = jobsOwner.receiver();
+    own Isolate<string> workerOwner = isolate {
+        string itemValue = "";
+        ReceiveResult<string> delivery1 = rx.receive();
+        if (delivery1.status == ChannelStatus.Received) { itemValue = delivery1.value; }
+        if (delivery1.status != ChannelStatus.Received) { return "missing"; }
+        return itemValue + " worker";
     };
     try {
-        v_tx.send(await s_load);
+        tx.send(await load);
     } finally {
-        s_jobs.close();
+        jobsOwner.close();
     }
-    print(await s_worker);
-    print(await s_load);
+    print(await workerOwner);
+    print(await load);
 
     // Synchronize with the child inside its try block. The empty gate has
     // no sender, so losing the owner is the only way to finish this task.
-    Channel<string> s_events = new Channel<string>(1, 16);
-    Sender<string> v_events = s_events.sender();
-    Receiver<string> v_next = s_events.receiver();
-    Channel<string> s_gate = new Channel<string>(0, 16);
-    Receiver<string> v_gate = s_gate.receiver();
-    string v_event = "";
+    own Channel<string> events = new Channel<string>(1, 16);
+    Sender<string> eventsValue = events.sender();
+    Receiver<string> nextValue = events.receiver();
+    own Channel<string> gateOwner = new Channel<string>(0, 16);
+    Receiver<string> gateValue = gateOwner.receiver();
+    string eventValue = "";
     {
-        Task<void> s_wait = async {
+        own Task<void> wait = async {
             try {
-                v_events.send("started");
-                string v_unused = "";
-                ReceiveResult<string> v_delivery2 = v_gate.receive();
-                if (v_delivery2.status == ChannelStatus.Received) { v_unused = v_delivery2.value; }
+                eventsValue.send("started");
+                string unusedValue = "";
+                ReceiveResult<string> delivery2 = gateValue.receive();
+                if (delivery2.status == ChannelStatus.Received) { unusedValue = delivery2.value; }
                 print("unexpected resume");
             } finally {
-                v_events.trySend("cleanup");
+                eventsValue.trySend("cleanup");
             }
         };
-        ReceiveResult<string> v_delivery3 = v_next.receive();
-        if (v_delivery3.status == ChannelStatus.Received) { v_event = v_delivery3.value; }
-        print(v_event);
+        ReceiveResult<string> delivery3 = nextValue.receive();
+        if (delivery3.status == ChannelStatus.Received) { eventValue = delivery3.value; }
+        print(eventValue);
     }
-    ReceiveResult<string> v_delivery4 = v_next.receive();
-    if (v_delivery4.status == ChannelStatus.Received) { v_event = v_delivery4.value; }
-    print(v_event);
-    ReceiveResult<string> v_delivery5 = v_next.tryReceive();
-    print(v_delivery5.status == ChannelStatus.Empty);
+    ReceiveResult<string> delivery4 = nextValue.receive();
+    if (delivery4.status == ChannelStatus.Received) { eventValue = delivery4.value; }
+    print(eventValue);
+    ReceiveResult<string> delivery5 = nextValue.tryReceive();
+    print(delivery5.status == ChannelStatus.Empty);
 }

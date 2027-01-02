@@ -2,40 +2,39 @@ exception Stop {}
 interface Read { int64 get(); }
 class Safe implements Read { int64 get() { return 1; } }
 class Fail<T : value> implements Read { int64 get() { throw Stop(); } }
-class Source iterates Cursor {}
+class Source iterates Cursor { int64 value(int64 n) { return n; } }
 class Cursor {
-    int64 v_step;
-    Read w_reader;
-    constructor(Source w_source) {}
+    int64 stepValue;
+    weak Read reader;
+    constructor(weak Source sourceView) {}
     bool moveNext() {
-        if (this?.v_step > 0) { return false; }
-        this?.v_step = 1;
+        if ((this?.stepValue ?? 0) > 0) { return false; }
+        this?.stepValue = 1;
         return true;
     }
-    int64 current() { return this?.w_reader?.get() ?? 0; }
+    int64 current() { return this?.reader?.get() ?? 0; }
 }
-class Holder { Source e_items; }
-T copy<T : value>(T v_input) { return v_input; }
-int64 read(Holder w_holder, int64? v_number) {
-    if (v_number == null) { return 0; }
+class Holder { embed Source itemsChild = new Source(); }
+T copy<T : value>(T inputValue) { return inputValue; }
+int64 read(weak Holder holderView, int64 numberValue) {
     while (true) {
-        int64 v_saved = copy(v_number);
+        int64 savedValue = copy(numberValue);
         try {
-            for (int64 v_item in w_holder?.e_items) {
-                v_number = null; continue;
+            for (int64 itemValue in holderView?.itemsChild) {
+                numberValue = itemValue; continue;
             }
-            return v_saved;
-        } catch (Stop v_error) { continue; }
+            return holderView?.itemsChild?.value(savedValue);
+        } catch (Stop errorValue) { continue; }
     }
     return 1;
 }
-int64 later<T : value>(T v_input) {
-    Fail<T> s_late = new Fail<T>();
+int64 later<T : value>(T inputValue) {
+    own Fail<T> late = new Fail<T>();
     return 1;
 }
 void main() {
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    read(w_ref_holder, 1);
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    read(ref_holder, 1);
     later(1);
 }

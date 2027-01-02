@@ -1,9 +1,9 @@
 class Registry {
-    static Node s_root = new Node();
+    static own Node rootOwner = new Node();
 }
 
 class Node {}
 
 void main() {
-    Registry.s_root = new Node();
+    Registry.rootOwner = new Node();
 }

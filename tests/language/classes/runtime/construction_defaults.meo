@@ -1,21 +1,23 @@
 import std.console { print }; enum Status : uint8 { Ready = 5, Done }
-class Base { Status v_status; }
+class Base { Status statusValue; }
 class Item extends Base {}
-class Box { Item e_item; }
+class Box { embed Item itemChild = new Item(); }
 
 void main() {
-    Item s_local = new Item();
-    print(s_local.v_status == Status.Ready);
-    Box s_box = new Box();
-    s_box.e_item = new Item();
-    print(s_box.e_item?.v_status == Status.Ready);
-    List<embed Item> s_items = new List<embed Item>();
-    s_items.add(new Item());
-    print(s_items[0]?.v_status == Status.Ready);
-    s_items.insertAt(0, new Item());
-    print(s_items[0]?.v_status == Status.Ready);
-    Item w_old = s_items[0];
-    s_items.replaceAt(0, new Item());
-    print(w_old == null);
-    print(s_items[0]?.v_status == Status.Ready);
+    own Item local = new Item();
+    print(local.statusValue == Status.Ready);
+    own Box boxOwner = new Box();
+    boxOwner.itemChild = new Item();
+    print((boxOwner.itemChild?.statusValue ?? throw MissingResult()) == Status.Ready);
+    own List<embed Item> items = new List<embed Item>();
+    items.add(new Item());
+    print((items[0]?.statusValue ?? throw MissingResult()) == Status.Ready);
+    items.insertAt(0, new Item());
+    print((items[0]?.statusValue ?? throw MissingResult()) == Status.Ready);
+    weak Item oldView = &items[0];
+    items.replaceAt(0, new Item());
+    print(oldView == null);
+    print((items[0]?.statusValue ?? throw MissingResult()) == Status.Ready);
 }
+
+exception MissingResult {}

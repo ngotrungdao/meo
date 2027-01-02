@@ -1,5 +1,5 @@
-T identity<T : value>(T v_input) { return v_input; }
+T identity<T : value>(T inputValue) { return inputValue; }
 void main() {
-    List<int64> s_items = new List<int64>();
-    identity(s_items.removeExpired());
+    own List<int64> items = new List<int64>();
+    identity(items.removeExpired());
 }

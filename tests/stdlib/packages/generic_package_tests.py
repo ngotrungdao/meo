@@ -41,7 +41,7 @@ def main():
             raise RuntimeError(f"Catalog execution failed: {text}")
         source = app / "src" / "app" / "main.meo"
         source.write_text("module app; import catalog; void main() { "
-                          "catalog.Entry<float64, string> v_bad; }\n")
+                          "catalog.Entry<float64, string> badValue; }\n")
         status, text = run_command([compiler, "build"], app)
         if status != 1 or "must be a hashable type" not in text:
             raise RuntimeError(f"Catalog dependency accepted an invalid key or failed unexpectedly: {text}")

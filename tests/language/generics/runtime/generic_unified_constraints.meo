@@ -1,38 +1,39 @@
 import std.console { print }; interface Payload<P : hashable & message> {}
-class TextPayload implements Payload<string?> {}
+class TextPayload implements Payload<string> {}
 interface Reader {
-    int64 read<T : Payload<U?>, U : value>(T w_item, U v_data);
+    int64 read<T : Payload<U>, U : value>(weak T itemView, U dataValue);
 }
 class Consumer implements Reader {
-    int64 read<X : object, Y : hashable & message>(X w_item, Y v_data) { return 9; }
+    int64 read<X : object, Y : hashable & message>(weak X itemView, Y dataValue) { return 9; }
 }
 class Parent {}
 class Child extends Parent {}
 class Root<X : object> {}
 class Leaf<X : object> extends Root<X> {}
 class Host<X : object> {
-    bool ok<T : Root<X> & Leaf<X>>(T w_item) { return w_item != null; }
+    bool ok<T : Root<X> & Leaf<X>>(weak T itemView) { return itemView != null; }
 }
-bool live<T : object & Child & Parent & Child>(T w_item) { return w_item != null; }
-T copy<T : value & message & hashable & message>(T v_input) { return v_input; }
-T twice<T : unmanaged & integer & numeric & hashable & integer>(T v_input) {
-    return v_input + v_input;
+bool live<T : object & Child & Parent & Child>(weak T itemView) { return itemView != null; }
+T copy<T : value & message & hashable & message>(T inputValue) { return inputValue; }
+T twice<T : unmanaged & integer & numeric & hashable & integer>(T inputValue) {
+    return inputValue + inputValue;
 }
 void main() {
-    Child s_child = new Child();
-    Child w_child = s_child;
-    print(live(w_child));
-    Host<Child> s_host = new Host<Child>();
-    Leaf<Child> s_leaf = new Leaf<Child>();
-    Leaf<Child> w_leaf = s_leaf;
-    print(s_host.ok(w_leaf));
+    own Map<int64,int64> missingNumbers = new Map<int64,int64>();
+    own Child childOwner = new Child();
+    weak Child childView = &childOwner;
+    print(live(childView));
+    own Host<Child> host = new Host<Child>();
+    own Leaf<Child> leafOwner = new Leaf<Child>();
+    weak Leaf<Child> leafView = &leafOwner;
+    print(host.ok(leafView));
     print(twice(4));
-    int64? v_empty = null;
-    print(copy(v_empty) == null);
-    print(copy<string?>("ok") ?? "bad");
-    TextPayload s_data = new TextPayload();
-    TextPayload w_data = s_data;
-    Consumer s_consumer = new Consumer();
-    Reader w_reader = s_consumer;
-    print(w_reader?.read<TextPayload, string>(w_data, "abc") ?? -1);
+    int64 emptyValue = missingNumbers[0] ?? 0;
+    print(copy(emptyValue) == 0);
+    print(copy<string>("ok"));
+    own TextPayload dataOwner = new TextPayload();
+    weak TextPayload dataView = &dataOwner;
+    own Consumer consumer = new Consumer();
+    weak Reader reader = &consumer;
+    print(reader?.read<TextPayload, string>(dataView, "abc") ?? -1);
 }

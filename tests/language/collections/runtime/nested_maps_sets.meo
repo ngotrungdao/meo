@@ -1,40 +1,40 @@
 import std.console { print }; class Catalog {
-    static Map<string, embed Map<int32, embed Set<string>>> s_groups =
+    static own Map<string, embed Map<int32, embed Set<string>>> groupsOwner =
         new Map<string, embed Map<int32, embed Set<string>>>();
 }
 
-int64 groupCount<T : hashable>(Map<string, embed Map<int32, embed Set<T>>> w_groups) {
-    return w_groups?.count() ?? -1;
+int64 groupCount<T : hashable>(weak Map<string, embed Map<int32, embed Set<T>>> groupsView) {
+    return groupsView?.count() ?? -1;
 }
 
 void main() {
-    Catalog.s_groups.insert("one", new Map<int32, embed Set<string>>());
-    Map<string, embed Map<int32, embed Set<string>>> w_static_groups = Catalog.s_groups;
-    print(groupCount(w_static_groups));
-    Map<int32, embed Set<string>> w_group = Catalog.s_groups["one"];
-    w_group?.insert(3, new Set<string>());
-    Set<string> w_tags = w_group?.[3];
-    w_tags?.add("red");
-    print(Catalog.s_groups["one"]?.[3]?.contains("red") ?? false);
-    w_group?.replace(3, new Set<string>());
-    print(w_tags == null);
-    w_tags = w_group?.[3];
-    print(w_tags?.isEmpty() ?? false);
-    Catalog.s_groups.clear();
-    print(w_group == null && w_tags == null);
+    Catalog.groupsOwner.insert("one", new Map<int32, embed Set<string>>());
+    weak Map<string, embed Map<int32, embed Set<string>>> static_groups = &Catalog.groupsOwner;
+    print(groupCount(static_groups));
+    weak Map<int32, embed Set<string>> groupView = &Catalog.groupsOwner["one"];
+    groupView?.insert(3, new Set<string>());
+    weak Set<string> tagsView = groupView?.[3];
+    tagsView?.add("red");
+    print(Catalog.groupsOwner["one"]?.[3]?.contains("red") ?? false);
+    groupView?.replace(3, new Set<string>());
+    print(tagsView == null);
+    tagsView = groupView?.[3];
+    print(tagsView?.isEmpty() ?? false);
+    Catalog.groupsOwner.clear();
+    print(groupView == null && tagsView == null);
 
-    List<embed Map<int32, embed List<string>>> s_tables =
+    own List<embed Map<int32, embed List<string>>> tables =
         new List<embed Map<int32, embed List<string>>>();
-    s_tables.add(new Map<int32, embed List<string>>());
-    s_tables[0]?.insert(1, new List<string>());
-    List<string> w_names = s_tables[0]?.[1];
-    w_names?.add("child");
-    print(w_names?.[0] ?? "");
-    s_tables.removeAt(0);
-    print(w_names == null);
+    tables.add(new Map<int32, embed List<string>>());
+    tables[0]?.insert(1, new List<string>());
+    weak List<string> namesView = tables[0]?.[1];
+    namesView?.add("child");
+    print(namesView?.[0] ?? "");
+    tables.removeAt(0);
+    print(namesView == null);
 
-    List<embed Set<int64>> s_sets = new List<embed Set<int64>>();
-    s_sets.add(new Set<int64>());
-    s_sets[0]?.add(17);
-    print(s_sets[0]?.contains(17) ?? false);
+    own List<embed Set<int64>> sets = new List<embed Set<int64>>();
+    sets.add(new Set<int64>());
+    sets[0]?.add(17);
+    print(sets[0]?.contains(17) ?? false);
 }

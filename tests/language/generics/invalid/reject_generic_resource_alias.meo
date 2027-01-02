@@ -1,4 +1,4 @@
-extern "C" void drop(c_inout uint8 v_p);
-void both<T : value>(NativeResource<drop> w_a, const NativeResource<drop> w_b, T v_n) {}
-void test<T : value>(NativeResource<drop> w_r, T v_n) { both(w_r, w_r, v_n); }
+extern "C" void drop(c_inout uint8 p);
+void both<T : value>(weak NativeResource<drop> aView, const weak NativeResource<drop> bView, T nValue) {}
+void test<T : value>(weak NativeResource<drop> rView, T nValue) { both(rView, rView, nValue); }
 void main() { test(null, 1); }

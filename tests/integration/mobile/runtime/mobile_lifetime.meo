@@ -1,56 +1,56 @@
 import std.filesystem;
 import std.process;
 
-exception MobileFailure { int64 v_step; }
+exception MobileFailure { int64 stepValue; }
 class Pending {
-    Task<void> e_job;
-    static bool v_cleaned = false;
+    embed Task<void> jobChild; constructor() { this.jobChild = async {}; }
+    static bool cleaned = false;
 }
 
 void lifecycle() {
     // First use of a static cannot occur during cancellation cleanup.
-    Pending.v_cleaned = false;
-    Pending s_parent = new Pending();
-    Pending w_owner = s_parent;
-    s_parent.e_job = async {
+    Pending.cleaned = false;
+    own Pending parentOwner = new Pending();
+    weak Pending ownerView = &parentOwner;
+    parentOwner.jobChild = async {
         try {
-            atomic { w_owner?.e_job = null; }
-        } finally { Pending.v_cleaned = true; }
+            atomic { ownerView?.jobChild = async {}; }
+        } finally { Pending.cleaned = true; }
     };
     yield(1);
-    if (s_parent.e_job != null || !Pending.v_cleaned) { throw MobileFailure(1); }
+    if (parentOwner.jobChild != null || !Pending.cleaned) { throw MobileFailure(1); }
     try {
         filesystem.readText("/meo-no-such-directory/missing", 64);
         throw MobileFailure(2);
-    } catch (filesystem.FileError v_denied) {}
+    } catch (filesystem.FileError denied) {}
 }
 
-void unavailableProcess(string v_expected, string v_program) {
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    NativeBuffer s_input = new NativeBuffer(0);
-    NativeBuffer w_input = s_input;
-    NativeBuffer s_out = new NativeBuffer(8);
-    NativeBuffer w_out = s_out;
-    NativeBuffer s_err = new NativeBuffer(8);
-    NativeBuffer w_err = s_err;
-    s_out[0] = 42;
-    s_err[0] = 17;
+void unavailableProcess(string expectedValue, string programValue) {
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    own NativeBuffer inputOwner = new NativeBuffer(0);
+    weak NativeBuffer inputView = inputOwner;
+    own NativeBuffer outOwner = new NativeBuffer(8);
+    weak NativeBuffer outView = outOwner;
+    own NativeBuffer errOwner = new NativeBuffer(8);
+    weak NativeBuffer err = errOwner;
+    outOwner[0] = 42;
+    errOwner[0] = 17;
     try {
-        process.Capture s_capture = new process.Capture();
-        process.Capture w_capture = s_capture;
-        process.capture(v_program, w_args, ".", null, w_input, w_out, w_err, 5000, w_capture);
+        own process.Capture captureOwner = new process.Capture();
+        weak process.Capture captureView = &captureOwner;
+        process.capture(programValue, argsView, ".", null, inputView, outView, err, 5000, captureView);
         throw MobileFailure(3);
-    } catch (process.ProcessError v_error) {
-        if (v_error.v_operation != v_expected || (v_expected == "unsupported" && v_error.v_code != 0) ||
-            s_out[0] != 42 || s_err[0] != 17) {
+    } catch (process.ProcessError errorValue) {
+        if (errorValue.operationValue != expectedValue || (expectedValue == "unsupported" && errorValue.codeValue != 0) ||
+            outOwner[0] != 42 || errOwner[0] != 17) {
             throw MobileFailure(4);
         }
     }
     try {
-        process.ChildProcess s_child = new process.ChildProcess(v_program, w_args);
+        own process.ChildProcess childOwner = new process.ChildProcess(programValue, argsView);
         throw MobileFailure(5);
-    } catch (process.ProcessError v_start) {
-        if (v_start.v_operation != v_expected) { throw MobileFailure(6); }
+    } catch (process.ProcessError startValue) {
+        if (startValue.operationValue != expectedValue) { throw MobileFailure(6); }
     }
 }

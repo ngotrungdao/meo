@@ -22,12 +22,12 @@ def check_additions(library, unit, emit, output, exe, cc):
         '"native/operations.h" = [', '"native/operations.h" = ["author_size", "author_mark",'))
     source = package / "src/text"
     (source / "byteSize.meo").write_text("""module text;
-extern "C" atomic_safe int64 author_size(c_in string v_input);
-public int64 byteSize(string v_input) { unsafe { return author_size(v_input); } }
+extern "C" atomic_safe int64 author_size(c_in string inputValue);
+public int64 byteSize(string inputValue) { unsafe { return author_size(inputValue); } }
 """)
     (source / "withMark.meo").write_text("""module text;
-extern "C" atomic_safe c_out string author_mark(c_in string v_input);
-public string withMark(string v_input) { unsafe { return author_mark(v_input); } }
+extern "C" atomic_safe c_out string author_mark(c_in string inputValue);
+public string withMark(string inputValue) { unsafe { return author_mark(inputValue); } }
 """)
     header = package / "native/operations.h"
     with header.open("a") as stream:
@@ -43,8 +43,8 @@ static void author_mark(const struct meo_string_sink *out, MeoTextSpan input) {
 // meo:end
 """)
     caller = ('import std.sample as api; import std.console { print }; '
-              'void main() { string v_text = "a\u00e9"; print(v_text.byteSize()); '
-              'print(v_text.withMark()); print(api.answer()); print(v_text); }')
+              'void main() { string textValue2 = "a\u00e9"; print(textValue2.byteSize()); '
+              'print(textValue2.withMark()); print(api.answer()); print(textValue2); }')
 
     def run(size=3, mark="!", answer=42):
         generated = emit(caller)
@@ -65,8 +65,8 @@ static void author_mark(const struct meo_string_sink *out, MeoTextSpan input) {
         path.write_bytes(saved)
         assert run() == original
     # Force growth and failure after the receiver has been evaluated.
-    emit('exception Wrong {} void main() { string v_s = "abc".repeat(100); '
-         'if (v_s.withMark().byteSize() != 301 || v_s.byteSize() != 300) { throw Wrong(); } }')
+    emit('exception Wrong {} void main() { string s = "abc".repeat(100); '
+         'if (s.withMark().byteSize() != 301 || s.byteSize() != 300) { throw Wrong(); } }')
     probe = output.with_name("probe.c")
     shutil.copyfile(TESTS / "memory/allocations/providers/allocation_probe.c", probe)
     subprocess.run([cc, "-std=c99", "-DMEO_RUNTIME_VALIDATE", "-DMEO_COUNT_ATTEMPTS",

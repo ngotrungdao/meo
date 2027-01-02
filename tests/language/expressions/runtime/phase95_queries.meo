@@ -1,5 +1,5 @@
 exception Wrong {}
-void check(bool v_ok) { if (!v_ok) { throw Wrong(); } }
+void check(bool okValue) { if (!okValue) { throw Wrong(); } }
 void main() {
     check("é🙂x".codePointCount() == 3);
     check("é🙂x".indexOf("🙂") == 1 && "é🙂x".lastIndexOf("x") == 2);

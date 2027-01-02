@@ -1,4 +1,4 @@
-interface Test<K : value> { T echo<T : value>(K v_key, T v_input); }
-class Parent<K : value> { T echo<T : value>(K v_key, T v_input) { return v_input; } }
+interface Test<K : value> { T echo<T : value>(K keyValue, T inputValue); }
+class Parent<K : value> { T echo<T : value>(K keyValue, T inputValue) { return inputValue; } }
 class Bad extends Parent<string> implements Test<int64> {}
 void main() {}

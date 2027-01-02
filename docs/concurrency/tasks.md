@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** concurrency rules · **Owner:** concurrency
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Remove nullable result arguments. Resolve non-void weak await results while preserving the existing task lifetime rules. The earlier examples below describe the Phase 47 baseline.
+
 ## Using tasks
 
 Immediate `await` does not allow a local task to capture a strong socket.
@@ -13,17 +15,17 @@ and write replies there. For long-lived connections see the
 // stdout: 21\n42
 import std.console { print };
 void main() {
-    int64 v_base = 20;
-    Task<int64> s_work = async {
+    int64 baseValue = 20;
+    own Task<int64> workOwner = async {
         yield();
-        return v_base + 1;
+        return baseValue + 1;
     };
-    Task<int64> w_work = s_work;
-    Task<void> s_reader = async {
-        print(await w_work);
+    weak Task<int64> workView = &workOwner;
+    own Task<void> readerOwner = async {
+        print((await workView) ?? 0);
     };
-    await s_reader;
-    print(await s_work + await s_work);
+    await readerOwner;
+    print(await workOwner + await workOwner);
 }
 ```
 
@@ -34,16 +36,15 @@ Each successful await
 copies the retained result. `TaskResultCopyException` affects only the
 failed copy; another await may retry.
 
-An `s_` local owns its task. A class can own an `e_` task field, initialized
-or replaced with `parent.e_work = async { ... };`. Clearing it with `null`,
-replacing it or losing the parent cancels unfinished work. Bare launches and
+An `own` local owns its task. A class can own an `embed` task field, initialized
+or replaced with `parent.workChild = async { ... };`. Replacing it or losing the parent cancels unfinished work. Bare launches and
 ownership transfers are rejected. [Captured bindings](../language/closures.md#callable-ownership)
 are read-only. Values are copied at launch. For mutable work, initialize a
 fresh task local from the captured value before the `try` so its `catch`
-and `finally` blocks can observe updates. Use an explicit `w_` reference
+and `finally` blocks can observe updates. Use an explicit `weak` reference
 to observe a managed object without capturing its strong owner.
 Multiple tasks can await the same weak reference. An already expired
-weak reference yields null for a non-void result; cancellation during a
+weak reference requires a fallback for a non-void result. Cancellation during a
 pending wait raises `TaskCancelledException`. A committed delivery survives
 owner destruction. A task cannot catch its own cancellation.
 
@@ -116,18 +117,18 @@ import std.console { print };
 alias Action = void Function();
 void finish() { print("done"); }
 void pause() { yield(); }
-void run(Action v_job) { v_job(); }
+void run(Action jobValue) { jobValue(); }
 
 void main() {
-    Action v_job = finish;
-    Action v_copy = v_job;
-    v_job = pause;
-    try { run(v_job); }
-    finally { run(v_copy); }
+    Action jobValue = finish;
+    Action copyValue = jobValue;
+    jobValue = pause;
+    try { run(jobValue); }
+    finally { run(copyValue); }
 }
 ```
 
-Changing the last call to `run(v_job)` makes the program invalid.
+Changing the last call to `run(jobValue)` makes the program invalid.
 The [compiler analysis](../../compiler/src/effects/sema_effects.c)
 tracks callable assignments, parameters, return values and captures by
 value. It follows calls through constructors, generic specializations and

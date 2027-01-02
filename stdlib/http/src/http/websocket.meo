@@ -10,226 +10,226 @@ import std.hash;
 // All eight bits are declared, so every byte is a valid flags value.
 flags MaskByte : uint8 { Bit0, Bit1, Bit2, Bit3, Bit4, Bit5, Bit6, Bit7 }
 
-void _copyPayload(const NativeBuffer w_data, int64 v_from, NativeBuffer w_out, int64 v_at,
-                  int64 v_n, bool v_masked, const NativeBuffer w_key, int64 v_maskAt) {
-    MaskByte v_a;
-    MaskByte v_b;
-    MaskByte v_c;
-    MaskByte v_d;
-    if (v_masked) {
-        v_a = MaskByte.fromInt64(w_key[v_maskAt]);
-        v_b = MaskByte.fromInt64(w_key[v_maskAt + 1]);
-        v_c = MaskByte.fromInt64(w_key[v_maskAt + 2]);
-        v_d = MaskByte.fromInt64(w_key[v_maskAt + 3]);
+void _copyPayload(const weak NativeBuffer dataView, int64 from, weak NativeBuffer outView, int64 atValue,
+                  int64 nValue, bool masked, const weak NativeBuffer keyView, int64 maskAt) {
+    MaskByte aValue;
+    MaskByte bValue;
+    MaskByte cValue;
+    MaskByte dValue;
+    if (masked) {
+        aValue = MaskByte.fromInt64(keyView[maskAt]);
+        bValue = MaskByte.fromInt64(keyView[maskAt + 1]);
+        cValue = MaskByte.fromInt64(keyView[maskAt + 2]);
+        dValue = MaskByte.fromInt64(keyView[maskAt + 3]);
     }
-    int64 v_i = 0;
-    while (v_i < v_n) {
-        int64 v_byte = w_data[v_from + v_i];
-        if (v_masked) {
-            MaskByte v_bit = switch (v_i % 4) {
-                case 0 => v_a,
-                case 1 => v_b,
-                case 2 => v_c,
-                default => v_d
+    int64 iValue = 0;
+    while (iValue < nValue) {
+        int64 byteValue = dataView[from + iValue];
+        if (masked) {
+            MaskByte bitValue = switch (iValue % 4) {
+                case 0 => aValue,
+                case 1 => bValue,
+                case 2 => cValue,
+                default => dValue
             };
-            v_byte = (MaskByte.fromInt64(v_byte) ^ v_bit).toInt64();
+            byteValue = (MaskByte.fromInt64(byteValue) ^ bitValue).toInt64();
         }
-        w_out[v_at + v_i] = v_byte;
-        v_i = v_i + 1;
+        outView[atValue + iValue] = byteValue;
+        iValue = iValue + 1;
     }
 }
 
-public string websocketAccept(string v_key) {
-    NativeBuffer s_nonce = new NativeBuffer(16);
-    NativeBuffer w_nonce = s_nonce;
-    if (v_key.byteLength() != 24 || encoding.decodeBase64(v_key, false, w_nonce) != 16) {
+public string websocketAccept(string keyValue) {
+    own NativeBuffer nonceOwner = new NativeBuffer(16);
+    weak NativeBuffer nonceView = nonceOwner;
+    if (keyValue.byteLength() != 24 || encoding.decodeBase64(keyValue, false, nonceView) != 16) {
         throw HttpError("nonce", -1);
     }
-    NativeBuffer s_digest = new NativeBuffer(20);
-    NativeBuffer w_digest = s_digest;
-    NativeBuffer s_input = new NativeBuffer(60);
-    NativeBuffer w_input = s_input;
-    int64 v_n = text.encodeUtf8(v_key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", w_input, 0);
-    try { hash.sha1Legacy(w_input, 0, v_n, w_digest); }
-    catch (hash.HashError v_error) { throw HttpError("handshake", -1); }
-    return encoding.base64(w_digest, 20, false, 28);
+    own NativeBuffer digestOwner = new NativeBuffer(20);
+    weak NativeBuffer digest = digestOwner;
+    own NativeBuffer inputOwner = new NativeBuffer(60);
+    weak NativeBuffer inputView = inputOwner;
+    int64 nValue = text.encodeUtf8(keyValue + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", inputView, 0);
+    try { hash.sha1Legacy(inputView, 0, nValue, digest); }
+    catch (hash.HashError errorValue) { throw HttpError("handshake", -1); }
+    return encoding.base64(digest, 20, false, 28);
 }
 
-public string upgrade(Request w_request) {
+public string upgrade(weak Request requestView) {
     return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
-        websocketAccept(w_request?.v_key ?? throw HttpError("request", -1)) + "\r\n\r\n";
+        websocketAccept(requestView?.keyValue ?? throw HttpError("request", -1)) + "\r\n\r\n";
 }
 
-void _checkFrame(int64 v_op, bool v_final, int64 v_n) {
-    if (v_op < 0 || (v_op > 2 && v_op < 8) || v_op > 10 || v_n < 0 || v_n > 65535 ||
-        (v_op >= 8 && (!v_final || v_n > 125)) || (v_op == 8 && v_n == 1)) {
+void _checkFrame(int64 opValue, bool finalValue, int64 nValue) {
+    if (opValue < 0 || (opValue > 2 && opValue < 8) || opValue > 10 || nValue < 0 || nValue > 65535 ||
+        (opValue >= 8 && (!finalValue || nValue > 125)) || (opValue == 8 && nValue == 1)) {
         throw HttpError("frame", -1);
     }
 }
 
-void _checkClose(const NativeBuffer w_data, int64 v_n) {
-    if (v_n == 0) { return; }
-    int64 v_code = w_data[0] * 256 + w_data[1];
-    if (v_code < 1000 || v_code == 1004 || v_code == 1005 || v_code == 1006 ||
-        (v_code > 1014 && v_code < 3000) || v_code >= 5000) { throw HttpError("close", -1); }
-    text.decodeUtf8(w_data, 2, v_n - 2);
+void _checkClose(const weak NativeBuffer dataView, int64 nValue) {
+    if (nValue == 0) { return; }
+    int64 codeValue = dataView[0] * 256 + dataView[1];
+    if (codeValue < 1000 || codeValue == 1004 || codeValue == 1005 || codeValue == 1006 ||
+        (codeValue > 1014 && codeValue < 3000) || codeValue >= 5000) { throw HttpError("close", -1); }
+    text.decodeUtf8(dataView, 2, nValue - 2);
 }
 
-public int64 frame(int64 v_op, bool v_final, bool v_client, const NativeBuffer w_data, int64 v_n, NativeBuffer w_out) {
-    _checkFrame(v_op, v_final, v_n);
-    int64 v_at = 2;
-    if (v_n >= 126) { v_at = 4; }
-    int64 v_mask = 0;
-    if (v_client) { v_mask = 128; v_at = v_at + 4; }
-    if (v_n > w_data.count() || w_out.count() < v_at + v_n) { throw HttpError("capacity", -1); }
-    if (v_op == 8) { _checkClose(w_data, v_n); }
-    if (v_op == 1 && v_final) { text.decodeUtf8(w_data, 0, v_n); }
-    NativeBuffer s_key = new NativeBuffer(4);
-    NativeBuffer w_ref_key = s_key;
-    if (v_client) { random.secureBytes(w_ref_key, 4); }
-    w_out[0] = v_op;
-    if (v_final) { w_out[0] = v_op + 128; }
-    if (v_n < 126) { w_out[1] = v_n + v_mask; }
+public int64 frame(int64 opValue, bool finalValue, bool clientValue, const weak NativeBuffer dataView, int64 nValue, weak NativeBuffer outView) {
+    _checkFrame(opValue, finalValue, nValue);
+    int64 atValue = 2;
+    if (nValue >= 126) { atValue = 4; }
+    int64 maskValue = 0;
+    if (clientValue) { maskValue = 128; atValue = atValue + 4; }
+    if (nValue > dataView.count() || outView.count() < atValue + nValue) { throw HttpError("capacity", -1); }
+    if (opValue == 8) { _checkClose(dataView, nValue); }
+    if (opValue == 1 && finalValue) { text.decodeUtf8(dataView, 0, nValue); }
+    own NativeBuffer keyOwner = new NativeBuffer(4);
+    weak NativeBuffer ref_key = keyOwner;
+    if (clientValue) { random.secureBytes(ref_key, 4); }
+    outView[0] = opValue;
+    if (finalValue) { outView[0] = opValue + 128; }
+    if (nValue < 126) { outView[1] = nValue + maskValue; }
     else {
-        w_out[1] = 126 + v_mask;
-        w_out[2] = v_n / 256;
-        w_out[3] = v_n % 256;
+        outView[1] = 126 + maskValue;
+        outView[2] = nValue / 256;
+        outView[3] = nValue % 256;
     }
-    int64 v_i = 0;
-    if (v_client) {
-        while (v_i < 4) { w_out[v_at - 4 + v_i] = s_key[v_i]; v_i = v_i + 1; }
+    int64 iValue = 0;
+    if (clientValue) {
+        while (iValue < 4) { outView[atValue - 4 + iValue] = keyOwner[iValue]; iValue = iValue + 1; }
     }
-    _copyPayload(w_data, 0, w_out, v_at, v_n, v_client, w_ref_key, 0);
-    return v_at + v_n;
+    _copyPayload(dataView, 0, outView, atValue, nValue, clientValue, ref_key, 0);
+    return atValue + nValue;
 }
 
-public class Event { int64 v_opcode; int64 v_size; int64 v_used; }
+public class Event { int64 opcode; int64 sizeValue; int64 used; }
 
-void _event(Event w_event, int64 v_op, int64 v_size, int64 v_used) {
-    w_event?.v_opcode = v_op;
-    w_event?.v_size = v_size;
-    w_event?.v_used = v_used;
+void _event(weak Event eventView, int64 opValue, int64 sizeValue, int64 used) {
+    eventView?.opcode = opValue;
+    eventView?.sizeValue = sizeValue;
+    eventView?.used = used;
 }
 
 // One decoder and one caller-owned assembly buffer per input direction.
 // Control payloads never overwrite an in-progress fragmented message.
 public class Frames {
-    int64 _v_op;
-    int64 _v_size;
-    bool _v_closed;
-    bool _v_server;
-    constructor(bool v_server) { this._v_server = v_server; }
+    int64 _op;
+    int64 _size;
+    bool _closed;
+    bool _server;
+    constructor(bool serverValue) { this._server = serverValue; }
 
-    void receive(const NativeBuffer w_wire, int64 v_n, NativeBuffer w_message, NativeBuffer w_control, Event w_event) {
-        if (w_event == null) { throw HttpError("destination", -1); }
-        if (this?._v_closed != false || v_n < 0 || v_n > w_wire.count()) { throw HttpError("state", -1); }
-        if (v_n < 2) { _event(w_event, 0, 0, 0); return; }
-        int64 v_op = w_wire[0] % 128;
-        bool v_final = w_wire[0] >= 128;
-        bool v_masked = w_wire[1] >= 128;
-        if (this?._v_server != v_masked) { throw HttpError("mask", -1); }
-        int64 v_len = w_wire[1] % 128;
-        int64 v_at = 2;
-        if (v_len == 127) { throw HttpError("oversize", -1); }
-        if (v_len == 126) {
-            if (v_n < 4) { _event(w_event, 0, 0, 0); return; }
-            v_at = 4;
-            v_len = w_wire[2] * 256 + w_wire[3];
-            if (v_len < 126) { throw HttpError("length", -1); }
+    void receive(const weak NativeBuffer wireView, int64 nValue, weak NativeBuffer messageView, weak NativeBuffer controlView, weak Event eventView) {
+        if (eventView == null) { throw HttpError("destination", -1); }
+        if (this?._closed != false || nValue < 0 || nValue > wireView.count()) { throw HttpError("state", -1); }
+        if (nValue < 2) { _event(eventView, 0, 0, 0); return; }
+        int64 opValue = wireView[0] % 128;
+        bool finalValue = wireView[0] >= 128;
+        bool masked = wireView[1] >= 128;
+        if ((this?._server ?? throw HttpError("expired", -1)) != masked) { throw HttpError("mask", -1); }
+        int64 len = wireView[1] % 128;
+        int64 atValue = 2;
+        if (len == 127) { throw HttpError("oversize", -1); }
+        if (len == 126) {
+            if (nValue < 4) { _event(eventView, 0, 0, 0); return; }
+            atValue = 4;
+            len = wireView[2] * 256 + wireView[3];
+            if (len < 126) { throw HttpError("length", -1); }
         }
-        _checkFrame(v_op, v_final, v_len);
-        if (v_masked) { v_at = v_at + 4; }
-        int64 v_old = this?._v_size ?? 0;
-        int64 v_pending = this?._v_op ?? 0;
-        if (v_op < 8) {
-            if ((v_op == 0) != (v_pending != 0) || v_len > w_message.count() - v_old) { throw HttpError("fragment", -1); }
-        } else if (v_len > w_control.count()) { throw HttpError("control", -1); }
-        if (v_n < v_at + v_len) { _event(w_event, 0, 0, 0); return; }
-        if (v_op >= 8) {
-            _copyPayload(w_wire, v_at, w_control, 0, v_len, v_masked, w_wire, v_at - 4);
-            if (v_op == 8) { _checkClose(w_control, v_len); this?._v_closed = true; }
-            _event(w_event, v_op, v_len, v_at + v_len);
+        _checkFrame(opValue, finalValue, len);
+        if (masked) { atValue = atValue + 4; }
+        int64 oldValue = this?._size ?? 0;
+        int64 pendingValue = this?._op ?? 0;
+        if (opValue < 8) {
+            if ((opValue == 0) != (pendingValue != 0) || len > messageView.count() - oldValue) { throw HttpError("fragment", -1); }
+        } else if (len > controlView.count()) { throw HttpError("control", -1); }
+        if (nValue < atValue + len) { _event(eventView, 0, 0, 0); return; }
+        if (opValue >= 8) {
+            _copyPayload(wireView, atValue, controlView, 0, len, masked, wireView, atValue - 4);
+            if (opValue == 8) { _checkClose(controlView, len); this?._closed = true; }
+            _event(eventView, opValue, len, atValue + len);
             return;
         }
-        _copyPayload(w_wire, v_at, w_message, v_old, v_len, v_masked, w_wire, v_at - 4);
-        if (v_op == 0) { v_op = v_pending; }
-        if (!v_final) {
-            this?._v_op = v_op;
-            this?._v_size = v_old + v_len;
-            _event(w_event, 0, 0, v_at + v_len);
+        _copyPayload(wireView, atValue, messageView, oldValue, len, masked, wireView, atValue - 4);
+        if (opValue == 0) { opValue = pendingValue; }
+        if (!finalValue) {
+            this?._op = opValue;
+            this?._size = oldValue + len;
+            _event(eventView, 0, 0, atValue + len);
             return;
         }
-        if (v_op == 1) { text.decodeUtf8(w_message, 0, v_old + v_len); }
-        this?._v_size = 0;
-        this?._v_op = 0;
-        _event(w_event, v_op, v_old + v_len, v_at + v_len);
+        if (opValue == 1) { text.decodeUtf8(messageView, 0, oldValue + len); }
+        this?._size = 0;
+        this?._op = 0;
+        _event(eventView, opValue, oldValue + len, atValue + len);
     }
 }
 
 // Use a fresh session and empty inbox. Bytes after the 101 head are frames.
-public void upgradeAsync(tls.Session w_link, io.Buffer w_inbox, string v_url, string v_ca, int64 v_ms) {
-    if (w_link == null || w_inbox?.count() != 0 || (w_inbox?.space() ?? 0) < 49152 ||
-        v_ms < 1) { throw HttpError("upgrade", -1); }
-    bool v_ready = false;
-    int64 v_start = time.monotonic();
+public void upgradeAsync(weak tls.Session linkView, weak io.Buffer inboxView, string urlValue, string caValue, int64 msValue) {
+    if (linkView == null || (inboxView?.count() ?? throw HttpError("expired", -1)) != 0 || (inboxView?.space() ?? 0) < 49152 ||
+        msValue < 1) { throw HttpError("upgrade", -1); }
+    bool readyValue = false;
+    int64 startValue = time.monotonic();
     try {
-        Url s_u = new Url();
-        Url w_u = s_u;
-        parseUrl(v_url, w_u);
-        if (s_u.v_fragment != "") { throw HttpError("url", -1); }
-        NativeBuffer s_nonce = new NativeBuffer(16);
-        NativeBuffer w_nonce = s_nonce;
-        random.secureBytes(w_nonce, 16);
-        string v_key = encoding.base64(w_nonce, 16, false, 24);
-        string v_request = "GET " + s_u.v_target + " HTTP/1.1\r\nHost: " + s_u.v_authority +
-            "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + v_key + "\r\n\r\n";
-        NativeBuffer s_head = new NativeBuffer(v_request.byteLength());
-        NativeBuffer w_head = s_head;
-        text.encodeUtf8(v_request, w_head, 0);
-        io.Buffer s_out = new io.Buffer(s_head.count());
-        io.Buffer w_ref_out = s_out;
-        s_out.writeAll(w_head, 0, s_head.count());
-        w_link?.connectAsync(s_u.v_hostname, s_u.v_port, s_u.v_scheme == "https", v_ca, v_ms);
-        if (w_link?.writeAsync(w_ref_out, s_head.count(), v_ms - time.elapsed(v_start)) != s_head.count()) {
+        own Url u = new Url();
+        weak Url uView = &u;
+        parseUrl(urlValue, uView);
+        if (u.fragmentValue != "") { throw HttpError("url", -1); }
+        own NativeBuffer nonceOwner = new NativeBuffer(16);
+        weak NativeBuffer nonceView = nonceOwner;
+        random.secureBytes(nonceView, 16);
+        string keyValue = encoding.base64(nonceView, 16, false, 24);
+        string requestValue = "GET " + u.targetValue + " HTTP/1.1\r\nHost: " + u.authority +
+            "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + keyValue + "\r\n\r\n";
+        own NativeBuffer headOwner = new NativeBuffer(requestValue.byteLength());
+        weak NativeBuffer headView = headOwner;
+        text.encodeUtf8(requestValue, headView, 0);
+        own io.Buffer outOwner = new io.Buffer(headOwner.count());
+        weak io.Buffer ref_out = &outOwner;
+        outOwner.writeAll(headView, 0, headOwner.count());
+        linkView?.connectAsync(u.hostname, u.portValue, u.scheme == "https", caValue, msValue);
+        if ((linkView?.writeAsync(ref_out, headOwner.count(), msValue - time.elapsed(startValue)) ?? throw HttpError("expired", -1)) != headOwner.count()) {
             throw HttpError("write", -1);
         }
-        string? v_raw = null;
-        while (v_raw == null) {
-            if ((w_inbox?.count() ?? 0) >= 32768 ||
-                (w_link?.readAsync(w_inbox, 16384, v_ms - time.elapsed(v_start)) ?? 0) == 0) {
+        bool readyHead = false;
+        while (!readyHead) {
+            if ((inboxView?.count() ?? 0) >= 32768 ||
+                (linkView?.readAsync(inboxView, 16384, msValue - time.elapsed(startValue)) ?? 0) == 0) {
                 throw HttpError("upgrade", -1);
             }
-            v_raw = w_inbox?.readUntil("\r\n\r\n", false);
+            readyHead = inboxView?.readUntil("\r\n\r\n", false) ?? false;
         }
-        string v_head = v_raw ?? "";
-        Response s_response = new Response();
-        Response w_response = s_response;
-        parseResponse(v_head, false, w_response);
-        if (s_response.v_status != 101) { throw HttpError("upgrade", -1); }
-        text.Tokens s_fields = new text.Tokens(v_head, text.SplitMode.Delimiter, "\r\n", 129, 32768);
-        bool v_connection = false;
-        bool v_upgrade = false;
-        bool v_accept = false;
-        int64 v_i = 1;
-        while (v_i < s_fields.count()) {
-            string v_line = s_fields.at(v_i);
-            string v_name = _fieldName(v_line);
-            string v_value = v_line.slice(v_name.byteLength() + 1, v_line.byteLength()).trimChars(" ");
-            if (v_name == "connection") {
-                if (v_connection || v_value.toLower() != "upgrade") { throw HttpError("connection", -1); }
-                v_connection = true;
-            } else if (v_name == "upgrade") {
-                if (v_upgrade || v_value.toLower() != "websocket") { throw HttpError("upgrade", -1); }
-                v_upgrade = true;
-            } else if (v_name == "sec-websocket-accept") {
-                if (v_accept || v_value != websocketAccept(v_key)) { throw HttpError("accept", -1); }
-                v_accept = true;
-            } else if (v_name.startsWith("sec-websocket-")) { throw HttpError("extension", -1); }
-            v_i = v_i + 1;
+        string headValue = inboxView?.readText() ?? throw HttpError("expired", -1);
+        own Response response = new Response();
+        weak Response responseView = &response;
+        parseResponse(headValue, false, responseView);
+        if (response.statusValue != 101) { throw HttpError("upgrade", -1); }
+        own text.Tokens fieldsOwner = new text.Tokens(headValue, text.SplitMode.Delimiter, "\r\n", 129, 32768);
+        bool connectionValue = false;
+        bool upgradeValue = false;
+        bool acceptValue = false;
+        int64 iValue = 1;
+        while (iValue < fieldsOwner.count()) {
+            string lineValue = fieldsOwner.at(iValue);
+            string nameValue = _fieldName(lineValue);
+            string valueData = lineValue.slice(nameValue.byteLength() + 1, lineValue.byteLength()).trimChars(" ");
+            if (nameValue == "connection") {
+                if (connectionValue || valueData.toLower() != "upgrade") { throw HttpError("connection", -1); }
+                connectionValue = true;
+            } else if (nameValue == "upgrade") {
+                if (upgradeValue || valueData.toLower() != "websocket") { throw HttpError("upgrade", -1); }
+                upgradeValue = true;
+            } else if (nameValue == "sec-websocket-accept") {
+                if (acceptValue || valueData != websocketAccept(keyValue)) { throw HttpError("accept", -1); }
+                acceptValue = true;
+            } else if (nameValue.startsWith("sec-websocket-")) { throw HttpError("extension", -1); }
+            iValue = iValue + 1;
         }
-        if (!v_connection || !v_upgrade || !v_accept) { throw HttpError("upgrade", -1); }
-        v_ready = true;
+        if (!connectionValue || !upgradeValue || !acceptValue) { throw HttpError("upgrade", -1); }
+        readyValue = true;
     } finally {
-        if (!v_ready) { w_link?.close(); }
+        if (!readyValue) { linkView?.close(); }
     }
 }

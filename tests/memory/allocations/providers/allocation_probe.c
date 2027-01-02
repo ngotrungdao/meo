@@ -418,6 +418,23 @@ void phase24Arm(int64_t site) {
     }
 }
 #endif
+#ifdef MEO_CLEANUP_MARKERS
+void probeNumber(int64_t n) { printf("%lld\n", (long long)n); }
+
+/* Keep observations independent of the failing Meo allocator. */
+void probeTrue(void) { puts("true"); }
+void probeFalse(void) { puts("false"); }
+void probeCaught(void) { puts("caught"); }
+void probeDone(void) { puts("done"); }
+void probeStorage(void) { puts("storage"); }
+void probeCleanup(void) { puts("cleanup"); }
+void probeRecovered(void) { puts("recovered"); }
+void probeText(void) { puts("text"); }
+void probeFirst(void) { puts("first"); }
+void probeSecond(void) { puts("second"); }
+void probeWorkerCleanup(void) { puts("worker cleanup"); }
+
+#endif
 #define main sample_main
 #include "program.c"
 #undef main

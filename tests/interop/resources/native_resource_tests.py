@@ -26,44 +26,44 @@ SCALARS = [
 ] + [(vo, c) for vo, c, *_ in ALIASES]
 
 TYPED_DECL = "".join(
-    f'extern "C" c_owned {vo} open_{vo}(c_int v_mode); '
-    f'extern "C" void close_{vo}(c_inout {vo} v_p);\n'
+    f'extern "C" c_owned {vo} open_{vo}(c_int modeValue); '
+    f'extern "C" void close_{vo}(c_inout {vo} p);\n'
     for vo, _ in SCALARS)
 TYPED_DECL += '''
-extern "C" const c_owned c_char open_const(c_int v_mode);
-extern "C" void close_const(c_in c_char v_p);
-extern "C" c_owned c_char open_bad(c_inout char4 v_ch);
-extern "C" c_owned c_char open_bad_nullable(c_inout char4? v_ch);
-extern "C" void close_nullable(c_inout c_char? v_p);
+extern "C" const c_owned c_char open_const(c_int modeValue);
+extern "C" void close_const(c_in c_char p);
+extern "C" c_owned c_char open_bad(c_inout char4 chValue);
+extern "C" c_owned c_char open_bad_nullable(c_inout char4? chValue);
+extern "C" void close_nullable(c_inout c_char? p);
 extern "C" c_borrow c_char borrowed_char();
-extern "C" c_int set_int(c_inout c_int v_p, c_int v_value);
-extern "C" c_int typed_first(c_in c_int v_a, c_inout c_int? v_b, c_int v_value);
-extern "C" c_int typed_last(c_int v_value, c_inout c_int v_a, c_in c_int? v_b);
-extern "C" c_int read_char(c_in c_char v_p);
-extern "C" void use_void_last(nativeresource v_p, c_int v_value);
-extern "C" c_owned c_int copy_int(c_in c_int v_p);
-extern "C" c_int observe(cstring v_text, c_in c_int v_p);
-extern "C" void write_char4(c_inout char4 v_p, c_int v_bad);
-extern "C" void alias_char4(c_in char4 v_a, c_inout char4? v_b, c_int v_bad);
+extern "C" c_int set_int(c_inout c_int p, c_int valueData);
+extern "C" c_int typed_first(c_in c_int aValue, c_inout c_int? bValue, c_int valueData);
+extern "C" c_int typed_last(c_int valueData, c_inout c_int aValue, c_in c_int? bValue);
+extern "C" c_int read_char(c_in c_char p);
+extern "C" void use_void_last(nativeresource p, c_int valueData);
+extern "C" c_owned c_int copy_int(c_in c_int p);
+extern "C" c_int observe(cstring textValue2, c_in c_int p);
+extern "C" void write_char4(c_inout char4 p, c_int badValue);
+extern "C" void alias_char4(c_in char4 aValue, c_inout char4? bValue, c_int badValue);
 extern "C" c_owned char4 open_invalid_char4();
 '''
 TYPED_DECL += "".join(
-    f'extern "C" c_int exercise_{vo}(c_in {vo} v_a, c_inout {vo} v_b);\n'
+    f'extern "C" c_int exercise_{vo}(c_in {vo} aValue, c_inout {vo} bValue);\n'
     for vo, _ in SCALARS if vo != "char4")
-TYPED_DECL += 'extern "C" void read_char4(c_in char4 v_p);\n'
+TYPED_DECL += 'extern "C" void read_char4(c_in char4 p);\n'
 STRUCT_DECL = '''
-extern "C" struct Leaf { char4 v_ch as "ch"; c_intmax_t v_signed as "s"; c_uintmax_t v_unsigned as "u"; cstring v_text as "text"; NativePtr v_pointer as "pointer"; }
-extern "C" struct Record { Leaf v_leaf as "leaf"; }
-extern "C" struct Other { Leaf v_leaf as "leaf"; }
-extern "C" c_owned Record open_record(c_int v_mode);
-extern "C" const c_owned Record open_const_record(c_int v_mode);
-extern "C" void close_record(c_inout Record v_p);
-extern "C" void close_const_record(c_in Record v_p);
-extern "C" void close_other(c_inout Other v_p);
-extern "C" c_int use_record(c_in Record v_a, c_inout Record v_b, c_int v_bad);
-extern "C" c_owned Record copy_record_bad(c_inout Record v_p);
-extern "C" c_borrow c_int borrow_record(c_inout Record v_p, c_int v_bad);
-extern "C" c_int read_record(c_in Record v_p);
+extern "C" struct Leaf { char4 chValue as "ch"; c_intmax_t signedValue as "s"; c_uintmax_t unsignedValue as "u"; cstring textValue2 as "text"; NativePtr pointerValue as "pointer"; }
+extern "C" struct Record { Leaf leaf as "leaf"; }
+extern "C" struct Other { Leaf leaf as "leaf"; }
+extern "C" c_owned Record open_record(c_int modeValue);
+extern "C" const c_owned Record open_const_record(c_int modeValue);
+extern "C" void close_record(c_inout Record p);
+extern "C" void close_const_record(c_in Record p);
+extern "C" void close_other(c_inout Other p);
+extern "C" c_int use_record(c_in Record aValue, c_inout Record bValue, c_int badValue);
+extern "C" c_owned Record copy_record_bad(c_inout Record p);
+extern "C" c_borrow c_int borrow_record(c_inout Record p, c_int badValue);
+extern "C" c_int read_record(c_in Record p);
 '''
 STRUCT_HEADER = '''
 struct Leaf { uint32_t ch; intmax_t s; uintmax_t u; const char *text; void *pointer; };
@@ -105,15 +105,15 @@ int *borrow_record(struct Record *p, int bad) {
 int read_record(const struct Record *p) { mark('U'); return p->leaf.ch; }
 '''
 ALIAS_DECL = '''
-extern "C" c_owned Record alias_record(c_in Record v_a, c_inout Record v_b, c_in Record v_again, c_int v_mode);
-extern "C" const c_owned Record alias_const_record(c_in Record v_a, c_in Record v_b, c_int v_mode);
-extern "C" c_owned c_int alias_int(c_in c_int v_a, c_inout c_int v_b, c_in c_int v_again, c_int v_mode);
-extern "C" const c_owned c_int alias_const_int(c_in c_int v_a, c_in c_int v_b, c_int v_mode);
-extern "C" const c_owned c_int open_const_int(c_int v_mode);
-extern "C" void close_const_int(c_in c_int v_p);
-extern "C" NativePtr alias_void(nativeresource v_a, nativeresource v_b, nativeresource v_again, c_int v_mode);
-extern "C" c_owned Record alias_mixed(c_in Record v_a, nativeresource v_b, c_int v_mode);
-extern "C" c_owned Record reuse_record_bad(c_inout Record v_original);
+extern "C" c_owned Record alias_record(c_in Record aValue, c_inout Record bValue, c_in Record again, c_int modeValue);
+extern "C" const c_owned Record alias_const_record(c_in Record aValue, c_in Record bValue, c_int modeValue);
+extern "C" c_owned c_int alias_int(c_in c_int aValue, c_inout c_int bValue, c_in c_int again, c_int modeValue);
+extern "C" const c_owned c_int alias_const_int(c_in c_int aValue, c_in c_int bValue, c_int modeValue);
+extern "C" const c_owned c_int open_const_int(c_int modeValue);
+extern "C" void close_const_int(c_in c_int p);
+extern "C" NativePtr alias_void(nativeresource aValue, nativeresource bValue, nativeresource again, c_int modeValue);
+extern "C" c_owned Record alias_mixed(c_in Record aValue, nativeresource bValue, c_int modeValue);
+extern "C" c_owned Record reuse_record_bad(c_inout Record original);
 '''
 ALIAS_HEADER = '''
 struct Record *alias_record(const struct Record *, struct Record *, const struct Record *, int);
@@ -219,65 +219,65 @@ TYPED_PROVIDER += "".join(
     for vo, c in SCALARS if vo != "char4")
 TYPED_PROVIDER += "void read_char4(const uint32_t *p) { if (!p) abort(); mark('U'); }\n"
 BORROW_PROGRAM = TYPED_DECL + '''
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 int64 fail_arg() { throw Problem(7); }
 void main() {
     unsafe {
-        NativeResource s_p = new NativeResource(open_c_int(1), close_c_int);
-        print(typed_first(s_p, s_p, set_int(s_p, 12)));
-        print(typed_last(set_int(s_p, 20), s_p, s_p));
-        print(observe("ok", s_p));
-        NativeResource s_copy = new NativeResource(copy_int(s_p), close_c_int);
-        print(typed_first(s_copy, s_copy, 21));
-        NativeResource s_const = new NativeResource(open_const(1), close_const);
-        print(read_char(s_const));
-        try { print(typed_first(s_p, s_p, fail_arg())); }
-        catch (Problem v_error) { print(v_error.v_code); }
+        own NativeResource pOwner = new NativeResource(open_c_int(1), close_c_int);
+        print(typed_first(pOwner, pOwner, set_int(pOwner, 12)));
+        print(typed_last(set_int(pOwner, 20), pOwner, pOwner));
+        print(observe("ok", pOwner));
+        own NativeResource copyOwner = new NativeResource(copy_int(pOwner), close_c_int);
+        print(typed_first(copyOwner, copyOwner, 21));
+        own NativeResource constOwner = new NativeResource(open_const(1), close_const);
+        print(read_char(constOwner));
+        try { print(typed_first(pOwner, pOwner, fail_arg())); }
+        catch (Problem errorValue) { print(errorValue.codeValue); }
     }
 }
 '''
 MATRIX_PROGRAM = TYPED_DECL + 'void main() { unsafe {\n' + "".join(
-    f"{{ NativeResource s_{vo} = new NativeResource(open_{vo}(1), close_{vo}); "
-    f"print(exercise_{vo}(s_{vo}, s_{vo})); }}\n"
+    f"{{ own NativeResource owner{vo} = new NativeResource(open_{vo}(1), close_{vo}); "
+    f"print(exercise_{vo}(owner{vo}, owner{vo})); }}\n"
     for vo, _ in SCALARS if vo != "char4") + '''
-    NativeResource s_char4 = new NativeResource(open_char4(1), close_char4);
-    write_char4(s_char4, 0);
-    alias_char4(s_char4, s_char4, 0);
-    read_char4(s_char4);
+    own NativeResource char4 = new NativeResource(open_char4(1), close_char4);
+    write_char4(char4, 0);
+    alias_char4(char4, char4, 0);
+    read_char4(char4);
 } }
 '''
 TYPED_PROGRAM = TYPED_DECL + '''
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 int64 fail_arg() { throw Problem(7); }
 void throwing() {
-    unsafe { NativeResource s_p = new NativeResource(open_c_char(1), close_c_char); throw Problem(8); }
+    unsafe { own NativeResource pOwner = new NativeResource(open_c_char(1), close_c_char); throw Problem(8); }
 }
 void ordered() {
     unsafe {
-        NativeResource s_first = new NativeResource(open_c_char(1), close_c_char);
-        NativeResource s_second = new NativeResource(open_const(1), close_const);
+        own NativeResource firstOwner = new NativeResource(open_c_char(1), close_c_char);
+        own NativeResource secondOwner = new NativeResource(open_const(1), close_const);
     }
 }
 void main() {
     unsafe {
-        NativeResource s_null = new NativeResource(open_c_char(0), close_c_char);
-        print(s_null.isOpen()); s_null.close();
-        NativeResource s_text = new NativeResource(open_c_char(1), close_c_char);
-        print(s_text.copyUtf8Z(3));
-        s_text.close(); s_text.close(); print(s_text.isOpen());
-        NativeResource s_const = new NativeResource(open_const(1), close_const);
-        print(s_const.copyUtf8Z(3));
-        NativeResource s_constNull = new NativeResource(open_const(0), close_const);
-        print(s_constNull.isOpen());
-        NativeResource s_nullableRelease = new NativeResource(open_c_char(1), close_nullable);
-        s_nullableRelease.close();
+        own NativeResource nullOwner = new NativeResource(open_c_char(0), close_c_char);
+        print(nullOwner.isOpen()); nullOwner.close();
+        own NativeResource textOwner = new NativeResource(open_c_char(1), close_c_char);
+        print(textOwner.copyUtf8Z(3));
+        textOwner.close(); textOwner.close(); print(textOwner.isOpen());
+        own NativeResource constOwner = new NativeResource(open_const(1), close_const);
+        print(constOwner.copyUtf8Z(3));
+        own NativeResource constNull = new NativeResource(open_const(0), close_const);
+        print(constNull.isOpen());
+        own NativeResource nullableRelease = new NativeResource(open_c_char(1), close_nullable);
+        nullableRelease.close();
     }
     ordered();
-    try { throwing(); } catch (Problem v_error) { print(v_error.v_code); }
-    try { unsafe { NativeResource s_p = new NativeResource(open_c_char(fail_arg()), close_c_char); } }
-    catch (Problem v_argError) { print(v_argError.v_code); }
+    try { throwing(); } catch (Problem errorValue) { print(errorValue.codeValue); }
+    try { unsafe { own NativeResource pOwner = new NativeResource(open_c_char(fail_arg()), close_c_char); } }
+    catch (Problem argError) { print(argError.codeValue); }
 ''' + "".join(
-    f'    unsafe {{ NativeResource s_{vo} = new NativeResource(open_{vo}(1), close_{vo}); }}\n'
+    f'    unsafe {{ own NativeResource owner{vo} = new NativeResource(open_{vo}(1), close_{vo}); }}\n'
     for vo, _ in SCALARS) + '}\n'
 
 
@@ -394,13 +394,13 @@ def main():
                 raise RuntimeError(f"Typed borrow failure {borrow_failure} leaked ({events}): {text}")
         struct_program = STRUCT_DECL + '''
 void main() { unsafe {
-    NativeResource s_null = new NativeResource(open_record(0), close_record);
-    print(s_null.isOpen()); s_null.close();
-    NativeResource s_const = new NativeResource(open_const_record(1), close_const_record);
-    print(s_const.isOpen()); print(read_record(s_const)); s_const.close(); s_const.close();
-    NativeResource s_record = new NativeResource(open_record(1), close_record);
-    print(borrow_record(s_record, 0) ?? 0);
-    print(use_record(s_record, s_record, 0));
+    own NativeResource nullOwner = new NativeResource(open_record(0), close_record);
+    print(nullOwner.isOpen()); nullOwner.close();
+    own NativeResource constOwner = new NativeResource(open_const_record(1), close_const_record);
+    print(constOwner.isOpen()); print(read_record(constOwner)); constOwner.close(); constOwner.close();
+    own NativeResource recordOwner = new NativeResource(open_record(1), close_record);
+    print(borrow_record(recordOwner, 0) ?? 0);
+    print(use_record(recordOwner, recordOwner, 0));
 } }
 '''
         probe = build(struct_program, "struct-resource.exe", "Struct resource fixture failed to compile")
@@ -425,24 +425,24 @@ void main() { unsafe {
         # and the event log also verifies exactly one release per original owner.
         alias_diagnostic = "native factory result aliases a borrowed NativeResource handle"
         for opener, closer, call in (
-            ("open_record(1)", "close_record", "alias_record(s_a, s_b, s_a, MODE)"),
-            ("open_const_record(1)", "close_const_record", "alias_const_record(s_a, s_b, MODE)"),
-            ("open_c_int(1)", "close_c_int", "alias_int(s_a, s_b, s_a, MODE)"),
-            ("open_const_int(1)", "close_const_int", "alias_const_int(s_a, s_b, MODE)"),
-            ('native_open("x", 1)', "native_close", "alias_void(s_a, s_b, s_a, MODE)"),
-            ("open_record(1)", "close_record", "alias_mixed(s_a, s_b, MODE)"),
+            ("open_record(1)", "close_record", "alias_record(aOwner, bOwner, aOwner, MODE)"),
+            ("open_const_record(1)", "close_const_record", "alias_const_record(aOwner, bOwner, MODE)"),
+            ("open_c_int(1)", "close_c_int", "alias_int(aOwner, bOwner, aOwner, MODE)"),
+            ("open_const_int(1)", "close_const_int", "alias_const_int(aOwner, bOwner, MODE)"),
+            ('native_open("x", 1)', "native_close", "alias_void(aOwner, bOwner, aOwner, MODE)"),
+            ("open_record(1)", "close_record", "alias_mixed(aOwner, bOwner, MODE)"),
         ):
             for mode in (0, 1, 2, 3, 4) if "record" in call else (0, 1, 2, 3):
                 program = declarations + TYPED_DECL + STRUCT_DECL + ALIAS_DECL + '''
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 int64 fail_mode() { throw Problem(7); }
 void main() { unsafe {
-    NativeResource s_a = new NativeResource(OPEN, CLOSE);
-    NativeResource s_b = new NativeResource(OPEN, CLOSE);
-    try { NativeResource s_skip = new NativeResource(THROW_CALL, CLOSE); }
-    catch (Problem v_error) { print(v_error.v_code); }
-    NativeResource s_new = new NativeResource(CALL, CLOSE);
-    print(s_new.isOpen());
+    own NativeResource aOwner = new NativeResource(OPEN, CLOSE);
+    own NativeResource bOwner = new NativeResource(OPEN, CLOSE);
+    try { own NativeResource skipOwner = new NativeResource(THROW_CALL, CLOSE); }
+    catch (Problem errorValue) { print(errorValue.codeValue); }
+    own NativeResource newOwner = new NativeResource(CALL, CLOSE);
+    print(newOwner.isOpen());
 } }
 '''
                 program = (program.replace("OPEN", opener).replace("CLOSE", closer)
@@ -466,12 +466,12 @@ void main() { unsafe {
                 else:
                     raise RuntimeError("Factory alias allocation/fatal sweep exceeded its limit")
         probe = build(STRUCT_DECL + ALIAS_DECL + '''
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 void main() { unsafe {
-    NativeResource s_original = new NativeResource(open_record(1), close_record);
+    own NativeResource originalOwner = new NativeResource(open_record(1), close_record);
     try {
-        NativeResource s_copy = new NativeResource(reuse_record_bad(s_original), close_record);
-    } catch (Problem v_error) { print(v_error.v_code); }
+        own NativeResource copyOwner = new NativeResource(reuse_record_bad(originalOwner), close_record);
+    } catch (Problem errorValue) { print(errorValue.codeValue); }
 } }
 ''', "same-object.exe", "Same-object factory fixture failed to compile")
         status, text = run_command([probe], root)
@@ -479,14 +479,14 @@ void main() { unsafe {
         if status != 1 or alias_diagnostic not in text or "invalid Unicode scalar" in text or events != "OC":
             raise RuntimeError(f"Same-object factory did not fail before validation/release once ({events}): {text}")
         for mode, operation, expected_events in (
-            (1, "use_record(s_p, s_p, 1);", "OUC"),
-            (1, "borrow_record(s_p, 1);", "OUC"),
-            (1, "NativeResource s_new = new NativeResource(copy_record_bad(s_p), close_record);", "OOCC"),
-            (2, "use_record(s_p, s_p, 0);", "OC"),
+            (1, "use_record(pOwner, pOwner, 1);", "OUC"),
+            (1, "borrow_record(pOwner, 1);", "OUC"),
+            (1, "own NativeResource newOwner = new NativeResource(copy_record_bad(pOwner), close_record);", "OOCC"),
+            (2, "use_record(pOwner, pOwner, 0);", "OC"),
         ):
             probe = build(STRUCT_DECL + f'''
 void main() {{ unsafe {{
-    NativeResource s_p = new NativeResource(open_record({mode}), close_record);
+    NativeResource pOwner = new NativeResource(open_record({mode}), close_record);
     {operation}
 }} }}
 ''', "struct-invalid.exe", "Struct validation fixture failed to compile")
@@ -494,7 +494,7 @@ void main() {{ unsafe {{
             events = balanced()
             if status != 1 or "invalid Unicode scalar" not in text or events != expected_events:
                 raise RuntimeError(f"Struct validation leaked ({events}): {text}")
-            if operation.startswith("NativeResource s_new"):
+            if operation.startswith("NativeResource newOwner"):
                 for failure_index in range(1, 100):
                     status, text = run_command([probe, failure_index], root)
                     events = balanced()
@@ -509,8 +509,8 @@ void main() {{ unsafe {{
                     raise RuntimeError("Struct factory allocation sweep exceeded its limit")
         probe = build(STRUCT_DECL + '''
 void main() { unsafe {
-    NativeResource s_p = new NativeResource(open_record(0), close_record);
-    read_record(s_p);
+    own NativeResource pOwner = new NativeResource(open_record(0), close_record);
+    read_record(pOwner);
 } }
 ''', "struct-null.exe", "Null struct borrow fixture failed to compile")
         status, text = run_command([probe], root)
@@ -518,11 +518,11 @@ void main() { unsafe {
         if status != 1 or "native resource is closed" not in text or events != "N":
             raise RuntimeError(f"Null struct borrow was not rejected ({events}): {text}")
         for body, error in (
-            ("NativeResource s_p = new NativeResource(open_record(1), close_other);", "matching pointer"),
-            ("NativeResource s_p = new NativeResource(open_const_record(1), close_record);", "matching pointer"),
-            ("NativeResource s_p = new NativeResource(open_record(1), close_const_record);", "matching pointer"),
-            ("NativeResource s_p = new NativeResource(open_const_record(1), close_const_record); use_record(s_p, s_p, 0);", "const NativeResource"),
-            ("NativeResource s_p = new NativeResource(open_record(1), close_record); close_other(s_p);", "identical native pointee"),
+            ("own NativeResource pOwner = new NativeResource(open_record(1), close_other);", "matching pointer"),
+            ("own NativeResource pOwner = new NativeResource(open_const_record(1), close_record);", "matching pointer"),
+            ("own NativeResource pOwner = new NativeResource(open_record(1), close_const_record);", "matching pointer"),
+            ("own NativeResource pOwner = new NativeResource(open_const_record(1), close_const_record); use_record(pOwner, pOwner, 0);", "const NativeResource"),
+            ("own NativeResource pOwner = new NativeResource(open_record(1), close_record); close_other(pOwner);", "identical native pointee"),
         ):
             source.write_text(STRUCT_DECL + f"void main() {{ unsafe {{ {body} }} }}", encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
@@ -555,13 +555,13 @@ void main() { unsafe {
         if status or text != "\n".join("1" for vo, _ in SCALARS if vo != "char4") or events != matrix_events:
             raise RuntimeError(f"Typed borrow matrix failed ({events}): {text}")
         for operation, expected_events in (
-            ("write_char4(s_p, 1);", "OUC"),
-            ("alias_char4(s_p, s_p, 1);", "OUC"),
-            ("NativeResource s_result = new NativeResource(open_bad(s_p), close_c_char);", "OOACC"),
+            ("write_char4(pOwner, 1);", "OUC"),
+            ("alias_char4(pOwner, pOwner, 1);", "OUC"),
+            ("own NativeResource resultOwner = new NativeResource(open_bad(pOwner), close_c_char);", "OOACC"),
         ):
             program = TYPED_DECL + '''
 void main() { unsafe {
-    NativeResource s_p = new NativeResource(open_char4(1), close_char4);
+    own NativeResource pOwner = new NativeResource(open_char4(1), close_char4);
     ''' + operation + '''
 } }
 '''
@@ -572,8 +572,8 @@ void main() { unsafe {
                 raise RuntimeError(f"Typed char4 validation leaked ({events}): {text}")
         probe = build(TYPED_DECL + '''
 void main() { unsafe {
-    NativeResource s_p = new NativeResource(open_invalid_char4(), close_char4);
-    read_char4(s_p);
+    own NativeResource pOwner = new NativeResource(open_invalid_char4(), close_char4);
+    read_char4(pOwner);
 } }
 ''', "borrow-invalid-input.exe", "Typed char4 input fixture failed to compile")
         status, text = run_command([probe], root)
@@ -583,17 +583,17 @@ void main() { unsafe {
 
         # A closed resource is checked only after all argument evaluation,
         # including a throwing later argument; no provider call may occur.
-        for call in ("typed_first(s_p, s_p, fail_arg())",
-                     "use_void_last(s_void, fail_arg())"):
+        for call in ("typed_first(pOwner, pOwner, fail_arg())",
+                     "use_void_last(voidOwner, fail_arg())"):
             program = declarations + TYPED_DECL + '''
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 int64 fail_arg() { throw Problem(7); }
 void main() { unsafe {
-    NativeResource s_p = new NativeResource(open_c_int(1), close_c_int);
-    NativeResource s_void = new NativeResource(native_open("x", 1), native_close);
-    bool v_close = true;
-    if (v_close) { s_p.close(); s_void.close(); }
-    try { ''' + call + '''; } catch (Problem v_error) { print(v_error.v_code); }
+    own NativeResource pOwner = new NativeResource(open_c_int(1), close_c_int);
+    own NativeResource voidOwner = new NativeResource(native_open("x", 1), native_close);
+    bool closeValue = true;
+    if (closeValue) { pOwner.close(); voidOwner.close(); }
+    try { ''' + call + '''; } catch (Problem errorValue) { print(errorValue.codeValue); }
 } }
 '''
             probe = build(program, "borrow-throw.exe", "Late resource check fixture failed to compile")
@@ -601,16 +601,16 @@ void main() { unsafe {
             events = balanced()
             if status or text != "7" or events != "OOCC":
                 raise RuntimeError(f"Resource checked before argument evaluation ({events}): {text}")
-        for call in ("typed_first(s_p, s_p, set_int(s_other, 4))",
-                     "typed_last(set_int(s_other, 4), s_p, s_p)",
-                     "use_void_last(s_void, set_int(s_other, 4))"):
+        for call in ("typed_first(pOwner, pOwner, set_int(otherOwner, 4))",
+                     "typed_last(set_int(otherOwner, 4), pOwner, pOwner)",
+                     "use_void_last(voidOwner, set_int(otherOwner, 4))"):
             program = declarations + TYPED_DECL + '''
 void main() { unsafe {
-    NativeResource s_p = new NativeResource(open_c_int(1), close_c_int);
-    NativeResource s_other = new NativeResource(open_c_int(1), close_c_int);
-    NativeResource s_void = new NativeResource(native_open("x", 1), native_close);
-    bool v_close = true;
-    if (v_close) { s_p.close(); s_void.close(); }
+    own NativeResource pOwner = new NativeResource(open_c_int(1), close_c_int);
+    own NativeResource otherOwner = new NativeResource(open_c_int(1), close_c_int);
+    own NativeResource voidOwner = new NativeResource(native_open("x", 1), native_close);
+    bool closeValue = true;
+    if (closeValue) { pOwner.close(); voidOwner.close(); }
     ''' + call + ''';
 } }
 '''
@@ -620,8 +620,8 @@ void main() { unsafe {
             if status != 1 or "native resource is closed" not in text or events != "OOOCCUC":
                 raise RuntimeError(f"Closed resource call or cleanup failed ({events}): {text}")
         bad_program = TYPED_DECL + '''
-void main() { char4 v_ch = 'a'; unsafe {
-    NativeResource s_p = new NativeResource(open_bad(v_ch), close_c_char);
+void main() { char4 chValue = 'a'; unsafe {
+    own NativeResource pOwner = new NativeResource(open_bad(chValue), close_c_char);
 } }
 '''
         probe = build(bad_program, "typed-bad.exe", "Typed bad char4 fixture failed to compile")
@@ -629,8 +629,8 @@ void main() { char4 v_ch = 'a'; unsafe {
         events = balanced()
         if status != 1 or "invalid Unicode scalar" not in text or events != "OAC":
             raise RuntimeError(f"Typed post-call failure leaked ({events}): {text}")
-        probe = build(bad_program.replace("char4 v_ch = 'a'", "char4? v_ch = 'a'")
-                      .replace("open_bad(v_ch)", "open_bad_nullable(v_ch)"),
+        probe = build(bad_program.replace("char4 chValue = 'a'", "char4? chValue = 'a'")
+                      .replace("open_bad(chValue)", "open_bad_nullable(chValue)"),
                       "typed-bad-nullable.exe", "Typed nullable bad char4 fixture failed to compile")
         status, text = run_command([probe], root)
         events = balanced()
@@ -638,9 +638,9 @@ void main() { char4 v_ch = 'a'; unsafe {
             raise RuntimeError(f"Typed nullable post-call failure leaked ({events}): {text}")
 
         for program, name, message, error in (
-            (declarations + ' void main() { unsafe { NativeResource s_resource = new NativeResource(native_open("x", 1), native_close); bool v_close = true; if (v_close) { s_resource.close(); } print(native_use(s_resource)); } }',
+            (declarations + ' void main() { unsafe { own NativeResource resource = new NativeResource(native_open("x", 1), native_close); bool closeValue = true; if (closeValue) { resource.close(); } print(native_use(resource)); } }',
              "closed.exe", "Closed resource fixture failed to compile", "native resource is closed"),
-            (declarations + ' void main() { unsafe { NativeResource s_resource = new NativeResource(native_open("x", 1), native_close); NativeBuffer s_buffer = new NativeBuffer(1); print(s_buffer[1]); } }',
+            (declarations + ' void main() { unsafe { own NativeResource resource = new NativeResource(native_open("x", 1), native_close); own NativeBuffer buffer = new NativeBuffer(1); print(buffer[1]); } }',
              "fault.exe", "Resource runtime fault fixture failed to compile", "index out of bounds"),
         ):
             probe = build(program, name, message)
@@ -663,26 +663,26 @@ void main() { char4 v_ch = 'a'; unsafe {
         ]
         for expression, error in typed_rejections:
             source.write_text(declarations + TYPED_DECL +
-                              f"void main() {{ unsafe {{ NativeResource s_p = {expression}; }} }}",
+                              f"void main() {{ unsafe {{ NativeResource pOwner = {expression}; }} }}",
                               encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or error not in text:
                 raise RuntimeError(f"Expected typed resource rejection '{error}': {text}")
         for body, error in (
             ("open_c_char(1);", "owned C pointer result"),
-            ("NativeResource s_p = new NativeResource(open_const(1), close_const); native_use(s_p);",
+            ("own NativeResource pOwner = new NativeResource(open_const(1), close_const); native_use(pOwner);",
              "const NativeResource"),
-            ("NativeResource s_p = new NativeResource(open_const(1), close_const); set_int(s_p, 1);",
+            ("own NativeResource pOwner = new NativeResource(open_const(1), close_const); set_int(pOwner, 1);",
              "identical native pointee"),
-            ("NativeResource s_p = new NativeResource(open_const(1), close_const); close_c_char(s_p);",
+            ("own NativeResource pOwner = new NativeResource(open_const(1), close_const); close_c_char(pOwner);",
              "const NativeResource"),
-            ("NativeResource s_p = new NativeResource(open_c_char(1), close_c_char); close_c_char(s_p);",
+            ("own NativeResource pOwner = new NativeResource(open_c_char(1), close_c_char); close_c_char(pOwner);",
              "release function cannot borrow"),
-            ("NativeResource s_p = new NativeResource(open_const(1), close_const); close_const(s_p);",
+            ("own NativeResource pOwner = new NativeResource(open_const(1), close_const); close_const(pOwner);",
              "release function cannot borrow"),
-            ("NativeResource s_p = new NativeResource(open_c_long(1), close_c_long); typed_first(s_p, s_p, 0);",
+            ("own NativeResource pOwner = new NativeResource(open_c_long(1), close_c_long); typed_first(pOwner, pOwner, 0);",
              "identical native pointee"),
-            ('NativeResource s_p = new NativeResource(native_open("x", 1), native_close); typed_first(s_p, s_p, 0);',
+            ('own NativeResource pOwner = new NativeResource(native_open("x", 1), native_close); typed_first(pOwner, pOwner, 0);',
              "identical native pointee"),
         ):
             source.write_text(declarations + TYPED_DECL + f"void main() {{ unsafe {{ {body} }} }}",

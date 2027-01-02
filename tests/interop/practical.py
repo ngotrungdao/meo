@@ -22,24 +22,24 @@ from tests.interop.bindings.native_generation_tests import Project, put, run
 
 SUM = """module practical;
 import std.console { print };
-int64 total(List<int64> w_values) {
-    int64 v_sum = 0;
-    for (int64 v_item in w_values) {
-        v_sum = v_sum + v_item;
+int64 total(weak List<int64> values) {
+    int64 sumValue = 0;
+    for (int64 itemValue in values) {
+        sumValue = sumValue + itemValue;
     }
-    return v_sum;
+    return sumValue;
 }
 """
 PHASE18 = SUM + """void main() {
-    List<int64> s_values = new List<int64>();
-    s_values.add(40);
-    s_values.add(2);
-    print(total(s_values));
+    own List<int64> valuesOwner = new List<int64>();
+    valuesOwner.add(40);
+    valuesOwner.add(2);
+    print(total(valuesOwner));
 }
 """
-ORDINARY = PHASE18.replace("print(total(s_values));",
-                           "List<int64> w_values = s_values; print(total(w_values));")
-ORDERED = SUM + """extern "C" int64 reduce(c_reply<(copy List<int64>), int64> v_policy);
+ORDINARY = PHASE18.replace("print(total(valuesOwner));",
+                           "weak List<int64> values = &valuesOwner; print(total(values));")
+ORDERED = SUM + """extern "C" int64 reduce(c_reply<(copy List<int64>), int64> policyValue);
 void main() { unsafe { print(reduce(total)); } }
 """
 HEADER = """#include <stdint.h>
@@ -53,19 +53,19 @@ int64_t reduce(int (*reply)(uint64_t, const int64_t *, uint64_t, int64_t *), uin
 
 FRAME = """module frame;
 import std.console { print };
-extern "C" int64 inspect(const nativebuffer v_data, int64 v_length);
-extern "C" int64 fetch(c_reply<(copy List<uint8>), int64> limits(65536, 65536) v_reply);
-int64 sample(List<uint8> w_bytes) {
-    if ((w_bytes?.count() ?? 0) == 0) { return 0; }
-    if (w_bytes?.[0] == 42) { return 42; }
+extern "C" int64 inspect(const nativebuffer dataValue, int64 lengthValue);
+extern "C" int64 fetch(c_reply<(copy List<uint8>), int64> limits(65536, 65536) replyValue);
+int64 sample(weak List<uint8> bytesView) {
+    if ((bytesView?.count() ?? 0) == 0) { return 0; }
+    if (bytesView?.[0] == 42) { return 42; }
     return -1;
 }
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(16);
-    NativeView s_window = new NativeView(s_bytes, 0, 16);
-    s_window[0] = 42;
+    own NativeBuffer bytesOwner = new NativeBuffer(16);
+    own NativeView windowOwner = new NativeView(bytesOwner, 0, 16);
+    windowOwner[0] = 42;
     unsafe {
-        if (inspect(s_bytes, 16) != 42) { print(-1); return; }
+        if (inspect(bytesOwner, 16) != 42) { print(-1); return; }
         print(fetch(sample));
     }
 }
@@ -139,8 +139,8 @@ int main(int argc, char **argv) {
 
 
 BORROW = FRAME.replace("copy List<uint8>), int64> limits(65536, 65536)", "borrow bytes), int64>").replace(
-    "List<uint8> w_bytes", "const NativeView w_bytesView").replace(
-    "(w_bytes?.count() ?? 0)", "w_bytesView.count()").replace("w_bytes?.[", "w_bytesView[")
+    "List<uint8> bytesView", "const NativeView bytesViewView").replace(
+    "(bytesView?.count() ?? 0)", "bytesViewView.count()").replace("bytesView?.[", "bytesViewView[")
 
 
 def measured(compiler, root, app, provider, statement, reference):
@@ -168,8 +168,8 @@ def boundaries(compiler, app):
     src = app / "src/frame/main.meo"
     # Each malformed input ends a fresh provider call. Never dereference
     # the intentionally impossible lengths in the provider.
-    code = BORROW.replace("w_bytesView[0] == 42", "w_bytesView[w_bytesView.count() - 1] == 42")
-    code = code.replace("return -1;", "return w_bytesView[w_bytesView.count()];")
+    code = BORROW.replace("bytesViewView[0] == 42", "bytesViewView[bytesViewView.count() - 1] == 42")
+    code = code.replace("return -1;", "return bytesViewView[bytesViewView.count()];")
     code = code.replace("print(fetch(sample));", "print(fetch(sample) + " + " + ".join(["fetch(sample)"] * 5) + ");")
     provider = PROVIDER.replace("    int status = reply(ticket, pixels, sizeof pixels, &answer);", """
     static unsigned step;
@@ -188,7 +188,7 @@ def boundaries(compiler, app):
     put(src, code)
     put(app / "frame.c", provider)
     require(run(compiler, "run", cwd=app) == "42", "byte range validation")
-    rejected(compiler, app, src, BORROW.replace("return -1;", "w_bytesView[0] = 1; return -1;"), "read-only")
+    rejected(compiler, app, src, BORROW.replace("return -1;", "bytesViewView[0] = 1; return -1;"), "read-only")
     put(src, BORROW)
     put(app / "frame.c", PROVIDER)
 
@@ -275,8 +275,8 @@ def loop_edges(compiler, app, src):
         "    if (!reply(ticket, values, 2, &answer) || answer != -1) abort(); return -1;").replace(
         "#include <stdint.h>", "#include <stdint.h>\n#include <stdlib.h>"))
     put(src, ORDERED.replace("int64 total", "exception Stop {}\nint64 total").replace(
-        "v_sum = v_sum + v_item;", "v_sum = v_sum + v_item; if (v_sum == 42) { throw Stop(); }").replace(
-        "print(reduce(total));", "try { print(reduce(total)); } catch (Stop v_stop) { print(42); }"))
+        "sumValue = sumValue + itemValue;", "sumValue = sumValue + itemValue; if (sumValue == 42) { throw Stop(); }").replace(
+        "print(reduce(total));", "try { print(reduce(total)); } catch (Stop stopValue) { print(42); }"))
     require(run(compiler, "run", cwd=app) == "42", "late throw rollback")
     put(app / "provider.h", HEADER)
 
@@ -284,14 +284,14 @@ def loop_edges(compiler, app, src):
 def cancellation(compiler, root):
     fixture = TESTS / "interop/replies/reply19"
     source = """import std.console { print };
-extern "C" int64 dispatchBytes(int64 v_mode, c_reply<(SLOT), int64> v_handler);
+extern "C" int64 dispatchBytes(int64 modeValue, c_reply<(SLOT), int64> handlerValue);
 extern "C" int64 finished();
 HANDLER
 void main() {
     unsafe {
         if (dispatchBytes(0, sample) != 42 || dispatchBytes(1, sample) != 42) { return; }
         {
-            Task<void> s_child = async { unsafe { dispatchBytes(2, sample); } };
+            own Task<void> childOwner = async { unsafe { dispatchBytes(2, sample); } };
             yield();
         }
         yield();
@@ -300,9 +300,9 @@ void main() {
 }
 """
     for slot, handler in [
-            ("borrow bytes", "int64 sample(const NativeView w_bytes) { return w_bytes[0]; }"),
-            ("copy List<uint8>", "int64 sample(List<uint8> w_data) { for (uint8 v_byte in w_data) { "
-                                 "if (v_byte == 42) { return 42; } } return -1; }")]:
+            ("borrow bytes", "int64 sample(const weak NativeView bytesView) { return bytesView[0]; }"),
+            ("copy List<uint8>", "int64 sample(weak List<uint8> dataView) { for (uint8 byteValue in dataView) { "
+                                 "if (byteValue == 42) { return 42; } } return -1; }")]:
         put(root / "stop.meo", source.replace("SLOT", slot).replace("HANDLER", handler))
         output = root / "program.c"
         run(compiler, "--emit-c", "--c-header", fixture / "stop.h", root / "stop.meo", output, cwd=root)
@@ -350,22 +350,22 @@ def verify(compiler, root):
         print("PASS loop", measured(compiler, root, app, provider, "int status = reply(ticket, values, 2, &answer);",
                                     "volatile int64_t expected = 0; for (int i=0;i<2;i++) expected += values[i];"))
         loop_edges(compiler, app, src)
-        flow = ORDERED.replace("for (", "items: for (").replace("v_sum = v_sum + v_item;", """
-            if (v_item == 40) { continue items; }
-            v_sum = v_item;
+        flow = ORDERED.replace("for (", "items: for (").replace("sumValue = sumValue + itemValue;", """
+            if (itemValue == 40) { continue items; }
+            sumValue = itemValue;
             break items;
-        """).replace("return v_sum;", """
-            for (int64 v_first in w_values) { return v_sum + v_first; }
+        """).replace("return sumValue;", """
+            for (int64 firstValue in values) { return sumValue + firstValue; }
             return -1;
         """)
         put(src, flow)
         require(run(compiler, "run", cwd=app) == "42", "label and early return")
         run(compiler, "build", "--debug", cwd=app)
         require(run(app / "build/debug" / ("practical" + compiler.suffix), cwd=app) == "42", "debug")
-        rejected(compiler, app, src, ORDERED.replace("v_sum = v_sum", "w_values?.add(1); v_sum = v_sum"), "forbids")
-        rejected(compiler, app, src, ORDERED.replace("v_sum = v_sum", "while (true) {} v_sum = v_sum"), "forbids")
-        rejected(compiler, app, src, ORDERED.replace("v_sum = v_sum", "for (int64 v_n in w_values) {} v_sum = v_sum"), "top-level scalar")
-        disguised = ORDERED.replace("extern", "int64 proxy(List<int64> w_arg) { return total(w_arg); }\nextern").replace(
+        rejected(compiler, app, src, ORDERED.replace("sumValue = sumValue", "values?.add(1); sumValue = sumValue"), "forbids")
+        rejected(compiler, app, src, ORDERED.replace("sumValue = sumValue", "while (true) {} sumValue = sumValue"), "forbids")
+        rejected(compiler, app, src, ORDERED.replace("sumValue = sumValue", "for (int64 nValue in values) {} sumValue = sumValue"), "top-level scalar")
+        disguised = ORDERED.replace("extern", "int64 proxy(weak List<int64> arg) { return total(arg); }\nextern").replace(
             "reduce(total)", "reduce(proxy)")
         rejected(compiler, app, src, disguised, "top-level scalar")
         put(src, ORDERED)

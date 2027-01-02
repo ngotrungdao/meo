@@ -337,13 +337,13 @@ static int test_module(TestOptions *options, const char *root, MeoAnalysisProjec
             "import std.process as __meo_test_process;\n\nvoid main() {\n", module))
         goto allocation;
     if (machine && !append_format(&runner, &length, &capacity,
-            "    string v_index = __meo_test_process.argumentAt(0) ?? \"\";\n"))
+            "    string index = __meo_test_process.argumentOr(0, \"\");\n"))
         goto allocation;
     for (size_t i = 0; i < count; ++i) {
         const char *name = tests[i]->name;
         if (machine) {
             if (!append_format(&runner, &length, &capacity,
-                    "    if (v_index == \"%zu\") {\n"
+                    "    if (index == \"%zu\") {\n"
                     "        if (!%s()) { __meo_test_process.setExitCode(97); }\n"
                     "        return;\n    }\n", i, name))
                 goto allocation;

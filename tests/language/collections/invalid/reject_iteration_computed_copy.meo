@@ -1,13 +1,14 @@
+class Cell { int64 valueData; }
 exception Stop {}
-class Holder { Map<int64, string> e_items; }
-T copy<T : value>(T v_input) { return v_input; }
-int64 read(Holder w_holder, int64? v_number) {
-    if (v_number == null) { return 0; }
+class Holder { embed Map<int64, string> itemsChild = new Map<int64, string>(); }
+T copy<T : value>(T inputValue) { return inputValue?.valueData; }
+int64 read(weak Holder holderView, weak Cell numberValue) {
+    if (numberValue == null) { return 0; }
     try {
-        for (int64 v_key, string v_text in w_holder?.e_items) {
-            v_number = null; continue;
+        for (int64 keyValue, string textValue2 in holderView?.itemsChild) {
+            numberValue = null; continue;
         }
-    } catch (OutOfMemoryException v_error) { return copy(v_number); }
+    } catch (OutOfMemoryException errorValue) { return copy<int64>(numberValue?.valueData); }
     return 1;
 }
 void main() {}

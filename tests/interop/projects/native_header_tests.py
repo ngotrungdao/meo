@@ -521,7 +521,7 @@ def main():
         header = nested / "api.h"
         second_header = nested / "extra.h"
         source.write_text(
-            'import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1, 2)); } }',
+            'import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); void main() { unsafe { print(add(1, 2)); } }',
             encoding="utf-8"
         )
         for name, declaration, error in CASES:
@@ -537,7 +537,7 @@ def main():
 
         header.write_text("#include <stdint.h>\nint64_t malloc(int64_t);", encoding="utf-8")
         source.write_text(
-            'import std.console { print }; extern "C" int64 malloc(int64 v_x); void main() { unsafe { print(malloc(1)); } }',
+            'import std.console { print }; extern "C" int64 malloc(int64 xValue); void main() { unsafe { print(malloc(1)); } }',
             encoding="utf-8"
         )
         output.write_text("preserve", encoding="utf-8")
@@ -556,7 +556,7 @@ def main():
             shutil.copytree(compiler.parent / "stdlib", isolated / "stdlib")
             header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);", encoding="utf-8")
             source.write_text(
-                'import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1, 2)); } }',
+                'import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); void main() { unsafe { print(add(1, 2)); } }',
                 encoding="utf-8"
             )
             output.write_text("preserve", encoding="utf-8")
@@ -577,7 +577,7 @@ def main():
             encoding="utf-8"
         )
         source.write_text(
-            'import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); extern "C" int64 subtract(int64 v_a, int64 v_b); extern "C" float64 twice(float64 v_x); extern "C" float32 half(float32 v_x); extern "C" void notify(); class Counter { static int64 v_n = 0; static int64 next() { Counter.v_n = Counter.v_n + 1; return Counter.v_n; } } void main() { unsafe { print(add(1, 2)); print(subtract(Counter.next(), Counter.next())); print(twice(2.0)); print(half(3.0)); notify(); } }',
+            'import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); extern "C" int64 subtract(int64 aValue, int64 bValue); extern "C" float64 twice(float64 xValue); extern "C" float32 half(float32 xValue); extern "C" void notify(); class Counter { static int64 nValue = 0; static int64 next() { Counter.nValue = Counter.nValue + 1; return Counter.nValue; } } void main() { unsafe { print(add(1, 2)); print(subtract(Counter.next(), Counter.next())); print(twice(2.0)); print(half(3.0)); notify(); } }',
             encoding="utf-8"
         )
 

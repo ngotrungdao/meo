@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Initialize embedded resources before publication and preserve dependency-ordered cleanup. Explicit close is a resource state, never an empty child slot.
+
 ## Native resource ownership
 
 For unconditional or success-only handle transfer, see [consumption on native return](native-results.md#conditional-native-ownership-transfer-pilot). For a failed explicit close, see [why cleanup cannot retry](#status-returning-releases).
@@ -38,7 +40,7 @@ after close or transfer. A matching owned output can reopen the source.
 The string conversion `copyUtf8Z` retains its catchable closed-resource error.
 
 An `isOpen()` guard narrows the state on each branch. For example, after
-`if (s_r.isOpen()) { s_r.close(); }` both paths leave the owner closed.
+`if (rOwner.isOpen()) { rOwner.close(); }` both paths leave the owner closed.
 The compiler combines paths through branches, loop back edges, breaks,
 continues and exception handlers, including exits through `finally`.
 It uses native success predicates to distinguish conditional transfers
@@ -52,12 +54,12 @@ A weak local that only tests for null or calls a resource field's
 can inspect a weak parameter under the same restrictions. The weak
 reference never extends the owner's lifetime.
 
-For example, if `s_box` owns `e_item`, the test below refines that field.
+For example, if `boxOwner` owns `itemChild`, the test below refines that field.
 
 ```meo
-Box w_check = s_box;
-bool v_ready = w_check?.e_item.isOpen();
-if (v_ready) { s_box.e_item.close(); }
+weak Box checkView = &boxOwner;
+bool readyValue = checkView?.itemChild.isOpen();
+if (readyValue) { boxOwner.itemChild.close(); }
 ```
 
 Closing, replacing or transferring the field invalidates a saved test.
@@ -79,10 +81,10 @@ local replacement marks the destination open and the source transferred.
 ### Weak resource parameters
 
 An internal function or concrete class method can receive a native resource
-by weak reference. The caller retains ownership. Use a `w_` name for the
+by weak reference. The caller retains ownership. Use `weak` before the
 parameter and `?.` to call its methods. Generic declarations can use
 the same weak parameter with a fixed typed release function. For example,
-`void inspect<T : value>(const NativeResource<release> w_item, T v_label)`
+`void inspect<T : value>(const weak NativeResource<release> item, T label)`
 can infer `T` from the label. The release contract supplies no inference
 evidence. Each specialization enforces the ordinary restrictions on
 aliases, mutation, escape and suspension. A read-only parameter cannot be
@@ -91,25 +93,25 @@ is forbidden while the weak resource parameter is in scope. The caller
 can yield after the helper returns and that access ends.
 
 ```meo
-extern "C" void release(c_inout uint8 v_p);
-extern "C" c_int read_byte(c_in uint8 v_p);
-extern "C" void clear_byte(c_inout uint8 v_p);
+extern "C" void release(c_inout uint8 p);
+extern "C" c_int read_byte(c_in uint8 p);
+extern "C" void clear_byte(c_inout uint8 p);
 
-int64 inspect(const NativeResource<release> w_item) {
-    if (w_item?.isOpen() == true) {
-        unsafe { return read_byte(w_item); }
+int64 inspect(const weak NativeResource<release> itemView) {
+    if (itemView?.isOpen() == true) {
+        unsafe { return read_byte(itemView); }
     }
     return -1;
 }
 
-void clear(NativeResource<release> w_item) {
-    if (w_item?.isOpen() == true) {
-        unsafe { clear_byte(w_item); }
+void clear(weak NativeResource<release> itemView) {
+    if (itemView?.isOpen() == true) {
+        unsafe { clear_byte(itemView); }
     }
 }
 
-void reset(NativeResource<release> w_data) {
-    if (inspect(w_data) > 0) { clear(w_data); }
+void reset(weak NativeResource<release> dataView) {
+    if (inspect(dataView) > 0) { clear(dataView); }
 }
 ```
 
@@ -127,7 +129,7 @@ void reset(NativeResource<release> w_data) {
   directly or through a callee. Ownership transfers to native C functions
   retain their existing explicit contracts.
 
-`w_item?.isOpen()` yields
+`itemView?.isOpen()` yields
 `false` for a live closed owner and `null` for a missing or expired target.
 Access to native data still requires an open handle. Unsafe C functions must
 honor the declared access mode and must never retain the pointer.
@@ -150,15 +152,15 @@ A strong local can own an opaque pointer returned by a native factory.
 ```meo
 // requires: matching C header and native provider
 import std.console { print };
-extern "C" NativePtr native_open(cstring v_name);
-extern "C" void native_close(NativePtr v_handle);
-extern "C" c_int native_use(nativeresource v_handle);
+extern "C" NativePtr native_open(cstring nameValue);
+extern "C" void native_close(NativePtr handleValue);
+extern "C" c_int native_use(nativeresource handleValue);
 void main() {
     unsafe {
-        NativeResource s_handle = new NativeResource(native_open("example"), native_close);
-        if (s_handle.isOpen()) {
-            print(native_use(s_handle));
-            s_handle.close();
+        own NativeResource handle = new NativeResource(native_open("example"), native_close);
+        if (handle.isOpen()) {
+            print(native_use(handle));
+            handle.close();
         }
     }
 }
@@ -174,11 +176,11 @@ binding-specific nonzero failure predicate:
 ```meo
 // requires: matching C header and native provider
 extern "C" NativePtr native_open();
-extern "C" c_int native_close(c_release_if_nonzero NativePtr v_handle);
+extern "C" c_int native_close(c_release_if_nonzero NativePtr handleValue);
 void main() { unsafe {
-    NativeResource s_resource = new NativeResource(native_open(), native_close);
-    int64? v_status = s_resource.close();
-    // null means no native call; otherwise v_status is the exact C int.
+    own NativeResource resource = new NativeResource(native_open(), native_close);
+    int64 statusValue = resource.close() ?? 0;
+    // This caller treats an already closed resource as success.
 } }
 ```
 
@@ -244,11 +246,11 @@ be reached through a live weak parent.
 
 ```meo
 unsafe {
-    NativeResource s_dst = new NativeResource(transfer s_src);
-    s_dst = transfer s_box.e_item;
-    s_dst = transfer makeItem();
-    s_dst = transfer s_box.take();
-    s_pair.e_right?.e_item = transfer s_pair.e_left?.e_item;
+    own NativeResource dst = new NativeResource(transfer srcOwner);
+    dst = transfer boxOwner.itemChild;
+    dst = transfer makeItem();
+    dst = transfer boxOwner.take();
+    pairOwner.rightChild?.itemChild = transfer pairOwner.leftChild?.itemChild;
 }
 ```
 
@@ -277,15 +279,15 @@ instance class fields can use the same contract:
 ```meo
 NativeResource<release_item> makeItem() {
     unsafe {
-        NativeResource s_item = new NativeResource(acquire_item(), release_item);
-        return transfer s_item;
+        own NativeResource itemOwner = new NativeResource(acquire_item(), release_item);
+        return transfer itemOwner;
     }
 }
-class Holder { NativeResource<release_item> e_item; }
-// With a strong local s_holder:
+class Holder { embed NativeResource<release_item> itemChild; }
+// With a strong local holder:
 unsafe {
-    s_holder.e_item = transfer makeItem();
-    NativeResource s_item = new NativeResource(transfer s_holder.e_item);
+    holder.itemChild = transfer makeItem();
+    own NativeResource itemOwner = new NativeResource(transfer holder.itemChild);
 }
 ```
 
@@ -300,14 +302,14 @@ Resource fields start closed.
 ### Direct resource field construction
 
 Use `new NativeResource` inside `unsafe` to initialize a closed, independent
-resource field in its owning object. Constructor code uses `this.e_file`.
-An ordinary method uses `this?.e_file`.
+resource field in its owning object. Constructor code uses `this.file`.
+An ordinary method uses `this?.file`.
 
 ```meo
 class Reader {
-    NativeResource<closeFile> e_file;
-    constructor(string v_path) {
-        unsafe { this.e_file = new NativeResource(openFile(v_path), closeFile); }
+    embed NativeResource<closeFile> file;
+    constructor(string pathValue) {
+        unsafe { this.file = new NativeResource(openFile(pathValue), closeFile); }
     }
 }
 ```
@@ -329,19 +331,19 @@ every acquired handle.
 ### Resource-owning classes
 
 A resource field belongs to its enclosing object. A constructor can use
-`this.e_item` directly. Instance methods use the ordinary weak receiver
-`this?.e_item`. An embedded receiver also requires guarded access, as in
-`s_outer.e_box?.e_item.close()`. Destroying a partially constructed derived
+`this.itemChild` directly. Instance methods use the ordinary weak receiver
+`this?.itemChild`. An embedded receiver also requires guarded access, as in
+`outerOwner.box?.itemChild.close()`. Destroying a partially constructed derived
 object releases acquired fields, including those in its base class.
 
 ```meo
 class Box {
-    NativeResource<release_item> e_item;
-    constructor() { unsafe { this.e_item = transfer makeItem(); } }
-    void replace() { unsafe { this?.e_item = transfer makeItem(); } }
-    void close() { this?.e_item.close(); }
+    embed NativeResource<release_item> itemChild;
+    constructor() { unsafe { this.itemChild = transfer makeItem(); } }
+    void replace() { unsafe { this?.itemChild = transfer makeItem(); } }
+    void close() { this?.itemChild.close(); }
     NativeResource<release_item> take() {
-        unsafe { return transfer this?.e_item; }
+        unsafe { return transfer this?.itemChild; }
     }
 }
 ```
@@ -371,9 +373,9 @@ A dependent resource must close before the resource it uses. Declare
 
 ```meo
 class Session {
-    NativeResource<release_db> e_db;
-    NativeResource<release_stmt> e_stmt dependsOn e_db;
-    NativeResource<release_row> e_row dependsOn e_stmt;
+    embed NativeResource<release_db> dbChild;
+    embed NativeResource<release_stmt> stmtChild dependsOn dbChild;
+    embed NativeResource<release_row> rowChild dependsOn stmtChild;
 }
 ```
 

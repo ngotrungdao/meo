@@ -2,15 +2,17 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — An expired buffer or lease must fail the original validation. A fallback cannot restore a stale view. The earlier examples below describe the Phase 47 baseline.
+
 ## Bounded native views
 
 ```meo
-NativeBuffer s_buffer = new NativeBuffer(100);
-NativeView s_view = new NativeView(s_buffer, 10, 20);
-s_view[0] = 42;        // byte 10 of s_buffer
-print(s_view.count()); // 20; metadata only, does not access the backing
-print(s_view[19]);     // last byte in the view
-// print(s_view[20]);  // fatal before touching storage
+own NativeBuffer buffer = new NativeBuffer(100);
+own NativeView viewOwner = new NativeView(buffer, 10, 20);
+viewOwner[0] = 42;        // byte 10 of buffer
+print(viewOwner.count()); // 20; metadata only, does not access the backing
+print(viewOwner[19]);     // last byte in the view
+// print(viewOwner[20]);  // fatal before touching storage
 ```
 
 Views use the existing explicit strong-local `new` construction syntax, rather
@@ -26,13 +28,13 @@ For native memory the same construction requires `unsafe`:
 
 ```meo
 unsafe {
-    NativeResource s_data = new NativeResource(native_open(), native_close);
-    // Binding-specific promise: s_data's address exposes at least 64 readable/
+    own NativeResource dataOwner = new NativeResource(native_open(), native_close);
+    // Binding-specific promise: dataOwner's address exposes at least 64 readable/
     // writable bytes which remain accessible until close or consumed transfer.
-    NativeView s_native = new NativeView(s_data, 0, 64);
-    s_native[0] = 42;
-    s_data.close();
-    // print(s_native[0]); // fatal: closed, checked before accessing native memory
+    own NativeView nativeOwner = new NativeView(dataOwner, 0, 64);
+    nativeOwner[0] = 42;
+    dataOwner.close();
+    // print(nativeOwner[0]); // fatal: closed, checked before accessing native memory
 }
 ```
 
@@ -127,14 +129,14 @@ the call. It may return a compatible pointee only for the immediate
 this contract, so such calls remain `unsafe`. A `cstring` result has a different, borrowed contract described
 [below](native-results.md#borrowed-native-strings).
 
-`NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer s_data = new NativeBuffer(v_length);`. Its size is a nonnegative `int64`; `s_data.count()` returns that size. `s_data[v_index]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `s_data.resize(v_length)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed resize raises `OutOfMemoryException` and leaves the old buffer intact. Invalid sizes, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot be returned, captured, stored in fields or collections, or iterated. Ordinary functions and concrete methods can accept [scoped buffer parameters](#scoped-buffer-parameters). Imported C declarations can borrow them through the native pointer forms described below.
+`NativeBuffer` is a zero-initialized byte buffer held only by a strong local: `NativeBuffer dataOwner = new NativeBuffer(lengthValue);`. Its size is a nonnegative `int64`; `dataOwner.count()` returns that size. `dataOwner[indexValue]` reads an `int64` in the range 0–255, and indexed assignment accepts an `int64` in that range. `dataOwner.resize(lengthValue)` returns `void`, preserves the bytes within the new size, zero-initializes newly added bytes, and discards bytes removed by shrinking. Resizing to zero is allowed; resizing to the current size does nothing. A failed resize raises `OutOfMemoryException` and leaves the old buffer intact. Invalid sizes, indexes and byte values cause explicit runtime failures with normal cleanup. The index is checked before evaluating the assigned value. Buffers cannot be returned, captured, stored in fields or collections, or iterated. Ordinary functions and concrete methods can accept [scoped buffer parameters](#scoped-buffer-parameters). Imported C declarations can borrow them through the native pointer forms described below.
 
 ```meo
-NativeBuffer s_data = new NativeBuffer(1);
-s_data[0] = 42;
-s_data.resize(3);
-print(s_data[0]); // 42
-print(s_data[2]); // 0
+own NativeBuffer dataOwner = new NativeBuffer(1);
+dataOwner[0] = 42;
+dataOwner.resize(3);
+print(dataOwner[0]); // 42
+print(dataOwner[2]); // 0
 ```
 
 ### Scoped list parameters
@@ -145,16 +147,16 @@ functions, methods, constructors, callables and collection methods.
 
 ```meo
 // stdout:
-void addName(List<string> w_names) { w_names?.add("Ada"); }
+void addName(weak List<string> namesView) { namesView?.add("Ada"); }
 void main() {
-    List<string> s_names = new List<string>();
-    List<string> w_names = s_names;
-    addName(w_names);
+    own List<string> namesOwner = new List<string>();
+    weak List<string> namesView = &namesOwner;
+    addName(namesView);
 }
 ```
 
 `swapContents` takes an explicit weak local or parameter of the same value
-list type. A weak receiver uses `w_names?.swapContents(w_pending)`. A missing
+list type. A weak receiver uses `namesView?.swapContents(pendingView)`. A missing
 receiver skips dispatch. An expired argument fails before mutation. Active
 iteration prevents the exchange. Each list retains its own allocation unless
 it needs to grow. Growth completes before values change. Both lists keep
@@ -166,25 +168,25 @@ for the three-argument native adapter accepted by `NativeBuffer.runAsync`.
 
 ### Scoped buffer parameters
 
-Use `NativeBuffer w_data = s_data;` to refer to a local buffer. This
+Use `NativeBuffer dataView = dataOwner;` to refer to a local buffer. This
 binding must have an initializer and cannot escape its source scope. It
 shares the same storage without allocating a second owner or registering
-a second destructor. A parameter uses `NativeBuffer w_data` for exclusive
-writes or `const NativeBuffer w_data` for shared reads. Forwarding or
+a second destructor. A parameter uses `NativeBuffer dataView` for exclusive
+writes or `const NativeBuffer dataView` for shared reads. Forwarding or
 creating another reference preserves read-only access and alias identity.
 
 ```meo
-int64 first(const NativeBuffer w_data) {
-    if (w_data.count() == 0) { return -1; }
-    return w_data[0];
+int64 first(const weak NativeBuffer dataView) {
+    if (dataView.count() == 0) { return -1; }
+    return dataView[0];
 }
 
-void putFirst(NativeBuffer w_data, int64 v_byte) {
-    if (w_data.count() > 0) { w_data[0] = v_byte; }
+void putFirst(weak NativeBuffer dataView, int64 byteValue) {
+    if (dataView.count() > 0) { dataView[0] = byteValue; }
 }
 ```
 
-Pass an explicit `w_` reference or another compatible parameter. Multiple parameters
+Pass an explicit `weak` reference or another compatible parameter. Multiple parameters
 may name the same buffer only when all are read-only. A mutable parameter
 may be forwarded for reading. A read-only parameter cannot be forwarded
 for writing, including through a native pointer, filesystem read or local
@@ -266,20 +268,20 @@ at each additional level for nested views.
 
 ```meo
 // requires: matching C header and native provider
-extern "C" void send_names(c_in cstring[] v_names, c_size_t v_count);
-extern "C" void send_text(c_in string[] v_items, c_size_t v_count);
-extern "C" void send_rows(c_in string[][] v_rows, c_size_t v_count);
+extern "C" void send_names(c_in cstring[] namesValue, c_size_t countValue);
+extern "C" void send_text(c_in string[] itemsValue, c_size_t countValue);
+extern "C" void send_rows(c_in string[][] rowsValue, c_size_t countValue);
 
 void main() {
-    List<string> s_names = new List<string>();
-    s_names.add("Alice");
-    List<embed List<string>> s_rows = new List<embed List<string>>();
-    s_rows.add(new List<string>());
-    s_rows[0]?.add("Bob");
+    own List<string> namesOwner = new List<string>();
+    namesOwner.add("Alice");
+    own List<embed List<string>> rowsOwner = new List<embed List<string>>();
+    rowsOwner.add(new List<string>());
+    rowsOwner[0]?.add("Bob");
     unsafe {
-        send_names(s_names, s_names.count());
-        send_text(s_names, s_names.count());
-        send_rows(s_rows, s_rows.count());
+        send_names(namesOwner, namesOwner.count());
+        send_text(namesOwner, namesOwner.count());
+        send_rows(rowsOwner, rowsOwner.count());
     }
 }
 ```
@@ -322,11 +324,11 @@ range and returns an independent `string`. Both arguments are positional
 `NativeStringError` in a catch clause.
 
 ```meo
-NativeBuffer s_bytes = new NativeBuffer(8);
-int64 v_written = s_bytes.writeUtf8("café", 0, 1);
-string v_text = s_bytes.readUtf8(1, v_written);
-s_bytes.resize(0);
-print(v_text); // café
+own NativeBuffer bytesOwner = new NativeBuffer(8);
+int64 written = bytesOwner.writeUtf8("café", 0, 1);
+string textValue2 = bytesOwner.readUtf8(1, written);
+bytesOwner.resize(0);
+print(textValue2); // café
 ```
 
 Use the initialized count returned by a producer. Capacity can include
@@ -334,7 +336,7 @@ unwritten bytes. Embedded NUL is data. There is no terminator scan.
 The buffer remains owned by the caller, and changing or releasing it
 does not affect the result. An empty range at the end is valid.
 
-| Failure | `v_reason` | `v_offset` |
+| Failure | `reasonValue` | `offsetValue` |
 | --- | --- | --- |
 | Negative offset or length, or range outside the current buffer | `range` | `-1` |
 | Invalid lead, overlong scalar, surrogate or value above U+10FFFF | `utf8` | Lead byte within the selected range |
@@ -348,35 +350,35 @@ For a borrowed NUL-terminated pointer use the bounded `copyUtf8Z` API.
 
 ## Streaming UTF-8
 
-For UTF-8 byte streams, `import std.native as native;` provides a reusable `native.Utf8Decoder`. The legacy `builtin.native` spelling selects the same class. Ordinary class rules apply. An `s_` local or an `e_` field can own a decoder. A `w_` reference shares its stream state without extending its lifetime.
+For UTF-8 byte streams, `import std.native as native;` provides a reusable `native.Utf8Decoder`. The legacy `builtin.native` spelling selects the same class. Ordinary class rules apply. An `own` local or an `embed` field can own a decoder. A `weak` reference shares its stream state without extending its lifetime.
 
 ```meo
-native.Utf8Decoder s_decoder = new native.Utf8Decoder();
-NativeBuffer w_buffer = s_buffer;
-string v_part = s_decoder.decode(w_buffer, v_offset, v_count);
+own native.Utf8Decoder decoder = new native.Utf8Decoder();
+weak NativeBuffer bufferView = buffer;
+string partValue = decoder.decode(bufferView, offsetValue, countValue);
 // At EOF, after processing every chunk:
-s_decoder.finish();
+decoder.finish();
 ```
 
 `decode` accepts a local or scoped `NativeBuffer` and a nonnegative byte offset and length within it, including a zero-length slice. It returns an independently owned string containing all complete UTF-8 scalars, including embedded NUL. The decoder retains at most three trailing bytes, never a buffer reference; use separate decoders for independent streams. `finish()` returns void and rejects an incomplete final sequence. It does not close the decoder: after a failed finish, additional bytes can complete the sequence. Each result allocation is bounded by the current slice plus at most three pending bytes, not the total stream length.
 
 Malformed input, including overlong sequences, surrogates and out-of-range scalars, throws `native.NativeStringError` with reason `utf8`. Its byte offset is relative to the pending bytes followed by the current slice; a bad continuation may be identified rather than its lead byte. For an incomplete sequence at `finish`, the offset is zero. Invalid ranges throw the same exception with reason `range` and offset `-1`. On either error, decoder state is unchanged and no partial result is returned. Allocation failure is fatal with normal owner cleanup.
 
-Inside `unsafe`, `s_buffer.runAsync(adapter, v_ms)` runs a native adapter on
+Inside `unsafe`, `buffer.runAsync(adapter, msValue)` runs a native adapter on
 a bounded worker pool. Insert any matching read-only resource owners and
 then an optional error buffer before the timeout, for example
-`s_buffer.runAsync(adapter, s_left, s_right, s_errors, v_ms)`.
+`buffer.runAsync(adapter, leftOwner, rightOwner, errors, msValue)`.
 Buffers must be distinct strong locals. The primary buffer may be empty.
 Each resource must be a distinct strong local or an independent
 [owning field](native-resources.md#direct-resource-field-construction). For example,
-`s_buffer.runAsync(adapter, this?.e_file, v_ms)` borrows the open field.
+`buffer.runAsync(adapter, this?.file, msValue)` borrows the open field.
 The worker receives only its native handle. Closing the field revokes delivery
 and the runtime defers release through the worker's last access.
 The result is an `int64` byte count or a negative status.
 The compiler treats the call as a suspension point. See the
 [adapter signature and status table](readiness.md#package-operations).
 
-`s_buffer.writeUtf8(v_text, v_sourceByteOffset, v_bufferOffset)` copies as many UTF-8 bytes from the string as fit and returns the byte count. Both offsets may equal their respective lengths, yielding zero progress; out-of-range offsets throw `NativeStringError` with reason `range` and offset `-1`, without modifying the buffer. Offsets and counts are bytes, not characters: a copy may split a multibyte scalar, so preserve the byte order when sending successive chunks.
+`buffer.writeUtf8(textValue2, sourceByteOffset, bufferOffset)` copies as many UTF-8 bytes from the string as fit and returns the byte count. Both offsets may equal their respective lengths, yielding zero progress; out-of-range offsets throw `NativeStringError` with reason `range` and offset `-1`, without modifying the buffer. Offsets and counts are bytes, not characters: a copy may split a multibyte scalar, so preserve the byte order when sending successive chunks.
 
 ---
 

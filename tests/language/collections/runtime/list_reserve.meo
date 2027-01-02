@@ -1,66 +1,69 @@
-import std.console { print }; class Note { int64 v_number; }
-class Box { List<string> e_words; }
+import std.console { print }; class Note { int64 numberValue; }
+class Box { embed List<string> wordsChild = new List<string>(); }
 
-int64 expire(Box w_box) {
-    w_box?.e_words = null;
+int64 expire(weak Box boxView) {
+    boxView?.wordsChild = new List<string>();
     return 64;
 }
 
 int64 must_skip() { return 1 / 0; }
 
 void main() {
-    List<string> s_words = new List<string>();
-    print(s_words.capacity() == 0 && s_words.count() == 0);
-    s_words.reserve(0);
-    s_words.reserve(8);
-    print(s_words.capacity() == 8 && s_words.isEmpty());
-    s_words.add("a:" + "value");
-    s_words.add("last");
-    s_words.reserve(1);
-    print(s_words.capacity() == 8 && s_words.count() == 2);
-    int64 v_visited = 0;
-    for (string v_word in s_words) {
-        v_visited = v_visited + 1;
-        s_words.reserve(20 + v_visited);
+    own List<string> wordsOwner = new List<string>();
+    print(wordsOwner.capacity() == 0 && wordsOwner.count() == 0);
+    wordsOwner.reserve(0);
+    wordsOwner.reserve(8);
+    print(wordsOwner.capacity() == 8 && wordsOwner.isEmpty());
+    wordsOwner.add("a:" + "value");
+    wordsOwner.add("last");
+    wordsOwner.reserve(1);
+    print(wordsOwner.capacity() == 8 && wordsOwner.count() == 2);
+    int64 visited = 0;
+    for (string wordValue in wordsOwner) {
+        visited = visited + 1;
+        wordsOwner.reserve(20 + visited);
     }
-    print(v_visited == 2 && s_words.capacity() == 22 && s_words.join("|") == "a:value|last");
-    s_words.clear();
-    print(s_words.capacity() == 0 && s_words.count() == 0);
+    print(visited == 2 && wordsOwner.capacity() == 22 && wordsOwner.join("|") == "a:value|last");
+    wordsOwner.clear();
+    print(wordsOwner.capacity() == 0 && wordsOwner.count() == 0);
 
-    List<weak Note> s_weak = new List<weak Note>();
-    Note s_alive = new Note();
-    Note w_alive = s_alive;
-    s_alive.v_number = 9;
+    own List<weak Note> weakOwner = new List<weak Note>();
+    own Note alive = new Note();
+    weak Note aliveView = &alive;
+    alive.numberValue = 9;
     {
-        Note s_target = new Note();
-        Note w_target = s_target;
-        s_weak.add(w_target);
-        s_weak.add(w_alive);
-        s_weak.reserve(32);
-        s_weak.reserve(65);
-        print(s_weak.capacity() == 65 && s_weak.count() == 2 && s_weak[0] != null);
+        own Note targetOwner = new Note();
+        weak Note target = &targetOwner;
+        weakOwner.add(target);
+        weakOwner.add(aliveView);
+        weakOwner.reserve(32);
+        weakOwner.reserve(65);
+        print(weakOwner.capacity() == 65 && weakOwner.count() == 2 && weakOwner[0] != null);
     }
-    print(s_weak.count() == 1 && (s_weak[0]?.v_number ?? 0) == 9 && s_weak.capacity() == 65);
+    print(weakOwner.count() == 1 && (weakOwner[0]?.numberValue ?? 0) == 9 && weakOwner.capacity() == 65);
 
-    List<embed Note> s_embedded = new List<embed Note>();
-    s_embedded.add(new Note());
-    Note w_note = s_embedded[0];
-    w_note?.v_number = 42;
-    s_embedded.reserve(32);
-    print(s_embedded.capacity() == 32 && s_embedded.count() == 1 && (w_note?.v_number ?? 0) == 42);
-    s_embedded.removeAt(0);
-    print(w_note == null && s_embedded.capacity() == 32);
-    s_embedded.clear();
-    print(s_embedded.capacity() == 0);
+    own List<embed Note> embedded = new List<embed Note>();
+    embedded.add(new Note());
+    weak Note noteView = &embedded[0];
+    noteView?.numberValue = 42;
+    embedded.reserve(32);
+    print(embedded.capacity() == 32 && embedded.count() == 1 && (noteView?.numberValue ?? 0) == 42);
+    embedded.removeAt(0);
+    print(noteView == null && embedded.capacity() == 32);
+    embedded.clear();
+    print(embedded.capacity() == 0);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_words?.reserve(must_skip());
-    print(s_box.e_words?.capacity() == null);
-    s_box.e_words = new List<string>();
-    s_box.e_words?.reserve(7);
-    print((s_box.e_words?.capacity() ?? 0) == 7 && (s_box.e_words?.count() ?? -1) == 0);
-    List<string> w_words = s_box.e_words;
-    w_words?.reserve(expire(w_ref_box));
-    print(w_words == null && s_box.e_words?.capacity() == null);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    weak List<string> absent;
+    absent?.reserve(must_skip());
+    print((boxOwner.wordsChild?.capacity() ?? -1) == 0);
+    boxOwner.wordsChild = new List<string>();
+    boxOwner.wordsChild?.reserve(7);
+    print((boxOwner.wordsChild?.capacity() ?? 0) == 7 && (boxOwner.wordsChild?.count() ?? -1) == 0);
+    weak List<string> words = &boxOwner.wordsChild;
+    words?.reserve(expire(ref_box));
+    print(words == null && (boxOwner.wordsChild?.capacity() ?? -1) == 0);
 }
+
+exception MissingResult {}

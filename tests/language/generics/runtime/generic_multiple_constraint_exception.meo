@@ -1,17 +1,17 @@
-import std.console { print }; exception Failure { string v_message; }
+import std.console { print }; exception Failure { string message; }
 interface Reader { string read(); }
 class Base {}
 class Item extends Base implements Reader { string read() { return `item:${7}`; } }
-void fail<T : Base & Reader>(T w_item, string v_label) {
-    string v_message = `${v_label}:${w_item?.read() ?? "expired"}`;
-    throw Failure(v_message);
+void fail<T : Base & Reader>(weak T itemView, string labelValue) {
+    string messageValue = `${labelValue}:${itemView?.read() ?? "expired"}`;
+    throw Failure(messageValue);
 }
 void main() {
-    Item s_item = new Item();
-    Item w_ref_item = s_item;
+    own Item itemOwner = new Item();
+    weak Item ref_item = &itemOwner;
     try {
-        fail(w_ref_item, `failed:${8}`);
-    } catch (Failure v_error) {
-        print(v_error.v_message);
+        fail(ref_item, `failed:${8}`);
+    } catch (Failure errorValue) {
+        print(errorValue.message);
     }
 }

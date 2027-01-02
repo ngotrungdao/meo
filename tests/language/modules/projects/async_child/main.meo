@@ -2,16 +2,23 @@ module async_child;
 import std.process as p;
 import std.console as io;
 
+string readOr(string fallback) {
+    io.LineResult line = io.readLine();
+    if (line.available) { return line.value; }
+    return fallback;
+}
+
 void main() {
-    if (p.argumentAt(0) == "hold") {
-        string v_line = io.readLine() ?? "";
+    if (p.argumentOr(0, "") == "hold") {
+        string lineValue = readOr("");
         return;
     }
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("hold");
-    p.ChildProcess s_child = new p.ChildProcess("probe-async_child.exe", w_args);
-    io.print(s_child.waitAsync(p.StreamReady.Stdout, 5) == p.StreamReady.none);
-    io.print(s_child.waitAsync(p.StreamReady.Exit, 5) == p.StreamReady.none);
-    io.print(s_child.exitCode() == null);
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("hold");
+    own p.ChildProcess childOwner = new p.ChildProcess("probe-async_child.exe", argsView);
+    io.print(childOwner.waitAsync(p.StreamReady.Stdout, 5) == p.StreamReady.none);
+    io.print(childOwner.waitAsync(p.StreamReady.Exit, 5) == p.StreamReady.none);
+    try { childOwner.exitCode(); io.print(false); }
+    catch (p.ProcessError error) { io.print(error.operationValue == "still running" && error.codeValue == -1); }
 }

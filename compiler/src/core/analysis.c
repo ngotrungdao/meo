@@ -292,6 +292,8 @@ static int capture_function_symbol(SymbolCapture *symbols, Function *function) {
                       owner, function->name, function, ANALYSIS_TARGET_FUNCTION);
 }
 
+static const char *reference_label(Type type, const Binding *binding);
+
 static int build_occurrences(AnalysisCapture *capture, MeoAnalysisResult *result) {
     size_t maximum = capture->symbols.count + capture->events.count;
     MeoAnalysisOccurrence *items = maximum ?
@@ -353,6 +355,19 @@ static int build_occurrences(AnalysisCapture *capture, MeoAnalysisResult *result
         occurrence->role = MEO_ANALYSIS_OCCURRENCE_REFERENCE;
         const char *type = event->type != INVALID ? type_name(event->type) :
             capture->symbols.items[symbol_index].symbol.type;
+        if (event->kind == MEO_SEMANTIC_FIELD_REFERENCE && event->target) {
+            const Binding *field = event->target;
+            type = reference_label(event->type, field);
+        }
+        /* Presence belongs to this read, never to the declaration. Keep the
+           payload name usable in source while explaining the guarded path. */
+        if (event->type != INVALID && has_nullable_storage(event->type)) {
+            const char *payload = type_name(base_value_type(event->type));
+            size_t size = strlen(payload) + sizeof("guarded ");
+            char *label = allocate(size);
+            snprintf(label, size, "guarded %s", payload);
+            type = label;
+        }
         occurrence->path = copy_text(event->token.path);
         if (!strncmp(target->type, "final ", 6)) type = target->type;
         occurrence->resolved_type = copy_text(type ? type : "");
@@ -389,13 +404,22 @@ failed:
     return 0;
 }
 
-static const char *cursor_type(Type type, Class *owner) {
-    if (!owner) return type_name(type);
-    const char *role = type == WEAK ? "weak" : type == EMBEDDED ? "embed" : "strong";
-    size_t n = strlen(owner->name.text) + strlen(role) + 2;
+static const char *role_label(Type type, const char *name) {
+    const char *role = type == WEAK ? "weak" : type == EMBEDDED ? "embed" : "own";
+    size_t n = strlen(name) + strlen(role) + 2;
     char *label = allocate(n);
-    snprintf(label, n, "%s %s", role, owner->name.text);
+    snprintf(label, n, "%s %s", role, name);
     return label;
+}
+
+static const char *cursor_type(Type type, Class *owner) {
+    return owner ? role_label(type, owner->name.text) : type_name(type);
+}
+
+static const char *reference_label(Type type, const Binding *binding) {
+    if (binding->list_type && (type == OBJECT || type == WEAK || type == EMBEDDED))
+        return role_label(type, reference_type_name(binding->class_type, binding->list_type));
+    return cursor_type(type, binding->class_type);
 }
 
 static const char *cursor_parameter(TypeParameter *list, unsigned index) {
@@ -411,7 +435,7 @@ static const char *cursor_parameter(TypeParameter *list, unsigned index) {
 static const char *cursor_binding_type(Binding *p) {
     SourceRange *span = p->type == C_REPLY ? p->reply_span : NULL;
     if (!span || !span->file || span->end <= span->begin || span->end > span->file->length)
-        return cursor_type(p->type, p->class_type);
+        return reference_label(p->type, p);
     size_t length = span->end - span->begin;
     char *label = allocate(length + 1);
     memcpy(label, span->file->text + span->begin, length);
@@ -456,7 +480,7 @@ static int cursor_visible(Token at, Token name, int exported) {
 static void cursor_scope(MeoCursorQuery *q, Token at) {
     if (!at.qualified) {
         for (Binding *b = meo_context->locals; b; b = b->next)
-            cursor_value(q, b->name, "local", cursor_type(b->type, b->class_type));
+            cursor_value(q, b->name, "local", cursor_binding_type(b));
         for (ModuleImport *m = at.unit->imports; m; m = m->next)
             if (m->qualifier) cursor_value(q, m->qualifier, "module", m->name.text);
     }
@@ -536,9 +560,11 @@ static void cursor_members(MeoCursorQuery *q, Expression *call) {
         Binding *fields = call->base_call ? NULL : structure ? (is_static ? NULL : structure->fields) :
                           is_static ? owner->static_fields : owner->fields;
         for (Binding *b = fields; b; b = b->next)
-            if (cursor_access(b->declaring_class ? b->declaring_class : owner, structure,
+            if (receive_member_available(structure, b->name,
+                                         left->kind == VARIABLE ? find_local(left->token.text) : NULL) &&
+                cursor_access(b->declaring_class ? b->declaring_class : owner, structure,
                               b->name, b->protected_member, receiver, !is_static))
-                cursor_value(q, b->name, "field", cursor_type(b->type, b->class_type));
+                cursor_value(q, b->name, "field", cursor_binding_type(b));
         for (Function *f = structure ? structure->methods : owner->methods; f; f = f->next)
             if (!constructor_this && !!f->static_method == is_static &&
                 (!call->base_call || base_method_callable(f)) &&
@@ -579,7 +605,7 @@ static int capture_symbols(void *data) {
             for (Binding *field = is_static ? class_type->static_fields : class_type->fields;
                  field; field = field->next) {
                 Token token = field->declaration.text ? field->declaration : class_type->name;
-                if (!symbol_add(symbols, "field", field->name, type_name(field->type),
+                if (!symbol_add(symbols, "field", field->name, cursor_binding_type(field),
                                 class_type->name.text, token, field,
                                 ANALYSIS_TARGET_FIELD))
                     return 0;

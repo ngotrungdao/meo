@@ -65,8 +65,8 @@ def exercise(compiler, root):
     put(pkg / "meo.toml", '[package]\nname="adder"\nkind="library"\n[native]\n'
         'headers=["api.h"]\nlibraries=["library.a"]\n')
     entry = pkg / "src/adder/main.meo"
-    put(entry, 'module adder;\nextern "C" c_int simple_add(c_int v_x, c_int v_y);\n'
-        'extern "C" float32 sample(float32 v_x);\n'
+    put(entry, 'module adder;\nextern "C" c_int simple_add(c_int xValue, c_int yValue);\n'
+        'extern "C" float32 sample(float32 xValue);\n'
         'public int64 sum() { unsafe { if (sample(1.5) == 3.0) { return simple_add(4,5); } return 0; } }\n')
     source.unlink()
     (root / "inner.a").unlink()

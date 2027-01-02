@@ -1,8 +1,8 @@
 module reject_decoder_write;
 import std.native as codec;
 
-T identity<T : value>(T v_item) { return v_item; }
+T identity<T : value>(T itemValue) { return itemValue; }
 void main() {
-    codec.Utf8Decoder s_decoder = new codec.Utf8Decoder();
-    s_decoder[0] = 1;
+    own codec.Utf8Decoder decoder = new codec.Utf8Decoder();
+    decoder[0] = 1;
 }

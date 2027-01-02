@@ -1,16 +1,16 @@
-import std.console { print }; interface Mapper { T map<T : value>(T v_input); }
+import std.console { print }; interface Mapper { T map<T : value>(T inputValue); }
 class Worker implements Mapper {
-    T map<T : value>(T v_input) { return relay(v_input); }
+    T map<T : value>(T inputValue) { return relay<T>(inputValue); }
 }
-T relay<T : value>(T v_input) { return v_input; }
-int64 via(Mapper w_mapper) { return w_mapper?.map(7) ?? 0; }
+T relay<T : value>(T inputValue) { return inputValue; }
+int64 via(weak Mapper mapper) { return mapper?.map(7) ?? 0; }
 
-T zero<T : numeric>() { T v_value; return v_value; }
+T zero<T : numeric>() { T valueData; return valueData; }
 void main() {
-    Worker s_worker = new Worker();
-    Worker w_worker = s_worker;
-    print(via(w_worker));
-    List<int64> s_items = new List<int64>();
-    s_items.add(zero());
-    print(s_items[0]);
+    own Worker workerOwner = new Worker();
+    weak Worker worker = &workerOwner;
+    print(via(worker));
+    own List<int64> items = new List<int64>();
+    items.add(zero());
+    print(items[0]);
 }

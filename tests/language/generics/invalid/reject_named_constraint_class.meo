@@ -1,4 +1,4 @@
 interface Reader { int64 read(); }
 class Other {}
-class Holder<T : Reader> { T w_item; }
-void main() { Holder<Other> s_holder = new Holder<Other>(); }
+class Holder<T : Reader> { weak T itemView; }
+void main() { own Holder<Other> holder = new Holder<Other>(); }

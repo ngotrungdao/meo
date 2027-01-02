@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** navigation · **Owner:** project
 
+For the [Phase 48 value and ownership changes](language/nullable.md#phase-48-contract), see the [migration guide](guides/migration.md#phase-48-migration).
+
 **New to Meo?** [Install the tools](getting-started/installation.md),
 [run a first program](getting-started/first-program.md), then
 [create a project](getting-started/projects.md). Check [current support](status.md)
@@ -14,8 +16,8 @@ before choosing a target.
 | Learn by example | [Getting started](getting-started/README.md) | [Examples](getting-started/examples.md) |
 | Resolve a language question | [Language reference](language/README.md) | [Rule precedence](language/principles.md#which-rule-governs) |
 | Look up syntax or a method | [Keywords, operators and symbols](language/symbols.md) | [Collection methods](language/collections.md#built-in-method-index) |
-| Choose `v_`, `s_`, `w_` or `e_` | [Memory and ownership](memory/README.md) | [Lifetime](memory/lifetime.md) |
-| Check a nullable read or final write | [Nullable values](language/nullable.md) | [Variables](language/variables.md#final-values) |
+| Choose a value, `own`, `weak` or `embed` | [Memory and ownership](memory/README.md) | [Lifetime](memory/lifetime.md) |
+| Resolve a guarded read or check a final write | [Guarded access](language/nullable.md) | [Variables](language/variables.md#final-values) |
 | Use types in collections | [Generics](language/generics.md) | [Collections](language/collections.md) |
 | Share work across isolates | [Concurrency](concurrency/README.md) | [Channels](concurrency/channels.md) and [records](language/records.md) |
 | Understand static initialization | [Static state](language/static.md) | [Isolates](concurrency/isolates.md) |

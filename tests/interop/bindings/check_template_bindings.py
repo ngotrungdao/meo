@@ -16,7 +16,7 @@ from tests.runtime.cases.run_runtime_cases import FIXTURES, audit_allocations
 
 def check_forwarding(tool, cc, root, header, body):
     src, out, exe = root / "forward.meo", root / "program.c", root / "forward.exe"
-    source = 'exception Wrong {} void main() { string v_s = "\u00e9"; string v_t = `${v_s}`;'
+    source = 'exception Wrong {} void main() { string s = "\u00e9"; string tValue = `${s}`;'
     append = "out->append(out->context, part.bytes, part.length);"
     invalid = r'out->append(out->context, "\xff", 1);'
     # Observe validation calls in disposable generated C, independent of timing.
@@ -29,8 +29,8 @@ def check_forwarding(tool, cc, root, header, body):
         (append + invalid, 1, True),
         (r'out->append(out->context, "\xc3", 1); out->append(out->context, "\xa9", 1);', 1, False),
     ]:
-        expected_value = "v_s + v_s" if replacement == append + append else "v_s"
-        src.write_text(source + "if (v_t != " + expected_value + ") { throw Wrong(); } }",
+        expected_value = "s + s" if replacement == append + append else "s"
+        src.write_text(source + "if (tValue != " + expected_value + ") { throw Wrong(); } }",
                        encoding="utf-8")
         header.write_text(body.replace(append, replacement), encoding="utf-8")
         emit(tool, src, out)
@@ -55,10 +55,10 @@ def check(tool, cc, root):
         ('``', {"start", "finish"}),
         ('`literal`', {"start", "literal", "finish"}),
         ('`${null}`', {"start", "null", "finish"}),
-        ('`${v_text}${7}`', {"start", "text", "finish"}),
+        ('`${textValue2}${7}`', {"start", "text", "finish"}),
     ]:
-        src.write_text('void dead() { string v_s = `${false}`; } '
-                       'void main() { string v_text = "x"; string v_out = ' + expression + '; }')
+        src.write_text('void dead() { string s = `${false}`; } '
+                       'void main() { string textValue2 = "x"; string outValue = ' + expression + '; }')
         emit(tool, src, out)
         code = out.read_text(encoding="utf-8")
         for name in ("start", "finish", "literal", "text", "null"):
@@ -101,21 +101,21 @@ def check(tool, cc, root):
     src.write_text("""
 exception Wrong {}
 exception Stop {}
-class Trace { static int64 v_n = 0; }
-int64 step(int64 v_n) { Trace.v_n = Trace.v_n * 10 + v_n; return v_n; }
+class Trace { static int64 nValue = 0; }
+int64 step(int64 nValue) { Trace.nValue = Trace.nValue * 10 + nValue; return nValue; }
 int64 stop() { throw Stop(); }
 void main() {
     try {
-        string v_skip = `${stop()}${step(3)}`;
+        string skip = `${stop()}${step(3)}`;
         throw Wrong();
-    } catch (Stop v_error) { if (Trace.v_n != 0) { throw Wrong(); } }
+    } catch (Stop errorValue) { if (Trace.nValue != 0) { throw Wrong(); } }
     try {
-        string v_result = `${step(1)}:abcdefghijklmnopqrstuvwxyz:${null}:${step(2)}`;
-        if (v_result != "[1:abcdefghijklmnopqrstuvwxyz:none:2]") { throw Wrong(); }
-    } catch (OutOfMemoryException v_oom) {
-        if (Trace.v_n != 12) { throw Wrong(); }
+        string resultValue = `${step(1)}:abcdefghijklmnopqrstuvwxyz:${null}:${step(2)}`;
+        if (resultValue != "[1:abcdefghijklmnopqrstuvwxyz:none:2]") { throw Wrong(); }
+    } catch (OutOfMemoryException oom) {
+        if (Trace.nValue != 12) { throw Wrong(); }
     }
-    if (Trace.v_n != 12) { throw Wrong(); }
+    if (Trace.nValue != 12) { throw Wrong(); }
 }
 """)
     emit(tool, src, out)

@@ -90,14 +90,14 @@ def main():
             pattern = rf"({outer} {variable} = [^\n]+;\n)"
             text, count = re.subn(
                 pattern, rf"\1            if (inject_kind == {kind}) "
-                         rf"{variable}.v_inner.v_ch = UINT32_C(0x110000);\n", text)
+                         rf"{variable}.innerValue.chValue = UINT32_C(0x110000);\n", text)
             if count != 1:
                 raise RuntimeError(f"Unexpected nested output staging site: {variable} ({count})")
         pattern = (r"(MEO_LIBRARY_EXPORT int32_t meo_p5_stage_update_outer_array\("
                    r".*?\bpublic_value_0 = [^\n]+;\n)")
         text, count = re.subn(
             pattern, r"\1                        if (inject_kind == 3) "
-                     r"public_value_0.v_inner.v_ch = UINT32_C(0x110000);\n",
+                     r"public_value_0.innerValue.chValue = UINT32_C(0x110000);\n",
             text, flags=re.DOTALL)
         if count != 1:
             raise RuntimeError(f"Unexpected struct array staging site: {count}")

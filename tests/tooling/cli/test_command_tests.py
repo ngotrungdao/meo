@@ -10,7 +10,7 @@ import tempfile
 
 APP = """module {name};
 import std.console {{ print }};
-public int64 add(int64 v_a, int64 v_b) {{ return v_a + v_b; }}
+public int64 add(int64 aValue, int64 bValue) {{ return aValue + bValue; }}
 void main() {{ print("APP MAIN"); }}
 """
 

@@ -30,7 +30,7 @@ def run(cwd, *args, error=None):
 
 def debug(app, driver, source):
     line = next(i for i, text in enumerate(source.read_text().splitlines(), 1)
-                if "s_app.theme(" in text)
+                if "app.theme(" in text)
     print("LLDB DAP", run(app, driver, "debug", "--adapter-path"), flush=True)
     log = app.parent / "dap.log"
     dap = Dap([str(driver), "debug", "--dap", "--", "--demo"], app, log)
@@ -85,7 +85,7 @@ def test(work, compiler, archive, debugger):
         raise RuntimeError("wrong module")
     # The starter's 400 px window gives the help label 350 px before
     # padding. The 16 px bitmap font advances 12 px per scalar.
-    hints = re.findall(r'w_ui\?\.label\("([^"]+)"\)', src.read_text())
+    hints = re.findall(r'context\?\.label\("([^"]+)"\)', src.read_text())
     if len(hints) != 1 or len(hints[0]) * 12 > 340:
         raise RuntimeError("missing or clipped keyboard hint in counter")
     run(work, *cmd, "create", "tally", error="existing files were preserved")

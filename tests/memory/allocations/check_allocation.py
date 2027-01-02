@@ -13,9 +13,9 @@ import tempfile
 ROOT = TESTS.parent
 PROGRAM = '''exception Wrong {}
 void main() {
-    string v_a = "  long text  ".trim();
-    string v_b = v_a.trimSpace().trim();
-    if (v_a != "long text" || v_b != "long text") { throw Wrong(); }
+    string aValue = "  long text  ".trim();
+    string bValue = aValue.trimSpace().trim();
+    if (aValue != "long text" || bValue != "long text") { throw Wrong(); }
 }
 '''
 

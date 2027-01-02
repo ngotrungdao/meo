@@ -2,44 +2,44 @@ module scratch;
 
 extern "C" struct ScratchStream;
 extern "C" c_owned ScratchStream scratch_open();
-extern "C" c_int scratch_close(c_release_if_nonzero c_inout ScratchStream v_file);
-extern "C" int64 scratch_store(c_inout ScratchStream v_file, int64 v_byte);
-extern "C" int64 scratch_load(c_inout ScratchStream v_file);
+extern "C" c_int scratch_close(c_release_if_nonzero c_inout ScratchStream fileValue);
+extern "C" int64 scratch_store(c_inout ScratchStream fileValue, int64 byteValue);
+extern "C" int64 scratch_load(c_inout ScratchStream fileValue);
 
-exception ScratchError { int64 v_stage; }
+exception ScratchError { int64 stage; }
 
 class ScratchFile {
-    NativeResource<scratch_close> e_file;
+    embed NativeResource<scratch_close> file;
 
     constructor() {
         unsafe {
-            NativeResource s_file = new NativeResource(scratch_open(), scratch_close);
-            if (s_file.isOpen() == false) { throw ScratchError(1); }
-            this.e_file = transfer s_file;
+            own NativeResource fileOwner = new NativeResource(scratch_open(), scratch_close);
+            if (fileOwner.isOpen() == false) { throw ScratchError(1); }
+            this.file = transfer fileOwner;
         }
     }
 
-    void store(int64 v_byte) {
-        if (v_byte < 0 || v_byte > 255) { throw ScratchError(2); }
+    void store(int64 byteValue) {
+        if (byteValue < 0 || byteValue > 255) { throw ScratchError(2); }
         unsafe {
-            if (scratch_store(this?.e_file, v_byte) != 0) { throw ScratchError(3); }
+            if (scratch_store(this?.file, byteValue) != 0) { throw ScratchError(3); }
         }
     }
 
     int64 load() {
-        unsafe { return scratch_load(this?.e_file); }
+        unsafe { return scratch_load(this?.file); }
     }
 
     void close() {
-        if ((this?.e_file.close() ?? 0) != 0) { throw ScratchError(5); }
+        if ((this?.file.close() ?? 0) != 0) { throw ScratchError(5); }
     }
 }
 
-export "C" int64 roundtrip(int64 v_byte) {
-    ScratchFile s_file = new ScratchFile();
-    s_file.store(v_byte);
-    int64 v_result = s_file.load();
-    if (v_result < 0) { throw ScratchError(4); }
-    s_file.close();
-    return v_result;
+export "C" int64 roundtrip(int64 byteValue) {
+    own ScratchFile fileOwner = new ScratchFile();
+    fileOwner.store(byteValue);
+    int64 resultValue = fileOwner.load();
+    if (resultValue < 0) { throw ScratchError(4); }
+    fileOwner.close();
+    return resultValue;
 }

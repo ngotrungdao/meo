@@ -1,9 +1,9 @@
-interface Consumer<T : object> { void use(T w_item); }
+interface Consumer<T : object> { void use(weak T itemView); }
 class Base {}
 class Child extends Base {}
-class ChildConsumer implements Consumer<Child> { void use(Child w_item) {} }
+class ChildConsumer implements Consumer<Child> { void use(weak Child itemView) {} }
 void main() {
-    ChildConsumer s_consumer = new ChildConsumer();
-    Consumer<Child> w_child = s_consumer;
-    Consumer<Base> w_base = w_child;
+    own ChildConsumer consumer = new ChildConsumer();
+    weak Consumer<Child> childView = &consumer;
+    weak Consumer<Base> baseView = childView;
 }

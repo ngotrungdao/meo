@@ -14,25 +14,25 @@ from tests.compiler.analysis.frontend_baseline import check, ledger, run
 
 ROOT = TESTS.parent
 HEADER = """import std.console { print };
-interface Echo<T : value> { T echo(T v_input); }
+interface Echo<T : value> { T echo(T inputValue); }
 class Impl implements Echo<string> {
-    string echo(string v_input) { return v_input; }
+    string echo(string inputValue) { return inputValue; }
 }
 alias Apply<T : value> = T Function(T);
-string direct(string v_input) { return v_input; }
-T keep<T : value>(T v_input) { return v_input; }
+string direct(string inputValue) { return inputValue; }
+T keep<T : value>(T inputValue) { return inputValue; }
 void main() {
-    Impl s_impl = new Impl();
-    Echo<string> w_echo = s_impl;
-    Apply<string> v_apply = keep<string>;
-    string v_input = "saved";
+    own Impl impl = new Impl();
+    weak Echo<string> echo = &impl;
+    Apply<string> apply = keep<string>;
+    string inputValue = "saved";
 """
 PATHS = {
-    "ordinary": "direct(v_input)",
-    "inferred": "keep(v_input)",
-    "explicit": "keep<string>(v_input)",
-    "interface": '(w_echo?.echo(v_input) ?? "expired")',
-    "alias": '(v_apply(v_input) ?? "expired")',
+    "ordinary": "direct(inputValue)",
+    "inferred": "keep(inputValue)",
+    "explicit": "keep<string>(inputValue)",
+    "interface": '(echo?.echo(inputValue) ?? "expired")',
+    "alias": '(apply(inputValue) ?? "expired")',
 }
 
 
@@ -57,9 +57,9 @@ def main():
         cc = [bins / "clang.exe", "--no-default-config", "--target=x86_64-w64-windows-gnu",
               "--sysroot=" + str(tool / "mingw"), "--ld-path=" + str(bins / "ld.lld.exe"),
               "-rtlib=libgcc", "-static"]
-    good = HEADER + "".join(f"    string v_{k} = {v};\n" for k, v in PATHS.items())
-    good += '    v_input = "changed";\n'
-    good += "".join(f"    print(v_{k});\n" for k in PATHS) + "}\n"
+    good = HEADER + "".join(f"    string field{k} = {v};\n" for k, v in PATHS.items())
+    good += '    inputValue = "changed";\n'
+    good += "".join(f"    print(field{k});\n" for k in PATHS) + "}\n"
     results = {}
     for label in ("reference", "candidate"):
         cmd = [getattr(args, label).resolve(), "--emit-c", src, generated]
@@ -79,7 +79,7 @@ def main():
         result = ledger(exe, out, "\n".join(["saved"] * len(PATHS)), ["count"])
         result["errors"] = {}
         for key, call in PATHS.items():
-            src.write_bytes((HEADER + "    int64 v_bad = " + call + ";\n}\n").encode())
+            src.write_bytes((HEADER + "    int64 badValue = " + call + ";\n}\n").encode())
             p, _ = run(cmd, out, 1)
             check("expected int64, got string" in p.stderr, (key, p.stderr))
             check(generated.read_bytes() == before, key)

@@ -1,2 +1,2 @@
-void read<T : value>(List<T> w_list) { for (int64 v_item in w_list) {} }
-void main() { List<string> s_words = new List<string>(); List<string> w_words = s_words; read(w_words); }
+void read<T : value>(weak List<T> listView) { for (int64 itemValue in listView) {} }
+void main() { own List<string> wordsOwner = new List<string>(); weak List<string> words = &wordsOwner; read(words); }

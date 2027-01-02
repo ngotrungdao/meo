@@ -1,4 +1,4 @@
-"""Check the public string method surface without importing any package."""
+"""Check string methods and the explicit std.text parsing adapters."""
 from pathlib import Path
 
 if not __package__:
@@ -86,7 +86,8 @@ for _suffix, _literal in PARSERS.items():
         "Char4": ("char4", "meo_text_try_parse_char4"),
     }[_suffix]
     EXPECTATIONS[f"parse{_suffix}()"] = (_result_type, _helper)
-    EXPECTATIONS[f"tryParse{_suffix}()"] = (_result_type + "?", _helper)
+    EXPECTATIONS[f"tryParse{_suffix}()"] = (
+        f"text.Parse{_suffix}Result", "meo_text_try_parse_uint64" if _suffix.startswith("UInt") else _helper)
 
 
 SCALAR_DEPENDENCIES = {
@@ -103,21 +104,22 @@ def signature(call):
 
 
 def program():
+    yield "import std.text;"
     yield "exception Failed {}"
-    yield "void check(bool v_ok) { if (!v_ok) { throw Failed(); } }"
+    yield "void check(bool okValue) { if (!okValue) { throw Failed(); } }"
     yield "void main() {"
     for method, result in METHODS.items():
         yield f'    check("ab".{method} == {result});'
     for suffix, literal in PARSERS.items():
         kind = suffix.lower()
-        yield f'    {kind} v_{kind} = "{literal}".parse{suffix}();'
-        yield f'    {kind}? v_try_{kind} = "{literal}".tryParse{suffix}();'
-        yield f'    check(v_{kind}.toString() == "{literal}" && v_try_{kind} == v_{kind});'
-        yield f'    check("??".tryParse{suffix}() == null);'
-        yield f'    bool v_seen_{kind} = false;'
+        yield f'    {kind} field{kind} = "{literal}".parse{suffix}();'
+        yield f'    text.Parse{suffix}Result try_{kind} = text.tryParse{suffix}("{literal}");'
+        yield f'    check(field{kind}.toString() == "{literal}" && try_{kind}.success && try_{kind}.value == field{kind});'
+        yield f'    text.Parse{suffix}Result invalid_{kind} = text.tryParse{suffix}("??"); check(!invalid_{kind}.success);'
+        yield f'    bool seen_{kind} = false;'
         yield f'    try {{ "??".parse{suffix}(); }}'
-        yield f'    catch (ConversionError v_error_{kind}) {{ v_seen_{kind} = true; }}'
-        yield f'    check(v_seen_{kind});'
+        yield f'    catch (ConversionError error_{kind}) {{ seen_{kind} = true; }}'
+        yield f'    check(seen_{kind});'
     yield "}"
 
 
@@ -127,16 +129,16 @@ def invalid_calls():
         arity = 0 if params == ")" else params.count(",") + 1
         yield f'"ab".{name}(' + ("" if arity else "1") + ")", f"expects {arity} argument(s)"
     for suffix in PARSERS:
-        for prefix in ("parse", "tryParse"):
-            yield f'"7".{prefix}{suffix}(1)', "expects 0 argument(s)"
-    yield '"ab".slice(v_start = 0, v_end = 1)', "string methods use positional arguments"
-    yield '"7".parseInt64(v_radix = 10)', "string methods use positional arguments"
-    yield 'v_text.trim()', "expected non-null string, got nullable string"
-    yield 'v_text?.trim()', "string methods use '.' on a non-null string"
+        yield f'"7".parse{suffix}(1)', "expects 0 argument(s)"
+        yield f'"7".tryParse{suffix}()', "unknown string method"
+    yield '"ab".slice(startValue = 0, endValue = 1)', "string methods use positional arguments"
+    yield '"7".parseInt64(radixValue = 10)', "string methods use positional arguments"
+    yield 'inputs[0].trim()', "expected non-null string, got nullable string"
+    yield 'textValue2?.trim()', "string methods use '.' on a non-null string"
     yield '"ab".contains(true)', "expected string, got bool"
     yield '"ab".slice(0,\n        true)', "expected int64, got bool"
     yield '"ab"?.trim()', "string methods use '.' on a non-null string"
-    yield '"ab".tryParseInt64<int64>()', "is not generic"
+    yield '"ab".parseInt64<int64>()', "is not generic"
     yield '"ab".toUpper<int64>()', "is not generic"
     yield '"ab".parseint64()', "unknown string method"
     yield '"ab".repeat("2")', "expected int64"
@@ -148,37 +150,37 @@ def invalid_calls():
 
 def interaction_program():
     return """exception Failed {}
-void check(bool v_ok) { if (!v_ok) { throw Failed(); } }
+void check(bool okValue) { if (!okValue) { throw Failed(); } }
 alias TextReader = string Function();
 alias Transform<T : value> = T Function(T);
-T identity<T : value>(T v_item) { return v_item; }
+T identity<T : value>(T itemValue) { return itemValue; }
 string explode() { throw Failed(); }
 class TextOps {
-    int64 v_calls;
-    static int64 v_initialized = seed();
+    int64 callsValue;
+    static int64 initialized = seed();
     int64 run() { return 7; }
     int64 parseInt64() { return 99; }
-    string next(string v_text) { this?.v_calls = this?.v_calls + 1; return v_text; }
+    string next(string textValue2) { this?.callsValue = (this?.callsValue ?? 0) + 1; return textValue2; }
 }
 int64 seed() { return 12; }
 string unused() { return "dead".normalizeNFKD(); }
 void main() {
-    string v_text = " 42 ";
-    TextReader s_reader = () { return " 42 "; };
-    check(s_reader().trim().parseInt64() == 42);
-    check(v_text.trim().parseInt64() == 42);
-    check(identity(v_text.trim()).contains("42"));
-    Transform<string> v_identity = identity;
-    check((v_identity("callback") ?? "") == "callback");
-    TextOps s_ops = new TextOps();
-    check(s_ops.parseInt64() == 99);
-    check(s_ops.run() == 7 && TextOps.v_initialized == 12);
-    string v_result = s_ops.next("ab").replace(s_ops.next("a"), "x", 1);
-    check(v_result == "xb" && s_ops.v_calls == 2);
-    bool v_caught = false;
+    string textValue2 = " 42 ";
+    own TextReader readerOwner = () { return " 42 "; };
+    check(readerOwner().trim().parseInt64() == 42);
+    check(textValue2.trim().parseInt64() == 42);
+    check(identity(textValue2.trim()).contains("42"));
+    Transform<string> identityValue = identity;
+    check((identityValue("callback") ?? "") == "callback");
+    own TextOps ops = new TextOps();
+    check(ops.parseInt64() == 99);
+    check(ops.run() == 7 && TextOps.initialized == 12);
+    string resultValue = ops.next("ab").replace(ops.next("a"), "x", 1);
+    check(resultValue == "xb" && ops.callsValue == 2);
+    bool caught = false;
     try { identity(explode()).trim(); }
-    catch (Failed v_error) { v_caught = true; }
-    check(v_caught);
+    catch (Failed errorValue) { caught = true; }
+    check(caught);
 }
 """
 
@@ -203,13 +205,14 @@ def main():
         calls = {signature(method)[0]: f'"ab".{method}' for method in METHODS}
         calls.update({f"parse{suffix}()": f'"{literal}".parse{suffix}()'
                       for suffix, literal in PARSERS.items()})
-        calls.update({f"tryParse{suffix}()": f'"{literal}".tryParse{suffix}()'
+        calls.update({f"tryParse{suffix}()": f'text.tryParse{suffix}("{literal}")'
                       for suffix, literal in PARSERS.items()})
         if len(calls) != 58 or set(calls) != set(expectations):
             raise RuntimeError("The method, signature and dependency inventory must contain the same 58 spellings")
         for call in calls:
             result_type, helper = expectations[call]
-            src.write_text(f"{result_type} v_result() {{ return {calls[call]}; }}\n"
+            src.write_text(("import std.text;\n" if call.startswith("tryParse") else "") +
+                           f"{result_type} resultValue() {{ return {calls[call]}; }}\n"
                            f"void main() {{ {calls[call]}; }}", encoding="utf-8")
             for command in (emit, [args.cc.resolve(), "-std=c99", "-fsyntax-only",
                                    "-Werror=implicit-function-declaration", out]):
@@ -245,7 +248,7 @@ def main():
         saved = out.read_bytes()
         count = 0
         for call, expected in invalid_calls():
-            source = "void main() {\n    string? v_text;\n    " + call + ";\n}"
+            source = "void main() {\n    string textValue2 = \"\"; own Map<int64,string> inputs = new Map<int64,string>();\n    " + call + ";\n}"
             src.write_text(source, encoding="utf-8")
             status, text = run_command(emit, root)
             # V1 reports file and line only. The multiline case points at the bad argument.
@@ -267,7 +270,7 @@ def main():
         code = out.read_text(encoding="utf-8")
         if "meo_text_nfkd" in code or "meo_text_normalize_nfkd" in code:
             raise RuntimeError("dead function's normalization helper was emitted")
-        print(f"PASS {len(METHODS) + 2 * len(PARSERS)} string methods and {count} diagnostics")
+        print(f"PASS {len(METHODS) + 2 * len(PARSERS)} string methods and parsing adapters with {count} diagnostics")
 
 
 if __name__ == "__main__":

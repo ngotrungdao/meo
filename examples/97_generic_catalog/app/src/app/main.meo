@@ -2,29 +2,29 @@ module app;
 import std.console { print };
 import catalog;
 
-class Book { string v_title; }
+class Book { string title; }
 
 void main() {
-    Map<int64, string> s_titles = new Map<int64, string>();
-    Map<int64, string> w_titles = s_titles;
-    catalog.Entry<int64, string> s_entry = new catalog.Entry<int64, string>(7, "Dune");
-    catalog.add(w_titles, s_entry.v_key, s_entry.v_value);
-    s_entry.v_value = "Edited";
-    print(s_titles[7] ?? "missing");
+    own Map<int64, string> titles = new Map<int64, string>();
+    weak Map<int64, string> titlesView = &titles;
+    own catalog.Entry<int64, string> entry = new catalog.Entry<int64, string>(7, "Dune");
+    catalog.add(titlesView, entry.keyValue, entry.valueData);
+    entry.valueData = "Edited";
+    print(titles[7] ?? "missing");
 
-    Map<string, int64> s_stock = new Map<string, int64>();
-    Map<string, int64> w_stock = s_stock;
-    catalog.add<string, int64>(w_stock, "Dune", 3);
-    print(s_stock["Dune"] ?? 0);
+    own Map<string, int64> stock = new Map<string, int64>();
+    weak Map<string, int64> stockView = &stock;
+    catalog.add<string, int64>(stockView, "Dune", 3);
+    print(stock["Dune"] ?? 0);
 
-    Book w_saved;
+    weak Book saved;
     {
-        Book s_book = new Book();
-        Book w_book = s_book;
-        s_book.v_title = "Dune";
-        catalog.Selection<Book> s_choice = new catalog.Selection<Book>(w_book);
-        w_saved = s_choice.current();
-        print(w_saved?.v_title ?? "missing");
+        own Book book = new Book();
+        weak Book bookView = &book;
+        book.title = "Dune";
+        own catalog.Selection<Book> choiceOwner = new catalog.Selection<Book>(bookView);
+        saved = choiceOwner.current();
+        print(saved?.title ?? "missing");
     }
-    print(w_saved == null);
+    print(saved == null);
 }

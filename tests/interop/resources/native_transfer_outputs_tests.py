@@ -18,21 +18,21 @@ from tests.support.test_support import build_windows_executable, run_command
 ROOT = TESTS.parent
 FIXTURES = TESTS
 DECL = "import std.console { print }; " + '''
-extern "C" struct Combo { char4 v_ch as "ch"; c_int v_mode as "mode"; }
-extern "C" c_owned Combo combo_open(c_int v_mode);
-extern "C" void combo_close(c_inout Combo v_p);
-extern "C" c_owned Combo combo_direct(c_take_if_nonnull Combo v_p, c_int v_mode);
-extern "C" c_owned Combo combo_direct_null(c_take_if_null Combo v_p, c_int v_mode);
-extern "C" c_int combo_literal_eq(c_take_if_eq(-7) Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, c_owned_out Combo v_c, c_inout char4 v_ch, c_inout c_uintmax_t[] v_values, c_int v_mode);
-extern "C" c_int combo_literal_ne(c_take_if_ne(-7) Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, c_owned_out Combo v_c, c_inout char4 v_ch, c_inout c_uintmax_t[] v_values, c_int v_mode);
-extern "C" c_owned Combo combo_pair(c_take_if_null Combo v_a, c_take_if_nonnull Combo v_b, c_owned_out Combo v_out, c_int v_mode);
-extern "C" c_owned Combo combo_pair_always(c_take_always Combo v_a, c_take_if_nonnull Combo v_b, c_owned_out Combo v_out, c_int v_mode);
-extern "C" c_int combo_partial(c_owned_out Combo v_a, c_owned_out Combo v_b);
-extern "C" c_int combo_mixed(c_take_if_nonzero Combo v_input, c_owned_out_if_zero Combo v_out, c_int v_result);
+extern "C" struct Combo { char4 chValue as "ch"; c_int modeValue as "mode"; }
+extern "C" c_owned Combo combo_open(c_int modeValue);
+extern "C" void combo_close(c_inout Combo p);
+extern "C" c_owned Combo combo_direct(c_take_if_nonnull Combo p, c_int modeValue);
+extern "C" c_owned Combo combo_direct_null(c_take_if_null Combo p, c_int modeValue);
+extern "C" c_int combo_literal_eq(c_take_if_eq(-7) Combo p, c_owned_out Combo aValue, c_owned_out Combo bValue, c_owned_out Combo cValue, c_inout char4 chValue, c_inout c_uintmax_t[] valuesValue, c_int modeValue);
+extern "C" c_int combo_literal_ne(c_take_if_ne(-7) Combo p, c_owned_out Combo aValue, c_owned_out Combo bValue, c_owned_out Combo cValue, c_inout char4 chValue, c_inout c_uintmax_t[] valuesValue, c_int modeValue);
+extern "C" c_owned Combo combo_pair(c_take_if_null Combo aValue, c_take_if_nonnull Combo bValue, c_owned_out Combo outValue, c_int modeValue);
+extern "C" c_owned Combo combo_pair_always(c_take_always Combo aValue, c_take_if_nonnull Combo bValue, c_owned_out Combo outValue, c_int modeValue);
+extern "C" c_int combo_partial(c_owned_out Combo aValue, c_owned_out Combo bValue);
+extern "C" c_int combo_mixed(c_take_if_nonzero Combo inputValue, c_owned_out_if_zero Combo outValue, c_int resultValue);
 '''
-PARAMS = ('Combo v_p, c_owned_out Combo v_a, c_owned_out Combo v_b, '
-          'c_owned_out Combo v_c, c_inout char4 v_ch, '
-          'c_inout c_uintmax_t[] v_values, c_int v_mode')
+PARAMS = ('Combo p, c_owned_out Combo aValue, c_owned_out Combo bValue, '
+          'c_owned_out Combo cValue, c_inout char4 chValue, '
+          'c_inout c_uintmax_t[] valuesValue, c_int modeValue')
 for result, name, policy in (
     ("bool", "combo_call", "true"), ("c_int", "combo_status", "nonzero"),
     ("void", "combo_always", "always"),
@@ -58,25 +58,25 @@ for result, name in (("_Bool", "combo_call"), ("int", "combo_status"),
                      ("struct Combo *", "combo_factory_null"),
                      ("int", "combo_literal_eq"), ("int", "combo_literal_ne")):
     HEADER += f"{result} {name}({CPARAMS});\n"
-ARGS = "transfer s_input, s_a, s_b, s_c, v_ch, s_values, v_mode"
+ARGS = "transfer inputOwner, aOwner, bOwner, cOwner, chValue, valuesOwner, modeValue"
 BODY = '''
-    NativeResource s_input = new NativeResource(combo_open(v_mode), combo_close);
-    NativeResource s_a = new NativeResource(null, combo_close);
-    NativeResource s_b = new NativeResource(null, combo_close);
-    NativeResource s_c = new NativeResource(null, combo_close);
-    char4 v_ch = 'A';
-    List<uint64> s_values = new List<uint64>(); s_values.add(4);
-    if (v_factory) {
-        if (v_mode == 0 || v_mode == 6 || v_mode == 12 || v_mode == 16 || v_mode == 20) {
-            NativeResource s_f_null = new NativeResource(combo_factory_null(ARGS), combo_close);
-            NativeBuffer s_post_null = new NativeBuffer(1);
+    own NativeResource inputOwner = new NativeResource(combo_open(modeValue), combo_close);
+    own NativeResource aOwner = new NativeResource(null, combo_close);
+    own NativeResource bOwner = new NativeResource(null, combo_close);
+    own NativeResource cOwner = new NativeResource(null, combo_close);
+    char4 chValue = 'A';
+    own List<uint64> valuesOwner = new List<uint64>(); valuesOwner.add(4);
+    if (factoryValue) {
+        if (modeValue == 0 || modeValue == 6 || modeValue == 12 || modeValue == 16 || modeValue == 20) {
+            own NativeResource f_null = new NativeResource(combo_factory_null(ARGS), combo_close);
+            own NativeBuffer post_null = new NativeBuffer(1);
         } else {
-            NativeResource s_f = new NativeResource(combo_factory(ARGS), combo_close);
-            NativeBuffer s_post_factory = new NativeBuffer(1);
+            own NativeResource fOwner = new NativeResource(combo_factory(ARGS), combo_close);
+            own NativeBuffer post_factory = new NativeBuffer(1);
         }
     } else {
         combo_call(ARGS);
-        NativeBuffer s_post_call = new NativeBuffer(1);
+        own NativeBuffer post_call = new NativeBuffer(1);
     }
 '''.replace("ARGS", ARGS)
 
@@ -125,27 +125,27 @@ def check(compiler, cc, asan=False):
                 raise RuntimeError(f"emit failed: {status}\n{text}")
 
         # Both source argument orders must reject a single owner used twice.
-        for call in (ARGS.replace("s_a", "s_input"),
-                     ARGS.replace("transfer s_input, s_a", "s_a, transfer s_input")):
+        for call in (ARGS.replace("aOwner", "inputOwner"),
+                     ARGS.replace("transfer inputOwner, aOwner", "aOwner, transfer inputOwner")):
             declaration = DECL
-            if call.startswith("s_a"):
+            if call.startswith("aOwner"):
                 declaration = declaration.replace(
-                    "c_take_if_true Combo v_p, c_owned_out Combo v_a",
-                    "c_owned_out Combo v_a, c_take_if_true Combo v_p")
-                call = call.replace("s_a, transfer s_input", "s_input, transfer s_input")
-            emit(declaration + "void main() { unsafe { int64 v_mode = 1; bool v_factory = false;" +
-                 BODY[:BODY.index("    if (v_factory)")] + f"combo_call({call}); }} }}",
+                    "c_take_if_true Combo p, c_owned_out Combo aValue",
+                    "c_owned_out Combo aValue, c_take_if_true Combo p")
+                call = call.replace("aOwner, transfer inputOwner", "inputOwner, transfer inputOwner")
+            emit(declaration + "void main() { unsafe { int64 modeValue = 1; bool factoryValue = false;" +
+                 BODY[:BODY.index("    if (factoryValue)")] + f"combo_call({call}); }} }}",
                  "transfer owner cannot also be passed")
 
         # Failed acquisition, partial publication and replacement of a live owner.
         emit(DECL + """void main() { unsafe {
-            NativeResource s_old = new NativeResource(combo_open(1), combo_close);
-            NativeResource s_first = new NativeResource(null, combo_close);
-            NativeResource s_second = new NativeResource(null, combo_close);
-            print(combo_partial(s_first, s_second));
-            print(s_first.isOpen()); print(s_second.isOpen());
-            s_old = transfer s_first;
-            print(s_old.isOpen());
+            own NativeResource old = new NativeResource(combo_open(1), combo_close);
+            own NativeResource firstOwner = new NativeResource(null, combo_close);
+            own NativeResource secondOwner = new NativeResource(null, combo_close);
+            print(combo_partial(firstOwner, secondOwner));
+            print(firstOwner.isOpen()); print(secondOwner.isOpen());
+            old = transfer firstOwner;
+            print(old.isOpen());
         } }""")
         exe = root / "partial.exe"
         cbuild(exe, [FIXTURES / "memory/allocations/providers/allocation_probe.c",
@@ -164,10 +164,10 @@ def check(compiler, cc, asan=False):
             ("combo_call", 0, True, "true"), ("combo_call", 1, True, "false"),
             ("combo_call", 11, True, "true"), ("combo_call", 12, True, "false"),
         ):
-            emit(DECL + f"void main() {{ unsafe {{ int64 v_mode = {mode}; "
-                 f"bool v_factory = {str(factory).lower()};" +
+            emit(DECL + f"void main() {{ unsafe {{ int64 modeValue = {mode}; "
+                 f"bool factoryValue = {str(factory).lower()};" +
                  BODY.replace("combo_call(", name + "(") +
-                 "print(s_input.isOpen()); print(v_ch); print(s_values[0]); } }")
+                 "print(inputOwner.isOpen()); print(chValue); print(valuesOwner[0]); } }")
             simulate_wide_copyback(output)
             exe = root / "application.exe"
             cbuild(exe, [FIXTURES / "memory/allocations/providers/allocation_probe.c",
@@ -180,10 +180,10 @@ def check(compiler, cc, asan=False):
 
         for mode, expected in ((0, "0\ntrue\ntrue"), (1, "1\nfalse\nfalse")):
             emit(DECL + f'''void main() {{ unsafe {{
-                NativeResource s_input = new NativeResource(combo_open({mode}), combo_close);
-                NativeResource s_out = new NativeResource(null, combo_close);
-                print(combo_mixed(transfer s_input, s_out, {mode}));
-                print(s_input.isOpen()); print(s_out.isOpen());
+                own NativeResource inputOwner = new NativeResource(combo_open({mode}), combo_close);
+                own NativeResource outOwner = new NativeResource(null, combo_close);
+                print(combo_mixed(transfer inputOwner, outOwner, {mode}));
+                print(inputOwner.isOpen()); print(outOwner.isOpen());
             }} }}''')
             exe = root / "mixed.exe"
             cbuild(exe, [FIXTURES / "memory/allocations/providers/allocation_probe.c",
@@ -197,59 +197,59 @@ def check(compiler, cc, asan=False):
 
         # Generate the same calls through the embeddable library API.
         program = ("module pilot; " + DECL.removeprefix("import std.console { print }; ") +
-                   'export "C" int64 exercise(int64 v_mode, bool v_factory) { unsafe {' +
+                   'export "C" int64 exercise(int64 modeValue, bool factoryValue) { unsafe {' +
                    BODY + '''return 42; } }
-export "C" int64 direct(int64 v_mode) { unsafe {
-    NativeResource s_direct_input = new NativeResource(combo_open(v_mode), combo_close);
-    if (v_mode == 0 || v_mode == 2 || v_mode == 3) {
-        NativeResource s_direct_null = new NativeResource(
-            combo_direct_null(transfer s_direct_input, v_mode), combo_close);
-        NativeBuffer s_post_direct_null = new NativeBuffer(1);
+export "C" int64 direct(int64 modeValue) { unsafe {
+    own NativeResource direct_input = new NativeResource(combo_open(modeValue), combo_close);
+    if (modeValue == 0 || modeValue == 2 || modeValue == 3) {
+        own NativeResource direct_null = new NativeResource(
+            combo_direct_null(transfer direct_input, modeValue), combo_close);
+        own NativeBuffer post_direct_null = new NativeBuffer(1);
     } else {
-        NativeResource s_direct_result = new NativeResource(
-            combo_direct(transfer s_direct_input, v_mode), combo_close);
-        NativeBuffer s_post_direct = new NativeBuffer(1);
+        own NativeResource direct_result = new NativeResource(
+            combo_direct(transfer direct_input, modeValue), combo_close);
+        own NativeBuffer post_direct = new NativeBuffer(1);
     }
     return 42;
 } }
-export "C" int64 pair(int64 v_mode) { unsafe {
-    NativeResource s_a = new NativeResource(combo_open(v_mode), combo_close);
-    NativeResource s_b = new NativeResource(combo_open(v_mode), combo_close);
-    NativeResource s_out = new NativeResource(null, combo_close);
-    NativeResource s_result = new NativeResource(
-        combo_pair(transfer s_a, transfer s_b, s_out, v_mode), combo_close);
-    NativeBuffer s_post_pair = new NativeBuffer(1);
+export "C" int64 pair(int64 modeValue) { unsafe {
+    own NativeResource aOwner = new NativeResource(combo_open(modeValue), combo_close);
+    own NativeResource bOwner = new NativeResource(combo_open(modeValue), combo_close);
+    own NativeResource outOwner = new NativeResource(null, combo_close);
+    own NativeResource resultOwner = new NativeResource(
+        combo_pair(transfer aOwner, transfer bOwner, outOwner, modeValue), combo_close);
+    own NativeBuffer post_pair = new NativeBuffer(1);
     return 42;
 } }
-export "C" int64 pair_always(int64 v_mode) { unsafe {
-    NativeResource s_a = new NativeResource(combo_open(v_mode), combo_close);
-    NativeResource s_b = new NativeResource(combo_open(v_mode), combo_close);
-    NativeResource s_out = new NativeResource(null, combo_close);
-    NativeResource s_result = new NativeResource(
-        combo_pair_always(transfer s_a, transfer s_b, s_out, v_mode), combo_close);
-    NativeBuffer s_post_pair = new NativeBuffer(1);
+export "C" int64 pair_always(int64 modeValue) { unsafe {
+    own NativeResource aOwner = new NativeResource(combo_open(modeValue), combo_close);
+    own NativeResource bOwner = new NativeResource(combo_open(modeValue), combo_close);
+    own NativeResource outOwner = new NativeResource(null, combo_close);
+    own NativeResource resultOwner = new NativeResource(
+        combo_pair_always(transfer aOwner, transfer bOwner, outOwner, modeValue), combo_close);
+    own NativeBuffer post_pair = new NativeBuffer(1);
     return 42;
 } }
-export "C" int64 mixed(int64 v_mode) { unsafe {
-    NativeResource s_input = new NativeResource(combo_open(v_mode), combo_close);
-    NativeResource s_out = new NativeResource(null, combo_close);
-    combo_mixed(transfer s_input, s_out, v_mode);
-    NativeBuffer s_post_mixed = new NativeBuffer(1);
+export "C" int64 mixed(int64 modeValue) { unsafe {
+    own NativeResource inputOwner = new NativeResource(combo_open(modeValue), combo_close);
+    own NativeResource outOwner = new NativeResource(null, combo_close);
+    combo_mixed(transfer inputOwner, outOwner, modeValue);
+    own NativeBuffer post_mixed = new NativeBuffer(1);
     return 42;
 } }
-export "C" int64 literal(int64 v_mode, bool v_neq) { unsafe {
-    NativeResource s_input = new NativeResource(combo_open(v_mode), combo_close);
-    NativeResource s_a = new NativeResource(null, combo_close);
-    NativeResource s_b = new NativeResource(null, combo_close);
-    NativeResource s_c = new NativeResource(null, combo_close);
-    char4 v_ch = 'A';
-    List<uint64> s_values = new List<uint64>(); s_values.add(4);
-    if (v_neq) {
-        combo_literal_ne(transfer s_input, s_a, s_b, s_c, v_ch, s_values, v_mode);
+export "C" int64 literal(int64 modeValue, bool neq) { unsafe {
+    own NativeResource inputOwner = new NativeResource(combo_open(modeValue), combo_close);
+    own NativeResource aOwner = new NativeResource(null, combo_close);
+    own NativeResource bOwner = new NativeResource(null, combo_close);
+    own NativeResource cOwner = new NativeResource(null, combo_close);
+    char4 chValue = 'A';
+    own List<uint64> valuesOwner = new List<uint64>(); valuesOwner.add(4);
+    if (neq) {
+        combo_literal_ne(transfer inputOwner, aOwner, bOwner, cOwner, chValue, valuesOwner, modeValue);
     } else {
-        combo_literal_eq(transfer s_input, s_a, s_b, s_c, v_ch, s_values, v_mode);
+        combo_literal_eq(transfer inputOwner, aOwner, bOwner, cOwner, chValue, valuesOwner, modeValue);
     }
-    NativeBuffer s_post = new NativeBuffer(1);
+    own NativeBuffer post = new NativeBuffer(1);
     return 42;
 } }
 export "C" int64 value() { return 7; }''')
@@ -301,7 +301,7 @@ int main(void) {
                    [root, FIXTURES], ["-DCOMBO_REAL_ALLOC", "-fsanitize=address",
                                       "-fno-omit-frame-pointer", "-g", "-O0"])
             checked([probe])
-        invalid = ('module pilot; extern "C" int8 invalid(c_owned_out_if_eq(128) int8 v_p); '
+        invalid = ('module pilot; extern "C" int8 invalid(c_owned_out_if_eq(128) int8 p); '
                    'export "C" int64 value() { return 7; }')
         generator.write_text(generator.read_text(encoding="utf-8").replace(
             json.dumps(program), json.dumps(invalid)), encoding="utf-8")

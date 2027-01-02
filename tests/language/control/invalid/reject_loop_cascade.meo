@@ -1,10 +1,12 @@
-import std.console { print }; int64 check(int64? v_a, int64? v_b, int64? v_c) {
-    if (v_a == null || v_b == null || v_c == null) { return 0; }
+import std.console { print };
+class Cell { int64 valueData; }
+int64 check(weak Cell aValue, weak Cell bValue, weak Cell cValue) {
+    if (aValue == null || bValue == null || cValue == null) { return 0; }
     while (true) {
-        int64 v_read = v_c;
-        if (v_b == null) { v_c = null; }
-        if (v_a == null) { v_b = null; }
-        v_a = null;
+        int64 readValue = cValue?.valueData;
+        if (bValue == null) { cValue = null; }
+        if (aValue == null) { bValue = null; }
+        aValue = null;
     }
 }
-void main() { print(check(1, 2, 3)); }
+void main() { print(check(null, null, null)); }

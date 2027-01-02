@@ -1,294 +1,294 @@
 module bindtool;
 import std.json;
 
-bool fixedPrototype(json.Document w_doc,json.Node w_fn) {
-    return part(w_doc,w_fn,"prototype") == "true" && part(w_doc,w_fn,"variadic") != "true" &&
-        property(w_doc,w_fn,"convention") == "cdecl" && w_doc?.child(w_fn,"attributes") == null &&
-        w_doc?.child(w_fn,"parameter_attributes") == null;
+bool fixedPrototype(weak json.Document doc,weak json.Node fn) {
+    return part(doc,fn,"prototype") == "true" && part(doc,fn,"variadic") != "true" &&
+        property(doc,fn,"convention") == "cdecl" && doc?.child(fn,"attributes") == null &&
+        doc?.child(fn,"parameter_attributes") == null;
 }
 
-bool plainType(json.Document w_doc,json.Node w_type,string v_base,int64 v_depth) {
-    return property(w_doc,w_type,"base") == v_base && part(w_doc,w_type,"pointer_depth") == v_depth.toString() &&
-        part(w_doc,w_type,"qualifiers") == "[]" && part(w_doc,w_type,"array_bounds") == "[]" &&
-        w_doc?.child(w_type,"unresolved") == null;
+bool plainType(weak json.Document doc,weak json.Node typeView,string baseValue,int64 depthValue) {
+    return property(doc,typeView,"base") == baseValue && part(doc,typeView,"pointer_depth") == depthValue.toString() &&
+        part(doc,typeView,"qualifiers") == "[]" && part(doc,typeView,"array_bounds") == "[]" &&
+        doc?.child(typeView,"unresolved") == null;
 }
 
-string recordPointer(json.Document w_doc,json.Node w_type,bool v_readonly) {
-    string v_tag = property(w_doc,w_type,"tag");
-    string v_q = "[]";
-    if (v_readonly) { v_q = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
-    obligation(v_tag.startsWith("struct ") && cIdentifier(v_tag.trimPrefix("struct ")) &&
-        part(w_doc,w_type,"pointer_depth") == "1" && part(w_doc,w_type,"array_bounds") == "[]" &&
-        part(w_doc,w_type,"qualifiers") == v_q,"expected a named struct pointer with matching constness");
-    return v_tag;
+string recordPointer(weak json.Document doc,weak json.Node typeView,bool readonly) {
+    string tagValue = property(doc,typeView,"tag");
+    string qValue = "[]";
+    if (readonly) { qValue = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
+    obligation(tagValue.startsWith("struct ") && cIdentifier(tagValue.trimPrefix("struct ")) &&
+        part(doc,typeView,"pointer_depth") == "1" && part(doc,typeView,"array_bounds") == "[]" &&
+        part(doc,typeView,"qualifiers") == qValue,"expected a named struct pointer with matching constness");
+    return tagValue;
 }
 
-int64 positiveSetting(json.Document w_doc,json.Node w_row,string v_key,int64 v_limit) {
-    string v_error = "expected a positive bounded " + v_key;
-    if (v_key == "bytes" || v_key == "entries") { v_error = "invalid reply copy limits"; }
-    int64 v_n = part(w_doc,w_row,v_key).tryParseInt64() ?? throw ReviewError(v_error);
-    obligation(v_n > 0 && v_n <= v_limit,v_error);
-    return v_n;
+int64 positiveSetting(weak json.Document doc,weak json.Node row,string keyValue,int64 limitValue) {
+    string errorValue = "expected a positive bounded " + keyValue;
+    if (keyValue == "bytes" || keyValue == "entries") { errorValue = "invalid reply copy limits"; }
+    int64 nValue = requiredNumber(part(doc,row,keyValue), errorValue);
+    obligation(nValue > 0 && nValue <= limitValue,errorValue);
+    return nValue;
 }
 
-string textField(json.Document w_doc,json.Node w_row,string v_key) {
-    json.Node w_node = field(w_doc,w_row,v_key);
-    obligation(w_doc?.kind(w_node) == json.Kind.Text,"expected text " + v_key);
-    return w_doc?.value(w_node) ?? throw ReviewError("expired text");
+string textField(weak json.Document doc,weak json.Node row,string keyValue) {
+    weak json.Node nodeView = field(doc,row,keyValue);
+    obligation((doc?.kind(nodeView) ?? throw ReviewError("expired input")) == json.Kind.Text,"expected text " + keyValue);
+    return doc?.value(nodeView) ?? throw ReviewError("expired text");
 }
 
-void reserveExport(Set<string> w_locals,Set<string> w_externals,string v_name,string v_native) {
-    obligation(identifier(v_name) && w_locals?.contains(v_name) == false && w_externals?.contains(v_native) == false,"duplicate or invalid binding name");
-    w_locals?.add(v_name);
-    w_externals?.add(v_native);
+void reserveExport(weak Set<string> locals,weak Set<string> externals,string nameValue,string nativeValue) {
+    obligation(identifier(nameValue) && (locals?.contains(nameValue) ?? true) == false && (externals?.contains(nativeValue) ?? true) == false,"duplicate or invalid binding name");
+    locals?.add(nameValue);
+    externals?.add(nativeValue);
 }
 
-void workerPlan(json.Document w_doc,json.Node w_spec,json.Node w_functions,string v_symbol,
-                json.Document w_report,json.Node w_api,List<embed Option> w_exports) {
-    policyFields(w_doc,w_spec,"submit step cancel drain retire limit alignment steps workers final_access","");
-    obligation(property(w_doc,w_spec,"final_access") == "drain-return","drain must guarantee final access on return");
-    final int64 v_limit = positiveSetting(w_doc,w_spec,"limit",2147483647);
-    final int64 v_steps = positiveSetting(w_doc,w_spec,"steps",2147483647);
-    int64 v_align = positiveSetting(w_doc,w_spec,"alignment",2147483647);
-    while (v_align > 1) { obligation(v_align%2 == 0,"alignment must be a power of two"); v_align = v_align/2; }
-    List<embed Option> s_roles = new List<embed Option>();
-    s_roles.add(new Option("reserve","uint64_t,int64_t,uint8_t **"));
-    s_roles.add(new Option("submit","int,uint64_t,int64_t,int"));
-    s_roles.add(new Option("step","int,uint64_t,uint64_t *,int64_t *"));
-    s_roles.add(new Option("cancel","void,uint64_t"));
-    s_roles.add(new Option("drain","void,uint64_t"));
-    s_roles.add(new Option("retire","void,uint64_t"));
-    Set<string> s_seen = new Set<string>();
-    string v_owner = "";
-    for (Option w_role in s_roles) {
-        string v_name = v_symbol;
-        if (w_role?.v_key != "reserve") {
-            v_name = textField(w_doc,w_spec,(w_role?.v_key ?? throw ReviewError("expired Option")));
-            obligation(part(w_doc,field(w_doc,w_functions,v_name),"worker_for") == quoted(v_symbol),"missing worker_for decision");
+void workerPlan(weak json.Document doc,weak json.Node spec,weak json.Node functionsView,string symbolValue,
+                weak json.Document reportView,weak json.Node apiView,weak List<embed Option> exportsView) {
+    policyFields(doc,spec,"submit step cancel drain retire limit alignment steps workers final_access","");
+    obligation(property(doc,spec,"final_access") == "drain-return","drain must guarantee final access on return");
+    final int64 limitValue = positiveSetting(doc,spec,"limit",2147483647);
+    final int64 stepsValue = positiveSetting(doc,spec,"steps",2147483647);
+    int64 align = positiveSetting(doc,spec,"alignment",2147483647);
+    while (align > 1) { obligation(align%2 == 0,"alignment must be a power of two"); align = align/2; }
+    own List<embed Option> roles = new List<embed Option>();
+    roles.add(new Option("reserve","uint64_t,int64_t,uint8_t **"));
+    roles.add(new Option("submit","int,uint64_t,int64_t,int"));
+    roles.add(new Option("step","int,uint64_t,uint64_t *,int64_t *"));
+    roles.add(new Option("cancel","void,uint64_t"));
+    roles.add(new Option("drain","void,uint64_t"));
+    roles.add(new Option("retire","void,uint64_t"));
+    own Set<string> seenOwner = new Set<string>();
+    string ownerValue = "";
+    for (weak Option roleView in roles) {
+        string nameValue = symbolValue;
+        if ((roleView?.keyValue ?? throw ReviewError("expired input")) != "reserve") {
+            nameValue = textField(doc,spec,(roleView?.keyValue ?? throw ReviewError("expired Option")));
+            obligation(part(doc,field(doc,functionsView,nameValue),"worker_for") == quoted(symbolValue),"missing worker_for decision");
         }
-        obligation(cIdentifier(v_name) && !s_seen.contains(v_name),"expected six distinct provider hooks");
-        s_seen.add(v_name);
-        json.Node w_fn = field(w_report,w_api,v_name);
-        List<weak json.Node> s_params = new List<weak json.Node>();
-        List<weak json.Node> w_ref_params = s_params;
-        itemsOf(w_report,field(w_report,w_fn,"parameters"),w_ref_params);
-        obligation(fixedPrototype(w_report,w_fn) && s_params.count() > 0,"expected fixed worker prototype");
-        string v_current = recordPointer(w_report,s_params[0],true);
-        if (v_owner == "") { v_owner = v_current; }
-        List<string> s_types = new List<string>();
-        s_types.add(property(w_report,field(w_report,w_fn,"result"),"spelling"));
-        int64 v_i = 1;
-        while (v_i < s_params.count()) {
-            s_types.add(property(w_report,s_params[v_i],"spelling"));
-            v_i = v_i+1;
+        obligation(cIdentifier(nameValue) && !seenOwner.contains(nameValue),"expected six distinct provider hooks");
+        seenOwner.add(nameValue);
+        weak json.Node fn = field(reportView,apiView,nameValue);
+        own List<weak json.Node> paramsOwner = new List<weak json.Node>();
+        weak List<weak json.Node> ref_params = &paramsOwner;
+        itemsOf(reportView,field(reportView,fn,"parameters"),ref_params);
+        obligation(fixedPrototype(reportView,fn) && paramsOwner.count() > 0,"expected fixed worker prototype");
+        string current = recordPointer(reportView,paramsOwner[0],true);
+        if (ownerValue == "") { ownerValue = current; }
+        own List<string> types = new List<string>();
+        types.add(property(reportView,field(reportView,fn,"result"),"spelling"));
+        int64 iValue = 1;
+        while (iValue < paramsOwner.count()) {
+            types.add(property(reportView,paramsOwner[iValue],"spelling"));
+            iValue = iValue+1;
         }
-        obligation(v_current == v_owner && s_types.join(",") == (w_role?.v_value ?? throw ReviewError("expired Option")),(w_role?.v_key ?? throw ReviewError("expired Option")) + " has the wrong handle or signature");
+        obligation(current == ownerValue && types.join(",") == (roleView?.valueData ?? throw ReviewError("expired Option")),(roleView?.keyValue ?? throw ReviewError("expired Option")) + " has the wrong handle or signature");
     }
-    json.Node w_workers = field(w_doc,w_spec,"workers");
-    List<string> s_keys = new List<string>();
-    List<string> w_ref_keys = s_keys;
-    keyList(w_doc,w_workers,w_ref_keys);
-    obligation(s_keys.count() >= 1 && s_keys.count() <= 4,"expected named private workers");
-    for (string v_worker in s_keys) {
-        string v_mode = textField(w_doc,w_workers,v_worker);
-        obligation(v_mode == "in" || v_mode == "out" || v_mode == "inout" || v_mode == "native","unknown worker direction");
-        w_exports?.add(new Option(v_worker,"meo_worker_"+v_worker));
+    weak json.Node workersView = field(doc,spec,"workers");
+    own List<string> keysOwner = new List<string>();
+    weak List<string> ref_keys = &keysOwner;
+    keyList(doc,workersView,ref_keys);
+    obligation(keysOwner.count() >= 1 && keysOwner.count() <= 4,"expected named private workers");
+    for (string workerValue in keysOwner) {
+        string modeValue = textField(doc,workersView,workerValue);
+        obligation(modeValue == "in" || modeValue == "out" || modeValue == "inout" || modeValue == "native","unknown worker direction");
+        exportsView?.add(new Option(workerValue,"meo_worker_"+workerValue));
     }
 }
 
-weak json.Node eventCallback(json.Document w_report,json.Node w_type,int64 v_count) {
-    json.Node w_fn = field(w_report,w_type,"function");
-    json.Node w_params = field(w_report,w_fn,"parameters");
-    List<weak json.Node> s_params = new List<weak json.Node>();
-    List<weak json.Node> w_ref_params = s_params;
-    itemsOf(w_report,w_params,w_ref_params);
-    obligation(part(w_report,w_type,"pointer_depth") == "1" && part(w_report,w_type,"qualifiers") == "[]" &&
-        part(w_report,w_type,"array_bounds") == "[]" && fixedPrototype(w_report,w_fn) &&
-        plainType(w_report,field(w_report,w_fn,"result"),"void",0) && s_params.count() == v_count &&
-        plainType(w_report,s_params[0],"void",1),"expected a fixed void callback with native context first");
-    return w_params;
+weak json.Node eventCallback(weak json.Document reportView,weak json.Node typeView,int64 countValue) {
+    weak json.Node fn = field(reportView,typeView,"function");
+    weak json.Node params = field(reportView,fn,"parameters");
+    own List<weak json.Node> paramsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> ref_params = &paramsOwner;
+    itemsOf(reportView,params,ref_params);
+    obligation(part(reportView,typeView,"pointer_depth") == "1" && part(reportView,typeView,"qualifiers") == "[]" &&
+        part(reportView,typeView,"array_bounds") == "[]" && fixedPrototype(reportView,fn) &&
+        plainType(reportView,field(reportView,fn,"result"),"void",0) && paramsOwner.count() == countValue &&
+        plainType(reportView,paramsOwner[0],"void",1),"expected a fixed void callback with native context first");
+    return params;
 }
 
-weak json.Node eventMember(json.Document w_report,json.Node w_row,string v_name,Set<string> w_seen) {
-    obligation(cIdentifier(v_name) && w_seen?.contains(v_name) == false,"expected distinct event fields");
-    w_seen?.add(v_name);
-    json.Node w_field = measuredMember(w_report,w_row,v_name);
-    obligation(w_report?.child(w_field,"width_bits") == null,"bitfield event member");
-    return field(w_report,w_field,"type");
+weak json.Node eventMember(weak json.Document reportView,weak json.Node row,string nameValue,weak Set<string> seenView) {
+    obligation(cIdentifier(nameValue) && (seenView?.contains(nameValue) ?? true) == false,"expected distinct event fields");
+    seenView?.add(nameValue);
+    weak json.Node fieldView = measuredMember(reportView,row,nameValue);
+    obligation(reportView?.child(fieldView,"width_bits") == null,"bitfield event member");
+    return field(reportView,fieldView,"type");
 }
 
-int64 eventLayout(string v_symbol,json.Document w_doc,json.Node w_spec,List<weak json.Node> w_keys,
-                  json.Document w_report,json.Node w_event) {
-    int64 v_version = 1;
-    if (w_doc?.child(w_spec,"version") != null) { v_version = positiveSetting(w_doc,w_spec,"version",3); }
-    int64 v_count = 1;
-    if (v_version == 3) {
-        v_count = positiveSetting(w_doc,w_spec,"registrations",1024);
-        obligation(v_count >= 2,"expected multiple registrations");
-    } else { obligation(w_doc?.child(w_spec,"registrations") == null,"registrations require event version 3"); }
-    int64 v_capacity = positiveSetting(w_doc,w_spec,"capacity",1024);
-    bool v_merge = part(w_doc,w_spec,"coalesce") != "\"none\"";
-    obligation(property(w_doc,w_spec,"overflow") == "reject-new","expected reject-new overflow");
-    if (v_version == 1) {
-        obligation(!v_merge && v_capacity == 4 && w_doc?.child(w_spec,"byte_budget") == null,"expected four FIFO slots");
+int64 eventLayout(string symbolValue,weak json.Document doc,weak json.Node spec,weak List<weak json.Node> keysView,
+                  weak json.Document reportView,weak json.Node eventView) {
+    int64 versionValue = 1;
+    if (doc?.child(spec,"version") != null) { versionValue = positiveSetting(doc,spec,"version",3); }
+    int64 countValue = 1;
+    if (versionValue == 3) {
+        countValue = positiveSetting(doc,spec,"registrations",1024);
+        obligation(countValue >= 2,"expected multiple registrations");
+    } else { obligation(doc?.child(spec,"registrations") == null,"registrations require event version 3"); }
+    int64 capacityValue = positiveSetting(doc,spec,"capacity",1024);
+    bool mergeValue = part(doc,spec,"coalesce") != "\"none\"";
+    obligation(property(doc,spec,"overflow") == "reject-new","expected reject-new overflow");
+    if (versionValue == 1) {
+        obligation(!mergeValue && capacityValue == 4 && doc?.child(spec,"byte_budget") == null,"expected four FIFO slots");
     }
-    List<weak json.Node> s_fields = new List<weak json.Node>();
-    List<weak json.Node> w_fields = s_fields;
-    for (json.Node w_key in w_keys) {
-        obligation(w_doc?.kind(w_key) == json.Kind.Text,"invalid object identity");
-        s_fields.add(w_key);
+    own List<weak json.Node> fieldsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> fieldsView = &fieldsOwner;
+    for (weak json.Node keyView in keysView) {
+        obligation((doc?.kind(keyView) ?? throw ReviewError("expired input")) == json.Kind.Text,"invalid object identity");
+        fieldsOwner.add(keyView);
     }
-    int64 v_identity = s_fields.count();
-    itemsOf(w_doc,field(w_doc,w_spec,"fields"),w_fields);
-    obligation(v_identity >= 2 && s_fields.count() > v_identity && (v_version == 1 || s_fields.count() <= 32),"invalid event field count");
-    Set<string> s_seen = new Set<string>();
-    Set<string> w_ref_seen = s_seen;
-    Set<string> s_payload = new Set<string>();
-    int64 v_i = 0;
-    int64 v_bytes = 0;
-    for (json.Node w_item in s_fields) {
-        v_i = v_i+1;
-        if (w_doc?.kind(w_item) == json.Kind.Text) {
-            string v_field = w_doc?.value(w_item) ?? "";
-            obligation(plainType(w_report,eventMember(w_report,w_event,v_field,w_ref_seen),"int",0),"expected plain C int field");
-            if (v_i > v_identity) { s_payload.add(v_field); }
+    int64 identityValue = fieldsOwner.count();
+    itemsOf(doc,field(doc,spec,"fields"),fieldsView);
+    obligation(identityValue >= 2 && fieldsOwner.count() > identityValue && (versionValue == 1 || fieldsOwner.count() <= 32),"invalid event field count");
+    own Set<string> seenOwner = new Set<string>();
+    weak Set<string> ref_seen = &seenOwner;
+    own Set<string> payloadOwner = new Set<string>();
+    int64 iValue = 0;
+    int64 bytesValue = 0;
+    for (weak json.Node itemView in fieldsOwner) {
+        iValue = iValue+1;
+        if ((doc?.kind(itemView) ?? throw ReviewError("expired input")) == json.Kind.Text) {
+            string fieldValue = doc?.value(itemView) ?? "";
+            obligation(plainType(reportView,eventMember(reportView,eventView,fieldValue,ref_seen),"int",0),"expected plain C int field");
+            if (iValue > identityValue) { payloadOwner.add(fieldValue); }
         } else {
-            obligation(v_version >= 2,"typed fields require version 2");
-            string v_kind = textField(w_doc,w_item,"type");
-            json.Node w_type = eventMember(w_report,w_event,textField(w_doc,w_item,"name"),w_ref_seen);
-            if (v_kind == "utf8" || v_kind == "bytes") {
-                policyFields(w_doc,w_item,"name type length max_bytes","");
-                v_bytes = positiveSetting(w_doc,w_item,"max_bytes",4096);
-                string v_base = "unsigned char";
-                if (v_kind == "utf8") { v_base = "char"; }
-                obligation(v_i == s_fields.count() && property(w_report,w_type,"base") == v_base &&
-                    part(w_report,w_type,"pointer_depth") == "1" && part(w_report,w_type,"array_bounds") == "[]" &&
-                    w_report?.child(w_type,"unresolved") == null &&
-                    part(w_report,w_type,"qualifiers") == "[{\"depth\":1,\"qualifiers\":\"const\"}]","expected final counted payload");
-                obligation(plainType(w_report,eventMember(w_report,w_event,textField(w_doc,w_item,"length"),w_ref_seen),"int",0),"expected distinct length");
+            obligation(versionValue >= 2,"typed fields require version 2");
+            string kindValue = textField(doc,itemView,"type");
+            weak json.Node typeView = eventMember(reportView,eventView,textField(doc,itemView,"name"),ref_seen);
+            if (kindValue == "utf8" || kindValue == "bytes") {
+                policyFields(doc,itemView,"name type length max_bytes","");
+                bytesValue = positiveSetting(doc,itemView,"max_bytes",4096);
+                string baseValue = "unsigned char";
+                if (kindValue == "utf8") { baseValue = "char"; }
+                obligation(iValue == fieldsOwner.count() && property(reportView,typeView,"base") == baseValue &&
+                    part(reportView,typeView,"pointer_depth") == "1" && part(reportView,typeView,"array_bounds") == "[]" &&
+                    reportView?.child(typeView,"unresolved") == null &&
+                    part(reportView,typeView,"qualifiers") == "[{\"depth\":1,\"qualifiers\":\"const\"}]","expected final counted payload");
+                obligation(plainType(reportView,eventMember(reportView,eventView,textField(doc,itemView,"length"),ref_seen),"int",0),"expected distinct length");
             } else {
-                policyFields(w_doc,w_item,"name type","");
-                obligation((v_kind == "int" || v_kind == "unsigned int" || v_kind == "short" || v_kind == "unsigned short" ||
-                    v_kind == "signed char" || v_kind == "unsigned char" || v_kind == "_Bool" || v_kind == "long long") &&
-                    plainType(w_report,w_type,v_kind,0),"unsupported scalar layout");
+                policyFields(doc,itemView,"name type","");
+                obligation((kindValue == "int" || kindValue == "unsigned int" || kindValue == "short" || kindValue == "unsigned short" ||
+                    kindValue == "signed char" || kindValue == "unsigned char" || kindValue == "_Bool" || kindValue == "long long") &&
+                    plainType(reportView,typeView,kindValue,0),"unsupported scalar layout");
             }
         }
     }
-    if (v_version == 1) { return 0; }
-    int64 v_snapshot = 8*(v_i+(v_bytes+7)/8);
-    int64 v_slot = 16+v_snapshot;
-    if (v_merge) {
-        json.Node w_rule = field(w_doc,w_spec,"coalesce");
-        policyFields(w_doc,w_rule,"field equals replaceable","");
-        obligation(part(w_doc,w_rule,"replaceable") == "true" && s_payload.contains(textField(w_doc,w_rule,"field")) &&
-            cInteger(part(w_doc,w_rule,"equals")),"invalid coalescing decision");
-        v_slot = v_slot+v_snapshot;
+    if (versionValue == 1) { return 0; }
+    int64 snapshotValue = 8*(iValue+(bytesValue+7)/8);
+    int64 slotValue = 16+snapshotValue;
+    if (mergeValue) {
+        weak json.Node ruleView = field(doc,spec,"coalesce");
+        policyFields(doc,ruleView,"field equals replaceable","");
+        obligation(part(doc,ruleView,"replaceable") == "true" && payloadOwner.contains(textField(doc,ruleView,"field")) &&
+            cInteger(part(doc,ruleView,"equals")),"invalid coalescing decision");
+        slotValue = slotValue+snapshotValue;
     }
-    int64 v_charge = 80+v_snapshot+v_slot*v_capacity;
-    if (v_version == 3) { v_charge = v_count*(40+v_charge); }
-    int64 v_budget = positiveSetting(w_doc,w_spec,"byte_budget",1048576);
-    if (v_charge > v_budget) {
-        string v_channelKind = "channel";
-        if (v_version == 3) { v_channelKind = "registry"; }
-        throw ReviewError("functions."+v_symbol+".events: event "+v_channelKind+" requires "+v_charge.toString()+
-            " bytes, exceeds byte_budget "+v_budget.toString());
+    int64 charge = 80+snapshotValue+slotValue*capacityValue;
+    if (versionValue == 3) { charge = countValue*(40+charge); }
+    int64 budgetValue = positiveSetting(doc,spec,"byte_budget",1048576);
+    if (charge > budgetValue) {
+        string channelKind = "channel";
+        if (versionValue == 3) { channelKind = "registry"; }
+        throw ReviewError("functions."+symbolValue+".events: event "+channelKind+" requires "+charge.toString()+
+            " bytes, exceeds byte_budget "+budgetValue.toString());
     }
-    return v_bytes;
+    return bytesValue;
 }
 
-void eventPlan(json.Document w_doc,json.Node w_spec,json.Node w_functions,string v_symbol,
-               json.Document w_report,json.Node w_api,List<embed Option> w_exports,Set<string> w_locals) {
-    policyFields(w_doc,w_spec,"name handler stop validate identity fields thread posts delivery capacity coalesce overflow failure release",
+void eventPlan(weak json.Document doc,weak json.Node spec,weak json.Node functionsView,string symbolValue,
+               weak json.Document reportView,weak json.Node apiView,weak List<embed Option> exportsView,weak Set<string> locals) {
+    policyFields(doc,spec,"name handler stop validate identity fields thread posts delivery capacity coalesce overflow failure release",
         "version byte_budget registrations");
-    string v_name = textField(w_doc,w_spec,"name");
-    obligation(identifier(v_name) && identifier(textField(w_doc,w_spec,"handler")),"invalid event or handler name");
-    obligation(property(w_doc,w_spec,"thread") == "main" && property(w_doc,w_spec,"posts") == "any","expected entry-thread dispatch with posts from any thread");
-    obligation(property(w_doc,w_spec,"delivery") == "queued","expected queued notifications");
-    obligation(property(w_doc,w_spec,"failure") == "null-quiescent","expected quiescent failure");
-    obligation(property(w_doc,w_spec,"release") == "stop-then-ack","expected stop-then-ack release");
-    string v_stop = textField(w_doc,w_spec,"stop");
-    string v_check = textField(w_doc,w_spec,"validate");
-    obligation(v_stop != v_check && v_symbol != v_stop && v_symbol != v_check,"duplicate event hooks");
-    List<string> s_hooks = new List<string>();
-    s_hooks.add(v_symbol); s_hooks.add(v_stop); s_hooks.add(v_check);
-    for (string v_hook in s_hooks) {
-        obligation(cIdentifier(v_hook) && fixedPrototype(w_report,field(w_report,w_api,v_hook)),"expected ordinary fixed prototype");
-        if (v_hook != v_symbol) {
-            obligation(part(w_doc,field(w_doc,w_functions,v_hook),"event_for") == quoted(v_symbol),"missing event_for");
+    string nameValue = textField(doc,spec,"name");
+    obligation(identifier(nameValue) && identifier(textField(doc,spec,"handler")),"invalid event or handler name");
+    obligation(property(doc,spec,"thread") == "main" && property(doc,spec,"posts") == "any","expected entry-thread dispatch with posts from any thread");
+    obligation(property(doc,spec,"delivery") == "queued","expected queued notifications");
+    obligation(property(doc,spec,"failure") == "null-quiescent","expected quiescent failure");
+    obligation(property(doc,spec,"release") == "stop-then-ack","expected stop-then-ack release");
+    string stopValue = textField(doc,spec,"stop");
+    string checkValue = textField(doc,spec,"validate");
+    obligation(stopValue != checkValue && symbolValue != stopValue && symbolValue != checkValue,"duplicate event hooks");
+    own List<string> hooksOwner = new List<string>();
+    hooksOwner.add(symbolValue); hooksOwner.add(stopValue); hooksOwner.add(checkValue);
+    for (string hook in hooksOwner) {
+        obligation(cIdentifier(hook) && fixedPrototype(reportView,field(reportView,apiView,hook)),"expected ordinary fixed prototype");
+        if (hook != symbolValue) {
+            obligation(part(doc,field(doc,functionsView,hook),"event_for") == quoted(symbolValue),"missing event_for");
         }
     }
-    json.Node w_start = field(w_report,w_api,v_symbol);
-    string v_handle = recordPointer(w_report,field(w_report,w_start,"result"),false);
-    List<weak json.Node> s_args = new List<weak json.Node>();
-    List<weak json.Node> w_args = s_args;
-    itemsOf(w_report,field(w_report,w_start,"parameters"),w_args);
-    obligation(s_args.count() == 2 && plainType(w_report,s_args[1],"void",1),"expected callback and native context");
-    string v_event = recordPointer(w_report,policyItem(w_report,eventCallback(w_report,s_args[0],2),1),true);
-    json.Node w_drop = field(w_report,w_api,v_stop);
-    s_args.clear();
-    itemsOf(w_report,field(w_report,w_drop,"parameters"),w_args);
-    obligation(plainType(w_report,field(w_report,w_drop,"result"),"void",0) && s_args.count() == 3 &&
-        recordPointer(w_report,s_args[0],false) == v_handle && plainType(w_report,s_args[2],"void",1),"invalid event stop");
-    json.Node w_done = eventCallback(w_report,s_args[1],1);
-    List<weak json.Node> s_keys = new List<weak json.Node>();
-    List<weak json.Node> w_ref_keys = s_keys;
-    itemsOf(w_doc,field(w_doc,w_spec,"identity"),w_ref_keys);
-    obligation(s_keys.count() >= 2,"expected object identity including generation and at least one payload field");
-    json.Node w_validate = field(w_report,w_api,v_check);
-    s_args.clear();
-    itemsOf(w_report,field(w_report,w_validate,"parameters"),w_args);
-    obligation(plainType(w_report,field(w_report,w_validate,"result"),"int",0) && s_args.count() == 1+s_keys.count() &&
-        recordPointer(w_report,s_args[0],false) == v_handle,"expected validation of subscription and identity");
-    int64 v_i = 1;
-    while (v_i < s_args.count()) {
-        obligation(plainType(w_report,s_args[v_i],"int",0),"invalid identity argument");
-        v_i = v_i+1;
+    weak json.Node startView = field(reportView,apiView,symbolValue);
+    string handleValue = recordPointer(reportView,field(reportView,startView,"result"),false);
+    own List<weak json.Node> argsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> argsView = &argsOwner;
+    itemsOf(reportView,field(reportView,startView,"parameters"),argsView);
+    obligation(argsOwner.count() == 2 && plainType(reportView,argsOwner[1],"void",1),"expected callback and native context");
+    string eventValue = recordPointer(reportView,policyItem(reportView,eventCallback(reportView,argsOwner[0],2),1),true);
+    weak json.Node drop = field(reportView,apiView,stopValue);
+    argsOwner.clear();
+    itemsOf(reportView,field(reportView,drop,"parameters"),argsView);
+    obligation(plainType(reportView,field(reportView,drop,"result"),"void",0) && argsOwner.count() == 3 &&
+        recordPointer(reportView,argsOwner[0],false) == handleValue && plainType(reportView,argsOwner[2],"void",1),"invalid event stop");
+    weak json.Node doneView = eventCallback(reportView,argsOwner[1],1);
+    own List<weak json.Node> keysOwner = new List<weak json.Node>();
+    weak List<weak json.Node> ref_keys = &keysOwner;
+    itemsOf(doc,field(doc,spec,"identity"),ref_keys);
+    obligation(keysOwner.count() >= 2,"expected object identity including generation and at least one payload field");
+    weak json.Node validateView = field(reportView,apiView,checkValue);
+    argsOwner.clear();
+    itemsOf(reportView,field(reportView,validateView,"parameters"),argsView);
+    obligation(plainType(reportView,field(reportView,validateView,"result"),"int",0) && argsOwner.count() == 1+keysOwner.count() &&
+        recordPointer(reportView,argsOwner[0],false) == handleValue,"expected validation of subscription and identity");
+    int64 iValue = 1;
+    while (iValue < argsOwner.count()) {
+        obligation(plainType(reportView,argsOwner[iValue],"int",0),"invalid identity argument");
+        iValue = iValue+1;
     }
-    int64 v_bytes = eventLayout(v_symbol,w_doc,w_spec,w_ref_keys,w_report,field(w_report,w_api,v_event));
-    List<string> s_suffixes = new List<string>();
-    s_suffixes.add("Start"); s_suffixes.add("Stop"); s_suffixes.add("Pending"); s_suffixes.add("Overflow");
-    s_suffixes.add("Take"); s_suffixes.add("Cancel"); s_suffixes.add("Finish");
-    if (part(w_doc,w_spec,"version") == "3") { s_suffixes.add("Claim"); }
-    if (v_bytes > 0) { s_suffixes.add("Byte"); }
-    obligation(w_locals?.contains(v_name+"Dispatch") == false,"duplicate event name");
-    w_locals?.add(v_name+"Dispatch");
-    for (string v_suffix in s_suffixes) {
-        w_exports?.add(new Option(v_name+v_suffix,"meo_events_"+v_symbol+"_"+v_suffix.toLower()));
+    int64 bytesValue = eventLayout(symbolValue,doc,spec,ref_keys,reportView,field(reportView,apiView,eventValue));
+    own List<string> suffixes = new List<string>();
+    suffixes.add("Start"); suffixes.add("Stop"); suffixes.add("Pending"); suffixes.add("Overflow");
+    suffixes.add("Take"); suffixes.add("Cancel"); suffixes.add("Finish");
+    if (part(doc,spec,"version") == "3") { suffixes.add("Claim"); }
+    if (bytesValue > 0) { suffixes.add("Byte"); }
+    obligation((locals?.contains(nameValue+"Dispatch") ?? true) == false,"duplicate event name");
+    locals?.add(nameValue+"Dispatch");
+    for (string suffixValue in suffixes) {
+        exportsView?.add(new Option(nameValue+suffixValue,"meo_events_"+symbolValue+"_"+suffixValue.toLower()));
     }
 }
 
-string protocolPreview(json.Document w_doc,json.Node w_functions,json.Node w_choice,string v_name,string v_key,
-                       json.Document w_report,json.Node w_api,string v_source,Set<string> w_locals,Set<string> w_externals) {
-    policyFields(w_doc,w_choice,v_key,"");
-    json.Node w_spec = field(w_doc,w_choice,v_key);
-    json.Node w_fn = field(w_report,w_api,v_name);
-    string v_entry = "{\"source\":"+quoted(v_source)+",\"signature\":"+part(w_report,w_fn,"spelling")+","+
-        quoted(v_key)+":"+fragment(w_doc,w_spec)+",\"binding\":{\"outcome\":\"generated adapter\",";
-    if (v_key == "worker_for" || v_key == "event_for") {
-        string v_target = textField(w_doc,w_choice,v_key);
-        json.Node w_owner = field(w_doc,w_functions,v_target);
-        bool v_event = v_key == "event_for";
-        string v_profile = "worker";
-        List<string> s_roles = new List<string>();
-        if (v_event) { v_profile = "events"; s_roles.add("stop"); s_roles.add("validate"); }
-        else { s_roles.add("submit"); s_roles.add("step"); s_roles.add("cancel"); s_roles.add("drain"); s_roles.add("retire"); }
-        obligation(w_doc?.child(w_owner,v_profile) != null,"invalid " + v_key + " decision");
-        json.Node w_settings = field(w_doc,w_owner,v_profile);
-        bool v_found = false;
-        for (string v_role in s_roles) { if (property(w_doc,w_settings,v_role) == v_name) { v_found = true; } }
-        obligation(v_found,"invalid " + v_key + " decision");
-        return v_entry + quoted(v_key) + ":" + quoted(v_target) + "}}";
+string protocolPreview(weak json.Document doc,weak json.Node functionsView,weak json.Node choice,string nameValue,string keyValue,
+                       weak json.Document reportView,weak json.Node apiView,string sourceValue,weak Set<string> locals,weak Set<string> externals) {
+    policyFields(doc,choice,keyValue,"");
+    weak json.Node spec = field(doc,choice,keyValue);
+    weak json.Node fn = field(reportView,apiView,nameValue);
+    string entryValue = "{\"source\":"+quoted(sourceValue)+",\"signature\":"+part(reportView,fn,"spelling")+","+
+        quoted(keyValue)+":"+fragment(doc,spec)+",\"binding\":{\"outcome\":\"generated adapter\",";
+    if (keyValue == "worker_for" || keyValue == "event_for") {
+        string targetValue = textField(doc,choice,keyValue);
+        weak json.Node ownerView = field(doc,functionsView,targetValue);
+        bool eventValue = keyValue == "event_for";
+        string profile = "worker";
+        own List<string> roles = new List<string>();
+        if (eventValue) { profile = "events"; roles.add("stop"); roles.add("validate"); }
+        else { roles.add("submit"); roles.add("step"); roles.add("cancel"); roles.add("drain"); roles.add("retire"); }
+        obligation(doc?.child(ownerView,profile) != null,"invalid " + keyValue + " decision");
+        weak json.Node settingsView = field(doc,ownerView,profile);
+        bool found = false;
+        for (string role in roles) { if (property(doc,settingsView,role) == nameValue) { found = true; } }
+        obligation(found,"invalid " + keyValue + " decision");
+        return entryValue + quoted(keyValue) + ":" + quoted(targetValue) + "}}";
     }
-    List<embed Option> s_exports = new List<embed Option>();
-    List<embed Option> w_ref_exports = s_exports;
-    if (v_key == "events") { eventPlan(w_doc,w_spec,w_functions,v_name,w_report,w_api,w_ref_exports,w_locals); }
-    else { workerPlan(w_doc,w_spec,w_functions,v_name,w_report,w_api,w_ref_exports); }
-    List<embed Option> s_json = new List<embed Option>();
-    List<embed Option> w_json = s_json;
-    for (Option w_export in s_exports) {
-        reserveExport(w_locals,w_externals,(w_export?.v_key ?? throw ReviewError("expired Option")),(w_export?.v_value ?? throw ReviewError("expired Option")));
-        s_json.add(new Option((w_export?.v_key ?? throw ReviewError("expired Option")),quoted((w_export?.v_value ?? throw ReviewError("expired Option")))));
+    own List<embed Option> exportsOwner = new List<embed Option>();
+    weak List<embed Option> ref_exports = &exportsOwner;
+    if (keyValue == "events") { eventPlan(doc,spec,functionsView,nameValue,reportView,apiView,ref_exports,locals); }
+    else { workerPlan(doc,spec,functionsView,nameValue,reportView,apiView,ref_exports); }
+    own List<embed Option> jsonOwner = new List<embed Option>();
+    weak List<embed Option> jsonView = &jsonOwner;
+    for (weak Option exportView in exportsOwner) {
+        reserveExport(locals,externals,(exportView?.keyValue ?? throw ReviewError("expired Option")),(exportView?.valueData ?? throw ReviewError("expired Option")));
+        jsonOwner.add(new Option((exportView?.keyValue ?? throw ReviewError("expired Option")),quoted((exportView?.valueData ?? throw ReviewError("expired Option")))));
     }
-    return v_entry + "\"local\":" + quoted(s_exports[0]?.v_key ?? throw ReviewError("missing export")) + ",\"external\":" + quoted(s_exports[0]?.v_value ?? throw ReviewError("missing export")) +
-        ",\"exports\":" + pairsObject(w_json) + "}}";
+    return entryValue + "\"local\":" + quoted(exportsOwner[0]?.keyValue ?? throw ReviewError("missing export")) + ",\"external\":" + quoted(exportsOwner[0]?.valueData ?? throw ReviewError("missing export")) +
+        ",\"exports\":" + pairsObject(jsonView) + "}}";
 }

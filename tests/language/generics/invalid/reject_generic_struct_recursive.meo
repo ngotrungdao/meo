@@ -1,2 +1,2 @@
-struct Pair<T : unmanaged> { Pair<T> v_item; }
-void main() { Pair<int64> v_test; }
+struct Pair<T : unmanaged> { Pair<T> itemValue; }
+void main() { Pair<int64> test; }

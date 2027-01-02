@@ -1,27 +1,28 @@
+class Cell { int64 valueData; }
 exception Stop {}
 class Source iterates Cursor {}
 class Cursor {
-    int64 v_step;
-    constructor(Source w_source) {}
+    int64 stepValue;
+    constructor(weak Source sourceView) {}
     bool moveNext() {
-        if (this?.v_step > 0) { return false; }
-        this?.v_step = 1;
+        if ((this?.stepValue ?? 0) > 0) { return false; }
+        this?.stepValue = 1;
         return true;
     }
     int64 current() { return 1; }
 }
-class Holder { Source e_items; }
-T copy<T : value>(T v_input) { return v_input; }
-int64 read(Holder w_holder, int64? v_number) {
-    if (v_number == null) { return 0; }
+class Holder { embed Source itemsChild = new Source(); }
+T copy<T : value>(T inputValue) { return inputValue?.valueData; }
+int64 read(weak Holder holderView, weak Cell numberValue) {
+    if (numberValue == null) { return 0; }
     while (true) {
-        int64 v_saved = copy(v_number);
+        int64 savedValue = copy<int64>(numberValue?.valueData);
         try {
-            for (int64 v_item in w_holder?.e_items) {
-                v_number = null; continue;
+            for (int64 itemValue in holderView?.itemsChild) {
+                numberValue = null; continue;
             }
-            return v_saved;
-        } catch (OutOfMemoryException v_error) { continue; }
+            return savedValue;
+        } catch (OutOfMemoryException errorValue) { continue; }
     }
     return 1;
 }

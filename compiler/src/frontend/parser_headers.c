@@ -42,16 +42,16 @@ void parser_headers(Parser *p) {
     Token name = {NAME, "", 1, p->path, p->unit};
     name.range.file = p->file;
     if (take(p, "module")) {
-        name = parser_name(p, 0);
+        name = parser_symbol(p);
         require(p, ";");
     }
     p->unit->module = module_named(name);
     while (take(p, "import")) {
-        Token import_name = parser_name(p, 0);
+        Token import_name = parser_symbol(p);
         int builtin = equal(import_name.text, "builtin") && take(p, ".");
         int standard = !builtin && equal(import_name.text, "std") && take(p, ".");
         if (builtin || standard)
-            import_name = parser_name(p, 0);
+            import_name = parser_symbol(p);
         if (!name.text[0] && !standard)
             fail("import requires a module declaration");
         Module *target = builtin || standard ? module_standard(import_name, builtin) :
@@ -81,7 +81,7 @@ void parser_headers(Parser *p) {
             }
         } else {
             entry->explicit_alias = take(p, "as");
-            Token qualifier = entry->explicit_alias ? parser_name(p, 0) : import_name;
+            Token qualifier = entry->explicit_alias ? parser_symbol(p) : import_name;
             check_import_binding(p->unit, qualifier);
             entry->qualifier = qualifier.text;
             if (entry->explicit_alias)

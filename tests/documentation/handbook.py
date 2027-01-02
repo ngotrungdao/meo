@@ -74,7 +74,7 @@ class Handbook(unittest.TestCase):
 
     def test_markers(self):
         self.assertEqual(parse("// stdout: 1\\n2\nvoid main() {}")[2], "1\n2")
-        self.assertEqual(parse("int64 v_x;")[0], "excerpt")
+        self.assertEqual(parse("int64 xValue;")[0], "excerpt")
         for text in ("void main() {}", "// project: ../outside\n", "// error:", "// stdout typo"):
             with self.assertRaises(ValueError):
                 parse(text)

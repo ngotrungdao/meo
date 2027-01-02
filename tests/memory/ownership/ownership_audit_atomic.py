@@ -23,42 +23,42 @@ exception Wrong {}
 int64 argument() { yield(); return 42; }
 alias Action = void Function();
 void safe() {}
-class State { static bool v_started = false; }
+class State { static bool started = false; }
 int64 spin() {
-    int64 v_polls = 0;
-    while (v_polls < 2000) { v_polls = v_polls + 1; }
-    if (State.v_started) { throw Wrong(); }
-    return v_polls;
+    int64 pollsValue = 0;
+    while (pollsValue < 2000) { pollsValue = pollsValue + 1; }
+    if (State.started) { throw Wrong(); }
+    return pollsValue;
 }
 class Base {
-    Task<void> e_job;
+    embed Task<void> jobChild;
     constructor() {
-        this.e_job = async { State.v_started = true; yield(); };
+        this.jobChild = async { State.started = true; yield(); };
         spin();
     }
 }
 class Child extends Base {
-    int64 v_count = spin();
-    constructor(Action v_fn) {
+    int64 countValue = spin();
+    constructor(Action fnValue) {
         super();
-        v_fn();
+        fnValue();
         unsafe { if (field_opens() != 0) { throw Wrong(); } }
     }
 }
 class Item {
-    int64 v_n;
-    constructor(int64 v_n) { this.v_n = v_n; }
+    int64 nValue;
+    constructor(int64 nValue) { this.nValue = nValue; }
 }
-void launch() { Isolate<void> s_child = isolate {}; }
+void launch() { own Isolate<void> childOwner = isolate {}; }
 void main() {
-    State.v_started = false;
-    Child s_child = new Child(safe);
-    await s_child.e_job;
-    if (!State.v_started || s_child.v_count != 2000) { throw Wrong(); }
-    Item w_empty;
-    Item s_copy = new Item.copy(w_empty) ?? new Item(argument());
+    State.started = false;
+    own Child childOwner = new Child(safe);
+    await childOwner.jobChild;
+    if (!State.started || childOwner.countValue != 2000) { throw Wrong(); }
+    weak Item emptyView;
+    own Item copyOwner = new Item.copy(emptyView) ?? new Item(argument());
     try {
-        if (s_copy.v_n != 42) { throw Wrong(); }
+        if (copyOwner.nValue != 42) { throw Wrong(); }
     } finally {
         unsafe { if (field_opens() != 0) { throw Wrong(); } }
         launch();
@@ -69,51 +69,51 @@ void main() {
 
 def invalid():
     yield "class Bad { constructor() { yield(); } }\nvoid main() {}\n", "yield is not allowed in constructors", 1
-    yield ("class Bad { constructor() { Task<void> s_task = async {}; await s_task; } }\n"
+    yield ("class Bad { constructor() { own Task<void> task = async {}; await task; } }\n"
            "void main() {}\n", "await is not allowed in constructors", 1)
-    yield ("class Bad { constructor() { Isolate<void> s_child = isolate {}; } }\n"
+    yield ("class Bad { constructor() { own Isolate<void> childOwner = isolate {}; } }\n"
            "void main() {}\n", "isolate creation is not allowed in constructors", 1)
     # A helper may have both effects. The native call alone is legal here.
     yield ("""extern "C" int64 field_opens();
-void mixed() { Isolate<void> s_child = isolate {}; unsafe { field_opens(); } }
+void mixed() { own Isolate<void> childOwner = isolate {}; unsafe { field_opens(); } }
 class Bad { constructor() { mixed(); } }
-void main() { Bad s_bad = new Bad(); }
+void main() { own Bad badOwner = new Bad(); }
 """, "reaches isolate creation and is not allowed in constructors", 3)
     for operation, effect in (
         ("yield();", "may suspend via 'yield'"),
-        ("Isolate<void> s_child = isolate {};", "reaches isolate creation"),
+        ("own Isolate<void> childOwner = isolate {};", "reaches isolate creation"),
     ):
         prefix = f"void work() {{ {operation} }}\n"
         for declarations, constructor, use in (
-            ("", "class Bad { constructor() { work(); } }", "Bad s_bad = new Bad();"),
-            ("", "class Bad<T : value> { constructor() { work(); } }", "Bad<int64> s_bad = new Bad<int64>();"),
-            ("int64 init() { work(); return 0; }", "class Bad { int64 v_field = init(); }",
-             "Bad s_bad = new Bad();"),
-            ("int64 init() { work(); return 0; }\nclass Base { constructor(int64 v_n) {} }",
-             "class Bad extends Base { constructor() { super(init()); } }", "Bad s_bad = new Bad();"),
-            ("alias Action = void Function();", "class Bad { constructor(Action v_fn) { v_fn(); } }",
-             "Bad s_bad = new Bad(work);"),
+            ("", "class Bad { constructor() { work(); } }", "own Bad badOwner = new Bad();"),
+            ("", "class Bad<T : value> { constructor() { work(); } }", "own Bad<int64> badOwner = new Bad<int64>();"),
+            ("int64 init() { work(); return 0; }", "class Bad { int64 fieldValue = init(); }",
+             "own Bad badOwner = new Bad();"),
+            ("int64 init() { work(); return 0; }\nclass Base { constructor(int64 nValue) {} }",
+             "class Bad extends Base { constructor() { super(init()); } }", "own Bad badOwner = new Bad();"),
+            ("alias Action = void Function();", "class Bad { constructor(Action fnValue) { fnValue(); } }",
+             "own Bad badOwner = new Bad(work);"),
             ("class Base { virtual void run() {} }\nclass Child extends Base { override void run() { work(); } }",
-             "class Bad { constructor() { Base s_worker = new Child(); s_worker.run(); } }",
-             "Bad s_bad = new Bad();"),
-            ("", "class Bad { constructor() { work(); } }", "Bad w_empty; Bad s_bad = new Bad.copy(w_empty) ?? new Bad();"),
+             "class Bad { constructor() { own Base workerOwner = new Child(); workerOwner.run(); } }",
+             "own Bad badOwner = new Bad();"),
+            ("", "class Bad { constructor() { work(); } }", "weak Bad emptyView; own Bad badOwner = new Bad.copy(emptyView) ?? new Bad();"),
         ):
             start = prefix + declarations + "\n"
             program = start + constructor + "\nvoid main() { " + use + " }\n"
             yield program, effect + " and is not allowed in constructors", start.count("\n") + 1
         for body in ("", "constructor() {}", "constructor() { super(); }"):
             program = prefix + "class Base { constructor() { work(); } }\n"
-            program += "class Child extends Base { " + body + " }\nvoid main() { Child s_child = new Child(); }\n"
+            program += "class Child extends Base { " + body + " }\nvoid main() { own Child childOwner = new Child(); }\n"
             yield program, effect + " and is not allowed in constructors", 2
         for declarations, setup, call in (
             ("void helper() { work(); }", "", "helper();"),
-            ("void helper<T : value>(T v_n) { work(); }", "", "helper<int64>(1);"),
-            ("alias Action = void Function();\nvoid invoke(Action v_fn) { v_fn(); }",
+            ("void helper<T : value>(T nValue) { work(); }", "", "helper<int64>(1);"),
+            ("alias Action = void Function();\nvoid invoke(Action fnValue) { fnValue(); }",
              "", "invoke(work);"),
             ("class Base { virtual void run() {} }\nclass Child extends Base { override void run() { work(); } }",
-             "Base s_worker = new Child();", "s_worker.run();"),
-            ("class Item { constructor(int64 v_n) {} }\nint64 argument() { work(); return 1; }",
-             "Item w_empty;", "Item s_copy = new Item.copy(w_empty) ?? new Item(argument());"),
+             "own Base workerOwner = new Child();", "workerOwner.run();"),
+            ("class Item { constructor(int64 nValue) {} }\nint64 argument() { work(); return 1; }",
+             "weak Item emptyView;", "own Item copyOwner = new Item.copy(emptyView) ?? new Item(argument());"),
         ):
             start = prefix + declarations + "\nvoid main() {\n    " + setup + "\n    atomic {\n"
             program = start + "        " + call + "\n    }\n}\n"

@@ -15,14 +15,14 @@ from tests.interop.bindings.check_scalar_bindings import FIXTURES, emit, measure
 
 def check(tool, cc, root):
     src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
-    src.write_text('void dead() { List<string> s_l = new List<string>(); s_l.join("-"); } '
+    src.write_text('void dead() { own List<string> l = new List<string>(); l.join("-"); } '
                    'void main() { "true".parseBool(); }')
     emit(tool, src, out)
     code = out.read_bytes()
     for name in (b"meo_text_join(", b"meo_string_list_begin(", b"meo_string_list_at("):
         assert name not in code, name
-    src.write_text('exception Wrong {} void main() { List<string> s_l = new List<string>(); '
-                   's_l.add("A"); s_l.add("B"); if (s_l.join("-") != "A-B") { throw Wrong(); } }')
+    src.write_text('exception Wrong {} void main() { own List<string> l = new List<string>(); '
+                   'l.add("A"); l.add("B"); if (l.join("-") != "A-B") { throw Wrong(); } }')
     emit(tool, src, out)
     original = out.read_bytes()
     assert b"meo_string_list_begin(" in original and b"meo_text_item(" not in original

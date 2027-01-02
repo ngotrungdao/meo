@@ -2,140 +2,140 @@ module bindtool;
 import std.json;
 import std.text;
 
-string markerName(string v_slot) {
-    if (v_slot.startsWith("struct ")) { return recordName(v_slot); }
-    if (v_slot.startsWith("copy List<struct ")) { return "copy List<"+recordName(v_slot.trimPrefix("copy List<").trimSuffix(">"))+">"; }
-    return v_slot;
+string markerName(string slotValue) {
+    if (slotValue.startsWith("struct ")) { return recordName(slotValue); }
+    if (slotValue.startsWith("copy List<struct ")) { return "copy List<"+recordName(slotValue.trimPrefix("copy List<").trimSuffix(">"))+">"; }
+    return slotValue;
 }
 
-string lowerReply(json.Document w_doc,json.Node w_api,json.Node w_spec,string v_symbol,List<embed Option> w_records,List<embed Option> w_layouts,Set<string> w_known) {
-    List<string> s_meo = new List<string>();
-    List<string> s_abi = new List<string>();
-    List<string> w_abi = s_abi;
-    List<string> s_callback = new List<string>();
-    List<string> w_callback = s_callback;
-    s_callback.add("uint64_t");
-    string v_result = "int64";
-    if (w_doc?.child(w_spec,"inputs") == null) {
-        string v_source = "int64";
-        string v_marker = "c_reply_int64";
-        if (w_doc?.child(w_spec,"input") != null) {
-            v_source = textField(w_doc,w_spec,"input");
-            v_result = textField(w_doc,w_spec,"output");
-            v_marker = "c_reply<"+v_source+", "+v_result+">";
+string lowerReply(weak json.Document doc,weak json.Node apiView,weak json.Node spec,string symbolValue,weak List<embed Option> recordsView,weak List<embed Option> layoutsView,weak Set<string> knownView) {
+    own List<string> meo = new List<string>();
+    own List<string> abiOwner = new List<string>();
+    weak List<string> abi = &abiOwner;
+    own List<string> callbackOwner = new List<string>();
+    weak List<string> callbackView = &callbackOwner;
+    callbackOwner.add("uint64_t");
+    string resultValue = "int64";
+    if (doc?.child(spec,"inputs") == null) {
+        string sourceValue = "int64";
+        string markerValue = "c_reply_int64";
+        if (doc?.child(spec,"input") != null) {
+            sourceValue = textField(doc,spec,"input");
+            resultValue = textField(doc,spec,"output");
+            markerValue = "c_reply<"+sourceValue+", "+resultValue+">";
         }
-        s_meo.add(v_source+" v_seed");
-        s_meo.add(v_marker+" v_policy");
-        s_abi.add(scalarAbi(v_source));
-        s_callback.add(scalarAbi(v_source));
-        s_callback.add(scalarAbi(v_result)+" *");
+        meo.add(sourceValue+" seedValue");
+        meo.add(markerValue+" policyValue");
+        abiOwner.add(scalarAbi(sourceValue));
+        callbackOwner.add(scalarAbi(sourceValue));
+        callbackOwner.add(scalarAbi(resultValue)+" *");
     } else {
-        Set<string> s_text = new Set<string>();
-        Set<string> w_text = s_text;
-        if (w_doc?.child(w_spec,"text_records") != null) {
-            json.Node w_rows = field(w_doc,w_spec,"text_records");
-            List<string> s_keys = new List<string>();
-            List<string> w_keys = s_keys;
-            keyList(w_doc,w_rows,w_keys);
-            for (string v_key in s_keys) {
-                s_text.add(v_key);
-                if (w_known?.contains(v_key) == false) {
-                    w_known?.add(v_key);
-                    w_layouts?.add(new Option(v_key,part(w_doc,w_rows,v_key)));
+        own Set<string> textOwner = new Set<string>();
+        weak Set<string> textView = &textOwner;
+        if (doc?.child(spec,"text_records") != null) {
+            weak json.Node rowsView = field(doc,spec,"text_records");
+            own List<string> keysOwner = new List<string>();
+            weak List<string> keysView = &keysOwner;
+            keyList(doc,rowsView,keysView);
+            for (string keyValue in keysOwner) {
+                textOwner.add(keyValue);
+                if ((knownView?.contains(keyValue) ?? true) == false) {
+                    knownView?.add(keyValue);
+                    layoutsView?.add(new Option(keyValue,part(doc,rowsView,keyValue)));
                 }
             }
         }
-        List<string> s_seeds = new List<string>();
-        List<string> w_seeds = s_seeds;
-        List<string> s_slots = new List<string>();
-        List<string> s_inputs = new List<string>();
-        List<string> w_inputs = s_inputs;
-        appendLines(w_doc,w_spec,"provider",w_seeds);
-        appendLines(w_doc,w_spec,"inputs",w_inputs);
-        for (string v_seed in s_seeds) {
-            string v_prefix = " v_arg";
-            if (v_seed.startsWith("weak ")) { v_prefix = " w_arg"; }
-            s_meo.add(markerName(v_seed)+v_prefix+s_meo.count().toString());
-            final int64 v_count = orderedSlot(w_doc,w_api,v_seed,false,w_text,w_records,w_abi);
+        own List<string> seedsOwner = new List<string>();
+        weak List<string> seeds = &seedsOwner;
+        own List<string> slots = new List<string>();
+        own List<string> inputsOwner = new List<string>();
+        weak List<string> inputsView = &inputsOwner;
+        appendLines(doc,spec,"provider",seeds);
+        appendLines(doc,spec,"inputs",inputsView);
+        for (string seedValue in seedsOwner) {
+            string prefixValue = " argValue";
+            if (seedValue.startsWith("weak ")) { prefixValue = " arg"; }
+            meo.add(markerName(seedValue)+prefixValue+meo.count().toString());
+            final int64 countValue = orderedSlot(doc,apiView,seedValue,false,textView,recordsView,abi);
         }
-        for (string v_slot in s_inputs) {
-            s_slots.add(markerName(v_slot));
-            final int64 v_inputSize = orderedSlot(w_doc,w_api,v_slot,false,w_text,w_records,w_callback);
+        for (string slotValue in inputsOwner) {
+            slots.add(markerName(slotValue));
+            final int64 inputSize = orderedSlot(doc,apiView,slotValue,false,textView,recordsView,callbackView);
         }
-        string v_out = textField(w_doc,w_spec,"output");
-        final int64 v_outputSize = orderedSlot(w_doc,w_api,v_out,true,w_text,w_records,w_callback);
-        string v_limits = "";
-        if (w_doc?.child(w_spec,"limits") != null) {
-            json.Node w_budget = field(w_doc,w_spec,"limits");
-            v_limits = " limits("+part(w_doc,w_budget,"bytes")+", "+part(w_doc,w_budget,"entries")+")";
+        string outValue = textField(doc,spec,"output");
+        final int64 outputSize = orderedSlot(doc,apiView,outValue,true,textView,recordsView,callbackView);
+        string limitsValue = "";
+        if (doc?.child(spec,"limits") != null) {
+            weak json.Node budgetView = field(doc,spec,"limits");
+            limitsValue = " limits("+part(doc,budgetView,"bytes")+", "+part(doc,budgetView,"entries")+")";
         }
-        s_meo.add("c_reply<("+s_slots.join(", ")+"), "+markerName(v_out)+">"+v_limits+" v_policy");
-        v_result = textField(w_doc,w_spec,"result");
+        meo.add("c_reply<("+slots.join(", ")+"), "+markerName(outValue)+">"+limitsValue+" policyValue");
+        resultValue = textField(doc,spec,"result");
     }
-    s_abi.add("int (*)("+s_callback.join(", ")+")");
-    s_abi.add("uint64_t");
-    string v_decl = "extern \"C\" "+v_result+" "+v_symbol+"("+s_meo.join(", ")+");";
-    string v_header = scalarAbi(v_result)+" "+v_symbol+"("+s_abi.join(", ")+");";
-    return "{\"declaration\":"+quoted(v_decl)+",\"prototype\":"+quoted(v_header)+",\"unit\":[]}";
+    abiOwner.add("int (*)("+callbackOwner.join(", ")+")");
+    abiOwner.add("uint64_t");
+    string decl = "extern \"C\" "+resultValue+" "+symbolValue+"("+meo.join(", ")+");";
+    string headerValue = scalarAbi(resultValue)+" "+symbolValue+"("+abiOwner.join(", ")+");";
+    return "{\"declaration\":"+quoted(decl)+",\"prototype\":"+quoted(headerValue)+",\"unit\":[]}";
 }
 
-string splitSource(string v_text) {
-    List<string> s_lines = new List<string>();
-    List<string> w_lines = s_lines;
-    while (v_text != "") {
-        int64 v_cut = v_text.indexOf("\n");
-        if (v_cut < 0) { s_lines.add(v_text); break; }
-        s_lines.add(v_text.slice(0,v_cut));
-        v_text = v_text.slice(v_cut+1,v_text.codePointCount());
+string splitSource(string textValue2) {
+    own List<string> linesOwner = new List<string>();
+    weak List<string> linesView = &linesOwner;
+    while (textValue2 != "") {
+        int64 cut = textValue2.indexOf("\n");
+        if (cut < 0) { linesOwner.add(textValue2); break; }
+        linesOwner.add(textValue2.slice(0,cut));
+        textValue2 = textValue2.slice(cut+1,textValue2.codePointCount());
     }
-    return lineArray(w_lines);
+    return lineArray(linesView);
 }
 
-string renderGroup(List<string> w_meo,List<string> w_c,string v_unit,string v_exports) {
-    string v_first = w_meo?.[0] ?? throw ReviewError("missing declaration");
-    string v_header = w_c?.[0] ?? throw ReviewError("missing prototype");
-    w_meo?.removeAt(0);
-    w_c?.removeAt(0);
-    return "{\"declaration\":"+quoted(v_first)+",\"additional\":"+lineArray(w_meo)+",\"headers\":"+lineArray(w_c)+
-        ",\"prototype\":"+quoted(v_header)+",\"unit\":"+splitSource(v_unit)+",\"exports\":"+v_exports+"}";
+string renderGroup(weak List<string> meoView,weak List<string> c,string unitValue,string exportsValue) {
+    string firstValue = meoView?.[0] ?? throw ReviewError("missing declaration");
+    string headerValue = c?.[0] ?? throw ReviewError("missing prototype");
+    meoView?.removeAt(0);
+    c?.removeAt(0);
+    return "{\"declaration\":"+quoted(firstValue)+",\"additional\":"+lineArray(meoView)+",\"headers\":"+lineArray(c)+
+        ",\"prototype\":"+quoted(headerValue)+",\"unit\":"+splitSource(unitValue)+",\"exports\":"+exportsValue+"}";
 }
 
-string lowerWorker(json.Document w_doc,json.Node w_entry,json.Node w_fn,string v_symbol,List<string> w_tags) {
-    json.Node w_spec = field(w_doc,w_entry,"worker");
-    json.Node w_workers = field(w_doc,w_spec,"workers");
-    string v_tag = textField(w_doc,policyItem(w_doc,field(w_doc,w_fn,"parameters"),0),"tag");
-    w_tags?.add(v_tag);
-    List<string> s_names = new List<string>();
-    List<string> w_names = s_names;
-    keyList(w_doc,w_workers,w_names);
-    List<string> s_meo = new List<string>();
-    List<string> w_ref_meo = s_meo;
-    List<string> s_c = new List<string>();
-    List<string> w_ref_c = s_c;
-    string v_unit = "#include <string.h>\n";
-    string v_source = workerTemplate().replaceAll("@RESERVE@",v_symbol).replaceAll("@SUBMIT@",textField(w_doc,w_spec,"submit")).
-        replaceAll("@STEP@",textField(w_doc,w_spec,"step")).replaceAll("@CANCEL@",textField(w_doc,w_spec,"cancel")).
-        replaceAll("@DRAIN@",textField(w_doc,w_spec,"drain")).replaceAll("@RETIRE@",textField(w_doc,w_spec,"retire")).
-        replaceAll("@LIMIT@",part(w_doc,w_spec,"limit")).replaceAll("@ALIGN@",part(w_doc,w_spec,"alignment")).replaceAll("@STEPS@",part(w_doc,w_spec,"steps"));
-    for (string v_name in s_names) {
-        string v_mode = textField(w_doc,w_workers,v_name);
-        string v_external = "meo_worker_"+v_name;
-        string v_proto = "int64_t "+v_external+"(uint8_t *data, int64_t length, const "+v_tag+" *owner, void *context)";
-        s_c.add(v_proto+";");
-        s_meo.add("extern \"C\" int64 "+v_name+"(c_inout uint8 v_bytes, int64 v_length, c_in "+recordName(v_tag)+" v_owner, NativePtr v_context) as "+quoted(v_external)+";");
-        string v_dir = "4";
-        string v_in = "0";
-        string v_out = "0";
-        string v_clear = "0";
-        string v_native = "0";
-        if (v_mode == "in") { v_dir = "1"; v_in = "1"; }
-        else if (v_mode == "out") { v_dir = "2"; v_out = "1"; v_clear = "1"; }
-        else if (v_mode == "inout") { v_dir = "3"; v_in = "1"; v_out = "1"; }
-        else { v_native = "1"; }
-        string v_code = v_source.replaceAll("@PROTOTYPE@",v_proto).replaceAll("@DIRECTION@",v_dir).replaceAll("@READ@",v_in).
-            replaceAll("@WRITE@",v_out).replaceAll("@CLEAR@",v_clear).replaceAll("@NATIVE@",v_native);
-        v_unit = v_unit+v_code;
-        if (!v_code.endsWith("\n")) { v_unit = v_unit+"\n"; }
+string lowerWorker(weak json.Document doc,weak json.Node entryView,weak json.Node fn,string symbolValue,weak List<string> tagsView) {
+    weak json.Node spec = field(doc,entryView,"worker");
+    weak json.Node workersView = field(doc,spec,"workers");
+    string tagValue = textField(doc,policyItem(doc,field(doc,fn,"parameters"),0),"tag");
+    tagsView?.add(tagValue);
+    own List<string> namesOwner = new List<string>();
+    weak List<string> namesView = &namesOwner;
+    keyList(doc,workersView,namesView);
+    own List<string> meo = new List<string>();
+    weak List<string> ref_meo = &meo;
+    own List<string> cOwner = new List<string>();
+    weak List<string> ref_c = &cOwner;
+    string unitValue = "#include <string.h>\n";
+    string sourceValue = workerTemplate().replaceAll("@RESERVE@",symbolValue).replaceAll("@SUBMIT@",textField(doc,spec,"submit")).
+        replaceAll("@STEP@",textField(doc,spec,"step")).replaceAll("@CANCEL@",textField(doc,spec,"cancel")).
+        replaceAll("@DRAIN@",textField(doc,spec,"drain")).replaceAll("@RETIRE@",textField(doc,spec,"retire")).
+        replaceAll("@LIMIT@",part(doc,spec,"limit")).replaceAll("@ALIGN@",part(doc,spec,"alignment")).replaceAll("@STEPS@",part(doc,spec,"steps"));
+    for (string nameValue in namesOwner) {
+        string modeValue = textField(doc,workersView,nameValue);
+        string externalValue = "meo_worker_"+nameValue;
+        string proto = "int64_t "+externalValue+"(uint8_t *data, int64_t length, const "+tagValue+" *owner, void *context)";
+        cOwner.add(proto+";");
+        meo.add("extern \"C\" int64 "+nameValue+"(c_inout uint8 bytesValue, int64 lengthValue, c_in "+recordName(tagValue)+" ownerValue, NativePtr contextValue) as "+quoted(externalValue)+";");
+        string dir = "4";
+        string inValue = "0";
+        string outValue = "0";
+        string clear = "0";
+        string nativeValue = "0";
+        if (modeValue == "in") { dir = "1"; inValue = "1"; }
+        else if (modeValue == "out") { dir = "2"; outValue = "1"; clear = "1"; }
+        else if (modeValue == "inout") { dir = "3"; inValue = "1"; outValue = "1"; }
+        else { nativeValue = "1"; }
+        string codeValue = sourceValue.replaceAll("@PROTOTYPE@",proto).replaceAll("@DIRECTION@",dir).replaceAll("@READ@",inValue).
+            replaceAll("@WRITE@",outValue).replaceAll("@CLEAR@",clear).replaceAll("@NATIVE@",nativeValue);
+        unitValue = unitValue+codeValue;
+        if (!codeValue.endsWith("\n")) { unitValue = unitValue+"\n"; }
     }
-    return renderGroup(w_ref_meo,w_ref_c,v_unit,part(w_doc,field(w_doc,w_entry,"binding"),"exports"));
+    return renderGroup(ref_meo,ref_c,unitValue,part(doc,field(doc,entryView,"binding"),"exports"));
 }

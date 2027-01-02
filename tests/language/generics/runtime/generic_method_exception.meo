@@ -1,17 +1,17 @@
-import std.console { print }; exception Failure { string v_message; }
+import std.console { print }; exception Failure { string message; }
 
 class Worker {
-    T fail<T : value>(T v_value) {
-        string v_message = `failed:${v_value}`;
-        throw Failure(v_message);
+    T fail<T : value>(T valueData) {
+        string messageValue = `failed:${valueData}`;
+        throw Failure(messageValue);
     }
 }
 
 void main() {
-    Worker s_worker = new Worker();
+    own Worker workerOwner = new Worker();
     try {
-        s_worker.fail(`item:${7}`);
-    } catch (Failure v_error) {
-        print(v_error.v_message);
+        workerOwner.fail(`item:${7}`);
+    } catch (Failure errorValue) {
+        print(errorValue.message);
     }
 }

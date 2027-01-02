@@ -4,7 +4,9 @@ class Child<T : object> extends Box<T> {
     override int64 read() { return 9; }
 }
 void main() {
-    Child<Note> s_child = new Child<Note>();
-    Box<Note> w_box = s_child;
-    print(w_box?.read());
+    own Child<Note> childOwner = new Child<Note>();
+    weak Box<Note> boxView = &childOwner;
+    print((boxView?.read()) ?? throw MissingResult());
 }
+
+exception MissingResult {}

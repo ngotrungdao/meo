@@ -1,16 +1,16 @@
 class Key {}
 
-string replace_key(Map<embed Key, string> w_map) {
-    w_map?.clear();
-    w_map?.insert(new Key(), "replacement");
+string replace_key(weak Map<embed Key, string> mapView) {
+    mapView?.clear();
+    mapView?.insert(new Key(), "replacement");
     return "updated";
 }
 
 void main() {
-    Map<embed Key, string> s_map = new Map<embed Key, string>();
-    Map<embed Key, string> w_ref_map = s_map;
-    s_map.insert(new Key(), "original");
-    Key w_key = null;
-    for (Key w_item in s_map) { w_key = w_item; }
-    s_map[w_key] = replace_key(w_ref_map);
+    own Map<embed Key, string> map = new Map<embed Key, string>();
+    weak Map<embed Key, string> ref_map = &map;
+    map.insert(new Key(), "original");
+    weak Key keyView = null;
+    for (weak Key itemView in map) { keyView = itemView; }
+    map[keyView] = replace_key(ref_map);
 }

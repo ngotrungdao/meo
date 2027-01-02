@@ -1,7 +1,9 @@
-import std.console { print }; exception Failure {}
+import std.console { print };
+class Cell { int64 valueData; }
+exception Failure {}
 int64 fetch() { throw Failure(); }
-int64 check(int64? v_n, bool v_flag) {
-    if (v_n == null) { return 0; }
-    try { if (v_flag) { v_n = null; return 0; } } finally { int64 v_bad = v_n; } return 1;
+int64 check(weak Cell nValue, bool flagValue) {
+    if (nValue == null) { return 0; }
+    try { if (flagValue) { nValue = null; return 0; } } finally { int64 badValue = nValue?.valueData; } return 1;
 }
-void main() { print(check(1, true)); }
+void main() { print(check(null, true)); }

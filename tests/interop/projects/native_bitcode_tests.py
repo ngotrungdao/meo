@@ -120,7 +120,7 @@ def check(args, root):
     # target must reject Mach-O without replacing the original application.
     put(pkg / "meo.toml", '[package]\nname="adder"\nkind="library"\n[native]\n'
                          'headers=["api.h"]\nlibraries=["library.a"]\n')
-    put(pkg / "src/adder/main.meo", 'module adder;\nextern "C" c_int chain(c_int v_x);\n'
+    put(pkg / "src/adder/main.meo", 'module adder;\nextern "C" c_int chain(c_int xValue);\n'
                                    'public int64 sum() { unsafe { return chain(8); } }\n')
     (pkg / "api.h").write_bytes((final / "api.h").read_bytes())
     (pkg / "library.a").write_bytes(checked.read_bytes())

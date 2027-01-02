@@ -5,20 +5,20 @@ class Product implements Describer {
     string describe() { return "tea"; }
 }
 
-string label<T : Describer>(T w_item) {
-    return w_item?.describe() ?? "unavailable";
+string label<T : Describer>(weak T item) {
+    return item?.describe() ?? "unavailable";
 }
 
 class Report<T : Describer> {
-    T w_item;
-    constructor(T w_item) { this.w_item = w_item; }
-    string title() { return `Product: ${this?.w_item?.describe() ?? "unavailable"}`; }
+    weak T item;
+    constructor(weak T item) { this.item = item; }
+    string title() { return `Product: ${this?.item?.describe() ?? "unavailable"}`; }
 }
 
 void main() {
-    Product s_product = new Product();
-    Product w_product = s_product;
-    print(label(w_product));
-    Report<Product> s_report = new Report<Product>(w_product);
-    print(s_report.title());
+    own Product product = new Product();
+    weak Product productView = &product;
+    print(label(productView));
+    own Report<Product> report = new Report<Product>(productView);
+    print(report.title());
 }

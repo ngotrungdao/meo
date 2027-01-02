@@ -1,6 +1,6 @@
 class Item {}
 exception Missing {}
 void main() {
-    Item w_item;
-    int64 v_result = w_item ?? throw Missing();
+    weak Item itemView;
+    int64 resultValue = itemView ?? throw Missing();
 }

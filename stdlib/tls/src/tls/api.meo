@@ -1,12 +1,12 @@
 module tls;
 import std.io;
 
-public exception TransportError { string v_stage; int64 v_code; }
+public exception TransportError { string stage; int64 codeValue; }
 
-extern "C" c_owned uint8 meoTlsCreate(cstring v_host, int64 v_port, bool v_secure, cstring v_ca);
-extern "C" void meoTlsFree(c_inout uint8 v_owner);
-extern "C" int64 meoTlsWork(c_inout uint8 v_bytes, int64 v_n, c_in uint8 v_owner, NativePtr v_cancel);
-extern "C" int64 meoTlsPrepare(nativeresource v_owner, int64 v_action, int64 v_count);
+extern "C" c_owned uint8 meoTlsCreate(cstring hostValue, int64 portValue, bool secure, cstring caValue);
+extern "C" void meoTlsFree(c_inout uint8 ownerValue);
+extern "C" int64 meoTlsWork(c_inout uint8 bytesValue, int64 nValue, c_in uint8 ownerValue, NativePtr cancelValue);
+extern "C" int64 meoTlsPrepare(nativeresource ownerValue, int64 actionValue, int64 countValue);
 
 // Mandatory local cleanup expires this weak marker even if cancellation skips finally.
 class Operation {}
@@ -14,79 +14,79 @@ class Operation {}
 // The session owns the handle throughout each wait. Closing revokes delivery.
 // The runtime defers native release until the worker acknowledges its last use.
 public class Session {
-    NativeResource<meoTlsFree> _e_owner;
-    Operation _w_active;
-    bool _v_open;
-    bool _v_aborted;
+    embed NativeResource<meoTlsFree> _owner;
+    weak Operation _active;
+    bool _open;
+    bool _aborted;
     constructor() {}
-    int64 _perform(io.Buffer w_buf, int64 v_action, int64 v_n, int64 v_timeout) {
-        if (v_timeout <= 0 || v_n < 1 || v_n > 16384) { throw TransportError("range", -6); }
-        if (this?._w_active != null || this?._v_open != true) { throw TransportError("closed", -6); }
-        NativeBuffer s_stage = new NativeBuffer(v_n);
-        NativeBuffer w_stage = s_stage;
+    int64 _perform(weak io.Buffer buf, int64 actionValue, int64 nValue, int64 timeoutValue) {
+        if (timeoutValue <= 0 || nValue < 1 || nValue > 16384) { throw TransportError("range", -6); }
+        if (this?._active != null || this?._open != true) { throw TransportError("closed", -6); }
+        own NativeBuffer stageOwner = new NativeBuffer(nValue);
+        weak NativeBuffer stageView = stageOwner;
 
-        if (v_action == 1 && (w_buf?.space() ?? 0) < v_n) { throw TransportError("capacity", -6); }
-        if (v_action == 2) {
-            if ((w_buf?.count() ?? 0) < v_n) { throw TransportError("range", -6); }
-            w_buf?.readExact(w_stage, 0, v_n);
+        if (actionValue == 1 && (buf?.space() ?? 0) < nValue) { throw TransportError("capacity", -6); }
+        if (actionValue == 2) {
+            if ((buf?.count() ?? 0) < nValue) { throw TransportError("range", -6); }
+            buf?.readExact(stageView, 0, nValue);
         }
-        Operation s_active = new Operation();
-        this?._w_active = s_active;
-        this?._v_aborted = false;
-        this?._v_open = false;
+        own Operation activeOwner = new Operation();
+        this?._active = &activeOwner;
+        this?._aborted = false;
+        this?._open = false;
         try {
             unsafe {
-                if (meoTlsPrepare(this?._e_owner, v_action, v_n) != 0) { throw TransportError("prepare", -6); }
-                int64 v_result = s_stage.runAsync(meoTlsWork, this?._e_owner, v_timeout);
-                if (this?._v_aborted != false) { throw TransportError("cancelled", -3); }
-                if (v_result < 0) { throw TransportError("transport", v_result); }
-                if (v_action == 1) {
-                    if (w_buf == null) { throw TransportError("expired", -6); }
-                    w_buf?.writeAll(w_stage, 0, v_result);
+                if (meoTlsPrepare(this?._owner, actionValue, nValue) != 0) { throw TransportError("prepare", -6); }
+                int64 resultValue = stageOwner.runAsync(meoTlsWork, this?._owner, timeoutValue);
+                if ((this?._aborted ?? true) != false) { throw TransportError("cancelled", -3); }
+                if (resultValue < 0) { throw TransportError("transport", resultValue); }
+                if (actionValue == 1) {
+                    if (buf == null) { throw TransportError("expired", -6); }
+                    buf?.writeAll(stageView, 0, resultValue);
                 }
-                if (v_action != 3 && (v_action != 1 || v_result > 0)) {
-                    this?._v_open = true;
+                if (actionValue != 3 && (actionValue != 1 || resultValue > 0)) {
+                    this?._open = true;
                 }
-                return v_result;
+                return resultValue;
             }
         } finally {
-            if (this?._v_open != true) { this?._e_owner.close(); }
+            if ((this?._open ?? false) != true) { this?._owner.close(); }
         }
     }
 
-    void connectAsync(string v_host, int64 v_port, bool v_secure, string v_ca, int64 v_ms) {
-        if (this?._w_active != null || this?._v_open != false || v_port < 1 || v_port > 65535 ||
-            v_host == "" || v_host.byteLength() > 253 || v_ca.byteLength() > 4095 ||
-            (!v_secure && v_ca != "") || v_ms <= 0) { throw TransportError("connect", -6); }
+    void connectAsync(string hostValue, int64 portValue, bool secure, string caValue, int64 msValue) {
+        if (this?._active != null || this?._open != false || portValue < 1 || portValue > 65535 ||
+            hostValue == "" || hostValue.byteLength() > 253 || caValue.byteLength() > 4095 ||
+            (!secure && caValue != "") || msValue <= 0) { throw TransportError("connect", -6); }
         // A skipped finally can leave a retired handle in this closed session.
-        this?._e_owner.close();
+        this?._owner.close();
         unsafe {
-            this?._e_owner = new NativeResource(meoTlsCreate(v_host, v_port, v_secure, v_ca), meoTlsFree);
-            if (!this?._e_owner.isOpen()) { throw TransportError("provider", -6); }
+            this?._owner = new NativeResource(meoTlsCreate(hostValue, portValue, secure, caValue), meoTlsFree);
+            if (!this?._owner.isOpen()) { throw TransportError("provider", -6); }
         }
-        bool v_connected = false;
+        bool connected = false;
         try {
-            this?._v_open = true;
-            this?._perform(null, 0, 1, v_ms);
-            v_connected = true;
+            this?._open = true;
+            this?._perform(null, 0, 1, msValue);
+            connected = true;
         } finally {
             // Staging can fail before the worker takes its lease.
-            if (!v_connected) { this?.close(); }
+            if (!connected) { this?.close(); }
         }
     }
 
-    int64 readAsync(io.Buffer w_dest, int64 v_n, int64 v_ms) {
-        return this?._perform(w_dest, 1, v_n, v_ms) ?? throw TransportError("expired", -6);
+    int64 readAsync(weak io.Buffer destView, int64 nValue, int64 msValue) {
+        return this?._perform(destView, 1, nValue, msValue) ?? throw TransportError("expired", -6);
     }
-    int64 writeAsync(io.Buffer w_src, int64 v_n, int64 v_ms) {
-        return this?._perform(w_src, 2, v_n, v_ms) ?? throw TransportError("expired", -6);
+    int64 writeAsync(weak io.Buffer srcView, int64 nValue, int64 msValue) {
+        return this?._perform(srcView, 2, nValue, msValue) ?? throw TransportError("expired", -6);
     }
-    void shutdownAsync(int64 v_ms) {
-        this?._perform(null, 3, 1, v_ms);
+    void shutdownAsync(int64 msValue) {
+        this?._perform(null, 3, 1, msValue);
     }
     void close() {
-        this?._v_aborted = true;
-        this?._e_owner.close();
-        this?._v_open = false;
+        this?._aborted = true;
+        this?._owner.close();
+        this?._open = false;
     }
 }

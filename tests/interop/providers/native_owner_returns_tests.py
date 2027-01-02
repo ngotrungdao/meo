@@ -133,277 +133,277 @@ void refill_pair(uint8_t **a, uint8_t **b) { *a = acquire(); *b = acquire(); }
 void alias_outputs(uint8_t **a, uint8_t **b) { *a = acquire(); *b = *a; }
 """
 DECL = "import std.console { print }; " + '''extern "C" c_owned uint8 acquire();
-extern "C" void release(c_inout uint8 v_p);
-extern "C" c_int read_byte(c_in uint8 v_p);
-extern "C" void refill(c_owned_out uint8 v_p);
-extern "C" bool consume(c_take_if_true uint8 v_p, bool v_yes);
+extern "C" void release(c_inout uint8 p);
+extern "C" c_int read_byte(c_in uint8 p);
+extern "C" void refill(c_owned_out uint8 p);
+extern "C" bool consume(c_take_if_true uint8 p, bool yes);
 extern "C" const c_owned uint8 acquire_const();
-extern "C" void release_const(c_in uint8 v_p);
-extern "C" c_int release_status(c_release_if_nonzero c_inout uint8 v_p);
-extern "C" c_owned uint8 duplicate(c_in uint8 v_p);
-extern "C" bool take_with_read(c_take_if_true uint8 v_a, c_in uint8 v_b, bool v_yes);
-extern "C" void refill_pair(c_owned_out uint8 v_a, c_owned_out uint8 v_b);
-extern "C" void alias_outputs(c_owned_out uint8 v_a, c_owned_out uint8 v_b);
+extern "C" void release_const(c_in uint8 p);
+extern "C" c_int release_status(c_release_if_nonzero c_inout uint8 p);
+extern "C" c_owned uint8 duplicate(c_in uint8 p);
+extern "C" bool take_with_read(c_take_if_true uint8 aValue, c_in uint8 bValue, bool yes);
+extern "C" void refill_pair(c_owned_out uint8 aValue, c_owned_out uint8 bValue);
+extern "C" void alias_outputs(c_owned_out uint8 aValue, c_owned_out uint8 bValue);
 '''
 # A weak class reference can expose a resource owned by that class. The
 # resource itself cannot be passed from a strong local to a Meo function.
 HANDLE = DECL + """
-extern "C" void change_byte(c_inout uint8 v_p);
-class Handle { NativeResource<release> e_item; }
+extern "C" void change_byte(c_inout uint8 p);
+class Handle { embed NativeResource<release> itemChild; }
 """
 PARAMETERS = HANDLE + """
-T observe<T : value>(Handle w_x, T v_arg) {
-    if (w_x?.e_item.isOpen() != true) { print("unexpected"); }
-    return v_arg;
+T observe<T : value>(weak Handle xView, T argValue) {
+    if (xView?.itemChild.isOpen() != true) { print("unexpected"); }
+    return argValue;
 }
 class Access {
-    static void change<T : value>(Handle w_x, T v_arg) {
-        changeByte(w_x);
+    static void change<T : value>(weak Handle xView, T argValue) {
+        changeByte(xView);
     }
 }
-void inspectOptional(Handle w_x) {
-    print(w_x == null);
-    if (w_x == null) { print("absent"); return; }
-    unsafe { print(w_x?.e_item.copyUtf8Z(1)); }
+void inspectOptional(weak Handle xView) {
+    print(xView == null);
+    if (xView == null) { print("absent"); return; }
+    unsafe { print(xView?.itemChild.copyUtf8Z(1)); }
 }
-int64 peek(Handle w_x) {
-    if (w_x?.e_item.isOpen() == true) { unsafe { return read_byte(w_x?.e_item); } }
+int64 peek(weak Handle xView) {
+    if (xView?.itemChild.isOpen() == true) { unsafe { return read_byte(xView?.itemChild); } }
     return -1;
 }
-void changeByte(Handle w_x) { unsafe {
-    change_byte(w_x?.e_item);
-    print(peek(w_x));
+void changeByte(weak Handle xView) { unsafe {
+    change_byte(xView?.itemChild);
+    print(peek(xView));
 } }
-int64 pairRead(Handle w_a, Handle w_b) {
-    return peek(w_a) + peek(w_b);
+int64 pairRead(weak Handle aView, weak Handle bView) {
+    return peek(aView) + peek(bView);
 }
 exception Trouble {}
 int64 interrupt() { throw Trouble(); }
-void checkArg(Handle w_x, int64 v_code) { throw Trouble(); }
+void checkArg(weak Handle xView, int64 codeValue) { throw Trouble(); }
 void main() { unsafe {
-    Handle s_a = new Handle(); Handle w_a = s_a; refill(s_a.e_item);
-    Handle s_b = new Handle(); Handle w_b = s_b; refill(s_b.e_item);
+    own Handle aOwner = new Handle(); weak Handle aView = &aOwner; refill(aOwner.itemChild);
+    own Handle bOwner = new Handle(); weak Handle bView = &bOwner; refill(bOwner.itemChild);
     inspectOptional(null);
-    inspectOptional(w_a);
-    Access.change(w_a, 1);
-    if (observe(w_a, "ok") != "ok") { print("unexpected"); }
-    if (observe<int64>(w_a, 7) != 7) { print("unexpected"); }
-    print(pairRead(w_a, w_a));
-    try { checkArg(w_a, interrupt()); }
-    catch (Trouble v_e) { print(s_a.e_item.isOpen()); }
-    try { checkArg(w_a, 1); }
-    catch (Trouble v_error) { print(peek(w_a)); }
-    s_b.e_item = transfer s_a.e_item;
-    print(peek(w_a)); print(peek(w_b));
-    refill(s_a.e_item);
-    print(peek(w_a));
-    int64 v_i = 0;
-    while (v_i < 1000) {
-        if (pairRead(w_a, w_b) != 57) { print("incorrect"); }
-        v_i = v_i + 1;
+    inspectOptional(aView);
+    Access.change(aView, 1);
+    if (observe(aView, "ok") != "ok") { print("unexpected"); }
+    if (observe<int64>(aView, 7) != 7) { print("unexpected"); }
+    print(pairRead(aView, aView));
+    try { checkArg(aView, interrupt()); }
+    catch (Trouble e) { print(aOwner.itemChild.isOpen()); }
+    try { checkArg(aView, 1); }
+    catch (Trouble errorValue) { print(peek(aView)); }
+    bOwner.itemChild = transfer aOwner.itemChild;
+    print(peek(aView)); print(peek(bView));
+    refill(aOwner.itemChild);
+    print(peek(aView));
+    int64 iValue = 0;
+    while (iValue < 1000) {
+        if (pairRead(aView, bView) != 57) { print("incorrect"); }
+        iValue = iValue + 1;
     }
 } }
 """
 CANCEL_AFTER_ACCESS = HANDLE + """
-void inspect(Handle w_data) { print(w_data == null || w_data?.e_item.isOpen()); }
-void inspectBeforeYield<T : value>(Handle w_data, T v_label) {
-    inspect(w_data);
+void inspect(weak Handle dataView) { print(dataView == null || dataView?.itemChild.isOpen()); }
+void inspectBeforeYield<T : value>(weak Handle dataView, T labelValue) {
+    inspect(dataView);
 }
-class Owner { Task<void> e_child; }
+class Owner { embed Task<void> childData; }
 void main() {
-    Owner s_parent = new Owner();
-    s_parent.e_child = async {
+    own Owner parentOwner = new Owner();
+    parentOwner.childData = async {
         unsafe {
-            Handle s_a = new Handle(); Handle w_a = s_a; refill(s_a.e_item);
-            inspect(w_a);
-            s_a.e_item.close();
-            inspect(w_a);
+            own Handle aOwner = new Handle(); weak Handle aView = &aOwner; refill(aOwner.itemChild);
+            inspect(aView);
+            aOwner.itemChild.close();
+            inspect(aView);
             inspect(null);
-            refill(s_a.e_item);
-            try { inspectBeforeYield(w_a, "ready"); yield(); print("unexpected"); }
+            refill(aOwner.itemChild);
+            try { inspectBeforeYield(aView, "ready"); yield(); print("unexpected"); }
             finally { print("cleanup"); }
         }
     };
     yield();
-    s_parent.e_child = null;
+    parentOwner.childData = null;
     yield();
-    print(s_parent.e_child == null);
+    print(parentOwner.childData == null);
 }
 """
 CANCEL_TRANSFER = DECL + """
-class Owner { Task<void> e_child; }
+class Owner { embed Task<void> childData; }
 NativeResource<release> pauseBeforeReturn() { unsafe {
-    NativeResource s_next = new NativeResource(acquire(), release);
-    try { yield(); return transfer s_next; }
+    own NativeResource next = new NativeResource(acquire(), release);
+    try { yield(); return transfer next; }
     finally { print("callee"); }
 } }
 void main() {
-    Owner s_parent = new Owner();
-    s_parent.e_child = async { unsafe {
-        NativeResource s_dst = new NativeResource(acquire(), release);
-        NativeView s_old = new NativeView(s_dst, 0, 1);
-        s_old[0] = 61;
-        try { s_dst = transfer pauseBeforeReturn(); print("unexpected"); }
-        finally { print(s_old[0]); }
+    own Owner parentOwner = new Owner();
+    parentOwner.childData = async { unsafe {
+        own NativeResource dst = new NativeResource(acquire(), release);
+        own NativeView old = new NativeView(dst, 0, 1);
+        old[0] = 61;
+        try { dst = transfer pauseBeforeReturn(); print("unexpected"); }
+        finally { print(old[0]); }
     } };
     yield();
-    s_parent.e_child = null;
+    parentOwner.childData = null;
     yield();
-    print(s_parent.e_child == null);
+    print(parentOwner.childData == null);
 }
 """
 WEAK_FAILURE = HANDLE + """
-extern "C" void fail_after(c_int v_n);
+extern "C" void fail_after(c_int nValue);
 void main() { unsafe {
-    Handle s_a = new Handle();
-    Handle s_b = new Handle();
-    refill(s_a.e_item);
-    refill(s_b.e_item);
-    int64 v_step = 1;
-    while (v_step <= 2) {
+    own Handle aOwner = new Handle();
+    own Handle bOwner = new Handle();
+    refill(aOwner.itemChild);
+    refill(bOwner.itemChild);
+    int64 stepValue = 1;
+    while (stepValue <= 2) {
         try {
-            fail_after(v_step);
-            Handle w_a = s_a;
-            Handle w_b = s_b;
+            fail_after(stepValue);
+            weak Handle aView = &aOwner;
+            weak Handle bView = &bOwner;
             print("unexpected");
         }
-        catch (OutOfMemoryException v_oom) { print(s_a.e_item.isOpen()); print(s_b.e_item.isOpen()); }
-        v_step = v_step + 1;
+        catch (OutOfMemoryException oom) { print(aOwner.itemChild.isOpen()); print(bOwner.itemChild.isOpen()); }
+        stepValue = stepValue + 1;
     }
 } }
 """
 REASSIGN = DECL + '''extern "C" void before_move();
 extern "C" void after_move();
 void main() { unsafe {
-    NativeResource s_dst = new NativeResource(acquire(), release);
-    NativeResource s_src = new NativeResource(acquire(), release);
-    NativeView s_live = new NativeView(s_src, 0, 1);
-    s_live[0] = 73;
-    s_dst = transfer s_src;
-    print(s_src.isOpen()); print(s_live[0]); print(read_byte(s_dst));
-    s_src = transfer s_dst;
-    print(s_live[0]);
-    int64 v_round = 0;
-    while (v_round < 10000) {
-        refill(s_dst);
+    own NativeResource dst = new NativeResource(acquire(), release);
+    own NativeResource srcOwner = new NativeResource(acquire(), release);
+    own NativeView liveOwner = new NativeView(srcOwner, 0, 1);
+    liveOwner[0] = 73;
+    dst = transfer srcOwner;
+    print(srcOwner.isOpen()); print(liveOwner[0]); print(read_byte(dst));
+    srcOwner = transfer dst;
+    print(liveOwner[0]);
+    int64 roundValue = 0;
+    while (roundValue < 10000) {
+        refill(dst);
         before_move();
-        s_src = transfer s_dst;
+        srcOwner = transfer dst;
         after_move();
-        v_round = v_round + 1;
+        roundValue = roundValue + 1;
     }
-    print(s_dst.isOpen()); print(s_src.isOpen());
-    if (s_src.isOpen()) {
-        NativeResource s_inner = new NativeResource(acquire(), release);
-        s_src = transfer s_inner;
+    print(dst.isOpen()); print(srcOwner.isOpen());
+    if (srcOwner.isOpen()) {
+        own NativeResource innerOwner = new NativeResource(acquire(), release);
+        srcOwner = transfer innerOwner;
     }
-    print(read_byte(s_src));
+    print(read_byte(srcOwner));
 } }
 '''
 PROGRAM = DECL + '''
-exception Problem { int64 v_code; }
-class Holder { NativeResource<release> e_r; }
-class OtherHolder { NativeResource<release_const> e_const; NativeResource<release_status> e_status; }
+exception Problem { int64 codeValue; }
+class Holder { embed NativeResource<release> r; }
+class OtherHolder { embed NativeResource<release_const> constChild; embed NativeResource<release_status> status; }
 NativeResource<release> make() { unsafe {
-    NativeResource s_r = new NativeResource(acquire(), release);
-    NativeView s_v = new NativeView(s_r, 0, 1);
-    s_v[0] = 42;
-    try { return transfer s_r; }
-    finally { print(s_r.isOpen()); print(s_v[0]); }
+    own NativeResource rOwner = new NativeResource(acquire(), release);
+    own NativeView v = new NativeView(rOwner, 0, 1);
+    v[0] = 42;
+    try { return transfer rOwner; }
+    finally { print(rOwner.isOpen()); print(v[0]); }
 } }
 NativeResource<release> interrupted() { unsafe {
-    NativeResource s_new = new NativeResource(acquire(), release);
-    try { return transfer s_new; }
+    own NativeResource newOwner = new NativeResource(acquire(), release);
+    try { return transfer newOwner; }
     finally { throw Problem(9); }
 } }
 NativeResource<release> chain() { unsafe { return transfer make(); } }
 int64 badArg() { throw Problem(8); }
-NativeResource<release> withArg(int64 v_arg) { unsafe { return transfer make(); } }
+NativeResource<release> withArg(int64 argValue) { unsafe { return transfer make(); } }
 NativeResource<release> failedArg() { unsafe {
     try { return transfer withArg(badArg()); }
-    catch (Problem v_problem) { print(v_problem.v_code); return transfer make(); }
+    catch (Problem problem) { print(problem.codeValue); return transfer make(); }
 } }
 NativeResource<release> fromField() { unsafe {
-    Holder s_holder = new Holder();
-    NativeResource s_value = new NativeResource(transfer make());
-    s_holder.e_r = transfer s_value;
-    return transfer s_holder.e_r;
+    own Holder holder = new Holder();
+    own NativeResource valueOwner = new NativeResource(transfer make());
+    holder.r = transfer valueOwner;
+    return transfer holder.r;
 } }
 NativeResource<release_const> constResult() { unsafe {
-    NativeResource s_const = new NativeResource(acquire_const(), release_const);
-    return transfer s_const;
+    own NativeResource constOwner = new NativeResource(acquire_const(), release_const);
+    return transfer constOwner;
 } }
 NativeResource<release_status> statusResult() { unsafe {
-    NativeResource s_status = new NativeResource(acquire(), release_status);
-    return transfer s_status;
+    own NativeResource statusOwner = new NativeResource(acquire(), release_status);
+    return transfer statusOwner;
 } }
 NativeResource<release> caught() { unsafe {
     try {
-        NativeResource s_first = new NativeResource(acquire(), release);
-        try { return transfer s_first; } finally { throw Problem(7); }
-    } catch (Problem v_problem) {
-        print(v_problem.v_code);
-        NativeResource s_second = new NativeResource(acquire(), release);
-        return transfer s_second;
+        own NativeResource firstOwner = new NativeResource(acquire(), release);
+        try { return transfer firstOwner; } finally { throw Problem(7); }
+    } catch (Problem problem) {
+        print(problem.codeValue);
+        own NativeResource secondOwner = new NativeResource(acquire(), release);
+        return transfer secondOwner;
     }
 } }
 void main() { unsafe {
-    NativeResource s_result = new NativeResource(transfer chain());
-    NativeView s_result_view = new NativeView(s_result, 0, 1);
-    print(s_result_view[0]);
-    Holder s_holder = new Holder();
-    s_holder.e_r = transfer s_result;
-    print(s_result.isOpen()); print(s_result_view[0]);
-    NativeResource s_back = new NativeResource(transfer s_holder.e_r);
-    print(s_result_view[0]); print(s_back.isOpen());
-    print(s_holder.e_r.isOpen());
-    refill(s_holder.e_r);
-    print(read_byte(s_holder.e_r)); print(consume(transfer s_holder.e_r, false));
-    print(consume(transfer s_holder.e_r, true)); print(s_holder.e_r.isOpen());
-    Holder s_empty = new Holder();
-    refill(s_empty.e_r); print(read_byte(s_empty.e_r)); s_empty.e_r.close();
-    s_holder.e_r = transfer make();
-    print(s_holder.e_r.isOpen());
-    s_holder.e_r = transfer make();
-    print(read_byte(s_holder.e_r));
-    NativeResource s_duplicate = new NativeResource(duplicate(s_holder.e_r), release);
-    print(read_byte(s_duplicate));
-    print(take_with_read(transfer s_holder.e_r, s_duplicate, false));
-    s_holder.e_r.close();
-    Holder s_pair = new Holder();
-    refill_pair(s_holder.e_r, s_pair.e_r);
-    print(read_byte(s_holder.e_r)); print(read_byte(s_pair.e_r));
-    s_holder.e_r = transfer s_pair.e_r;
-    print(s_pair.e_r.isOpen()); print(read_byte(s_holder.e_r));
-    NativeResource s_field_return = new NativeResource(transfer fromField());
-    print(s_field_return.isOpen());
-    OtherHolder s_typed = new OtherHolder();
-    s_typed.e_const = transfer constResult();
-    print(read_byte(s_typed.e_const));
-    s_typed.e_const.close();
-    s_typed.e_status = transfer statusResult();
-    print(s_typed.e_status.close() ?? 99);
-    NativeResource s_other = new NativeResource(transfer caught());
-    print(s_other.isOpen());
-    NativeResource s_failed = new NativeResource(transfer failedArg());
-    print(s_failed.isOpen());
+    own NativeResource resultOwner = new NativeResource(transfer chain());
+    own NativeView result_view = new NativeView(resultOwner, 0, 1);
+    print(result_view[0]);
+    own Holder holder = new Holder();
+    holder.r = transfer resultOwner;
+    print(resultOwner.isOpen()); print(result_view[0]);
+    own NativeResource backOwner = new NativeResource(transfer holder.r);
+    print(result_view[0]); print(backOwner.isOpen());
+    print(holder.r.isOpen());
+    refill(holder.r);
+    print(read_byte(holder.r)); print(consume(transfer holder.r, false));
+    print(consume(transfer holder.r, true)); print(holder.r.isOpen());
+    own Holder emptyOwner = new Holder();
+    refill(emptyOwner.r); print(read_byte(emptyOwner.r)); emptyOwner.r.close();
+    holder.r = transfer make();
+    print(holder.r.isOpen());
+    holder.r = transfer make();
+    print(read_byte(holder.r));
+    own NativeResource duplicate = new NativeResource(duplicate(holder.r), release);
+    print(read_byte(duplicate));
+    print(take_with_read(transfer holder.r, duplicate, false));
+    holder.r.close();
+    own Holder pairOwner = new Holder();
+    refill_pair(holder.r, pairOwner.r);
+    print(read_byte(holder.r)); print(read_byte(pairOwner.r));
+    holder.r = transfer pairOwner.r;
+    print(pairOwner.r.isOpen()); print(read_byte(holder.r));
+    own NativeResource field_return = new NativeResource(transfer fromField());
+    print(field_return.isOpen());
+    own OtherHolder typed = new OtherHolder();
+    typed.constChild = transfer constResult();
+    print(read_byte(typed.constChild));
+    typed.constChild.close();
+    typed.status = transfer statusResult();
+    print(typed.status.close() ?? 99);
+    own NativeResource otherOwner = new NativeResource(transfer caught());
+    print(otherOwner.isOpen());
+    own NativeResource failedOwner = new NativeResource(transfer failedArg());
+    print(failedOwner.isOpen());
     // A failed result must leave the old field and its existing view intact.
-    NativeView s_old = new NativeView(s_failed, 0, 1);
-    s_holder.e_r = transfer s_failed;
-    try { s_holder.e_r = transfer interrupted(); }
-    catch (Problem v_error) { print(v_error.v_code); }
-    print(read_byte(s_holder.e_r));
-    print(s_old[0]);
+    own NativeView old = new NativeView(failedOwner, 0, 1);
+    holder.r = transfer failedOwner;
+    try { holder.r = transfer interrupted(); }
+    catch (Problem errorValue) { print(errorValue.codeValue); }
+    print(read_byte(holder.r));
+    print(old[0]);
     // Failure to allocate the replacement wrapper must leave both owners intact.
-    NativeResource s_next = new NativeResource(acquire(), release);
-    try { s_pair.e_r = transfer s_next; }
-    catch (OutOfMemoryException v_oom) {
-        print(s_next.isOpen());
-        print(s_old[0]);
-        print(read_byte(s_holder.e_r));
+    own NativeResource next = new NativeResource(acquire(), release);
+    try { pairOwner.r = transfer next; }
+    catch (OutOfMemoryException oom) {
+        print(next.isOpen());
+        print(old[0]);
+        print(read_byte(holder.r));
         return;
     }
-    print(s_next.isOpen());
-    print(read_byte(s_pair.e_r));
+    print(next.isOpen());
+    print(read_byte(pairOwner.r));
 } }
 '''
 
@@ -439,7 +439,7 @@ def main():
                 checked([cc, *flags, "-I", root, HERE / "memory/allocations/providers/allocation_probe.c", "-o", probe])
 
         for mode, diagnostic in enumerate(("", "1 acquired, 0 released", "invalid release", "invalid read")):
-            build_probe('extern "C" void accounting_control(c_int v_mode);\n'
+            build_probe('extern "C" void accounting_control(c_int modeValue);\n'
                         'void main() { unsafe { accounting_control(' + str(mode) + '); } }')
             status, text = run_command([probe], root)
             if (status, text) != ((97, "native handles: " + diagnostic) if mode else (0, "")):
@@ -475,11 +475,11 @@ def main():
             raise RuntimeError(f"incorrect resource destruction order {result!r}")
         build_probe(composition.partition("void main()")[0] + """
 void main() { unsafe {
-    Tree s_tree = new Tree();
-    s_tree.e_session = new Session(false);
-    print(read_byte(s_tree.e_session?.e_row));
-    print(read_byte(s_tree.e_session?.e_peer));
-    s_tree.e_session = null;
+    own Tree tree = new Tree();
+    tree.sessionChild = new Session(false);
+    print(read_byte(tree.sessionChild?.rowChild));
+    print(read_byte(tree.sessionChild?.peerChild));
+    tree.sessionChild = null;
     print(order());
 } }
 """)
@@ -508,49 +508,49 @@ void main() { unsafe {
         build_probe(wrapper.partition("void main()")[0] + """
 class Factory {
     static NativeResource<release> make() { unsafe {
-        NativeResource s_value = new NativeResource(acquire(), release);
-        return transfer s_value;
+        own NativeResource valueOwner = new NativeResource(acquire(), release);
+        return transfer valueOwner;
     } }
 }
-class Guard { NativeResource<release> e_item; }
+class Guard { embed NativeResource<release> itemChild; }
 alias Observe = void Function();
 void missingObserver() { print(99); }
-bool inspectGuard(Guard w_arg) { return w_arg?.e_item.isOpen(); }
-bool forwardGuard(Guard w_arg) { return inspectGuard(w_arg); }
+bool inspectGuard(weak Guard arg) { return arg?.itemChild.isOpen(); }
+bool forwardGuard(weak Guard arg) { return inspectGuard(arg); }
 void main() { unsafe {
-    Guard s_guard = new Guard();
-    Guard w_observer = s_guard;
-    s_guard.e_item = transfer Factory.make();
-    bool v_ready = w_observer?.e_item.isOpen();
-    if (v_ready) { print(read_byte(s_guard.e_item)); }
+    own Guard guard = new Guard();
+    weak Guard observerView = &guard;
+    guard.itemChild = transfer Factory.make();
+    bool readyValue = observerView?.itemChild.isOpen();
+    if (readyValue) { print(read_byte(guard.itemChild)); }
     else { print(0); }
-    s_guard.e_item.close();
-    print(w_observer?.e_item.isOpen());
-    Observe v_saved = missingObserver;
+    guard.itemChild.close();
+    print(observerView?.itemChild.isOpen());
+    Observe savedValue = missingObserver;
     {
-        Guard s_inner = new Guard();
-        w_observer = s_inner;
-        Observe s_observe = () { print(forwardGuard(w_observer)); };
-        v_saved = s_observe;
-        w_observer = s_guard;
-        s_observe();
-        w_observer = s_inner;
+        own Guard innerOwner = new Guard();
+        observerView = innerOwner;
+        own Observe observe = () { print(forwardGuard(observerView)); };
+        savedValue = observe;
+        observerView = guard;
+        observe();
+        observerView = innerOwner;
     }
-    print(w_observer == null);
-    v_saved();
-    Derived s_parent = new Derived(false);
-    print(read_byte(s_parent.e_other));
-    Outer s_outer = new Outer();
-    s_outer.e_box = new Box();
-    s_outer.e_box?.e_r = transfer Factory.make();
-    s_parent.e_r = transfer s_outer.e_box?.take();
-    NativeResource s_final = new NativeResource(transfer s_parent.forward());
-    s_outer.e_box?.e_r = transfer s_final;
-    s_final = transfer s_outer.e_box?.e_r;
-    s_final = transfer Factory.make();
-    s_outer.e_box?.e_r = transfer s_final;
-    s_final = transfer s_outer.e_box?.take();
-    print(read_byte(s_final));
+    print(observerView == null);
+    savedValue();
+    own Derived parentOwner = new Derived(false);
+    print(read_byte(parentOwner.other));
+    own Outer outerOwner = new Outer();
+    outerOwner.box = new Box();
+    outerOwner.box?.r = transfer Factory.make();
+    parentOwner.r = transfer outerOwner.box?.take();
+    own NativeResource finalOwner = new NativeResource(transfer parentOwner.forward());
+    outerOwner.box?.r = transfer finalOwner;
+    finalOwner = transfer outerOwner.box?.r;
+    finalOwner = transfer Factory.make();
+    outerOwner.box?.r = transfer finalOwner;
+    finalOwner = transfer outerOwner.box?.take();
+    print(read_byte(finalOwner));
 } }
 """)
         for attempt in allocation_sites(probe, root):
@@ -566,16 +566,16 @@ void main() { unsafe {
         if checked([probe]) != "true\nabsent\nfalse\n\n57\n114\ntrue\n57\n-1\n57\n0":
             raise RuntimeError("incorrect weak access, forwarding, exception or owner state")
         build_probe(PARAMETERS.partition("void main()")[0] + """
-void interruptAccess<T : value>(Handle w_r, T v_label) {
+void interruptAccess<T : value>(weak Handle rView, T labelValue) {
     try { throw Trouble(); }
-    finally { print(observe(w_r, v_label)); }
+    finally { print(observe(rView, labelValue)); }
 }
 void main() { unsafe {
-    Handle s_a = new Handle(); Handle w_a = s_a; refill(s_a.e_item);
-    Access.change<int64>(w_a, 1);
-    try { interruptAccess(w_a, "cop" + "ied"); }
-    catch (Trouble v_error) { if (s_a.e_item.isOpen() == false) { print("unexpected close"); } }
-    print(peek(w_a));
+    own Handle aOwner = new Handle(); weak Handle aView = &aOwner; refill(aOwner.itemChild);
+    Access.change<int64>(aView, 1);
+    try { interruptAccess(aView, "cop" + "ied"); }
+    catch (Trouble errorValue) { if (aOwner.itemChild.isOpen() == false) { print("unexpected close"); } }
+    print(peek(aView));
 } }
 """)
         if checked([probe]) != "57\ncopied\n57":
@@ -596,16 +596,16 @@ void main() { unsafe {
         # Check coroutine stacks with the heap and native ledgers outside ASan.
         if not args.asan:
             build_probe(composition.partition("void main()")[0] + """
-class Tasks { Task<void> e_job; }
+class Tasks { embed Task<void> jobChild; }
 void main() {
-    Tasks s_tasks = new Tasks();
-    s_tasks.e_job = async {
-        Session s_session = new Session(false);
+    own Tasks tasks = new Tasks();
+    tasks.jobChild = async {
+        own Session session = new Session(false);
         yield();
         print("unexpected");
     };
     yield();
-    s_tasks.e_job = null;
+    tasks.jobChild = null;
     yield();
     unsafe { print(order()); }
 }
@@ -645,120 +645,120 @@ void main() {
         if recovered != 1:
             raise RuntimeError(f"expected one failed replacement with preserved owners, got {recovered}")
         rejections = [
-            ('''class Box { NativeResource<release_status> e_r; }
+            ('''class Box { embed NativeResource<release_status> r; }
             void main() { unsafe {
-                Box s_box = new Box();
-                NativeResource s_dst = new NativeResource(null, release);
-                s_dst = transfer s_box.e_r;
+                own Box boxOwner = new Box();
+                own NativeResource dst = new NativeResource(null, release);
+                dst = transfer boxOwner.r;
             } }''', "contracts do not match"),
             ('''NativeResource<release_status> get() { unsafe {
-                NativeResource s_item = new NativeResource(acquire(), release_status);
-                return transfer s_item;
+                own NativeResource itemOwner = new NativeResource(acquire(), release_status);
+                return transfer itemOwner;
             } }
             void main() { unsafe {
-                NativeResource s_dst = new NativeResource(null, release);
-                s_dst = transfer get();
+                own NativeResource dst = new NativeResource(null, release);
+                dst = transfer get();
             } }''', "contracts do not match"),
-            ('void f(NativeResource<release> s_r) {} void main() {}', "requires a w_ name"),
-            ('void f(NativeResource<release> w_r) { w_r.isOpen(); } void main() {}', "require '?.'"),
-            ('void f(NativeResource<release> w_r) { w_r?.close(); } void main() {}', "cannot close"),
-            ('class H { NativeResource<release> e_r; void f() { this.e_r.close(); } } void main() {}', "weak field access"),
-            ('class H { void f(NativeResource<release> s_r) {} } void main() {}', "w_ name"),
-            ('class H { void f(NativeResource<release> w_r) { yield(); } } void main() {}', "may suspend"),
-            ('class H { void f(NativeResource<release> w_r) { w_r?.close(); } } void main() {}', "cannot close"),
-            ('class H { NativeResource<release> e_r; NativeResource<release_status> f() { unsafe { return transfer this?.e_r; } } } void main() {}', "contracts do not match"),
-            ('class H { NativeResource<release> e_r; NativeResource<release> f() { unsafe { return transfer this?.e_r; } } } void main() { H s_h = new H(); s_h.f(); }', "explicit transfer"),
-            ('void f(NativeResource<release> w_r) { w_r = null; } void main() {}', "cannot replace"),
-            ('void f(NativeResource<release> w_r) { unsafe { refill(w_r); } } void main() {}', "cannot replace"),
-            ('void f(NativeResource<release> w_r) { unsafe { consume(transfer w_r, true); } } void main() {}',
+            ('void f(own NativeResource<release> rOwner) {} void main() {}', "ordinary parameters require values or weak references"),
+            ('void f(weak NativeResource<release> rView) { rView.isOpen(); } void main() {}', "require '?.'"),
+            ('void f(weak NativeResource<release> rView) { rView?.close(); } void main() {}', "cannot close"),
+            ('class H { embed NativeResource<release> r; void f() { this.r.close(); } } void main() {}', "weak field access"),
+            ('class H { void f(own NativeResource<release> rOwner) {} } void main() {}', "w_ name"),
+            ('class H { void f(weak NativeResource<release> rView) { yield(); } } void main() {}', "may suspend"),
+            ('class H { void f(weak NativeResource<release> rView) { rView?.close(); } } void main() {}', "cannot close"),
+            ('class H { embed NativeResource<release> r; NativeResource<release_status> f() { unsafe { return transfer this?.r; } } } void main() {}', "contracts do not match"),
+            ('class H { embed NativeResource<release> r; NativeResource<release> f() { unsafe { return transfer this?.r; } } } void main() { own H h = new H(); h.f(); }', "explicit transfer"),
+            ('void f(weak NativeResource<release> rView) { rView = null; } void main() {}', "cannot replace"),
+            ('void f(weak NativeResource<release> rView) { unsafe { refill(rView); } } void main() {}', "cannot replace"),
+            ('void f(weak NativeResource<release> rView) { unsafe { consume(transfer rView, true); } } void main() {}',
              "cannot transfer"),
-            ('NativeResource<release> f(NativeResource<release> w_r) { unsafe { return transfer w_r; } } void main() {}',
+            ('NativeResource<release> f(weak NativeResource<release> rView) { unsafe { return transfer rView; } } void main() {}',
              "cannot transfer"),
-            ('void f(NativeResource<release> w_r) { unsafe { NativeResource s_x = new NativeResource(transfer w_r); } } void main() {}',
+            ('void f(weak NativeResource<release> rView) { unsafe { own NativeResource xOwner = new NativeResource(transfer rView); } } void main() {}',
              "cannot transfer"),
-            ('void f(const NativeResource<release> w_r) { unsafe { NativeView s_v = new NativeView(w_r, 0, 1); s_v[0] = 2; } } void main() {}',
+            ('void f(const weak NativeResource<release> rView) { unsafe { own NativeView v = new NativeView(rView, 0, 1); v[0] = 2; } } void main() {}',
              "read-only NativeView"),
-            ('extern "C" void modify(c_inout uint8 v_p); void f(const NativeResource<release> w_x) { unsafe { modify(w_x); } } void main() {}',
+            ('extern "C" void modify(c_inout uint8 p); void f(const weak NativeResource<release> xView) { unsafe { modify(xView); } } void main() {}',
              "cannot be passed to mutable"),
-            ('void f(const NativeResource<release> w_r) { yield(); } void main() {}', "may suspend"),
-            ('void pause() { yield(); } void f(NativeResource<release> w_r) { pause(); } void main() {}', "may suspend"),
-            ('void f(NativeResource<release_const> w_r) {} void main() {}', "mutable borrow requires"),
-            ('void g(NativeResource<release> w_y) {} void f(const NativeResource<release> w_x) { g(w_x); } void main() {}',
+            ('void f(const weak NativeResource<release> rView) { yield(); } void main() {}', "may suspend"),
+            ('void pause() { yield(); } void f(weak NativeResource<release> rView) { pause(); } void main() {}', "may suspend"),
+            ('void f(weak NativeResource<release_const> rView) {} void main() {}', "mutable borrow requires"),
+            ('void g(weak NativeResource<release> yView) {} void f(const weak NativeResource<release> xView) { g(xView); } void main() {}',
              "read-only resource"),
-            ('class Box { NativeResource<release> e_r; } void f(NativeResource<release> w_x) { Box s_b = new Box(); unsafe { s_b.e_r = transfer w_x; } } void main() {}',
+            ('class Box { embed NativeResource<release> r; } void f(weak NativeResource<release> xView) { own Box bOwner = new Box(); unsafe { bOwner.r = transfer xView; } } void main() {}',
              "cannot transfer"),
-            ('void f(NativeResource<release> w_x) { Task<void> s_t = async { print(w_x?.isOpen()); }; } void main() {}',
+            ('void f(weak NativeResource<release> xView) { own Task<void> t = async { print(xView?.isOpen()); }; } void main() {}',
              "cannot capture"),
 
             ('''NativeResource<release> f() { unsafe {
-                NativeResource s_r = new NativeResource(acquire(), release); return s_r;
+                own NativeResource rOwner = new NativeResource(acquire(), release); return rOwner;
             } } void main() {}''', "requires explicit transfer"),
             ('''NativeResource<release_const> f() { unsafe {
-                NativeResource s_r = new NativeResource(acquire(), release); return transfer s_r;
+                own NativeResource rOwner = new NativeResource(acquire(), release); return transfer rOwner;
             } } void main() {}''', "release contracts do not match"),
-            ('''class H { NativeResource<release_const> e_r; }
-            void main() { unsafe { H s_h = new H();
-                NativeResource s_r = new NativeResource(acquire(), release);
-                s_h.e_r = transfer s_r; } }''', "release contracts do not match"),
+            ('''class H { embed NativeResource<release_const> r; }
+            void main() { unsafe { own H h = new H();
+                own NativeResource rOwner = new NativeResource(acquire(), release);
+                h.r = transfer rOwner; } }''', "release contracts do not match"),
             ('''NativeResource<release_const> f() { unsafe {
-                NativeResource s_r = new NativeResource(acquire_const(), release_const);
-                return transfer s_r;
-            } } void main() { unsafe { NativeResource s_r = new NativeResource(transfer f());
-                consume(transfer s_r, true); } }''', "identical native pointee type and constness"),
+                own NativeResource rOwner = new NativeResource(acquire_const(), release_const);
+                return transfer rOwner;
+            } } void main() { unsafe { own NativeResource rOwner = new NativeResource(transfer f());
+                consume(transfer rOwner, true); } }''', "identical native pointee type and constness"),
             ('''export "C" NativeResource<release> f() { }
                 void main() {}''', "internal top-level function"),
-            ('''class H { NativeResource<read_byte> e_r; } void main() {}''',
+            ('''class H { embed NativeResource<read_byte> r; } void main() {}''',
              "requires an external release function"),
         ]
         pair = '''class Pair {
-            NativeResource<release> e_db;
-            NativeResource<release> e_child dependsOn e_db;
+            embed NativeResource<release> dbChild;
+            embed NativeResource<release> childData dependsOn dbChild;
         } '''
-        for dependency in ["e_missing", "e_child", "e_later", "v_number"]:
-            rejections.append(("class Bad { int64 v_number; NativeResource<release> e_child dependsOn "
-                               + dependency + "; NativeResource<release> e_later; } void main() {}",
+        for dependency in ["missing", "childData", "laterChild", "numberValue"]:
+            rejections.append(("class Bad { int64 numberValue; embed NativeResource<release> childData dependsOn "
+                               + dependency + "; embed NativeResource<release> laterChild; } void main() {}",
                                "must name an earlier NativeResource field"))
-        for escape in ["s_dst = transfer s_pair.e_child;",
-                       "s_other.e_db = transfer s_pair.e_child;",
-                       "consume(transfer s_pair.e_child, true);",
-                       "NativeResource s_x = new NativeResource(transfer s_pair.e_child);"]:
-            rejections.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); "
-                               "Pair s_other = new Pair(); NativeResource s_dst = new NativeResource(null, release); "
+        for escape in ["dst = transfer pairOwner.childData;",
+                       "otherOwner.dbChild = transfer pairOwner.childData;",
+                       "consume(transfer pairOwner.childData, true);",
+                       "own NativeResource xOwner = new NativeResource(transfer pairOwner.childData);"]:
+            rejections.append((pair + "void main() { unsafe { own Pair pairOwner = new Pair(); "
+                               "own Pair otherOwner = new Pair(); own NativeResource dst = new NativeResource(null, release); "
                                + escape + " } }", "cannot transfer dependent resource"))
-        rejections.append((pair + "NativeResource<release> bad(Pair w_p) { unsafe { return transfer w_p?.e_child; } } "
+        rejections.append((pair + "NativeResource<release> bad(weak Pair pView) { unsafe { return transfer pView?.childData; } } "
                            "void main() {}", "cannot transfer dependent resource"))
-        rejections.append(("void inspect(const NativeResource<release> w_x) {} void main() { unsafe { "
-                           "NativeResource s_a = new NativeResource(acquire(), release); inspect(s_a); } }",
+        rejections.append(("void inspect(const weak NativeResource<release> xView) {} void main() { unsafe { "
+                           "own NativeResource aOwner = new NativeResource(acquire(), release); inspect(aOwner); } }",
                            "NativeResource does not support local weak aliases"))
         for parameters, args, error in [
-            ("NativeResource<release> w_x, const NativeResource<release> w_y", "s_a, s_a", "conflicting resource"),
-            ("NativeResource<release> w_x, NativeResource<release> w_y", "s_a, s_a", "conflicting resource"),
-            ("const NativeResource<release> w_x", "transfer s_a", "cannot accept transfer"),
-            ("const NativeResource<release_status> w_x", "s_a", "contracts do not match"),
+            ("weak NativeResource<release> xView, const NativeResource<release> yView", "aOwner, aOwner", "conflicting resource"),
+            ("weak NativeResource<release> xView, NativeResource<release> yView", "aOwner, aOwner", "conflicting resource"),
+            ("const NativeResource<release> xView", "transfer aOwner", "cannot accept transfer"),
+            ("const NativeResource<release_status> xView", "aOwner", "contracts do not match"),
         ]:
-            if args == "transfer s_a":
-                begin = "void main() { unsafe { NativeResource s_a = new NativeResource(acquire(), release); "
+            if args == "transfer aOwner":
+                begin = "void main() { unsafe { own NativeResource aOwner = new NativeResource(acquire(), release); "
                 end = "} }"
             else:
-                begin = "void forward(NativeResource<release> w_a) { "
+                begin = "void forward(weak NativeResource<release> aView) { "
                 end = "} void main() {}"
-                args = args.replace("s_a", "w_a")
+                args = args.replace("aOwner", "aView")
             rejections.append((f"void f({parameters}) {{}} " + begin + f"f({args}); " + end, error))
-            rejections.append((f"void f<T : value>({parameters}, T v_n) {{}} " + begin +
+            rejections.append((f"void f<T : value>({parameters}, T nValue) {{}} " + begin +
                                f"f({args}, 1); " + end, error))
         for body, error in [
             ("yield();", "may suspend"),
             ("pause();", "may suspend"),
-            ("w_x?.close();", "cannot close"),
-            ("w_x = null;", "cannot replace"),
-            ("unsafe { consume(transfer w_x, true); }", "cannot transfer"),
-            ("Task<void> s_t = async { print(w_x?.isOpen()); };", "cannot capture"),
-            ("unsafe { NativeView s_v = new NativeView(w_x, 0, 1); s_v[0] = 2; }", "read-only"),
+            ("xView?.close();", "cannot close"),
+            ("xView = null;", "cannot replace"),
+            ("unsafe { consume(transfer xView, true); }", "cannot transfer"),
+            ("own Task<void> t = async { print(xView?.isOpen()); };", "cannot capture"),
+            ("unsafe { own NativeView v = new NativeView(xView, 0, 1); v[0] = 2; }", "read-only"),
         ]:
             rejections.append(("void pause() { yield(); } "
-                               "void f<T : value>(const NativeResource<release> w_x, T v_n) { "
+                               "void f<T : value>(const weak NativeResource<release> xView, T nValue) { "
                                + body + " } void main() { f<int64>(null, 1); }", error))
-        rejections.append(("void f<T : value>(NativeResource<T> w_x) {} void main() {}",
+        rejections.append(("void f<T : value>(weak NativeResource<T> xView) {} void main() {}",
                            "concrete release function"))
         for program, diagnostic in rejections:
             source.write_text(DECL + program)
@@ -767,102 +767,102 @@ void main() {
             if not status or diagnostic not in text:
                 raise RuntimeError(f"expected {diagnostic}: {status}\n{text}")
         faults = [
-            ('''class Box { NativeResource<release> e_r; }
+            ('''class Box { embed NativeResource<release> r; }
             void main() { unsafe {
-                Box s_box = new Box();
-                Box w_alias = s_box;
-                refill(s_box.e_r);
-                w_alias?.e_r = transfer s_box.e_r;
+                own Box boxOwner = new Box();
+                weak Box aliasView = &boxOwner;
+                refill(boxOwner.r);
+                aliasView?.r = transfer boxOwner.r;
             } }''', "MEO overlapping native resource move"),
-            ('''class Box { NativeResource<release> e_r; }
+            ('''class Box { embed NativeResource<release> r; }
             void main() { unsafe {
-                Box s_box = new Box();
-                NativeResource s_dst = new NativeResource(acquire(), release);
-                NativeView s_old = new NativeView(s_dst, 0, 1);
-                refill(s_box.e_r);
-                s_dst = transfer s_box.e_r;
-                refill(s_box.e_r);
-                print(s_old[0]);
+                own Box boxOwner = new Box();
+                own NativeResource dst = new NativeResource(acquire(), release);
+                own NativeView old = new NativeView(dst, 0, 1);
+                refill(boxOwner.r);
+                dst = transfer boxOwner.r;
+                refill(boxOwner.r);
+                print(old[0]);
             } }''', "MEO native view invalid"),
-            ('''class Box { NativeResource<release> e_r; }
-            class Parent { Box e_box; }
-            bool drop(Parent w_parent) { w_parent?.e_box = null; return true; }
+            ('''class Box { embed NativeResource<release> r; }
+            class Parent { embed Box box; }
+            bool drop(weak Parent parentView) { parentView?.box = null; return true; }
             void main() { unsafe {
-                Parent s_parent = new Parent();
-                Parent w_ref_parent = s_parent;
-                s_parent.e_box = new Box();
-                refill(s_parent.e_box?.e_r);
-                consume(transfer s_parent.e_box?.e_r, drop(w_ref_parent));
+                own Parent parentOwner = new Parent();
+                weak Parent ref_parent = &parentOwner;
+                parentOwner.box = new Box();
+                refill(parentOwner.box?.r);
+                consume(transfer parentOwner.box?.r, drop(ref_parent));
             } }''', "MEO native resource receiver expired"),
-            ('''class Handle { NativeResource<release> e_r; }
-            void readOpen(Handle w_a) { unsafe { read_byte(w_a?.e_r); } }
+            ('''class Handle { embed NativeResource<release> r; }
+            void readOpen(weak Handle aView) { unsafe { read_byte(aView?.r); } }
             void main() { unsafe {
-                Handle s_a = new Handle(); Handle w_a = s_a; refill(s_a.e_r);
-                s_a.e_r.close();
-                readOpen(w_a);
+                own Handle aOwner = new Handle(); weak Handle aView = &aOwner; refill(aOwner.r);
+                aOwner.r.close();
+                readOpen(aView);
             } }''', "MEO native resource is closed"),
             ('''void main() { unsafe {
-                NativeResource s_a = new NativeResource(acquire(), release);
-                NativeResource s_b = new NativeResource(acquire(), release);
-                NativeView s_old = new NativeView(s_a, 0, 1);
-                s_a = transfer s_b;
-                refill(s_b);
-                print(s_old[0]); } }''', "MEO native view invalid"),
+                own NativeResource aOwner = new NativeResource(acquire(), release);
+                own NativeResource bOwner = new NativeResource(acquire(), release);
+                own NativeView old = new NativeView(aOwner, 0, 1);
+                aOwner = transfer bOwner;
+                refill(bOwner);
+                print(old[0]); } }''', "MEO native view invalid"),
             ('''void main() { unsafe {
-                NativeResource s_a = new NativeResource(acquire(), release);
-                NativeResource s_b = new NativeResource(acquire(), release);
-                bool v_close = true;
-                if (v_close) { s_b.close(); }
-                s_a = transfer s_b; } }''', "MEO native resource is closed"),
-            ('''class H { NativeResource<release> e_r; }
-                void main() { unsafe { H s_h = new H();
-                NativeResource s_r = new NativeResource(acquire(), release);
-                s_h.e_r = transfer s_r; H w_alias = s_h; s_h.e_r = transfer w_alias?.e_r; } }''',
+                own NativeResource aOwner = new NativeResource(acquire(), release);
+                own NativeResource bOwner = new NativeResource(acquire(), release);
+                bool closeValue = true;
+                if (closeValue) { bOwner.close(); }
+                aOwner = transfer bOwner; } }''', "MEO native resource is closed"),
+            ('''class H { embed NativeResource<release> r; }
+                void main() { unsafe { own H h = new H();
+                own NativeResource rOwner = new NativeResource(acquire(), release);
+                h.r = transfer rOwner; weak H aliasView = &h; h.r = transfer aliasView?.r; } }''',
              "MEO overlapping native resource move"),
-            ('''class H { NativeResource<release> e_r; }
-                void main() { unsafe { H s_h = new H();
-                NativeResource s_r = new NativeResource(acquire(), release);
-                NativeView s_v = new NativeView(s_r, 0, 1);
-                s_h.e_r = transfer s_r;
-                NativeResource s_other = new NativeResource(acquire(), release);
-                s_h.e_r = transfer s_other; print(s_v[0]); } }''',
+            ('''class H { embed NativeResource<release> r; }
+                void main() { unsafe { own H h = new H();
+                own NativeResource rOwner = new NativeResource(acquire(), release);
+                own NativeView v = new NativeView(rOwner, 0, 1);
+                h.r = transfer rOwner;
+                own NativeResource otherOwner = new NativeResource(acquire(), release);
+                h.r = transfer otherOwner; print(v[0]); } }''',
              "MEO native view invalid"),
-            ('''class H { NativeResource<release> e_r; }
-                void main() { unsafe { H s_h = new H();
-                H w_alias = s_h; refill_pair(s_h.e_r, w_alias?.e_r); } }''',
+            ('''class H { embed NativeResource<release> r; }
+                void main() { unsafe { own H h = new H();
+                weak H aliasView = &h; refill_pair(h.r, aliasView?.r); } }''',
              "MEO native owned output aliases another resource"),
-            ('''class H { NativeResource<release> e_r; }
-                void main() { unsafe { H s_h = new H();
-                NativeResource s_r = new NativeResource(null, release);
-                alias_outputs(s_h.e_r, s_r); } }''',
+            ('''class H { embed NativeResource<release> r; }
+                void main() { unsafe { own H h = new H();
+                own NativeResource rOwner = new NativeResource(null, release);
+                alias_outputs(h.r, rOwner); } }''',
              "MEO native owned output aliases an owned handle"),
-            ('''class H { NativeResource<release> e_r; }
-                void main() { unsafe { H s_h = new H();
-                NativeResource s_r = new NativeResource(acquire(), release);
-                s_h.e_r = transfer s_r;
-                H w_alias = s_h; take_with_read(transfer s_h.e_r, w_alias?.e_r, true); } }''',
+            ('''class H { embed NativeResource<release> r; }
+                void main() { unsafe { own H h = new H();
+                own NativeResource rOwner = new NativeResource(acquire(), release);
+                h.r = transfer rOwner;
+                weak H aliasView = &h; take_with_read(transfer h.r, aliasView?.r, true); } }''',
              "MEO native transfer aliases another resource"),
         ]
         for operation in [
-                "s_pair.e_db.close();",
-                "s_pair.e_db = transfer s_dst;",
-                "s_dst = transfer s_pair.e_db;",
-                "consume(transfer s_pair.e_db, true);",
-                "Pair w_alias = s_pair; w_alias?.e_db.close();",
-                "Pair s_other = new Pair(); s_other.e_db = transfer s_pair.e_db;",
-                "NativeResource s_take = new NativeResource(transfer s_pair.e_db);"]:
-            faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); "
-                           "NativeResource s_dst = new NativeResource(acquire(), release); "
-                           "refill(s_pair.e_db); refill(s_pair.e_child); " + operation + " } }",
+                "pairOwner.dbChild.close();",
+                "pairOwner.dbChild = transfer dst;",
+                "dst = transfer pairOwner.dbChild;",
+                "consume(transfer pairOwner.dbChild, true);",
+                "weak Pair aliasView = &pairOwner; aliasView?.dbChild.close();",
+                "own Pair otherOwner = new Pair(); otherOwner.dbChild = transfer pairOwner.dbChild;",
+                "own NativeResource takeOwner = new NativeResource(transfer pairOwner.dbChild);"]:
+            faults.append((pair + "void main() { unsafe { own Pair pairOwner = new Pair(); "
+                           "own NativeResource dst = new NativeResource(acquire(), release); "
+                           "refill(pairOwner.dbChild); refill(pairOwner.childData); " + operation + " } }",
                            "MEO native resource has live dependents"))
-        faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_child); } }",
+        faults.append((pair + "void main() { unsafe { own Pair pairOwner = new Pair(); refill(pairOwner.childData); } }",
                        "MEO native resource dependency must remain open"))
-        faults.append((pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_db); "
-                       "s_pair.e_child = transfer s_pair.e_db; } }",
+        faults.append((pair + "void main() { unsafe { own Pair pairOwner = new Pair(); refill(pairOwner.dbChild); "
+                       "pairOwner.childData = transfer pairOwner.dbChild; } }",
                        "MEO native resource dependency must remain open"))
-        faults.append(('extern "C" bool take_and_open(c_take_if_true uint8 v_p, c_owned_out uint8 v_out); '
-                       + pair + "void main() { unsafe { Pair s_pair = new Pair(); refill(s_pair.e_db); "
-                       "take_and_open(transfer s_pair.e_db, s_pair.e_child); } }",
+        faults.append(('extern "C" bool take_and_open(c_take_if_true uint8 p, c_owned_out uint8 outValue); '
+                       + pair + "void main() { unsafe { own Pair pairOwner = new Pair(); refill(pairOwner.dbChild); "
+                       "take_and_open(transfer pairOwner.dbChild, pairOwner.childData); } }",
                        "MEO native resource dependency must remain open"))
         for program, diagnostic in faults:
             build_probe(DECL + program)

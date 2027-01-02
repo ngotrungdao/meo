@@ -1,26 +1,26 @@
-import std.console { print }; class Child { string v_value; }
+import std.console { print }; class Child { string valueData; }
 class Base {
-    string v_base;
-    Child e_child;
+    string baseValue;
+    embed Child childData;
 
-    constructor(string v_name) {
-        this.v_base = `base:${v_name}`;
-        this.e_child = new Child();
-        this.e_child?.v_value = `child:${v_name}`;
+    constructor(string nameValue) {
+        this.baseValue = `base:${nameValue}`;
+        this.childData = new Child();
+        this.childData?.valueData = `child:${nameValue}`;
     }
 }
 
 class Derived extends Base {
-    string v_derived;
+    string derivedValue;
 
-    constructor(string v_name, int64 v_divisor) {
-        super(v_name);
-        this.v_derived = `derived:${this.v_base}`;
-        print(this.v_derived);
-        print(1 / v_divisor);
+    constructor(string nameValue, int64 divisor) {
+        super(nameValue);
+        this.derivedValue = `derived:${this.baseValue}`;
+        print(this.derivedValue);
+        print(1 / divisor);
     }
 }
 
 void main() {
-    Derived s_value = new Derived("ok", 0);
+    own Derived valueOwner = new Derived("ok", 0);
 }

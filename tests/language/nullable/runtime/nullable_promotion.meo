@@ -1,77 +1,78 @@
 import std.console { print };
 enum Color : int8 { Red = 1, Blue = 2 }
 flags Access : uint8 { Read, Write }
-class Box { string? v_name; Box w_peer; }
-class Owner { Box e_box; }
-string fill(Box w_box) {
-    w_box?.v_name = "first";
-    return `discarded ${42}`;
+class Box { string nameValue; weak Box selected; weak Box peer; }
+class Owner { embed Box box = new Box(); }
+weak Box fill(weak Box boxView) {
+    boxView?.nameValue = "first";
+    boxView?.selected = boxView;
+    return null;
 }
-string expire(Owner w_owner) {
-    w_owner?.e_box = null;
-    return `dropped ${42}`;
+weak Box expire(weak Owner ownerView) {
+    ownerView?.box = new Box();
+    return ownerView?.box;
 }
 string fallback() { print("fallback"); return "set"; }
-T identity<T : value>(T v_input) { return v_input; }
-T choose<T : value>(T? v_input, T v_default) {
-    if (null == v_input) { return v_default; }
-    else { return identity(v_input); }
+T identity<T : value>(T inputValue) { return inputValue; }
+T choose<T : value>(bool present, T inputValue, T defaultValue) {
+    if (!present) { return defaultValue; }
+    else { return identity(inputValue); }
 }
-void check(int32? v_n, bool? v_yes, string? v_label) {
-    if (v_n != null && v_n > 0) {
-        int32 v_copy = identity(v_n);
-        print(v_copy);
-        print(v_n ?? 0);
+void check(bool present, int32 nValue, bool yes, string labelValue) {
+    if (present && nValue > 0) {
+        int32 copyValue = identity(nValue);
+        print(copyValue);
+        print(nValue);
     }
-    if (!(null == v_yes) && !v_yes) { print("false flag"); }
-    if (v_label == null || v_label == "") { print("empty"); }
+    if (present && !yes) { print("false flag"); }
+    if (!present || labelValue == "") { print("empty"); }
     else {
-        string v_copy2 = v_label;
-        v_label = null;
-        print(v_copy2);
+        string copy2 = labelValue;
+        labelValue = "";
+        print(copy2);
     }
 }
 void main() {
-    check(7, false, "ok");
-    check(null, null, null);
-    Color? v_color = Color.Red;
-    Access? v_bits = Access.Read;
-    if (v_color != null && null != v_bits) {
-        Color v_plain = v_color;
-        print(v_plain == Color.Red);
-        print((v_bits | Access.Write) == (Access.Read | Access.Write));
+    check(true, 7, false, "ok");
+    check(false, 0, false, "");
+    Color color = Color.Red;
+    Access bitsValue = Access.Read;
+    if (color == Color.Red && bitsValue == Access.Read) {
+        Color plain = color;
+        print(plain == Color.Red);
+        print((bitsValue | Access.Write) == (Access.Read | Access.Write));
     }
-    string? v_name = "old";
-    if (v_name != null) {
-        string v_saved = v_name;
-        v_name = "new";
-        print(v_name);
-        v_name = "changed";
-        print(v_saved);
+    string nameValue = "old";
+    if (nameValue != "") {
+        string savedValue = nameValue;
+        nameValue = "new";
+        print(nameValue);
+        nameValue = "changed";
+        print(savedValue);
     }
-    string? v_pair = `two ${2}`;
-    if (v_pair != null) {
-        string v_snapshot = identity(v_pair);
-        v_pair = null;
-        print(v_snapshot);
+    string pairValue = `two ${2}`;
+    if (pairValue != "") {
+        string snapshotValue = identity(pairValue);
+        pairValue = "";
+        print(snapshotValue);
     }
-    print(choose<string>("chosen", "default"));
-    string? v_text;
-    v_text ??= fallback();
-    v_text ??= fallback();
-    string v_done = identity(v_text);
-    print(v_done);
-    Owner s_owner = new Owner();
-    Owner w_ref_owner = s_owner;
-    s_owner.e_box = new Box();
-    Box w_box = s_owner.e_box;
-    w_box?.v_name ??= fill(w_box);
-    print(w_box?.v_name ?? "bad");
-    w_box?.v_name = null;
-    w_box?.v_name ??= expire(w_ref_owner);
-    print(w_box == null);
-    Box s_other = new Box();
-    w_box ??= s_other;
-    w_box?.w_peer ??= s_other;
-    print(w_box?.w_peer != null);
+    print(choose<string>(true, "chosen", "default"));
+    own Map<int64,string> data = new Map<int64,string>();
+    if (!data.containsKey(0)) { data[0] = fallback(); }
+    if (!data.containsKey(0)) { data[0] = fallback(); }
+    string done = identity(data[0] ?? "missing");
+    print(done);
+    own Owner ownerData = new Owner();
+    weak Owner ref_owner = &ownerData;
+    ownerData.box = new Box();
+    weak Box boxView = &ownerData.box;
+    boxView?.selected ??= fill(boxView);
+    print(boxView?.selected?.nameValue ?? "bad");
+    boxView?.selected = null;
+    boxView?.selected ??= expire(ref_owner);
+    print(boxView == null);
+    own Box otherOwner = new Box();
+    boxView ??= &otherOwner;
+    boxView?.peer ??= &otherOwner;
+    print(boxView?.peer != null);
 }

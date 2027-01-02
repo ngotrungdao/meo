@@ -16,57 +16,57 @@ from tests.support.allocations import audit_compiler_cleanup
 
 BASE = FIELDS.replace('extern "C" c_owned', 'extern "C" atomic_safe c_owned') + """
 alias Reader = int64 Function();
-class Tree { Tree e_next; Parent e_parent; }
+class Tree { embed List<embed Tree> children = new List<embed Tree>(); embed Parent parent = new Parent(); }
 class Child extends Parent {}
 class Plain {}
 class Holder extends Plain {
-    NativeResource<field_drop> e_item;
-    constructor() { unsafe { this.e_item = new NativeResource(field_open(2), field_drop); } }
+    embed NativeResource<field_drop> itemChild;
+    constructor() { unsafe { this.itemChild = new NativeResource(field_open(2), field_drop); } }
 }
-class Slot { Plain e_value; }
-void discardAll(List<embed Box> w_items) { w_items?.clear(); }
+class Slot { embed Plain valueChild = new Plain(); }
+void discardAll(weak List<embed Box> itemsView) { itemsView?.clear(); }
 """
 SAFE = BASE.replace('extern "C" void field_drop', 'extern "C" atomic_safe void field_drop')
 BODY = """
 void main() {
-    Box s_box = new Box(1);
-    Parent s_parent = new Parent();
-    s_parent.e_box = new Box(2);
-    List<embed Box> s_items = new List<embed Box>();
-    List<embed Box> w_items = s_items;
-    s_items.add(new Box(3));
-    Map<string, embed Box> s_map = new Map<string, embed Box>();
-    s_map.insert("a", new Box(4));
+    own Box boxOwner = new Box(1);
+    own Parent parentOwner = new Parent();
+    parentOwner.box = new Box(2);
+    own List<embed Box> items = new List<embed Box>();
+    weak List<embed Box> itemsView = &items;
+    items.add(new Box(3));
+    own Map<string, embed Box> map = new Map<string, embed Box>();
+    map.insert("a", new Box(4));
     atomic {
-        s_box.close();
-        s_parent.e_box = new Box(5);
-        s_parent.e_box = null;
-        s_items.replaceAt(0, new Box(6));
-        discardAll(w_items);
-        s_map.replace("a", new Box(8));
-        s_map.remove("a");
-        Box s_local = new Box(9);
+        boxOwner.close();
+        parentOwner.box = new Box(5);
+        parentOwner.box?.close();
+        items.replaceAt(0, new Box(6));
+        discardAll(itemsView);
+        map.replace("a", new Box(8));
+        map.remove("a");
+        own Box local = new Box(9);
     }
-    try { atomic { Box s_fail = new Box(7); } }
-    catch (Failed v_error) { unsafe { verify(field_drops() == 9, 20); } }
+    try { atomic { own Box fail = new Box(7); } }
+    catch (Failed errorValue) { unsafe { verify(field_drops() == 9, 20); } }
     unsafe { verify(field_opens() == 9 && field_drops() == 9, 24); }
 }
 """
 READ = """
-bool opened(const NativeResource<field_drop> w_item) { return w_item?.isOpen() ?? false; }
+bool opened(const weak NativeResource<field_drop> itemView) { return itemView?.isOpen() ?? false; }
 void main() {
-    Box s_box = new Box(1);
-    List<weak Box> s_refs = new List<weak Box>();
-    Box w_box = s_box;
-    s_refs.add(w_box);
+    own Box boxOwner = new Box(1);
+    own List<weak Box> refs = new List<weak Box>();
+    weak Box boxView = &boxOwner;
+    refs.add(boxView);
     atomic {
-        Plain s_empty = new Plain();
-        verify(s_box.e_item.isOpen(), 21);
-        s_refs.removeAt(0);
+        own Plain emptyOwner = new Plain();
+        verify(boxOwner.itemChild.isOpen(), 21);
+        refs.removeAt(0);
     }
     unsafe {
-        NativeResource s_item = new NativeResource(field_open(2), field_drop);
-        atomic { verify(s_item.isOpen() && !opened(null), 23); }
+        own NativeResource itemOwner = new NativeResource(field_open(2), field_drop);
+        atomic { verify(itemOwner.isOpen() && !opened(null), 23); }
         verify(field_opens() == 2, 22);
         print(field_drops());
     }
@@ -74,81 +74,81 @@ void main() {
 """
 SETUP = """
 void main() {
-    Box s_box = new Box(1);
-    Parent s_parent = new Parent();
-    s_parent.e_box = new Box(2);
-    List<embed Box> s_items = new List<embed Box>();
-    List<embed Box> w_items = s_items;
-    s_items.add(new Box(3));
-    Map<string, embed Box> s_map = new Map<string, embed Box>();
-    s_map.insert("a", new Box(4));
+    own Box boxOwner = new Box(1);
+    own Parent parentOwner = new Parent();
+    parentOwner.box = new Box(2);
+    own List<embed Box> items = new List<embed Box>();
+    weak List<embed Box> itemsView = &items;
+    items.add(new Box(3));
+    own Map<string, embed Box> map = new Map<string, embed Box>();
+    map.insert("a", new Box(4));
 """
 CASES = [
-    "s_box.e_item.close();", "s_box.close();", "s_parent.e_box = null;",
-    "s_parent.e_box = new Box(1);", "s_items.removeAt(0);", "s_items.clear();",
-    "s_items.replaceAt(0, new Box(1));", "discardAll(w_items);",
-    's_map.remove("a");', 's_map.replace("a", new Box(1));', "s_map.clear();",
-    "Tree s_tree = new Tree();", "Child s_child = new Child();",
-    "unsafe { NativeResource s_item = new NativeResource(field_open(1), field_drop); }",
+    "boxOwner.itemChild.close();", "boxOwner.close();", "parentOwner.box?.close();",
+    "parentOwner.box = new Box(1);", "items.removeAt(0);", "items.clear();",
+    "items.replaceAt(0, new Box(1));", "discardAll(itemsView);",
+    'map.remove("a");', 'map.replace("a", new Box(1));', "map.clear();",
+    "own Tree tree = new Tree();", "own Child childOwner = new Child();",
+    "unsafe { own NativeResource itemOwner = new NativeResource(field_open(1), field_drop); }",
 ]
 
 
 def invalid():
-    yield SAFE + READ.replace("!opened(null)", "opened(s_item)"), "strong argument"
+    yield SAFE + READ.replace("!opened(null)", "opened(itemOwner)"), "strong argument"
     for call in CASES:
         yield BASE + SETUP + "    atomic { " + call + " }\n}\n", "atomic"
     yield SAFE.replace("atomic_safe c_owned", "c_owned") + """
-void main() { atomic { unsafe { NativeResource s_handle = new NativeResource(field_open(1), field_drop); } } }
+void main() { atomic { unsafe { own NativeResource handle = new NativeResource(field_open(1), field_drop); } } }
 """, "atomic_safe"
     yield BASE + """
 void main() {
-    Slot s_slot = new Slot();
-    s_slot.e_value = new Holder();
-    atomic { s_slot.e_value = null; }
+    own Slot slotOwner = new Slot();
+    slotOwner.valueChild = new Holder();
+    atomic { slotOwner.valueChild = new Plain(); }
 }
 """, "atomic_safe"
     yield BASE + """
 void main() {
-    List<embed Plain> s_list = new List<embed Plain>();
-    s_list.add(new Holder());
-    atomic { s_list.removeAt(0); }
+    own List<embed Plain> listOwner = new List<embed Plain>();
+    listOwner.add(new Holder());
+    atomic { listOwner.removeAt(0); }
 }
 """, "atomic_safe"
-    yield BASE + SETUP + "string v_text = s_box.e_item.copyUtf8Z(1); }", "unsafe block"
+    yield BASE + SETUP + "string textValue2 = boxOwner.itemChild.copyUtf8Z(1); }", "unsafe block"
     yield BASE + """
 void main() {
     unsafe {
-        Task<void> s_job = async {
-            NativePtr v_p;
-            NativeBuffer s_b = new NativeBuffer(1);
-            v_p.copyToBuffer(s_b, 0, 0, 1, 1);
+        own Task<void> job = async {
+            NativePtr p;
+            own NativeBuffer bOwner = new NativeBuffer(1);
+            p.copyToBuffer(bOwner, 0, 0, 1, 1);
         };
     }
 }
 """, "unsafe block"
     yield BASE + """
-void view(const NativeResource<field_drop> w_item) {
-    NativeView s_view =
-        new NativeView(w_item, 0, 1);
+void view(const weak NativeResource<field_drop> itemView) {
+    own NativeView viewOwner =
+        new NativeView(itemView, 0, 1);
 }
 void main() {}
 """, "unsafe block"
     provider = """
-extern "C" atomic_safe NativePtr start(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
-extern "C" atomic_safe void stop(NativePtr v_handle);
-void handler(int64 v_value) {}
-void main() { atomic { unsafe { NativeCallback s_events = new NativeCallback(start, stop, handler); } } }
+extern "C" atomic_safe NativePtr start(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);
+extern "C" atomic_safe void stop(NativePtr handleValue);
+void handler(int64 valueData) {}
+void main() { atomic { unsafe { own NativeCallback events = new NativeCallback(start, stop, handler); } } }
 """
     for signature in ("NativePtr start", "void stop"):
         yield provider.replace("atomic_safe " + signature, signature), "atomic_safe"
-    yield provider.replace("atomic { unsafe {", "unsafe { Task<void> s_job = async {").replace(
+    yield provider.replace("atomic { unsafe {", "unsafe { own Task<void> job = async {").replace(
         "handler); } }", "handler); }; }"), "unsafe block"
-    for start in ("Reader s_fn = () { return ", "Task<void> s_job = async { ",
-                  "Isolate<void> s_job = isolate { "):
+    for start in ("own Reader fnOwner = () { return ", "own Task<void> job = async { ",
+                  "own Isolate<void> job = isolate { "):
         yield BASE + "void main() { unsafe { " + start + "field_opens(); }; } }", "unsafe block"
-    yield BASE + "void f(const NativeBuffer w_b) { unsafe { w_b[0] = 1; } } void main() {}", "read-only"
-    yield BASE + SETUP + "unsafe { s_box = new Box(3); } }", "strong owner"
-    yield BASE + SETUP + "unsafe { final int64 v_n = 1; v_n = 2; } }", "final"
+    yield BASE + "void f(const weak NativeBuffer bView) { unsafe { bView[0] = 1; } } void main() {}", "read-only"
+    yield BASE + SETUP + "unsafe { boxOwner = new Box(3); } }", "strong owner"
+    yield BASE + SETUP + "unsafe { final int64 nValue = 1; nValue = 2; } }", "final"
 
 
 def project(root, c):
@@ -159,7 +159,7 @@ def project(root, c):
     shutil.copyfile(HERE / "provider.c", app / "provider.c")
     with (app / "meo.toml").open("a", encoding="utf-8") as manifest:
         manifest.write('\n[native]\nsource = "provider.c"\n')
-    src.write_text("module fields;\nvoid main() { unsafe { NativeBuffer s_b = new NativeBuffer(1); s_b[1] = 1; } }",
+    src.write_text("module fields;\nvoid main() { unsafe { own NativeBuffer bOwner = new NativeBuffer(1); bOwner[1] = 1; } }",
                    encoding="utf-8")
     invoke(app, c, "check")
     invoke(app, c, "build")
@@ -180,7 +180,7 @@ def project(root, c):
     published = PublishedProject(app, c, exe)
     for i, (program, message) in enumerate(invalid(), 1):
         src.write_text("module fields;\n" + program, encoding="utf-8")
-        site = "new NativeView(w_item, 0, 1)"
+        site = "new NativeView(itemView, 0, 1)"
         line = program[:program.index(site)].count("\n") + 2 if site in program else None
         published.reject(i, message, line)
     published.verify("0")

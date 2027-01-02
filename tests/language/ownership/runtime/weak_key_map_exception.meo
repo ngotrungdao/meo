@@ -1,11 +1,11 @@
 import std.console { print }; class Item {}
-exception Failure { int64 v_code; }
+exception Failure { int64 codeValue; }
 string fail() { throw Failure(7); }
 void main() {
-    Map<weak Item, string> s_map = new Map<weak Item, string>();
-    Item s_item = new Item();
-    s_map[s_item] = "original:" + "value";
-    try { s_map[s_item] = fail(); }
-    catch (Failure v_error) { print(v_error.v_code == 7); }
-    print(s_map.count() == 1 && s_map[s_item] == "original:value");
+    own Map<weak Item, string> map = new Map<weak Item, string>();
+    own Item itemOwner = new Item();
+    map[&itemOwner] = "original:" + "value";
+    try { map[&itemOwner] = fail(); }
+    catch (Failure errorValue) { print(errorValue.codeValue == 7); }
+    print(map.count() == 1 && (map[&itemOwner] ?? "") == "original:value");
 }

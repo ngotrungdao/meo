@@ -1,4 +1,4 @@
 class Item {}
 void main() {
-    Map<weak Item, string> s_map = new Map<weak Item, string>();
+    own Map<weak Item, string> map = new Map<weak Item, string>();
 }

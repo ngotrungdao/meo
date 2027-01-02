@@ -1,5 +1,5 @@
-void put(Sender<int64> v_tx) { v_tx.send(1); }
+void put(Sender<int64> tx) { tx.send(1); }
 void main() {
-    Channel<int64> s_queue = new Channel<int64>(1, 8);
-    try {} finally { put(s_queue.sender()); }
+    own Channel<int64> queue = new Channel<int64>(1, 8);
+    try {} finally { put(queue.sender()); }
 }

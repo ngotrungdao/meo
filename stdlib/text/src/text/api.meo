@@ -2,14 +2,170 @@ module text;
 import std.native;
 
 
-public string decodeUtf8(const NativeBuffer w_bytes, int64 v_offset, int64 v_length) {
-    return w_bytes.readUtf8(v_offset, v_length);
+public string decodeUtf8(const weak NativeBuffer bytesView, int64 offsetValue, int64 lengthValue) {
+    return bytesView.readUtf8(offsetValue, lengthValue);
 }
 
-public int64 encodeUtf8(string v_text, NativeBuffer w_bytes, int64 v_offset) {
-    int64 v_capacity = w_bytes.count();
-    if (v_offset < 0 || v_offset > v_capacity || v_text.byteLength() > v_capacity - v_offset) {
+public int64 encodeUtf8(string textValue2, weak NativeBuffer bytesView, int64 offsetValue) {
+    int64 capacityValue = bytesView.count();
+    if (offsetValue < 0 || offsetValue > capacityValue || textValue2.byteLength() > capacityValue - offsetValue) {
         throw native.NativeStringError("range", -1);
     }
-    return w_bytes.writeUtf8(v_text, 0, v_offset);
+    return bytesView.writeUtf8(textValue2, 0, offsetValue);
+}
+
+public record ParseFloat32Result {
+    bool success;
+    float32 value;
+}
+
+public ParseFloat32Result tryParseFloat32(string inputValue) {
+    uint8 present = 0;
+    float32 parsed;
+    unsafe { parsed = meo_text_try_parse_float32(inputValue, present); }
+    return ParseFloat32Result(present != 0, parsed);
+}
+
+public record ParseFloat64Result {
+    bool success;
+    float64 value;
+}
+
+public ParseFloat64Result tryParseFloat64(string inputValue) {
+    uint8 present = 0;
+    float64 parsed;
+    unsafe { parsed = meo_text_try_parse_float64(inputValue, present); }
+    return ParseFloat64Result(present != 0, parsed);
+}
+
+public record ParseInt8Result {
+    bool success;
+    int8 value;
+}
+
+public ParseInt8Result tryParseInt8(string inputValue) {
+    uint8 present = 0;
+    int64 parsed;
+    unsafe { parsed = meo_text_try_parse_int64(inputValue, present); }
+    int8 narrowed = parsed.tryToInt8() ?? 0;
+    if (narrowed.toInt64() != parsed) { present = 0; }
+    return ParseInt8Result(present != 0, narrowed);
+}
+
+public record ParseInt16Result {
+    bool success;
+    int16 value;
+}
+
+public ParseInt16Result tryParseInt16(string inputValue) {
+    uint8 present = 0;
+    int64 parsed;
+    unsafe { parsed = meo_text_try_parse_int64(inputValue, present); }
+    int16 narrowed = parsed.tryToInt16() ?? 0;
+    if (narrowed.toInt64() != parsed) { present = 0; }
+    return ParseInt16Result(present != 0, narrowed);
+}
+
+public record ParseInt32Result {
+    bool success;
+    int32 value;
+}
+
+public ParseInt32Result tryParseInt32(string inputValue) {
+    uint8 present = 0;
+    int64 parsed;
+    unsafe { parsed = meo_text_try_parse_int64(inputValue, present); }
+    int32 narrowed = parsed.tryToInt32() ?? 0;
+    if (narrowed.toInt64() != parsed) { present = 0; }
+    return ParseInt32Result(present != 0, narrowed);
+}
+
+public record ParseInt64Result {
+    bool success;
+    int64 value;
+}
+
+public ParseInt64Result tryParseInt64(string inputValue) {
+    uint8 present = 0;
+    int64 parsed;
+    unsafe { parsed = meo_text_try_parse_int64(inputValue, present); }
+    return ParseInt64Result(present != 0, parsed);
+}
+
+public record ParseUInt8Result {
+    bool success;
+    uint8 value;
+}
+
+public ParseUInt8Result tryParseUInt8(string inputValue) {
+    uint8 present = 0;
+    uint64 parsed;
+    unsafe { parsed = meo_text_try_parse_uint64(inputValue, present); }
+    uint8 narrowed = parsed.tryToUInt8() ?? 0;
+    if (narrowed.toUInt64() != parsed) { present = 0; }
+    return ParseUInt8Result(present != 0, narrowed);
+}
+
+public record ParseUInt16Result {
+    bool success;
+    uint16 value;
+}
+
+public ParseUInt16Result tryParseUInt16(string inputValue) {
+    uint8 present = 0;
+    uint64 parsed;
+    unsafe { parsed = meo_text_try_parse_uint64(inputValue, present); }
+    uint16 narrowed = parsed.tryToUInt16() ?? 0;
+    if (narrowed.toUInt64() != parsed) { present = 0; }
+    return ParseUInt16Result(present != 0, narrowed);
+}
+
+public record ParseUInt32Result {
+    bool success;
+    uint32 value;
+}
+
+public ParseUInt32Result tryParseUInt32(string inputValue) {
+    uint8 present = 0;
+    uint64 parsed;
+    unsafe { parsed = meo_text_try_parse_uint64(inputValue, present); }
+    uint32 narrowed = parsed.tryToUInt32() ?? 0;
+    if (narrowed.toUInt64() != parsed) { present = 0; }
+    return ParseUInt32Result(present != 0, narrowed);
+}
+
+public record ParseUInt64Result {
+    bool success;
+    uint64 value;
+}
+
+public ParseUInt64Result tryParseUInt64(string inputValue) {
+    uint8 present = 0;
+    uint64 parsed;
+    unsafe { parsed = meo_text_try_parse_uint64(inputValue, present); }
+    return ParseUInt64Result(present != 0, parsed);
+}
+
+public record ParseBoolResult {
+    bool success;
+    bool value;
+}
+
+public ParseBoolResult tryParseBool(string inputValue) {
+    uint8 present = 0;
+    uint8 parsed;
+    unsafe { parsed = meo_text_try_parse_bool(inputValue, present); }
+    return ParseBoolResult(present != 0, parsed != 0);
+}
+
+public record ParseChar4Result {
+    bool success;
+    char4 value;
+}
+
+public ParseChar4Result tryParseChar4(string inputValue) {
+    uint8 present = 0;
+    char4 parsed;
+    unsafe { parsed = meo_text_try_parse_char4(inputValue, present); }
+    return ParseChar4Result(present != 0, parsed);
 }

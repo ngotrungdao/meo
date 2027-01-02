@@ -8,184 +8,184 @@ import std.process;
 import std.order;
 import std.text;
 
-bool containsPath(const NativeBuffer w_data,const NativeBuffer w_pattern,int64 v_size) {
-    if (v_size == 0) { return false; }
-    int64 v_i = 0;
-    while (v_i <= w_data.count()-v_size) {
-        if (w_data[v_i] == w_pattern[0]) {
-            int64 v_j = 1;
-            while (v_j < v_size && w_data[v_i+v_j] == w_pattern[v_j]) { v_j = v_j+1; }
-            if (v_j == v_size) { return true; }
+bool containsPath(const weak NativeBuffer dataView,const weak NativeBuffer patternView,int64 sizeValue) {
+    if (sizeValue == 0) { return false; }
+    int64 iValue = 0;
+    while (iValue <= dataView.count()-sizeValue) {
+        if (dataView[iValue] == patternView[0]) {
+            int64 j = 1;
+            while (j < sizeValue && dataView[iValue+j] == patternView[j]) { j = j+1; }
+            if (j == sizeValue) { return true; }
         }
-        v_i = v_i+1;
+        iValue = iValue+1;
     }
     return false;
 }
 
-void rejectReleasePath(const NativeBuffer w_data,string v_name,string v_path) {
-    NativeBuffer s_pattern = new NativeBuffer(v_path.byteLength()*2);
-    NativeBuffer w_ref_pattern = s_pattern;
-    int64 v_n = text.encodeUtf8(v_path,w_ref_pattern,0);
-    string v_error = v_name + ": embedded author path";
-    obligation(!containsPath(w_data,w_ref_pattern,v_n),v_error);
-    bytes.Cursor s_cursor = new bytes.Cursor(s_pattern.count());
-    int64 v_i = 0;
-    while (v_i < v_path.codePointCount()) {
-        int64 v_scalar = v_path.slice(v_i,v_i+1).parseChar4().toInt64();
-        if (v_scalar > 65535) {
-            v_scalar = v_scalar-65536;
-            s_cursor.write(w_ref_pattern,(55296+v_scalar/1024).toUInt64(),2,true);
-            v_scalar = 56320+v_scalar%1024;
+void rejectReleasePath(const weak NativeBuffer dataView,string nameValue,string pathValue) {
+    own NativeBuffer patternOwner = new NativeBuffer(pathValue.byteLength()*2);
+    weak NativeBuffer ref_pattern = patternOwner;
+    int64 nValue = text.encodeUtf8(pathValue,ref_pattern,0);
+    string errorValue = nameValue + ": embedded author path";
+    obligation(!containsPath(dataView,ref_pattern,nValue),errorValue);
+    own bytes.Cursor cursorOwner = new bytes.Cursor(patternOwner.count());
+    int64 iValue = 0;
+    while (iValue < pathValue.codePointCount()) {
+        int64 scalarValue = pathValue.slice(iValue,iValue+1).parseChar4().toInt64();
+        if (scalarValue > 65535) {
+            scalarValue = scalarValue-65536;
+            cursorOwner.write(ref_pattern,(55296+scalarValue/1024).toUInt64(),2,true);
+            scalarValue = 56320+scalarValue%1024;
         }
-        s_cursor.write(w_ref_pattern,v_scalar.toUInt64(),2,true);
-        v_i = v_i+1;
+        cursorOwner.write(ref_pattern,scalarValue.toUInt64(),2,true);
+        iValue = iValue+1;
     }
-    obligation(!containsPath(w_data,w_ref_pattern,s_cursor.position()),v_error);
+    obligation(!containsPath(dataView,ref_pattern,cursorOwner.position()),errorValue);
 }
 
 class ZipMember {
-    string v_name;
-    int64 v_size;
-    int64 v_offset;
-    int64 v_crc;
+    string nameValue;
+    int64 sizeValue;
+    int64 offsetValue;
+    int64 crc;
 
-    constructor(string v_name, int64 v_size, int64 v_offset, int64 v_crc) {
-        this.v_name = v_name;
-        this.v_size = v_size;
-        this.v_offset = v_offset;
-        this.v_crc = v_crc;
+    constructor(string nameValue, int64 sizeValue, int64 offsetValue, int64 crc) {
+        this.nameValue = nameValue;
+        this.sizeValue = sizeValue;
+        this.offsetValue = offsetValue;
+        this.crc = crc;
     }
 }
 
-void zipFields(bytes.Cursor w_at,NativeBuffer w_data,ZipMember w_member) {
-    w_at?.write(w_data,20,2,true);
-    w_at?.write(w_data,2048,4,true);
-    w_at?.write(w_data,2162688,4,true);
-    w_at?.write(w_data,(w_member?.v_crc ?? throw ReviewError("expired ZipMember")).toUInt64(),4,true);
-    w_at?.write(w_data,(w_member?.v_size ?? throw ReviewError("expired ZipMember")).toUInt64(),4,true);
-    w_at?.write(w_data,(w_member?.v_size ?? throw ReviewError("expired ZipMember")).toUInt64(),4,true);
-    w_at?.write(w_data,(w_member?.v_name ?? throw ReviewError("expired ZipMember")).byteLength().toUInt64(),2,true);
-    w_at?.write(w_data,0,2,true);
+void zipFields(weak bytes.Cursor atView,weak NativeBuffer dataView,weak ZipMember memberView) {
+    atView?.write(dataView,20,2,true);
+    atView?.write(dataView,2048,4,true);
+    atView?.write(dataView,2162688,4,true);
+    atView?.write(dataView,(memberView?.crc ?? throw ReviewError("expired ZipMember")).toUInt64(),4,true);
+    atView?.write(dataView,(memberView?.sizeValue ?? throw ReviewError("expired ZipMember")).toUInt64(),4,true);
+    atView?.write(dataView,(memberView?.sizeValue ?? throw ReviewError("expired ZipMember")).toUInt64(),4,true);
+    atView?.write(dataView,(memberView?.nameValue ?? throw ReviewError("expired ZipMember")).byteLength().toUInt64(),2,true);
+    atView?.write(dataView,0,2,true);
 }
 
-string storeRelease(string v_root,Receipt w_receipt,List<string> w_forbidden,paths.Workspace w_work) {
-    List<string> s_names = new List<string>();
-    List<string> s_files = new List<string>();
-    List<string> w_files = s_files;
-    Map<string,string> s_digests = new Map<string,string>();
-    for (string v_empty in w_receipt?.e_empty) { s_names.add(v_empty+"/"); }
-    for (ReceiptFile w_file in w_receipt?.e_files) {
-        s_files.add((w_file?.v_name ?? throw ReviewError("expired ReceiptFile")));
-        s_digests.insert((w_file?.v_name ?? throw ReviewError("expired ReceiptFile")),(w_file?.v_digest ?? throw ReviewError("expired ReceiptFile")));
+string storeRelease(string rootValue,weak Receipt receiptView,weak List<string> forbidden,weak paths.Workspace workView) {
+    own List<string> namesOwner = new List<string>();
+    own List<string> filesOwner = new List<string>();
+    weak List<string> filesView = &filesOwner;
+    own Map<string,string> digests = new Map<string,string>();
+    for (string emptyValue in receiptView?.emptyChild) { namesOwner.add(emptyValue+"/"); }
+    for (weak ReceiptFile fileView in receiptView?.filesChild) {
+        filesOwner.add((fileView?.nameValue ?? throw ReviewError("expired ReceiptFile")));
+        digests.insert((fileView?.nameValue ?? throw ReviewError("expired ReceiptFile")),(fileView?.digestValue ?? throw ReviewError("expired ReceiptFile")));
     }
-    order.sortStrings(w_files);
-    for (string v_leaf in s_files) { s_names.add(v_leaf); }
-    obligation(s_names.count() < 65535,"too many release files");
-    List<int64> s_sizes = new List<int64>();
-    int64 v_total = 22;
-    for (string v_key in s_names) {
-        int64 v_size = 0;
-        if (!v_key.endsWith("/")) { v_size = filesystem.size(v_root+"/"+v_key); }
-        obligation(v_size >= 0 && v_size <= v_documentLimit && v_key.byteLength() < 65535 &&
-            v_total-22+v_size+2*v_key.byteLength()+128 < 268435456,"release ZIP exceeds size limit");
-        v_total = v_total+76+2*v_key.byteLength()+v_size;
-        s_sizes.add(v_size);
+    order.sortStrings(filesView);
+    for (string leaf in filesOwner) { namesOwner.add(leaf); }
+    obligation(namesOwner.count() < 65535,"too many release files");
+    own List<int64> sizes = new List<int64>();
+    int64 total = 22;
+    for (string keyValue in namesOwner) {
+        int64 sizeValue = 0;
+        if (!keyValue.endsWith("/")) { sizeValue = filesystem.size(rootValue+"/"+keyValue); }
+        obligation(sizeValue >= 0 && sizeValue <= documentLimit && keyValue.byteLength() < 65535 &&
+            total-22+sizeValue+2*keyValue.byteLength()+128 < 268435456,"release ZIP exceeds size limit");
+        total = total+76+2*keyValue.byteLength()+sizeValue;
+        sizes.add(sizeValue);
     }
-    NativeBuffer s_data = new NativeBuffer(v_total);
-    NativeBuffer w_ref_data = s_data;
-    bytes.Cursor s_at = new bytes.Cursor(v_total);
-    bytes.Cursor w_ref_at = s_at;
-    List<embed ZipMember> s_table = new List<embed ZipMember>();
-    for (string v_name in s_names) {
+    own NativeBuffer dataOwner = new NativeBuffer(total);
+    weak NativeBuffer ref_data = dataOwner;
+    own bytes.Cursor atOwner = new bytes.Cursor(total);
+    weak bytes.Cursor ref_at = &atOwner;
+    own List<embed ZipMember> tableOwner = new List<embed ZipMember>();
+    for (string nameValue in namesOwner) {
         process.checkpoint();
-        int64 v_n = s_sizes[s_table.count()];
-        NativeBuffer s_input = new NativeBuffer(v_n);
-        NativeBuffer w_input = s_input;
-        if (!v_name.endsWith("/")) {
-            string v_path = v_root+"/"+v_name;
-            string v_error = v_name+": archive copy changed";
-            obligation(paths.relative(v_root,v_path) == v_name && paths.linkCount(v_path) == 1 && filesystem.readBytes(v_path,w_input) == v_n,v_error);
-            hash.Sha256 s_digest = new hash.Sha256();
-            s_digest.update(w_input,0,v_n);
-            obligation(s_digest.finish() == s_digests[v_name],v_error);
-            for (string v_forbid in w_forbidden) { rejectReleasePath(w_input,v_name,v_forbid); }
+        int64 nValue = sizes[tableOwner.count()];
+        own NativeBuffer inputOwner = new NativeBuffer(nValue);
+        weak NativeBuffer inputView = inputOwner;
+        if (!nameValue.endsWith("/")) {
+            string pathValue = rootValue+"/"+nameValue;
+            string errorValue = nameValue+": archive copy changed";
+            obligation(paths.relative(rootValue,pathValue) == nameValue && paths.linkCount(pathValue) == 1 && filesystem.readBytes(pathValue,inputView) == nValue,errorValue);
+            own hash.Sha256 digestOwner = new hash.Sha256();
+            digestOwner.update(inputView,0,nValue);
+            obligation(digestOwner.finish() == (digests[nameValue] ?? throw ReviewError("expired input")),errorValue);
+            for (string forbidValue in forbidden) { rejectReleasePath(inputView,nameValue,forbidValue); }
         }
-        s_table.add(new ZipMember(v_name,v_n,s_at.position(),hash.crc32(w_input,0,v_n)));
-        ZipMember w_entry = s_table[s_table.count()-1];
-        s_at.write(w_ref_data,67324752,4,true);
-        zipFields(w_ref_at,w_ref_data,w_entry);
-        s_at.append(w_ref_data,v_name);
-        bytes.copyRange(w_input,0,w_ref_data,s_at.position(),v_n);
-        s_at.advance(w_ref_data,v_n);
+        tableOwner.add(new ZipMember(nameValue,nValue,atOwner.position(),hash.crc32(inputView,0,nValue)));
+        weak ZipMember entryView = &tableOwner[tableOwner.count()-1];
+        atOwner.write(ref_data,67324752,4,true);
+        zipFields(ref_at,ref_data,entryView);
+        atOwner.append(ref_data,nameValue);
+        bytes.copyRange(inputView,0,ref_data,atOwner.position(),nValue);
+        atOwner.advance(ref_data,nValue);
     }
-    int64 v_start = s_at.position();
-    for (ZipMember w_row in s_table) {
-        s_at.write(w_ref_data,33639248,4,true);
-        s_at.write(w_ref_data,788,2,true);
-        zipFields(w_ref_at,w_ref_data,w_row);
-        s_at.write(w_ref_data,0,6,true);
-        if ((w_row?.v_name ?? throw ReviewError("expired ZipMember")).endsWith("/")) { s_at.write(w_ref_data,1106051088,4,true); }
-        else { s_at.write(w_ref_data,2175008768,4,true); }
-        s_at.write(w_ref_data,(w_row?.v_offset ?? throw ReviewError("expired ZipMember")).toUInt64(),4,true);
-        s_at.append(w_ref_data,(w_row?.v_name ?? throw ReviewError("expired ZipMember")));
+    int64 startValue = atOwner.position();
+    for (weak ZipMember row in tableOwner) {
+        atOwner.write(ref_data,33639248,4,true);
+        atOwner.write(ref_data,788,2,true);
+        zipFields(ref_at,ref_data,row);
+        atOwner.write(ref_data,0,6,true);
+        if ((row?.nameValue ?? throw ReviewError("expired ZipMember")).endsWith("/")) { atOwner.write(ref_data,1106051088,4,true); }
+        else { atOwner.write(ref_data,2175008768,4,true); }
+        atOwner.write(ref_data,(row?.offsetValue ?? throw ReviewError("expired ZipMember")).toUInt64(),4,true);
+        atOwner.append(ref_data,(row?.nameValue ?? throw ReviewError("expired ZipMember")));
     }
-    int64 v_length = s_at.position()-v_start;
-    s_at.write(w_ref_data,101010256,4,true);
-    s_at.write(w_ref_data,0,4,true);
-    s_at.write(w_ref_data,s_table.count().toUInt64(),2,true);
-    s_at.write(w_ref_data,s_table.count().toUInt64(),2,true);
-    s_at.write(w_ref_data,v_length.toUInt64(),4,true);
-    s_at.write(w_ref_data,v_start.toUInt64(),4,true);
-    s_at.write(w_ref_data,0,2,true);
-    obligation(s_at.position() == v_total,"release ZIP size mismatch");
-    hash.Sha256 s_hash = new hash.Sha256();
-    s_hash.update(w_ref_data,0,v_total);
-    string v_expected = s_hash.finish();
-    string v_archive = (w_work?.v_path ?? throw ReviewError("expired workspace"))+"/bundle.zip";
-    final int64 v_id = w_work?.create(0,"bundle.zip",false) ?? throw ReviewError("expired workspace");
-    obligation(!publicationHook("MEO_BIND_FAIL_ARCHIVE") && filesystem.writeAt(v_archive,w_ref_data,v_total,0) == v_total &&
-        hash.fileDigest(v_archive,v_total) == v_expected,"archive changed during publication");
-    return v_expected;
+    int64 lengthValue = atOwner.position()-startValue;
+    atOwner.write(ref_data,101010256,4,true);
+    atOwner.write(ref_data,0,4,true);
+    atOwner.write(ref_data,tableOwner.count().toUInt64(),2,true);
+    atOwner.write(ref_data,tableOwner.count().toUInt64(),2,true);
+    atOwner.write(ref_data,lengthValue.toUInt64(),4,true);
+    atOwner.write(ref_data,startValue.toUInt64(),4,true);
+    atOwner.write(ref_data,0,2,true);
+    obligation(atOwner.position() == total,"release ZIP size mismatch");
+    own hash.Sha256 hashOwner = new hash.Sha256();
+    hashOwner.update(ref_data,0,total);
+    string expectedValue = hashOwner.finish();
+    string archiveValue = (workView?.pathValue ?? throw ReviewError("expired workspace"))+"/bundle.zip";
+    final int64 idValue = workView?.create(0,"bundle.zip",false) ?? throw ReviewError("expired workspace");
+    obligation(!publicationHook("MEO_BIND_FAIL_ARCHIVE") && filesystem.writeAt(archiveValue,ref_data,total,0) == total &&
+        hash.fileDigest(archiveValue,total) == expectedValue,"archive changed during publication");
+    return expectedValue;
 }
 
-string sealDelivery(paths.Workspace w_work,int64 v_dir,Toolchain w_tool,json.Document w_doc,json.Node w_top) {
-    string v_parent = w_work?.v_path ?? throw ReviewError("expired image");
-    string v_root = v_parent + "/workspace";
-    json.Node w_report = field(w_doc,w_top,"report");
-    Receipt s_receipt = new Receipt(w_tool?.v_platform ?? "",w_tool?.v_target ?? "");
-    Receipt w_ref_receipt = s_receipt;
-    releaseContents(v_root,w_ref_receipt);
-    List<embed Option> s_files = new List<embed Option>();
-    List<embed Option> w_files = s_files;
-    List<string> s_empty = new List<string>();
-    for (ReceiptFile w_file in s_receipt.e_files) { s_files.add(new Option((w_file?.v_name ?? throw ReviewError("expired ReceiptFile")),quoted((w_file?.v_digest ?? throw ReviewError("expired ReceiptFile"))))); }
-    for (string v_dirName in s_receipt.e_empty) { s_empty.add(quoted(v_dirName)); }
-    string v_body = "{\"format\":\"meo-native-release-1\",\"target\":"+part(w_doc,w_report,"target")+
-        ",\"configuration\":"+part(w_doc,w_report,"delivery")+",\"tools\":"+part(w_doc,w_report,"tools")+
-        ",\"clang\":"+part(w_doc,w_report,"clang")+",\"provider\":"+part(w_doc,w_report,"provider")+
-        ",\"review\":"+part(w_doc,w_top,"review_id")+",\"files\":"+pairsObject(w_files)+",\"empty\":["+s_empty.join(",")+"]}";
-    string v_content = authorJson(v_body,true,v_documentLimit);
-    string v_pin = hash.sha256(v_content);
+string sealDelivery(weak paths.Workspace workView,int64 dir,weak Toolchain toolView,weak json.Document doc,weak json.Node topView) {
+    string parentValue = workView?.pathValue ?? throw ReviewError("expired image");
+    string rootValue = parentValue + "/workspace";
+    weak json.Node reportView = field(doc,topView,"report");
+    own Receipt receiptOwner = new Receipt(toolView?.platformValue ?? "",toolView?.targetValue ?? "");
+    weak Receipt ref_receipt = &receiptOwner;
+    releaseContents(rootValue,ref_receipt);
+    own List<embed Option> filesOwner = new List<embed Option>();
+    weak List<embed Option> filesView = &filesOwner;
+    own List<string> emptyOwner = new List<string>();
+    for (weak ReceiptFile fileView in receiptOwner.filesChild) { filesOwner.add(new Option((fileView?.nameValue ?? throw ReviewError("expired ReceiptFile")),quoted((fileView?.digestValue ?? throw ReviewError("expired ReceiptFile"))))); }
+    for (string dirName in receiptOwner.emptyChild) { emptyOwner.add(quoted(dirName)); }
+    string bodyValue = "{\"format\":\"meo-native-release-1\",\"target\":"+part(doc,reportView,"target")+
+        ",\"configuration\":"+part(doc,reportView,"delivery")+",\"tools\":"+part(doc,reportView,"tools")+
+        ",\"clang\":"+part(doc,reportView,"clang")+",\"provider\":"+part(doc,reportView,"provider")+
+        ",\"review\":"+part(doc,topView,"review_id")+",\"files\":"+pairsObject(filesView)+",\"empty\":["+emptyOwner.join(",")+"]}";
+    string content = authorJson(bodyValue,true,documentLimit);
+    string pinValue = hash.sha256(content);
     obligation(!publicationHook("MEO_BIND_FAIL_RECEIPT"),"controlled receipt failure");
-    final int64 v_receiptId = w_work?.create(v_dir,"receipt.json",false) ?? throw ReviewError("expired workspace");
-    filesystem.writeText(v_root+"/receipt.json",v_content);
-    verifyReleaseImage(v_root,v_pin,w_tool);
-    s_receipt.e_files?.add(new ReceiptFile("receipt.json",v_pin));
-    List<string> s_paths = new List<string>();
-    s_paths.add(w_tool?.v_root ?? throw ReviewError("expired toolchain"));
-    s_paths.add(paths.parent(w_tool?.v_compiler ?? ""));
-    s_paths.add(v_parent);
-    List<string> s_forbid = new List<string>();
-    List<string> w_forbid = s_forbid;
-    for (string v_path in s_paths) {
-        s_forbid.add(v_path);
-        if (paths.extension(w_tool?.v_compiler ?? "") == ".exe") {
-            string v_native = v_path.replaceAll("/","\\");
-            string v_portable = v_path.replaceAll("\\","/");
-            if (v_native != v_path) { s_forbid.add(v_native); }
-            if (v_portable != v_path) { s_forbid.add(v_portable); }
+    final int64 receiptId = workView?.create(dir,"receipt.json",false) ?? throw ReviewError("expired workspace");
+    filesystem.writeText(rootValue+"/receipt.json",content);
+    verifyReleaseImage(rootValue,pinValue,toolView);
+    receiptOwner.filesChild?.add(new ReceiptFile("receipt.json",pinValue));
+    own List<string> pathsOwner = new List<string>();
+    pathsOwner.add(toolView?.rootValue ?? throw ReviewError("expired toolchain"));
+    pathsOwner.add(paths.parent(toolView?.compilerValue ?? ""));
+    pathsOwner.add(parentValue);
+    own List<string> forbid = new List<string>();
+    weak List<string> forbidView = &forbid;
+    for (string pathValue in pathsOwner) {
+        forbid.add(pathValue);
+        if (paths.extension(toolView?.compilerValue ?? "") == ".exe") {
+            string nativeValue = pathValue.replaceAll("/","\\");
+            string portable = pathValue.replaceAll("\\","/");
+            if (nativeValue != pathValue) { forbid.add(nativeValue); }
+            if (portable != pathValue) { forbid.add(portable); }
         }
     }
-    string v_sum = storeRelease(v_root,w_ref_receipt,w_forbid,w_work);
-    return "\"receipt_sha256\":"+quoted(v_pin)+",\"archive_sha256\":"+quoted(v_sum);
+    string sumValue = storeRelease(rootValue,ref_receipt,forbidView,workView);
+    return "\"receipt_sha256\":"+quoted(pinValue)+",\"archive_sha256\":"+quoted(sumValue);
 }

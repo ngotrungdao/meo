@@ -1,9 +1,9 @@
 class Note {}
 class Other {}
-class Observer<T : object> { T w_item; }
+class Observer<T : object> { weak T itemView; }
 
 void main() {
-    Observer<Note> s_observer = new Observer<Note>();
-    Other s_other = new Other();
-    s_observer.w_item = s_other;
+    own Observer<Note> observer = new Observer<Note>();
+    own Other otherOwner = new Other();
+    observer.itemView = &otherOwner;
 }

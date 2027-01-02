@@ -1,46 +1,43 @@
-import std.console { print }; T pass<T : value>(T v_input) { return v_input; }
+import std.console { print }; T pass<T : value>(T inputValue) { return inputValue; }
 class Animal {}
 class Dog extends Animal {
-    int64 v_number;
-    int64 waitFor(Task<void> w_job) {
-        await w_job;
-        int64? v_snapshot = pass(this?.v_number);
-        return v_snapshot ?? -1;
+    int64 numberValue;
+    int64 waitFor(weak Task<void> jobView) {
+        await jobView;
+        return pass(this?.numberValue ?? -1);
     }
-    int64 nested(Host w_host) {
-        int64 v_result = 0;
-        v_result = clear(w_host) + 1;
-        int64? v_snapshot = pass(this?.v_number);
-        return v_snapshot ?? -3;
+    int64 nested(weak Host hostView) {
+        int64 resultValue = 0;
+        resultValue = clear(hostView) + 1;
+        return pass(this?.numberValue ?? -3);
     }
-    int64 replace(Host w_host) {
-        w_host?.e_pet = null;
-        int64? v_snapshot = pass(this?.v_number);
-        return v_snapshot ?? -4;
+    int64 replace(weak Host hostView) {
+        hostView?.pet = new Dog();
+        return pass(this?.numberValue ?? -4);
     }
     string name() { return "dog"; }
 }
-class Host { Dog e_pet; }
-int64 clear(Host w_host) { w_host?.e_pet = null; return 0; }
-string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }
+class Host { embed Dog pet = new Dog(); }
+int64 clear(weak Host hostView) { hostView?.pet = new Dog(); return 0; }
+string read<T : Dog>(weak T petView) { return petView?.name() ?? "expired"; }
 void main() {
-    Host s_host = new Host();
-    s_host.e_pet = new Dog();
-    Host w_host = s_host;
-    Animal w_pet = s_host.e_pet;
-    string? v_text = "kept";
-    if (w_pet is Dog && v_text != null) {
+    own Host host = new Host();
+    host.pet = new Dog();
+    weak Host hostView = &host;
+    weak Animal petView = &host.pet;
+    string textValue2 = "kept";
+    if (petView is Dog) {
         yield();
-        print(read(w_pet));
-        Task<void> s_job = async { yield(); w_host?.e_pet = null; };
-        Task<void> w_ref_job = s_job;
-        print(w_pet?.waitFor(w_ref_job) ?? -2);
-        await s_job;
-        print(read(w_pet));
-        print(pass(v_text) + "!");
-        s_host.e_pet = new Dog();
-        print(s_host.e_pet?.nested(w_host) ?? -2);
-        s_host.e_pet = new Dog();
-        print(s_host.e_pet?.replace(w_host) ?? -2);
+        print(read(petView));
+        own Task<void> job = async { yield(); hostView?.pet = new Dog(); };
+        weak Task<void> ref_job = &job;
+        print(petView?.waitFor(ref_job) ?? -2);
+        await job;
+        print(read(petView));
+        print(pass(textValue2) + "!");
+        host.pet = new Dog();
+        print(host.pet?.nested(hostView) ?? -2);
+        host.pet = new Dog();
+        print(host.pet?.replace(hostView) ?? -2);
     }
 }

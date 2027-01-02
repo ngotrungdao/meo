@@ -1,40 +1,40 @@
-import std.console { print }; class Box { Node e_node; }
+import std.console { print }; class Box { embed Node nodeChild = new Node(); }
 
-void clear(Box w_box) {
-    w_box?.e_node = null;
+void clear(weak Box boxView) {
+    boxView?.nodeChild = new Node();
 }
 
 class Node {
-    string v_name;
-    int64 v_number;
+    string nameValue;
+    int64 numberValue;
 
     string name() {
-        return this?.v_name;
+        return this?.nameValue;
     }
 
     int64 incremented() {
-        return this?.v_number + 1;
+        return this?.numberValue + 1;
     }
 
-    string conditional_name(Box w_box, bool v_remove) {
-        if (v_remove) {
-            clear(w_box);
-            return this?.v_name ?? "expired";
+    string conditional_name(weak Box boxView, bool remove) {
+        if (remove) {
+            clear(boxView);
+            return this?.nameValue ?? "expired";
         }
-        return this?.v_name;
+        return this?.nameValue;
     }
 }
 
 void main() {
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_node = new Node();
-    Node w_node = s_box.e_node;
-    w_node?.v_name = `node:${4}`;
-    w_node?.v_number = 4;
-    print(w_node?.name());
-    print(w_node?.incremented());
-    print(w_node?.conditional_name(w_ref_box, false));
-    print(w_node?.conditional_name(w_ref_box, true));
-    print(w_node?.name() == null);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.nodeChild = new Node();
+    weak Node nodeView = &boxOwner.nodeChild;
+    nodeView?.nameValue = `node:${4}`;
+    nodeView?.numberValue = 4;
+    print(nodeView?.name() ?? "missing");
+    print(nodeView?.incremented() ?? -1);
+    print(nodeView?.conditional_name(ref_box, false) ?? "missing");
+    print(nodeView?.conditional_name(ref_box, true) ?? "missing");
+    print(nodeView == null);
 }

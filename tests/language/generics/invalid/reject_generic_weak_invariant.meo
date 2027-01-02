@@ -1,9 +1,9 @@
 class Note {}
 class Child extends Note {}
 class Box<T : object> {}
-void inspect<T : object>(Box<T> w_box) {}
+void inspect<T : object>(weak Box<T> boxView) {}
 void main() {
-    Box<Child> s_child = new Box<Child>();
-    Box<Child> w_child = s_child;
-    inspect<Note>(w_child);
+    own Box<Child> childOwner = new Box<Child>();
+    weak Box<Child> childView = &childOwner;
+    inspect<Note>(childView);
 }

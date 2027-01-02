@@ -1,5 +1,5 @@
 class Dog {}
 void main() {
-    List<weak Dog> s_dogs = new List<weak Dog>();
-    Dog w_dog = s_dogs as? Dog;
+    own List<weak Dog> dogs = new List<weak Dog>();
+    weak Dog dogView = dogs as? Dog;
 }

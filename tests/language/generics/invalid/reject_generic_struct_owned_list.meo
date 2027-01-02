@@ -1,7 +1,7 @@
 class Note {}
-class Holder<T : value> { List<embed Note> e_items; }
+class Holder<T : value> { embed List<embed Note> itemsChild = new List<embed Note>(); }
 void main() {
-    Holder<int64> s_holder = new Holder<int64>();
-    Holder<int64> w_holder = s_holder;
-    Holder<int64> s_copy = new Holder<int64>.copy(w_holder) ?? new Holder<int64>();
+    own Holder<int64> holder = new Holder<int64>();
+    weak Holder<int64> holderView = &holder;
+    own Holder<int64> copyOwner = new Holder<int64>.copy(holderView) ?? new Holder<int64>();
 }

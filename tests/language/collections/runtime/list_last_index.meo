@@ -1,55 +1,55 @@
 import std.console { print }; class Item {}
-class Box { List<weak Item> e_items; }
+class Box { embed List<weak Item> itemsChild = new List<weak Item>(); }
 
-int64 expire(Box w_box) {
-    w_box?.e_items = null;
+int64 expire(weak Box boxView) {
+    boxView?.itemsChild = new List<weak Item>();
     return 0;
 }
 
 void main() {
-    List<string?> s_words = new List<string?>();
-    print(s_words.lastIndexOf(null) == -1);
-    s_words.add("dynamic:" + "word");
-    s_words.add(null);
-    s_words.add("other");
-    s_words.add("dynamic:" + "word");
-    s_words.add(null);
-    print(s_words.indexOf("dynamic:word") == 0 && s_words.lastIndexOf("dynamic:" + "word") == 3);
-    print(s_words.lastIndexOf(null) == 4 && s_words.lastIndexOf("missing:" + "word") == -1);
+    own List<string> wordsOwner = new List<string>();
+    print(wordsOwner.lastIndexOf("distinct") == -1);
+    wordsOwner.add("dynamic:" + "word");
+    wordsOwner.add("distinct");
+    wordsOwner.add("other");
+    wordsOwner.add("dynamic:" + "word");
+    wordsOwner.add("distinct");
+    print(wordsOwner.indexOf("dynamic:word") == 0 && wordsOwner.lastIndexOf("dynamic:" + "word") == 3);
+    print(wordsOwner.lastIndexOf("distinct") == 4 && wordsOwner.lastIndexOf("missing:" + "word") == -1);
 
-    List<weak Item> s_weak = new List<weak Item>();
-    Item s_live = new Item();
-    Item w_live = s_live;
-    Item w_expired;
+    own List<weak Item> weakOwner = new List<weak Item>();
+    own Item liveOwner = new Item();
+    weak Item liveView = &liveOwner;
+    weak Item expiredView;
     {
-        Item s_expiring = new Item();
-        Item w_expiring = s_expiring;
-        w_expired = s_expiring;
-        s_weak.add(w_expiring);
-        s_weak.add(w_live);
-        s_weak.add(w_expiring);
-        s_weak.add(w_live);
-        s_weak.reserve(30);
-        print(s_weak.lastIndexOf(w_expired) == 2 && s_weak.lastIndexOf(w_live) == 3);
+        own Item expiringOwner = new Item();
+        weak Item expiring = &expiringOwner;
+        expiredView = &expiringOwner;
+        weakOwner.add(expiring);
+        weakOwner.add(liveView);
+        weakOwner.add(expiring);
+        weakOwner.add(liveView);
+        weakOwner.reserve(30);
+        print(weakOwner.lastIndexOf(expiredView) == 2 && weakOwner.lastIndexOf(liveView) == 3);
     }
-    print(w_expired == null && s_weak.lastIndexOf(w_expired) == -1);
-    print(s_weak.indexOf(null) == -1 && s_weak.lastIndexOf(null) == -1);
-    print(s_weak.removeExpired() == 0 && s_weak.lastIndexOf(null) == -1 && s_weak.lastIndexOf(w_live) == 1);
+    print(expiredView == null && weakOwner.lastIndexOf(expiredView) == -1);
+    print(weakOwner.indexOf(null) == -1 && weakOwner.lastIndexOf(null) == -1);
+    print(weakOwner.removeExpired() == 0 && weakOwner.lastIndexOf(null) == -1 && weakOwner.lastIndexOf(liveView) == 1);
 
-    List<embed Item> s_owned = new List<embed Item>();
-    s_owned.add(new Item());
-    s_owned.add(new Item());
-    Item w_second = s_owned[1];
-    print(s_owned.lastIndexOf(w_second) == 1 && s_owned.lastIndexOf(s_owned[0]) == 0);
-    print(s_owned.lastIndexOf(null) == -1 && s_owned.lastIndexOf(w_expired) == -1);
-    s_owned.removeAt(1);
-    print(w_second == null && s_owned.lastIndexOf(w_second) == -1);
+    own List<embed Item> ownedOwner = new List<embed Item>();
+    ownedOwner.add(new Item());
+    ownedOwner.add(new Item());
+    weak Item secondView = &ownedOwner[1];
+    print(ownedOwner.lastIndexOf(secondView) == 1 && ownedOwner.lastIndexOf(&ownedOwner[0]) == 0);
+    print(ownedOwner.lastIndexOf(null) == -1 && ownedOwner.lastIndexOf(expiredView) == -1);
+    ownedOwner.removeAt(1);
+    print(secondView == null && ownedOwner.lastIndexOf(secondView) == -1);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_items = new List<weak Item>();
-    s_box.e_items?.add(w_live);
-    List<weak Item> w_old = s_box.e_items;
-    print((w_old?.lastIndexOf(w_live) ?? -2) == 0);
-    print(w_old?.lastIndexOf(s_owned[expire(w_ref_box)]) == null && w_old == null);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.itemsChild = new List<weak Item>();
+    boxOwner.itemsChild?.add(liveView);
+    weak List<weak Item> oldView = &boxOwner.itemsChild;
+    print((oldView?.lastIndexOf(liveView) ?? -2) == 0);
+    print((oldView?.lastIndexOf(&ownedOwner[expire(ref_box)]) ?? -2) == -2 && oldView == null);
 }

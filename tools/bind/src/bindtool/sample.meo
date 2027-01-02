@@ -8,177 +8,177 @@ import std.text;
 import std.hash;
 import std.process;
 
-void sampleRun(string v_exe,string v_cwd,List<string> w_args) {
-    NativeBuffer s_empty = new NativeBuffer(0);
-    NativeBuffer w_empty = s_empty;
-    NativeBuffer s_out = new NativeBuffer(1048576);
-    NativeBuffer w_out = s_out;
-    NativeBuffer s_err = new NativeBuffer(1048576);
-    NativeBuffer w_err = s_err;
-    process.Capture s_done = new process.Capture();
-    process.Capture w_done = s_done;
-    runHost(v_exe,w_args,v_cwd,w_empty,w_out,w_err,9223372036854775807,true, w_done);
-    if (s_done.v_status != 0) { throw ReviewError(v_exe+": "+text.decodeUtf8(w_err,0,s_done.v_stderrBytes)); }
+void sampleRun(string exeValue,string cwd,weak List<string> argsView) {
+    own NativeBuffer emptyOwner = new NativeBuffer(0);
+    weak NativeBuffer emptyView = emptyOwner;
+    own NativeBuffer outOwner = new NativeBuffer(1048576);
+    weak NativeBuffer outView = outOwner;
+    own NativeBuffer errOwner = new NativeBuffer(1048576);
+    weak NativeBuffer err = errOwner;
+    own process.Capture doneOwner = new process.Capture();
+    weak process.Capture doneView = &doneOwner;
+    runHost(exeValue,argsView,cwd,emptyView,outView,err,9223372036854775807,true, doneView);
+    if (doneOwner.statusValue != 0) { throw ReviewError(exeValue+": "+text.decodeUtf8(err,0,doneOwner.stderrBytes)); }
 }
 
-void unpackSqlite(string v_file,string v_pkg) {
-    int64 v_n = filesystem.size(v_file);
-    obligation(v_n > 0 && v_n <= v_documentLimit,"invalid amalgamation size");
-    NativeBuffer s_zip = new NativeBuffer(v_n);
-    NativeBuffer w_zip = s_zip;
-    obligation(filesystem.readBytes(v_file,w_zip) == v_n,"truncated amalgamation");
-    int64 v_i = 0;
-    int64 v_count = 0;
-    while (v_i <= v_n-30 && indexNumber(w_zip,v_i,v_n,4,true) == 67324752) {
-        int64 v_len = indexNumber(w_zip,v_i+26,v_n,2,true);
-        int64 v_end = v_i+30+v_len+indexNumber(w_zip,v_i+28,v_n,2,true)+indexNumber(w_zip,v_i+18,v_n,4,true);
-        obligation(v_end <= v_n && indexNumber(w_zip,v_i+6,v_n,2,true) == 0,"unsupported amalgamation ZIP");
-        string v_member = text.decodeUtf8(w_zip,v_i+30,v_len);
-        if (v_member == "sqlite-amalgamation-3550000/sqlite3.c" || v_member == "sqlite-amalgamation-3550000/sqlite3.h") {
-            int64 v_size = indexNumber(w_zip,v_i+22,v_n,4,true);
-            obligation(v_size <= v_documentLimit,"amalgamation exceeds size limit");
-            NativeBuffer s_input = new NativeBuffer(v_end-v_i);
-            NativeBuffer w_input = s_input;
-            bytes.copyRange(w_zip,v_i,w_input,0,v_end-v_i);
-            NativeBuffer s_out = new NativeBuffer(v_size+1);
-            NativeBuffer w_out = s_out;
-            NativeBuffer s_err = new NativeBuffer(4096);
-            NativeBuffer w_err = s_err;
-            List<string> s_args = new List<string>();
-            List<string> w_ref_args = s_args;
-            s_args.add("-dc");
-            process.Capture s_done = new process.Capture();
-            process.Capture w_done = s_done;
-            runHost("/usr/bin/gzip",w_ref_args,v_pkg,w_input,w_out,w_err,9223372036854775807,true, w_done);
-            obligation(s_done.v_status == 0 && s_done.v_stdoutBytes == v_size,"amalgamation member size changed");
-            filesystem.publishNew(v_pkg+"/"+paths.name(v_member),w_out,v_size);
-            v_count = v_count+1;
+void unpackSqlite(string fileValue,string pkgValue) {
+    int64 nValue = filesystem.size(fileValue);
+    obligation(nValue > 0 && nValue <= documentLimit,"invalid amalgamation size");
+    own NativeBuffer zipOwner = new NativeBuffer(nValue);
+    weak NativeBuffer zipView = zipOwner;
+    obligation(filesystem.readBytes(fileValue,zipView) == nValue,"truncated amalgamation");
+    int64 iValue = 0;
+    int64 countValue = 0;
+    while (iValue <= nValue-30 && indexNumber(zipView,iValue,nValue,4,true) == 67324752) {
+        int64 len = indexNumber(zipView,iValue+26,nValue,2,true);
+        int64 endValue = iValue+30+len+indexNumber(zipView,iValue+28,nValue,2,true)+indexNumber(zipView,iValue+18,nValue,4,true);
+        obligation(endValue <= nValue && indexNumber(zipView,iValue+6,nValue,2,true) == 0,"unsupported amalgamation ZIP");
+        string memberValue = text.decodeUtf8(zipView,iValue+30,len);
+        if (memberValue == "sqlite-amalgamation-3550000/sqlite3.c" || memberValue == "sqlite-amalgamation-3550000/sqlite3.h") {
+            int64 sizeValue = indexNumber(zipView,iValue+22,nValue,4,true);
+            obligation(sizeValue <= documentLimit,"amalgamation exceeds size limit");
+            own NativeBuffer inputOwner = new NativeBuffer(endValue-iValue);
+            weak NativeBuffer inputView = inputOwner;
+            bytes.copyRange(zipView,iValue,inputView,0,endValue-iValue);
+            own NativeBuffer outOwner = new NativeBuffer(sizeValue+1);
+            weak NativeBuffer outView = outOwner;
+            own NativeBuffer errOwner = new NativeBuffer(4096);
+            weak NativeBuffer err = errOwner;
+            own List<string> argsOwner = new List<string>();
+            weak List<string> ref_args = &argsOwner;
+            argsOwner.add("-dc");
+            own process.Capture doneOwner = new process.Capture();
+            weak process.Capture doneView = &doneOwner;
+            runHost("/usr/bin/gzip",ref_args,pkgValue,inputView,outView,err,9223372036854775807,true, doneView);
+            obligation(doneOwner.statusValue == 0 && doneOwner.stdoutBytes == sizeValue,"amalgamation member size changed");
+            filesystem.publishNew(pkgValue+"/"+paths.name(memberValue),outView,sizeValue);
+            countValue = countValue+1;
         }
-        v_i = v_end;
+        iValue = endValue;
     }
-    obligation(v_count == 2,"missing amalgamation sources");
+    obligation(countValue == 2,"missing amalgamation sources");
 }
 
-string sampleTar(string v_os) {
-    if (v_os == "windows") { return paths.canonical("C:/Windows/System32/tar.exe"); }
+string sampleTar(string osValue) {
+    if (osValue == "windows") { return paths.canonical("C:/Windows/System32/tar.exe"); }
     return "/usr/bin/tar";
 }
 
-string sampleSymbols(json.Document w_doc,json.Node w_choices,List<string> w_symbols,string v_skip) {
-    List<string> s_link = new List<string>();
-    for (string v_symbol in w_symbols) {
-        if (v_symbol != v_skip && w_doc?.child(field(w_doc,w_choices,v_symbol),"call") != null) { s_link.add(quoted(v_symbol)); }
+string sampleSymbols(weak json.Document doc,weak json.Node choices,weak List<string> symbolsView,string skip) {
+    own List<string> linkOwner = new List<string>();
+    for (string symbolValue in symbolsView) {
+        if (symbolValue != skip && doc?.child(field(doc,choices,symbolValue),"call") != null) { linkOwner.add(quoted(symbolValue)); }
     }
-    return "linked_symbols=["+s_link.join(", ")+"]\n";
+    return "linked_symbols=["+linkOwner.join(", ")+"]\n";
 }
 
-void databaseSample(Toolchain w_tool,string v_pkg,string v_input) {
-    string v_os = w_tool?.v_os ?? throw ReviewError("expired sample tool");
-    List<string> s_args = new List<string>();
-    List<string> w_ref_args = s_args;
-    if (v_os == "linux") { unpackSqlite(v_input,v_pkg); }
+void databaseSample(weak Toolchain toolView,string pkgValue,string inputValue) {
+    string osValue = toolView?.osValue ?? throw ReviewError("expired sample tool");
+    own List<string> argsOwner = new List<string>();
+    weak List<string> ref_args = &argsOwner;
+    if (osValue == "linux") { unpackSqlite(inputValue,pkgValue); }
     else {
-        s_args.add("-xf"); s_args.add(v_input); s_args.add("--strip-components"); s_args.add("1");
-        s_args.add("sqlite-amalgamation-3550000/sqlite3.c"); s_args.add("sqlite-amalgamation-3550000/sqlite3.h");
-        sampleRun(sampleTar(v_os),v_pkg,w_ref_args);
+        argsOwner.add("-xf"); argsOwner.add(inputValue); argsOwner.add("--strip-components"); argsOwner.add("1");
+        argsOwner.add("sqlite-amalgamation-3550000/sqlite3.c"); argsOwner.add("sqlite-amalgamation-3550000/sqlite3.h");
+        sampleRun(sampleTar(osValue),pkgValue,ref_args);
     }
-    if (v_os != "windows") {
-        s_args.clear(); s_args.add("-std=c99"); s_args.add("-c"); s_args.add("sqlite3.c"); s_args.add("-o"); s_args.add("provider.o");
-        final string v_log = cTool(w_tool?.v_compiler ?? "",v_pkg,w_ref_args,"");
-        s_args.clear(); s_args.add("rcs"); s_args.add("provider.a"); s_args.add("provider.o");
-        sampleRun("/usr/bin/ar",v_pkg,w_ref_args);
-        filesystem.removeFile(v_pkg+"/provider.o");
+    if (osValue != "windows") {
+        argsOwner.clear(); argsOwner.add("-std=c99"); argsOwner.add("-c"); argsOwner.add("sqlite3.c"); argsOwner.add("-o"); argsOwner.add("provider.o");
+        final string log = cTool(toolView?.compilerValue ?? "",pkgValue,ref_args,"");
+        argsOwner.clear(); argsOwner.add("rcs"); argsOwner.add("provider.a"); argsOwner.add("provider.o");
+        sampleRun("/usr/bin/ar",pkgValue,ref_args);
+        filesystem.removeFile(pkgValue+"/provider.o");
     }
 }
 
-string sampleWorkspace(paths.Workspace w_work,string v_temp,string v_driver,string v_name,string v_input,json.Document w_doc,json.Node w_recipe) {
-    string v_root = w_work?.v_path ?? throw ReviewError("expired sample workspace");
-    Toolchain s_tool = new Toolchain(v_root,v_driver);
-    Toolchain w_ref_tool = s_tool;
-    Map<string,int64> s_dirs = new Map<string,int64>();
-    Map<string,int64> w_dirs = s_dirs;
-    json.Node w_files = field(w_doc,w_recipe,"files");
-    json.Node w_choices = field(w_doc,w_recipe,"functions");
-    List<string> s_names = new List<string>();
-    List<string> w_names = s_names;
-    keyList(w_doc,w_choices,w_names);
-    string v_dir = v_name+"/";
-    stageText(w_work,w_dirs,v_dir+"src/"+v_dir+"api.meo",textField(w_doc,w_files,"api.meo"));
-    stageText(w_work,w_dirs,v_dir+"VERSION",textField(w_doc,w_recipe,"version")+"\n");
-    string v_manifest = "[package]\nname="+quoted(v_name)+"\nkind=\"library\"\n[native]\nsource=\"bindings.h\"\nheaders=[\"bindings.h\"]\nunits=[\"bindings.c\"";
-    string v_header = "";
-    string v_pkg = v_temp+"/provider";
-    filesystem.createDirectory(v_pkg);
-    if (v_name == "database") {
-        v_header = "sqlite3.h";
-        databaseSample(w_ref_tool,v_pkg,v_input);
-        if (s_tool.v_os == "windows") { v_manifest = v_manifest+",\"sqlite3.c\"]\n"; }
-        else { v_manifest = v_manifest+"]\nlibraries=[\"provider.a\"]\n"+sampleSymbols(w_doc,w_choices,w_names,"sqlite3_prepare_v2"); }
-    } else if (v_name == "canvas") {
-        v_header = "panel.h";
-        hash.copyVerified(v_input,v_pkg+"/nuklear.h",textField(w_doc,w_recipe,"sha256"),v_documentLimit);
-        stageText(w_work,w_dirs,v_dir+"provider.c",textField(w_doc,w_files,"provider.c"));
-        stageText(w_work,w_dirs,v_dir+"render.h",textField(w_doc,w_files,"render.h"));
-        Option s_ops = new Option("", "");
-        Option w_ops = s_ops;
-        recipeOperations(w_doc,w_recipe, w_ops);
-        stageText(w_work,w_dirs,v_dir+"panel.h",s_ops.v_key);
-        stageText(w_work,w_dirs,v_dir+"operations.h",s_ops.v_value);
-        v_manifest = v_manifest+",\"provider.c\"]\ndefines={"+textField(w_doc,w_recipe,"defines")+"}\n";
+string sampleWorkspace(weak paths.Workspace workView,string tempValue,string driverValue,string nameValue,string inputValue,weak json.Document doc,weak json.Node recipeView) {
+    string rootValue = workView?.pathValue ?? throw ReviewError("expired sample workspace");
+    own Toolchain toolOwner = new Toolchain(rootValue,driverValue);
+    weak Toolchain ref_tool = &toolOwner;
+    own Map<string,int64> dirsOwner = new Map<string,int64>();
+    weak Map<string,int64> dirs = &dirsOwner;
+    weak json.Node filesView = field(doc,recipeView,"files");
+    weak json.Node choices = field(doc,recipeView,"functions");
+    own List<string> namesOwner = new List<string>();
+    weak List<string> namesView = &namesOwner;
+    keyList(doc,choices,namesView);
+    string dir = nameValue+"/";
+    stageText(workView,dirs,dir+"src/"+dir+"api.meo",textField(doc,filesView,"api.meo"));
+    stageText(workView,dirs,dir+"VERSION",textField(doc,recipeView,"version")+"\n");
+    string manifestValue = "[package]\nname="+quoted(nameValue)+"\nkind=\"library\"\n[native]\nsource=\"bindings.h\"\nheaders=[\"bindings.h\"]\nunits=[\"bindings.c\"";
+    string headerValue = "";
+    string pkgValue = tempValue+"/provider";
+    filesystem.createDirectory(pkgValue);
+    if (nameValue == "database") {
+        headerValue = "sqlite3.h";
+        databaseSample(ref_tool,pkgValue,inputValue);
+        if (toolOwner.osValue == "windows") { manifestValue = manifestValue+",\"sqlite3.c\"]\n"; }
+        else { manifestValue = manifestValue+"]\nlibraries=[\"provider.a\"]\n"+sampleSymbols(doc,choices,namesView,"sqlite3_prepare_v2"); }
+    } else if (nameValue == "canvas") {
+        headerValue = "panel.h";
+        hash.copyVerified(inputValue,pkgValue+"/nuklear.h",textField(doc,recipeView,"sha256"),documentLimit);
+        stageText(workView,dirs,dir+"provider.c",textField(doc,filesView,"provider.c"));
+        stageText(workView,dirs,dir+"render.h",textField(doc,filesView,"render.h"));
+        own Option ops = new Option("", "");
+        weak Option opsView = &ops;
+        recipeOperations(doc,recipeView, opsView);
+        stageText(workView,dirs,dir+"panel.h",ops.keyValue);
+        stageText(workView,dirs,dir+"operations.h",ops.valueData);
+        manifestValue = manifestValue+",\"provider.c\"]\ndefines={"+textField(doc,recipeView,"defines")+"}\n";
     } else {
-        v_header = "tree.h";
-        widgetSample(w_ref_tool,w_doc,w_recipe,v_temp,v_pkg,v_input);
-        v_manifest = v_manifest+"]\nlibraries=[\"tree.a\"]\n"+sampleSymbols(w_doc,w_choices,w_names,"");
+        headerValue = "tree.h";
+        widgetSample(ref_tool,doc,recipeView,tempValue,pkgValue,inputValue);
+        manifestValue = manifestValue+"]\nlibraries=[\"tree.a\"]\n"+sampleSymbols(doc,choices,namesView,"");
     }
-    List<string> s_files = new List<string>();
-    List<string> w_ref_files = s_files;
-    paths.walk(v_pkg,w_ref_files,1,16,4096);
-    List<embed ImageFile> s_originals = new List<embed ImageFile>();
-    List<embed ImageFile> w_originals = s_originals;
-    for (string v_file in s_files) {
-        string v_src = checkedFile(v_pkg,v_file);
-        stageSource(w_work,w_dirs,v_src,v_dir+v_file,hash.fileDigest(v_src,v_documentLimit),w_originals);
+    own List<string> filesOwner = new List<string>();
+    weak List<string> ref_files = &filesOwner;
+    paths.walk(pkgValue,ref_files,1,16,4096);
+    own List<embed ImageFile> originalsOwner = new List<embed ImageFile>();
+    weak List<embed ImageFile> originals = &originalsOwner;
+    for (string fileValue in filesOwner) {
+        string srcValue = checkedFile(pkgValue,fileValue);
+        stageSource(workView,dirs,srcValue,dir+fileValue,hash.fileDigest(srcValue,documentLimit),originals);
     }
-    stageText(w_work,w_dirs,v_dir+"meo.toml",v_manifest);
-    List<string> s_none = new List<string>();
-    List<string> w_none = s_none;
-    string v_entry = v_dir+v_header;
-    string v_data = inspectHeader(v_root,v_driver,v_entry,v_dir+"VERSION",w_names,w_none,w_none,null);
-    json.Document s_report = new json.Document(v_data,v_documentLimit,v_documentLimit,100);
-    json.Document w_report = s_report;
-    stageText(w_work,w_dirs,"inspect.json",authorJson(v_data,true,v_documentLimit));
-    string v_decisions = "{\"schema\":1,\"inspection\":"+part(w_report,s_report.root(),"inspection")+
-        ",\"rules\":{},\"functions\":"+fragment(w_doc,w_choices)+"}";
-    stageText(w_work,w_dirs,"decisions.json",authorJson(v_decisions,true,v_documentLimit));
-    return v_entry;
+    stageText(workView,dirs,dir+"meo.toml",manifestValue);
+    own List<string> noneOwner = new List<string>();
+    weak List<string> noneView = &noneOwner;
+    string entryValue = dir+headerValue;
+    string dataValue = inspectHeader(rootValue,driverValue,entryValue,true,dir+"VERSION",namesView,noneView,noneView,false,"");
+    own json.Document reportOwner = new json.Document(dataValue,documentLimit,documentLimit,100);
+    weak json.Document reportView = &reportOwner;
+    stageText(workView,dirs,"inspect.json",authorJson(dataValue,true,documentLimit));
+    string decisionsValue = "{\"schema\":1,\"inspection\":"+part(reportView,reportOwner.root(),"inspection")+
+        ",\"rules\":{},\"functions\":"+fragment(doc,choices)+"}";
+    stageText(workView,dirs,"decisions.json",authorJson(decisionsValue,true,documentLimit));
+    return entryValue;
 }
 
-void sampleCommand(Command w_cmd) {
-    string v_name = w_cmd?.e_args?.[0] ?? "";
-    string v_source = paths.canonical(w_cmd?.e_args?.[1] ?? "");
-    string v_target = w_cmd?.e_args?.[2] ?? "";
-    if (paths.extension(paths.executable()) == ".exe") { v_target = v_target.replaceAll("\\","/"); }
-    obligation(!filesystem.exists(v_target),"expected a new sample workspace");
-    string v_parent = paths.parent(v_target);
-    if (v_parent == "") { v_parent = "."; }
-    string v_dest = paths.name(v_target);
-    final string v_checked = portableName(v_dest);
-    json.Document s_recipes = new json.Document(sampleRecipes(),v_documentLimit,v_documentLimit,100);
-    json.Document w_recipes = s_recipes;
-    json.Node w_recipe = field(w_recipes,s_recipes.root(),v_name);
-    obligation(hash.fileDigest(v_source,134217728) == textField(w_recipes,w_recipe,"sha256"),"expected the pinned "+v_name+" input");
-    if (!filesystem.exists(v_parent)) { prepareParent(paths.workingDirectory(),v_parent); }
-    paths.Workspace s_work = new paths.Workspace(v_parent);
-    paths.Workspace w_ref_work = s_work;
-    paths.TemporaryTree s_temp = new paths.TemporaryTree(v_parent);
-    string v_root = s_temp.v_path;
-    string v_entry = "";
-    string v_input = v_root+"/input";
-    hash.copyVerified(v_source,v_input,textField(w_recipes,w_recipe,"sha256"),134217728);
-    v_entry = sampleWorkspace(w_ref_work,v_root,w_cmd?.v_compiler ?? "",v_name,v_input,w_recipes,w_recipe);
-    s_temp.clear();
+void sampleCommand(weak Command cmd) {
+    string nameValue = cmd?.argsChild?.[0] ?? "";
+    string sourceValue = paths.canonical(cmd?.argsChild?.[1] ?? "");
+    string targetValue = cmd?.argsChild?.[2] ?? "";
+    if (paths.extension(paths.executable()) == ".exe") { targetValue = targetValue.replaceAll("\\","/"); }
+    obligation(!filesystem.exists(targetValue),"expected a new sample workspace");
+    string parentValue = paths.parent(targetValue);
+    if (parentValue == "") { parentValue = "."; }
+    string dest = paths.name(targetValue);
+    final string checkedValue = portableName(dest);
+    own json.Document recipesOwner = new json.Document(sampleRecipes(),documentLimit,documentLimit,100);
+    weak json.Document recipes = &recipesOwner;
+    weak json.Node recipeView = field(recipes,recipesOwner.root(),nameValue);
+    obligation(hash.fileDigest(sourceValue,134217728) == textField(recipes,recipeView,"sha256"),"expected the pinned "+nameValue+" input");
+    if (!filesystem.exists(parentValue)) { prepareParent(paths.workingDirectory(),parentValue); }
+    own paths.Workspace workOwner = new paths.Workspace(parentValue);
+    weak paths.Workspace ref_work = &workOwner;
+    own paths.TemporaryTree temp = new paths.TemporaryTree(parentValue);
+    string rootValue = temp.pathValue;
+    string entryValue = "";
+    string inputValue = rootValue+"/input";
+    hash.copyVerified(sourceValue,inputValue,textField(recipes,recipeView,"sha256"),134217728);
+    entryValue = sampleWorkspace(ref_work,rootValue,cmd?.compilerValue ?? "",nameValue,inputValue,recipes,recipeView);
+    temp.clear();
     process.checkpoint();
-    s_work.moveToSibling(v_dest);
-    s_work.keepMoved();
-    console.writeExact(v_entry+"\n");
+    workOwner.moveToSibling(dest);
+    workOwner.keepMoved();
+    console.writeExact(entryValue+"\n");
 }

@@ -1,7 +1,7 @@
 class Item {}
 
 void main() {
-    Item w_missing;
-    List<weak Item> s_items = new List<weak Item>();
-    s_items.add(w_missing);
+    weak Item missingView;
+    own List<weak Item> items = new List<weak Item>();
+    items.add(missingView);
 }

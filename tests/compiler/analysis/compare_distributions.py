@@ -87,7 +87,7 @@ def main():
         source, output, exe = root / "main.meo", root / "main.c", root / "main.exe"
         for name, body in [
             ("empty", "void main() {}"),
-            ("storage", 'void main() { string v_s = "abc"; int64 v_n = v_s.byteLength(); }'),
+            ("storage", 'void main() { string s = "abc"; int64 nValue = s.byteLength(); }'),
             ("text", 'import std.console { print }; void main() { print("abc".repeat(2).count("a")); }'),
         ]:
             source.write_text(body)

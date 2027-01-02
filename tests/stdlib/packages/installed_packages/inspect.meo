@@ -12,89 +12,89 @@ import std.builder;
 exception InvalidReview {}
 
 void main() {
-    toml.Document s_config = new toml.Document(filesystem.readText("request.toml", 4096), 4096);
-    final string v_header = s_config.stringAt("/input/header");
-    final string v_symbol = s_config.stringAt("/input/symbol");
-    if (v_symbol != "ANSWER" || v_header != "add.h") { throw InvalidReview(); }
-    string v_expected = s_config.stringAt("/input/sha256");
-    List<string> s_files = new List<string>();
-    List<string> w_files = s_files;
-    paths.walk("adder", w_files, 4, 16, 4096);
-    order.sortStrings(w_files);
-    int64 v_index = order.lowerBound(w_files, v_header);
-    if (v_index >= s_files.count() || s_files[v_index] != v_header) { throw InvalidReview(); }
-    if (!s_files.contains(v_header) || hash.fileDigest("adder/add.h", 4096) != v_expected) {
+    own toml.Document configOwner = new toml.Document(filesystem.readText("request.toml", 4096), 4096);
+    final string headerValue = configOwner.stringAt("/input/header");
+    final string symbolValue = configOwner.stringAt("/input/symbol");
+    if (symbolValue != "ANSWER" || headerValue != "add.h") { throw InvalidReview(); }
+    string expectedValue = configOwner.stringAt("/input/sha256");
+    own List<string> filesOwner = new List<string>();
+    weak List<string> filesView = &filesOwner;
+    paths.walk("adder", filesView, 4, 16, 4096);
+    order.sortStrings(filesView);
+    int64 indexValue = order.lowerBound(filesView, headerValue);
+    if (indexValue >= filesOwner.count() || filesOwner[indexValue] != headerValue) { throw InvalidReview(); }
+    if (!filesOwner.contains(headerValue) || hash.fileDigest("adder/add.h", 4096) != expectedValue) {
         throw InvalidReview();
     }
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("-x");
-    s_args.add("c");
-    s_args.add("-fsyntax-only");
-    s_args.add("-Xclang");
-    s_args.add("-ast-dump=json");
-    s_args.add("-Xclang");
-    s_args.add("-ast-dump-filter=ANSWER");
-    s_args.add(v_header);
-    NativeBuffer s_in = new NativeBuffer(0);
-    NativeBuffer w_in = s_in;
-    NativeBuffer s_out = new NativeBuffer(16384);
-    NativeBuffer w_out = s_out;
-    NativeBuffer s_err = new NativeBuffer(4096);
-    NativeBuffer w_err = s_err;
-    final string v_driver = paths.canonical(filesystem.readText("driver.path"));
-    string v_bin = paths.join(paths.join(paths.parent(v_driver), "llvm"), "bin");
-    string v_clang = "clang";
-    if (v_driver.endsWith(".exe")) { v_clang = "clang.exe"; }
-    List<string> s_checkArgs = new List<string>();
-    List<string> w_checkArgs = s_checkArgs;
-    s_checkArgs.add("-E");
-    s_checkArgs.add("-P");
-    s_checkArgs.add("-x");
-    s_checkArgs.add("c");
-    s_checkArgs.add("");
-    s_checkArgs.add("-DLABEL=\"two words\"");
-    s_checkArgs.add("test café.h");
-    process.Capture s_check = new process.Capture();
-    process.Capture w_check = s_check;
-    process.capture(paths.join(v_bin, v_clang), w_checkArgs,
-        paths.canonical("adder"), null, w_in, w_out, w_err, 10000, w_check);
-    if (s_check.v_status != 0 || text.decodeUtf8(w_out, 0, s_check.v_stdoutBytes).trim() != "\"two words\"" ||
-        !text.decodeUtf8(w_err, 0, s_check.v_stderrBytes).contains("sample_marker")) {
-        print(text.decodeUtf8(w_err, 0, s_check.v_stderrBytes));
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("-x");
+    argsOwner.add("c");
+    argsOwner.add("-fsyntax-only");
+    argsOwner.add("-Xclang");
+    argsOwner.add("-ast-dump=json");
+    argsOwner.add("-Xclang");
+    argsOwner.add("-ast-dump-filter=ANSWER");
+    argsOwner.add(headerValue);
+    own NativeBuffer inOwner = new NativeBuffer(0);
+    weak NativeBuffer inView = inOwner;
+    own NativeBuffer outOwner = new NativeBuffer(16384);
+    weak NativeBuffer outView = outOwner;
+    own NativeBuffer errOwner = new NativeBuffer(4096);
+    weak NativeBuffer err = errOwner;
+    final string driverValue = paths.canonical(filesystem.readText("driver.path"));
+    string binValue = paths.join(paths.join(paths.parent(driverValue), "llvm"), "bin");
+    string clangValue = "clang";
+    if (driverValue.endsWith(".exe")) { clangValue = "clang.exe"; }
+    own List<string> checkArgs = new List<string>();
+    weak List<string> checkArgsView = &checkArgs;
+    checkArgs.add("-E");
+    checkArgs.add("-P");
+    checkArgs.add("-x");
+    checkArgs.add("c");
+    checkArgs.add("");
+    checkArgs.add("-DLABEL=\"two words\"");
+    checkArgs.add("test café.h");
+    own process.Capture check = new process.Capture();
+    weak process.Capture checkView = &check;
+    process.capture(paths.join(binValue, clangValue), checkArgsView,
+        paths.canonical("adder"), null, inView, outView, err, 10000, checkView);
+    if (check.statusValue != 0 || text.decodeUtf8(outView, 0, check.stdoutBytes).trim() != "\"two words\"" ||
+        !text.decodeUtf8(err, 0, check.stderrBytes).contains("sample_marker")) {
+        print(text.decodeUtf8(err, 0, check.stderrBytes));
         throw InvalidReview();
     }
-    process.Capture s_result = new process.Capture();
-    process.Capture w_result = s_result;
-    process.capture(paths.join(v_bin, v_clang), w_args,
-        paths.canonical("adder"), null, w_in, w_out, w_err, 10000, w_result);
-    if (s_result.v_status != 0) {
-        print(text.decodeUtf8(w_err, 0, s_result.v_stderrBytes));
+    own process.Capture resultOwner = new process.Capture();
+    weak process.Capture resultView = &resultOwner;
+    process.capture(paths.join(binValue, clangValue), argsView,
+        paths.canonical("adder"), null, inView, outView, err, 10000, resultView);
+    if (resultOwner.statusValue != 0) {
+        print(text.decodeUtf8(err, 0, resultOwner.stderrBytes));
         throw InvalidReview();
     }
-    json.Document s_tree = new json.Document(text.decodeUtf8(w_out, 0, s_result.v_stdoutBytes), 16384, 1024, 24);
-    json.Node w_root = s_tree.root();
-    json.Node w_kind = s_tree.child(w_root, "kind");
-    json.Node w_name = s_tree.child(w_root, "name");
-    json.Node w_type = s_tree.child(w_root, "type");
-    json.Node w_typeName = s_tree.child(w_type, "qualType");
-    if (s_tree.value(w_kind) != "EnumConstantDecl" || s_tree.value(w_name) != v_symbol ||
-        s_tree.value(w_typeName) != "int") { throw InvalidReview(); }
-    json.Node w_inner = s_tree.child(w_root, "inner");
-    json.Node w_first = s_tree.at(w_inner, 0);
-    json.Node w_literal = s_tree.child(w_first, "value");
-    string v_number = s_tree.value(w_literal);
-    if (order.compareInteger(v_number, s_config.stringAt("/input/value"), 32) != 0 ||
-        v_number.parseInt32() != 42 || hash.fileDigest("adder/add.h", 4096) != v_expected) {
+    own json.Document tree = new json.Document(text.decodeUtf8(outView, 0, resultOwner.stdoutBytes), 16384, 1024, 24);
+    weak json.Node rootView = tree.root();
+    weak json.Node kindView = tree.child(rootView, "kind");
+    weak json.Node nameView = tree.child(rootView, "name");
+    weak json.Node typeView = tree.child(rootView, "type");
+    weak json.Node typeName = tree.child(typeView, "qualType");
+    if (tree.value(kindView) != "EnumConstantDecl" || tree.value(nameView) != symbolValue ||
+        tree.value(typeName) != "int") { throw InvalidReview(); }
+    weak json.Node innerView = tree.child(rootView, "inner");
+    weak json.Node firstView = tree.at(innerView, 0);
+    weak json.Node literal = tree.child(firstView, "value");
+    string numberValue = tree.value(literal);
+    if (order.compareInteger(numberValue, configOwner.stringAt("/input/value"), 32) != 0 ||
+        numberValue.parseInt32() != 42 || hash.fileDigest("adder/add.h", 4096) != expectedValue) {
         throw InvalidReview();
     }
-    builder.Builder s_emit = new builder.Builder(256);
-    s_emit.append("public final int32 v_");
-    s_emit.append(v_symbol);
-    s_emit.append(" = ");
-    s_emit.append(v_number);
-    s_emit.append(";\n");
-    filesystem.saveText("inventory.txt", s_files.join("\n") + "\n" + v_expected + "\n");
-    filesystem.saveText("generated.meo", s_emit.snapshot());
+    own builder.Builder emit = new builder.Builder(256);
+    emit.append("public final int32 ");
+    emit.append(symbolValue);
+    emit.append(" = ");
+    emit.append(numberValue);
+    emit.append(";\n");
+    filesystem.saveText("inventory.txt", filesOwner.join("\n") + "\n" + expectedValue + "\n");
+    filesystem.saveText("generated.meo", emit.snapshot());
     print(42);
 }

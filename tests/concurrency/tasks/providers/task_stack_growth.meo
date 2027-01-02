@@ -12,12 +12,12 @@ void grow() {
 
 void main() {
     print(charge());
-    Task<int64> s_child = async {
+    own Task<int64> childOwner = async {
         print(charge());
         grow();
         yield();
         return charge();
     };
-    print(await s_child);
+    print(await childOwner);
     print(charge());
 }

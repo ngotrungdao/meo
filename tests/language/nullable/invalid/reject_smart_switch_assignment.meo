@@ -2,14 +2,14 @@ import std.console { print }; class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
 class Cat extends Animal {}
 void main() {
-    Dog s_dog = new Dog();
-    Cat s_cat = new Cat();
-    Animal w_animal = s_dog;
-    if (w_animal is Dog) {
+    own Dog dogOwner = new Dog();
+    own Cat catOwner = new Cat();
+    weak Animal animal = &dogOwner;
+    if (animal is Dog) {
         switch (true) {
-            case true: w_animal = s_cat;
+            case true: animal = &catOwner;
             case false: print("false");
         }
-        print(w_animal?.name());
+        print(animal?.name());
     }
 }

@@ -1,78 +1,81 @@
-import std.console { print }; class Note { int64 v_marker; }
-class Observer { Note w_note; }
+extern "C" void probeTrue();
+extern "C" void probeFalse();
+void observe(bool ok) { unsafe { if (ok) { probeTrue(); } else { probeFalse(); } } }
+ class Note { int64 markerValue; }
+class Observer { weak Note noteView; }
 
-void check_branch(bool v_then) {
-    Note w_note;
-    if (v_then) {
-        Note s_then = new Note();
-        s_then.v_marker = 1;
-        w_note = s_then;
+void check_branch(bool thenValue) {
+    weak Note noteView;
+    if (thenValue) {
+        own Note then = new Note();
+        then.markerValue = 1;
+        noteView = &then;
     } else {
-        Note s_else = new Note();
-        s_else.v_marker = 2;
-        w_note = s_else;
+        own Note elseOwner = new Note();
+        elseOwner.markerValue = 2;
+        noteView = &elseOwner;
     }
-    print(w_note == null);
+    observe(noteView == null);
 }
 
 void check_while() {
-    Note w_previous;
-    int64 v_step = 0;
-    while (v_step < 3) {
-        print(w_previous == null);
-        Note s_current = new Note();
-        w_previous = s_current;
-        v_step = v_step + 1;
-        if (v_step == 2) { continue; }
-        if (v_step == 3) { break; }
+    weak Note previousView;
+    int64 stepValue = 0;
+    while (stepValue < 3) {
+        observe(previousView == null);
+        own Note currentOwner = new Note();
+        previousView = &currentOwner;
+        stepValue = stepValue + 1;
+        if (stepValue == 2) { continue; }
+        if (stepValue == 3) { break; }
     }
-    print(w_previous == null && v_step == 3);
+    observe(previousView == null && stepValue == 3);
 
-    while (v_step == 3) {
-        Note s_last = new Note();
-        w_previous = s_last;
-        v_step = v_step + 1;
+    while (stepValue == 3) {
+        own Note lastOwner = new Note();
+        previousView = &lastOwner;
+        stepValue = stepValue + 1;
     }
-    print(w_previous == null && v_step == 4);
+    observe(previousView == null && stepValue == 4);
 }
 
 void check_for_in() {
-    List<int64> s_steps = new List<int64>();
-    s_steps.add(1);
-    s_steps.add(2);
-    s_steps.add(3);
-    s_steps.add(4);
+    own List<int64> stepsOwner = new List<int64>();
+    stepsOwner.add(1);
+    stepsOwner.add(2);
+    stepsOwner.add(3);
+    stepsOwner.add(4);
 
-    Note w_previous;
-    int64 v_last = 0;
-    for (int64 v_step in s_steps) {
-        print(w_previous == null);
-        Note s_current = new Note();
-        w_previous = s_current;
-        v_last = v_step;
-        if (v_step == 2) { continue; }
-        if (v_step == 3) { break; }
+    weak Note previousView;
+    int64 lastValue = 0;
+    for (int64 stepValue in stepsOwner) {
+        observe(previousView == null);
+        own Note currentOwner = new Note();
+        previousView = &currentOwner;
+        lastValue = stepValue;
+        if (stepValue == 2) { continue; }
+        if (stepValue == 3) { break; }
     }
-    print(w_previous == null && v_last == 3);
+    observe(previousView == null && lastValue == 3);
 
-    for (int64 v_step_again in s_steps) {
-        print(w_previous == null);
-        Note s_each = new Note();
-        w_previous = s_each;
-        v_last = v_step_again;
+    for (int64 step_again in stepsOwner) {
+        observe(previousView == null);
+        own Note each = new Note();
+        previousView = &each;
+        lastValue = step_again;
     }
-    print(w_previous == null && v_last == 4);
+    observe(previousView == null && lastValue == 4);
 }
 
-int64 exit_early(Observer w_observer) {
-    List<int64> s_steps = new List<int64>();
-    s_steps.add(42);
-    for (int64 v_step in s_steps) {
+int64 exit_early(weak Observer observerView) {
+    own List<int64> stepsOwner = new List<int64>();
+    stepsOwner.add(42);
+    for (int64 stepValue in stepsOwner) {
         while (true) {
-            if (v_step == 42) {
-                Note s_returning = new Note();
-                w_observer?.w_note = s_returning;
-                return v_step;
+            if (stepValue == 42) {
+                own Note returning = new Note();
+                observerView?.noteView = &returning;
+                return stepValue;
             }
             break;
         }
@@ -86,11 +89,11 @@ void main() {
     check_while();
     check_for_in();
     {
-        Observer s_observer = new Observer();
-        Observer w_ref_observer = s_observer;
-        print(exit_early(w_ref_observer) == 42 && s_observer.w_note == null);
+        own Observer observer = new Observer();
+        weak Observer ref_observer = &observer;
+        observe(exit_early(ref_observer) == 42 && observer.noteView == null);
     }
 
     // The allocation probe checks that all earlier allocations are gone here.
-    Note s_checkpoint = new Note();
+    own Note checkpoint = new Note();
 }

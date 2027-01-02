@@ -1,7 +1,7 @@
 class Note {}
 abstract class Base<T : object> {}
 class Wrapper<T : object> {
-    T e_item;
-    constructor() { this.e_item = new T(); }
+    embed T itemChild;
+    constructor() { this.itemChild = new T(); }
 }
-void main() { Wrapper<Base<Note>> s_item = new Wrapper<Base<Note>>(); }
+void main() { own Wrapper<Base<Note>> itemOwner = new Wrapper<Base<Note>>(); }

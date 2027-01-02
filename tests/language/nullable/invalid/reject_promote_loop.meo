@@ -1,4 +1,5 @@
-void check(int64? v_x, bool v_test) {
-    while (v_test) { v_x ??= 1; break; } int64 v_bad = v_x;
+class Cell { int64 valueData; }
+void check(weak Cell xValue, bool test) {
+    while (test) { own Cell fallback = new Cell(); xValue = &fallback; break; } int64 badValue = xValue?.valueData;
 }
 void main() { check(null, false); }

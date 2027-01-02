@@ -1,11 +1,11 @@
-import std.console { print }; void descend(int64 v_depth) {
-    if (v_depth > 0) {
-        descend(v_depth - 1);
+import std.console { print }; void descend(int64 depthValue) {
+    if (depthValue > 0) {
+        descend(depthValue - 1);
     }
 }
 
 void main() {
-    Isolate<void> s_deep = isolate {
+    own Isolate<void> deep = isolate {
         try {
             descend(100000);
         } finally {
@@ -13,10 +13,10 @@ void main() {
         }
     };
     try {
-        await s_deep;
-    } catch (IsolateException v_failure) {
+        await deep;
+    } catch (IsolateException failureValue) {
         print("worker stopped");
     }
-    Isolate<int64> s_next = isolate { return 42; };
-    print(await s_next);
+    own Isolate<int64> next = isolate { return 42; };
+    print(await next);
 }

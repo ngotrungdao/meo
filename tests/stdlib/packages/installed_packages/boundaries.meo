@@ -11,46 +11,46 @@ import std.hash;
 exception Failed {}
 
 void main() {
-    NativeBuffer s_data = new NativeBuffer(3);
-    NativeBuffer w_data = s_data;
-    s_data[0] = 0;
-    s_data[1] = 195;
-    s_data[2] = 255;
-    filesystem.saveBytes("raw", w_data, 3);
-    NativeBuffer s_back = new NativeBuffer(3);
-    NativeBuffer w_back = s_back;
-    if (filesystem.readBytes("raw", w_back) != 3 || bytes.compare(w_back, w_data) != 0) { throw Failed(); }
-    NativeBuffer s_short = new NativeBuffer(2);
-    NativeBuffer w_short = s_short;
-    try { filesystem.readBytes("raw", w_short); throw Failed(); } catch (filesystem.FileError v_long) {}
-    builder.Line s_ok = new builder.Line();
-    builder.Line w_ok = s_ok;
-    if (builder.scanLine(w_back, 1, 2, false, w_ok)) { throw Failed(); }
-    try { builder.scanLine(w_back, 1, 3, true, w_ok); throw Failed(); }
-    catch (native.NativeStringError v_utf) { if (v_utf.v_reason != "utf8") { throw Failed(); } }
-    s_back[2] = 169;
-    if (!builder.scanLine(w_back, 1, 3, true, w_ok)) { throw Failed(); }
-    if (s_ok.v_text != "é") { throw Failed(); }
-    bytes.Cursor s_cursor = new bytes.Cursor(3);
-    try { s_cursor.append(w_back, "abcd"); throw Failed(); } catch (bytes.ByteError v_full) {}
-    if (s_cursor.position() != 0 || s_back[2] != 169) { throw Failed(); }
-    bytes.moveRange(w_back, 3, 3, 0);
-    try { order.compareInteger("-0", "1", 4); throw Failed(); } catch (order.OrderError v_zero) {}
-    try { order.compareInteger("12a", "1", 4); throw Failed(); } catch (order.OrderError v_bad) {}
-    try { hash.fileDigest("raw", 2); throw Failed(); } catch (hash.HashError v_limit) {}
-    string v_copy = "";
+    own NativeBuffer dataOwner = new NativeBuffer(3);
+    weak NativeBuffer dataView = dataOwner;
+    dataOwner[0] = 0;
+    dataOwner[1] = 195;
+    dataOwner[2] = 255;
+    filesystem.saveBytes("raw", dataView, 3);
+    own NativeBuffer backOwner = new NativeBuffer(3);
+    weak NativeBuffer back = backOwner;
+    if (filesystem.readBytes("raw", back) != 3 || bytes.compare(back, dataView) != 0) { throw Failed(); }
+    own NativeBuffer shortOwner = new NativeBuffer(2);
+    weak NativeBuffer shortView = shortOwner;
+    try { filesystem.readBytes("raw", shortView); throw Failed(); } catch (filesystem.FileError longValue) {}
+    own builder.Line ok = new builder.Line();
+    weak builder.Line okView = &ok;
+    if (builder.scanLine(back, 1, 2, false, okView)) { throw Failed(); }
+    try { builder.scanLine(back, 1, 3, true, okView); throw Failed(); }
+    catch (native.NativeStringError utf) { if (utf.reasonValue != "utf8") { throw Failed(); } }
+    backOwner[2] = 169;
+    if (!builder.scanLine(back, 1, 3, true, okView)) { throw Failed(); }
+    if (ok.textValue2 != "é") { throw Failed(); }
+    own bytes.Cursor cursorOwner = new bytes.Cursor(3);
+    try { cursorOwner.append(back, "abcd"); throw Failed(); } catch (bytes.ByteError full) {}
+    if (cursorOwner.position() != 0 || backOwner[2] != 169) { throw Failed(); }
+    bytes.moveRange(back, 3, 3, 0);
+    try { order.compareInteger("-0", "1", 4); throw Failed(); } catch (order.OrderError zeroValue) {}
+    try { order.compareInteger("12a", "1", 4); throw Failed(); } catch (order.OrderError badValue) {}
+    try { hash.fileDigest("raw", 2); throw Failed(); } catch (hash.HashError limitValue) {}
+    string copyValue = "";
     {
-        toml.Document s_config = new toml.Document("group.\"a/b\" = \"example\"", 128);
-        v_copy = s_config.stringAt("/group/a~1b");
+        own toml.Document configOwner = new toml.Document("group.\"a/b\" = \"example\"", 128);
+        copyValue = configOwner.stringAt("/group/a~1b");
     }
-    if (v_copy != "example") { throw Failed(); }
+    if (copyValue != "example") { throw Failed(); }
     try {
-        toml.Document s_conflict = new toml.Document("x=1\n[x]\ny=1", 128);
+        own toml.Document conflictOwner = new toml.Document("x=1\n[x]\ny=1", 128);
         throw Failed();
-    } catch (toml.TomlError v_conflict) {}
-    List<embed zip.Entry> s_entries = new List<embed zip.Entry>();
-    List<embed zip.Entry> w_entries = s_entries;
-    s_entries.add(new zip.Entry("../x", 0, 3));
-    try { zip.store(w_entries, w_data, w_back); throw Failed(); } catch (zip.ZipError v_escape) {}
+    } catch (toml.TomlError conflict) {}
+    own List<embed zip.Entry> entriesOwner = new List<embed zip.Entry>();
+    weak List<embed zip.Entry> entriesView = &entriesOwner;
+    entriesOwner.add(new zip.Entry("../x", 0, 3));
+    try { zip.store(entriesView, dataView, back); throw Failed(); } catch (zip.ZipError escape) {}
     print(42);
 }

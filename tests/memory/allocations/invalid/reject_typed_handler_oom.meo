@@ -1,7 +1,9 @@
-import std.console { print }; exception Missing {}
+import std.console { print };
+class Cell { int64 valueData; }
+exception Missing {}
 exception Other {}
 void indirect() { throw Missing(); }
-int64 check(int64? v_n) {
-    try { if (v_n == null) { throw Missing(); } throw Other(); } catch (OutOfMemoryException v_e) { return v_n; }
+int64 check(weak Cell nValue) {
+    try { if (nValue == null) { throw Missing(); } throw Other(); } catch (OutOfMemoryException e) { return nValue?.valueData; }
 }
 void main() { print(check(null)); }

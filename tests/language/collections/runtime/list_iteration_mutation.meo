@@ -1,18 +1,18 @@
 class Item {}
 class Group {
-    List<embed Item> e_items;
+    embed List<embed Item> itemsChild = new List<embed Item>();
 
     void remove_first() {
-        this?.e_items?.removeAt(0);
+        this?.itemsChild?.removeAt(0);
     }
 }
 
 void main() {
-    Group s_group = new Group();
-    s_group.e_items = new List<embed Item>();
-    s_group.e_items?.add(new Item());
-    for (Item w_item in s_group.e_items) {
-        s_group.remove_first();
+    own Group group = new Group();
+    group.itemsChild = new List<embed Item>();
+    group.itemsChild?.add(new Item());
+    for (weak Item itemView in group.itemsChild) {
+        group.remove_first();
         break;
     }
 }

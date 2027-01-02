@@ -1,9 +1,9 @@
 module native_math;
 
-extern "C" int64 native_double(c_int v_value);
+extern "C" int64 native_double(c_int valueData);
 
-public int64 doubleValue(int64 v_value) {
+public int64 doubleValue(int64 valueData) {
     unsafe {
-        return native_double(v_value);
+        return native_double(valueData);
     }
 }

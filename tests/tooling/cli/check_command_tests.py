@@ -81,7 +81,7 @@ def main():
         source.write_text(
             "module check_demo;\n"
             "void main() {\n"
-            "    int64 v_bad = missing_value;\n"
+            "    int64 badValue = missing_value;\n"
             "}\n",
             encoding="utf-8",
         )

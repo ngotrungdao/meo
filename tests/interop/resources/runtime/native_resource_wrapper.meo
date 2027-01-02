@@ -1,81 +1,81 @@
-extern "C" void fail_after(c_int v_n);
+extern "C" void fail_after(c_int nValue);
 exception Trouble {}
 class Box {
-    NativeResource<release> e_r;
+    embed NativeResource<release> r;
     constructor() { unsafe {
-        NativeResource s_local = new NativeResource(acquire(), release);
-        this.e_r = transfer s_local;
+        own NativeResource local = new NativeResource(acquire(), release);
+        this.r = transfer local;
     } }
-    int64 read() { unsafe { return read_byte(this?.e_r); } }
+    int64 read() { unsafe { return read_byte(this?.r); } }
     NativeResource<release> replacement() { unsafe {
-        NativeResource s_new = new NativeResource(acquire(), release);
-        return transfer s_new;
+        own NativeResource newOwner = new NativeResource(acquire(), release);
+        return transfer newOwner;
     } }
     void failedReplace() { unsafe {
-        NativeResource s_next = new NativeResource(acquire(), release);
-        try { fail_after(1); this?.e_r = transfer this?.replacement(); }
-        catch (OutOfMemoryException v_oom) { print(s_next.isOpen()); print(this?.e_r.isOpen()); }
+        own NativeResource next = new NativeResource(acquire(), release);
+        try { fail_after(1); this?.r = transfer this?.replacement(); }
+        catch (OutOfMemoryException oom) { print(next.isOpen()); print(this?.r.isOpen()); }
     } }
-    void dropDuringReplace(Outer w_parent) { unsafe { this?.e_r = transfer dropAndMake(w_parent); } }
-    NativeResource<release> takeAfter(int64 v_n) { unsafe { return transfer this?.e_r; } }
-    void close() { this?.e_r.close(); }
+    void dropDuringReplace(weak Outer parentView) { unsafe { this?.r = transfer dropAndMake(parentView); } }
+    NativeResource<release> takeAfter(int64 nValue) { unsafe { return transfer this?.r; } }
+    void close() { this?.r.close(); }
     void replace() { unsafe {
-        NativeResource s_next = new NativeResource(acquire(), release);
-        this?.e_r = transfer s_next;
+        own NativeResource next = new NativeResource(acquire(), release);
+        this?.r = transfer next;
     } }
-    NativeResource<release> take() { unsafe { return transfer this?.e_r; } }
+    NativeResource<release> take() { unsafe { return transfer this?.r; } }
     NativeResource<release> forward() { unsafe { return transfer this?.take(); } }
-    void inspect(const NativeResource<release> w_input) { unsafe { print(read_byte(w_input)); } }
-    void change(NativeResource<release> w_input) { unsafe {
-        NativeView s_view = new NativeView(w_input, 0, 1);
-        s_view[0] = 42;
+    void inspect(const weak NativeResource<release> inputView) { unsafe { print(read_byte(inputView)); } }
+    void change(weak NativeResource<release> inputView) { unsafe {
+        own NativeView viewOwner = new NativeView(inputView, 0, 1);
+        viewOwner[0] = 42;
     } }
 }
-class Outer { Box e_box; }
+class Outer { embed Box box; }
 class Derived extends Box {
-    NativeResource<release> e_other;
-    constructor(bool v_fail) {
+    embed NativeResource<release> other;
+    constructor(bool failValue) {
         super();
-        unsafe { refill(this.e_other); }
-        if (v_fail) { throw Trouble(); }
+        unsafe { refill(this.other); }
+        if (failValue) { throw Trouble(); }
     }
 }
-int64 drop(Outer w_parent) { w_parent?.e_box = null; return 1; }
-NativeResource<release> dropAndMake(Outer w_parent) { unsafe {
-    int64 v_drop = drop(w_parent);
-    NativeResource s_new = new NativeResource(acquire(), release);
-    return transfer s_new;
+int64 drop(weak Outer parentView) { parentView?.box = null; return 1; }
+NativeResource<release> dropAndMake(weak Outer parentView) { unsafe {
+    int64 dropValue = drop(parentView);
+    own NativeResource newOwner = new NativeResource(acquire(), release);
+    return transfer newOwner;
 } }
 void main() { unsafe {
-    try { Derived s_bad = new Derived(true); } catch (Trouble v_err) { print("caught"); }
-    Derived s_good = new Derived(false);
-    print(s_good.read());
-    NativeResource s_out = new NativeResource(transfer s_good.forward());
-    NativeView s_outView = new NativeView(s_out, 0, 1);
-    s_outView[0] = 42;
-    print(read_byte(s_out));
-    s_good.replace();
-    s_good.failedReplace();
-    s_good.close();
-    s_good.close();
-    Outer s_outer = new Outer();
-    Outer w_outer = s_outer;
-    s_outer.e_box = new Box();
-    s_outer.e_box?.e_r.close();
-    refill(s_outer.e_box?.e_r);
-    print(read_byte(s_outer.e_box?.e_r));
-    s_outer.e_box?.e_r.close();
-    s_outer.e_box?.dropDuringReplace(w_outer);
-    s_outer.e_box = new Box();
-    NativeResource s_missed = new NativeResource(transfer s_outer.e_box?.takeAfter(drop(w_outer)));
-    print(s_missed.isOpen());
-    int64 v_count = 0;
-    while (v_count < 100) {
-        s_outer.e_box = new Box();
-        s_good.e_r = transfer s_outer.e_box?.take();
-        v_count = v_count + 1;
+    try { own Derived badOwner = new Derived(true); } catch (Trouble errValue) { print("caught"); }
+    own Derived good = new Derived(false);
+    print(good.read());
+    own NativeResource outOwner = new NativeResource(transfer good.forward());
+    own NativeView outViewOwner = new NativeView(outOwner, 0, 1);
+    outViewOwner[0] = 42;
+    print(read_byte(outOwner));
+    good.replace();
+    good.failedReplace();
+    good.close();
+    good.close();
+    own Outer outerOwner = new Outer();
+    weak Outer outerView = &outerOwner;
+    outerOwner.box = new Box();
+    outerOwner.box?.r.close();
+    refill(outerOwner.box?.r);
+    print(read_byte(outerOwner.box?.r));
+    outerOwner.box?.r.close();
+    outerOwner.box?.dropDuringReplace(outerView);
+    outerOwner.box = new Box();
+    own NativeResource missed = new NativeResource(transfer outerOwner.box?.takeAfter(drop(outerView)));
+    print(missed.isOpen());
+    int64 countValue = 0;
+    while (countValue < 100) {
+        outerOwner.box = new Box();
+        good.r = transfer outerOwner.box?.take();
+        countValue = countValue + 1;
     }
-    Box w_empty = null;
-    NativeResource s_empty = new NativeResource(transfer w_empty?.take());
-    print(s_empty.isOpen());
+    weak Box emptyView = null;
+    own NativeResource emptyOwner = new NativeResource(transfer emptyView?.take());
+    print(emptyOwner.isOpen());
 } }

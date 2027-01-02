@@ -1,2 +1,2 @@
-class Obj indexed { int64 get(NativePtr v_ptr) { return 0; } }
-void main() { Obj s_obj = new Obj();  }
+class Obj indexed { int64 get(NativePtr ptr) { return 0; } }
+void main() { own Obj obj = new Obj();  }

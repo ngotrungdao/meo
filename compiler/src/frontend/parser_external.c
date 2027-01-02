@@ -173,7 +173,7 @@ void parser_native_struct(Parser *p) {
             field->native_field_count = (size_t)count;
             structure->native_array_fields = 1;
         }
-        field->name = parser_binding_name(p, field, 1);
+        field->name = parser_binding_name(p, field);
         if (equal(p->token.text, "["))
             fail("C struct array fields require a checked native adapter");
         require(p, "as");
@@ -211,7 +211,7 @@ static Type reply_scalar(Parser *p) {
 }
 
 /* Keep weak and copy contextual. A native record named weak can still
-   appear before an ordinary v_ parameter, or alone in a reply slot. */
+   appear before an ordinary value parameter, or alone in a reply slot. */
 static int reply_modifier(Parser *p, const char *word, int provider) {
     if (!equal(p->token.text, word)) return 0;
     Parser probe = *p;
@@ -637,9 +637,7 @@ Function *parser_external(Parser *p) {
             } else if ((*parameter)->type != NATIVE_CONST_BUFFER_ARG && !parse_reply_parameter(p, *parameter)) {
                 (*parameter)->type = parse_external_type(p, 0);
             }
-            (*parameter)->name = parser_binding_name(p, *parameter, (*parameter)->type != WEAK);
-            if ((*parameter)->type == WEAK && !parser_has_prefix((*parameter)->name, 'w'))
-                fail("c_reply weak parameter requires a w_ name");
+            (*parameter)->name = parser_binding_name(p, *parameter);
             parameter = &(*parameter)->next;
             if (take(p, ")"))
                 break;

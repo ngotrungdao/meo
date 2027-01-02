@@ -1,4 +1,4 @@
 class Note {}
 class First<T : object> extends Second<T> {}
 class Second<T : object> extends First<T> {}
-void main() { First<Note> s_first = new First<Note>(); }
+void main() { own First<Note> firstOwner = new First<Note>(); }

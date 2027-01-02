@@ -1,19 +1,19 @@
 import std.console { print };
 
 class Điểm {
-    int64 v_x;
-    constructor(int64 v_x) {
-        this.v_x = v_x;
+    int64 x;
+    constructor(int64 x) {
+        this.x = x;
     }
-    void dời(int64 v_khoảng_cách) {
-        this?.v_x = (this?.v_x ?? 0) + v_khoảng_cách;
+    void dời(int64 khoảng_cách) {
+        this?.x = (this?.x ?? 0) + khoảng_cách;
     }
 }
 
 void main() {
-    Điểm s_gốc = new Điểm(10);
-    Điểm w_copySource_gốc = s_gốc;
-    Điểm s_bản_sao = new Điểm.copy(w_copySource_gốc) ?? new Điểm(10);
-    s_bản_sao.dời(5);
-    print(`Gốc: ${s_gốc.v_x}, bản sao: ${s_bản_sao.v_x}`);
+    own Điểm gốc = new Điểm(10);
+    weak Điểm copySource_gốc = &gốc;
+    own Điểm bản_sao = new Điểm.copy(copySource_gốc) ?? new Điểm(10);
+    bản_sao.dời(5);
+    print(`Gốc: ${gốc.x}, bản sao: ${bản_sao.x}`);
 }

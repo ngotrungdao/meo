@@ -1,13 +1,13 @@
-import std.console { print }; extern "C" void drop(c_inout uint8 v_p);
-void inspect(const NativeResource<drop> w_data, bool v_repeat) {
-    while (v_repeat) {
+import std.console { print }; extern "C" void drop(c_inout uint8 p);
+void inspect(const weak NativeResource<drop> dataView, bool repeatValue) {
+    while (repeatValue) {
         try {
             while (true) {
-                if (w_data?.isOpen() == true) { break; }
+                if ((dataView?.isOpen() ?? false) == true) { break; }
                 return;
             }
             continue;
-        } finally { print(w_data?.isOpen() ?? false); }
+        } finally { print(dataView?.isOpen() ?? false); }
     }
 }
 void main() { inspect(null, false); }

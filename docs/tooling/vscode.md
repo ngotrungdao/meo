@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** command reference · **Owner:** developer tools
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Show compiler diagnostics for obsolete suffixes and missing fallbacks. Keep guarded access and native pointer tokens. Do not infer ownership in the extension. The earlier examples below describe the Phase 47 baseline.
+
 ## VS Code extension
 
 The Meo extension source is under `editors/vscode`. CI uploads the installable

@@ -2,6 +2,6 @@ module reject_tcp_copy;
 import std.net as net;
 
 void main() {
-    net.TcpListener s_server = net.listen("::1", 0);
-    net.TcpListener s_copy = s_server;
+    own net.TcpListener server = net.listen("::1", 0);
+    own net.TcpListener copyOwner = server;
 }

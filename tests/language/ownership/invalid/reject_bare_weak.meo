@@ -1,2 +1,2 @@
-class w_ {}
-void main() {}
+class Item {}
+void main() { weak int64 number = 0; }

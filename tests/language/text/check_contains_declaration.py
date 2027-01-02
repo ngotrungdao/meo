@@ -7,9 +7,9 @@ import subprocess
 import tempfile
 
 
-PROGRAM = 'void main() { bool v_result = "a".contains("a"); }\n'
-DECLARATION = ('module text;\npublic bool contains(string v_receiver, string v_pattern) '
-               '{ return v_receiver.contains(v_pattern); }\n')
+PROGRAM = 'void main() { bool resultValue = "a".contains("a"); }\n'
+DECLARATION = ('module text;\npublic bool contains(string receiverValue, string patternValue) '
+               '{ return receiverValue.contains(patternValue); }\n')
 
 
 def emit(compiler: Path, source: Path, output: Path):
@@ -42,10 +42,10 @@ def main():
             (index, index.read_text(encoding="utf-8") + '\n[native.string]\ncontains = "meo_text_contains"\n',
              "invalid standard default binding index"),
             (declaration, DECLARATION.replace("public bool", "public int64").replace(
-                "return v_receiver.contains(v_pattern)", "return 1"), "requires its public typed function"),
-            (declaration, DECLARATION.replace("string v_pattern", "int64 v_pattern").replace(
-                "v_receiver.contains(v_pattern)", "true"), "has an incompatible parameter"),
-            (declaration, DECLARATION + '\npublic bool contains(string v_a) { return true; }\n',
+                "return receiverValue.contains(patternValue)", "return 1"), "requires its public typed function"),
+            (declaration, DECLARATION.replace("string patternValue", "int64 patternValue").replace(
+                "receiverValue.contains(patternValue)", "true"), "has an incompatible parameter"),
+            (declaration, DECLARATION + '\npublic bool contains(string aValue) { return true; }\n',
              "conflicting std.text"),
             (index, index.read_text(encoding="utf-8") + 'effects = ["atomic_safe"]\n',
              "invalid standard default binding index"),

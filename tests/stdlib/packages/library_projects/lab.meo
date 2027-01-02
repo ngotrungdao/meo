@@ -5,151 +5,151 @@ import std.text;
 
 exception Invalid {}
 extern "C" struct Plane;
-extern "C" c_owned Plane plane_new(int64 v_n);
-extern "C" void plane_drop(c_inout Plane v_p);
-extern "C" float32 plane_get(c_in Plane v_p, int64 v_index);
-extern "C" void plane_set(c_inout Plane v_p, int64 v_index, float32 v_value);
+extern "C" c_owned Plane plane_new(int64 nValue);
+extern "C" void plane_drop(c_inout Plane p);
+extern "C" float32 plane_get(c_in Plane p, int64 indexValue);
+extern "C" void plane_set(c_inout Plane p, int64 indexValue, float32 valueData);
 
 class Matrix {
-    NativeResource<plane_drop> _e_store;
-    final int64 v_rows;
-    final int64 v_cols;
-    constructor(int64 v_rows, int64 v_cols) {
-        if (v_rows <= 0 || v_cols <= 0 || v_rows > 9223372036854775807 / 4 / v_cols) { throw Invalid(); }
-        this.v_rows = v_rows;
-        this.v_cols = v_cols;
+    embed NativeResource<plane_drop> _store;
+    final int64 rowsValue;
+    final int64 cols;
+    constructor(int64 rowsValue, int64 cols) {
+        if (rowsValue <= 0 || cols <= 0 || rowsValue > 9223372036854775807 / 4 / cols) { throw Invalid(); }
+        this.rowsValue = rowsValue;
+        this.cols = cols;
         unsafe {
-            NativeResource s_data = new NativeResource(plane_new(v_rows * v_cols), plane_drop);
-            if (!s_data.isOpen()) { throw Invalid(); }
-            this._e_store = transfer s_data;
+            own NativeResource dataOwner = new NativeResource(plane_new(rowsValue * cols), plane_drop);
+            if (!dataOwner.isOpen()) { throw Invalid(); }
+            this._store = transfer dataOwner;
         }
     }
-    int64 index(int64 v_r, int64 v_c) {
-        int64 v_width = this?.v_cols ?? 0;
-        if (v_r < 0 || v_r >= (this?.v_rows ?? 0) || v_c < 0 || v_c >= v_width) { throw Invalid(); }
-        return v_r * v_width + v_c;
+    int64 index(int64 rValue, int64 cValue) {
+        int64 widthValue = this?.cols ?? 0;
+        if (rValue < 0 || rValue >= (this?.rowsValue ?? 0) || cValue < 0 || cValue >= widthValue) { throw Invalid(); }
+        return rValue * widthValue + cValue;
     }
-    float32 read(int64 v_r, int64 v_c) {
-        int64 v_at = this?.index(v_r, v_c) ?? throw Invalid();
-        unsafe { return plane_get(this?._e_store, v_at); }
+    float32 read(int64 rValue, int64 cValue) {
+        int64 atValue = this?.index(rValue, cValue) ?? throw Invalid();
+        unsafe { return plane_get(this?._store, atValue); }
     }
-    void write(int64 v_r, int64 v_c, float32 v_value) {
-        int64 v_at = this?.index(v_r, v_c) ?? throw Invalid();
-        unsafe { plane_set(this?._e_store, v_at, v_value); }
+    void write(int64 rValue, int64 cValue, float32 valueData) {
+        int64 atValue = this?.index(rValue, cValue) ?? throw Invalid();
+        unsafe { plane_set(this?._store, atValue, valueData); }
     }
 }
 
 class Row {
-    Matrix w_matrix;
-    int64 v_index;
+    weak Matrix matrix;
+    int64 indexValue;
 }
 
-float32 at(Row w_row, int64 v_col) {
-    return w_row?.w_matrix?.read(w_row?.v_index ?? 0, v_col) ?? throw Invalid();
+float32 at(weak Row row, int64 col) {
+    return row?.matrix?.read(row?.indexValue ?? 0, col) ?? throw Invalid();
 }
 
 extern "C" struct Link;
 extern "C" c_owned Link link_new();
-extern "C" void link_drop(c_inout Link v_p);
-extern "C" c_int link_begin(c_inout Link v_p);
-extern "C" c_int link_finish(c_inout Link v_p, c_int v_cancel);
+extern "C" void link_drop(c_inout Link p);
+extern "C" c_int link_begin(c_inout Link p);
+extern "C" c_int link_finish(c_inout Link p, c_int cancelValue);
 extern "C" c_int balanced();
-extern "C" c_int sqlite_rows(nativebuffer v_out, int64 v_n);
+extern "C" c_int sqlite_rows(nativebuffer outValue, int64 nValue);
 
-void query(List<int64> w_out, bool v_cancel) {
-    int64 v_old = w_out?.count() ?? throw Invalid();
-    NativeBuffer s_rows = new NativeBuffer(2);
-    unsafe { if (sqlite_rows(s_rows, s_rows.count()) != 0) { throw Invalid(); } }
-    bool v_done = false;
+void query(weak List<int64> outView, bool cancelValue) {
+    int64 oldValue = outView?.count() ?? throw Invalid();
+    own NativeBuffer rowsOwner = new NativeBuffer(2);
+    unsafe { if (sqlite_rows(rowsOwner, rowsOwner.count()) != 0) { throw Invalid(); } }
+    bool done = false;
     try {
-        w_out?.add(s_rows[0]);
-        if (v_cancel) { throw Invalid(); }
-        w_out?.add(s_rows[1]);
-        v_done = true;
+        outView?.add(rowsOwner[0]);
+        if (cancelValue) { throw Invalid(); }
+        outView?.add(rowsOwner[1]);
+        done = true;
     } finally {
-        if (!v_done) {
-            while ((w_out?.count() ?? 0) > v_old) { w_out?.removeAt((w_out?.count() ?? 1) - 1); }
+        if (!done) {
+            while ((outView?.count() ?? 0) > oldValue) { outView?.removeAt((outView?.count() ?? 1) - 1); }
         }
     }
 }
 class QueryRows {
-    List<int64> e_items;
+    embed List<int64> itemsChild;
     constructor() {
-        this.e_items = new List<int64>();
-        List<int64> w_view_items = this.e_items;
-        query(w_view_items, false);
+        this.itemsChild = new List<int64>();
+        weak List<int64> view_items = &this.itemsChild;
+        query(view_items, false);
     }
 }
 
 class Connection {
-    NativeResource<link_drop> _e_link;
+    embed NativeResource<link_drop> _link;
     constructor() {
         unsafe {
-            NativeResource s_link = new NativeResource(link_new(), link_drop);
-            if (!s_link.isOpen()) { throw Invalid(); }
-            this._e_link = transfer s_link;
+            own NativeResource linkOwner = new NativeResource(link_new(), link_drop);
+            if (!linkOwner.isOpen()) { throw Invalid(); }
+            this._link = transfer linkOwner;
         }
     }
     void begin() {
-        unsafe { if (link_begin(this?._e_link) != 1) { throw Invalid(); } }
+        unsafe { if (link_begin(this?._link) != 1) { throw Invalid(); } }
     }
-    void finish(int64 v_cancel) {
-        unsafe { if (link_finish(this?._e_link, v_cancel) != 1) { throw Invalid(); } }
+    void finish(int64 cancelValue) {
+        unsafe { if (link_finish(this?._link, cancelValue) != 1) { throw Invalid(); } }
     }
-    string request(string v_request) {
-        if (v_request != "GET / HTTP/1.1\r\nHost: local\r\n\r\n") { throw Invalid(); }
+    string request(string requestValue) {
+        if (requestValue != "GET / HTTP/1.1\r\nHost: local\r\n\r\n") { throw Invalid(); }
         this?.begin();
-        text.Tokens s_parts = new text.Tokens("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+        own text.Tokens parts = new text.Tokens("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
             text.SplitMode.Once, "\r\n\r\n", 2, 128);
-        string v_reply = s_parts.at(1);
+        string replyValue = parts.at(1);
         this?.finish(0);
-        return v_reply;
+        return replyValue;
     }
 }
 
 void pool() {
-    List<embed Connection> s_pool = new List<embed Connection>();
-    s_pool.add(new Connection());
-    Connection w_lease = s_pool[0];
-    testing.equalText("ok", w_lease?.request("GET / HTTP/1.1\r\nHost: local\r\n\r\n") ?? "");
-    w_lease?.begin();
-    try { w_lease?.begin(); throw testing.AssertionError("double lease"); } catch (Invalid v_busy) {}
-    w_lease?.finish(1);
-    try { w_lease?.finish(1); throw testing.AssertionError("double ack"); } catch (Invalid v_ack) {}
-    s_pool.replaceAt(0, new Connection());
-    testing.check(w_lease == null, "stale lease");
-    s_pool[0]?.begin();
+    own List<embed Connection> poolOwner = new List<embed Connection>();
+    poolOwner.add(new Connection());
+    weak Connection leaseView = &poolOwner[0];
+    testing.equalText("ok", leaseView?.request("GET / HTTP/1.1\r\nHost: local\r\n\r\n") ?? "");
+    leaseView?.begin();
+    try { leaseView?.begin(); throw testing.AssertionError("double lease"); } catch (Invalid busyValue) {}
+    leaseView?.finish(1);
+    try { leaseView?.finish(1); throw testing.AssertionError("double ack"); } catch (Invalid ackValue) {}
+    poolOwner.replaceAt(0, new Connection());
+    testing.check(leaseView == null, "stale lease");
+    poolOwner[0]?.begin();
     throw Invalid();
 }
 
 void main() {
-    try { Matrix s_bad = new Matrix(0, 2); throw testing.AssertionError("zero"); } catch (Invalid v_zero) {}
-    try { Matrix s_big = new Matrix(0x4000_0000_0000_0000, 2); throw testing.AssertionError("overflow"); } catch (Invalid v_size) {}
-    Row s_view = new Row();
-    Row w_view = s_view;
+    try { own Matrix badOwner = new Matrix(0, 2); throw testing.AssertionError("zero"); } catch (Invalid zeroValue) {}
+    try { own Matrix bigOwner = new Matrix(0x4000_0000_0000_0000, 2); throw testing.AssertionError("overflow"); } catch (Invalid sizeValue) {}
+    own Row viewOwner = new Row();
+    weak Row viewData = &viewOwner;
     {
-        Matrix s_matrix = new Matrix(2, 3);
-        s_matrix.write(1, 2, 1.25);
-        s_view.w_matrix = s_matrix;
-        s_view.v_index = 1;
-        testing.check(at(w_view, 2) == 1.25, "float32 view");
-        try { at(w_view, 3); throw testing.AssertionError("bounds"); } catch (Invalid v_bad) {}
+        own Matrix matrixOwner = new Matrix(2, 3);
+        matrixOwner.write(1, 2, 1.25);
+        viewOwner.matrix = &matrixOwner;
+        viewOwner.indexValue = 1;
+        testing.check(at(viewData, 2) == 1.25, "float32 view");
+        try { at(viewData, 3); throw testing.AssertionError("bounds"); } catch (Invalid badValue) {}
     }
-    try { at(w_view, 0); throw testing.AssertionError("stale"); } catch (Invalid v_dead) {}
-    try { pool(); } catch (Invalid v_cancel) {}
+    try { at(viewData, 0); throw testing.AssertionError("stale"); } catch (Invalid deadValue) {}
+    try { pool(); } catch (Invalid cancelValue) {}
     unsafe {
         testing.check(balanced() == 1, "release counts");
     }
-    List<int64> s_existing = new List<int64>();
-    List<int64> w_existing = s_existing;
-    s_existing.add(99);
-    try { query(w_existing, true); } catch (Invalid v_stop) {}
-    testing.equal(1, s_existing.count());
-    testing.equal(99, s_existing[0]);
-    query(w_existing, false);
-    QueryRows s_snapshot = new QueryRows();
-    testing.equal(7, s_existing[1]);
-    testing.equal(42, s_existing[2]);
-    testing.equal(s_existing[2], s_snapshot.e_items?.[1] ?? 0);
+    own List<int64> existing = new List<int64>();
+    weak List<int64> existingView = &existing;
+    existing.add(99);
+    try { query(existingView, true); } catch (Invalid stopValue) {}
+    testing.equal(1, existing.count());
+    testing.equal(99, existing[0]);
+    query(existingView, false);
+    own QueryRows snapshotOwner = new QueryRows();
+    testing.equal(7, existing[1]);
+    testing.equal(42, existing[2]);
+    testing.equal(existing[2], snapshotOwner.itemsChild?.[1] ?? 0);
     print("lab-ok");
 }

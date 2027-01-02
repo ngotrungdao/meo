@@ -3,30 +3,30 @@ class Names implements Words {
     string label() { return "word"; }
 }
 class WordCursor {
-    int64 v_index;
-    string v_label;
-    constructor(Words w_source) { this.v_label = w_source?.label() ?? "lost"; }
+    int64 indexValue;
+    string labelValue;
+    constructor(weak Words sourceView) { this.labelValue = sourceView?.label() ?? "lost"; }
     bool moveNext() {
-        this?.v_index = this?.v_index + 1;
-        return this?.v_index <= 2;
+        this?.indexValue = this?.indexValue + 1;
+        return this?.indexValue <= 2;
     }
-    string? current() {
-        if (this?.v_index == 1) { return null; }
-        return this?.v_label + "!";
+    string current() {
+        if (this?.indexValue == 1) { return ""; }
+        return this?.labelValue + "!";
     }
 }
-weak Words once(Words w_names) { print("once"); return w_names; }
+weak Words once(weak Words namesView) { print("once"); return namesView; }
 void main() {
-    Names s_names = new Names();
-    Words w_words = s_names;
-    for (string? v_outer in once(w_words)) {
-        print(v_outer ?? "null");
-        for (string? v_inner in s_names) {
-            if (v_inner == null) { continue; }
-            print(v_inner);
+    own Names namesOwner = new Names();
+    weak Words words = &namesOwner;
+    for (string outerValue in once(words)) {
+        if (outerValue == "") { print("null"); } else { print(outerValue); }
+        for (string innerValue in namesOwner) {
+            if (innerValue == "") { continue; }
+            print(innerValue);
             break;
         }
     }
-    Words w_missing;
-    for (string? v_skip in w_missing) { print("wrong"); }
+    weak Words missingView;
+    for (string skip in missingView) { print("wrong"); }
 }

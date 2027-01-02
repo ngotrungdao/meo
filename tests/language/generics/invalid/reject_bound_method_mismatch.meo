@@ -1,6 +1,6 @@
 alias Reader = int64 Function();
 class Labels { string read() { return "text"; } }
 void main() {
-    Labels s_labels = new Labels();
-    Reader v_reader = s_labels.read;
+    own Labels labels = new Labels();
+    Reader readerValue = labels.read;
 }

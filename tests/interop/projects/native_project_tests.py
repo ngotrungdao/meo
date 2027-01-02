@@ -23,7 +23,7 @@ from tests.support.test_support import indexed_archive
 
 PROTOTYPE = "int simple_add(int, int);\n"
 DEFINITION = "int simple_add(int a, int b) { return a + b; }\n"
-EXTERN = 'extern "C" c_int simple_add(c_int v_a, c_int v_b);\n'
+EXTERN = 'extern "C" c_int simple_add(c_int aValue, c_int bValue);\n'
 OLD_ERROR = "external functions are not supported in package builds"
 MAC = sys.platform == "darwin"
 PREBUILT = "provider.dylib" if MAC else "provider.a"
@@ -118,7 +118,7 @@ def adapter_case(compiler, root, env, case, declaration, expression, historical)
     body = '#include "add.h"\nint bridge_sum(int a, int b) { return simple_add(a,b); }\n'
     put(unit, body)
     put(provider / "src/adder/main.meo", "module adder;\n" + declaration +
-        'extern "C" c_int bridge_sum(c_int v_a, c_int v_b);\n'
+        'extern "C" c_int bridge_sum(c_int aValue, c_int bValue);\n'
         "public int64 sum() { unsafe { return " + expression + "; } }\n")
     record = dict(case=case, expression=expression, declares_simple_add=bool(declaration),
                   provider_sha256=digest(provider / PREBUILT), before=before)
@@ -328,7 +328,7 @@ def adapter_shared(compiler, root, env):
         'int bridge_sum(int a, int b) { int (*call)(int,int) = ADD(simple); return call(a,b); }\n')
     alias = EXTERN.replace("simple_add", "vendorAdd").replace(";", ' as "simple_add";')
     put(provider / "src/adder/main.meo", "module adder;\n" + alias + EXTERN.replace("simple_add", "unused_add") +
-        'extern "C" c_int bridge_sum(c_int v_a, c_int v_b);\n'
+        'extern "C" c_int bridge_sum(c_int aValue, c_int bValue);\n'
         'public int64 sum() { unsafe { return bridge_sum(4,5); } }\n')
     run(compiler, "check", cwd=app, env=env)
     if open_diagnostics(compiler, app, env):

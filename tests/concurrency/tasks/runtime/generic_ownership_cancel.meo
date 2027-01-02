@@ -1,17 +1,17 @@
 import std.console { print }; class Item {}
-weak T view<T : object>(T w_item) { return w_item; }
-void waitFor<T : object>(T w_item) {
+weak T view<T : object>(weak T itemView) { return itemView; }
+void waitFor<T : object>(weak T itemView) {
     try { yield(); print("unexpected resume"); }
-    finally { print(view(w_item) != null); }
+    finally { print(view(itemView) != null); }
 }
 void main() {
-    Item s_item = new Item();
-    Item w_ref_item = s_item;
-    Item w_item = s_item;
+    own Item itemOwner = new Item();
+    weak Item ref_item = &itemOwner;
+    weak Item itemView = &itemOwner;
     {
-        Task<void> s_cancel = async { waitFor(w_item); };
+        own Task<void> cancel = async { waitFor(itemView); };
         yield();
     }
     yield();
-    print(view(w_ref_item) != null);
+    print(view(ref_item) != null);
 }

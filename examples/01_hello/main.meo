@@ -1,22 +1,22 @@
 import std.console { print };
-float32 tính_diện_tích_hình_chữ_nhật (float32 v_dài, float32 v_rộng){
-    return v_dài * v_rộng;
+float32 tính_diện_tích_hình_chữ_nhật (float32 dài, float32 rộng){
+    return dài * rộng;
 }
 
 
 void main() {
-    int64 v_số_bánh_kẹo = 50;
-    int64 v_lượng_người = 33;
-    print(`làm sao chia đều ${v_số_bánh_kẹo} chiếc kẹo cho ${v_lượng_người} người.`);
+    int64 số_bánh_kẹo = 50;
+    int64 lượng_người = 33;
+    print(`làm sao chia đều ${số_bánh_kẹo} chiếc kẹo cho ${lượng_người} người.`);
 
-    float32 v_dài = 12.3;
-    float32 v_rộng = 6.2;
-    print(`diện tích hình chữ nhật: ${tính_diện_tích_hình_chữ_nhật(v_dài, v_rộng)}`);
+    float32 dài = 12.3;
+    float32 rộng = 6.2;
+    print(`diện tích hình chữ nhật: ${tính_diện_tích_hình_chữ_nhật(dài, rộng)}`);
     print(`diện tích hình chữ nhật: ${tính_diện_tích_hình_chữ_nhật(23.3, 23.3)}`);
 
-    bool v_là_học_sinh_giỏi = true;
+    bool là_học_sinh_giỏi = true;
 
-    print(`Bình là một HSG: ${v_là_học_sinh_giỏi}`);
+    print(`Bình là một HSG: ${là_học_sinh_giỏi}`);
 }
 
 // print out Tiếng Việt

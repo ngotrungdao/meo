@@ -1,17 +1,17 @@
 alias Reader = string Function();
 class Labels {
-    string v_prefix;
-    constructor(string v_prefix) { this.v_prefix = v_prefix; }
+    string prefixValue;
+    constructor(string prefixValue) { this.prefixValue = prefixValue; }
     string read() {
-        string v_text = `${this?.v_prefix ?? "missing"}${42}`;
-        int64 v_fault = 1 / 0;
-        return v_text;
+        string textValue2 = `${this?.prefixValue ?? "missing"}${42}`;
+        int64 fault = 1 / 0;
+        return textValue2;
     }
 }
-class Registry { static Reader v_reader; }
+class Registry { static Reader readerValue; }
 void main() {
-    Labels s_labels = new Labels(`item ${7}: `);
-    Registry.v_reader = s_labels.read;
-    Reader v_reader = Registry.v_reader;
-    v_reader();
+    own Labels labels = new Labels(`item ${7}: `);
+    Registry.readerValue = labels.read;
+    Reader readerValue = Registry.readerValue;
+    readerValue();
 }

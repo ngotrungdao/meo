@@ -19,10 +19,49 @@ void check_number(Expression *e, Type type) {
     }
 }
 
+/* Weak destinations require an explicit projection from owned storage. */
+void require_projection(Expression *e) {
+    if (!e) return;
+    if (e->kind == SWITCH_EXPRESSION) {
+        for (SwitchArm *a = e->switch_arms; a; a = a->next)
+            require_projection(a->result);
+    } else if (e->kind == BINARY && equal(e->token.text, "??")) {
+        require_projection(e->left);
+        require_projection(e->right);
+    } else if (projection_storage(e)) {
+        locate(e->token);
+        fail("strong or embedded source requires '&' for a weak observation");
+    }
+}
+
 void check_weak_input(Expression *e, Class *owner) {
     if (!owner || !e || is_null_literal(e)) return;
     locate(e->token);
     checked_reference_source(e, owner, 0);
+}
+
+/* A projection changes ownership only. Every collection dimension and
+   element type must still match the destination, including on assignment. */
+void check_weak_destination(Expression *value, Class *owner, int list_type) {
+    if (!value || is_null_literal(value)) return;
+    if (!list_type) {
+        require_projection(value);
+        check_weak_input(value, owner);
+        return;
+    }
+    if (value->kind == SWITCH_EXPRESSION) {
+        for (SwitchArm *arm = value->switch_arms; arm; arm = arm->next)
+            check_weak_destination(arm->result, owner, list_type);
+        return;
+    }
+    if (value->kind == BINARY && equal(value->token.text, "??")) {
+        check_weak_destination(value->left, owner, list_type);
+        check_weak_destination(value->right, owner, list_type);
+        return;
+    }
+    require_projection(value);
+    locate(value->token);
+    checked_reference_source(value, owner, list_type);
 }
 
 Binding *checked_type_operand(Expression *e) {
@@ -155,7 +194,7 @@ void discover_binary(Expression *e, Type expected) {
     int equality = equal(e->token.text, "==") || equal(e->token.text, "!=");
     int fallback = equal(e->token.text, "??");
     if (fallback) check_coalesce(e);
-    if (!equality && !fallback) check_operand(e->left, INVALID);
+    if (!fallback && !(equality && is_null_literal(e->left))) check_operand(e->left, INVALID);
     if (left) check_number(e->left, base_value_type(left));
     /* Capture the left read before the right operand can change flow.
        A comparison's context describes operands, never its bool result. */
@@ -165,14 +204,14 @@ void discover_binary(Expression *e, Type expected) {
     Type lhs = fallback ? expression_storage_type(e->left) :
                null_test ? INVALID : value_at_use(e->left, context);
     discover(e->right, operand, NULL);
-    if (!equality && !fallback) check_operand(e->right, INVALID);
+    if (!fallback && !(equality && is_null_literal(e->right))) check_operand(e->right, INVALID);
     if (null_test) {
         Expression *other = is_null_literal(e->left) ? e->right : e->left;
         Type storage = expression_storage_type(other);
-        if (!optional_slot(other, storage) && storage != WEAK && storage != EMBEDDED &&
+        if (storage != WEAK && storage != EMBEDDED &&
             !is_native_pointer(storage)) {
             locate(e->token);
-            fail("null comparison requires a nullable value");
+            fail("null comparison requires a weak reference or native pointer");
         }
     }
     if (operand) check_number(e->right, base_value_type(operand));
@@ -202,6 +241,5 @@ void discover_binary(Expression *e, Type expected) {
     } else {
         require_arithmetic(base, op, 0);
     }
-    Type slot = equality ? nullable_type(base) : base;
-    check_value_at_use(e->right, slot ? slot : base, NULL);
+    check_value_at_use(e->right, base, NULL);
 }

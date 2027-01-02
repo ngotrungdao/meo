@@ -1,38 +1,38 @@
 // This checkpoint is inserted only into the checked copy of the frame body.
 class Checkpoint {
-    static int64 v_stage = 0;
+    static int64 stage = 0;
 }
 
 void checkpoint() {
-    if (Checkpoint.v_stage == 1) { throw FrameError(); }
-    if (Checkpoint.v_stage == 2) {
-        Checkpoint.v_stage = 3;
+    if (Checkpoint.stage == 1) { throw FrameError(); }
+    if (Checkpoint.stage == 2) {
+        Checkpoint.stage = 3;
         yield();
-        Checkpoint.v_stage = 4;
+        Checkpoint.stage = 4;
     }
 }
 
 int64 recovery() {
-    Panel s_panel = new Panel();
-    Checkpoint.v_stage = 1;
+    own Panel panelOwner = new Panel();
+    Checkpoint.stage = 1;
     try {
-        s_panel.frame(5, 5, false, 0, 0);
+        panelOwner.frame(5, 5, false, 0, 0);
         return -10;
-    } catch (FrameError v_error) {}
-    Checkpoint.v_stage = 0;
-    if (s_panel.frame(5, 5, false, 0, 0) != 0) { return -11; }
-    Panel w_panel = s_panel;
-    Checkpoint.v_stage = 2;
+    } catch (FrameError errorValue) {}
+    Checkpoint.stage = 0;
+    if (panelOwner.frame(5, 5, false, 0, 0) != 0) { return -11; }
+    weak Panel panelView = &panelOwner;
+    Checkpoint.stage = 2;
     {
-        Task<void> s_cancel = async {
-            w_panel?.frame(5, 5, false, 0, 0);
+        own Task<void> cancel = async {
+            panelView?.frame(5, 5, false, 0, 0);
         };
         yield();
     }
     yield();
-    if (Checkpoint.v_stage != 3) { return -12; }
-    Checkpoint.v_stage = 0;
-    if (s_panel.frame(5, 5, false, 0, 0) != 0) { return -13; }
+    if (Checkpoint.stage != 3) { return -12; }
+    Checkpoint.stage = 0;
+    if (panelOwner.frame(5, 5, false, 0, 0) != 0) { return -13; }
     return 42;
 }
 

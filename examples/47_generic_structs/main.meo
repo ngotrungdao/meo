@@ -1,18 +1,18 @@
 import std.console { print };
 class Pair<T : unmanaged> {
-    T v_left;
-    T v_right;
-    constructor(T v_left, T v_right) {
-        this.v_left = v_left;
-        this.v_right = v_right;
+    T left;
+    T right;
+    constructor(T left, T right) {
+        this.left = left;
+        this.right = right;
     }
 }
 
 void main() {
-    Pair<int64> s_original = new Pair<int64>(3, 4);
-    Pair<int64> w_copySource_original = s_original;
-    Pair<int64> s_changed = new Pair<int64>.copy(w_copySource_original) ?? new Pair<int64>(3, 4);
-    s_changed.v_left = 42;
-    print(s_original.v_left);
-    print(s_changed.v_left);
+    own Pair<int64> original = new Pair<int64>(3, 4);
+    weak Pair<int64> copySource_original = &original;
+    own Pair<int64> changed = new Pair<int64>.copy(copySource_original) ?? new Pair<int64>(3, 4);
+    changed.left = 42;
+    print(original.left);
+    print(changed.left);
 }

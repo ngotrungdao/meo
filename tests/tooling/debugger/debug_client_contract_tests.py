@@ -25,14 +25,14 @@ from tests.tooling.debugger.debug_engine_probe import Dap
 
 SOURCE = """module contract_probe;
 
-int64 square(int64 v_x) {
-    int64 v_y = v_x * v_x;
-    return v_y;
+int64 square(int64 xValue) {
+    int64 yValue = xValue * xValue;
+    return yValue;
 }
 
 void main() {
-    int64 v_result = square(3);
-    if (v_result == 999) {
+    int64 resultValue = square(3);
+    if (resultValue == 999) {
         return;
     }
 }

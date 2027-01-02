@@ -1,48 +1,48 @@
 module address;
 import std.text;
 
-public class Ip { string v_text; int64 v_family; }
-public class Endpoint extends Ip { int64 v_port; }
-public exception AddressError { int64 v_code; }
-extern "C" int64 meoAddress(c_inout uint8 v_bytes, int64 v_size);
-extern "C" atomic_safe int64 meoNumericAddress(nativebuffer v_bytes);
+public class Ip { string textValue2; int64 family; }
+public class Endpoint extends Ip { int64 portValue; }
+public exception AddressError { int64 codeValue; }
+extern "C" int64 meoAddress(c_inout uint8 bytesValue, int64 sizeValue);
+extern "C" atomic_safe int64 meoNumericAddress(nativebuffer bytesValue);
 
-void _host(string v_name, NativeBuffer w_data) {
-    int64 v_n = v_name.byteLength();
-    if (v_n < 1 || v_n > 253) { throw AddressError(-6); }
-    text.encodeUtf8(v_name, w_data, 1);
-    int64 v_i = 1;
-    while (v_i <= v_n) {
-        if (w_data[v_i] <= 32 || w_data[v_i] >= 127) { throw AddressError(-6); }
-        v_i = v_i + 1;
+void _host(string nameValue, weak NativeBuffer dataView) {
+    int64 nValue = nameValue.byteLength();
+    if (nValue < 1 || nValue > 253) { throw AddressError(-6); }
+    text.encodeUtf8(nameValue, dataView, 1);
+    int64 iValue = 1;
+    while (iValue <= nValue) {
+        if (dataView[iValue] <= 32 || dataView[iValue] >= 127) { throw AddressError(-6); }
+        iValue = iValue + 1;
     }
 }
-void _result(const NativeBuffer w_data, int64 v_n, Ip w_result) {
-    if (w_result == null) { throw AddressError(-6); }
-    if (v_n <= 1) { throw AddressError(v_n); }
-    w_result?.v_text = text.decodeUtf8(w_data, 1, v_n - 1);
-    w_result?.v_family = w_data[0];
+void _result(const weak NativeBuffer dataView, int64 nValue, weak Ip resultView) {
+    if (resultView == null) { throw AddressError(-6); }
+    if (nValue <= 1) { throw AddressError(nValue); }
+    resultView?.textValue2 = text.decodeUtf8(dataView, 1, nValue - 1);
+    resultView?.family = dataView[0];
 }
-public void parse(string v_name, Ip w_result) {
-    NativeBuffer s_data = new NativeBuffer(256);
-    NativeBuffer w_ref_data = s_data;
-    _host(v_name, w_ref_data);
-    int64 v_n = 0;
-    unsafe { v_n = meoNumericAddress(s_data); }
-    _result(w_ref_data, v_n, w_result);
+public void parse(string nameValue, weak Ip resultView) {
+    own NativeBuffer dataOwner = new NativeBuffer(256);
+    weak NativeBuffer ref_data = dataOwner;
+    _host(nameValue, ref_data);
+    int64 nValue = 0;
+    unsafe { nValue = meoNumericAddress(dataOwner); }
+    _result(ref_data, nValue, resultView);
 }
-public void endpoint(string v_name, int64 v_port, Endpoint w_result) {
-    if (v_port < 0 || v_port > 65535) { throw AddressError(-6); }
-    parse(v_name, w_result);
-    w_result?.v_port = v_port;
+public void endpoint(string nameValue, int64 portValue, weak Endpoint resultView) {
+    if (portValue < 0 || portValue > 65535) { throw AddressError(-6); }
+    parse(nameValue, resultView);
+    resultView?.portValue = portValue;
 }
-public void resolveAsync(string v_name, int64 v_family, int64 v_ms, Ip w_result) {
-    if ((v_family != 4 && v_family != 6) || v_ms <= 0) { throw AddressError(-6); }
-    NativeBuffer s_data = new NativeBuffer(256);
-    NativeBuffer w_ref_data = s_data;
-    _host(v_name, w_ref_data);
-    s_data[0] = v_family;
-    int64 v_n = 0;
-    unsafe { v_n = s_data.runAsync(meoAddress, v_ms); }
-    _result(w_ref_data, v_n, w_result);
+public void resolveAsync(string nameValue, int64 family, int64 msValue, weak Ip resultView) {
+    if ((family != 4 && family != 6) || msValue <= 0) { throw AddressError(-6); }
+    own NativeBuffer dataOwner = new NativeBuffer(256);
+    weak NativeBuffer ref_data = dataOwner;
+    _host(nameValue, ref_data);
+    dataOwner[0] = family;
+    int64 nValue = 0;
+    unsafe { nValue = dataOwner.runAsync(meoAddress, msValue); }
+    _result(ref_data, nValue, resultView);
 }

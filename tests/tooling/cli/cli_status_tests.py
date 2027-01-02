@@ -49,6 +49,11 @@ def main():
             return status, result.stdout.decode("utf-8", errors="replace"), result.stderr.decode("utf-8", errors="replace")
 
         def require(command, message):
+            if command[0] == cc and os.name == "nt" and (compiler.parent / "mingw").is_dir():
+                command = [cc, "--no-default-config", "--target=x86_64-w64-windows-gnu",
+                           "--sysroot=" + str(compiler.parent / "mingw"),
+                           "--ld-path=" + str(cc.parent / "ld.lld.exe"), "-rtlib=libgcc",
+                           "-static", *command[1:]]
             status, text = run_command(command, root, env)
             if status:
                 raise RuntimeError(f"{message}: {text}")

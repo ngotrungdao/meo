@@ -43,7 +43,7 @@ Open a row before submitting controls. Only end a conditional scope if it opened
 
 ### Links, selection and popups
 
-- `link(label, alignment, s_style)` with a caller-owned `LinkStyle`
+- `link(label, alignment, styleOwner)` with a caller-owned `LinkStyle`
   returns true on activation. Choose `Underline.None`, `Hover` or `Always`
   and supply three RGBA colors. The application decides what to open.
 - `repeatButton(label, enabled)` fires each held frame. The next button
@@ -55,13 +55,13 @@ Open a row before submitting controls. Only end a conditional scope if it opened
   uses a positive tree ID. For caller-owned expansion, pass the previous
   open state to `beginStateTree` or `beginImageStateTree` and retain the
   result. `beginSelectableTree` and `beginSelectableImageTree` take a caller-owned
-  `TreeResult` as their last argument. Save `v_selected` even when closed. Render children and
-  end `Scope.Tree` only when `v_open` is true.
+  `TreeResult` as their last argument. Save `selectedValue` even when closed. Render children and
+  end `Scope.Tree` only when `openValue` is true.
 - `beginSymbolPopup` and `beginImagePopup` take `Scope.Menu` or
   `Scope.Combo`, label, icon, icon-only flag, width and height. Keep a
   nonempty menu label for identity. `beginColorCombo` takes RGBA and size.
   Use 48–8,192 pixels wide and 32–8,192 high. Inside the popup use
-  `popupScroll(s_scroll)` and `scrollPopupTo(x, y)` for offsets through 16,384.
+  `popupScroll(scroll)` and `scrollPopupTo(x, y)` for offsets through 16,384.
   `symbolMenuItem` and `imageMenuItem` take the same arguments as the
   selectable rows. Pass true for the keyboard highlight. Activation
   dismisses the popup. Always end the open scope.
@@ -81,14 +81,14 @@ and an enabled flag. Use a square row cell for the dial.
 For per-point events, call `beginChart(count, bars, color, highlight)`.
 On true, the first series is zero. `addChartSeries` accepts the same
 arguments and returns the next index. Each of up to four series accepts
-2–64 points with values 0–255. `chartPoint(index, value, s_hit)` fills a
-`ChartHit` with `v_hovered` and `v_clicked`. End with `Scope.Chart`
+2–64 points with values 0–255. `chartPoint(index, value, hit)` fills a
+`ChartHit` with `hovered` and `clicked`. End with `Scope.Chart`
 before changing layout.
 
 Colors are packed `RRGGBBAA`. `packColor` checks each byte.
 `parseColor` accepts six or eight hex digits with an optional leading
 `#`. Six digits imply opaque alpha. `colorHex(color, includeAlpha)`
-returns uppercase digits. `toRgba(color, s_rgba)`, `fromRgba`, `toHsva(color, s_hsva)` and `fromHsva`
+returns uppercase digits. `toRgba(color, rgba)`, `fromRgba`, `toHsva(color, hsva)` and `fromHsva`
 use channels from 0 to 1 including hue and alpha. `scaleColor` multiplies
 RGB by 0–255, saturates and rounds, preserving alpha. While idle,
 `palette` copies 32 consecutive RGBA colors from a 128-byte buffer.
@@ -113,7 +113,7 @@ Nuklear overlay. The host manages the operating system pointer separately.
 End with `Scope.ButtonLayout`. `pushImageSkin`, `pushHiddenSkin` and
 `pushNineSliceSkin` replace the normal, hovered and active button backgrounds
 until `end(Scope.ButtonSkin)`. For nine-slice images, supply positive
-`Insets` fields set with `s_edges.assign(left, top, right, bottom)` that leave a nonempty center.
+`Insets` fields set with `edgesOwner.assign(left, top, right, bottom)` that leave a nonempty center.
 Allow space for those borders in the destination.
 
 ## Scoped controls and canvas
@@ -227,17 +227,17 @@ Pass `--vendor meow/applications/workbench/vendor` to the test with matching
 
 ```meo
 // With import typography as ty; and import std.filesystem;
-NativeBuffer s_file = new NativeBuffer(1048576);
-NativeBuffer w_file = s_file;
-int64 v_n = filesystem.readBytes("Amiri-Regular.ttf", w_file);
-ty.Font s_face = new ty.Font(w_file, v_n);
-ty.Line s_line = new ty.Line();
-ty.Line w_line = s_line;
-s_face.render("abc سلام 123", 36, ty.Direction.Auto, w_line);
-NativeBuffer s_rgba = new NativeBuffer(s_line.v_width * s_line.v_height * 4);
-NativeBuffer w_rgba = s_rgba;
-s_face.copyPixels(w_line, w_rgba);
-s_face.close();
+own NativeBuffer fileOwner = new NativeBuffer(1048576);
+weak NativeBuffer fileView = fileOwner;
+int64 nValue = filesystem.readBytes("Amiri-Regular.ttf", fileView);
+own ty.Font faceOwner = new ty.Font(fileView, nValue);
+own ty.Line line = new ty.Line();
+weak ty.Line lineView = &line;
+faceOwner.render("abc سلام 123", 36, ty.Direction.Auto, lineView);
+own NativeBuffer rgba = new NativeBuffer(line.widthValue * line.heightValue * 4);
+weak NativeBuffer rgbaView = rgba;
+faceOwner.copyPixels(lineView, rgbaView);
+faceOwner.close();
 ```
 
 `Font` copies up to 16 MiB of input and releases its resources on close
@@ -313,7 +313,7 @@ values after expiry. Live access always validates the token.
 | --- | --- |
 | `copyVertices` | 20 bytes per vertex. Native float32 x, y at offsets 0, 4 in top-left pixel coordinates. Normalized u, v at 8, 12. RGBA8 at 16. |
 | `copyIndices` | Four bytes per absolute unsigned vertex index in native order. Draw triangles in groups of three. |
-| `batch(s_frame, index, s_batch)` | Zero-based draw order, image ID, first index and count in elements, and clip x, y, width, height. Intersect with framebuffer bounds before drawing. |
+| `batch(frameOwner, index, batchOwner)` | Zero-based draw order, image ID, first index and count in elements, and clip x, y, width, height. Intersect with framebuffer bounds before drawing. |
 
 Allocate from the returned counts. Copies return bytes written and leave
 undersized destinations unchanged. The adapter checks triangle counts,

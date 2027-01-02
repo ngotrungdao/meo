@@ -10,8 +10,7 @@ typedef struct {
 } RenamePlan;
 
 static size_t prefix_size(const char *name) {
-    size_t i = name[0] == '_';
-    return i + (name[i] && strchr("vswe", name[i]) && name[i+1] == '_' ? 2 : 0);
+    return name[0] == '_';
 }
 
 static const SearchRow *selected(const WorkspaceIndex *index, const char *path, size_t offset) {
@@ -164,7 +163,7 @@ MeoJson *meo_lsp_rename(WorkspaceIndex *index, MeoLspAnalysis *trial,
     const char *name = replacement ? replacement : probe;
     *error = "The replacement must be a valid, nonreserved Meo identifier.";
     if (!meo_valid_module_name(name) || !strcmp(name, "_")) return NULL;
-    *error = "Rename must preserve ownership and visibility prefixes.";
+    *error = "Rename must preserve visibility.";
     if (!label && (prefix_size(name) != prefix || memcmp(name, target->name, prefix))) return NULL;
 
     RenamePlan plan = {.name = name, .before = strlen(target->name), .after = strlen(name)};

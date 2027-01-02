@@ -30,13 +30,13 @@ import std.console { print };
 extern "C" struct sqlite3;
 extern "C" struct sqlite3_stmt;
 extern "C" cstring sqlite3_libversion();
-extern "C" c_int sqlite3_open(cstring v_path, c_owned_out sqlite3 v_db);
-extern "C" c_int sqlite3_prepare_v2(c_inout sqlite3 v_db, cstring v_sql,
-    c_int v_bytes, c_owned_out sqlite3_stmt v_stmt, c_inout const c_ptr c_char? v_tail);
-extern "C" c_int sqlite3_step(c_inout sqlite3_stmt v_stmt);
-extern "C" c_int sqlite3_column_int(c_inout sqlite3_stmt v_stmt, c_int v_index);
-extern "C" c_int sqlite3_finalize(c_release_if_nonzero c_inout sqlite3_stmt v_stmt);
-extern "C" c_int sqlite3_close_v2(c_release_if_nonzero c_inout sqlite3 v_db);
+extern "C" c_int sqlite3_open(cstring pathValue, c_owned_out sqlite3 dbValue);
+extern "C" c_int sqlite3_prepare_v2(c_inout sqlite3 dbValue, cstring sql,
+    c_int bytesValue, c_owned_out sqlite3_stmt stmtValue, c_inout const c_ptr c_char? tail);
+extern "C" c_int sqlite3_step(c_inout sqlite3_stmt stmtValue);
+extern "C" c_int sqlite3_column_int(c_inout sqlite3_stmt stmtValue, c_int indexValue);
+extern "C" c_int sqlite3_finalize(c_release_if_nonzero c_inout sqlite3_stmt stmtValue);
+extern "C" c_int sqlite3_close_v2(c_release_if_nonzero c_inout sqlite3 dbValue);
 extern "C" c_int sqlite3_shutdown();
 extern "C" c_long_long sqlite3_memory_used();
 
@@ -44,20 +44,20 @@ public bool verify() {
     unsafe {
         print(sqlite3_libversion().copyUtf8Z(VERSION_BYTES));
         // Register every non-null output, even when open returns an error.
-        NativeResource s_db = new NativeResource(null, sqlite3_close_v2);
-        if (sqlite3_open(":memory:", s_db) != 0 || !s_db.isOpen()) { return false; }
-        NativeResource s_stmt = new NativeResource(null, sqlite3_finalize);
-        if (sqlite3_prepare_v2(s_db, "SELECT 6*7", -1, s_stmt, null) != 0 ||
-            !s_stmt.isOpen()) { return false; }
-        if (sqlite3_step(s_stmt) != 100) { return false; }
-        print(sqlite3_column_int(s_stmt, 0));
-        if (sqlite3_step(s_stmt) != 101) { return false; }
-        print(s_stmt.close() ?? -1);
-        if (s_stmt.close() != null) { return false; }
-        if (sqlite3_prepare_v2(s_db, "SELECT FROM", -1, s_stmt, null) == 0 ||
-            s_stmt.isOpen()) { return false; }
-        print(s_db.close() ?? -1);
-        if (s_db.close() != null) { return false; }
+        own NativeResource db = new NativeResource(null, sqlite3_close_v2);
+        if (sqlite3_open(":memory:", db) != 0 || !db.isOpen()) { return false; }
+        own NativeResource stmt = new NativeResource(null, sqlite3_finalize);
+        if (sqlite3_prepare_v2(db, "SELECT 6*7", -1, stmt, null) != 0 ||
+            !stmt.isOpen()) { return false; }
+        if (sqlite3_step(stmt) != 100) { return false; }
+        print(sqlite3_column_int(stmt, 0));
+        if (sqlite3_step(stmt) != 101) { return false; }
+        print(stmt.close() ?? -1);
+        if (stmt.close() != null) { return false; }
+        if (sqlite3_prepare_v2(db, "SELECT FROM", -1, stmt, null) == 0 ||
+            stmt.isOpen()) { return false; }
+        print(db.close() ?? -1);
+        if (db.close() != null) { return false; }
         print(sqlite3_shutdown());
         print(sqlite3_memory_used());
         return true;
@@ -68,34 +68,34 @@ public bool verify() {
 ZLIB = '''module codec;
 import std.console { print };
 extern "C" cstring zlibVersion();
-extern "C" c_unsigned_long crc32(c_unsigned_long v_crc,
-    c_in uint8[] v_in, c_unsigned_int v_size);
-extern "C" c_unsigned_long compressBound(c_unsigned_long v_size);
-extern "C" c_int compress2(c_inout uint8[] v_out, c_inout c_unsigned_long v_size,
-    c_in uint8[] v_in, c_unsigned_long v_length, c_int v_level);
-extern "C" c_int uncompress(c_inout uint8[] v_out, c_inout c_unsigned_long v_size,
-    c_in uint8[] v_in, c_unsigned_long v_length);
+extern "C" c_unsigned_long crc32(c_unsigned_long crc,
+    c_in uint8[] inValue, c_unsigned_int sizeValue);
+extern "C" c_unsigned_long compressBound(c_unsigned_long sizeValue);
+extern "C" c_int compress2(c_inout uint8[] outValue, c_inout c_unsigned_long sizeValue,
+    c_in uint8[] inValue, c_unsigned_long lengthValue, c_int levelValue);
+extern "C" c_int uncompress(c_inout uint8[] outValue, c_inout c_unsigned_long sizeValue,
+    c_in uint8[] inValue, c_unsigned_long lengthValue);
 
 public bool verify() {
     unsafe {
         print(zlibVersion().copyUtf8Z(VERSION_BYTES));
-        NativeBuffer s_input = new NativeBuffer(3);
-        s_input[0] = 97;
-        s_input[1] = 98;
-        s_input[2] = 99;
-        print(crc32(0, s_input, 3));
-        NativeBuffer s_compressed = new NativeBuffer(32);
-        uint64 v_size = 32;
-        if (compressBound(3) > v_size) { return false; }
-        if (compress2(s_compressed, v_size, s_input, 3, 6) != 0 ||
-            v_size == 0 || v_size > 32) { return false; }
-        NativeBuffer s_output = new NativeBuffer(3);
-        uint64 v_length = 2;
-        if (uncompress(s_output, v_length, s_compressed, v_size) != -5) { return false; }
-        v_length = 3;
-        if (uncompress(s_output, v_length, s_compressed, v_size) != 0 ||
-            v_length != 3) { return false; }
-        print(s_output.readUtf8(0, 3));
+        own NativeBuffer inputOwner = new NativeBuffer(3);
+        inputOwner[0] = 97;
+        inputOwner[1] = 98;
+        inputOwner[2] = 99;
+        print(crc32(0, inputOwner, 3));
+        own NativeBuffer compressed = new NativeBuffer(32);
+        uint64 sizeValue = 32;
+        if (compressBound(3) > sizeValue) { return false; }
+        if (compress2(compressed, sizeValue, inputOwner, 3, 6) != 0 ||
+            sizeValue == 0 || sizeValue > 32) { return false; }
+        own NativeBuffer output = new NativeBuffer(3);
+        uint64 lengthValue = 2;
+        if (uncompress(output, lengthValue, compressed, sizeValue) != -5) { return false; }
+        lengthValue = 3;
+        if (uncompress(output, lengthValue, compressed, sizeValue) != 0 ||
+            lengthValue != 3) { return false; }
+        print(output.readUtf8(0, 3));
         return true;
     }
 }

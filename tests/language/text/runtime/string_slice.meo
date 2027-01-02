@@ -1,21 +1,21 @@
 import std.console { print }; string middle() {
-    string v_source = "a" + "é中😀" + "z";
-    return v_source.slice(1, 4);
+    string sourceValue = "a" + "é中😀" + "z";
+    return sourceValue.slice(1, 4);
 }
 
 void main() {
-    string v_slice = middle();
-    print(v_slice == "é中😀");
-    print(v_slice.byteLength() == 9 && v_slice.codePointCount() == 3);
-    print(v_slice.slice(0, 3) == v_slice);
-    print(v_slice.slice(0, 0) == "" && v_slice.slice(3, 3) == "");
+    string sliceValue = middle();
+    print(sliceValue == "é中😀");
+    print(sliceValue.byteLength() == 9 && sliceValue.codePointCount() == 3);
+    print(sliceValue.slice(0, 3) == sliceValue);
+    print(sliceValue.slice(0, 0) == "" && sliceValue.slice(3, 3) == "");
     print("".slice(0, 0) == "");
     print("á".slice(1, 2) == "́");
 
-    string v_text = "á😀" + "Bình";
-    int64 v_start = v_text.indexOf("Bình");
-    v_text = v_text.slice(v_start, v_text.codePointCount());
-    print(v_text == "Bình");
-    v_text = v_text.slice(1, 3);
-    print(v_text == "ìn");
+    string textValue2 = "á😀" + "Bình";
+    int64 startValue = textValue2.indexOf("Bình");
+    textValue2 = textValue2.slice(startValue, textValue2.codePointCount());
+    print(textValue2 == "Bình");
+    textValue2 = textValue2.slice(1, 3);
+    print(textValue2 == "ìn");
 }

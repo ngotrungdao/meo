@@ -192,7 +192,7 @@ def ordered_binding(surface, symbol, api, spec):
     if "limits" in spec:
         size, count = spec["limits"]["bytes"], spec["limits"]["entries"]
         limits = f" limits({size}, {count})"
-    seeds.append(f"c_reply<({', '.join(slots)}), {out}>{limits} v_policy")
+    seeds.append(f"c_reply<({', '.join(slots)}), {out}>{limits} policyValue")
     abi.append(f"int (*)({', '.join(args)})")
     abi.append("uint64_t")
     return dict(outcome="direct binding", local=symbol, external=symbol, unit=[], records=records,
@@ -225,7 +225,7 @@ def reply_binding(symbol, api, spec):
                 fn["parameters"], ("uint64_t", ci, co + " *"))),
             f"reply requires int (*)(uint64_t, {ci}, {co} *)")
     return dict(outcome="direct binding", local=symbol, external=symbol, unit=[],
-                declaration=f'extern "C" {dest} {symbol}({source} v_seed, {marker} v_policy);',
+                declaration=f'extern "C" {dest} {symbol}({source} seedValue, {marker} policyValue);',
                 prototype=f"{co} {symbol}({ci}, int (*)(uint64_t, {ci}, {co} *), uint64_t);")
 
 
@@ -278,7 +278,7 @@ def lower(surface, symbol, entry):
             tags.add(ctype["tag"])
         param = f"arg{i}"
         params.append(f"{c_name} {param}")
-        meo.append(f"{m_name} v_arg{i}")
+        meo.append(f"{m_name} arg{i}")
         if kind == "output":
             wrap = True
             body.append(f'{ctype["base"]} slot{i} = 0;')
@@ -292,7 +292,7 @@ def lower(surface, symbol, entry):
             args.append(param)
     if tagged:
         params.append("int *out")
-        meo.append("c_inout c_int v_member")
+        meo.append("c_inout c_int memberValue")
     name = entry.get("name", symbol)
     require(name[0].isalpha(), "supply a valid local name")
     external = "meo_wrap_" + symbol if wrap else symbol

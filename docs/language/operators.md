@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Resolve a skipped value before applying other operators. Write `(p?.age ?? 0) + 1`. Keep prefix projection and binary AND distinct. The earlier examples below describe the Phase 47 baseline.
+
 ## Operators
 
 The arithmetic operators are:
@@ -22,7 +24,7 @@ the default grouping. Each row has one precedence level.
 | Operators | Grouping |
 |---|---|
 | Member access `.`, weak access `?.`, calls `()`, indexing `[]` | Left to right |
-| Prefix `-`, `!`, `~`, `await`, `transfer` | Right to left |
+| Prefix `-`, `!`, `~`, `&`, `await`, `transfer` | Right to left |
 | `*`, `/`, `%` | Left to right |
 | `+`, `-` | Left to right |
 | `<`, `<=`, `>`, `>=`, `is`, `as`, `as?` | Left to right |
@@ -35,9 +37,9 @@ the default grouping. Each row has one precedence level.
 | `??` | Right to left |
 
 For example, `24 / 3 * 2` groups as `(24 / 3) * 2`, while
-`v_a ?? v_b ?? v_c` groups as `v_a ?? (v_b ?? v_c)`. The left side
+`aValue ?? bValue ?? cValue` groups as `aValue ?? (bValue ?? cValue)`. The left side
 of `??` is still evaluated first. In a named argument such as
-`v_number = 30 / 5`, the label is `v_number` and the expression divides 30 by 5.
+`numberValue = 30 / 5`, the label is `numberValue` and the expression divides 30 by 5.
 Assignment and initialization are statements and do not participate in this table.
 
 ### Evaluation order

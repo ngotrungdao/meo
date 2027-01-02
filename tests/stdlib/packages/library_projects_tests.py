@@ -77,18 +77,18 @@ def projects(compiler, root):
     for token in (b"0b1010_0101", b"0XFFFF_FFFF_FFFF_FFFF", b"1_2.5_0e+0_1", b"0_012"):
         require(token in formatted, token)
     cases = [
-        ("T twice<T : numeric>(T v_x) { return v_x + v_x; }\nvoid main() {\n string v_s = twice(\"x\");\n}", "got string at 'twice'", "twice"),
-        ("class Box { int64 v_x; }\nvoid main() {\n Box w_item;\n int64 v_i = w_item.v_x;\n}", "can expire", "v_x"),
-        ("class Box {}\nvoid main() {\n Box s_a = new Box();\n s_a = new Box();\n}", "cannot reassign strong owner", "s_a"),
-        ("class Box {}\nBox give() { Box s_item = new Box(); return s_item; }\nvoid main() {}", "cannot be returned by value", "give"),
-        ("class Box {}\nvoid main() {\n List<embed Box> s_items = new List<embed Box>();\n s_items[0] = new Box();\n}", "embedded list elements cannot be assigned", "s_items"),
-        ("class Box { int64 v_x; }\nalias Read = int64 Function();\nvoid main() {\n Box s_x = new Box();\n Read s_call = () { return s_x.v_x; };\n}", "closure cannot capture strong owner", "s_x"),
+        ("T twice<T : numeric>(T xValue) { return xValue + xValue; }\nvoid main() {\n string s = twice(\"x\");\n}", "got string at 'twice'", "twice"),
+        ("class Box { int64 xValue; }\nvoid main() {\n weak Box itemView;\n int64 iValue = itemView.xValue;\n}", "can expire", "xValue"),
+        ("class Box {}\nvoid main() {\n own Box aOwner = new Box();\n aOwner = new Box();\n}", "cannot reassign strong owner", "aOwner"),
+        ("class Box {}\nBox give() { own Box itemOwner = new Box(); return itemOwner; }\nvoid main() {}", "cannot be returned by value", "give"),
+        ("class Box {}\nvoid main() {\n own List<embed Box> items = new List<embed Box>();\n items[0] = new Box();\n}", "embedded list elements cannot be assigned", "items"),
+        ("class Box { int64 xValue; }\nalias Read = int64 Function();\nvoid main() {\n own Box xOwner = new Box();\n own Read callOwner = () { return xOwner.xValue; };\n}", "closure cannot capture strong owner", "xOwner"),
     ]
     for literal, hint in (("0x", "digit"), ("0b12", "base-2"), ("1__0", "separator"),
                           ("12_", "separator"), ("0x_1", "digit"), ("1.2_e3", "separator"),
                           ("1e_9", "exponent"), ("0x10000000000000000", "uint64"),
                           ("0x100", "uint8")):
-        cases.append(("void main() {\n uint8 v_x = " + literal + ";\n}", hint, literal))
+        cases.append(("void main() {\n uint8 xValue = " + literal + ";\n}", hint, literal))
     uri = test_uri(path)
     client = LspClient([compiler, "lsp", "--stdio"], cwd=app)
     try:

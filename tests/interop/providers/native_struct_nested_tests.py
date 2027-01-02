@@ -20,31 +20,31 @@ from tests.support.test_support import build_windows_coff_archive
 
 DECL = "import std.console { print }; " + """\
 extern "C" struct CLeaf {
-    c_int v_number as "number"; bool v_enabled as "enabled";
-    char4 v_scalar as "scalar"; NativePtr v_pointer as "pointer";
-    NativeConstPtr v_const_pointer as "const_pointer"; cstring v_text as "text";
+    c_int numberValue as "number"; bool enabled as "enabled";
+    char4 scalarValue as "scalar"; NativePtr pointerValue as "pointer";
+    NativeConstPtr const_pointer as "const_pointer"; cstring textValue2 as "text";
 }
-extern "C" struct CBranch { CLeaf v_leaf as "leaf"; c_size_t v_count as "count"; }
-extern "C" struct COuter { CBranch v_branch as "branch"; c_long v_serial as "serial"; }
-extern "C" struct CWideLeaf { c_uintmax_t v_number as "number"; }
-extern "C" struct CWideOuter { CWideLeaf v_leaf as "leaf"; }
-extern "C" void nested_update(c_inout COuter v_outer, c_in COuter v_alias);
-extern "C" c_int nested_read(c_in COuter v_outer);
-extern "C" void nested_invalidate(c_inout COuter v_outer);
+extern "C" struct CBranch { CLeaf leaf as "leaf"; c_size_t countValue as "count"; }
+extern "C" struct COuter { CBranch branch as "branch"; c_long serialValue as "serial"; }
+extern "C" struct CWideLeaf { c_uintmax_t numberValue as "number"; }
+extern "C" struct CWideOuter { CWideLeaf leaf as "leaf"; }
+extern "C" void nested_update(c_inout COuter outerValue, c_in COuter aliasValue);
+extern "C" c_int nested_read(c_in COuter outerValue);
+extern "C" void nested_invalidate(c_inout COuter outerValue);
 extern "C" COuter nested_make();
-extern "C" COuter nested_roundtrip(COuter v_value);
+extern "C" COuter nested_roundtrip(COuter valueData);
 extern "C" COuter nested_invalid_value();
 extern "C" CWideOuter nested_wide_result();
-extern "C" c_int nested_optional(c_inout COuter? v_outer, c_in COuter? v_alias);
-extern "C" c_int nested_widen(c_in COuter? v_outer, c_inout COuter v_alias);
-extern "C" c_int nested_widen_reverse(c_in COuter v_outer, c_inout COuter? v_alias);
-extern "C" const c_borrow COuter nested_borrow(c_inout COuter? v_outer, c_int v_kind);
-extern "C" c_borrow COuter nested_mutable_borrow(c_inout COuter? v_outer);
+extern "C" c_int nested_optional(c_inout COuter? outerValue, c_in COuter? aliasValue);
+extern "C" c_int nested_widen(c_in COuter? outerValue, c_inout COuter aliasValue);
+extern "C" c_int nested_widen_reverse(c_in COuter outerValue, c_inout COuter? aliasValue);
+extern "C" const c_borrow COuter nested_borrow(c_inout COuter? outerValue, c_int kindValue);
+extern "C" c_borrow COuter nested_mutable_borrow(c_inout COuter? outerValue);
 extern "C" c_borrow CWideOuter nested_borrow_wide();
-extern "C" c_owned COuter nested_factory(c_inout COuter? v_outer);
-extern "C" void nested_free(c_inout COuter v_outer);
+extern "C" c_owned COuter nested_factory(c_inout COuter? outerValue);
+extern "C" void nested_free(c_inout COuter outerValue);
 extern "C" NativePtr open_resource();
-extern "C" void release_resource(NativePtr v_pointer);
+extern "C" void release_resource(NativePtr pointerValue);
 extern "C" c_int releases();
 """
 
@@ -236,51 +236,51 @@ def main():
         provider.write_text(PROVIDER, encoding="utf-8")
         source.write_text(DECL + """\
 void main() {
-    COuter v_outer = VALUE;
-    COuter v_copy = v_outer;
-    v_outer.v_branch.v_leaf = CLeaf(7, true, 'A', null, null, null);
-    v_outer.v_branch.v_leaf.v_number = 7;
-    print(v_copy == VALUE);
-    print(v_outer == v_copy);
+    COuter outerValue = VALUE;
+    COuter copyValue = outerValue;
+    outerValue.branch.leaf = CLeaf(7, true, 'A', null, null, null);
+    outerValue.branch.leaf.numberValue = 7;
+    print(copyValue == VALUE);
+    print(outerValue == copyValue);
     unsafe {
-        print(nested_read(v_outer));
-        nested_update(v_outer, v_outer);
+        print(nested_read(outerValue));
+        nested_update(outerValue, outerValue);
     }
-    print(v_outer == COuter(CBranch(CLeaf(12, false, '😀',
-        v_outer.v_branch.v_leaf.v_pointer, v_outer.v_branch.v_leaf.v_const_pointer,
-        v_outer.v_branch.v_leaf.v_text), 4), 10));
-    print(v_outer.v_branch.v_leaf.v_pointer != null);
-    print(v_outer.v_branch.v_leaf.v_const_pointer != null);
-    print(v_outer.v_branch.v_leaf.v_text != null);
+    print(outerValue == COuter(CBranch(CLeaf(12, false, '😀',
+        outerValue.branch.leaf.pointerValue, outerValue.branch.leaf.const_pointer,
+        outerValue.branch.leaf.textValue2), 4), 10));
+    print(outerValue.branch.leaf.pointerValue != null);
+    print(outerValue.branch.leaf.const_pointer != null);
+    print(outerValue.branch.leaf.textValue2 != null);
     unsafe {
-        COuter v_result = nested_make();
-        print(v_result == VALUE);
-        COuter v_roundtrip = nested_roundtrip(v_result);
-        print(v_result == VALUE);
-        print(v_roundtrip == COuter(CBranch(CLeaf(42, true, '😀', null, null, null), 8), 11));
-        COuter? v_optional = null;
-        print(nested_optional(v_optional, v_optional));
-        v_optional = VALUE;
-        print(nested_optional(v_optional, v_optional));
-        print((v_optional ?? VALUE).v_branch.v_leaf.v_number);
-        print(nested_widen(v_result, v_result));
-        print(nested_widen_reverse(v_result, v_result));
-        COuter? v_borrow = nested_borrow(v_optional, 0);
-        print((v_borrow ?? VALUE).v_branch.v_leaf.v_number);
-        print((v_borrow ?? VALUE).v_branch.v_leaf.v_pointer != null);
-        print((v_borrow ?? VALUE).v_branch.v_leaf.v_const_pointer != null);
-        print((v_borrow ?? VALUE).v_branch.v_leaf.v_text != null);
-        v_optional = null;
-        print((v_borrow ?? VALUE).v_branch.v_leaf.v_number);
+        COuter resultValue = nested_make();
+        print(resultValue == VALUE);
+        COuter roundtrip = nested_roundtrip(resultValue);
+        print(resultValue == VALUE);
+        print(roundtrip == COuter(CBranch(CLeaf(42, true, '😀', null, null, null), 8), 11));
+        COuter? optionalValue = null;
+        print(nested_optional(optionalValue, optionalValue));
+        optionalValue = VALUE;
+        print(nested_optional(optionalValue, optionalValue));
+        print((optionalValue ?? VALUE).branch.leaf.numberValue);
+        print(nested_widen(resultValue, resultValue));
+        print(nested_widen_reverse(resultValue, resultValue));
+        COuter? borrowValue = nested_borrow(optionalValue, 0);
+        print((borrowValue ?? VALUE).branch.leaf.numberValue);
+        print((borrowValue ?? VALUE).branch.leaf.pointerValue != null);
+        print((borrowValue ?? VALUE).branch.leaf.const_pointer != null);
+        print((borrowValue ?? VALUE).branch.leaf.textValue2 != null);
+        optionalValue = null;
+        print((borrowValue ?? VALUE).branch.leaf.numberValue);
         print(nested_borrow(null, 1) == null);
-        v_optional = VALUE;
-        COuter? v_ordered = nested_borrow(v_optional, nested_optional(v_optional, v_optional));
-        print((v_ordered ?? VALUE).v_branch.v_leaf.v_number);
-        COuter? v_mutable_copy = nested_mutable_borrow(v_optional);
-        print((v_mutable_copy ?? VALUE).v_branch.v_leaf.v_number);
-        NativeResource s_typed = new NativeResource(nested_factory(null), nested_free);
-        COuter? v_resource_copy = nested_borrow(s_typed, 0);
-        print((v_resource_copy ?? VALUE).v_branch.v_leaf.v_pointer != null);
+        optionalValue = VALUE;
+        COuter? orderedValue = nested_borrow(optionalValue, nested_optional(optionalValue, optionalValue));
+        print((orderedValue ?? VALUE).branch.leaf.numberValue);
+        COuter? mutable_copy = nested_mutable_borrow(optionalValue);
+        print((mutable_copy ?? VALUE).branch.leaf.numberValue);
+        own NativeResource typed = new NativeResource(nested_factory(null), nested_free);
+        COuter? resource_copy = nested_borrow(typed, 0);
+        print((resource_copy ?? VALUE).branch.leaf.pointerValue != null);
     }
 }
 """.replace("VALUE", VALUE), encoding="utf-8")
@@ -305,7 +305,7 @@ void main() {
 
         # A pointer result may forward-reference a native struct whose nested
         # by-value fields are defined in order later in the source.
-        declaration = 'extern "C" const c_borrow COuter nested_borrow(c_inout COuter? v_outer, c_int v_kind);\n'
+        declaration = 'extern "C" const c_borrow COuter nested_borrow(c_inout COuter? outerValue, c_int kindValue);\n'
         body = DECL.replace(declaration, "")
         import_line = "import std.console { print }; "
         if not body.startswith(import_line):
@@ -322,7 +322,7 @@ void main() {
         source.write_text(DECL + """\
 void main() {
     unsafe {
-        NativeResource s_owner = new NativeResource(open_resource(), release_resource);
+        own NativeResource ownerData = new NativeResource(open_resource(), release_resource);
         nested_wide_result();
         print("after");
     }
@@ -348,7 +348,7 @@ void main() {
         source.write_text(DECL + """\
 void main() {
     unsafe {
-        NativeResource s_owner = new NativeResource(open_resource(), release_resource);
+        own NativeResource ownerData = new NativeResource(open_resource(), release_resource);
         nested_borrow(null, 2);
     }
 }
@@ -370,10 +370,10 @@ void main() {
 
         source.write_text(DECL + """\
 void main() {
-    COuter? v_value = VALUE;
+    COuter? valueData = VALUE;
     unsafe {
-        NativeResource s_owner = new NativeResource(open_resource(), release_resource);
-        nested_borrow(v_value, 3);
+        own NativeResource ownerData = new NativeResource(open_resource(), release_resource);
+        nested_borrow(valueData, 3);
     }
 }
 """.replace("VALUE", VALUE), encoding="utf-8")
@@ -383,8 +383,8 @@ void main() {
 
         source.write_text(DECL + """\
 void main() {
-    COuter? v_value = VALUE;
-    unsafe { NativeResource s_value = new NativeResource(nested_factory(v_value), nested_free); }
+    COuter? valueData = VALUE;
+    unsafe { own NativeResource valueOwner = new NativeResource(nested_factory(valueData), nested_free); }
 }
 """.replace("VALUE", VALUE), encoding="utf-8")
         run(*command)
@@ -397,7 +397,7 @@ void main() {
         source.write_text(DECL + """\
 void main() {
     unsafe {
-        NativeResource s_owner = new NativeResource(open_resource(), release_resource);
+        own NativeResource ownerData = new NativeResource(open_resource(), release_resource);
         nested_borrow_wide();
     }
 }
@@ -443,22 +443,22 @@ void main() {
 
         invalid_sources = (
             (DECL + 'enum Ordinary { Number } '
-             'extern "C" struct CBad { Ordinary v_field as "field"; } void main() {}',
+             'extern "C" struct CBad { Ordinary fieldValue as "field"; } void main() {}',
              "already-defined C struct type"),
-            ('extern "C" void use_forward(CForward v_value); '
-             'extern "C" struct CBad { CForward v_field as "field"; } '
-             'extern "C" struct CForward { c_int v_number as "number"; } void main() {}',
+            ('extern "C" void use_forward(CForward valueData); '
+             'extern "C" struct CBad { CForward fieldValue as "field"; } '
+             'extern "C" struct CForward { c_int numberValue as "number"; } void main() {}',
              "already-defined C struct type"),
-            ('extern "C" struct CLoop { CLoop v_loop as "loop"; } void main() {}',
+            ('extern "C" struct CLoop { CLoop loopValue as "loop"; } void main() {}',
              "recursive inline struct"),
-            ('extern "C" struct CLeaf { c_int v_number as "number"; } '
-             'extern "C" struct CBad { CLeaf? v_field as "field"; } void main() {}',
+            ('extern "C" struct CLeaf { c_int numberValue as "number"; } '
+             'extern "C" struct CBad { CLeaf? fieldValue as "field"; } void main() {}',
              "C struct fields cannot be nullable"),
-            ('extern "C" struct CLeaf { char4? v_bad as "bad"; } void main() {}',
+            ('extern "C" struct CLeaf { char4? badValue as "bad"; } void main() {}',
              "C struct fields cannot be nullable"),
-            (DECL + "void main() { COuter? v_x = null; unsafe { nested_widen(v_x, v_x); } }",
+            (DECL + "void main() { COuter? xValue = null; unsafe { nested_widen(xValue, xValue); } }",
              "matching non-null local"),
-            (DECL + "void main() { CBranch v_x; unsafe { nested_optional(v_x, v_x); } }",
+            (DECL + "void main() { CBranch xValue; unsafe { nested_optional(xValue, xValue); } }",
              "matching local"),
         )
         for program, diagnostic in invalid_sources:
@@ -468,8 +468,8 @@ void main() {
         # C's own incomplete-layout rule also rejects a child defined after its
         # by-value parent.
         source.write_text(
-            'extern "C" struct CLeaf { c_int v_number as "number"; } '
-            'extern "C" struct COuter { CLeaf v_leaf as "leaf"; } void main() {}',
+            'extern "C" struct CLeaf { c_int numberValue as "number"; } '
+            'extern "C" struct COuter { CLeaf leaf as "leaf"; } void main() {}',
             encoding="utf-8")
         header.write_text("#include <stdint.h>\nstruct CLeaf;\n"
                           "struct COuter { struct CLeaf leaf; };\n"
@@ -498,13 +498,13 @@ void main() {
             f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n", encoding="utf-8")
         library_source = "module lib; " + DECL + (
             'export "C" int64 run() { unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'COuter v_outer; nested_invalidate(v_outer); } return 99; } '
+            'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            'COuter outerValue; nested_invalidate(outerValue); } return 99; } '
             'export "C" int64 run_value() { unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
             'nested_invalid_value(); } return 99; } '
             'export "C" int64 run_borrow() { unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
+            'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
             'nested_borrow(null, 2); } return 99; } '
             'export "C" int64 count() { unsafe { return releases(); } }')
         (module / "main.meo").write_text(library_source, encoding="utf-8")

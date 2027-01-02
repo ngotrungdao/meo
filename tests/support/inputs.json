@@ -67,6 +67,7 @@
   "callback_int64_provider.c": "interop/callbacks/providers/callback_int64_provider.c",
   "capabilities_probe.h": "compiler/analysis/providers/capabilities_probe.h",
   "collection_replacement_probe.h": "language/collections/providers/collection_replacement_probe.h",
+  "cleanup_markers.h": "memory/allocations/providers/cleanup_markers.h",
   "compiler_cleanup_probe.h": "memory/allocations/providers/compiler_cleanup_probe.h",
   "compiler_context_probe.c": "compiler/analysis/providers/compiler_context_probe.c",
   "console_async.meo": "stdlib/process/runtime/console_async.meo",

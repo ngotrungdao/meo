@@ -1,12 +1,12 @@
 alias Transform<T : value> = T Function(T);
-class Registry { static Transform<string> v_callback; }
+class Registry { static Transform<string> callback; }
 void main() {
-    string v_prefix = (`label ${123}: `);
-    Transform<string> s_callback = (string v_item) {
-        return (`${v_prefix}${v_item}`);
+    string prefixValue = (`label ${123}: `);
+    own Transform<string> callbackOwner = (string itemValue) {
+        return (`${prefixValue}${itemValue}`);
     };
-    Registry.v_callback = s_callback;
-    Transform<string> v_callback = Registry.v_callback;
-    string v_value = v_callback(("tea")) ?? ("missing");
-    int64 v_fault = 1 / 0;
+    Registry.callback = callbackOwner;
+    Transform<string> callback = Registry.callback;
+    string valueData = callback(("tea")) ?? ("missing");
+    int64 fault = 1 / 0;
 }

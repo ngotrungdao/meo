@@ -1,8 +1,8 @@
 import std.console { print }; class Item {}
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    s_items.reserve(32);
-    s_items.add(new Item());
-    print(s_items[31] == null);
+    own List<embed Item> items = new List<embed Item>();
+    items.reserve(32);
+    items.add(new Item());
+    print(items[31] == null);
 }

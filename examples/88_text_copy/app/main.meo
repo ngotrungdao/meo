@@ -11,19 +11,19 @@ void main() {
             return;
         }
 
-        string v_source = process.argumentAt(0) ?? "";
-        string v_destination = process.argumentAt(1) ?? "";
-        string v_text = fs.readText(v_source);
-        fs.saveText(v_destination, v_text);
+        string sourceValue = process.argumentOr(0, "");
+        string destinationValue = process.argumentOr(1, "");
+        string textValue2 = fs.readText(sourceValue);
+        fs.saveText(destinationValue, textValue2);
         console.write("Text copied.\n");
-    } catch (fs.FileError v_error) {
+    } catch (fs.FileError errorValue) {
         process.setExitCode(1);
-        console.writeError(`File error: ${v_error.v_operation} (code ${v_error.v_code})\n`);
-        if (v_error.v_closeFailed) {
-            console.writeError(`Close error: code ${v_error.v_closeCode}\n`);
+        console.writeError(`File error: ${errorValue.operationValue} (code ${errorValue.codeValue})\n`);
+        if (errorValue.closeFailed) {
+            console.writeError(`Close error: code ${errorValue.closeCode}\n`);
         }
-    } catch (process.ProcessError v_processError) {
+    } catch (process.ProcessError processError) {
         process.setExitCode(1);
-        console.writeError(`Process error: ${v_processError.v_operation} (code ${v_processError.v_code})\n`);
+        console.writeError(`Process error: ${processError.operationValue} (code ${processError.codeValue})\n`);
     }
 }

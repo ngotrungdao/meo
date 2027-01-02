@@ -1,19 +1,19 @@
 import std.console { print };
-T total<T : numeric>(T v_first, T v_second) {
-    return v_first + v_second;
+T total<T : numeric>(T first, T second) {
+    return first + second;
 }
 
-T twice<T : integer>(T v_value) {
-    return v_value + v_value;
+T twice<T : integer>(T value) {
+    return value + value;
 }
 
-T copy<T : unmanaged>(T v_value) {
-    return v_value;
+T copy<T : unmanaged>(T value) {
+    return value;
 }
 
 void main() {
     print(total(3, 5));
     print(twice(7));
-    int64 v_quantity = copy(4);
-    print(v_quantity);
+    int64 quantity = copy(4);
+    print(quantity);
 }

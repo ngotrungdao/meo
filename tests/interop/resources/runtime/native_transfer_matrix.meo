@@ -1,89 +1,89 @@
 extern "C" void before_move();
 extern "C" void after_move();
-extern "C" void fail_after(c_int v_n);
+extern "C" void fail_after(c_int nValue);
 exception Stop {}
 class Box {
-    NativeResource<release> e_one;
-    NativeResource<release> e_two;
-    NativeResource<release> take() { unsafe { return transfer this?.e_one; } }
+    embed NativeResource<release> one;
+    embed NativeResource<release> two;
+    NativeResource<release> take() { unsafe { return transfer this?.one; } }
     NativeResource<release> interrupted() {
-        try { unsafe { return transfer this?.e_one; } }
+        try { unsafe { return transfer this?.one; } }
         finally { throw Stop(); }
     }
 }
 class Typed {
-    NativeResource<release_const> e_read;
-    NativeResource<release_status> e_status;
-    NativeResource<release_status> takeStatus() { unsafe { return transfer this?.e_status; } }
+    embed NativeResource<release_const> readChild;
+    embed NativeResource<release_status> status;
+    NativeResource<release_status> takeStatus() { unsafe { return transfer this?.status; } }
 }
 NativeResource<release_const> makeRead() { unsafe {
-    NativeResource s_const = new NativeResource(acquire_const(), release_const);
-    return transfer s_const;
+    own NativeResource constOwner = new NativeResource(acquire_const(), release_const);
+    return transfer constOwner;
 } }
-class Pair { Box e_left; Box e_right; }
-NativeResource<release> make(int64 v_byte) { unsafe {
-    NativeResource s_item = new NativeResource(acquire(), release);
-    NativeView s_view = new NativeView(s_item, 0, 1);
-    s_view[0] = v_byte;
-    return transfer s_item;
+class Pair { embed Box leftChild; embed Box rightChild; }
+NativeResource<release> make(int64 byteValue) { unsafe {
+    own NativeResource itemOwner = new NativeResource(acquire(), release);
+    own NativeView viewOwner = new NativeView(itemOwner, 0, 1);
+    viewOwner[0] = byteValue;
+    return transfer itemOwner;
 } }
 void main() { unsafe {
-    Box s_box = new Box();
-    NativeResource s_src = new NativeResource(transfer make(73));
-    NativeView s_live = new NativeView(s_src, 0, 1);
-    NativeResource s_dst = new NativeResource(acquire(), release);
-    refill_pair(s_box.e_one, s_box.e_two);
+    own Box boxOwner = new Box();
+    own NativeResource srcOwner = new NativeResource(transfer make(73));
+    own NativeView liveOwner = new NativeView(srcOwner, 0, 1);
+    own NativeResource dst = new NativeResource(acquire(), release);
+    refill_pair(boxOwner.one, boxOwner.two);
     before_move();
-    s_box.e_one = transfer s_src;
+    boxOwner.one = transfer srcOwner;
     after_move();
     before_move();
-    s_box.e_two = transfer s_box.e_one;
+    boxOwner.two = transfer boxOwner.one;
     after_move();
     before_move();
-    s_dst = transfer s_box.e_two;
+    dst = transfer boxOwner.two;
     after_move();
-    print(s_live[0]);
-    print(s_box.e_two.isOpen());
-    refill(s_box.e_one);
-    s_box.e_one = transfer s_dst;
-    s_dst = transfer s_box.take();
-    print(s_live[0]);
+    print(liveOwner[0]);
+    print(boxOwner.two.isOpen());
+    refill(boxOwner.one);
+    boxOwner.one = transfer dst;
+    dst = transfer boxOwner.take();
+    print(liveOwner[0]);
 
-    Pair s_pair = new Pair();
-    s_pair.e_left = new Box();
-    s_pair.e_right = new Box();
-    s_pair.e_left?.e_one = transfer s_dst;
-    s_pair.e_right?.e_two = transfer make(9);
-    s_pair.e_right?.e_two = transfer s_pair.e_left?.e_one;
-    s_pair.e_left = null;
-    s_dst = transfer s_pair.e_right?.e_two;
-    s_pair.e_right = null;
-    print(s_live[0]);
-    s_dst = transfer s_pair.e_left?.take();
-    print(s_live[0]);
+    own Pair pairOwner = new Pair();
+    pairOwner.leftChild = new Box();
+    pairOwner.rightChild = new Box();
+    pairOwner.leftChild?.one = transfer dst;
+    pairOwner.rightChild?.two = transfer make(9);
+    pairOwner.rightChild?.two = transfer pairOwner.leftChild?.one;
+    pairOwner.leftChild = null;
+    dst = transfer pairOwner.rightChild?.two;
+    pairOwner.rightChild = null;
+    print(liveOwner[0]);
+    dst = transfer pairOwner.leftChild?.take();
+    print(liveOwner[0]);
 
-    s_box.e_one = transfer make(31);
-    try { s_dst = transfer s_box.interrupted(); }
-    catch (Stop v_stop) { print(s_live[0]); print(s_box.e_one.isOpen()); }
-    try { fail_after(1); s_dst = transfer make(34); }
-    catch (OutOfMemoryException v_oom) { print(s_live[0]); }
-    s_dst = transfer make(41);
-    print(read_byte(s_dst));
-    int64 v_i = 0;
-    while (v_i < 200) {
-        s_box.e_one = transfer s_dst;
-        s_dst = transfer s_box.e_one;
-        v_i = v_i + 1;
+    boxOwner.one = transfer make(31);
+    try { dst = transfer boxOwner.interrupted(); }
+    catch (Stop stopValue) { print(liveOwner[0]); print(boxOwner.one.isOpen()); }
+    try { fail_after(1); dst = transfer make(34); }
+    catch (OutOfMemoryException oom) { print(liveOwner[0]); }
+    dst = transfer make(41);
+    print(read_byte(dst));
+    int64 iValue = 0;
+    while (iValue < 200) {
+        boxOwner.one = transfer dst;
+        dst = transfer boxOwner.one;
+        iValue = iValue + 1;
     }
-    print(read_byte(s_dst));
-    Typed s_typed = new Typed();
-    NativeResource s_read = new NativeResource(null, release_const);
-    s_read = transfer makeRead();
-    s_typed.e_read = transfer s_read;
-    s_read = transfer s_typed.e_read;
-    print(read_byte(s_read));
-    NativeResource s_status = new NativeResource(acquire(), release_status);
-    s_typed.e_status = transfer s_status;
-    s_status = transfer s_typed.takeStatus();
-    print(s_status.close() ?? 99);
+    print(read_byte(dst));
+    own Typed typed = new Typed();
+    own NativeResource readOwner = new NativeResource(null, release_const);
+    readOwner = transfer makeRead();
+    typed.readChild = transfer readOwner;
+    readOwner = transfer typed.readChild;
+    print(read_byte(readOwner));
+    own NativeResource statusOwner = new NativeResource(acquire(), release_status);
+    typed.status = transfer statusOwner;
+    statusOwner = transfer typed.takeStatus();
+    print(statusOwner.close() ?? 99);
 } }

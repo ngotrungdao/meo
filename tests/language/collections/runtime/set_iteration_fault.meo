@@ -1,7 +1,7 @@
 void main() {
-    Set<string> s_names = new Set<string>();
-    s_names.add("owned:" + "entry");
-    for (string v_name in s_names) {
-        s_names.add("new:" + "entry");
+    own Set<string> namesOwner = new Set<string>();
+    namesOwner.add("owned:" + "entry");
+    for (string nameValue in namesOwner) {
+        namesOwner.add("new:" + "entry");
     }
 }

@@ -1,6 +1,7 @@
-import std.console { print }; class Node { int64 v_value; Node e_child; }
+import std.console { print }; class Node { int64 valueData; }
+class Parent { embed Node childData = new Node(); }
 
 void main() {
-    Node s_root = new Node();
-    print(s_root.e_child.v_value);
+    own Parent rootOwner = new Parent();
+    print(rootOwner.childData.valueData);
 }

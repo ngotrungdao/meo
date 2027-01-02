@@ -1,7 +1,7 @@
 import std.console { print }; interface Reader<T : value> { T read(); }
 class TextReader implements Reader<string> { string read() { return "text"; } }
-bool accept<U : value, T : Reader<U>>(T w_item) { return w_item == null; }
+bool accept<U : value, T : Reader<U>>(weak T itemView) { return itemView == null; }
 void main() {
-    TextReader s_reader = new TextReader();
-    print(accept<int64, TextReader>(s_reader));
+    own TextReader readerOwner = new TextReader();
+    print(accept<int64, TextReader>(readerOwner));
 }

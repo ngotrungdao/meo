@@ -1,29 +1,31 @@
 import std.console { print };
 class Holder {
-    Point e_point;
-    weak Point point() { return this?.e_point; }
+    embed Point pointChild = new Point(6);
+    weak Point point() { return this?.pointChild; }
 }
 
 class Point {
-    int64 v_x;
-    constructor(int64 v_x) {
-        this.v_x = v_x;
+    int64 xValue;
+    constructor(int64 xValue) {
+        this.xValue = xValue;
     }
 }
 
 void main() {
-    Holder w_holder;
+    weak Holder holderView;
     {
-        Holder s_holder = new Holder();
-        w_holder = s_holder;
-        s_holder.e_point = new Point(6);
-        Point w_point = w_holder?.point();
-        Point s_copy = new Point.copy(w_point) ?? new Point(0);
-        s_copy.v_x = 7;
-        print(s_holder.e_point?.v_x);
-        w_holder?.e_point = new Point(s_copy.v_x);
-        if (w_point != null) { print("stale"); }
-        print(w_holder?.e_point?.v_x);
+        own Holder holder = new Holder();
+        holderView = &holder;
+        holder.pointChild = new Point(6);
+        weak Point pointView = holderView?.point();
+        own Point copyOwner = new Point.copy(pointView) ?? new Point(0);
+        copyOwner.xValue = 7;
+        print((holder.pointChild?.xValue) ?? throw MissingResult());
+        holderView?.pointChild = new Point(copyOwner.xValue);
+        if (pointView != null) { print("stale"); }
+        print((holderView?.pointChild?.xValue) ?? throw MissingResult());
     }
-    print(w_holder?.e_point == null);
+    print(holderView?.pointChild == null);
 }
+
+exception MissingResult {}

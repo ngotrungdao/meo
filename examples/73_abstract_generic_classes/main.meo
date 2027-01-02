@@ -1,30 +1,30 @@
 import std.console { print };
 class Product {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string name;
+    constructor(string name) { this.name = name; }
 }
 
 abstract class Report<T : object> {
-    T e_product;
-    constructor(string v_name) { this.e_product = new T(v_name); }
+    embed T product;
+    constructor(string name) { this.product = new T(name); }
     abstract string line();
 }
 
 class StockReport extends Report<Product> {
-    constructor(string v_name) { super(v_name); }
-    override string line() { return `${this?.e_product?.v_name}: in stock`; }
+    constructor(string name) { super(name); }
+    override string line() { return `${this?.product?.name ?? "expired"}: in stock`; }
 }
 
 class ReorderReport<T : object> extends Report<T> {
-    constructor(string v_name) { super(v_name); }
-    override string line() { return `${this?.e_product?.v_name}: reorder`; }
+    constructor(string name) { super(name); }
+    override string line() { return `${this?.product?.name ?? "expired"}: reorder`; }
 }
 
 void main() {
-    StockReport s_stock = new StockReport("tea");
-    ReorderReport<Product> s_reorder = new ReorderReport<Product>("coffee");
-    Report<Product> w_report = s_stock;
-    print(w_report?.line());
-    w_report = s_reorder;
-    print(w_report?.line());
+    own StockReport stock = new StockReport("tea");
+    own ReorderReport<Product> reorder = new ReorderReport<Product>("coffee");
+    weak Report<Product> report = &stock;
+    print(report?.line() ?? "expired");
+    report = &reorder;
+    print(report?.line() ?? "expired");
 }

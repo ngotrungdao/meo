@@ -1,10 +1,10 @@
 class Node {}
 
-T identity<T : value>(T v_value) {
-    return v_value;
+T identity<T : value>(T valueData) {
+    return valueData;
 }
 
 void main() {
-    Node s_node = new Node();
-    identity(s_node);
+    own Node nodeOwner = new Node();
+    identity(nodeOwner);
 }

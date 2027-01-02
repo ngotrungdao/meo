@@ -148,11 +148,11 @@ def main():
         check_process_arguments(compiler, cc, env)
         source.write_text('extern "C" int64 external_function(); void main() {}', encoding="utf-8")
         run([compiler, source], status=1, contains="native interoperability is not supported")
-        source.write_text("class Item {} void main() { Set<weak Item> s_items = new Set<weak Item>(); }",
+        source.write_text("class Item {} void main() { own Set<weak Item> items = new Set<weak Item>(); }",
                           encoding="utf-8")
         run([compiler, "--emit-c", "--no-weak-sets", source], status=1,
             contains="weak sets are disabled by compiler option")
-        source.write_text("class Item {} void main() { Map<weak Item, int64> s_items = new Map<weak Item, int64>(); }",
+        source.write_text("class Item {} void main() { own Map<weak Item, int64> items = new Map<weak Item, int64>(); }",
                           encoding="utf-8")
         run([compiler, "--emit-c", "--no-weak-map-keys", source], status=1,
             contains="weak map keys are disabled by compiler option")

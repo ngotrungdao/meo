@@ -1,7 +1,7 @@
 module reject_async_library_finally; import std.console { print };
-extern "C" int64 adapter(c_inout uint8 v_data, int64 v_size);
+extern "C" int64 adapter(c_inout uint8 dataValue, int64 sizeValue);
 void work() {
-    NativeBuffer s_data = new NativeBuffer(1);
-    unsafe { print(s_data.runAsync(adapter, -1)); }
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    unsafe { print(dataOwner.runAsync(adapter, -1)); }
 }
 void main() { try {} finally { work(); } }

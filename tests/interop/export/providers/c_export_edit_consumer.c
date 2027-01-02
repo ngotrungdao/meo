@@ -29,20 +29,22 @@ int main(void) {
     if (UPDATE(0, &result) != MEO_INVALID_ARGUMENT ||
         meo_p4_edit_last_error(ctx, &current) || current.name != saved.name) return 25;
     rows[1].data = cells + 2;
-    pairs[1].key.present = 0;
+    pairs[1].key = pairs[0].key;
     if (UPDATE(0, &result) != MEO_INVALID_ARGUMENT ||
         meo_p4_edit_last_error(ctx, &current) || current.name != saved.name || !unchanged()) return 26;
     pairs[1].key.present = 1;
+    pairs[1].key.value = 3;
     if (UPDATE(0, &result) || !updated() || meo_p4_edit_array_release_int32(ctx, &out)) return 17;
     if (meo_p4_edit_last_error(ctx, &current) || current.name) return 27;
-    meo_n4_edit_meo_t65646974_m65646974_s506f696e74 point = {1, {-1, 1, 'A'}};
+    meo_p4_edit_struct_MaybePoint point = {1, {-1, 1, 'A'}};
     meo_i4_edit_0_1_points_view row = {&point, 1};
     meo_i4_edit_0_0_points_view grid = {&row, 1};
-    point.value.v_label = 0xd800;
+    point.value.labelValue = 0xd800;
     if (meo_p4_edit_points(ctx, &grid, 1) != MEO_INVALID_ARGUMENT) return 18;
     point.present = 0;
-    if (meo_p4_edit_points(ctx, &grid, 1) || !point.present || point.value.v_mode != 5 ||
-        point.value.v_bits != 3 || point.value.v_label != 'Z') return 19;
+    point.value.labelValue = 'A';
+    if (meo_p4_edit_points(ctx, &grid, 1) || !point.present || point.value.modeValue != 5 ||
+        point.value.bitsValue != 3 || point.value.labelValue != 'Z') return 19;
     if (meo_p4_edit_clearFirst(ctx, NULL, 0) || meo_p4_edit_clearFirst(ctx, values, 0) ||
         meo_p4_edit_clearFirst(ctx, values, 2) || values[0].present || values[0].value) return 20;
     meo_i4_edit_0_1_replace_pair pair = {7, {values, 2}};

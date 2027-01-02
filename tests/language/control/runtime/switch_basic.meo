@@ -11,99 +11,101 @@ Color selected_color() {
 }
 
 class Pair {
-    string v_label;
-    int64 v_number;
-    constructor(string v_label, int64 v_number) {
-        this.v_label = v_label;
-        this.v_number = v_number;
+    string labelValue;
+    int64 numberValue;
+    constructor(string labelValue, int64 numberValue) {
+        this.labelValue = labelValue;
+        this.numberValue = numberValue;
     }
 }
 
 class Animal {}
 
 class Dog extends Animal {
-    int64 v_value;
+    int64 valueData;
 }
 
 void main() {
-    Color v_color = Color.Green;
-    int64 v_choice = switch (v_color) {
+    Color color = Color.Green;
+    int64 choiceValue = switch (color) {
         case Color.Red => 1,
         case Color.Green => 2,
         case Color.Blue => 3
     };
-    print(v_choice == 2);
+    print(choiceValue == 2);
 
-    int64 v_once = switch (selected_color()) {
+    int64 onceValue = switch (selected_color()) {
         case Color.Red => 1,
         case Color.Green => 2,
         case Color.Blue => 3
     };
-    print(v_once == 2);
+    print(onceValue == 2);
 
-    switch (v_color) {
+    switch (color) {
         case Color.Red: print("red");
         case Color.Green: print("green");
         case Color.Blue: print("blue");
     }
 
-    bool v_flag = true;
-    int64 v_boolean = switch (v_flag) {
+    bool flagValue = true;
+    int64 boolean = switch (flagValue) {
         case true => 1,
         case false => 0
     };
-    print(v_boolean == 1);
+    print(boolean == 1);
 
-    string? v_optional = null;
-    int64 v_null = switch (v_optional) {
+    weak Pair optionalValue;
+    int64 nullValue = switch (optionalValue) {
         case null => 0,
         default => 1
     };
-    print(v_null == 0);
+    print(nullValue == 0);
 
-    Color? v_optional_color = null;
-    int64 v_optional_result = switch (v_optional_color) {
-        case null => 0,
+    own Map<int64,Color> colors = new Map<int64,Color>();
+    int64 optional_result = 0;
+    if (colors.containsKey(0)) { optional_result = switch (colors[0] ?? Color.Red) {
         case Color.Red => 1,
         case Color.Green => 2,
         case Color.Blue => 3
-    };
-    print(v_optional_result == 0);
+    }; }
+    print(optional_result == 0);
 
-    Pair s_pair = new Pair("old", 7);
-    Pair w_pair = s_pair;
-    string v_copy = switch (w_pair) {
-        case is Pair w_live => w_live?.v_label ?? "missing",
+    own Pair pairOwner = new Pair("old", 7);
+    weak Pair pairView = &pairOwner;
+    string copyValue = switch (pairView) {
+        case is weak Pair liveView => liveView?.labelValue ?? "missing",
         default => "missing"
     };
-    s_pair.v_label = "new";
-    print(v_copy == "old");
+    pairOwner.labelValue = "new";
+    print(copyValue == "old");
 
-    Dog s_dog = new Dog();
-    Animal w_animal = s_dog;
-    switch (w_animal) {
-        case is Dog w_dog: print(w_dog?.v_value == 0);
+    own Dog dogOwner = new Dog();
+    weak Animal animal = &dogOwner;
+    switch (animal) {
+        case is weak Dog dogView: print((dogView?.valueData ?? throw MissingResult()) == 0);
         default: print(false);
     }
 
-    Animal w_expired;
+    weak Animal expiredView;
     {
-        Dog s_temporary = new Dog();
-        w_expired = s_temporary;
+        own Dog temporary = new Dog();
+        expiredView = &temporary;
     }
-    int64 v_expired = switch (w_expired) {
+    int64 expiredValue = switch (expiredView) {
         case null => 1,
         default => 0
     };
-    print(v_expired == 1);
+    print(expiredValue == 1);
 
-    int64 v_index = 0;
-    while (v_index < 3) {
-        switch (v_index) {
-            case 0: v_index = v_index + 1; continue;
+    int64 indexValue = 0;
+    while (indexValue < 3) {
+        switch (indexValue) {
+            case 0: indexValue = indexValue + 1; continue;
             default: break;
         }
-        v_index = v_index + 2;
+        indexValue = indexValue + 2;
     }
-    print(v_index == 3);
+    print(indexValue == 3);
 }
+
+exception MissingResult {}

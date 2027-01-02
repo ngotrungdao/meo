@@ -1,15 +1,15 @@
-import std.console { print }; extern "C" void meo_probe_arrive(int64 v_marker);
+import std.console { print }; extern "C" void meo_probe_arrive(int64 markerValue);
 extern "C" int64 meo_probe_marker();
 
-int64 work(int64 v_marker) {
-    unsafe { meo_probe_arrive(v_marker); }
+int64 work(int64 markerValue) {
+    unsafe { meo_probe_arrive(markerValue); }
     yield();
     unsafe { return meo_probe_marker(); }
 }
 
 void main() {
-    Isolate<int64> s_one = isolate { return work(11); };
-    Isolate<int64> s_two = isolate { return work(22); };
-    print(await s_one);
-    print(await s_two);
+    own Isolate<int64> oneOwner = isolate { return work(11); };
+    own Isolate<int64> twoOwner = isolate { return work(22); };
+    print(await oneOwner);
+    print(await twoOwner);
 }

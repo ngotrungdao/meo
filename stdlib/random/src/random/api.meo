@@ -1,67 +1,67 @@
 module random;
 import std.bytes;
 
-public exception RandomError { string v_reason; }
-extern "C" int64 meoSecureFill(nativebuffer v_data, int64 v_n);
+public exception RandomError { string reasonValue; }
+extern "C" int64 meoSecureFill(nativebuffer dataValue, int64 nValue);
 
-public void secureBytes(NativeBuffer w_out, int64 v_n) {
-    if (v_n < 0 || v_n > w_out.count() || v_n > 16777216) { throw RandomError("length"); }
-    if (v_n == 0) { return; }
-    NativeBuffer s_tmp = new NativeBuffer(v_n);
-    NativeBuffer w_tmp = s_tmp;
+public void secureBytes(weak NativeBuffer outView, int64 nValue) {
+    if (nValue < 0 || nValue > outView.count() || nValue > 16777216) { throw RandomError("length"); }
+    if (nValue == 0) { return; }
+    own NativeBuffer tmpOwner = new NativeBuffer(nValue);
+    weak NativeBuffer tmp = tmpOwner;
     unsafe {
-        if (meoSecureFill(s_tmp, v_n) != 0) { throw RandomError("system"); }
+        if (meoSecureFill(tmpOwner, nValue) != 0) { throw RandomError("system"); }
     }
-    bytes.copyRange(w_tmp, 0, w_out, 0, v_n);
+    bytes.copyRange(tmp, 0, outView, 0, nValue);
 }
 
 // Combined multiplicative generator for reproducible simulations only.
 // Both products fit int64. Draws are zero-based before rejection.
 public class Generator {
-    int64 _v_a;
-    int64 _v_b;
+    int64 _a;
+    int64 _b;
 
-    constructor(int64 v_seed) {
-        this._v_a = 1 + ((v_seed % 2147483562 + 2147483562) % 2147483562);
-        this._v_b = 1 + ((v_seed % 2147483398 + 2147483398) % 2147483398);
+    constructor(int64 seedValue) {
+        this._a = 1 + ((seedValue % 2147483562 + 2147483562) % 2147483562);
+        this._b = 1 + ((seedValue % 2147483398 + 2147483398) % 2147483398);
     }
 
-    int64 _bits(int64 v_base) {
-        int64 v_cut = 2147483562 - 2147483562 % v_base;
+    int64 _bits(int64 baseValue) {
+        int64 cut = 2147483562 - 2147483562 % baseValue;
         while (true) {
-            int64 v_a = (this?._v_a ?? 1) * 40014 % 2147483563;
-            int64 v_b = (this?._v_b ?? 1) * 40692 % 2147483399;
-            this?._v_a = v_a;
-            this?._v_b = v_b;
-            int64 v_z = v_a - v_b - 1;
-            if (v_z < 0) { v_z = v_z + 2147483562; }
-            if (v_z < v_cut) { return v_z % v_base; }
+            int64 aValue = (this?._a ?? 1) * 40014 % 2147483563;
+            int64 bValue = (this?._b ?? 1) * 40692 % 2147483399;
+            this?._a = aValue;
+            this?._b = bValue;
+            int64 z = aValue - bValue - 1;
+            if (z < 0) { z = z + 2147483562; }
+            if (z < cut) { return z % baseValue; }
         }
     }
 
     // Map signed endpoints into unsigned order without negating INT64_MIN.
-    uint64 _rank(int64 v_x) {
-        if (v_x < 0) { return (v_x - -9223372036854775808).toUInt64(); }
-        return v_x.toUInt64() + 9223372036854775808;
+    uint64 _rank(int64 xValue) {
+        if (xValue < 0) { return (xValue - -9223372036854775808).toUInt64(); }
+        return xValue.toUInt64() + 9223372036854775808;
     }
 
-    int64 nextInt(int64 v_lo, int64 v_hi) {
-        if (v_hi <= v_lo) { throw RandomError("empty interval"); }
-        uint64 v_first = this?._rank(v_lo) ?? 0;
-        uint64 v_width = (this?._rank(v_hi) ?? 0) - v_first;
-        uint64 v_max = 18446744073709551615;
-        uint64 v_skip = ((v_max % v_width) + 1) % v_width;
+    int64 nextInt(int64 lo, int64 hi) {
+        if (hi <= lo) { throw RandomError("empty interval"); }
+        uint64 firstValue = this?._rank(lo) ?? 0;
+        uint64 widthValue = (this?._rank(hi) ?? 0) - firstValue;
+        uint64 max = 18446744073709551615;
+        uint64 skip = ((max % widthValue) + 1) % widthValue;
         while (true) {
-            uint64 v_draw = 0;
-            int64 v_i = 0;
-            while (v_i < 4) {
-                v_draw = v_draw * 65536 + (this?._bits(65536) ?? 0).toUInt64();
-                v_i = v_i + 1;
+            uint64 draw = 0;
+            int64 iValue = 0;
+            while (iValue < 4) {
+                draw = draw * 65536 + (this?._bits(65536) ?? 0).toUInt64();
+                iValue = iValue + 1;
             }
-            if (v_draw >= v_skip) {
-                uint64 v_rank = v_first + v_draw % v_width;
-                if (v_rank < 9223372036854775808) { return -9223372036854775808 + v_rank.toInt64(); }
-                return (v_rank - 9223372036854775808).toInt64();
+            if (draw >= skip) {
+                uint64 rankValue = firstValue + draw % widthValue;
+                if (rankValue < 9223372036854775808) { return -9223372036854775808 + rankValue.toInt64(); }
+                return (rankValue - 9223372036854775808).toInt64();
             }
         }
     }
@@ -69,35 +69,35 @@ public class Generator {
     bool nextBool() { return (this?._bits(2) ?? 0) == 1; }
 
     float64 nextFloat64() {
-        int64 v_top = this?._bits(67108864) ?? 0;
-        int64 v_bottom = this?._bits(134217728) ?? 0;
-        return (v_top * 134217728 + v_bottom).toFloat64() / 9007199254740992.0;
+        int64 topValue = this?._bits(67108864) ?? 0;
+        int64 bottomValue = this?._bits(134217728) ?? 0;
+        return (topValue * 134217728 + bottomValue).toFloat64() / 9007199254740992.0;
     }
 
-    void fill(NativeBuffer w_out, int64 v_n) {
-        if (v_n < 0 || v_n > w_out.count()) { throw RandomError("length"); }
-        int64 v_i = 0;
-        while (v_i < v_n) {
-            w_out[v_i] = this?._bits(256) ?? 0;
-            v_i = v_i + 1;
+    void fill(weak NativeBuffer outView, int64 nValue) {
+        if (nValue < 0 || nValue > outView.count()) { throw RandomError("length"); }
+        int64 iValue = 0;
+        while (iValue < nValue) {
+            outView[iValue] = this?._bits(256) ?? 0;
+            iValue = iValue + 1;
         }
     }
 
-    int64 sample(List<int64> w_values) {
-        int64 v_size = w_values?.count() ?? 0;
-        if (v_size == 0) { throw RandomError("empty list"); }
-        int64 v_index = this?.nextInt(0, v_size) ?? 0;
-        return w_values?.[v_index] ?? throw RandomError("expired list");
+    int64 sample(weak List<int64> values) {
+        int64 sizeValue = values?.count() ?? 0;
+        if (sizeValue == 0) { throw RandomError("empty list"); }
+        int64 indexValue = this?.nextInt(0, sizeValue) ?? 0;
+        return values?.[indexValue] ?? throw RandomError("expired list");
     }
 
-    void shuffle(List<int64> w_values) {
-        int64 v_n = w_values?.count() ?? throw RandomError("expired list");
-        while (v_n > 1) {
-            int64 v_index = this?.nextInt(0, v_n) ?? 0;
-            v_n = v_n - 1;
-            int64 v_old = w_values?.[v_n] ?? 0;
-            w_values?.[v_n] = w_values?.[v_index] ?? 0;
-            w_values?.[v_index] = v_old;
+    void shuffle(weak List<int64> values) {
+        int64 nValue = values?.count() ?? throw RandomError("expired list");
+        while (nValue > 1) {
+            int64 indexValue = this?.nextInt(0, nValue) ?? 0;
+            nValue = nValue - 1;
+            int64 oldValue = values?.[nValue] ?? 0;
+            values?.[nValue] = values?.[indexValue] ?? 0;
+            values?.[indexValue] = oldValue;
         }
     }
 }

@@ -1,29 +1,29 @@
-import std.console { print }; string label<T : value>(string v_record, T v_unused) {
-    return v_record;
+import std.console { print }; string label<T : value>(string recordValue, T unusedValue) {
+    return recordValue;
 }
 
 class Store {
-    string v_record;
-    T set<T : value>(T v_value) {
-        this?.v_record = ("updated");
-        return v_value;
+    string recordValue;
+    T set<T : value>(T valueData) {
+        this?.recordValue = ("updated");
+        return valueData;
     }
-    T forward<T : value>(T v_value) {
-        return this?.set<T>(v_value) ?? v_value;
+    T forward<T : value>(T valueData) {
+        return this?.set<T>(valueData) ?? valueData;
     }
 }
 
-int64 replace(Store w_store) {
-    w_store?.v_record = ("replacement");
+int64 replace(weak Store storeView) {
+    storeView?.recordValue = ("replacement");
     return 0;
 }
 
 void main() {
-    Store s_store = new Store();
-    Store w_ref_store = s_store;
-    s_store.v_record = (`original:${1}`);
-    print(label(s_store.v_record, replace(w_ref_store)));
-    print(s_store.v_record);
-    print(s_store.forward(`value:${2}`));
-    print(s_store.v_record);
+    own Store store = new Store();
+    weak Store ref_store = &store;
+    store.recordValue = (`original:${1}`);
+    print(label(store.recordValue, replace(ref_store)));
+    print(store.recordValue);
+    print(store.forward(`value:${2}`));
+    print(store.recordValue);
 }

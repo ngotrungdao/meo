@@ -1,53 +1,53 @@
 import std.console { print }; class Item {
-    int64 v_id;
-    Item w_peer;
-    constructor(int64 v_id) { this.v_id = v_id; }
+    int64 idValue;
+    weak Item peer;
+    constructor(int64 idValue) { this.idValue = idValue; }
 }
 
-bool run_sequence(int64 v_seed) {
-    Set<embed Item> s_roots = new Set<embed Item>();
-    Map<weak Item, embed Item> s_children = new Map<weak Item, embed Item>();
-    Map<embed Item, weak Item> s_links = new Map<embed Item, weak Item>();
-    Set<weak Item> s_seen = new Set<weak Item>();
-    int64 v_step = 0;
-    int64 v_count = 0;
-    while (v_step < 16) {
-        v_seed = (v_seed * 48271) % 2147483647;
-        if (v_seed % 3 != 0 && v_count < 4) {
-            s_roots.add(new Item(v_step));
-            Item w_added = null;
-            for (Item w_root in s_roots) { w_added = w_root; }
-            s_children.insert(w_added, new Item(v_step + 100));
-            Item w_child = s_children[w_added];
-            w_added?.w_peer = w_child;
-            w_child?.w_peer = w_added;
-            s_links.insert(new Item(v_step + 200), w_child);
-            s_seen.add(w_added);
-            s_seen.add(w_child);
-            v_count = v_count + 1;
-        } else if (v_count > 0) {
-            Item w_remove = null;
-            for (Item w_candidate in s_roots) {
-                if (w_remove == null || v_seed % 2 == 0) { w_remove = w_candidate; }
+bool run_sequence(int64 seedValue) {
+    own Set<embed Item> roots = new Set<embed Item>();
+    own Map<weak Item, embed Item> childrenOwner = new Map<weak Item, embed Item>();
+    own Map<embed Item, weak Item> links = new Map<embed Item, weak Item>();
+    own Set<weak Item> seenOwner = new Set<weak Item>();
+    int64 stepValue = 0;
+    int64 countValue = 0;
+    while (stepValue < 16) {
+        seedValue = (seedValue * 48271) % 2147483647;
+        if (seedValue % 3 != 0 && countValue < 4) {
+            roots.add(new Item(stepValue));
+            weak Item added = null;
+            for (weak Item rootView in roots) { added = rootView; }
+            childrenOwner.insert(added, new Item(stepValue + 100));
+            weak Item childView = &childrenOwner[added];
+            added?.peer = childView;
+            childView?.peer = added;
+            links.insert(new Item(stepValue + 200), childView);
+            seenOwner.add(added);
+            seenOwner.add(childView);
+            countValue = countValue + 1;
+        } else if (countValue > 0) {
+            weak Item removeView = null;
+            for (weak Item candidateView in roots) {
+                if (removeView == null || seedValue % 2 == 0) { removeView = candidateView; }
             }
-            Item w_removed_child = s_children[w_remove];
-            if (s_roots.remove(w_remove) == false ||
-                w_remove != null || w_removed_child != null) { return false; }
-            v_count = v_count - 1;
+            weak Item removed_child = &childrenOwner[removeView];
+            if (roots.remove(removeView) == false ||
+                removeView != null || removed_child != null) { return false; }
+            countValue = countValue - 1;
         }
-        if (s_roots.count() != v_count || s_children.count() != v_count ||
-            s_links.count() != v_count || s_seen.count() != v_count * 2) { return false; }
-        for (Item w_key, Item w_value in s_children) {
-            if (w_key == null || w_value == null ||
-                (w_key?.w_peer?.v_id ?? -1) != (w_value?.v_id ?? -2) ||
-                (w_value?.w_peer?.v_id ?? -1) != (w_key?.v_id ?? -2) ||
-                s_seen.contains(w_key) == false ||
-                s_seen.contains(w_value) == false) { return false; }
+        if (roots.count() != countValue || childrenOwner.count() != countValue ||
+            links.count() != countValue || seenOwner.count() != countValue * 2) { return false; }
+        for (weak Item keyView, weak Item valueView in childrenOwner) {
+            if (keyView == null || valueView == null ||
+                (keyView?.peer?.idValue ?? -1) != (valueView?.idValue ?? -2) ||
+                (valueView?.peer?.idValue ?? -1) != (keyView?.idValue ?? -2) ||
+                seenOwner.contains(keyView) == false ||
+                seenOwner.contains(valueView) == false) { return false; }
         }
-        v_step = v_step + 1;
+        stepValue = stepValue + 1;
     }
-    s_roots.clear();
-    return s_children.isEmpty() && s_links.isEmpty() && s_seen.isEmpty();
+    roots.clear();
+    return childrenOwner.isEmpty() && links.isEmpty() && seenOwner.isEmpty();
 }
 
 void main() {

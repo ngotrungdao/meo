@@ -1,46 +1,46 @@
 import std.console { print }; void main() {
-    Channel<int64> s_ready = new Channel<int64>(0, 8);
-    Sender<int64> v_signal = s_ready.sender();
-    Receiver<int64> v_wait = s_ready.receiver();
-    int64 v_i = 0;
-    while (v_i < 100) {
-        Channel<int64> s_queue = new Channel<int64>(1, 8);
-        Sender<int64> v_push = s_queue.sender();
-        Receiver<int64> v_pop = s_queue.receiver();
-        int64 v_item = -1;
+    own Channel<int64> readyOwner = new Channel<int64>(0, 8);
+    Sender<int64> signal = readyOwner.sender();
+    Receiver<int64> waitValue = readyOwner.receiver();
+    int64 iValue = 0;
+    while (iValue < 100) {
+        own Channel<int64> queue = new Channel<int64>(1, 8);
+        Sender<int64> push = queue.sender();
+        Receiver<int64> pop = queue.receiver();
+        int64 itemValue = -1;
         {
-            Isolate<void> s_child = isolate {
-                v_push.send(1);
-                v_signal.send(0);
-                v_push.send(2);
+            own Isolate<void> childOwner = isolate {
+                push.send(1);
+                signal.send(0);
+                push.send(2);
             };
-            ReceiveResult<int64> v_delivery1 = v_wait.receive();
-            if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
-            if (v_i % 2 == 0) {
-                ReceiveResult<int64> v_delivery2 = v_pop.receive();
-                if (v_delivery2.status == ChannelStatus.Received) { v_item = v_delivery2.value; }
+            ReceiveResult<int64> delivery1 = waitValue.receive();
+            if (delivery1.status == ChannelStatus.Received) { itemValue = delivery1.value; }
+            if (iValue % 2 == 0) {
+                ReceiveResult<int64> delivery2 = pop.receive();
+                if (delivery2.status == ChannelStatus.Received) { itemValue = delivery2.value; }
             }
         }
-        s_queue.close();
-        if (v_i % 2 != 0) {
-            ReceiveResult<int64> v_delivery3 = v_pop.receive();
-            if (v_delivery3.status == ChannelStatus.Received) { v_item = v_delivery3.value; }
+        queue.close();
+        if (iValue % 2 != 0) {
+            ReceiveResult<int64> delivery3 = pop.receive();
+            if (delivery3.status == ChannelStatus.Received) { itemValue = delivery3.value; }
         }
-        if (v_item != 1) {
+        if (itemValue != 1) {
             print("lost first");
         }
-        ReceiveResult<int64> v_delivery4 = v_pop.tryReceive();
-        if (v_delivery4.status == ChannelStatus.Received) {
-            v_item = v_delivery4.value;
-            if (v_item != 2 || v_i % 2 != 0) {
+        ReceiveResult<int64> delivery4 = pop.tryReceive();
+        if (delivery4.status == ChannelStatus.Received) {
+            itemValue = delivery4.value;
+            if (itemValue != 2 || iValue % 2 != 0) {
                 print("unexpected second");
             }
         }
-        ReceiveResult<int64> v_delivery5 = v_pop.tryReceive();
-        if (v_delivery5.status != ChannelStatus.Closed) {
+        ReceiveResult<int64> delivery5 = pop.tryReceive();
+        if (delivery5.status != ChannelStatus.Closed) {
             print("duplicate");
         }
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
-    print(v_i);
+    print(iValue);
 }

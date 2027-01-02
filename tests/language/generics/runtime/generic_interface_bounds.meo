@@ -1,17 +1,17 @@
 import std.console { print };
 interface Readable { int64 read(); }
 class Note implements Readable { int64 read() { return 7; } }
-class Box<T : object> { T w_view; }
-weak T echo<T : object>(T w_item) { return w_item; }
-int64 readValue<T : Readable>(T w_item) { return w_item?.read() ?? 0; }
+class Box<T : object> { weak T viewData; }
+weak T echo<T : object>(weak T itemView) { return itemView; }
+int64 readValue<T : Readable>(weak T itemView) { return itemView?.read() ?? 0; }
 void main() {
-    Box<Readable> s_box = new Box<Readable>();
+    own Box<Readable> boxOwner = new Box<Readable>();
     if (true) {
-        Note s_note = new Note();
-        Readable w_view = s_note;
-        s_box.w_view = echo<Readable>(w_view);
-        print(readValue(w_view));
-        print(readValue<Readable>(echo(w_view)));
+        own Note noteOwner = new Note();
+        weak Readable viewData = &noteOwner;
+        boxOwner.viewData = echo<Readable>(viewData);
+        print(readValue(viewData));
+        print(readValue<Readable>(echo(viewData)));
     }
-    print(s_box.w_view == null);
+    print(boxOwner.viewData == null);
 }

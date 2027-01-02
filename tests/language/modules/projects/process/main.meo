@@ -13,9 +13,9 @@ void main() {
     print(cli.argumentCount() >= 0);
     print(cli.StreamReady.Stdout == StreamReady.Stdout);
     print(fs.PathKind.File != fs.PathKind.Directory);
-    native.Utf8Decoder s_decoder = new native.Utf8Decoder();
-    NativeBuffer s_bytes = new NativeBuffer(1);
-    NativeBuffer w_bytes = s_bytes;
-    s_bytes[0] = 65;
-    print(s_decoder.decode(w_bytes, 0, 1));
+    own native.Utf8Decoder decoder = new native.Utf8Decoder();
+    own NativeBuffer bytesOwner = new NativeBuffer(1);
+    weak NativeBuffer bytesView = bytesOwner;
+    bytesOwner[0] = 65;
+    print(decoder.decode(bytesView, 0, 1));
 }

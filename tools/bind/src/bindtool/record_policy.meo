@@ -1,298 +1,298 @@
 module bindtool;
 import std.json;
 
-void policyFields(json.Document w_doc,json.Node w_row,string v_required,string v_optional) {
-    List<string> s_keys = new List<string>();
-    List<string> w_keys = s_keys;
-    keyList(w_doc,w_row,w_keys);
-    string v_requiredKeys = " " + v_required + " ";
-    string v_optionalKeys = " " + v_optional + " ";
-    int64 v_remaining = v_required.byteLength()+1;
-    for (string v_key in s_keys) {
-        string v_token = " " + v_key + " ";
-        obligation(v_key != "" && !v_key.contains(" "),"invalid field");
-        if (v_requiredKeys.contains(v_token)) { v_remaining = v_remaining-v_key.byteLength()-1; }
-        else { obligation(v_optionalKeys.contains(v_token),"unknown field " + v_key); }
+void policyFields(weak json.Document doc,weak json.Node row,string requiredValue,string optionalValue) {
+    own List<string> keysOwner = new List<string>();
+    weak List<string> keysView = &keysOwner;
+    keyList(doc,row,keysView);
+    string requiredKeys = " " + requiredValue + " ";
+    string optionalKeys = " " + optionalValue + " ";
+    int64 remaining = requiredValue.byteLength()+1;
+    for (string keyValue in keysOwner) {
+        string tokenValue = " " + keyValue + " ";
+        obligation(keyValue != "" && !keyValue.contains(" "),"invalid field");
+        if (requiredKeys.contains(tokenValue)) { remaining = remaining-keyValue.byteLength()-1; }
+        else { obligation(optionalKeys.contains(tokenValue),"unknown field " + keyValue); }
     }
-    obligation(v_remaining == 0,"missing fields from required set " + v_required);
+    obligation(remaining == 0,"missing fields from required set " + requiredValue);
 }
 
-void itemsOf(json.Document w_doc,json.Node w_list,List<weak json.Node> w_items) {
-    obligation(w_doc?.kind(w_list) == json.Kind.Array,"expected array");
-    json.Node w_cursor = w_doc?.first(w_list);
-    while (w_cursor != null) {
-        json.Node w_item = w_cursor;
-        w_items?.add(w_item);
-        w_cursor = w_doc?.next(w_list,w_item);
+void itemsOf(weak json.Document doc,weak json.Node listView,weak List<weak json.Node> itemsView) {
+    obligation((doc?.kind(listView) ?? throw ReviewError("expired input")) == json.Kind.Array,"expected array");
+    weak json.Node cursorView = doc?.first(listView);
+    while (cursorView != null) {
+        weak json.Node itemView = cursorView;
+        itemsView?.add(itemView);
+        cursorView = doc?.next(listView,itemView);
     }
 }
 
-weak json.Node policyItem(json.Document w_doc,json.Node w_list,int64 v_index) {
-    obligation(v_index >= 0 && w_doc?.kind(w_list) == json.Kind.Array,"bad parameter index");
-    json.Node w_cursor = w_doc?.first(w_list);
-    while (v_index > 0 && w_cursor != null) {
-        w_cursor = w_doc?.next(w_list,w_cursor);
-        v_index = v_index-1;
+weak json.Node policyItem(weak json.Document doc,weak json.Node listView,int64 indexValue) {
+    obligation(indexValue >= 0 && (doc?.kind(listView) ?? throw ReviewError("expired input")) == json.Kind.Array,"bad parameter index");
+    weak json.Node cursorView = doc?.first(listView);
+    while (indexValue > 0 && cursorView != null) {
+        cursorView = doc?.next(listView,cursorView);
+        indexValue = indexValue-1;
     }
-    return requiredNode(w_cursor, "bad handle parameter");
+    return requiredNode(cursorView, "bad handle parameter");
 }
 
-bool cIdentifier(string v_key) { return v_key != "" && identifier("x"+v_key) && !"0123456789".contains(v_key.slice(0,1)); }
+bool cIdentifier(string keyValue) { return keyValue != "" && identifier("x"+keyValue) && !"0123456789".contains(keyValue.slice(0,1)); }
 
-bool cInteger(string v_value) {
-    int64? v_number = v_value.tryParseInt64();
-    return v_number != null && (v_number ?? 0) >= -2147483648 && (v_number ?? 0) <= 2147483647;
+bool cInteger(string valueData) {
+    int64 numberValue = numberOr(valueData, 2147483648);
+    return numberValue >= -2147483648 && numberValue <= 2147483647;
 }
 
-weak json.Node measuredRecord(json.Document w_report,json.Node w_api,string v_tag,bool v_union) {
-    string v_prefix = "struct ";
-    if (v_union) { v_prefix = "union "; }
-    string v_failure = "expected a named, unpacked " + v_prefix.trim() + " with verified layout: " + v_tag;
-    json.Node w_row = requiredNode(w_report?.child(w_api,v_tag), v_failure);
-    obligation(v_tag.startsWith(v_prefix) && cIdentifier(v_tag.trimPrefix(v_prefix)) &&
-        w_report?.child(w_row,"layout") != null && w_report?.child(w_row,"attributes") == null,v_failure);
-    List<weak json.Node> s_fields = new List<weak json.Node>();
-    List<weak json.Node> w_ref_fields = s_fields;
-    itemsOf(w_report,field(w_report,w_row,"fields"),w_ref_fields);
-    obligation(s_fields.count() > 0,v_failure);
-    for (json.Node w_field in s_fields) {
-        obligation(cIdentifier(property(w_report,w_field,"name")) && w_report?.child(w_field,"attributes") == null,
-            "anonymous or attributed field in " + v_tag);
+weak json.Node measuredRecord(weak json.Document reportView,weak json.Node apiView,string tagValue,bool unionValue) {
+    string prefixValue = "struct ";
+    if (unionValue) { prefixValue = "union "; }
+    string failureValue = "expected a named, unpacked " + prefixValue.trim() + " with verified layout: " + tagValue;
+    weak json.Node row = requiredNode(reportView?.child(apiView,tagValue), failureValue);
+    obligation(tagValue.startsWith(prefixValue) && cIdentifier(tagValue.trimPrefix(prefixValue)) &&
+        reportView?.child(row,"layout") != null && reportView?.child(row,"attributes") == null,failureValue);
+    own List<weak json.Node> fieldsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> ref_fields = &fieldsOwner;
+    itemsOf(reportView,field(reportView,row,"fields"),ref_fields);
+    obligation(fieldsOwner.count() > 0,failureValue);
+    for (weak json.Node fieldView in fieldsOwner) {
+        obligation(cIdentifier(property(reportView,fieldView,"name")) && reportView?.child(fieldView,"attributes") == null,
+            "anonymous or attributed field in " + tagValue);
     }
-    return w_row;
+    return row;
 }
 
-weak json.Node measuredMember(json.Document w_doc,json.Node w_row,string v_name) {
-    json.Node w_fields = field(w_doc,w_row,"fields");
-    json.Node w_cursor = w_doc?.first(w_fields);
-    while (w_cursor != null) {
-        json.Node w_member = w_cursor;
-        if (property(w_doc,w_member,"name") == v_name) { return w_member; }
-        w_cursor = w_doc?.next(w_fields,w_member);
+weak json.Node measuredMember(weak json.Document doc,weak json.Node row,string nameValue) {
+    weak json.Node fieldsView = field(doc,row,"fields");
+    weak json.Node cursorView = doc?.first(fieldsView);
+    while (cursorView != null) {
+        weak json.Node memberView = cursorView;
+        if (property(doc,memberView,"name") == nameValue) { return memberView; }
+        cursorView = doc?.next(fieldsView,memberView);
     }
-    throw ReviewError("missing typed member " + v_name);
+    throw ReviewError("missing typed member " + nameValue);
 }
 
-string recordName(string v_tag) {
-    obligation(v_tag.startsWith("struct ") && cIdentifier(v_tag.trimPrefix("struct ")),"invalid record name");
-    return "Bound_" + v_tag.trimPrefix("struct ");
+string recordName(string tagValue) {
+    obligation(tagValue.startsWith("struct ") && cIdentifier(tagValue.trimPrefix("struct ")),"invalid record name");
+    return "Bound_" + tagValue.trimPrefix("struct ");
 }
 
-int64 singleBound(json.Document w_doc,json.Node w_type,string v_reason) {
-    json.Node w_list = field(w_doc,w_type,"array_bounds");
-    json.Node w_bound = requiredNode(w_doc?.first(w_list), v_reason);
-    int64 v_n = fragment(w_doc,w_bound).tryParseInt64() ?? throw ReviewError(v_reason);
-    obligation(v_n > 0 && w_doc?.next(w_list,w_bound) == null,v_reason);
-    return v_n;
+int64 singleBound(weak json.Document doc,weak json.Node typeView,string reasonValue) {
+    weak json.Node listView = field(doc,typeView,"array_bounds");
+    weak json.Node boundView = requiredNode(doc?.first(listView), reasonValue);
+    int64 nValue = requiredNumber(fragment(doc,boundView), reasonValue);
+    obligation(nValue > 0 && doc?.next(listView,boundView) == null,reasonValue);
+    return nValue;
 }
 
 class RecordVisit {
-    string v_name;
-    bool v_done;
+    string nameValue;
+    bool done;
 
-    constructor(string v_name, bool v_done) {
-        this.v_name = v_name;
-        this.v_done = v_done;
+    constructor(string nameValue, bool done) {
+        this.nameValue = nameValue;
+        this.done = done;
     }
 }
 
 // Walk dependencies explicitly. No recursive Meo call or native pointer is
 // needed to plan a by-value record. Only completed declarations are reusable.
-void declareRecord(json.Document w_doc,json.Node w_api,string v_tag,List<embed Option> w_output) {
-    List<embed RecordVisit> s_stack = new List<embed RecordVisit>();
-    Set<string> s_seen = new Set<string>();
-    Set<string> s_active = new Set<string>();
-    for (Option w_prior in w_output) { s_seen.add((w_prior?.v_key ?? throw ReviewError("expired Option"))); }
-    s_stack.add(new RecordVisit(v_tag,false));
-    while (s_stack.count() != 0) {
-        int64 v_last = s_stack.count()-1;
-        RecordVisit w_step = s_stack[v_last];
-        string v_current = (w_step?.v_name ?? throw ReviewError("expired RecordVisit"));
-        bool v_done = (w_step?.v_done ?? throw ReviewError("expired RecordVisit"));
-        s_stack.removeAt(v_last);
-        if (s_seen.contains(v_current)) { continue; }
-        json.Node w_row = measuredRecord(w_doc,w_api,v_current,false);
-        List<weak json.Node> s_fields = new List<weak json.Node>();
-        List<weak json.Node> w_ref_fields = s_fields;
-        itemsOf(w_doc,field(w_doc,w_row,"fields"),w_ref_fields);
-        if (!v_done) {
-            obligation(!s_active.contains(v_current),"recursive record layout");
-            s_active.add(v_current);
-            s_stack.add(new RecordVisit(v_current,true));
-            int64 v_i = s_fields.count();
-            while (v_i > 0) {
-                v_i = v_i-1;
-                json.Node w_info = w_doc?.child(s_fields[v_i],"type");
-                if (w_info == null) { continue; }
-                json.Node w_inner = nodeOr(w_info, w_row);
-                if (part(w_doc,w_inner,"pointer_depth") == "0" && part(w_doc,w_inner,"array_bounds") == "[]" &&
-                    w_doc?.child(w_inner,"tag") != null) { s_stack.add(new RecordVisit(property(w_doc,w_inner,"tag"),false)); }
+void declareRecord(weak json.Document doc,weak json.Node apiView,string tagValue,weak List<embed Option> outputView) {
+    own List<embed RecordVisit> stack = new List<embed RecordVisit>();
+    own Set<string> seenOwner = new Set<string>();
+    own Set<string> activeOwner = new Set<string>();
+    for (weak Option prior in outputView) { seenOwner.add((prior?.keyValue ?? throw ReviewError("expired Option"))); }
+    stack.add(new RecordVisit(tagValue,false));
+    while (stack.count() != 0) {
+        int64 lastValue = stack.count()-1;
+        weak RecordVisit stepView = &stack[lastValue];
+        string current = (stepView?.nameValue ?? throw ReviewError("expired RecordVisit"));
+        bool done = (stepView?.done ?? throw ReviewError("expired RecordVisit"));
+        stack.removeAt(lastValue);
+        if (seenOwner.contains(current)) { continue; }
+        weak json.Node row = measuredRecord(doc,apiView,current,false);
+        own List<weak json.Node> fieldsOwner = new List<weak json.Node>();
+        weak List<weak json.Node> ref_fields = &fieldsOwner;
+        itemsOf(doc,field(doc,row,"fields"),ref_fields);
+        if (!done) {
+            obligation(!activeOwner.contains(current),"recursive record layout");
+            activeOwner.add(current);
+            stack.add(new RecordVisit(current,true));
+            int64 iValue = fieldsOwner.count();
+            while (iValue > 0) {
+                iValue = iValue-1;
+                weak json.Node infoView = doc?.child(fieldsOwner[iValue],"type");
+                if (infoView == null) { continue; }
+                weak json.Node innerView = nodeOr(infoView, row);
+                if (part(doc,innerView,"pointer_depth") == "0" && part(doc,innerView,"array_bounds") == "[]" &&
+                    doc?.child(innerView,"tag") != null) { stack.add(new RecordVisit(property(doc,innerView,"tag"),false)); }
             }
             continue;
         }
-        List<string> s_lines = new List<string>();
-        s_lines.add("extern \"C\" struct " + recordName(v_current) + " as " + quoted(v_current) + " {");
-        for (json.Node w_field in s_fields) {
-            string v_name = property(w_doc,w_field,"name");
-            string v_key = v_current + "." + v_name;
-            string v_reason = v_key + " needs an adapter for its storage or qualification";
-            json.Node w_type = requiredNode(w_doc?.child(w_field,"type"), v_reason);
-            obligation(part(w_doc,w_type,"pointer_depth") == "0" && part(w_doc,w_type,"qualifiers") == "[]" &&
-                w_doc?.child(w_type,"unresolved") == null,v_reason);
-            string v_base = property(w_doc,w_type,"base");
-            string v_spelling = "";
-            if (part(w_doc,w_type,"array_bounds") != "[]") {
-                string v_boundError = v_key + " needs a checked adapter for this array shape";
-                int64 v_n = singleBound(w_doc,w_type,v_boundError);
-                if (v_base == "unsigned char" && part(w_doc,w_type,"typedefs").contains("\"uint8_t\"")) { v_spelling = "uint8"; }
-                else { obligation(v_base == "int",v_boundError); v_spelling = "c_int"; }
-                v_spelling = v_spelling + "[" + v_n.toString() + "]";
-            } else if (w_doc?.child(w_type,"tag") != null) { v_spelling = recordName(property(w_doc,w_type,"tag")); }
+        own List<string> linesOwner = new List<string>();
+        linesOwner.add("extern \"C\" struct " + recordName(current) + " as " + quoted(current) + " {");
+        for (weak json.Node fieldView in fieldsOwner) {
+            string nameValue = property(doc,fieldView,"name");
+            string keyValue = current + "." + nameValue;
+            string reasonValue = keyValue + " needs an adapter for its storage or qualification";
+            weak json.Node typeView = requiredNode(doc?.child(fieldView,"type"), reasonValue);
+            obligation(part(doc,typeView,"pointer_depth") == "0" && part(doc,typeView,"qualifiers") == "[]" &&
+                doc?.child(typeView,"unresolved") == null,reasonValue);
+            string baseValue = property(doc,typeView,"base");
+            string spellingValue = "";
+            if (part(doc,typeView,"array_bounds") != "[]") {
+                string boundError = keyValue + " needs a checked adapter for this array shape";
+                int64 nValue = singleBound(doc,typeView,boundError);
+                if (baseValue == "unsigned char" && part(doc,typeView,"typedefs").contains("\"uint8_t\"")) { spellingValue = "uint8"; }
+                else { obligation(baseValue == "int",boundError); spellingValue = "c_int"; }
+                spellingValue = spellingValue + "[" + nValue.toString() + "]";
+            } else if (doc?.child(typeView,"tag") != null) { spellingValue = recordName(property(doc,typeView,"tag")); }
             else {
-                try { v_spelling = directType(v_base); }
-                catch (ReviewError v_invalid) { throw ReviewError("unsupported scalar " + v_key); }
-                try { v_spelling = directType(textField(w_doc,w_type,"spelling")); }
-                catch (ReviewError v_alias) { v_spelling = directType(v_base); }
+                try { spellingValue = directType(baseValue); }
+                catch (ReviewError invalidValue) { throw ReviewError("unsupported scalar " + keyValue); }
+                try { spellingValue = directType(textField(doc,typeView,"spelling")); }
+                catch (ReviewError aliasValue) { spellingValue = directType(baseValue); }
             }
-            s_lines.add("    " + v_spelling + " v_" + v_name + " as " + quoted(v_name) + ";");
+            linesOwner.add("    " + spellingValue + " " + nameValue + " as " + quoted(nameValue) + ";");
         }
-        s_lines.add("}");
-        w_output?.add(new Option(v_current,s_lines.join("\n")));
-        s_active.remove(v_current);
-        s_seen.add(v_current);
+        linesOwner.add("}");
+        outputView?.add(new Option(current,linesOwner.join("\n")));
+        activeOwner.remove(current);
+        seenOwner.add(current);
     }
 }
 
-bool intLeaf(json.Document w_doc,json.Node w_type) {
-    return property(w_doc,w_type,"base") == "int" && part(w_doc,w_type,"pointer_depth") == "0" &&
-           part(w_doc,w_type,"array_bounds") == "[]" && part(w_doc,w_type,"qualifiers") == "[]";
+bool intLeaf(weak json.Document doc,weak json.Node typeView) {
+    return property(doc,typeView,"base") == "int" && part(doc,typeView,"pointer_depth") == "0" &&
+           part(doc,typeView,"array_bounds") == "[]" && part(doc,typeView,"qualifiers") == "[]";
 }
 
-void checkedPath(json.Document w_doc,json.Node w_api,string v_root,json.Document w_config,json.Node w_spec) {
-    List<weak json.Node> s_path = new List<weak json.Node>();
-    List<weak json.Node> w_path = s_path;
-    itemsOf(w_config,field(w_config,w_spec,"path"),w_path);
-    obligation(s_path.count() >= 1 && s_path.count() <= 16,"expected named field path");
-    string v_tag = v_root;
-    bool v_union = false;
-    int64 v_i = 0;
-    for (json.Node w_key in s_path) {
-        string v_name = w_config?.value(w_key) ?? "";
-        obligation(cIdentifier(v_name) && w_config?.kind(w_key) == json.Kind.Text,"expected named field path");
-        json.Node w_row = measuredRecord(w_doc,w_api,v_tag,v_union);
-        json.Node w_item = w_row;
-        try { w_item = measuredMember(w_doc,w_row,v_name); }
-        catch (ReviewError v_missing) { throw ReviewError("missing field " + v_tag + "." + v_name); }
-        v_i = v_i+1;
-        bool v_last = v_i == s_path.count();
-        if (w_doc?.child(w_item,"width_bits") != null) {
-            int64 v_width = part(w_doc,w_item,"width_bits").parseInt64();
-            obligation(v_last && v_width > 0 && v_width <= 32 && part(w_doc,w_item,"storage_bits") == "32" &&
-                property(w_doc,w_item,"representation") == "unsigned int","expected a named unsigned int bitfield");
+void checkedPath(weak json.Document doc,weak json.Node apiView,string rootValue,weak json.Document config,weak json.Node spec) {
+    own List<weak json.Node> pathOwner = new List<weak json.Node>();
+    weak List<weak json.Node> pathView = &pathOwner;
+    itemsOf(config,field(config,spec,"path"),pathView);
+    obligation(pathOwner.count() >= 1 && pathOwner.count() <= 16,"expected named field path");
+    string tagValue = rootValue;
+    bool unionValue = false;
+    int64 iValue = 0;
+    for (weak json.Node keyView in pathOwner) {
+        string nameValue = config?.value(keyView) ?? "";
+        obligation(cIdentifier(nameValue) && (config?.kind(keyView) ?? throw ReviewError("expired input")) == json.Kind.Text,"expected named field path");
+        weak json.Node row = measuredRecord(doc,apiView,tagValue,unionValue);
+        weak json.Node itemView = row;
+        try { itemView = measuredMember(doc,row,nameValue); }
+        catch (ReviewError missingValue) { throw ReviewError("missing field " + tagValue + "." + nameValue); }
+        iValue = iValue+1;
+        bool lastValue = iValue == pathOwner.count();
+        if (doc?.child(itemView,"width_bits") != null) {
+            int64 widthValue = part(doc,itemView,"width_bits").parseInt64();
+            obligation(lastValue && widthValue > 0 && widthValue <= 32 && part(doc,itemView,"storage_bits") == "32" &&
+                property(doc,itemView,"representation") == "unsigned int","expected a named unsigned int bitfield");
             break;
         }
-        string v_reason = "unexpected pointer or qualifier in " + v_tag + "." + v_name;
-        json.Node w_type = requiredNode(w_doc?.child(w_item,"type"), v_reason);
-        obligation(part(w_doc,w_type,"pointer_depth") == "0" && part(w_doc,w_type,"qualifiers") == "[]" &&
-            w_doc?.child(w_type,"unresolved") == null,v_reason);
-        if (part(w_doc,w_type,"array_bounds") != "[]") {
-            final int64 v_n = singleBound(w_doc,w_type,"expected one fixed scalar array bound");
-            obligation(v_last,"expected one fixed scalar array bound");
+        string reasonValue = "unexpected pointer or qualifier in " + tagValue + "." + nameValue;
+        weak json.Node typeView = requiredNode(doc?.child(itemView,"type"), reasonValue);
+        obligation(part(doc,typeView,"pointer_depth") == "0" && part(doc,typeView,"qualifiers") == "[]" &&
+            doc?.child(typeView,"unresolved") == null,reasonValue);
+        if (part(doc,typeView,"array_bounds") != "[]") {
+            final int64 nValue = singleBound(doc,typeView,"expected one fixed scalar array bound");
+            obligation(lastValue,"expected one fixed scalar array bound");
         }
-        if (v_last) { obligation(property(w_doc,w_type,"base") == "int","expected C int leaf"); break; }
-        v_tag = property(w_doc,w_type,"tag");
-        if (v_tag.startsWith("union ")) {
-            obligation(!v_union && v_i == 1 && s_path.count() == 2 && cInteger(part(w_config,w_spec,"equals")) &&
-                w_config?.child(w_spec,"tag") != null,"union access requires a reviewed tag and value");
-            json.Node w_disc = measuredMember(w_doc,w_row,property(w_config,w_spec,"tag"));
-            obligation(intLeaf(w_doc,field(w_doc,w_disc,"type")),"expected an integer discriminator");
-            v_union = true;
+        if (lastValue) { obligation(property(doc,typeView,"base") == "int","expected C int leaf"); break; }
+        tagValue = property(doc,typeView,"tag");
+        if (tagValue.startsWith("union ")) {
+            obligation(!unionValue && iValue == 1 && pathOwner.count() == 2 && cInteger(part(config,spec,"equals")) &&
+                config?.child(spec,"tag") != null,"union access requires a reviewed tag and value");
+            weak json.Node disc = measuredMember(doc,row,property(config,spec,"tag"));
+            obligation(intLeaf(doc,field(doc,disc,"type")),"expected an integer discriminator");
+            unionValue = true;
         }
     }
-    obligation(v_union || (w_config?.child(w_spec,"tag") == null && w_config?.child(w_spec,"equals") == null),"unexpected union decision");
+    obligation(unionValue || (config?.child(spec,"tag") == null && config?.child(spec,"equals") == null),"unexpected union decision");
 }
 
-void planAccessors(json.Document w_report,json.Node w_api,json.Node w_fn,json.Document w_doc,json.Node w_specs,
-                   string v_slots,List<embed Option> w_exports) {
-    json.Document s_decisions = new json.Document("{"+v_slots+"}",v_documentLimit,v_documentLimit,100);
-    json.Document w_ref_decisions = s_decisions;
-    json.Node w_params = field(w_ref_decisions,s_decisions.root(),"parameters");
-    List<weak json.Node> s_specs = new List<weak json.Node>();
-    List<weak json.Node> w_ref_specs = s_specs;
-    itemsOf(w_doc,w_specs,w_ref_specs);
-    obligation(s_specs.count() != 0,"expected field accessor decisions");
-    Set<string> s_names = new Set<string>();
-    for (Option w_export in w_exports) { s_names.add((w_export?.v_key ?? throw ReviewError("expired Option"))); }
-    for (json.Node w_spec in s_specs) {
-        policyFields(w_doc,w_spec,"parameter name path mode","tag equals");
-        string v_name = property(w_doc,w_spec,"name");
-        obligation(identifier(v_name) && !s_names.contains(v_name),"invalid or duplicate accessor name");
-        s_names.add(v_name);
-        int64 v_index = part(w_doc,w_spec,"parameter").tryParseInt64() ?? throw ReviewError("bad handle parameter");
-        json.Node w_choice = field(w_ref_decisions,policyItem(w_ref_decisions,w_params,v_index),"decision");
-        obligation(property(w_ref_decisions,w_choice,"kind") == "borrow" && part(w_ref_decisions,w_choice,"nullable") == "false" &&
-            property(w_ref_decisions,w_choice,"direction") == "inout","expected an exclusive non-null mutable borrow");
-        string v_mode = property(w_doc,w_spec,"mode");
-        obligation(v_mode == "get" || v_mode == "set","expected get or set");
-        json.Node w_type = policyItem(w_report,field(w_report,w_fn,"parameters"),v_index);
-        checkedPath(w_report,w_api,property(w_report,w_type,"tag"),w_doc,w_spec);
-        w_exports?.add(new Option(v_name,"meo_field_"+v_name));
+void planAccessors(weak json.Document reportView,weak json.Node apiView,weak json.Node fn,weak json.Document doc,weak json.Node specsView,
+                   string slotsValue,weak List<embed Option> exportsView) {
+    own json.Document decisionsOwner = new json.Document("{"+slotsValue+"}",documentLimit,documentLimit,100);
+    weak json.Document ref_decisions = &decisionsOwner;
+    weak json.Node params = field(ref_decisions,decisionsOwner.root(),"parameters");
+    own List<weak json.Node> specs = new List<weak json.Node>();
+    weak List<weak json.Node> ref_specs = &specs;
+    itemsOf(doc,specsView,ref_specs);
+    obligation(specs.count() != 0,"expected field accessor decisions");
+    own Set<string> namesOwner = new Set<string>();
+    for (weak Option exportView in exportsView) { namesOwner.add((exportView?.keyValue ?? throw ReviewError("expired Option"))); }
+    for (weak json.Node spec in specs) {
+        policyFields(doc,spec,"parameter name path mode","tag equals");
+        string nameValue = property(doc,spec,"name");
+        obligation(identifier(nameValue) && !namesOwner.contains(nameValue),"invalid or duplicate accessor name");
+        namesOwner.add(nameValue);
+        int64 indexValue = requiredNumber(part(doc,spec,"parameter"), "bad handle parameter");
+        weak json.Node choice = field(ref_decisions,policyItem(ref_decisions,params,indexValue),"decision");
+        obligation(property(ref_decisions,choice,"kind") == "borrow" && part(ref_decisions,choice,"nullable") == "false" &&
+            property(ref_decisions,choice,"direction") == "inout","expected an exclusive non-null mutable borrow");
+        string modeValue = property(doc,spec,"mode");
+        obligation(modeValue == "get" || modeValue == "set","expected get or set");
+        weak json.Node typeView = policyItem(reportView,field(reportView,fn,"parameters"),indexValue);
+        checkedPath(reportView,apiView,property(reportView,typeView,"tag"),doc,spec);
+        exportsView?.add(new Option(nameValue,"meo_field_"+nameValue));
     }
 }
 
-weak json.Node layoutRow(json.Document w_doc,json.Node w_api,string v_tag,bool v_union) {
-    json.Node w_row = measuredRecord(w_doc,w_api,v_tag,v_union);
-    List<weak json.Node> s_fields = new List<weak json.Node>();
-    List<weak json.Node> w_ref_fields = s_fields;
-    itemsOf(w_doc,field(w_doc,w_row,"fields"),w_ref_fields);
-    for (json.Node w_field in s_fields) {
-        obligation(w_doc?.child(w_field,"width_bits") == null && w_doc?.child(w_field,"offset_bits") != null,
-            "unnamed fields and bitfields unsupported in " + v_tag);
+weak json.Node layoutRow(weak json.Document doc,weak json.Node apiView,string tagValue,bool unionValue) {
+    weak json.Node row = measuredRecord(doc,apiView,tagValue,unionValue);
+    own List<weak json.Node> fieldsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> ref_fields = &fieldsOwner;
+    itemsOf(doc,field(doc,row,"fields"),ref_fields);
+    for (weak json.Node fieldView in fieldsOwner) {
+        obligation(doc?.child(fieldView,"width_bits") == null && doc?.child(fieldView,"offset_bits") != null,
+            "unnamed fields and bitfields unsupported in " + tagValue);
     }
-    return w_row;
+    return row;
 }
 
-void taggedResult(json.Document w_doc,json.Node w_api,string v_tag,json.Document w_spec,json.Node w_result) {
-    json.Node w_row = layoutRow(w_doc,w_api,v_tag,false);
-    json.Node w_disc = field(w_doc,measuredMember(w_doc,w_row,property(w_spec,w_result,"tag")),"type");
-    json.Node w_payload = field(w_doc,measuredMember(w_doc,w_row,property(w_spec,w_result,"payload")),"type");
-    obligation(part(w_doc,w_payload,"pointer_depth") == "0" && part(w_doc,w_payload,"array_bounds") == "[]" &&
-        property(w_doc,w_payload,"tag").startsWith("union "),"expected a named union field");
-    json.Node w_union = layoutRow(w_doc,w_api,property(w_doc,w_payload,"tag"),true);
-    json.Node w_member = field(w_doc,measuredMember(w_doc,w_union,property(w_spec,w_result,"member")),"type");
-    obligation(intLeaf(w_doc,w_disc) && intLeaf(w_doc,w_member),"tag and member must be C int");
+void taggedResult(weak json.Document doc,weak json.Node apiView,string tagValue,weak json.Document spec,weak json.Node resultView) {
+    weak json.Node row = layoutRow(doc,apiView,tagValue,false);
+    weak json.Node disc = field(doc,measuredMember(doc,row,property(spec,resultView,"tag")),"type");
+    weak json.Node payloadView = field(doc,measuredMember(doc,row,property(spec,resultView,"payload")),"type");
+    obligation(part(doc,payloadView,"pointer_depth") == "0" && part(doc,payloadView,"array_bounds") == "[]" &&
+        property(doc,payloadView,"tag").startsWith("union "),"expected a named union field");
+    weak json.Node unionView = layoutRow(doc,apiView,property(doc,payloadView,"tag"),true);
+    weak json.Node memberView = field(doc,measuredMember(doc,unionView,property(spec,resultView,"member")),"type");
+    obligation(intLeaf(doc,disc) && intLeaf(doc,memberView),"tag and member must be C int");
 }
 
-string recordPreview(json.Document w_report,json.Node w_api,json.Node w_fn,json.Document w_decisions,json.Node w_choice,
-                    string v_slots,List<embed Option> w_exports) {
-    List<weak json.Node> s_types = new List<weak json.Node>();
-    List<weak json.Node> w_types = s_types;
-    s_types.add(field(w_report,w_fn,"result"));
-    itemsOf(w_report,field(w_report,w_fn,"parameters"),w_types);
-    List<embed Option> s_decls = new List<embed Option>();
-    List<embed Option> w_decls = s_decls;
-    json.Document s_checks = new json.Document("{" + v_slots + "}",v_documentLimit,v_documentLimit,100);
-    json.Document w_checks = s_checks;
-    json.Node w_result = field(w_checks,field(w_checks,s_checks.root(),"result"),"decision");
-    bool v_first = true;
-    for (json.Node w_type in s_types) {
-        if (v_first && property(w_checks,w_result,"kind") == "tagged") {
-            taggedResult(w_report,w_api,property(w_report,w_type,"tag"),w_checks,w_result);
-            v_first = false;
+string recordPreview(weak json.Document reportView,weak json.Node apiView,weak json.Node fn,weak json.Document decisionsView,weak json.Node choice,
+                    string slotsValue,weak List<embed Option> exportsView) {
+    own List<weak json.Node> types = new List<weak json.Node>();
+    weak List<weak json.Node> typesView = &types;
+    types.add(field(reportView,fn,"result"));
+    itemsOf(reportView,field(reportView,fn,"parameters"),typesView);
+    own List<embed Option> declsOwner = new List<embed Option>();
+    weak List<embed Option> decls = &declsOwner;
+    own json.Document checksOwner = new json.Document("{" + slotsValue + "}",documentLimit,documentLimit,100);
+    weak json.Document checks = &checksOwner;
+    weak json.Node resultView = field(checks,field(checks,checksOwner.root(),"result"),"decision");
+    bool firstValue = true;
+    for (weak json.Node typeView in types) {
+        if (firstValue && property(checks,resultView,"kind") == "tagged") {
+            taggedResult(reportView,apiView,property(reportView,typeView,"tag"),checks,resultView);
+            firstValue = false;
             continue;
         }
-        v_first = false;
-        if (part(w_report,w_type,"pointer_depth") == "0" && w_report?.child(w_type,"tag") != null) {
-            declareRecord(w_report,w_api,property(w_report,w_type,"tag"),w_decls);
+        firstValue = false;
+        if (part(reportView,typeView,"pointer_depth") == "0" && reportView?.child(typeView,"tag") != null) {
+            declareRecord(reportView,apiView,property(reportView,typeView,"tag"),decls);
         }
     }
-    json.Node w_specs = w_decisions?.child(w_choice,"accessors");
-    if (w_specs != null) {
-        planAccessors(w_report,w_api,w_fn,w_decisions,w_specs,v_slots,w_exports);
-        List<embed Option> s_data = new List<embed Option>();
-        List<embed Option> w_data = s_data;
-        for (Option w_export in w_exports) { s_data.add(new Option((w_export?.v_key ?? throw ReviewError("expired Option")),quoted((w_export?.v_value ?? throw ReviewError("expired Option"))))); }
-        return ",\"exports\":" + pairsObject(w_data);
+    weak json.Node specsView = decisionsView?.child(choice,"accessors");
+    if (specsView != null) {
+        planAccessors(reportView,apiView,fn,decisionsView,specsView,slotsValue,exportsView);
+        own List<embed Option> dataOwner = new List<embed Option>();
+        weak List<embed Option> dataView = &dataOwner;
+        for (weak Option exportView in exportsView) { dataOwner.add(new Option((exportView?.keyValue ?? throw ReviewError("expired Option")),quoted((exportView?.valueData ?? throw ReviewError("expired Option"))))); }
+        return ",\"exports\":" + pairsObject(dataView);
     }
     return "";
 }

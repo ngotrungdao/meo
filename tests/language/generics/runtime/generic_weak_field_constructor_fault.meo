@@ -1,18 +1,18 @@
 class Note {}
 class Observer<T : object> {
-    T w_item;
-    string v_label;
+    weak T itemView;
+    string labelValue;
 
-    constructor(T w_input) {
-        this.w_item = w_input;
-        this.v_label = `observation:${7}`;
-        int64 v_zero;
-        int64 v_fault = 1 / v_zero;
+    constructor(weak T inputView) {
+        this.itemView = inputView;
+        this.labelValue = `observation:${7}`;
+        int64 zeroValue;
+        int64 fault = 1 / zeroValue;
     }
 }
 
 void main() {
-    Note s_note = new Note();
-    Note w_note = s_note;
-    Observer<Note> s_observer = new Observer<Note>(w_note);
+    own Note noteOwner = new Note();
+    weak Note noteView = &noteOwner;
+    own Observer<Note> observer = new Observer<Note>(noteView);
 }

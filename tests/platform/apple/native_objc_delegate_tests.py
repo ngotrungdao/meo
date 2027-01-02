@@ -123,9 +123,9 @@ def managed(compiler, pkg, folder):
     before = digest(folder / "program.c")
     put(folder / "reject.meo", bindings + """
 void main() { unsafe {
-    NativeResource s_item = new NativeResource(null, mb_release_WeakPanel);
-    mb_WeakPanel_c_newWithValue_(3, s_item);
-    mb_StrongPanel_i_score(s_item);
+    own NativeResource itemOwner = new NativeResource(null, mb_release_WeakPanel);
+    mb_WeakPanel_c_newWithValue_(3, itemOwner);
+    mb_StrongPanel_i_score(itemOwner);
 } }""")
     run(*cmd, "reject.meo", "program.c", cwd=folder, error="identical native pointee type")
     if digest(folder / "program.c") != before:

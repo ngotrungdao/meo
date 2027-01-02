@@ -1,6 +1,6 @@
 class Node {
-    int64 v_value;
-    void update() { this.v_value = 7; }
+    int64 valueData;
+    void update() { this.valueData = 7; }
 }
 
 void main() {}

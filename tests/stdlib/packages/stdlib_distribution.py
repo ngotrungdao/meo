@@ -143,7 +143,7 @@ def check_standalone(root, compiler):
         ("import std.console;", ""),
         ("import std.console;", 'console.write("ok");'),
         ("import builtin.console as old; import std.console as io;",
-         'io.writeAsync(old.readLineAsync() ?? "EOF");'),
+         'old.LineResult line = old.readLineAsync(); io.writeAsync(line.value);'),
     ):
         expected = b"meoConsoleArm(" if "Async" in body else b"meoConsoleWrite("
         source.write_text(f"module app; {imports} void main() {{ {body} }}")
@@ -217,7 +217,7 @@ int main(void) {
     if (MEO_DISABLE_FILESYSTEM != 4 || MEO_DISABLE_PROCESS != 8 ||
         MEO_DISABLE_FILESYSTEM_CALLABLES != 16 || MEO_DISABLE_PROCESS_CHILDREN != 32) return 6;
     const char *fs = "module app; import std.filesystem { createFile }; "
-                     "alias Action = void Function(string); void main() { Action v_action = createFile; }";
+                     "alias Action = void Function(string); void main() { Action actionValue = createFile; }";
     const char *process = "module app; import builtin.process; void main() { process.argumentCount(); }";
     if (!flags(fs, 4, 0) || !flags(fs, 16, 1) || !flags(process, 8, 0) ||
         !flags(process, 32, 1) || !flags(process, 0, 1)) return 7;
@@ -233,9 +233,9 @@ int main(void) {
     if (fclose(scratch)) return 5;
     return !meo_generate("legacy.meo",
         "module legacy; import builtin.console as io; import builtin.native as n; "
-        "void main() { n.Utf8Decoder s_d = new n.Utf8Decoder(); "
-        "NativeBuffer s_b = new NativeBuffer(1); s_b[0] = 65; "
-        "NativeBuffer w_b = s_b; io.write(s_d.decode(w_b, 0, 1)); s_d.finish(); }", stdout, 1);
+        "void main() { own n.Utf8Decoder dOwner = new n.Utf8Decoder(); "
+        "own NativeBuffer bOwner = new NativeBuffer(1); bOwner[0] = 65; "
+        "weak NativeBuffer bView = bOwner; io.write(dOwner.decode(bView, 0, 1)); dOwner.finish(); }", stdout, 1);
 }
 """)
     includes = [ROOT / name for name in ("compiler/include", "compiler/src", "compiler/src/core", "driver", "runtime")]

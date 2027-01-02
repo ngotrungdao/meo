@@ -72,7 +72,7 @@ def check_project(compiler, scratch):
         factory = '''module async_package;
 import std.net;
 void main() {
-    net.TcpListener s_listener = net.listen("127.0.0.1");
+    own net.TcpListener listener = net.listen("127.0.0.1");
 }
 '''
         source.write_text(factory, encoding="utf-8")
@@ -84,20 +84,20 @@ void main() {
         # Exercise both direct and receiver factory lowering without opening
         # a socket. A prior rejected factory must leave no provider state.
         source.write_text(factory.replace('"127.0.0.1");', '"127.0.0.1", 0);\n'
-                                          '    net.TcpStream s_peer = s_listener.acceptAsync(1);'),
+                                          '    own net.TcpStream peerOwner = listener.acceptAsync(1);'),
                           encoding="utf-8")
         invoke("check")
         invoke("build")
         source.write_text("""module async_package;
 import std.net;
 void main() {
-    net.TcpListener s_listener = net.listen("127.0.0.1", 0);
-    net.TcpStream s_peer = s_listener.acceptAsync(1);
-    Task<void> s_handler = async { s_peer.close(); };
-    await s_handler;
+    own net.TcpListener listener = net.listen("127.0.0.1", 0);
+    own net.TcpStream peerOwner = listener.acceptAsync(1);
+    own Task<void> handler = async { peerOwner.close(); };
+    await handler;
 }
 """, encoding="utf-8")
-        invoke("check", error="closure cannot capture strong owner 's_peer'")
+        invoke("check", error="closure cannot capture strong owner 'peerOwner'")
     print("PASS async package project, suspension and capture diagnostics, rollback", flush=True)
 
 

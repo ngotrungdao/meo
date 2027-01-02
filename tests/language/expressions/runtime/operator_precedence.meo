@@ -1,31 +1,31 @@
 import std.console { print }; flags Bits : uint8 { A, B, C }
 class Base {}
-class Item extends Base { int64 v_number; }
-int64 read({int64 v_number}) { return v_number; }
-int64 x(int64 v_n) { return v_n * 2; }
+class Item extends Base { int64 numberValue; }
+int64 read({int64 numberValue}) { return numberValue; }
+int64 x(int64 nValue) { return nValue * 2; }
 
 void main() {
     print(20 - 6 - 2);
     print(24 / 3 * 2 + 11 % 4);
     print(24 / (3 * 2));
-    print(read(v_number = 30 / 5 * 2 - 1));
+    print(read(numberValue = 30 / 5 * 2 - 1));
     print(1 + 2 * 3 < 8 == true);
     print(false == false != false);
     print(true || false && false);
     print(!!true && !false);
     print((Bits.A | Bits.A ^ Bits.B & Bits.C) == Bits.A);
     print((~Bits.A & Bits.B) == Bits.B);
-    bool? v_value = false;
-    bool? v_empty = null;
-    print(v_empty ?? v_value ?? true || true);
-    Item s_item = new Item();
-    s_item.v_number = 4;
-    Base w_base = s_item;
-    print(w_base is Item == true);
-    print(w_base as? Item != null);
-    print(-s_item.v_number + 5);
-    Task<int64> s_result = async { return 3; };
-    print(await s_result * 2 + 1);
+    own Map<int64,bool> values = new Map<int64,bool>();
+    values[1] = false;
+    print(values[0] ?? values[1] ?? true || true);
+    own Item itemOwner = new Item();
+    itemOwner.numberValue = 4;
+    weak Base baseView = &itemOwner;
+    print(baseView is Item == true);
+    print(baseView as? Item != null);
+    print(-itemOwner.numberValue + 5);
+    own Task<int64> resultOwner = async { return 3; };
+    print(await resultOwner * 2 + 1);
     print(x(3));
     print(2*3);
     print(24/3);

@@ -1,67 +1,69 @@
 import std.console { print }; class Item {
-    int64 v_id;
-    Set<weak Item> e_observations;
-    constructor(int64 v_id) { this.v_id = v_id; }
+    int64 idValue;
+    embed Set<weak Item> observations = new Set<weak Item>();
+    constructor(int64 idValue) { this.idValue = idValue; }
 }
 
 void main() {
-    Set<embed Item> s_left = new Set<embed Item>();
-    Set<embed Item> w_left = s_left;
-    Set<embed Item> s_right = new Set<embed Item>();
-    Set<embed Item> w_right = s_right;
-    Set<weak Item> s_result = new Set<weak Item>();
-    Set<weak Item> w_result = s_result;
-    s_left.add(new Item(1));
-    s_left.add(new Item(2));
-    s_right.add(new Item(2));
-    s_right.add(new Item(3));
-    Item w_first = null;
-    Item w_second = null;
-    for (Item w_left_item in s_left) {
-        if (w_left_item?.v_id == 1) { w_first = w_left_item; }
-        else { w_second = w_left_item; }
+    own Set<embed Item> leftOwner = new Set<embed Item>();
+    weak Set<embed Item> leftView = &leftOwner;
+    own Set<embed Item> rightOwner = new Set<embed Item>();
+    weak Set<embed Item> rightView = &rightOwner;
+    own Set<weak Item> resultOwner = new Set<weak Item>();
+    weak Set<weak Item> resultView = &resultOwner;
+    leftOwner.add(new Item(1));
+    leftOwner.add(new Item(2));
+    rightOwner.add(new Item(2));
+    rightOwner.add(new Item(3));
+    weak Item firstView = null;
+    weak Item secondView = null;
+    for (weak Item left_item in leftOwner) {
+        if ((left_item?.idValue ?? throw MissingResult()) == 1) { firstView = left_item; }
+        else { secondView = left_item; }
     }
-    Item w_right_first = null;
-    for (Item w_right_item in s_right) {
-        if (w_right_item?.v_id == 2) { w_right_first = w_right_item; }
+    weak Item right_first = null;
+    for (weak Item right_item in rightOwner) {
+        if ((right_item?.idValue ?? throw MissingResult()) == 2) { right_first = right_item; }
     }
-    s_left.union(w_right, w_result);
-    int64 v_order = 0;
-    for (Item w_order_item in s_result) {
-        v_order = v_order * 10 + (w_order_item?.v_id ?? 0);
+    leftOwner.union(rightView, resultView);
+    int64 order = 0;
+    for (weak Item order_item in resultOwner) {
+        order = order * 10 + (order_item?.idValue ?? 0);
     }
-    print(v_order == 1223 && s_result.count() == 4 && s_left.count() == 2 && s_right.count() == 2);
-    print(s_result.contains(w_first) && s_result.contains(w_second) && s_result.contains(w_right_first));
-    s_left.intersection(w_right, w_result);
-    print(s_result.isEmpty());
-    s_left.intersection(w_left, w_result);
-    print(s_result.count() == 2 && s_result.contains(w_first) && s_result.contains(w_second));
-    s_left.difference(w_left, w_result);
-    print(s_result.isEmpty());
-    s_left.difference(w_right, w_result);
-    print(s_result.count() == 2 && s_result.contains(w_first) && s_result.contains(w_second));
-    s_left.union(w_left, w_result);
-    print(s_result.count() == 2);
-    int64 v_seen = 0;
-    for (Item w_source_item in s_left) {
-        s_left.union(w_right, w_result);
-        v_seen = v_seen + 1;
+    print(order == 1223 && resultOwner.count() == 4 && leftOwner.count() == 2 && rightOwner.count() == 2);
+    print(resultOwner.contains(firstView) && resultOwner.contains(secondView) && resultOwner.contains(right_first));
+    leftOwner.intersection(rightView, resultView);
+    print(resultOwner.isEmpty());
+    leftOwner.intersection(leftView, resultView);
+    print(resultOwner.count() == 2 && resultOwner.contains(firstView) && resultOwner.contains(secondView));
+    leftOwner.difference(leftView, resultView);
+    print(resultOwner.isEmpty());
+    leftOwner.difference(rightView, resultView);
+    print(resultOwner.count() == 2 && resultOwner.contains(firstView) && resultOwner.contains(secondView));
+    leftOwner.union(leftView, resultView);
+    print(resultOwner.count() == 2);
+    int64 seen = 0;
+    for (weak Item source_item in leftOwner) {
+        leftOwner.union(rightView, resultView);
+        seen = seen + 1;
     }
-    print(v_seen == 2 && s_result.count() == 4);
-    s_left.union(w_left, w_result);
+    print(seen == 2 && resultOwner.count() == 4);
+    leftOwner.union(leftView, resultView);
 
-    w_first?.e_observations = new Set<weak Item>();
-    Set<weak Item> w_view_observations = w_first?.e_observations;
-    s_left.union(w_right, w_view_observations);
-    print((w_first?.e_observations?.count() ?? 0) == 4);
-    s_right.clear();
-    print(w_right_first == null && (w_first?.e_observations?.count() ?? 0) == 2);
-    s_left.remove(w_second);
-    print(w_second == null && s_result.count() == 1 &&
-          (w_first?.e_observations?.count() ?? 0) == 1);
-    s_left.clear();
-    print(w_first == null && s_result.isEmpty());
+    firstView?.observations = new Set<weak Item>();
+    weak Set<weak Item> view_observations = firstView?.observations;
+    leftOwner.union(rightView, view_observations);
+    print((firstView?.observations?.count() ?? 0) == 4);
+    rightOwner.clear();
+    print(right_first == null && (firstView?.observations?.count() ?? 0) == 2);
+    leftOwner.remove(secondView);
+    print(secondView == null && resultOwner.count() == 1 &&
+          (firstView?.observations?.count() ?? 0) == 1);
+    leftOwner.clear();
+    print(firstView == null && resultOwner.isEmpty());
 
-    s_left.union(w_right, null);
-    print(s_left.isEmpty() && s_right.isEmpty());
+    leftOwner.union(rightView, null);
+    print(leftOwner.isEmpty() && rightOwner.isEmpty());
 }
+
+exception MissingResult {}

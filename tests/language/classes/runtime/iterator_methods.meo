@@ -1,49 +1,49 @@
 import std.console { print };
 
 interface Visitor {
-    void visit<T : value, S : object & iterable<T>>(S w_source);
+    void visit<T : value, S : object & iterable<T>>(weak S sourceView);
 }
 class Printer implements Visitor {
-    virtual void visit<T : value, S : iterable<T>>(S w_source) {
-        for (T v_item in w_source) { print(v_item); }
+    virtual void visit<T : value, S : iterable<T>>(weak S sourceView) {
+        for (T itemValue in sourceView) { print(itemValue); }
     }
 }
 class Derived extends Printer {
-    override void visit<U : value, R : iterable<U> & object>(R w_source) {
-        for (U v_item in w_source) { print(v_item); break; }
+    override void visit<U : value, R : iterable<U> & object>(weak R sourceView) {
+        for (U itemValue in sourceView) { print(itemValue); break; }
     }
 }
-void show<T : value, S : iterable<T>>(S w_source) {
-    for (T v_item in w_source) { print(v_item); }
+void show<T : value, S : iterable<T>>(weak S sourceView) {
+    for (T itemValue in sourceView) { print(itemValue); }
 }
 class Named iterates Cursor {}
 class Cursor {
-    bool v_done;
-    constructor(Named w_source) {}
+    bool done;
+    constructor(weak Named sourceView) {}
     bool moveNext() {
-        if (this?.v_done) { return false; }
-        this?.v_done = true;
+        if (this?.done) { return false; }
+        this?.done = true;
         return true;
     }
     int64 current() { return 42; }
 }
 class Util {
-    static void show<T : value, S : Named & iterable<T>>(S w_source) {
-        for (T v_item in w_source) { print(v_item); }
+    static void show<T : value, S : Named & iterable<T>>(weak S sourceView) {
+        for (T itemValue in sourceView) { print(itemValue); }
     }
 }
 void main() {
-    List<string> s_items = new List<string>();
-    List<string> w_items = s_items;
-    s_items.add("one");
-    s_items.add("two");
-    Derived s_printer = new Derived();
-    Visitor w_visitor = s_printer;
-    Printer w_base = s_printer;
-    w_visitor?.visit(w_items);
-    w_base?.visit<string, List<string>>(w_items);
-    show(w_items);
-    Named s_named = new Named();
-    Named w_named = s_named;
-    Util.show(w_named);
+    own List<string> items = new List<string>();
+    weak List<string> itemsView = &items;
+    items.add("one");
+    items.add("two");
+    own Derived printer = new Derived();
+    weak Visitor visitor = &printer;
+    weak Printer baseView = &printer;
+    visitor?.visit(itemsView);
+    baseView?.visit<string, List<string>>(itemsView);
+    show(itemsView);
+    own Named namedOwner = new Named();
+    weak Named named = &namedOwner;
+    Util.show(named);
 }

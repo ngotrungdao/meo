@@ -8,22 +8,22 @@ interface CóÂmThanh {
 }
 
 abstract class ĐộngVật implements CóTên, CóÂmThanh {
-    protected string v_tên;
+    protected string tênValue;
 
-    constructor(string v_tên) {
-        this.v_tên = v_tên;
+    constructor(string tênValue) {
+        this.tênValue = tênValue;
     }
 
     string tên() {
-        return this?.v_tên;
+        return this?.tênValue;
     }
 
     abstract string âm_thanh();
 }
 
 class ConChó extends ĐộngVật {
-    constructor(string v_tên) {
-        super(v_tên);
+    constructor(string tênValue) {
+        super(tênValue);
     }
 
     override string âm_thanh() {
@@ -32,12 +32,12 @@ class ConChó extends ĐộngVật {
 }
 
 void main() {
-    CóÂmThanh w_âm_thanh;
+    weak CóÂmThanh âm_thanhValue;
     {
-        ConChó s_chó = new ConChó("Mực");
-        CóTên w_tên = s_chó;
-        w_âm_thanh = s_chó;
-        print(`${w_tên?.tên()} nói ${w_âm_thanh?.âm_thanh()}`);
+        own ConChó chó = new ConChó("Mực");
+        weak CóTên tênValueView = &chó;
+        âm_thanhValue = &chó;
+        print(`${tênValueView?.tên() ?? "expired"} nói ${âm_thanhValue?.âm_thanh() ?? "expired"}`);
     }
-    print(w_âm_thanh == null);
+    print(âm_thanhValue == null);
 }

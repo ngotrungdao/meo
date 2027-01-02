@@ -2,359 +2,359 @@ module bindtool;
 
 import std.json;
 
-void obligation(bool v_ok,string v_reason) {
-    if (!v_ok) { throw ReviewError(v_reason); }
+void obligation(bool okValue,string reasonValue) {
+    if (!okValue) { throw ReviewError(reasonValue); }
 }
 
 // A slot always belongs to the current decision document. Index zero is
 // the result. The source ABI nodes belong to the independently replayed report.
-void exactSlot(json.Document w_doc,json.Node w_spec,string v_keys) {
-    List<string> s_names = new List<string>();
-    List<string> w_ref_names = s_names;
-    keyList(w_doc,w_spec,w_ref_names);
-    string v_allowed = " " + v_keys + " ";
-    for (string v_key in s_names) {
-        obligation(v_key != "" && !v_key.contains(" ") && v_allowed.contains(" " + v_key + " "),"unknown decision field " + v_key);
-        if (v_key != "nullable" && v_key != "capacity" && v_key != "parent") {
-            obligation(part(w_doc,w_spec,v_key) == quoted(property(w_doc,w_spec,v_key)),"expected string decision");
+void exactSlot(weak json.Document doc,weak json.Node spec,string keysValue) {
+    own List<string> namesOwner = new List<string>();
+    weak List<string> ref_names = &namesOwner;
+    keyList(doc,spec,ref_names);
+    string allowedValue = " " + keysValue + " ";
+    for (string keyValue in namesOwner) {
+        obligation(keyValue != "" && !keyValue.contains(" ") && allowedValue.contains(" " + keyValue + " "),"unknown decision field " + keyValue);
+        if (keyValue != "nullable" && keyValue != "capacity" && keyValue != "parent") {
+            obligation(part(doc,spec,keyValue) == quoted(property(doc,spec,keyValue)),"expected string decision");
         }
     }
-    obligation(s_names.join(" ").byteLength() == v_keys.byteLength(),"missing decision field");
+    obligation(namesOwner.join(" ").byteLength() == keysValue.byteLength(),"missing decision field");
 }
 
-void reviewedPredicate(json.Document w_report,json.Node w_result,string v_test,bool v_transfer) {
-    List<string> s_allowed = new List<string>();
-    if (v_transfer) { s_allowed.add("always"); } else { s_allowed.add("none"); }
-    string v_base = property(w_report,w_result,"base");
-    if (part(w_report,w_result,"pointer_depth") != "0") {
-        s_allowed.add("null"); s_allowed.add("nonnull");
-    } else if (v_base == "_Bool") {
-        s_allowed.add("true"); s_allowed.add("false");
-    } else if (w_report?.child(w_result,"integer_rank") != null) {
-        s_allowed.add("zero"); s_allowed.add("nonzero");
-        if (!v_transfer && !v_base.startsWith("unsigned")) { s_allowed.add("negative"); }
+void reviewedPredicate(weak json.Document reportView,weak json.Node resultView,string test,bool transferValue) {
+    own List<string> allowed = new List<string>();
+    if (transferValue) { allowed.add("always"); } else { allowed.add("none"); }
+    string baseValue = property(reportView,resultView,"base");
+    if (part(reportView,resultView,"pointer_depth") != "0") {
+        allowed.add("null"); allowed.add("nonnull");
+    } else if (baseValue == "_Bool") {
+        allowed.add("true"); allowed.add("false");
+    } else if (reportView?.child(resultView,"integer_rank") != null) {
+        allowed.add("zero"); allowed.add("nonzero");
+        if (!transferValue && !baseValue.startsWith("unsigned")) { allowed.add("negative"); }
     }
-    if (s_allowed.contains(v_test)) { return; }
-    throw ReviewError("error or transfer predicate for " + property(w_report,w_result,"spelling") +
-        " must be one of " + s_allowed.join(", "));
+    if (allowed.contains(test)) { return; }
+    throw ReviewError("error or transfer predicate for " + property(reportView,resultView,"spelling") +
+        " must be one of " + allowed.join(", "));
 }
 
-bool slotConst(json.Document w_report,json.Node w_type,string v_depth) {
-    json.Node w_list = field(w_report,w_type,"qualifiers");
-    json.Node w_next = w_report?.first(w_list);
-    while (w_next != null) {
-        json.Node w_item = w_next;
-        if (part(w_report,w_item,"depth") == v_depth && (" " + property(w_report,w_item,"qualifiers") + " ").contains(" const ")) { return true; }
-        w_next = w_report?.next(w_list,w_item);
+bool slotConst(weak json.Document reportView,weak json.Node typeView,string depthValue) {
+    weak json.Node listView = field(reportView,typeView,"qualifiers");
+    weak json.Node nextView = reportView?.first(listView);
+    while (nextView != null) {
+        weak json.Node itemView = nextView;
+        if (part(reportView,itemView,"depth") == depthValue && (" " + property(reportView,itemView,"qualifiers") + " ").contains(" const ")) { return true; }
+        nextView = reportView?.next(listView,itemView);
     }
     return false;
 }
 
-int64 slotIndex(string v_text,int64 v_count) {
-    int64 v_index = v_text.tryParseInt64() ?? throw ReviewError("expected integer parameter");
-    obligation(v_index >= 0 && v_index < v_count-1,"invalid parameter index");
-    return v_index+1;
+int64 slotIndex(string textValue2,int64 countValue) {
+    int64 indexValue = requiredNumber(textValue2, "expected integer parameter");
+    obligation(indexValue >= 0 && indexValue < countValue-1,"invalid parameter index");
+    return indexValue+1;
 }
 
-void parentSlot(json.Document w_doc,json.Node w_spec,List<weak json.Node> w_slots) {
-    int64 v_ix = slotIndex(part(w_doc,w_spec,"parent"),w_slots?.count() ?? 0);
-    json.Node w_parent = requiredNode(w_slots?.[v_ix], "missing parent");
-    obligation(property(w_doc,w_parent,"kind") == "borrow" && part(w_doc,w_parent,"nullable") == "false","parent must be a non-null borrow");
+void parentSlot(weak json.Document doc,weak json.Node spec,weak List<weak json.Node> slotsView) {
+    int64 ix = slotIndex(part(doc,spec,"parent"),slotsView?.count() ?? 0);
+    weak json.Node parentView = requiredNode(slotsView?.[ix], "missing parent");
+    obligation(property(doc,parentView,"kind") == "borrow" && part(doc,parentView,"nullable") == "false","parent must be a non-null borrow");
 }
 
-string bufferPromise(json.Document w_doc,json.Node w_spec,List<weak json.Node> w_slots,
-                     json.Document w_report,json.Node w_type,List<weak json.Node> w_types) {
-    string v_mode = property(w_doc,w_spec,"retention");
-    string v_storage = property(w_doc,w_spec,"storage");
-    string v_extra = "";
-    if (v_mode == "retain") { v_extra = " parent"; }
-    exactSlot(w_doc,w_spec,"kind direction nullable units capacity retention storage owner release" + v_extra);
-    string v_units = property(w_doc,w_spec,"units");
-    string v_base = property(w_report,w_type,"base");
-    string v_capacity = part(w_doc,w_spec,"capacity");
-    if (v_units == "utf8") {
-        obligation(v_base == "char" && v_capacity == "\"nul\"","utf8 requires NUL-terminated char data");
+string bufferPromise(weak json.Document doc,weak json.Node spec,weak List<weak json.Node> slotsView,
+                     weak json.Document reportView,weak json.Node typeView,weak List<weak json.Node> typesView) {
+    string modeValue = property(doc,spec,"retention");
+    string storageValue = property(doc,spec,"storage");
+    string extraValue = "";
+    if (modeValue == "retain") { extraValue = " parent"; }
+    exactSlot(doc,spec,"kind direction nullable units capacity retention storage owner release" + extraValue);
+    string unitsValue = property(doc,spec,"units");
+    string baseValue = property(reportView,typeView,"base");
+    string capacityValue = part(doc,spec,"capacity");
+    if (unitsValue == "utf8") {
+        obligation(baseValue == "char" && capacityValue == "\"nul\"","utf8 requires NUL-terminated char data");
     } else {
-        obligation(v_units == "bytes" || (v_units == "elements" && v_base != "void"),"invalid buffer units");
-        if (v_capacity.startsWith("{")) {
-            string v_key = part(w_doc,field(w_doc,w_spec,"capacity"),"parameter");
-            obligation(v_capacity == "{\"parameter\":" + v_key + "}","invalid capacity fields");
-            int64 v_ix = slotIndex(v_key,w_types?.count() ?? 0);
-            json.Node w_count = requiredNode(w_types?.[v_ix], "missing count");
-            obligation(property(w_doc,nodeOr(w_slots?.[v_ix], w_spec),"kind") == "value" && part(w_report,w_count,"pointer_depth") == "0" &&
-                w_report?.child(w_count,"integer_rank") != null && property(w_report,w_count,"base") != "_Bool","capacity requires integer value parameter");
-        } else { obligation((v_capacity.tryParseInt64() ?? 0) > 0,"invalid capacity"); }
+        obligation(unitsValue == "bytes" || (unitsValue == "elements" && baseValue != "void"),"invalid buffer units");
+        if (capacityValue.startsWith("{")) {
+            string keyValue = part(doc,field(doc,spec,"capacity"),"parameter");
+            obligation(capacityValue == "{\"parameter\":" + keyValue + "}","invalid capacity fields");
+            int64 ix = slotIndex(keyValue,typesView?.count() ?? 0);
+            weak json.Node countView = requiredNode(typesView?.[ix], "missing count");
+            obligation(property(doc,nodeOr(slotsView?.[ix], spec),"kind") == "value" && part(reportView,countView,"pointer_depth") == "0" &&
+                reportView?.child(countView,"integer_rank") != null && property(reportView,countView,"base") != "_Bool","capacity requires integer value parameter");
+        } else { obligation((numberOr(capacityValue, 0)) > 0,"invalid capacity"); }
     }
-    obligation(property(w_doc,w_spec,"owner") == "caller","expected caller storage");
-    if (v_mode == "retain") {
-        parentSlot(w_doc,w_spec,w_slots);
-        obligation(v_storage == "stable" && property(w_doc,w_spec,"release") == "parent-close","expected stable storage until parent-close");
+    obligation(property(doc,spec,"owner") == "caller","expected caller storage");
+    if (modeValue == "retain") {
+        parentSlot(doc,spec,slotsView);
+        obligation(storageValue == "stable" && property(doc,spec,"release") == "parent-close","expected stable storage until parent-close");
         return "Keep caller-owned storage stable until the parent closes and all native access has ended.";
     }
-    obligation(property(w_doc,w_spec,"release") == "return" &&
-        (v_mode == "borrow" || (v_mode == "copy" && property(w_doc,w_spec,"direction") == "in")),"invalid retention");
-    if (v_storage == "temporary") {
-        obligation(v_mode == "copy" && v_units == "utf8" && slotConst(w_report,w_type,"1") && part(w_doc,w_spec,"nullable") == "false","invalid temporary");
+    obligation(property(doc,spec,"release") == "return" &&
+        (modeValue == "borrow" || (modeValue == "copy" && property(doc,spec,"direction") == "in")),"invalid retention");
+    if (storageValue == "temporary") {
+        obligation(modeValue == "copy" && unitsValue == "utf8" && slotConst(reportView,typeView,"1") && part(doc,spec,"nullable") == "false","invalid temporary");
         return "Copy before return. Never retain or free the temporary NUL-terminated UTF-8 buffer.";
     }
-    obligation(v_storage == "scoped","expected scoped storage");
+    obligation(storageValue == "scoped","expected scoped storage");
     return "The caller keeps the storage alive through the call. Native access ends before return.";
 }
 
-string slotPromise(json.Document w_doc,List<weak json.Node> w_slots,json.Document w_report,List<weak json.Node> w_types,int64 v_ix,string v_errors) {
-    json.Node w_spec = requiredNode(w_slots?.[v_ix], "missing decision");
-    json.Node w_type = requiredNode(w_types?.[v_ix], "missing type");
-    json.Node w_result = nodeOr(w_types?.[0], w_type);
-    string v_kind = property(w_doc,w_spec,"kind");
-    string v_depth = part(w_report,w_type,"pointer_depth");
-    string v_base = property(w_report,w_type,"base");
-    bool v_return = v_ix == 0;
-    if (v_depth == "0" && v_kind == "constant" && !v_return) {
-        policyFields(w_doc,w_spec,"kind value","");
-        obligation(v_base == "int" && cInteger(part(w_doc,w_spec,"value")),"expected a checked C int constant");
+string slotPromise(weak json.Document doc,weak List<weak json.Node> slotsView,weak json.Document reportView,weak List<weak json.Node> typesView,int64 ix,string errorsValue) {
+    weak json.Node spec = requiredNode(slotsView?.[ix], "missing decision");
+    weak json.Node typeView = requiredNode(typesView?.[ix], "missing type");
+    weak json.Node resultView = nodeOr(typesView?.[0], typeView);
+    string kindValue = property(doc,spec,"kind");
+    string depthValue = part(reportView,typeView,"pointer_depth");
+    string baseValue = property(reportView,typeView,"base");
+    bool returnValue = ix == 0;
+    if (depthValue == "0" && kindValue == "constant" && !returnValue) {
+        policyFields(doc,spec,"kind value","");
+        obligation(baseValue == "int" && cInteger(part(doc,spec,"value")),"expected a checked C int constant");
         return "Always supply the reviewed C int value.";
     }
-    if (v_depth == "0" && v_kind == "tagged" && v_return) {
-        policyFields(w_doc,w_spec,"kind tag payload member equals","");
-        obligation(property(w_report,w_type,"tag").startsWith("struct ") && cInteger(part(w_doc,w_spec,"equals")) &&
-            cIdentifier(property(w_doc,w_spec,"tag")) && cIdentifier(property(w_doc,w_spec,"payload")) &&
-            cIdentifier(property(w_doc,w_spec,"member")),"invalid tagged result");
+    if (depthValue == "0" && kindValue == "tagged" && returnValue) {
+        policyFields(doc,spec,"kind tag payload member equals","");
+        obligation(property(reportView,typeView,"tag").startsWith("struct ") && cInteger(part(doc,spec,"equals")) &&
+            cIdentifier(property(doc,spec,"tag")) && cIdentifier(property(doc,spec,"payload")) &&
+            cIdentifier(property(doc,spec,"member")),"invalid tagged result");
         return "Check the discriminant before copying the active scalar union member.";
     }
-    if (v_depth == "0" && v_kind == "record") {
-        exactSlot(w_doc,w_spec,"kind");
-        obligation(property(w_report,w_type,"tag").startsWith("struct ") && part(w_report,w_type,"qualifiers") == "[]" &&
-            part(w_report,w_type,"array_bounds") == "[]","expected an unqualified named C struct value");
+    if (depthValue == "0" && kindValue == "record") {
+        exactSlot(doc,spec,"kind");
+        obligation(property(reportView,typeView,"tag").startsWith("struct ") && part(reportView,typeView,"qualifiers") == "[]" &&
+            part(reportView,typeView,"array_bounds") == "[]","expected an unqualified named C struct value");
         return "Copy the complete scalar record by value. No pointer or ownership fields.";
     }
-    if (v_depth == "0") {
-        exactSlot(w_doc,w_spec,"kind");
-        if (v_return && v_base == "void" && v_kind == "void") { return "No result."; }
-        obligation(v_base != "" && v_base != "void" && v_kind == "value","expected scalar value");
+    if (depthValue == "0") {
+        exactSlot(doc,spec,"kind");
+        if (returnValue && baseValue == "void" && kindValue == "void") { return "No result."; }
+        obligation(baseValue != "" && baseValue != "void" && kindValue == "value","expected scalar value");
         return "Pass by value without retaining storage.";
     }
-    obligation(w_report?.child(w_type,"unresolved") == null && part(w_report,w_type,"array_bounds") == "[]","unresolved pointer shape");
-    string v_null = part(w_doc,w_spec,"nullable");
-    obligation(v_null == "true" || v_null == "false","expected explicit nullable");
-    obligation(!v_return || v_errors != "null" || v_null == "true","null error requires nullable result");
-    if (!v_return && v_kind == "output") {
-        exactSlot(w_doc,w_spec,"kind nullable commit");
-        string v_commit = property(w_doc,w_spec,"commit");
-        obligation(v_depth == "1" && v_base != "void" && directType(v_base) != "" && part(w_report,w_type,"qualifiers") == "[]" &&
-            v_null == "false" && property(w_report,w_result,"base") == "int" && part(w_report,w_result,"pointer_depth") == "0" &&
-            (v_commit == "zero" || v_commit == "nonzero" || v_commit == "always"),"invalid staged output");
+    obligation(reportView?.child(typeView,"unresolved") == null && part(reportView,typeView,"array_bounds") == "[]","unresolved pointer shape");
+    string nullValue = part(doc,spec,"nullable");
+    obligation(nullValue == "true" || nullValue == "false","expected explicit nullable");
+    obligation(!returnValue || errorsValue != "null" || nullValue == "true","null error requires nullable result");
+    if (!returnValue && kindValue == "output") {
+        exactSlot(doc,spec,"kind nullable commit");
+        string commitValue = property(doc,spec,"commit");
+        obligation(depthValue == "1" && baseValue != "void" && directType(baseValue) != "" && part(reportView,typeView,"qualifiers") == "[]" &&
+            nullValue == "false" && property(reportView,resultView,"base") == "int" && part(reportView,resultView,"pointer_depth") == "0" &&
+            (commitValue == "zero" || commitValue == "nonzero" || commitValue == "always"),"invalid staged output");
         return "Stage the typed scalar output. Overwrite caller storage only on the reviewed status.";
     }
-    if (!v_return && v_kind == "omit-output") {
-        exactSlot(w_doc,w_spec,"kind nullable");
-        obligation(v_depth == "2" && v_base == "char" && v_null == "true" && slotConst(w_report,w_type,"2"),"invalid omitted output");
+    if (!returnValue && kindValue == "omit-output") {
+        exactSlot(doc,spec,"kind nullable");
+        obligation(depthValue == "2" && baseValue == "char" && nullValue == "true" && slotConst(reportView,typeView,"2"),"invalid omitted output");
         return "Pass NULL. No output address or borrowed pointer escapes.";
     }
-    string v_release = property(w_doc,w_spec,"release");
-    if (w_report?.child(w_type,"function") != null) {
-        json.Node w_fn = field(w_report,w_type,"function");
-        json.Node w_ret = field(w_report,w_fn,"result");
-        obligation(v_kind == "callback" && !v_return && v_depth == "1" && part(w_report,w_fn,"prototype") == "true" &&
-            part(w_report,w_fn,"variadic") == "false" && property(w_report,w_fn,"convention") == "cdecl" &&
-            property(w_report,w_ret,"base") == "void" && part(w_report,w_ret,"pointer_depth") == "0","expected fixed void callback");
-        string v_thread = property(w_doc,w_spec,"thread");
-        obligation((v_thread == "foreign" || v_thread == "main" || v_thread == "owner") && property(w_doc,w_spec,"delivery") == "queued","expected queued delivery");
-        if (property(w_doc,w_spec,"lifetime") == "registered") {
-            exactSlot(w_doc,w_spec,"kind nullable lifetime delivery thread parent release");
-            parentSlot(w_doc,w_spec,w_slots);
-            obligation(v_release == "unregister-and-drain","registered callback must unregister-and-drain");
+    string releaseValue = property(doc,spec,"release");
+    if (reportView?.child(typeView,"function") != null) {
+        weak json.Node fn = field(reportView,typeView,"function");
+        weak json.Node ret = field(reportView,fn,"result");
+        obligation(kindValue == "callback" && !returnValue && depthValue == "1" && part(reportView,fn,"prototype") == "true" &&
+            part(reportView,fn,"variadic") == "false" && property(reportView,fn,"convention") == "cdecl" &&
+            property(reportView,ret,"base") == "void" && part(reportView,ret,"pointer_depth") == "0","expected fixed void callback");
+        string threadValue = property(doc,spec,"thread");
+        obligation((threadValue == "foreign" || threadValue == "main" || threadValue == "owner") && property(doc,spec,"delivery") == "queued","expected queued delivery");
+        if (property(doc,spec,"lifetime") == "registered") {
+            exactSlot(doc,spec,"kind nullable lifetime delivery thread parent release");
+            parentSlot(doc,spec,slotsView);
+            obligation(releaseValue == "unregister-and-drain","registered callback must unregister-and-drain");
             return "Queue copied data only. Unregister and drain in-flight callbacks before parent cleanup.";
         }
-        exactSlot(w_doc,w_spec,"kind nullable lifetime delivery thread");
-        obligation(property(w_doc,w_spec,"lifetime") == "call","expected call lifetime");
+        exactSlot(doc,spec,"kind nullable lifetime delivery thread");
+        obligation(property(doc,spec,"lifetime") == "call","expected call lifetime");
         return "Queue copied data only. The callback and context expire before return.";
     }
-    bool v_out = !v_return && v_kind == "owned";
-    obligation((v_out && v_depth == "2") || (!v_out && v_depth == "1"),"unsupported pointer depth");
-    if (v_kind == "borrow" && v_return) {
-        exactSlot(w_doc,w_spec,"kind nullable owner parent expiry");
-        parentSlot(w_doc,w_spec,w_slots);
-        string v_expiry = property(w_doc,w_spec,"expiry");
-        obligation(property(w_doc,w_spec,"owner") == "parent" && (v_expiry == "next-call" || v_expiry == "parent-close"),"invalid borrow expiry");
+    bool outValue = !returnValue && kindValue == "owned";
+    obligation((outValue && depthValue == "2") || (!outValue && depthValue == "1"),"unsupported pointer depth");
+    if (kindValue == "borrow" && returnValue) {
+        exactSlot(doc,spec,"kind nullable owner parent expiry");
+        parentSlot(doc,spec,slotsView);
+        string expiryValue = property(doc,spec,"expiry");
+        obligation(property(doc,spec,"owner") == "parent" && (expiryValue == "next-call" || expiryValue == "parent-close"),"invalid borrow expiry");
         return "Never free the borrowed result. Expire it at the declared boundary or earlier parent close.";
     }
-    if ((v_kind == "borrow" || v_kind == "buffer") && !v_return) {
-        string v_dir = property(w_doc,w_spec,"direction");
-        obligation(v_dir == "in" || (!slotConst(w_report,w_type,"1") && (v_dir == "inout" || (v_kind == "buffer" && v_dir == "out"))),"invalid pointer direction");
-        if (v_kind == "buffer") { return bufferPromise(w_doc,w_spec,w_slots,w_report,w_type,w_types); }
-        exactSlot(w_doc,w_spec,"kind nullable direction owner");
-        obligation(property(w_doc,w_spec,"owner") == "caller","borrow requires caller");
+    if ((kindValue == "borrow" || kindValue == "buffer") && !returnValue) {
+        string dir = property(doc,spec,"direction");
+        obligation(dir == "in" || (!slotConst(reportView,typeView,"1") && (dir == "inout" || (kindValue == "buffer" && dir == "out"))),"invalid pointer direction");
+        if (kindValue == "buffer") { return bufferPromise(doc,spec,slotsView,reportView,typeView,typesView); }
+        exactSlot(doc,spec,"kind nullable direction owner");
+        obligation(property(doc,spec,"owner") == "caller","borrow requires caller");
         return "Borrow the caller's handle for the call only. Do not retain or release it.";
     }
-    if (v_kind == "release" && !v_return) {
-        exactSlot(w_doc,w_spec,"kind nullable");
-        string v_status = property(w_report,w_result,"base");
-        obligation(v_null == "false" && w_slots?.count() == 2 && part(w_report,w_result,"pointer_depth") == "0" &&
-            ((v_status == "int" && v_errors == "nonzero") || (v_status == "void" && v_errors == "none")),"release requires one handle and void or C int with nonzero error");
+    if (kindValue == "release" && !returnValue) {
+        exactSlot(doc,spec,"kind nullable");
+        string statusValue = property(reportView,resultView,"base");
+        obligation(nullValue == "false" && (slotsView?.count() ?? throw ReviewError("expired input")) == 2 && part(reportView,resultView,"pointer_depth") == "0" &&
+            ((statusValue == "int" && errorsValue == "nonzero") || (statusValue == "void" && errorsValue == "none")),"release requires one handle and void or C int with nonzero error");
         return "Consume the current generation exactly once, including on a release error.";
     }
-    obligation(v_kind == "owned" || (v_kind == "take" && !v_return && v_null == "false"),"unsupported transfer");
-    string v_suffix = "";
-    if (v_kind == "owned" && w_doc?.child(w_spec,"parent") != null) {
-        parentSlot(w_doc,w_spec,w_slots);
-        v_suffix = " parent";
+    obligation(kindValue == "owned" || (kindValue == "take" && !returnValue && nullValue == "false"),"unsupported transfer");
+    string suffixValue = "";
+    if (kindValue == "owned" && doc?.child(spec,"parent") != null) {
+        parentSlot(doc,spec,slotsView);
+        suffixValue = " parent";
     }
-    exactSlot(w_doc,w_spec,"kind nullable release transfer" + v_suffix);
-    obligation(identifier(v_release),"expected reviewed release");
-    string v_test = property(w_doc,w_spec,"transfer");
-    if (v_return) { obligation(v_test == "nonnull","owned result must transfer on nonnull"); }
-    else { reviewedPredicate(w_report,w_result,v_test,true); }
-    if (v_kind == "take") { return "Transfer only on the stated raw result. Otherwise the original owner must release."; }
-    obligation(!v_out || !slotConst(w_report,w_type,"1"),"const output");
+    exactSlot(doc,spec,"kind nullable release transfer" + suffixValue);
+    obligation(identifier(releaseValue),"expected reviewed release");
+    string test = property(doc,spec,"transfer");
+    if (returnValue) { obligation(test == "nonnull","owned result must transfer on nonnull"); }
+    else { reviewedPredicate(reportView,resultView,test,true); }
+    if (kindValue == "take") { return "Transfer only on the stated raw result. Otherwise the original owner must release."; }
+    obligation(!outValue || !slotConst(reportView,typeView,"1"),"const output");
     return "Register each eligible non-null handle before error translation. Release once before any parent.";
 }
 
-string lowerReason(json.Document w_report,json.Node w_type,json.Document w_doc,json.Node w_spec,bool v_return) {
-    string v_kind = property(w_doc,w_spec,"kind");
-    string v_q = part(w_report,w_type,"qualifiers");
-    if (v_kind == "void" || v_kind == "record") { return ""; }
-    if (v_kind == "output" || v_kind == "omit-output" || v_kind == "constant" || v_kind == "tagged") { return ""; }
-    if (v_kind == "value") {
-        if (v_q != "[]") { return "unsupported scalar or qualifier"; }
-        try { final string v_supported = directType(property(w_report,w_type,"base")); }
-        catch (ReviewError v_unknown) { return "unsupported scalar or qualifier"; }
+string lowerReason(weak json.Document reportView,weak json.Node typeView,weak json.Document doc,weak json.Node spec,bool returnValue) {
+    string kindValue = property(doc,spec,"kind");
+    string qValue = part(reportView,typeView,"qualifiers");
+    if (kindValue == "void" || kindValue == "record") { return ""; }
+    if (kindValue == "output" || kindValue == "omit-output" || kindValue == "constant" || kindValue == "tagged") { return ""; }
+    if (kindValue == "value") {
+        if (qValue != "[]") { return "unsupported scalar or qualifier"; }
+        try { final string supported = directType(property(reportView,typeView,"base")); }
+        catch (ReviewError unknownValue) { return "unsupported scalar or qualifier"; }
         return "";
     }
-    if (v_kind == "buffer") {
-        string v_mode = property(w_doc,w_spec,"storage");
-        if (v_mode == "temporary") { return ""; }
-        if (v_mode != "scoped") { return "requires stable or scoped buffer support"; }
-        if (property(w_doc,w_spec,"units") != "elements" || !part(w_doc,w_spec,"capacity").startsWith("{") ||
-            property(w_doc,w_spec,"retention") != "borrow") { return "expected a call-only scalar array and explicit element count"; }
-        string v_expected = "[]";
-        if (property(w_doc,w_spec,"direction") == "in") { v_expected = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
-        if (v_q != v_expected || w_report?.child(w_type,"base") == null) { return "expected a call-only scalar array and explicit element count"; }
-        final string v_element = directType(property(w_report,w_type,"base"));
+    if (kindValue == "buffer") {
+        string modeValue = property(doc,spec,"storage");
+        if (modeValue == "temporary") { return ""; }
+        if (modeValue != "scoped") { return "requires stable or scoped buffer support"; }
+        if (property(doc,spec,"units") != "elements" || !part(doc,spec,"capacity").startsWith("{") ||
+            property(doc,spec,"retention") != "borrow") { return "expected a call-only scalar array and explicit element count"; }
+        string expectedValue = "[]";
+        if (property(doc,spec,"direction") == "in") { expectedValue = "[{\"depth\":1,\"qualifiers\":\"const\"}]"; }
+        if (qValue != expectedValue || reportView?.child(typeView,"base") == null) { return "expected a call-only scalar array and explicit element count"; }
+        final string elementValue = directType(property(reportView,typeView,"base"));
         return "";
     }
-    if (v_kind == "callback" || (v_kind == "borrow" && v_return)) { return v_kind + " requires a manual adapter"; }
-    if (v_kind == "borrow" && property(w_doc,w_spec,"direction") == "in") {
-        if (v_q != "[{\"depth\":1,\"qualifiers\":\"const\"}]") { return "read-only handle requires a const pointee"; }
-        v_q = "[]";
+    if (kindValue == "callback" || (kindValue == "borrow" && returnValue)) { return kindValue + " requires a manual adapter"; }
+    if (kindValue == "borrow" && property(doc,spec,"direction") == "in") {
+        if (qValue != "[{\"depth\":1,\"qualifiers\":\"const\"}]") { return "read-only handle requires a const pointee"; }
+        qValue = "[]";
     }
-    string v_tag = property(w_report,w_type,"tag");
-    if (!v_tag.startsWith("struct ") || !identifier(v_tag.trimPrefix("struct "))) { return "expected a named opaque struct handle"; }
-    if (v_q != "[]") { return "qualified handles need a manual adapter"; }
+    string tagValue = property(reportView,typeView,"tag");
+    if (!tagValue.startsWith("struct ") || !identifier(tagValue.trimPrefix("struct "))) { return "expected a named opaque struct handle"; }
+    if (qValue != "[]") { return "qualified handles need a manual adapter"; }
     return "";
 }
 
 class CheckedSlots {
-    string v_json;
-    string v_reason;
-    bool v_wrapper;
+    string jsonValue;
+    string reasonValue;
+    bool wrapperValue2;
 
-    void assign(string v_json, string v_reason, bool v_wrapper) {
-        this?.v_json = v_json;
-        this?.v_reason = v_reason;
-        this?.v_wrapper = v_wrapper;
+    void assign(string jsonValue, string reasonValue, bool wrapperValue2) {
+        this?.jsonValue = jsonValue;
+        this?.reasonValue = reasonValue;
+        this?.wrapperValue2 = wrapperValue2;
     }
 }
 
-void reviewedSlots(json.Document w_report, json.Node w_api, json.Document w_doc, json.Node w_choice,
-                     json.Node w_rules, Set<string> w_used,string v_errors, CheckedSlots w_output) {
-    List<weak json.Node> s_types = new List<weak json.Node>();
-    List<weak json.Node> w_ref_types = s_types;
-    List<string> s_values = new List<string>();
-    List<string> s_sources = new List<string>();
-    Resolution s_result = new Resolution();
-    Resolution w_ref_result = s_result;
-    resolveChoice(w_doc,field(w_doc,w_choice,"result"),w_rules,w_used, w_ref_result);
-    s_types.add(field(w_report,w_api,"result"));
-    s_values.add(s_result.v_value);
-    s_sources.add(s_result.v_provenance);
-    json.Node w_params = field(w_report,w_api,"parameters");
-    json.Node w_args = field(w_doc,w_choice,"parameters");
-    obligation(w_doc?.kind(w_args) == json.Kind.Array,"expected ordered parameter decisions");
-    json.Node w_arg = w_doc?.first(w_args);
-    json.Node w_it = w_report?.first(w_params);
-    while (w_it != null) {
-        json.Node w_param = w_it;
-        json.Node w_input = requiredNode(w_arg, "missing parameter decision");
-        Resolution s_slotResult = new Resolution();
-        Resolution w_slotResult = s_slotResult;
-        resolveChoice(w_doc,w_input,w_rules,w_used, w_slotResult);
-        s_values.add(s_slotResult.v_value);
-        s_sources.add(s_slotResult.v_provenance);
-        s_types.add(w_param);
-        w_it = w_report?.next(w_params,w_param);
-        w_arg = w_doc?.next(w_args,w_input);
+void reviewedSlots(weak json.Document reportView, weak json.Node apiView, weak json.Document doc, weak json.Node choice,
+                     weak json.Node rulesView, weak Set<string> usedView,string errorsValue, weak CheckedSlots outputView) {
+    own List<weak json.Node> types = new List<weak json.Node>();
+    weak List<weak json.Node> ref_types = &types;
+    own List<string> valuesOwner = new List<string>();
+    own List<string> sources = new List<string>();
+    own Resolution resultOwner = new Resolution();
+    weak Resolution ref_result = &resultOwner;
+    resolveChoice(doc,field(doc,choice,"result"),rulesView,usedView, ref_result);
+    types.add(field(reportView,apiView,"result"));
+    valuesOwner.add(resultOwner.valueData);
+    sources.add(resultOwner.provenance);
+    weak json.Node params = field(reportView,apiView,"parameters");
+    weak json.Node argsView = field(doc,choice,"parameters");
+    obligation((doc?.kind(argsView) ?? throw ReviewError("expired input")) == json.Kind.Array,"expected ordered parameter decisions");
+    weak json.Node arg = doc?.first(argsView);
+    weak json.Node itView = reportView?.first(params);
+    while (itView != null) {
+        weak json.Node param = itView;
+        weak json.Node inputView = requiredNode(arg, "missing parameter decision");
+        own Resolution slotResult = new Resolution();
+        weak Resolution slotResultView = &slotResult;
+        resolveChoice(doc,inputView,rulesView,usedView, slotResultView);
+        valuesOwner.add(slotResult.valueData);
+        sources.add(slotResult.provenance);
+        types.add(param);
+        itView = reportView?.next(params,param);
+        arg = doc?.next(argsView,inputView);
     }
-    obligation(w_arg == null,"unexpected parameter decision");
-    json.Document s_doc = new json.Document("[" + s_values.join(",") + "]",v_documentLimit,v_documentLimit,100);
-    json.Document w_ref_doc = s_doc;
-    List<weak json.Node> s_slots = new List<weak json.Node>();
-    List<weak json.Node> w_ref_slots = s_slots;
-    json.Node w_node = s_doc.first(s_doc.root());
-    while (w_node != null) {
-        json.Node w_item = nodeOr(w_node, s_doc.root());
-        s_slots.add(w_item);
-        w_node = s_doc.next(s_doc.root(),w_item);
+    obligation(arg == null,"unexpected parameter decision");
+    own json.Document docOwner = new json.Document("[" + valuesOwner.join(",") + "]",documentLimit,documentLimit,100);
+    weak json.Document ref_doc = &docOwner;
+    own List<weak json.Node> slots = new List<weak json.Node>();
+    weak List<weak json.Node> ref_slots = &slots;
+    weak json.Node nodeView = docOwner.first(docOwner.root());
+    while (nodeView != null) {
+        weak json.Node itemView = nodeOr(nodeView, docOwner.root());
+        slots.add(itemView);
+        nodeView = docOwner.next(docOwner.root(),itemView);
     }
-    List<string> s_params = new List<string>();
-    string v_return = "";
-    string v_reason = "";
-    int64 v_ix = 0;
-    bool v_wrap = false;
-    while (v_ix < s_types.count()) {
-        string v_kind = property(w_ref_doc,s_slots[v_ix],"kind");
-        if (v_kind == "output" || v_kind == "omit-output" || v_kind == "constant" || v_kind == "tagged") { v_wrap = true; }
-        string v_promise = slotPromise(w_ref_doc,w_ref_slots,w_report,w_ref_types,v_ix,v_errors);
-        json.Node w_type = s_types[v_ix];
-        if (v_reason == "") { v_reason = lowerReason(w_report,w_type,w_ref_doc,s_slots[v_ix],v_ix == 0); }
-        string v_body = "{\"decision\":" + s_values[v_ix] + s_sources[v_ix] + ",\"promise\":" + quoted(v_promise) +
-            ",\"type\":" + part(w_report,w_type,"spelling");
-        if (v_ix == 0) { v_return = v_body + "}"; }
-        else { s_params.add(v_body + ",\"name\":" + part(w_report,w_type,"name") + "}"); }
-        v_ix = v_ix + 1;
+    own List<string> paramsOwner = new List<string>();
+    string returnValue = "";
+    string reasonValue = "";
+    int64 ix = 0;
+    bool wrap = false;
+    while (ix < types.count()) {
+        string kindValue = property(ref_doc,slots[ix],"kind");
+        if (kindValue == "output" || kindValue == "omit-output" || kindValue == "constant" || kindValue == "tagged") { wrap = true; }
+        string promiseValue = slotPromise(ref_doc,ref_slots,reportView,ref_types,ix,errorsValue);
+        weak json.Node typeView = types[ix];
+        if (reasonValue == "") { reasonValue = lowerReason(reportView,typeView,ref_doc,slots[ix],ix == 0); }
+        string bodyValue = "{\"decision\":" + valuesOwner[ix] + sources[ix] + ",\"promise\":" + quoted(promiseValue) +
+            ",\"type\":" + part(reportView,typeView,"spelling");
+        if (ix == 0) { returnValue = bodyValue + "}"; }
+        else { paramsOwner.add(bodyValue + ",\"name\":" + part(reportView,typeView,"name") + "}"); }
+        ix = ix + 1;
     }
-    w_output?.assign("\"parameters\":[" + s_params.join(",") + "],\"result\":" + v_return,v_reason,v_wrap);
+    outputView?.assign("\"parameters\":[" + paramsOwner.join(",") + "],\"result\":" + returnValue,reasonValue,wrap);
 }
 
-string callThread(json.Document w_doc,json.Node w_entry) {
-    return property(w_doc,field(w_doc,field(w_doc,w_entry,"call"),"decision"),"thread");
+string callThread(weak json.Document doc,weak json.Node entryView) {
+    return property(doc,field(doc,field(doc,entryView,"call"),"decision"),"thread");
 }
 
-void verifyRelease(json.Document w_doc,json.Node w_entry,json.Node w_slot,json.Document w_report,json.Node w_api,json.Node w_type) {
-    json.Node w_decision = field(w_doc,w_slot,"decision");
-    string v_kind = property(w_doc,w_decision,"kind");
-    if (v_kind != "owned" && v_kind != "take") { return; }
-    string v_release = property(w_doc,w_decision,"release");
-    json.Node w_root = requiredNode(w_doc?.root(), "missing contracts");
-    json.Node w_drop = requiredNode(w_doc?.child(w_root,v_release), "missing reviewed release " + v_release);
-    json.Node w_args = field(w_doc,w_drop,"parameters");
-    json.Node w_arg = requiredNode(w_doc?.first(w_args), "empty release signature");
-    obligation(property(w_doc,field(w_doc,w_arg,"decision"),"kind") == "release" && w_doc?.next(w_args,w_arg) == null,"expected reviewed release");
-    string v_thread = callThread(w_doc,w_drop);
-    obligation(v_thread == "any" || v_thread == callThread(w_doc,w_entry),"incompatible thread restriction");
-    json.Node w_target = requiredNode(w_report?.first(field(w_report,field(w_report,w_api,v_release),"parameters")), "missing release parameter");
-    obligation(part(w_report,w_type,"base") == part(w_report,w_target,"base") && part(w_report,w_type,"tag") == part(w_report,w_target,"tag") &&
-        slotConst(w_report,w_type,part(w_report,w_type,"pointer_depth")) == slotConst(w_report,w_target,"1"),"mismatched release pointee");
+void verifyRelease(weak json.Document doc,weak json.Node entryView,weak json.Node slotView,weak json.Document reportView,weak json.Node apiView,weak json.Node typeView) {
+    weak json.Node decisionView = field(doc,slotView,"decision");
+    string kindValue = property(doc,decisionView,"kind");
+    if (kindValue != "owned" && kindValue != "take") { return; }
+    string releaseValue = property(doc,decisionView,"release");
+    weak json.Node rootView = requiredNode(doc?.root(), "missing contracts");
+    weak json.Node drop = requiredNode(doc?.child(rootView,releaseValue), "missing reviewed release " + releaseValue);
+    weak json.Node argsView = field(doc,drop,"parameters");
+    weak json.Node arg = requiredNode(doc?.first(argsView), "empty release signature");
+    obligation(property(doc,field(doc,arg,"decision"),"kind") == "release" && doc?.next(argsView,arg) == null,"expected reviewed release");
+    string threadValue = callThread(doc,drop);
+    obligation(threadValue == "any" || threadValue == callThread(doc,entryView),"incompatible thread restriction");
+    weak json.Node target = requiredNode(reportView?.first(field(reportView,field(reportView,apiView,releaseValue),"parameters")), "missing release parameter");
+    obligation(part(reportView,typeView,"base") == part(reportView,target,"base") && part(reportView,typeView,"tag") == part(reportView,target,"tag") &&
+        slotConst(reportView,typeView,part(reportView,typeView,"pointer_depth")) == slotConst(reportView,target,"1"),"mismatched release pointee");
 }
 
-void checkReleaseGraph(string v_contracts,json.Document w_report,json.Node w_api,List<string> w_names,Set<string> w_locals) {
-    json.Document s_doc = new json.Document(v_contracts,v_documentLimit,v_documentLimit,100);
-    json.Document w_ref_doc = s_doc;
-    for (string v_name in w_names) {
-        json.Node w_entry = field(w_ref_doc,s_doc.root(),v_name);
-        if (s_doc.child(w_entry,"result") == null || s_doc.child(w_entry,"macro") != null || s_doc.child(w_entry,"variadic") != null) { continue; }
-        json.Node w_function = field(w_report,w_api,v_name);
-        if (s_doc.child(w_entry,"owner") != null) { ownerPlan(w_ref_doc,w_entry,v_name,w_report,w_api,w_locals); }
-        verifyRelease(w_ref_doc,w_entry,field(w_ref_doc,w_entry,"result"),w_report,w_api,field(w_report,w_function,"result"));
-        json.Node w_types = field(w_report,w_function,"parameters");
-        json.Node w_args = field(w_ref_doc,w_entry,"parameters");
-        json.Node w_arg = s_doc.first(w_args);
-        json.Node w_type = w_report?.first(w_types);
-        while (w_arg != null) {
-            json.Node w_slot = w_arg;
-            json.Node w_abi = requiredNode(w_type, "missing ABI");
-            verifyRelease(w_ref_doc,w_entry,w_slot,w_report,w_api,w_abi);
-            w_type = w_report?.next(w_types,w_abi);
-            w_arg = s_doc.next(w_args,w_slot);
+void checkReleaseGraph(string contractsValue,weak json.Document reportView,weak json.Node apiView,weak List<string> namesView,weak Set<string> locals) {
+    own json.Document docOwner = new json.Document(contractsValue,documentLimit,documentLimit,100);
+    weak json.Document ref_doc = &docOwner;
+    for (string nameValue in namesView) {
+        weak json.Node entryView = field(ref_doc,docOwner.root(),nameValue);
+        if (docOwner.child(entryView,"result") == null || docOwner.child(entryView,"macro") != null || docOwner.child(entryView,"variadic") != null) { continue; }
+        weak json.Node functionView = field(reportView,apiView,nameValue);
+        if (docOwner.child(entryView,"owner") != null) { ownerPlan(ref_doc,entryView,nameValue,reportView,apiView,locals); }
+        verifyRelease(ref_doc,entryView,field(ref_doc,entryView,"result"),reportView,apiView,field(reportView,functionView,"result"));
+        weak json.Node typesView = field(reportView,functionView,"parameters");
+        weak json.Node argsView = field(ref_doc,entryView,"parameters");
+        weak json.Node arg = docOwner.first(argsView);
+        weak json.Node typeView = reportView?.first(typesView);
+        while (arg != null) {
+            weak json.Node slotView = arg;
+            weak json.Node abi = requiredNode(typeView, "missing ABI");
+            verifyRelease(ref_doc,entryView,slotView,reportView,apiView,abi);
+            typeView = reportView?.next(typesView,abi);
+            arg = docOwner.next(argsView,slotView);
         }
     }
 }

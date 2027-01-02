@@ -9,9 +9,10 @@ Meo is an experimental, statically typed systems language with these goals:
 - **No GC, no managed memory leaks.** Managed values have explicit ownership.
   Cleanup is deterministic on success, rejection, allocation failure and
   exceptional exits.
-- **Ownership stays visible.** Strong, weak and embedded roles use the
-  `v_` / `s_` / `w_` / `e_` conventions. Do not hide ownership, lifetime or
-  copies behind implicit behavior.
+- **Ownership stays visible.** Declare owners with `own`, observers with
+  `weak`, and embedded storage with `embed`. Values have no role modifier.
+  Use `&` for an eligible owner's weak projection. Never infer ownership
+  from a name or hide lifetime or copies behind implicit behavior.
 - **Familiar to current developers.** Prefer ordinary C-family syntax and
   clear rules over novel notation. New syntax needs a strong reason and an
   explicit design decision.
@@ -98,7 +99,7 @@ Start with the [test placement guide](tests/README.md#where-to-add-a-regression)
   affected host tests and the applicable portable tests on the other host; state
   any unrun platform explicitly.
 - macOS arm64 is currently experimental. When changing a macOS-only path, test
-  it on the remote macOS host (daongo@192.168.1.27) when available and report the result separately.
+  it on the remote macOS host (daongo@192.168.1.19) when available and report the result separately.
 - Do not run stress tests, live TCP tests or the 10.10 rerun unless explicitly
   requested.
 - Start ordinary changes with the lightweight tier:

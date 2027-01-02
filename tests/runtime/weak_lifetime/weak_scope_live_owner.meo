@@ -1,15 +1,17 @@
-import std.console { print }; class Note { int64 v_value; }
+extern "C" void probeNumber(int64 n);
+void observe(int64 n) { unsafe { probeNumber(n); } }
+ class Note { int64 valueData; }
 
 void main() {
-    Note s_note = new Note();
-    s_note.v_value = 42;
+    own Note noteOwner = new Note();
+    noteOwner.valueData = 42;
     {
-        Note w_note = s_note;
-        print(w_note?.v_value);
+        weak Note noteView = &noteOwner;
+        observe(noteView?.valueData ?? -1);
     }
     {
-        Note w_new = s_note;
-        print(w_new?.v_value);
+        weak Note newView = &noteOwner;
+        observe(newView?.valueData ?? -1);
     }
-    print(s_note.v_value);
+    observe(noteOwner.valueData);
 }

@@ -12,50 +12,50 @@ import std.time;
 import std.json;
 void main() {
     try {
-        process.InterruptScope s_interrupts = new process.InterruptScope();
-        support.require(process.argumentAt(0) == "--compiler" && process.argumentAt(1) != null, "shared package protocol 1 requires --compiler <path>");
-        string v_compiler = paths.canonical(process.argumentAt(1) ?? "");
-        string v_operation = process.argumentAt(2) ?? "help";
-        bool v_help = v_operation == "help";
-        int64 v_helpIndex = 2;
-        while (v_helpIndex < process.argumentCount()) {
-            string v_token = process.argumentAt(v_helpIndex) ?? "";
-            if (v_token == "--help" || v_token == "-h") { v_help = true; }
-            v_helpIndex = v_helpIndex + 1;
+        own process.InterruptScope interruptsOwner = new process.InterruptScope();
+        support.require(process.argumentCount() >= 2 && process.argumentAt(0) == "--compiler", "shared package protocol 1 requires --compiler <path>");
+        string compiler = paths.canonical(process.argumentOr(1, ""));
+        string operation = process.argumentOr(2, "help");
+        bool help = operation == "help";
+        int64 helpIndex = 2;
+        while (helpIndex < process.argumentCount()) {
+            string token = process.argumentOr(helpIndex, "");
+            if (token == "--help" || token == "-h") { help = true; }
+            helpIndex = helpIndex + 1;
         }
-        if (v_help) { console.write("Shared Meo package tool, protocol 1\nmeo package add <name> --git <https-or-ssh-repository> --tag <tag>|--rev <full-commit> [--subdir <directory>]\nmeo package add <name> --path <relative-directory>\nmeo package get [--locked] [--offline]\nmeo package upgrade <name>\nmeo package verify|vendor|gc\nAll operations accept --json (protocol/schema 1).\n"); return; }
-        support.require(v_operation == "add" || v_operation == "get" || v_operation == "upgrade" || v_operation == "verify" || v_operation == "vendor" || v_operation == "gc", "unknown package operation");
-        string v_name = ""; string v_url = ""; string v_tag = ""; string v_rev = ""; string v_subdir = ""; string v_local = "";
-        bool v_locked = false; bool v_offline = false; bool v_json = false; int64 v_i = 3;
-        if (v_operation == "add" || v_operation == "upgrade") { v_name = process.argumentAt(v_i) ?? ""; paths.join("", v_name); v_i = v_i + 1; }
-        Set<string> s_seen = new Set<string>();
-        while (v_i < process.argumentCount()) {
-            string v_option = process.argumentAt(v_i) ?? ""; support.require(!s_seen.contains(v_option), "duplicate option: " + v_option); s_seen.add(v_option); v_i = v_i + 1;
-            if (v_option == "--json") { v_json = true; }
-            else if (v_operation == "get" && v_option == "--locked") { v_locked = true; }
-            else if (v_operation == "get" && v_option == "--offline") { v_offline = true; }
+        if (help) { console.write("Shared Meo package tool, protocol 1\nmeo package add <name> --git <https-or-ssh-repository> --tag <tag>|--rev <full-commit> [--subdir <directory>]\nmeo package add <name> --path <relative-directory>\nmeo package get [--locked] [--offline]\nmeo package upgrade <name>\nmeo package verify|vendor|gc\nAll operations accept --json (protocol/schema 1).\n"); return; }
+        support.require(operation == "add" || operation == "get" || operation == "upgrade" || operation == "verify" || operation == "vendor" || operation == "gc", "unknown package operation");
+        string name = ""; string url = ""; string tag = ""; string rev = ""; string subdir = ""; string local = "";
+        bool locked = false; bool offline = false; bool jsonValue = false; int64 i = 3;
+        if (operation == "add" || operation == "upgrade") { name = process.argumentOr(i, ""); paths.join("", name); i = i + 1; }
+        own Set<string> seenOwner = new Set<string>();
+        while (i < process.argumentCount()) {
+            string option = process.argumentOr(i, ""); support.require(!seenOwner.contains(option), "duplicate option: " + option); seenOwner.add(option); i = i + 1;
+            if (option == "--json") { jsonValue = true; }
+            else if (operation == "get" && option == "--locked") { locked = true; }
+            else if (operation == "get" && option == "--offline") { offline = true; }
             else {
-                support.require(v_operation == "add" && (v_option == "--git" || v_option == "--tag" || v_option == "--rev" || v_option == "--subdir" || v_option == "--path"), "unexpected package option: " + v_option);
-                string v_value = process.argumentAt(v_i) ?? throw support.Error("missing option value"); v_i = v_i + 1;
-                if (v_option == "--git") { v_url = v_value; } if (v_option == "--tag") { v_tag = v_value; }
-                if (v_option == "--path") { v_local = v_value; }
-                if (v_option == "--rev") { v_rev = v_value; } if (v_option == "--subdir") { v_subdir = v_value; }
+                support.require(operation == "add" && (option == "--git" || option == "--tag" || option == "--rev" || option == "--subdir" || option == "--path"), "unexpected package option: " + option);
+                support.require(i < process.argumentCount(), "missing option value"); string value = process.argumentAt(i); i = i + 1;
+                if (option == "--git") { url = value; } if (option == "--tag") { tag = value; }
+                if (option == "--path") { local = value; }
+                if (option == "--rev") { rev = value; } if (option == "--subdir") { subdir = value; }
             }
         }
-        if (v_operation == "add") { support.require((v_local != "" && v_url == "" && v_tag == "" && v_rev == "" && v_subdir == "") || (v_local == "" && v_url != "" && ((v_tag != "") != (v_rev != ""))), "add requires a relative path, or Git URL and exactly one tag or full commit"); }
-        project.Session s_session = new project.Session(v_compiler);
-        s_session.v_json = v_json; s_session.v_locked = v_locked; s_session.v_offline = v_offline;
-        if (v_operation == "verify" || v_operation == "vendor" || v_operation == "gc") { s_session.maintenance(v_operation); }
-        else { s_session.apply(v_operation, v_name, v_url, v_tag, v_rev, v_subdir, v_local); }
-        if (v_json) { s_session.report(); }
-    } catch (support.Error v_error) { console.writeError("package: " + v_error.v_message + "\n"); process.setExitCode(1); }
-    catch (fs.FileError v_file) { console.writeError("package file: " + v_file.v_operation + " (host code " + v_file.v_code.toString() + ")\n"); process.setExitCode(1); }
-    catch (paths.PathError v_path) { console.writeError("package path: " + v_path.v_path + ": " + v_path.v_reason + "\n"); process.setExitCode(1); }
-    catch (toml.TomlError v_toml) { console.writeError("package TOML: " + v_toml.v_path + ": " + v_toml.v_reason + "\n"); process.setExitCode(1); }
-    catch (process.ProcessError v_process) { console.writeError("package process: " + v_process.v_operation + "\n"); process.setExitCode(1); }
-    catch (json.JsonError v_jsonError) { console.writeError("package JSON: " + v_jsonError.v_reason + "\n"); process.setExitCode(1); }
-    catch (time.TimeError v_time) { console.writeError("package clock: " + v_time.v_reason + "\n"); process.setExitCode(1); }
-    catch (native.NativeStringError v_encoding) { console.writeError("package: invalid UTF-8 or bounded text conversion\n"); process.setExitCode(1); }
-    catch (OutOfMemoryException v_allocation) { console.writeError("package: allocation failed; rerun package get to recover any pending transaction\n"); process.setExitCode(1); }
-    catch (hash.HashError v_hash) { console.writeError("package digest: " + v_hash.v_operation + "\n"); process.setExitCode(1); }
+        if (operation == "add") { support.require((local != "" && url == "" && tag == "" && rev == "" && subdir == "") || (local == "" && url != "" && ((tag != "") != (rev != ""))), "add requires a relative path, or Git URL and exactly one tag or full commit"); }
+        own project.Session sessionOwner = new project.Session(compiler);
+        sessionOwner.jsonValue = jsonValue; sessionOwner.locked = locked; sessionOwner.offline = offline;
+        if (operation == "verify" || operation == "vendor" || operation == "gc") { sessionOwner.maintenance(operation); }
+        else { sessionOwner.apply(operation, name, url, tag, rev, subdir, local); }
+        if (jsonValue) { sessionOwner.report(); }
+    } catch (support.Error error) { console.writeError("package: " + error.message + "\n"); process.setExitCode(1); }
+    catch (fs.FileError file) { console.writeError("package file: " + file.operationValue + " (host code " + file.codeValue.toString() + ")\n"); process.setExitCode(1); }
+    catch (paths.PathError path) { console.writeError("package path: " + path.pathValue + ": " + path.reasonValue + "\n"); process.setExitCode(1); }
+    catch (toml.TomlError tomlValue) { console.writeError("package TOML: " + tomlValue.pathValue + ": " + tomlValue.reasonValue + "\n"); process.setExitCode(1); }
+    catch (process.ProcessError processValue) { console.writeError("package process: " + processValue.operationValue + "\n"); process.setExitCode(1); }
+    catch (json.JsonError jsonError) { console.writeError("package JSON: " + jsonError.reasonValue + "\n"); process.setExitCode(1); }
+    catch (time.TimeError timeValue) { console.writeError("package clock: " + timeValue.reasonValue + "\n"); process.setExitCode(1); }
+    catch (native.NativeStringError encoding) { console.writeError("package: invalid UTF-8 or bounded text conversion\n"); process.setExitCode(1); }
+    catch (OutOfMemoryException allocation) { console.writeError("package: allocation failed; rerun package get to recover any pending transaction\n"); process.setExitCode(1); }
+    catch (hash.HashError hashValue) { console.writeError("package digest: " + hashValue.operationValue + "\n"); process.setExitCode(1); }
 }

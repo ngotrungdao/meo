@@ -1,41 +1,41 @@
 import std.console { print }; exception Failure {}
-int64 joined(int64? v_n, bool v_fail) {
+int64 joined(bool hasNValue, int64 nValue, bool failValue) {
     try {
-        if (v_fail) { throw Failure(); }
-        if (v_n == null) { return 0; }
-    } catch (Failure v_error) {
-        v_n ??= 4;
+        if (failValue) { throw Failure(); }
+        if (!hasNValue) { return 0; }
+    } catch (Failure errorValue) {
+        if (!hasNValue) { nValue = 4; hasNValue = true; }
     } finally { print("joined"); }
-    return v_n;
+    return nValue;
 }
-int64 nested(int64? v_n) {
+int64 nested(bool hasNValue, int64 nValue) {
     try {
         try { throw Failure(); }
-        catch (Failure v_inner) { rethrow; }
-        finally { v_n ??= 5; }
-    } catch (Failure v_outer) { return v_n; }
+        catch (Failure innerValue) { rethrow; }
+        finally { if (!hasNValue) { nValue = 5; hasNValue = true; } }
+    } catch (Failure outerValue) { return nValue; }
 }
-int64 jump(int64? v_n) {
-    int64 v_i = 0;
+int64 jump(bool hasNValue, int64 nValue) {
+    int64 iValue = 0;
     while (true) {
         try {
-            v_i = v_i + 1;
-            if (v_i == 1) { continue; }
+            iValue = iValue + 1;
+            if (iValue == 1) { continue; }
             break;
         } finally {
-            v_n ??= 6;
-            print(v_i);
+            if (!hasNValue) { nValue = 6; hasNValue = true; }
+            print(iValue);
         }
     }
-    return v_n;
+    return nValue;
 }
 int64 stopped() {
     try { print("stop"); } finally { throw Failure(); }
 }
 void main() {
-    print(joined(3, false));
-    print(joined(null, true));
-    print(nested(null));
-    print(jump(null));
-    try { print(stopped()); } catch (Failure v_error) { print("caught"); }
+    print(joined(true, 3, false));
+    print(joined(false, 0, true));
+    print(nested(false, 0));
+    print(jump(false, 0));
+    try { print(stopped()); } catch (Failure errorValue) { print("caught"); }
 }

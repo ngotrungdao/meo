@@ -73,7 +73,7 @@ def check(compiler, work):
     run(compiler, "create", "cli", "measured", cwd=work)
     project = work / "measured"
     put(project / "src/measured/main.meo", "module measured;\nimport std.console { print };\n" +
-        fragment.read_text() + "void main() { print(v_HIGH); }\n")
+        fragment.read_text() + "void main() { print(HIGH); }\n")
     if run(compiler, "run", cwd=project) != "3":
         raise RuntimeError("generated constant read failed")
     for names, error in [(("VARIABLE",), "function-like"), (("FRACTION",), "FRACTION"),
@@ -96,8 +96,8 @@ int simple_add(int mode, int mask) {
 enum Mode : int64 {{ Low = {constants["LOW"]["value"]}, High = {constants["HIGH"]["value"]} }}
 flags Access : uint32 {{ Read = {constants["READ_BIT"]["value"]}, Write = {constants["WRITE_BIT"]["value"]} }}
 public int64 sum() {{ unsafe {{
-    Access v_flags = Access.Read | Access.Write;
-    return simple_add(Mode.Low.toInt64(), v_flags.toInt64());
+    Access flagsValue = Access.Read | Access.Write;
+    return simple_add(Mode.Low.toInt64(), flagsValue.toInt64());
 }} }}
 ''')
     run(compiler, "build", cwd=app)

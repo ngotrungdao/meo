@@ -126,7 +126,7 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
         fail("capture changed identity during rebinding");
 
     reset_bindings();
-    Token name = {.text = "w_view"};
+    Token name = {.text = "viewData"};
     bind_token(&name, WEAK);
     meo_context->locals->class_type = require_class((Token){.text = "Mapper"});
     Expression read = {.kind = VARIABLE, .token = name};
@@ -163,7 +163,7 @@ static void check_binding_ids(Function *first, Function *second, Function *refs,
         fail("branch-local proof escaped");
     reset_bindings();
 
-    Token number = {.text = "v_number"};
+    Token number = {.text = "numberValue"};
     bind_token(&number, NULL_INTEGER);
     Expression optional = {.kind = VARIABLE, .token = number};
     Expression nil = {.kind = LITERAL, .token = {.text = "null"}};
@@ -282,23 +282,23 @@ void emit_program(struct MeoSourceBuild *build) {
 
 int main(void) {
     const char *source =
-        "extern \"C\" void drop(c_inout uint8 v_p);\n"
-        "T observeResource<T : value>(const NativeResource<drop> w_r, T v_x) { return v_x; }\n"
+        "extern \"C\" void drop(c_inout uint8 p);\n"
+        "T observeResource<T : value>(const weak NativeResource<drop> rView, T xValue) { return xValue; }\n"
         "void exercise() { observeResource(null, 1); }\n"
-        "interface Mapper { T map<T : value>(T v_input); }\n"
+        "interface Mapper { T map<T : value>(T inputValue); }\n"
         "class Worker implements Mapper {\n"
-        "    T map<T : value>(T v_input) { return relay(v_input); }\n"
+        "    T map<T : value>(T inputValue) { return relay(inputValue); }\n"
         "}\n"
-        "T relay<T : value>(T v_input) { return v_input; }\n"
-        "int64 via(Mapper w_mapper) { return w_mapper?.map(7) ?? 0; }\n"
+        "T relay<T : value>(T inputValue) { return inputValue; }\n"
+        "int64 via(weak Mapper mapper) { return mapper?.map(7) ?? 0; }\n"
         "enum Entry { Text, Empty }\n"
-        "T keep<T : value>(T v_x) { T v_saved = v_x; return v_saved; }\n"
+        "T keep<T : value>(T xValue) { T savedValue = xValue; return savedValue; }\n"
         "int8 nested() { return keep<int8>(keep(3)); }\n"
         "alias Unary<T : value> = T Function(T);\n"
-        "void refs(int8 v_n) { Unary<int8> v_f = keep; Unary<int8> s_g = (int8 v_x) { return v_n; }; }\n"
-        "void taskCapture(int64 v_input) { Task<void> s_job = async { keep(v_input); }; }\n"
-        "void iterate(Map<string, embed Worker> w_map) { for (string v_key, Worker w_item in w_map) {} }\n"
-        "void buffers() { NativeBuffer s_b = new NativeBuffer(4); NativeView s_v = new NativeView(s_b, 0, 4); }\n"
+        "void refs(int8 nValue) { Unary<int8> f = keep; own Unary<int8> owned_g = (int8 xValue) { return nValue; }; }\n"
+        "void taskCapture(int64 inputValue) { own Task<void> job = async { keep(inputValue); }; }\n"
+        "void iterate(weak Map<string, embed Worker> mapView) { for (string keyValue, weak Worker itemView in mapView) {} }\n"
+        "void buffers() { own NativeBuffer bOwner = new NativeBuffer(4); own NativeView v = new NativeView(bOwner, 0, 4); }\n"
         "int64? absent() { return null; }\n"
         "void main() {\n"
         "    keep(absent());\n"

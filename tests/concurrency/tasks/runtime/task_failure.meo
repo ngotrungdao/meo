@@ -1,33 +1,34 @@
 import std.console { print }; exception Failure {
-    string v_reason;
+    string reasonValue;
 }
 
 class Parent {
-    Task<void> e_child;
+    embed Task<void> childData;
+    constructor() { this.childData = async {}; }
 }
 
-void observe(Task<void> w_task) {
+void observe(weak Task<void> taskView) {
     try {
-        await w_task;
-    } catch (Failure v_failure) {
-        print(v_failure.v_reason);
+        await taskView;
+    } catch (Failure failureValue) {
+        print(failureValue.reasonValue);
     }
 }
 
 void main() {
-    Parent s_parent = new Parent();
-    s_parent.e_child = async {
+    own Parent parentOwner = new Parent();
+    parentOwner.childData = async {
         yield();
         throw Failure("committed" + " error");
     };
-    Task<void> w_task = s_parent.e_child;
-    Task<void> s_one = async { observe(w_task); };
-    Task<void> s_two = async { observe(w_task); };
+    weak Task<void> taskView = &parentOwner.childData;
+    own Task<void> oneOwner = async { observe(taskView); };
+    own Task<void> twoOwner = async { observe(taskView); };
     yield();
     yield();
-    s_parent.e_child = null;
-    await s_one;
-    await s_two;
-    Task<void> s_unobserved = async { throw Failure("unobserved"); };
+    parentOwner.childData = async {};
+    await oneOwner;
+    await twoOwner;
+    own Task<void> unobservedOwner = async { throw Failure("unobserved"); };
     yield();
 }

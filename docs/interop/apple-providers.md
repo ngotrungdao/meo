@@ -2,11 +2,13 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Preserve native presence bits, transfer policies and platform ownership on every conversion. The earlier examples below describe the Phase 47 baseline.
+
 ## Objective-C behind a C interface
 
 A Mac package author can keep Foundation code in a prebuilt arm64 dylib.
 The [badge example](../../tests/platform/apple/objc152f/badge.meo) exposes
-`snapshot(string v_label, int64 v_value)`. It creates a native badge, sets
+`snapshot(string labelValue, int64 valueData)`. It creates a native badge, sets
 its number, copies it and closes the original before reading the copy.
 The example accepts nonnegative values that fit a C `int`. A negative
 result identifies a native error. Meo checks the conversion before the call.
@@ -150,7 +152,7 @@ dispatch trial above. For each scalar-only session class, supply an internal
 the exact live receiver from a package-owned session for one synchronous
 call. Keep the matching acquisition and release private to the package.
 Use a strong `NativeResource` in Meo, pass it only inside `unsafe` and
-check `MbAnswer.v_status` before reading the copied integer or floating
+check `MbAnswer.statusValue` before reading the copied integer or floating
 result. This scalar profile never returns a native object to Meo.
 
 Read `releases/current.json` once and open the named `image`. Its
@@ -200,13 +202,13 @@ nullable factory can also leave it closed. Check both conditions.
 
 ```meo
 unsafe {
-    NativeResource s_item = new NativeResource(null, mb_release_DemoTicket);
-    NativeResource s_alias = new NativeResource(null, mb_release_DemoTicket);
-    if (mb_DemoTicket_c_newTicket_(7, s_item) == 0 && s_item.isOpen()) {
-        if (mb_retain_DemoTicket_i_alias(s_item, s_alias) == 0 && s_alias.isOpen()) {
-            s_item.close();
-            MbAnswer v_result = mb_DemoTicket_i_value(s_alias);
-            if (v_result.v_status == 0) { print(v_result.v_integer); }
+    own NativeResource itemOwner = new NativeResource(null, mb_release_DemoTicket);
+    own NativeResource aliasOwner = new NativeResource(null, mb_release_DemoTicket);
+    if (mb_DemoTicket_c_newTicket_(7, itemOwner) == 0 && itemOwner.isOpen()) {
+        if (mb_retain_DemoTicket_i_alias(itemOwner, aliasOwner) == 0 && aliasOwner.isOpen()) {
+            itemOwner.close();
+            MbAnswer resultValue = mb_DemoTicket_i_value(aliasOwner);
+            if (resultValue.statusValue == 0) { print(resultValue.integerValue); }
         }
     }
 }
@@ -221,7 +223,7 @@ unsafe {
   object inside the pool. Never use this for a weak reference. A fresh
   initializer consumes its allocated receiver even on nil, replacement
   or exception. Only its returned object can be published.
-- `mb_DemoTicket_c_accept_(transfer s_item)` returns `-4294967296` on
+- `mb_DemoTicket_c_accept_(transfer itemOwner)` returns `-4294967296` on
   rejection before dispatch. The source stays open. After native entry
   the callee owns the obligation whatever the result. A normal return
   preserves the full C `int` value. `-4294967295` means a consumed
@@ -295,11 +297,11 @@ replaced by another call.
 
 ```meo
 unsafe {
-    NativeResource s_panel = new NativeResource(null, mb_release_StrongPanel);
-    if (mb_StrongPanel_c_newWithValue_(7, s_panel) == 0 && s_panel.isOpen()) {
-        if (mb_StrongPanel_i_install_(s_panel) == 0) {
-            MbAnswer v_answer = mb_StrongPanel_i_emit(s_panel);
-            if (v_answer.v_status == 0) { print(v_answer.v_integer); }
+    own NativeResource panelOwner = new NativeResource(null, mb_release_StrongPanel);
+    if (mb_StrongPanel_c_newWithValue_(7, panelOwner) == 0 && panelOwner.isOpen()) {
+        if (mb_StrongPanel_i_install_(panelOwner) == 0) {
+            MbAnswer answerValue = mb_StrongPanel_i_emit(panelOwner);
+            if (answerValue.statusValue == 0) { print(answerValue.integerValue); }
         }
     }
 }
@@ -354,10 +356,10 @@ can use a noncapturing handler inside an unsafe boundary.
 
 ```meo
 unsafe {
-    NativeCallback s_once = new NativeCallback(
+    own NativeCallback once = new NativeCallback(
         mb_Feed_c_newOnce_, mb_Feed_c_newOnce__stop, receiveValue);
-    if (!s_once.isOpen() || !s_once.dispatchAsync()) { return -2; }
-    s_once.close();
+    if (!once.isOpen() || !once.dispatchAsync()) { return -2; }
+    once.close();
 }
 ```
 

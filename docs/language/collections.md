@@ -2,23 +2,25 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Use present values for elements, keys and stored values. Resolve a missing value lookup before use. Weak expiry still compacts lists. Keep `&items[i]` and `view?.[i]` distinct.
+
 | Choose | For | Key operation |
 | --- | --- | --- |
 | `List<T>` | Ordered entries and repeated values | Positional access |
 | `Map<K, V>` | One value per key | Key lookup |
 | `Set<T>` | Unique members in insertion order | Membership |
 
-Collections are managed objects. Use [ownership prefixes](../memory/ownership.md)
-for the container. Choose value, weak or embedded storage for its elements.
-Nullable values can store null. A weak storage position requires a live target.
+Collections are managed objects. Use [ownership roles](../memory/ownership.md)
+for the container. Choose a value, weak or embedded storage for its elements.
+A weak storage position requires a live target.
 
 ```meo
 // error: cannot store null in a weak list element
 module sample;
 class Item {}
 void main() {
-    List<weak Item> s_items = new List<weak Item>();
-    s_items.add(null);
+    own List<weak Item> items = new List<weak Item>();
+    items.add(null);
 }
 ```
 
@@ -58,15 +60,24 @@ and [mutation during iteration](iteration.md).
 | `replace(key, value)` | Map | void | [Existing entry](#maps) |
 | `replaceAt(index, item)` | List | void | [Existing slot](#lists) |
 | `reserve(minCapacity)` | List | void | [Grow capacity](#lists) |
-| `swapContents(w_other)` | List | void | [Exchange value lists](#lists) |
+| `swapContents(otherView)` | List | void | [Exchange value lists](#lists) |
 | `union(other, destination)` | Set | void | [Combine members](#sets) |
+
+## Observing embedded elements
+
+Use `&items[i]` or `&byId[key]` to pass or store a weak observation of an
+embedded element selected directly from an owned list or map. Traversal
+such as `items[i]?.score` needs no projection. Guarded reads such as
+`box.items?.[i]`, weak elements and weak getter results already provide
+observations. A missing map entry yields null. An invalid live list index
+still fails. Projecting an element never transfers it.
 
 ## Entry lifetime
 
 Read `item`, `key` and `value` as the corresponding type arguments.
 Insert a value copy, a live weak reference or a fresh embedded object.
 Searches use value equality or reference identity. Null searches are legal
-for nullable values and reference slots. Removing a missing match returns
+for reference slots. Removing a missing match returns
 false. Removing or clearing entries releases copies and observations and
 destroys owned children. Count excludes automatically removed entries.
 `removeExpired()` normally returns zero because cleanup is automatic.
@@ -84,15 +95,15 @@ import std.console { print };
 class Item {}
 
 void main() {
-    Map<weak Item, string> s_names = new Map<weak Item, string>();
+    own Map<weak Item, string> namesOwner = new Map<weak Item, string>();
     {
-        Item s_owner = new Item();
-        Item w_key = s_owner;
-        s_names.insert(w_key, "tea");
-        print(s_names.containsKey(w_key));
+        own Item ownerData = new Item();
+        weak Item keyView = &ownerData;
+        namesOwner.insert(keyView, "tea");
+        print(namesOwner.containsKey(keyView));
     }
-    print(s_names.count());
-    print(s_names.containsKey(null));
+    print(namesOwner.count());
+    print(namesOwner.containsKey(null));
 }
 ```
 
@@ -120,7 +131,7 @@ string values. Collections themselves are reference types, not inline values.
 ## Lists
 
 `reserve(2)` allocates room. Only insertion creates a live entry.
-There is no `resize` method. `swapContents(w_other)` exchanges the
+There is no `resize` method. `swapContents(otherView)` exchanges the
 contents of two matching value lists. Use a strong or weak receiver
 variable and a live weak variable as the argument. A missing argument
 target or an active iterator on either list raises a runtime error.
@@ -132,27 +143,27 @@ buffer precedes the exchange, so allocation failure preserves both lists.
 import std.console { print };
 class Item {}
 void main() {
-    List<weak Item> s_items = new List<weak Item>();
-    s_items.reserve(2);
-    print(s_items.count());
-    Item s_item = new Item();
-    Item w_item = s_item;
-    s_items.add(w_item);
-    print(s_items.count());
+    own List<weak Item> items = new List<weak Item>();
+    items.reserve(2);
+    print(items.count());
+    own Item itemOwner = new Item();
+    weak Item itemView = &itemOwner;
+    items.add(itemView);
+    print(items.count());
 }
 ```
 
 ```meo
 // error: unknown list method 'resize'
 void main() {
-    List<int64> s_items = new List<int64>();
-    s_items.resize(2);
+    own List<int64> items = new List<int64>();
+    items.resize(2);
 }
 ```
 
-Lists start empty. Create them with `new List<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe an existing list.
+Lists start empty. Create them with `new List<...>()` in an `own` local, a static `own` property, or an `embed` field. A `weak` reference can observe an existing list.
 
-Static strong properties also support `List`, `Map`, and `Set`. Construct each with its matching no-argument constructor, and access it through its class, for example `Registry.s_names.add("tea")`. The binding cannot be reassigned, but the collection can be mutated or observed through weak references. Its elements follow the usual value, weak, or embedded ownership rules. Static collections initialize on first access and their owned contents are reclaimed at shutdown, including Meo fatal runtime cleanup; allocation-failure tests provide regression evidence, not a proof of leak freedom. See [91_static_collections](../../examples/91_static_collections/main.meo).
+Static strong properties also support `List`, `Map`, and `Set`. Construct each with its matching no-argument constructor, and access it through its class, for example `Registry.namesOwner.add("tea")`. The binding cannot be reassigned, but the collection can be mutated or observed through weak references. Its elements follow the usual value, weak, or embedded ownership rules. Static collections initialize on first access and their owned contents are reclaimed at shutdown, including Meo fatal runtime cleanup; allocation-failure tests provide regression evidence, not a proof of leak freedom. See [91_static_collections](../../examples/91_static_collections/main.meo).
 
 Removing or replacing an embedded object in a static collection destroys that object and automatically removes all entries observing it from weak sets and weak-key or weak-value maps, whether those collections are static or local. Removing a weak entry alone does not destroy its target. This is based on object identity; equal fields or corresponding map keys do not link different objects. A weak map entry's removal also destroys any embedded object that entry owns, so cleanup can cascade.
 
@@ -161,8 +172,8 @@ An object-constrained generic type parameter can be used as a weak or embedded c
 Generic functions and methods, including static methods, can accept these collection types as weak parameters. Type arguments can be inferred from compatible collection arguments or supplied explicitly. Collection element types and ownership must match; a null argument alone cannot determine a type argument. Passing a collection weakly does not extend its lifetime.
 
 Explicit type arguments and inferred arguments follow the same checks. A
-parameter of type `List<T>` accepts `List<int64?>` when `T` is `int64?`.
-Supplying `int64` explicitly rejects this list. The same rule applies to
+parameter of type `List<T>` accepts `List<int64>` when `T` is `int64`.
+Supplying `uint64` explicitly rejects this list. The same rule applies to
 nested collections, map keys and values and weak versus embedded storage.
 The compiler checks each used specialization, including operations on
 static properties. An unused generic body is checked when first specialized.
@@ -177,17 +188,17 @@ operations illustrate the distinction between storage and lookup.
 class Item {}
 
 void main() {
-    Item s_item = new Item();
-    Item w_item = s_item;
-    Set<weak Item> s_set = new Set<weak Item>();
-    s_set.add(w_item);
-    s_set.contains(null);  // Legal search, returns false.
-    // s_set.add(null);    // Compile error.
-    s_set.remove(w_item);
+    own Item itemOwner = new Item();
+    weak Item itemView = &itemOwner;
+    own Set<weak Item> setOwner = new Set<weak Item>();
+    setOwner.add(itemView);
+    setOwner.contains(null);  // Legal search, returns false.
+    // setOwner.add(null);    // Compile error.
+    setOwner.remove(itemView);
 }
 ```
 
-Lists and map values support nullable value types. Maps and sets also support nullable hashable values as keys or elements, such as `Map<string?, int64>` and `Set<int64?>`, in static, local, and embedded collections. Null is one distinct key or element: it equals null and is distinct from every present value. Use `containsKey(null)` to distinguish a present null key from a missing key, and `containsKey(key)` to distinguish a null map value from a missing key. Weak object keys and elements retain their existing non-null insertion and expiration rules. See [92_nullable_collections](../../examples/92_nullable_collections/main.meo).
+Keys and scalar elements always have values. Use `containsKey` to distinguish a missing entry from a stored zero. A list of weak references can still contain expired observers.
 
 All lists support `count()`, `isEmpty()`, and `clear()`. The first two return `int64` and `bool`, respectively. `count()` includes null value entries. Use `?.` on weak and embedded lists. An absent receiver yields null for both queries and skips `clear()`.
 
@@ -197,7 +208,7 @@ All list types support `capacity()` and `reserve(minCapacity)`. Capacity is the 
 
 | Element type | Example | Element behavior |
 | --- | --- | --- |
-| Value | `List<int64>`, `List<string?>`, `List<Point>` | Stores a copy of each value. Reads also copy the value. |
+| Value | `List<int64>`, `List<string>`, `List<Point>` | Stores a copy of each value. Reads also copy the value. |
 | Weak reference | `List<weak Person>` | Stores a weak handle to an existing live object. The target's owner controls its lifetime. |
 | Embedded object | `List<embed Person>` | Creates and owns its elements directly. |
 
@@ -209,7 +220,7 @@ For value and weak-reference lists, use `add(value)` to append, `list[i]` to rea
 
 `List<string>.join(separator)` returns a new string with the separator inserted between consecutive entries. An empty list produces an empty string. Empty entries still take part, and an empty separator concatenates the entries directly. Use `?.join(separator)` on a weak or embedded list. The result is null if the receiver is absent or expires while the separator is evaluated.
 
-Value lists support `contains(value)` and `indexOf(value)` using the element type's `==` rules. `contains` returns `bool`; `indexOf` returns the first zero-based matching slot as `int64`, or `-1` if there is no match. Nullable elements compare equal to null only when absent. A call through `?.` returns null if the list is absent or expires while evaluating the search value.
+Value lists support `contains(value)` and `indexOf(value)` using the element type's `==` rules. `contains` returns `bool`; `indexOf` returns the first zero-based matching slot as `int64`, or `-1` if there is no match. A call through `?.` returns null if the list is absent or expires while evaluating the search value.
 
 Weak and embedded lists support the same methods with a compatible object reference or `null`. A live reference matches by object identity. A null or expired search value yields `false` or `-1`.
 
@@ -223,14 +234,14 @@ Weak-list insertion and replacement require live references. The compiler reject
 
 ### Embedded elements
 
-`List<embed Nút>` is a list that owns its elements. Construct an empty list with `new List<embed Nút>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` binding can observe the list. Indices are zero-based `int64` values.
+`List<embed Nút>` is a list that owns its elements. Construct an empty list with `new List<embed Nút>()` in an `own` local, a static `own` property, or an `embed` field. A `weak` binding can observe the list. Indices are zero-based `int64` values.
 
 | Operation | Example | Ownership behavior |
 | --- | --- | --- |
-| Declare an embedded list field | `List<embed Nút> e_các_nút;` | The containing object owns the list, and the list owns its elements. |
-| Append a child to a live list | `s_danh_sách.add(new Nút());` or `w_danh_sách?.add(new Nút());` | Creates an element directly under the list's ownership. Construct the declared class or a concrete subclass. |
-| Observe an element | `Nút w_nút = s_danh_sách[v_chỉ_số];` or `Nút w_nút = w_danh_sách?.[v_chỉ_số];` | Supplies a weak reference to the element. |
-| Remove an element | `w_danh_sách?.removeAt(v_chỉ_số);` | Destroys the element and its subtree, invalidating their weak references. |
+| Declare an embedded list field | `embed List<embed Nút> các_nút;` | The containing object owns the list, and the list owns its elements. |
+| Append a child to a live list | `danh_sáchOwner.add(new Nút());` or `danh_sách?.add(new Nút());` | Creates an element directly under the list's ownership. Construct the declared class or a concrete subclass. |
+| Observe an element | `weak Nút nút = &danh_sáchOwner[chỉ_số];` or `weak Nút nút = danh_sách?.[chỉ_số];` | Supplies a weak reference to the element. |
+| Remove an element | `danh_sách?.removeAt(chỉ_số);` | Destroys the element and its subtree, invalidating their weak references. |
 
 An embedded list field uses `?.` for its methods and index access, like a weak list reference. If the list is absent or expires while an argument is evaluated, indexing yields null and a method call is skipped. An out-of-bounds index on a live list raises a runtime error.
 
@@ -240,11 +251,11 @@ An embedded element can itself be a list, map or set. Use explicit `embed` at ea
 owning level; `List<List<int32>>` is rejected. For example:
 
 ```meo
-List<embed List<int32>> s_rows = new List<embed List<int32>>();
-s_rows.add(new List<int32>());
-s_rows[0]?.add(42);
-for (List<int32> w_row in s_rows) {
-    print(w_row?.[0] ?? 0);
+own List<embed List<int32>> rowsOwner = new List<embed List<int32>>();
+rowsOwner.add(new List<int32>());
+rowsOwner[0]?.add(42);
+for (weak List<int32> row in rowsOwner) {
+    print(row?.[0] ?? 0);
 }
 ```
 
@@ -256,11 +267,11 @@ that row and its descendants.
 Map keys, map values and set elements follow the same ownership rule:
 
 ```meo
-Map<string, embed Set<int32>> s_groups = new Map<string, embed Set<int32>>();
-s_groups.insert("odd", new Set<int32>());
-s_groups["odd"]?.add(3);
-Set<embed List<string>> s_rows = new Set<embed List<string>>();
-s_rows.add(new List<string>());
+own Map<string, embed Set<int32>> groupsOwner = new Map<string, embed Set<int32>>();
+groupsOwner.insert("odd", new Set<int32>());
+groupsOwner["odd"]?.add(3);
+own Set<embed List<string>> rowsOwner = new Set<embed List<string>>();
+rowsOwner.add(new List<string>());
 ```
 
 Collection keys and set elements use identity, not contents. Use `weak`
@@ -273,7 +284,7 @@ the borrowed inputs and limited outputs described in [C library exports](../inte
 
 ## Maps
 
-`Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `s_` local, a static `s_` property, or an `e_` field. A `w_` reference can observe it. Supported value key types are all signed and unsigned fixed-width integers (`int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, and `uint64`), `char4`, `bool`, `string`, enums, flags, and their nullable forms. Floating-point types are not supported as value keys. Value maps support nullable values.
+`Map<K, V>` stores unique keys and value entries. Use `Map<K, weak T>` to store weak references to managed objects, and `Map<K, embed T>` to own objects. Create a map with `new Map<...>()` in an `own` local, a static `own` property, or an `embed` field. A `weak` reference can observe it. Supported value key types are all signed and unsigned fixed-width integers (`int8`, `int16`, `int32`, `int64`, `uint8`, `uint16`, `uint32`, and `uint64`), `char4`, `bool`, `string`, enums and flags. Floating-point types are not supported as value keys.
 
 `Map<weak T, V>` uses non-owning object-identity keys and supports value types, weak references, or embedded objects for `V`. `Map<embed T, V>` constructs and owns fresh key objects with `insert(new T(...), value)`; existing weak references can be used to look up, update, or remove those keys. Missing indexed updates fail rather than adopting the referenced object. Embedded keys are compared by live object identity.
 
@@ -288,19 +299,19 @@ Existing executables must be rebuilt to apply either switch.
 
 | Operation | Behavior |
 | --- | --- |
-| `map[key]` | Reads a value copy or a weak reference and yields null for a missing key. |
+| `map[key]` | Reads a value copy or weak entry. Use `&map[key]` to observe a directly selected embedded value. A missing key yields null. |
 | `map[key] = value;` | Inserts or updates a value or weak entry. The final lookup uses the evaluated key after evaluating the value. |
 | `map.insert(key, value)` | Inserts a new key. A duplicate key raises a runtime error. |
 | `map.containsKey(key)` | Checks whether the key exists, including when its value is null. |
 | `map.remove(key)` | Removes an entry, releases its key and value, and returns whether it was found. |
 | `map.count()`, `map.isEmpty()`, `map.clear()` | Read the entry count, test for emptiness, or release all entries and internal buffers. |
 | `map.removeExpired()` | For a weak-value map, retained for compatibility; returns zero after automatic cleanup. |
-| `for (K v_key in map)` | Iterates over copies of the keys in insertion order; use `T w_key` for weak or embedded object keys. Updating an existing value preserves its position. |
-| `for (K v_key, V v_value in map)` | Iterates over key and value copies in insertion order. Use `T w_key` for weak or embedded object keys and `T w_value` for weak or embedded values. |
+| `for (K keyValue in map)` | Iterates over copies of the keys in insertion order. Use `weak T keyView` for weak or embedded object keys. Updating an existing value preserves its position. |
+| `for (K keyValue, V valueData in map)` | Iterates over key and value copies in insertion order. Use `weak T keyView` for weak or embedded object keys and `weak T valueView` for weak or embedded values. |
 
 Use `?.[key]` and `?.method(...)` with weak or embedded map references. The runtime rechecks the map after evaluating arguments. An absent or expired receiver skips the operation and yields null when it would otherwise return a value. Inserting a new key, removing an existing key, or clearing a map during active iteration raises a runtime error.
 
-A weak-value map accepts existing compatible live object references. Insertion and indexed assignment require a live value. Both operations reject literal null at compile time. A weak expression that evaluates to null or expires fails at runtime. Migrate `s_map[key] = null` to `s_map.remove(key)`. Nullable value maps still store null as a value. When a target dies, entries referring to it are removed and their handles and keys released. Active iterators continue safely, skipping removed entries. Explicit removal during iteration still raises a runtime error. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained keys with null values.
+A weak-value map accepts existing compatible live object references. Insertion and indexed assignment require a live value. Both operations reject literal null at compile time. A weak expression that evaluates to null or expires fails at runtime. Migrate `map[key] = null` to `map.remove(key)`. When a target dies, entries referring to it are removed and their handles and keys released. Active iterators continue safely, skipping removed entries. Explicit removal during iteration still raises a runtime error. Capacity can remain allocated after entries are removed. This changes the earlier behavior that retained keys with null values.
 
 A weak-key map compares object identity. Insertion and indexed assignment reject a literal null weak key at compile time. A null or expired key from a weak expression raises a runtime error on storage. In contrast, lookup and removal with one report a missing key. The key is rechecked after evaluating the value. When a key's target dies, its entry and value are released automatically, including during iteration. Current weak key bindings become null and iterators continue without skipping surviving entries. Destroying the map unregisters its keys without destroying their targets. Retained capacity may reflect the peak live size.
 
@@ -314,9 +325,15 @@ Key/value iteration binds both values from the current entry before executing th
 
 ## Sets
 
-`Set<T>` stores unique values in insertion order. Supported value element types are the same as map keys; `Set<weak T>` stores non-owning references to objects. Create a set with `new Set<T>()` in an `s_` local, a static `s_` property or an `e_` field. A `w_` reference can observe an existing set.
+`Set<T>` stores unique values in insertion order. Supported value element types are the same as map keys; `Set<weak T>` stores non-owning references to objects. Create a set with `new Set<T>()` in an `own` local, a static `own` property or an `embed` field. A `weak` reference can observe an existing set.
 
 `Set<embed T>` constructs and owns a fresh object with `add(new T(...))`. Membership checks and removal use a weak reference to the same live object; equal fields do not make separate objects duplicates. Iteration binds each element weakly. Removing an element or clearing/destroying the set destroys its owned object.
+
+Set algebra takes weak arguments for both the other set and the destination.
+For an owned set `a` and a list of embedded sets `sets`, write
+`a.union(&sets[0], &a)`. An already weak argument needs no projection.
+Calling a method on the slot itself uses guarded access. For example,
+`int64 count = sets[0]?.count() ?? 0;` resolves a skipped call. Index bounds remain checked.
 
 Union, intersection, and difference on two `Set<embed T>` inputs write weak
 observations into a `Set<weak T>` destination. They preserve insertion order,
@@ -331,7 +348,7 @@ input, and failure while building a result preserves the existing destination.
 | `add(value)` | Returns `true` for a new element and `false` for a duplicate. |
 | `contains(value)`, `remove(value)` | Test membership or remove an element. Both return `bool`. |
 | `count()`, `isEmpty()`, `clear()` | Query or empty the set. |
-| `for (T v_item in set)` | Iterates over value copies in insertion order; use `T w_item` for weak object elements. |
+| `for (T itemValue in set)` | Iterates over value copies in insertion order; use `T itemView` for weak object elements. |
 | `union(other, destination)` | Replaces the destination with the left set's values, then the right set's additional values. |
 | `intersection(other, destination)`, `difference(other, destination)` | Replace the destination with matching or remaining values in left-set order. |
 

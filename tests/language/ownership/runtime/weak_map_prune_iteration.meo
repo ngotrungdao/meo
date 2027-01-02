@@ -1,11 +1,11 @@
 import std.console { print }; class Item {}
 
 void main() {
-    Map<string, weak Item> s_items = new Map<string, weak Item>();
-    Item s_item = new Item();
-    Item w_item = s_item;
-    s_items.insert("owned:" + "key", w_item);
-    for (string v_key in s_items) {
-        print(s_items.removeExpired() == 0);
+    own Map<string, weak Item> items = new Map<string, weak Item>();
+    own Item itemOwner = new Item();
+    weak Item itemView = &itemOwner;
+    items.insert("owned:" + "key", itemView);
+    for (string keyValue in items) {
+        print(items.removeExpired() == 0);
     }
 }

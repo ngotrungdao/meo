@@ -1,11 +1,13 @@
-import std.console { print }; class Item {}
+extern "C" void probeFirst();
+extern "C" void probeSecond();
+class Item {}
 
 void main() {
-    Task<void> s_work = async {
-        Item s_item = new Item();
+    own Task<void> workOwner = async {
+        own Item itemOwner = new Item();
     };
-    try { await s_work; }
-    catch (OutOfMemoryException v_first) { print("first"); }
-    try { await s_work; }
-    catch (OutOfMemoryException v_second) { print("second"); }
+    try { await workOwner; }
+    catch (OutOfMemoryException firstValue) { unsafe { probeFirst(); } }
+    try { await workOwner; }
+    catch (OutOfMemoryException secondValue) { unsafe { probeSecond(); } }
 }

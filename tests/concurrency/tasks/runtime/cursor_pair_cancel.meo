@@ -1,29 +1,29 @@
 import std.console { print };
-class Source iterates Cursor { int64 v_mode; }
+class Source iterates Cursor { int64 modeValue; }
 class Cursor {
-    constructor(Source w_source) {}
+    constructor(weak Source sourceView) {}
     bool moveNext() { return true; }
     string current() { return "held" + "!"; }
     string currentValue() { yield(); return "value"; }
 }
-void run(Source w_source) {
+void run(weak Source sourceView) {
     try {
-        for (string v_key, string v_value in w_source) {
+        for (string keyValue, string valueData in sourceView) {
             print("unexpected");
             break;
         }
     } finally {
-        w_source?.v_mode = 1;
+        sourceView?.modeValue = 1;
         print("released");
     }
 }
 void main() {
-    Source s_source = new Source();
-    Source w_source = s_source;
+    own Source sourceOwner = new Source();
+    weak Source sourceView = &sourceOwner;
     {
-        Task<void> s_task = async { run(w_source); };
+        own Task<void> task = async { run(sourceView); };
         yield();
     }
     yield();
-    print(s_source.v_mode);
+    print(sourceOwner.modeValue);
 }

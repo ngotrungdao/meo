@@ -25,7 +25,7 @@ def main():
     compiler = args.compiler.resolve()
     fixture = TESTS / "stdlib/regex/regex/profile.meo"
     source = fixture.read_text(encoding="utf8").replace("import std.regex;", "import regex;")
-    source = source.replace("v_i < 32", "v_i < 512")
+    source = source.replace("iValue < 32", "iValue < 512")
     expected = str(512 * 13)
     with tempfile.TemporaryDirectory(prefix="regex-compare-") as temp:
         root = Path(temp)

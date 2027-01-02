@@ -19,8 +19,8 @@ def owner_class(symbol, api, contracts, planned):
     for index, item in enumerate(members):
         fields(item, ("name", "factory"), ("parent",))
         field, factory = item["name"], item["factory"]
-        require(identifier(field) and field.startswith("e_") and len(field) > 2 and field not in tags,
-                "expected a unique e_ field")
+        require(identifier(field) and field not in tags,
+                "expected a unique public field")
         require(identifier(factory) and (index or factory == symbol) and
                 "local" in planned.get(factory, {}), f"{field}: expected a reviewed factory, root first")
         entry = contracts[factory]
@@ -43,7 +43,7 @@ def owner_class(symbol, api, contracts, planned):
             else:
                 require(spec["kind"] == "value" and t.get("base") == "int",
                         f"{field}: unsupported factory argument")
-                arg = f"v_{index}_{i}"
+                arg = f"parameter{index}_{i}"
                 params.append("int64 " + arg)
                 arguments.append(arg)
         require(output is not None, f"{field}: missing owned output")
@@ -53,10 +53,10 @@ def owner_class(symbol, api, contracts, planned):
         release = spec["release"]
         require("local" in planned[release] and contracts[release]["result"]["decision"]["kind"] == "void",
                 f"{field}: expected a reviewed void release")
-        decl.append(f"    NativeResource<{planned[release]['local']}> {field}{dependency};")
-        calls += [f"            v_rc = {planned[factory]['local']}({', '.join(arguments)});",
-                  f"            if (v_rc != 0 || !this?.{field}.isOpen()) {{",
-                  "                if (v_rc != 0) { return v_rc; }",
+        decl.append(f"    embed NativeResource<{planned[release]['local']}> {field}{dependency};")
+        calls += [f"            rc = {planned[factory]['local']}({', '.join(arguments)});",
+                  f"            if (rc != 0 || !this?.{field}.isOpen()) {{",
+                  "                if (rc != 0) { return rc; }",
                   "                return -2147483649;",
                   "            }"]
     active = " || ".join(f"this?.{key}.isOpen()" for key in tags)
@@ -64,10 +64,10 @@ def owner_class(symbol, api, contracts, planned):
                   *(f"        this?.{key}.close();" for key in reversed(tags)),
                   "    }", f"    int64 acquire({', '.join(params)}) {{",
                   f"        if ({active}) {{ return -2147483650; }}",
-                  "        int64 v_rc = 0;", "        bool v_ready = false;",
+                  "        int64 rc = 0;", "        bool readyValue = false;",
                   "        try {", "            unsafe {", *("    " + line for line in calls),
-                  "            }", "            v_ready = true;", "            return 0;",
-                  "        } finally {", "            if (!v_ready) { this?.close(); }",
+                  "            }", "            readyValue = true;", "            return 0;",
+                  "        } finally {", "            if (!readyValue) { this?.close(); }",
                   "        }", "    }", "}"]
 
 
@@ -98,23 +98,26 @@ def byte_adapter(symbol, api, entry):
     extra = range(5, len(types))
     raw, external, result = "raw_" + name, "meo_wrap_" + symbol, "Result_" + name
     cparams = "".join(f", int a{i}" for i in extra)
-    mparams = "".join(f", c_int v_a{i}" for i in extra)
-    params = "".join(f", int64 v_a{i}" for i in extra)
+    mparams = "".join(f", c_int aValue{i}" for i in extra)
+    params = "".join(f", int64 aValue{i}" for i in extra)
     cargs = "".join(f", a{i}" for i in extra)
-    args = "".join(f", v_a{i}" for i in extra)
+    args = "".join(f", aValue{i}" for i in extra)
     prototype = (f"int64_t {external}(const void *src, int64_t size, int64_t off, int64_t n, "
                  f"void *dst, int64_t space, int64_t at, int64_t cap, int *count{cparams})")
-    declaration = (f'extern "C" int64 {raw}(const nativebuffer v_src, int64 v_size, int64 v_off, int64 v_n, '
-                   f'nativebuffer v_dst, int64 v_space, int64 v_at, int64 v_cap, '
-                   f'c_inout c_int v_count{mparams}) as "{external}";')
-    helper = f"""struct {result} {{ int64 v_status; int64 v_written; }}
-{result} {name}(const NativeBuffer w_src, int64 v_off, int64 v_n,
-        NativeBuffer w_dst, int64 v_at, int64 v_cap{params}) {{
-    int64 v_count = 0;
+    declaration = (f'extern "C" int64 {raw}(const nativebuffer srcValue, int64 sizeValue, int64 offValue, int64 nValue, '
+                   f'nativebuffer dstValue, int64 spaceValue, int64 atValue, int64 capValue, '
+                   f'c_inout c_int countValue{mparams}) as "{external}";')
+    helper = f"""class {result} {{
+    int64 written;
+    int64 {name}(const weak NativeBuffer srcView, int64 offValue, int64 nValue,
+        weak NativeBuffer dstView, int64 atValue, int64 capValue{params}) {{
+    int64 countValue = 0;
     unsafe {{
-        int64 v_rc = {raw}(w_src, w_src.count(), v_off, v_n,
-            w_dst, w_dst.count(), v_at, v_cap, v_count{args});
-        return {result}(v_rc, v_count);
+        int64 rc = {raw}(srcView, srcView.count(), offValue, nValue,
+            dstView, dstView.count(), atValue, capValue, countValue{args});
+        this?.written = countValue;
+        return rc;
+    }}
     }}
 }}"""
     unit = f"""{prototype} {{

@@ -19,59 +19,59 @@ PROGRAM = """\
 module app;
 import std.console { print };
 import std.native as codec;
-exception Stop { int64 v_code; }
-int64 sum(const NativeBuffer w_a, const NativeBuffer w_b) {
-    return w_a[0] + w_b[0];
+exception Stop { int64 codeValue; }
+int64 sum(const weak NativeBuffer aView, const weak NativeBuffer bView) {
+    return aView[0] + bView[0];
 }
-int64 size<T : value>(const NativeBuffer w_input, T v_key) { return w_input.count(); }
-class Reader { int64 v_index; }
-int64 at(Reader w_reader, const NativeBuffer w_input) { return w_input[w_reader?.v_index ?? 0]; }
+int64 size<T : value>(const weak NativeBuffer inputView, T keyValue) { return inputView.count(); }
+class Reader { int64 indexValue; }
+int64 at(weak Reader reader, const weak NativeBuffer inputView) { return inputView[reader?.indexValue ?? 0]; }
 class Writer {
-    void fill(NativeBuffer w_out) {
-        NativeView s_range = new NativeView(w_out, 1, 1);
-        s_range[0] = 66;
-        w_out[0] = 21;
+    void fill(weak NativeBuffer outView) {
+        own NativeView range = new NativeView(outView, 1, 1);
+        range[0] = 66;
+        outView[0] = 21;
         throw Stop(7);
     }
 }
-string text(const NativeBuffer w_in) {
-    codec.Utf8Decoder s_d = new codec.Utf8Decoder();
-    string v_result = s_d.decode(w_in, 1, 1);
-    s_d.finish();
-    return v_result;
+string text(const weak NativeBuffer inView) {
+    own codec.Utf8Decoder dOwner = new codec.Utf8Decoder();
+    string resultValue = dOwner.decode(inView, 1, 1);
+    dOwner.finish();
+    return resultValue;
 }
-void forward(NativeBuffer w_data) {
-    Writer s_writer = new Writer();
-    s_writer.fill(w_data);
+void forward(weak NativeBuffer dataView) {
+    own Writer writer = new Writer();
+    writer.fill(dataView);
 }
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(0);
-    NativeBuffer w_bytes = s_bytes;
-    print(size(w_bytes, 1));
-    s_bytes.resize(2);
-    try { forward(w_bytes); } catch (Stop v_stop) { print(v_stop.v_code); }
-    Reader s_reader = new Reader();
-    Reader w_reader = s_reader;
-    print(at(w_reader, w_bytes));
-    print(sum(w_bytes, w_bytes));
-    print(text(w_bytes));
-    s_bytes.resize(3);
-    print(s_bytes.count());
+    own NativeBuffer bytesOwner = new NativeBuffer(0);
+    weak NativeBuffer bytesView = bytesOwner;
+    print(size(bytesView, 1));
+    bytesOwner.resize(2);
+    try { forward(bytesView); } catch (Stop stopValue) { print(stopValue.codeValue); }
+    own Reader readerOwner = new Reader();
+    weak Reader reader = &readerOwner;
+    print(at(reader, bytesView));
+    print(sum(bytesView, bytesView));
+    print(text(bytesView));
+    bytesOwner.resize(3);
+    print(bytesOwner.count());
 }
 """
 
 def check_package(root, compiler):
     lib = package(root, "bytebridge", """
-        extern "C" int64 inspectBytes(const nativebuffer v_data, int64 v_length);
-        extern "C" void setByte(nativebuffer v_data, int64 v_length);
-        public string text(const NativeBuffer w_input) {
-            return w_input.readUtf8(0, w_input.count());
+        extern "C" int64 inspectBytes(const nativebuffer dataValue, int64 lengthValue);
+        extern "C" void setByte(nativebuffer dataValue, int64 lengthValue);
+        public string text(const weak NativeBuffer inputView) {
+            return inputView.readUtf8(0, inputView.count());
         }
-        public int64 inspect(const NativeBuffer w_input) {
-            unsafe { return inspectBytes(w_input, w_input.count()); }
+        public int64 inspect(const weak NativeBuffer inputView) {
+            unsafe { return inspectBytes(inputView, inputView.count()); }
         }
-        public void fill(NativeBuffer w_output) {
-            unsafe { setByte(w_output, w_output.count()); }
+        public void fill(weak NativeBuffer outputView) {
+            unsafe { setByte(outputView, outputView.count()); }
         }
     """)
     (lib / "native").mkdir()
@@ -90,16 +90,16 @@ def check_package(root, compiler):
         import bytebridge as b;
         import std.console { print };
         void main() {
-            NativeBuffer s_data = new NativeBuffer(0);
-            NativeBuffer w_data = s_data;
-            b.fill(w_data);
-            print(b.inspect(w_data));
-            s_data.resize(3);
-            b.fill(w_data);
-            print(b.inspect(w_data));
-            string v_owned = b.text(w_data);
-            s_data.resize(0);
-            print(v_owned.byteLength());
+            own NativeBuffer dataOwner = new NativeBuffer(0);
+            weak NativeBuffer dataView = dataOwner;
+            b.fill(dataView);
+            print(b.inspect(dataView));
+            dataOwner.resize(3);
+            b.fill(dataView);
+            print(b.inspect(dataView));
+            string owned = b.text(dataView);
+            dataOwner.resize(0);
+            print(owned.byteLength());
         }
     """, ["bytebridge"], "application")
     run(app, compiler, "update")
@@ -109,8 +109,8 @@ def check_package(root, compiler):
     for body, error in [
         (original.replace("fill(NativeBuffer", "fill(const NativeBuffer"), "read-only NativeBuffer"),
         (original + """
-            extern "C" void mixed(nativebuffer v_out, const nativebuffer v_in);
-            public void bad(NativeBuffer w_data) { unsafe { mixed(w_data, w_data); } }
+            extern "C" void mixed(nativebuffer outValue, const nativebuffer inValue);
+            public void bad(weak NativeBuffer dataView) { unsafe { mixed(dataView, dataView); } }
         """, "conflicting buffer arguments"),
     ]:
         api.write_text(body)
@@ -141,33 +141,33 @@ def check(root, compiler, cc):
     print(f"PASS scoped calls, views, exception cleanup and {len(sites)} allocation sites twice")
 
     before = output.read_bytes()
-    readonly = "void f(const NativeBuffer w_b) { "
-    mutable = "void f(NativeBuffer w_b) { "
-    caller = "void main() { NativeBuffer s_b = new NativeBuffer(2); NativeBuffer w_b = s_b; "
+    readonly = "void f(const weak NativeBuffer bView) { "
+    mutable = "void f(weak NativeBuffer bView) { "
+    caller = "void main() { own NativeBuffer bOwner = new NativeBuffer(2); weak NativeBuffer bView = bOwner; "
     cases = [
-        (readonly + "w_b[0] = 1; }", "read-only NativeBuffer"),
-        ('import std.text as t; ' + readonly + 'int64 v_n = t.encodeUtf8("x", w_b, 0); }',
+        (readonly + "bView[0] = 1; }", "read-only NativeBuffer"),
+        ('import std.text as t; ' + readonly + 'int64 nValue = t.encodeUtf8("x", bView, 0); }',
          "cannot write through a read-only NativeBuffer"),
-        (readonly + 'w_b.writeUtf8("x", 0, 0); }', "read-only NativeBuffer"),
-        (readonly + "NativeView s_v = new NativeView(w_b, 0, 1); s_v[0] = 1; }", "read-only NativeView"),
-        (readonly + "NativePtr v_p; unsafe { v_p.copyToBuffer(w_b, 0, 0, 1, 1); } }", "read-only NativeBuffer"),
-        ("void edit(NativeBuffer w_x) {} " + readonly + "edit(w_b); }", "read-only NativeBuffer"),
-        ('import std.filesystem as fs; ' + readonly + 'fs.readAt("x", w_b, 0); }', "read-only NativeBuffer"),
-        (mutable + "w_b.resize(1); }", "scoped NativeBuffer"),
-        (mutable + "w_b = new NativeBuffer(2); }", "cannot reassign"),
+        (readonly + 'bView.writeUtf8("x", 0, 0); }', "read-only NativeBuffer"),
+        (readonly + "own NativeView v = new NativeView(bView, 0, 1); v[0] = 1; }", "read-only NativeView"),
+        (readonly + "NativePtr p; unsafe { p.copyToBuffer(bView, 0, 0, 1, 1); } }", "read-only NativeBuffer"),
+        ("void edit(weak NativeBuffer xView) {} " + readonly + "edit(bView); }", "read-only NativeBuffer"),
+        ('import std.filesystem as fs; ' + readonly + 'fs.readAt("x", bView, 0); }', "read-only NativeBuffer"),
+        (mutable + "bView.resize(1); }", "scoped NativeBuffer"),
+        (mutable + "bView = new NativeBuffer(2); }", "cannot reassign"),
         (mutable + "yield(); }", "buffer borrow"),
         ("void pause() { yield(); } " + readonly + "pause(); }", "buffer borrow"),
         ("alias Size = int64 Function(); " + readonly +
-         "Size s_fn = () { return w_b.count(); }; }", "cannot capture a scoped"),
-        ("void pair(NativeBuffer w_x, const NativeBuffer w_y) {} " +
-         caller + "pair(w_b, w_b); }", "conflicting buffer arguments"),
-        ("void pair(const NativeBuffer w_x, NativeBuffer w_y) {} " +
-         caller + "pair(w_b, w_b); }", "conflicting buffer arguments"),
-        ("void f<T : value>(const NativeBuffer w_in, T v_item) { yield(); } " +
-         caller + "f(w_b, 1); }", "buffer borrow"),
-        (mutable + "w_b.runAsync(work, 0); }", "scoped NativeBuffer"),
-        ("class Bad { NativeBuffer s_field; }", "strong local"),
-        ("NativeBuffer escape(NativeBuffer w_b) { return w_b; }", "strong local"),
+         "own Size fnOwner = () { return bView.count(); }; }", "cannot capture a scoped"),
+        ("void pair(weak NativeBuffer xView, const weak NativeBuffer yView) {} " +
+         caller + "pair(bView, bView); }", "conflicting buffer arguments"),
+        ("void pair(const weak NativeBuffer xView, weak NativeBuffer yView) {} " +
+         caller + "pair(bView, bView); }", "conflicting buffer arguments"),
+        ("void f<T : value>(const weak NativeBuffer inView, T itemValue) { yield(); } " +
+         caller + "f(bView, 1); }", "buffer borrow"),
+        (mutable + "bView.runAsync(work, 0); }", "scoped NativeBuffer"),
+        ("class Bad { own NativeBuffer field; }", "strong local"),
+        ("NativeBuffer escape(weak NativeBuffer bView) { return bView; }", "strong local"),
     ]
     for body, error in cases:
         source.write_text("module app; " + body + ("" if "void main()" in body else " void main() {}"))

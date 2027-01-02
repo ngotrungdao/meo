@@ -1,31 +1,31 @@
 import std.console { print };
 class ConChó {
-    int64 v_tuổi;
-    ConChó w_bạn;
+    int64 tuổi;
+    weak ConChó bạn;
 }
 
-void đặt_tuổi(ConChó w_con_chó, int64 v_tuổi) {
-    w_con_chó?.v_tuổi = v_tuổi;
+void đặt_tuổi(weak ConChó con_chó, int64 tuổi) {
+    con_chó?.tuổi = tuổi;
 }
 
-int64 đọc_tuổi(ConChó w_con_chó) {
-    return w_con_chó?.v_tuổi ?? 0;
+int64 đọc_tuổi(weak ConChó con_chó) {
+    return con_chó?.tuổi ?? 0;
 }
 
 void main() {
-    ConChó w_quan_sát;
-    ConChó s_chó_nhà = new ConChó();
+    weak ConChó quan_sát;
+    own ConChó chó_nhà = new ConChó();
     {
-        ConChó s_chó_con = new ConChó();
-        s_chó_nhà.w_bạn = s_chó_con;
-        s_chó_con.w_bạn = s_chó_nhà;
-        w_quan_sát = s_chó_con;
-        w_quan_sát = w_quan_sát;
-        đặt_tuổi(w_quan_sát, 3);
-        print(`Tuổi: ${đọc_tuổi(s_chó_nhà.w_bạn)}`);
+        own ConChó chó_con = new ConChó();
+        chó_nhà.bạn = &chó_con;
+        chó_con.bạn = &chó_nhà;
+        quan_sát = &chó_con;
+        quan_sát = quan_sát;
+        đặt_tuổi(quan_sát, 3);
+        print(`Tuổi: ${đọc_tuổi(chó_nhà.bạn)}`);
     }
-    print(`Bạn sau khi hết phạm vi: ${s_chó_nhà.w_bạn?.v_tuổi}`);
-    print(`Đã hết hạn: ${w_quan_sát == null}`);
-    đặt_tuổi(w_quan_sát, 4);
-    w_quan_sát = null;
+    print(`Bạn sau khi hết phạm vi: ${chó_nhà.bạn?.tuổi ?? 0}`);
+    print(`Đã hết hạn: ${quan_sát == null}`);
+    đặt_tuổi(quan_sát, 4);
+    quan_sát = null;
 }

@@ -60,8 +60,8 @@ def main():
         ready = root / "signal.meo"
         invalid = root / "invalid.meo"
         sample = (fixtures / "concurrency/tasks/runtime/ready_source.meo").read_text() + """
-exception Failure { string v_label; int64 v_code; }
-void raiseRuntimeError(string v_label, int64 v_detail) { throw Failure(v_label, v_detail); }
+exception Failure { string labelValue; int64 codeValue; }
+void raiseRuntimeError(string labelValue, int64 detail) { throw Failure(labelValue, detail); }
 void main() {}
 """
         ready.write_text(sample)

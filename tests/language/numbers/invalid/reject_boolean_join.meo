@@ -2,6 +2,6 @@ import std.console { print }; class Animal {}
 class Dog extends Animal { bool ok() { return true; } }
 class Cat extends Animal {}
 void main() {
-    Animal w_pet = null;
-    if (w_pet is Dog || w_pet is Cat) { print(w_pet?.ok()); }
+    weak Animal petView = null;
+    if (petView is Dog || petView is Cat) { print(petView?.ok()); }
 }

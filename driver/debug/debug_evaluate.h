@@ -12,9 +12,20 @@ typedef struct {
     int checking_parent;
 } MeoDebugEvaluation;
 
+typedef struct {
+    const char *name;
+    unsigned kind;
+    unsigned width;
+} MeoDebugElement;
+
+const MeoDebugElement *meo_debug_list_element(const char *type);
+
+enum { MEO_DEBUG_CHECK_LIST = 4, MEO_DEBUG_CHECK_RECEIVE = 5 };
+
 /* Resolve one read-only Meo local path to a generated-C access expression.
    Returns 1 when resolved, 0 when unsupported/rejected, -1 on allocation
    failure. The caller owns result->expression until disposal. */
+int meo_debug_receive_local(const MeoDebugLocal *local);
 int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uint64_t offset,
                                const char *expression, unsigned checked, MeoDebugEvaluation *result,
                                char *error, size_t error_capacity);

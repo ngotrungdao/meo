@@ -1,3 +1,3 @@
 class Note {}
-class Owner<T : object> { T s_note; }
-void main() { Owner<Note> s_owner = new Owner<Note>(); }
+class Owner<T : object> { own T noteOwner; }
+void main() { own Owner<Note> ownerData = new Owner<Note>(); }

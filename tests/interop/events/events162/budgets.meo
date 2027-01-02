@@ -1,25 +1,25 @@
 // Fail one native reservation or refuse B before entering native code.
-int64 limited(int64 v_mode) {
+int64 limited(int64 modeValue) {
     unsafe {
-        NativeCallback s_a = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-        if (v_mode == 1) {
-            if (s_a.isOpen() || FeedClaim() != 0) { return -1; }
+        own NativeCallback aOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (modeValue == 1) {
+            if (aOwner.isOpen() || FeedClaim() != 0) { return -1; }
         } else {
-            if (!s_a.isOpen()) { return -2; }
-            Seen.v_a = FeedClaim();
-            NativeCallback s_b = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-            if (s_b.isOpen() || FeedClaim() != 0 ||
-                FeedPending(Seen.v_a) != 1 || !s_a.dispatchAsync() ||
-                Seen.v_left != 1 || FeedOverflow(Seen.v_a) != 0) { return -3; }
-            s_a.close();
+            if (!aOwner.isOpen()) { return -2; }
+            Seen.aValue = FeedClaim();
+            own NativeCallback bOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+            if (bOwner.isOpen() || FeedClaim() != 0 ||
+                FeedPending(Seen.aValue) != 1 || !aOwner.dispatchAsync() ||
+                Seen.leftValue != 1 || FeedOverflow(Seen.aValue) != 0) { return -3; }
+            aOwner.close();
         }
-        NativeCallback s_retry = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        own NativeCallback retry = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
         if (command(-11) == 1) {
-            if (s_retry.isOpen()) { return -4; }
+            if (retry.isOpen()) { return -4; }
         } else {
-            if (!s_retry.isOpen()) { return -5; }
-            Seen.v_a = FeedClaim();
-            if (FeedPending(Seen.v_a) != 1 || !s_retry.dispatchAsync()) { return -6; }
+            if (!retry.isOpen()) { return -5; }
+            Seen.aValue = FeedClaim();
+            if (FeedPending(Seen.aValue) != 1 || !retry.dispatchAsync()) { return -6; }
         }
     }
     return 42;
@@ -27,8 +27,8 @@ int64 limited(int64 v_mode) {
 
 void main() {
     unsafe {
-        int64 v_mode = command(-10);
-        if (v_mode == 0) { print(verify()); }
-        else { print(limited(v_mode)); }
+        int64 modeValue = command(-10);
+        if (modeValue == 0) { print(verify()); }
+        else { print(limited(modeValue)); }
     }
 }

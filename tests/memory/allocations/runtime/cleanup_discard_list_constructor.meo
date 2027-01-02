@@ -1,33 +1,35 @@
-import std.console { print }; class Box { List<embed Node> e_nodes; }
-class Child { string v_label; }
+import std.console { print }; class Box { embed List<embed Node> nodesChild = new List<embed Node>(); }
+class Child { string labelValue; }
 
 class Node {
-    string v_label;
-    Child e_child;
+    string labelValue;
+    embed Child childData;
 
-    constructor(int64 v_number, Box w_box) {
-        this.v_label = `node:${v_number}`;
-        this.e_child = new Child();
-        this.e_child?.v_label = `child:${v_number}`;
-        if (w_box != null) {
-            w_box?.e_nodes = null;
+    constructor(int64 numberValue, weak Box boxView) {
+        this.labelValue = `node:${numberValue}`;
+        this.childData = new Child();
+        this.childData?.labelValue = `child:${numberValue}`;
+        if (boxView != null) {
+            boxView?.nodesChild = new List<embed Node>();
         }
     }
 }
 
 void main() {
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_nodes = new List<embed Node>();
-    List<embed Node> w_nodes = s_box.e_nodes;
-    int64 v_index;
-    while (v_index < 5) {
-        w_nodes?.add(new Node(v_index, null));
-        v_index = v_index + 1;
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.nodesChild = new List<embed Node>();
+    weak List<embed Node> nodesView = &boxOwner.nodesChild;
+    int64 indexValue;
+    while (indexValue < 5) {
+        nodesView?.add(new Node(indexValue, null));
+        indexValue = indexValue + 1;
     }
-    Node w_first = w_nodes?.[0];
-    print(w_first?.e_child?.v_label);
+    weak Node firstView = nodesView?.[0];
+    print((firstView?.childData?.labelValue) ?? throw MissingResult());
     // The newly constructed subtree must be discarded if the list is gone.
-    w_nodes?.add(new Node(5, w_ref_box));
-    print(w_nodes == null && w_first == null);
+    nodesView?.add(new Node(5, ref_box));
+    print(nodesView == null && firstView == null);
 }
+
+exception MissingResult {}

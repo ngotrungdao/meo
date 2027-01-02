@@ -1,54 +1,56 @@
-import std.console { print }; class Parent { Node e_child; }
+import std.console { print }; class Parent { embed Node childData = new Node(); }
 
 class Node {
-    string _v_text;
+    string _textValue;
 
-    void set(string v_text, int64 v_number) {
-        this?._v_text = `${v_text}:${v_number}`;
+    void set(string textValue2, int64 numberValue) {
+        this?._textValue = `${textValue2}:${numberValue}`;
     }
 
     string _text() {
-        return this?._v_text ?? "expired";
+        return this?._textValue ?? "expired";
     }
 
     string describe() {
         return this?._text() ?? "expired";
     }
 
-    bool destroy_self(Parent w_parent) {
-        this?._v_text = delete_child(w_parent);
+    bool destroy_self(weak Parent parentView) {
+        this?._textValue = delete_child(parentView);
         return this == null;
     }
 
-    string skip_when_expired(string v_text) {
-        return v_text;
+    string skip_when_expired(string textValue2) {
+        return textValue2;
     }
 }
 
-string delete_child(Parent w_parent) {
-    w_parent?.e_child = null;
+string delete_child(weak Parent parentView) {
+    parentView?.childData = new Node();
     return `unused:${4}`;
 }
 
 string forbidden_argument() {
-    int64 v_zero;
-    return `${1 / v_zero}`;
+    int64 zeroValue;
+    return `${1 / zeroValue}`;
 }
 
 void main() {
-    Node s_node = new Node();
-    s_node.set("node", 5);
-    print(s_node.describe());
-    Parent s_parent = new Parent();
-    Parent w_ref_parent = s_parent;
-    s_parent.e_child = new Node();
-    Node w_node = s_parent.e_child;
-    w_node?.set("child", 7);
-    print(w_node?.describe());
-    print(w_node?.destroy_self(w_ref_parent));
-    print(w_node?.skip_when_expired(forbidden_argument()) ?? "skipped");
+    own Node nodeOwner = new Node();
+    nodeOwner.set("node", 5);
+    print(nodeOwner.describe());
+    own Parent parentOwner = new Parent();
+    weak Parent ref_parent = &parentOwner;
+    parentOwner.childData = new Node();
+    weak Node nodeView = &parentOwner.childData;
+    nodeView?.set("child", 7);
+    print((nodeView?.describe()) ?? throw MissingResult());
+    print((nodeView?.destroy_self(ref_parent)) ?? throw MissingResult());
+    print(nodeView?.skip_when_expired(forbidden_argument()) ?? "skipped");
 
-    s_parent.e_child = new Node();
-    w_node = s_parent.e_child;
-    print(w_node?.skip_when_expired(delete_child(w_ref_parent)) ?? "revalidated");
+    parentOwner.childData = new Node();
+    nodeView = &parentOwner.childData;
+    print(nodeView?.skip_when_expired(delete_child(ref_parent)) ?? "revalidated");
 }
+
+exception MissingResult {}

@@ -1,2 +1,2 @@
-import std.console { print }; class Obj indexed { int64 get(int64 v_key) { yield(); return v_key; } }
-void main() { Obj s_obj = new Obj(); atomic { print(s_obj[1]); } }
+import std.console { print }; class Obj indexed { int64 get(int64 keyValue) { yield(); return keyValue; } }
+void main() { own Obj obj = new Obj(); atomic { print(obj[1]); } }

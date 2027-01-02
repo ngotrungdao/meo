@@ -2,18 +2,18 @@ import std.console { print };
 class Note {}
 
 void main() {
-    List<weak Note> s_weak = new List<weak Note>();
+    own List<weak Note> weakValue = new List<weak Note>();
     {
-        Note s_note = new Note();
-        Note w_note = s_note;
-        s_weak.add(w_note);
-        print(s_weak.indexOf(w_note));
+        own Note note = new Note();
+        weak Note noteView = &note;
+        weakValue.add(noteView);
+        print(weakValue.indexOf(noteView));
     }
-    print(s_weak.contains(null));
+    print(weakValue.contains(null));
 
-    List<embed Note> s_owned = new List<embed Note>();
-    s_owned.add(new Note());
-    s_owned.add(new Note());
-    print(s_owned.indexOf(s_owned[1]));
-    print(s_owned.contains(null));
+    own List<embed Note> owned = new List<embed Note>();
+    owned.add(new Note());
+    owned.add(new Note());
+    print(owned.indexOf(&owned[1]));
+    print(owned.contains(null));
 }

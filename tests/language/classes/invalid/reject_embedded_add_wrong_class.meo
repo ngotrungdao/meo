@@ -2,6 +2,6 @@ class Note {}
 class Other {}
 
 void main() {
-    List<embed Note> s_notes = new List<embed Note>();
-    s_notes.add(new Other());
+    own List<embed Note> notes = new List<embed Note>();
+    notes.add(new Other());
 }

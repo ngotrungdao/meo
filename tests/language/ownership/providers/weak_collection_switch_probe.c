@@ -8,7 +8,7 @@ static int validate(void *context, FILE *generated, FILE *declarations, FILE *sy
 int main(void) {
     const MeoSource source = {
         "switches.meo",
-        "class Item {} void main() { Set<weak Item> s_items = new Set<weak Item>(); }"
+        "class Item {} void main() { own Set<weak Item> items = new Set<weak Item>(); }"
     };
     FILE *output = fopen("switch-probe-output.c", "w+b");
     FILE *declarations = fopen("switch-probe-declarations.txt", "w+b");

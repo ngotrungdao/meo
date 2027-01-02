@@ -1,40 +1,40 @@
 import std.console { print };
 
 class Shared {
-    static Map<string?, string?> s_map = new Map<string?, string?>();
-    static Set<string?> s_set = new Set<string?>();
-    static List<string?> s_list = new List<string?>();
-    static T identity<T : value>(T v_item) { return v_item; }
+    static own Map<string, string> map = new Map<string, string>();
+    static own Set<string> setOwner = new Set<string>();
+    static own List<string> listOwner = new List<string>();
+    static T identity<T : value>(T itemValue) { return itemValue; }
 }
 void main() {
-    string? v_item = `static label ${123}`;
-    Shared.s_map.insert(null, v_item);
-    Shared.s_map.insert(v_item, null);
-    Shared.s_set.add(null);
-    Shared.s_set.add(v_item);
-    Shared.s_list.add(null);
-    Shared.s_list.add(v_item);
-    print(Shared.s_map[null] == v_item && Shared.s_map.containsKey(v_item));
-    print(Shared.s_set.contains(null) && Shared.s_set.contains(v_item));
-    print(Shared.s_list[0] == null && Shared.s_list[1] == v_item);
-    print(Shared.identity(v_item) == v_item && Shared.identity<string?>(null) == null);
-    Shared.s_list[0] = v_item;
-    Shared.s_list[1] = null;
-    print(Shared.s_list[0] == v_item && Shared.s_list[1] == null);
-    Shared.s_list[0] = Shared.s_list[0];
-    Shared.s_map[null] = Shared.s_map[null];
-    print(Shared.s_list[0] == v_item && Shared.s_map[null] == v_item);
-    Set<string?> s_extra = new Set<string?>();
-    Set<string?> w_extra = s_extra;
-    Set<string?> w_static_set = Shared.s_set;
-    Shared.s_set.union(w_static_set, w_extra);
-    print(s_extra.contains(v_item) && s_extra.contains(null));
-    Set<string?> s_nested = new Set<string?>();
-    string? v_nested = Shared.identity(v_item);
-    s_nested.add(v_nested);
-    print(s_nested.contains(v_nested));
-    Shared.s_map.remove(v_item);
-    Shared.s_set.remove(v_item);
-    Shared.s_list.removeAt(0);
-    print(Shared.s_map.containsKey(v_item) == false && Shared.s_set.contains(v_item) == false);
+    string itemValue = `static label ${123}`;
+    Shared.map.insert("", itemValue);
+    Shared.map.insert(itemValue, "");
+    Shared.setOwner.add("");
+    Shared.setOwner.add(itemValue);
+    Shared.listOwner.add("");
+    Shared.listOwner.add(itemValue);
+    print((Shared.map[""] ?? "missing") == itemValue && Shared.map.containsKey(itemValue));
+    print(Shared.setOwner.contains("") && Shared.setOwner.contains(itemValue));
+    print(Shared.listOwner[0] == "" && Shared.listOwner[1] == itemValue);
+    print(Shared.identity(itemValue) == itemValue && Shared.identity<string>("") == "");
+    Shared.listOwner[0] = itemValue;
+    Shared.listOwner[1] = "";
+    print(Shared.listOwner[0] == itemValue && Shared.listOwner[1] == "");
+    Shared.listOwner[0] = Shared.listOwner[0];
+    Shared.map[""] = Shared.map[""] ?? "missing";
+    print(Shared.listOwner[0] == itemValue && (Shared.map[""] ?? "missing") == itemValue);
+    own Set<string> extra = new Set<string>();
+    weak Set<string> extraView = &extra;
+    weak Set<string> static_set = &Shared.setOwner;
+    Shared.setOwner.union(static_set, extraView);
+    print(extra.contains(itemValue) && extra.contains(""));
+    own Set<string> nestedOwner = new Set<string>();
+    string nestedValue = Shared.identity(itemValue);
+    nestedOwner.add(nestedValue);
+    print(nestedOwner.contains(nestedValue));
+    Shared.map.remove(itemValue);
+    Shared.setOwner.remove(itemValue);
+    Shared.listOwner.removeAt(0);
+    print(Shared.map.containsKey(itemValue) == false && Shared.setOwner.contains(itemValue) == false);
 }

@@ -7,157 +7,157 @@ import std.paths;
 import std.filesystem;
 
 class MacroSite {
-    string v_name;
-    string v_definition;
-    string v_location;
-    string v_origin;
-    bool v_function;
+    string nameValue;
+    string definitionValue;
+    string locationValue;
+    string originValue;
+    bool functionValue;
 
-    constructor(string v_name, string v_definition, string v_location, string v_origin, bool v_function) {
-        this.v_name = v_name;
-        this.v_definition = v_definition;
-        this.v_location = v_location;
-        this.v_origin = v_origin;
-        this.v_function = v_function;
+    constructor(string nameValue, string definitionValue, string locationValue, string originValue, bool functionValue) {
+        this.nameValue = nameValue;
+        this.definitionValue = definitionValue;
+        this.locationValue = locationValue;
+        this.originValue = originValue;
+        this.functionValue = functionValue;
     }
 }
 
-string macroStream(NativeBuffer w_stdout, NativeBuffer w_stderr, Toolchain w_tool,
-                   string v_entry, List<string> w_flags, string v_file) {
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("-std=c99"); s_args.add("-x"); s_args.add("c");
-    for (string v_option in w_flags) { s_args.add(v_option); }
-    dependencyOutput(w_args, v_file);
-    s_args.add("-include"); s_args.add(v_entry); s_args.add("-E"); s_args.add("-dD"); s_args.add("-");
-    return cToolUsing(w_stdout, w_stderr, w_tool?.v_compiler ?? "", w_tool?.v_root ?? "", w_args, "");
+string macroStream(weak NativeBuffer stdout, weak NativeBuffer stderr, weak Toolchain toolView,
+                   string entryValue, weak List<string> flagsView, string fileValue) {
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("-std=c99"); argsOwner.add("-x"); argsOwner.add("c");
+    for (string option in flagsView) { argsOwner.add(option); }
+    dependencyOutput(argsView, fileValue);
+    argsOwner.add("-include"); argsOwner.add(entryValue); argsOwner.add("-E"); argsOwner.add("-dD"); argsOwner.add("-");
+    return cToolUsing(stdout, stderr, toolView?.compilerValue ?? "", toolView?.rootValue ?? "", argsView, "");
 }
 
-void measuredMacros(string v_text,
-    Toolchain w_tool, string v_entry, List<string> w_flags, List<string> w_constants,
-                    List<string> w_public, List<embed Option> w_macros, List<embed Option> w_values, List<string> w_skipped,
-                    Set<string> w_requested, Map<string,string> w_hidden, List<embed Option> w_files) {
-    string v_root = w_tool?.v_root ?? throw ReviewError("expired toolchain");
-    List<embed Constant> s_constants = new List<embed Constant>();
-    List<embed Constant> w_ref_constants = s_constants;
-    if (w_constants?.count() != 0) {
-        measureConstants(w_tool, v_entry, w_flags, w_constants, w_ref_constants);
+void measuredMacros(string textValue2,
+    weak Toolchain toolView, string entryValue, weak List<string> flagsView, weak List<string> constantsView,
+                    weak List<string> publicView, weak List<embed Option> macrosView, weak List<embed Option> values, weak List<string> skippedView,
+                    weak Set<string> requestedView, weak Map<string,string> hiddenView, weak List<embed Option> filesView) {
+    string rootValue = toolView?.rootValue ?? throw ReviewError("expired toolchain");
+    own List<embed Constant> constantsOwner = new List<embed Constant>();
+    weak List<embed Constant> ref_constants = &constantsOwner;
+    if ((constantsView?.count() ?? throw ReviewError("expired input")) != 0) {
+        measureConstants(toolView, entryValue, flagsView, constantsView, ref_constants);
     }
-    NativeBuffer s_output = new NativeBuffer(v_text.byteLength());
-    NativeBuffer w_output = s_output;
-    int64 v_end = text.encodeUtf8(v_text, w_output, 0);
-    int64 v_at = 0;
-    int64 v_line = 0;
-    string v_file = "";
-    List<string> s_lines = new List<string>();
-    List<int64> s_offsets = new List<int64>();
-    string v_cachedFile = "";
-    Map<string,embed MacroSite> s_active = new Map<string,embed MacroSite>();
-    List<string> s_names = new List<string>();
-    string v_private = "";
-    while (v_at < v_end) {
-        builder.Line s_row = new builder.Line();
-        builder.Line w_row = s_row;
-        if (!builder.scanLine(w_output, v_at, v_end, true, w_row)) { throw ReviewError("invalid preprocessor stream"); }
-        v_at = s_row.v_next;
-        string v_content = s_row.v_text;
-        v_line = v_line + 1;
-        if (v_content.startsWith("# ")) {
-            int64 v_first = v_content.indexOf("\"");
-            int64 v_last = v_content.lastIndexOf("\"");
-            if (v_first < 3 || v_last <= v_first) { throw ReviewError("invalid preprocessor line marker"); }
-            v_line = (v_content.slice(2, v_first).trim().tryParseInt64() ?? throw ReviewError("invalid preprocessor line number")) - 1;
-            json.Document s_marker = new json.Document(v_content.slice(v_first, v_last + 1), 1048576, 2, 2);
-            string v_marker = s_marker.value(s_marker.root());
-            v_file = "";
-            v_private = "";
-            if (!v_marker.startsWith("<")) {
-                string v_full = paths.canonical(v_marker);
-                v_private = v_full;
-                if (w_public?.contains(v_full) == true) {
-                    v_file = paths.relative(v_root, v_full);
-                    if (v_cachedFile != v_full) {
-                        string v_source = filesystem.readText(v_full, v_documentLimit);
-                        NativeBuffer s_data = new NativeBuffer(v_source.byteLength());
-                        NativeBuffer w_data = s_data;
-                        int64 v_size = text.encodeUtf8(v_source,w_data,0);
-                        s_lines.clear();
-                        s_offsets.clear();
-                        int64 v_pos = 0;
-                        while (v_pos < v_size) {
-                            builder.Line s_src = new builder.Line();
-                            builder.Line w_src = s_src;
-                            if (!builder.scanLine(w_data,v_pos,v_size,true, w_src)) { throw ReviewError("invalid macro source location"); }
-                            s_offsets.add(v_pos);
-                            s_lines.add(s_src.v_text);
-                            v_pos = s_src.v_next;
+    own NativeBuffer output = new NativeBuffer(textValue2.byteLength());
+    weak NativeBuffer outputView = output;
+    int64 endValue = text.encodeUtf8(textValue2, outputView, 0);
+    int64 atValue = 0;
+    int64 lineValue = 0;
+    string fileValue = "";
+    own List<string> linesOwner = new List<string>();
+    own List<int64> offsets = new List<int64>();
+    string cachedFile = "";
+    own Map<string,embed MacroSite> activeOwner = new Map<string,embed MacroSite>();
+    own List<string> namesOwner = new List<string>();
+    string privateValue = "";
+    while (atValue < endValue) {
+        own builder.Line rowOwner = new builder.Line();
+        weak builder.Line row = &rowOwner;
+        if (!builder.scanLine(outputView, atValue, endValue, true, row)) { throw ReviewError("invalid preprocessor stream"); }
+        atValue = rowOwner.nextValue;
+        string content = rowOwner.textValue2;
+        lineValue = lineValue + 1;
+        if (content.startsWith("# ")) {
+            int64 firstValue = content.indexOf("\"");
+            int64 lastValue = content.lastIndexOf("\"");
+            if (firstValue < 3 || lastValue <= firstValue) { throw ReviewError("invalid preprocessor line marker"); }
+            lineValue = (requiredNumber(content.slice(2, firstValue).trim(), "invalid preprocessor line number")) - 1;
+            own json.Document markerOwner = new json.Document(content.slice(firstValue, lastValue + 1), 1048576, 2, 2);
+            string markerValue = markerOwner.value(markerOwner.root());
+            fileValue = "";
+            privateValue = "";
+            if (!markerValue.startsWith("<")) {
+                string full = paths.canonical(markerValue);
+                privateValue = full;
+                if ((publicView?.contains(full) ?? false) == true) {
+                    fileValue = paths.relative(rootValue, full);
+                    if (cachedFile != full) {
+                        string sourceValue = filesystem.readText(full, documentLimit);
+                        own NativeBuffer dataOwner = new NativeBuffer(sourceValue.byteLength());
+                        weak NativeBuffer dataView = dataOwner;
+                        int64 sizeValue = text.encodeUtf8(sourceValue,dataView,0);
+                        linesOwner.clear();
+                        offsets.clear();
+                        int64 pos = 0;
+                        while (pos < sizeValue) {
+                            own builder.Line srcOwner = new builder.Line();
+                            weak builder.Line srcView = &srcOwner;
+                            if (!builder.scanLine(dataView,pos,sizeValue,true, srcView)) { throw ReviewError("invalid macro source location"); }
+                            offsets.add(pos);
+                            linesOwner.add(srcOwner.textValue2);
+                            pos = srcOwner.nextValue;
                         }
-                        v_cachedFile = v_full;
+                        cachedFile = full;
                     }
                 }
             }
             continue;
         }
-        bool v_define = v_content.startsWith("#define ");
-        if (!v_define && !v_content.startsWith("#undef ")) { continue; }
-        if (v_file == "" && s_names.count() == 0 && w_requested?.count() == 0) { continue; }
-        string v_rest = v_content.trimPrefix("#define ").trimPrefix("#undef ");
-        int64 v_length = v_rest.codePointCount();
-        int64 v_space = v_rest.indexOf(" ");
-        int64 v_paren = v_rest.indexOf("(");
-        if (v_space >= 0 && v_space < v_length) { v_length = v_space; }
-        if (v_paren >= 0 && v_paren < v_length) { v_length = v_paren; }
-        string v_name = v_rest.slice(0, v_length);
-        if (s_active.containsKey(v_name)) {
-            s_active.remove(v_name);
-            s_names.remove(v_name);
+        bool defineValue = content.startsWith("#define ");
+        if (!defineValue && !content.startsWith("#undef ")) { continue; }
+        if (fileValue == "" && namesOwner.count() == 0 && (requestedView?.count() ?? throw ReviewError("expired input")) == 0) { continue; }
+        string rest = content.trimPrefix("#define ").trimPrefix("#undef ");
+        int64 lengthValue = rest.codePointCount();
+        int64 spaceValue = rest.indexOf(" ");
+        int64 paren = rest.indexOf("(");
+        if (spaceValue >= 0 && spaceValue < lengthValue) { lengthValue = spaceValue; }
+        if (paren >= 0 && paren < lengthValue) { lengthValue = paren; }
+        string nameValue = rest.slice(0, lengthValue);
+        if (activeOwner.containsKey(nameValue)) {
+            activeOwner.remove(nameValue);
+            namesOwner.remove(nameValue);
         }
-        if (w_hidden?.containsKey(v_name) == true) { w_hidden?.remove(v_name); }
-        if (!v_define) { continue; }
-        if (v_file == "") {
-            if (w_requested?.contains(v_name) == true) {
-                string v_reasonText = dependencyLabel(v_root,v_private,w_files,true);
-                if (v_reasonText.startsWith("private macro")) { v_reasonText = v_reasonText + ":" + v_line.toString(); }
-                w_hidden?.insert(v_name,v_reasonText);
+        if ((hiddenView?.containsKey(nameValue) ?? false) == true) { hiddenView?.remove(nameValue); }
+        if (!defineValue) { continue; }
+        if (fileValue == "") {
+            if ((requestedView?.contains(nameValue) ?? false) == true) {
+                string reasonText = dependencyLabel(rootValue,privateValue,filesView,true);
+                if (reasonText.startsWith("private macro")) { reasonText = reasonText + ":" + lineValue.toString(); }
+                hiddenView?.insert(nameValue,reasonText);
             }
             continue;
         }
-        if (v_line < 1 || v_line > s_lines.count()) { throw ReviewError("invalid macro source location"); }
-        string v_local = s_lines[v_line - 1];
-        int64 v_col = v_local.indexOf(v_name);
-        if (v_col < 0 || v_col > v_content.byteLength()+64) { v_col = 0; }
-        int64 v_prefix = v_local.slice(0,v_col).byteLength();
-        int64 v_offset = s_offsets[v_line - 1] + v_prefix;
-        string v_column = (v_prefix + 1).toString();
-        string v_location = "{\"file\":" + quoted(v_file) + ",\"line\":" + v_line.toString() + ",\"column\":" +
-            v_column + ",\"offset\":" + v_offset.toString() + "}";
-        string v_tail = v_rest.slice(v_length, v_rest.codePointCount());
-        s_active.insert(v_name, new MacroSite(v_name, v_tail.trim(), v_location, v_file + ":" + v_line.toString() + ":" + v_column, v_tail.startsWith("(")));
-        s_names.add(v_name);
+        if (lineValue < 1 || lineValue > linesOwner.count()) { throw ReviewError("invalid macro source location"); }
+        string localValue = linesOwner[lineValue - 1];
+        int64 col = localValue.indexOf(nameValue);
+        if (col < 0 || col > content.byteLength()+64) { col = 0; }
+        int64 prefixValue = localValue.slice(0,col).byteLength();
+        int64 offsetValue = offsets[lineValue - 1] + prefixValue;
+        string columnValue = (prefixValue + 1).toString();
+        string locationValue = "{\"file\":" + quoted(fileValue) + ",\"line\":" + lineValue.toString() + ",\"column\":" +
+            columnValue + ",\"offset\":" + offsetValue.toString() + "}";
+        string tail = rest.slice(lengthValue, rest.codePointCount());
+        activeOwner.insert(nameValue, new MacroSite(nameValue, tail.trim(), locationValue, fileValue + ":" + lineValue.toString() + ":" + columnValue, tail.startsWith("(")));
+        namesOwner.add(nameValue);
     }
-    for (string v_key in s_names) {
-        MacroSite w_site = s_active[v_key];
-        if (w_site == null) { throw ReviewError("missing active macro"); }
-        string v_fact = "";
-        for (Constant w_value in s_constants) {
-            if (w_value?.v_name == v_key && w_value?.v_kind == "macro") {
-                v_fact = constantJson(w_value);
-                w_values?.add(new Option(v_key, v_fact));
+    for (string keyValue in namesOwner) {
+        weak MacroSite siteView = &activeOwner[keyValue];
+        if (siteView == null) { throw ReviewError("missing active macro"); }
+        string fact = "";
+        for (weak Constant valueView in constantsOwner) {
+            if ((valueView?.nameValue ?? throw ReviewError("expired input")) == keyValue && (valueView?.kindValue ?? throw ReviewError("expired input")) == "macro") {
+                fact = constantJson(valueView);
+                values?.add(new Option(keyValue, fact));
             }
         }
-        string v_details = "";
-        if (v_fact == "") {
-            string v_class = "macro";
-            string v_reason = "request --constants for an integer measurement";
-            if ((w_site?.v_function ?? throw ReviewError("expired MacroSite"))) { v_class = "adapter"; v_reason = "function-like macro requires an adapter"; }
-            v_details = "\"classification\":" + quoted(v_class) + ",\"reason\":" + quoted(v_reason);
-            w_skipped?.add(quoted((w_site?.v_origin ?? throw ReviewError("expired MacroSite")) + " macro " + v_key + ": " + v_reason));
-        } else { v_details = "\"classification\":\"constant\",\"measurement\":" + v_fact; }
-        w_macros?.add(new Option(v_key, "{" + v_details + ",\"definition\":" + quoted((w_site?.v_definition ?? throw ReviewError("expired MacroSite"))) +
-            ",\"location\":" + (w_site?.v_location ?? throw ReviewError("expired MacroSite")) + "}"));
+        string details = "";
+        if (fact == "") {
+            string classValue = "macro";
+            string reasonValue = "request --constants for an integer measurement";
+            if ((siteView?.functionValue ?? throw ReviewError("expired MacroSite"))) { classValue = "adapter"; reasonValue = "function-like macro requires an adapter"; }
+            details = "\"classification\":" + quoted(classValue) + ",\"reason\":" + quoted(reasonValue);
+            skippedView?.add(quoted((siteView?.originValue ?? throw ReviewError("expired MacroSite")) + " macro " + keyValue + ": " + reasonValue));
+        } else { details = "\"classification\":\"constant\",\"measurement\":" + fact; }
+        macrosView?.add(new Option(keyValue, "{" + details + ",\"definition\":" + quoted((siteView?.definitionValue ?? throw ReviewError("expired MacroSite"))) +
+            ",\"location\":" + (siteView?.locationValue ?? throw ReviewError("expired MacroSite")) + "}"));
     }
-    for (Constant w_enum in s_constants) {
-        if (w_enum?.v_kind == "enumerator") { w_values?.add(new Option((w_enum?.v_name ?? throw ReviewError("expired Constant")),constantJson(w_enum))); }
+    for (weak Constant enumView in constantsOwner) {
+        if ((enumView?.kindValue ?? throw ReviewError("expired input")) == "enumerator") { values?.add(new Option((enumView?.nameValue ?? throw ReviewError("expired Constant")),constantJson(enumView))); }
     }
-    if (w_values?.count() != s_constants.count()) { throw ReviewError("constant outside public headers"); }
+    if ((values?.count() ?? throw ReviewError("expired input")) != constantsOwner.count()) { throw ReviewError("constant outside public headers"); }
 }

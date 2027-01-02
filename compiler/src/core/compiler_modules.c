@@ -92,14 +92,14 @@ static const char *append_declaration(MeoSource source, const EmbeddedDefaultBin
         require(&p, "atomic_safe");
         require(&p, "c_out");
         require(&p, "string");
-        unit->symbols[binding - embedded_default_bindings] = parser_name(&p, 0).text;
+        unit->symbols[binding - embedded_default_bindings] = parser_symbol(&p).text;
         require(&p, "(");
         for (unsigned i = 0; i < binding->parameter_count; ++i) {
             if (i) require(&p, ",");
             Type input = binding->parameters[i];
             if (input == TEXT) require(&p, "c_in");
             require(&p, type_name(input));
-            parser_name(&p, 1);
+            parser_symbol(&p);
         }
         require(&p, ")");
         after = p.rest;

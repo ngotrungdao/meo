@@ -1,5 +1,7 @@
-import std.console { print }; int64 check(int64? v_n, bool v_flag) {
-    if (v_n == null) { return 0; }
-    List<int64> s_items = new List<int64>(); v_n = null; for (int64 v_item in s_items) { v_n ??= 1; } return v_n;
+import std.console { print };
+class Cell { int64 valueData; }
+int64 check(weak Cell nValue, bool flagValue) {
+    if (nValue == null) { return 0; }
+    own List<int64> items = new List<int64>(); nValue = null; for (int64 itemValue in items) { own Cell fallback = new Cell(); nValue = &fallback; } return nValue?.valueData;
 }
-void main() { print(check(1, true)); }
+void main() { print(check(null, true)); }

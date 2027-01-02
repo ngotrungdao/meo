@@ -6,10 +6,10 @@ extern "C" void capacity_release();
 void main() {
     try {
         unsafe { capacity_hold(); }
-        Isolate<void> s_peer = isolate {
+        own Isolate<void> peerOwner = isolate {
             unsafe { capacity_peer(); }
         };
-        await s_peer;
+        await peerOwner;
     } finally {
         unsafe { capacity_release(); }
     }

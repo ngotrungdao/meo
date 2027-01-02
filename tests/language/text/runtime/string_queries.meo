@@ -1,13 +1,13 @@
 exception CheckFailed {}
-void check(bool v_ok) {
-    if (!v_ok) { throw CheckFailed(); }
+void check(bool okValue) {
+    if (!okValue) { throw CheckFailed(); }
 }
 
 void main() {
-    string v_text = "Bình";
-    check(v_text.contains("ì"));
-    check(v_text.startsWith("B"));
-    check(v_text.endsWith("nh"));
-    check(v_text.byteLength() == 5);
-    check(v_text.codePointCount() == 4);
+    string textValue2 = "Bình";
+    check(textValue2.contains("ì"));
+    check(textValue2.startsWith("B"));
+    check(textValue2.endsWith("nh"));
+    check(textValue2.byteLength() == 5);
+    check(textValue2.codePointCount() == 4);
 }

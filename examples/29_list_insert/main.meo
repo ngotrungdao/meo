@@ -1,8 +1,8 @@
 import std.console { print };
 void main() {
-    List<string> s_names = new List<string>();
-    s_names.add("Bình");
-    s_names.add("Đào");
-    s_names.insertAt(1, "An");
-    print(s_names.join(", "));
+    own List<string> names = new List<string>();
+    names.add("Bình");
+    names.add("Đào");
+    names.insertAt(1, "An");
+    print(names.join(", "));
 }

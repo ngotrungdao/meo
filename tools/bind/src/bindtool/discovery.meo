@@ -8,572 +8,572 @@ import std.filesystem;
 import std.paths;
 import std.order;
 
-string quoted(string v_text) { return json.quote(v_text, v_text.byteLength() * 6 + 2); }
+string quoted(string textValue2) { return json.quote(textValue2, textValue2.byteLength() * 6 + 2); }
 
-string identified(string v_body, string v_key) {
-    string v_data = authorJson(v_body, false, v_documentLimit);
-    return v_data.slice(0, v_data.codePointCount() - 1) + "," + quoted(v_key) + ":" + quoted(hash.sha256(v_data)) + "}";
+string identified(string bodyValue, string keyValue) {
+    string dataValue = authorJson(bodyValue, false, documentLimit);
+    return dataValue.slice(0, dataValue.codePointCount() - 1) + "," + quoted(keyValue) + ":" + quoted(hash.sha256(dataValue)) + "}";
 }
 
-string directType(string v_type) {
-    if (v_type == "int8_t" || v_type == "int16_t" || v_type == "int32_t" || v_type == "int64_t" || v_type == "uint8_t" || v_type == "uint16_t" || v_type == "uint32_t" || v_type == "uint64_t") { return v_type.trimSuffix("_t"); }
-    if (v_type == "void") { return "void"; }
-    if (v_type == "_Bool") { return "bool"; }
-    if (v_type == "float") { return "float32"; }
-    if (v_type == "double") { return "float64"; }
-    if (v_type == "size_t" || v_type == "ptrdiff_t" || v_type == "intptr_t" || v_type == "uintptr_t" || v_type == "intmax_t" || v_type == "uintmax_t" || v_type == "char" || v_type == "signed char" || v_type == "unsigned char" ||
-        v_type == "short" || v_type == "unsigned short" || v_type == "int" || v_type == "unsigned int" ||
-        v_type == "long" || v_type == "unsigned long" || v_type == "long long" || v_type == "unsigned long long") {
-        return "c_" + v_type.replaceAll(" ", "_");
+string directType(string typeValue) {
+    if (typeValue == "int8_t" || typeValue == "int16_t" || typeValue == "int32_t" || typeValue == "int64_t" || typeValue == "uint8_t" || typeValue == "uint16_t" || typeValue == "uint32_t" || typeValue == "uint64_t") { return typeValue.trimSuffix("_t"); }
+    if (typeValue == "void") { return "void"; }
+    if (typeValue == "_Bool") { return "bool"; }
+    if (typeValue == "float") { return "float32"; }
+    if (typeValue == "double") { return "float64"; }
+    if (typeValue == "size_t" || typeValue == "ptrdiff_t" || typeValue == "intptr_t" || typeValue == "uintptr_t" || typeValue == "intmax_t" || typeValue == "uintmax_t" || typeValue == "char" || typeValue == "signed char" || typeValue == "unsigned char" ||
+        typeValue == "short" || typeValue == "unsigned short" || typeValue == "int" || typeValue == "unsigned int" ||
+        typeValue == "long" || typeValue == "unsigned long" || typeValue == "long long" || typeValue == "unsigned long long") {
+        return "c_" + typeValue.replaceAll(" ", "_");
     }
-    throw ReviewError("unsupported direct C type: " + v_type);
+    throw ReviewError("unsupported direct C type: " + typeValue);
 }
 
 // Clang omits repeated filenames. Its AST document is already limited to
 // 100 levels. Visit positions in document order, skipping includedFrom
 // inside a position because that names the includer, not the active file.
-string clangSourceFile(string v_path) {
-    if (v_path.startsWith("<") && v_path.endsWith(">")) { return "<frontend>"; }
-    return paths.canonical(v_path);
+string clangSourceFile(string pathValue) {
+    if (pathValue.startsWith("<") && pathValue.endsWith(">")) { return "<frontend>"; }
+    return paths.canonical(pathValue);
 }
 
-string expandedFile(json.Document w_ast,json.Node w_node,string v_current) {
-    if (w_ast?.kind(w_node) == json.Kind.Object) {
-        if (w_ast?.child(w_node,"offset") != null && w_ast?.child(w_node,"col") != null) {
-            if (w_ast?.child(w_node,"file") != null) { return clangSourceFile(textField(w_ast,w_node,"file")); }
-            return v_current;
+string expandedFile(weak json.Document astView,weak json.Node nodeView,string current) {
+    if ((astView?.kind(nodeView) ?? throw ReviewError("expired input")) == json.Kind.Object) {
+        if (astView?.child(nodeView,"offset") != null && astView?.child(nodeView,"col") != null) {
+            if (astView?.child(nodeView,"file") != null) { return clangSourceFile(textField(astView,nodeView,"file")); }
+            return current;
         }
-    } else if (w_ast?.kind(w_node) != json.Kind.Array) { return v_current; }
-    json.Node w_it = w_ast?.first(w_node);
-    string v_file = v_current;
-    while (w_it != null) {
-        json.Node w_child = w_it;
-        v_file = expandedFile(w_ast,w_child,v_file);
-        w_it = w_ast?.next(w_node,w_child);
+    } else if ((astView?.kind(nodeView) ?? throw ReviewError("expired input")) != json.Kind.Array) { return current; }
+    weak json.Node itView = astView?.first(nodeView);
+    string fileValue = current;
+    while (itView != null) {
+        weak json.Node childView = itView;
+        fileValue = expandedFile(astView,childView,fileValue);
+        itView = astView?.next(nodeView,childView);
     }
-    return v_file;
+    return fileValue;
 }
 
 class SourcePoint {
-    string v_json;
-    string v_where;
+    string jsonValue;
+    string where;
 
-    void assign(string v_json, string v_where) {
-        this?.v_json = v_json;
-        this?.v_where = v_where;
+    void assign(string jsonValue, string where) {
+        this?.jsonValue = jsonValue;
+        this?.where = where;
     }
 }
 
-void indexLines(string v_file, List<int64> w_lines) {
-    string v_raw = filesystem.readText(v_file, v_documentLimit);
-    NativeBuffer s_bytes = new NativeBuffer(v_raw.byteLength());
-    NativeBuffer w_bytes = s_bytes;
-    final int64 v_size = text.encodeUtf8(v_raw, w_bytes, 0);
-    w_lines?.clear();
-    w_lines?.add(0);
-    int64 v_i = 0;
-    while (v_i < v_size) {
-        if (s_bytes[v_i] == 10) { w_lines?.add(v_i + 1); }
-        v_i = v_i + 1;
+void indexLines(string fileValue, weak List<int64> linesView) {
+    string raw = filesystem.readText(fileValue, documentLimit);
+    own NativeBuffer bytesOwner = new NativeBuffer(raw.byteLength());
+    weak NativeBuffer bytesView = bytesOwner;
+    final int64 sizeValue = text.encodeUtf8(raw, bytesView, 0);
+    linesView?.clear();
+    linesView?.add(0);
+    int64 iValue = 0;
+    while (iValue < sizeValue) {
+        if (bytesOwner[iValue] == 10) { linesView?.add(iValue + 1); }
+        iValue = iValue + 1;
     }
-    w_lines?.add(v_size + 1);
+    linesView?.add(sizeValue + 1);
 }
 
-void sourcePoint(json.Document w_ast, json.Node w_position, string v_file, List<int64> w_lines, bool v_end, SourcePoint w_output) {
-    json.Node w_point = nodeOr(w_ast?.child(w_position,"expansionLoc"), w_position);
-    int64 v_offset = property(w_ast, w_point, "offset").tryParseInt64() ?? throw ReviewError("missing source offset");
-    if (v_end) { v_offset = v_offset + (property(w_ast, w_point, "tokLen").tryParseInt64() ?? throw ReviewError("missing token length")); }
-    int64 v_line = (w_lines?.count() ?? throw ReviewError("missing source lines")) - 1;
-    if (v_offset < 0 || v_offset >= (w_lines?.[v_line] ?? throw ReviewError("invalid source line"))) { throw ReviewError("invalid source offset"); }
-    int64 v_low = 0;
-    while (v_low + 1 < v_line) {
-        int64 v_mid = (v_low + v_line) / 2;
-        if ((w_lines?.[v_mid] ?? throw ReviewError("invalid source line")) <= v_offset) { v_low = v_mid; } else { v_line = v_mid; }
+void sourcePoint(weak json.Document astView, weak json.Node positionView, string fileValue, weak List<int64> linesView, bool endValue, weak SourcePoint outputView) {
+    weak json.Node pointView = nodeOr(astView?.child(positionView,"expansionLoc"), positionView);
+    int64 offsetValue = requiredNumber(property(astView, pointView, "offset"), "missing source offset");
+    if (endValue) { offsetValue = offsetValue + (requiredNumber(property(astView, pointView, "tokLen"), "missing token length")); }
+    int64 lineValue = (linesView?.count() ?? throw ReviewError("missing source lines")) - 1;
+    if (offsetValue < 0 || offsetValue >= (linesView?.[lineValue] ?? throw ReviewError("invalid source line"))) { throw ReviewError("invalid source offset"); }
+    int64 lowValue = 0;
+    while (lowValue + 1 < lineValue) {
+        int64 mid = (lowValue + lineValue) / 2;
+        if ((linesView?.[mid] ?? throw ReviewError("invalid source line")) <= offsetValue) { lowValue = mid; } else { lineValue = mid; }
     }
-    int64 v_start = (w_lines?.[v_low] ?? throw ReviewError("invalid source line"));
-    string v_column = (v_offset - v_start + 1).toString();
-    w_output?.assign("{\"file\":" + quoted(v_file) + ",\"offset\":" + v_offset.toString() +
-        ",\"line\":" + v_line.toString() + ",\"column\":" + v_column + "}", v_file + ":" + v_line.toString() + ":" + v_column);
+    int64 startValue = (linesView?.[lowValue] ?? throw ReviewError("invalid source line"));
+    string columnValue = (offsetValue - startValue + 1).toString();
+    outputView?.assign("{\"file\":" + quoted(fileValue) + ",\"offset\":" + offsetValue.toString() +
+        ",\"line\":" + lineValue.toString() + ",\"column\":" + columnValue + "}", fileValue + ":" + lineValue.toString() + ":" + columnValue);
 }
 
-string sourceLocation(json.Document w_ast, json.Node w_point, string v_file, List<int64> w_lines, bool v_end) {
-    SourcePoint s_point = new SourcePoint();
-    SourcePoint w_ref_point = s_point;
-    sourcePoint(w_ast, w_point, v_file, w_lines, v_end, w_ref_point);
-    return s_point.v_json;
+string sourceLocation(weak json.Document astView, weak json.Node pointView, string fileValue, weak List<int64> linesView, bool endValue) {
+    own SourcePoint pointOwner = new SourcePoint();
+    weak SourcePoint ref_point = &pointOwner;
+    sourcePoint(astView, pointView, fileValue, linesView, endValue, ref_point);
+    return pointOwner.jsonValue;
 }
 
-string sourceSite(json.Document w_ast, json.Node w_decl, string v_file, List<int64> w_lines, string v_path) {
-    json.Node w_range = field(w_ast, w_decl, "range");
-    List<string> s_names = new List<string>();
-    s_names.add("name"); s_names.add("begin"); s_names.add("end");
-    List<string> s_spelling = new List<string>();
-    for (string v_key in s_names) {
-        json.Node w_pos = field(w_ast,w_decl,"loc");
-        if (v_key != "name") { w_pos = field(w_ast,w_range,v_key); }
-        json.Node w_spell = w_ast?.child(w_pos,"spellingLoc");
-        if (w_spell != null) {
-            s_spelling.add(quoted(v_key)+":"+sourceLocation(w_ast,w_spell,v_file,w_lines,v_key=="end"));
+string sourceSite(weak json.Document astView, weak json.Node declView, string fileValue, weak List<int64> linesView, string pathValue) {
+    weak json.Node rangeView = field(astView, declView, "range");
+    own List<string> namesOwner = new List<string>();
+    namesOwner.add("name"); namesOwner.add("begin"); namesOwner.add("end");
+    own List<string> spellingOwner = new List<string>();
+    for (string keyValue in namesOwner) {
+        weak json.Node posView = field(astView,declView,"loc");
+        if (keyValue != "name") { posView = field(astView,rangeView,keyValue); }
+        weak json.Node spell = astView?.child(posView,"spellingLoc");
+        if (spell != null) {
+            spellingOwner.add(quoted(keyValue)+":"+sourceLocation(astView,spell,fileValue,linesView,keyValue=="end"));
         }
     }
-    string v_extra = "";
-    if (s_spelling.count() > 0) { v_extra = ",\"spelling\":{"+s_spelling.join(",")+"}"; }
-    List<weak json.Node> s_comments = new List<weak json.Node>();
-    List<weak json.Node> w_comments = s_comments;
-    clangChildren(w_ast,w_decl,"FullComment",w_comments);
-    if (s_comments.count() > 0) {
-        json.Node w_span = field(w_ast,s_comments[s_comments.count()-1],"range");
-        json.Node w_end = field(w_ast,w_span,"end");
-        int64 v_first = property(w_ast,field(w_ast,w_span,"begin"),"offset").tryParseInt64() ?? throw ReviewError("invalid comment offset");
-        int64 v_stop = (property(w_ast,w_end,"offset").tryParseInt64() ?? throw ReviewError("invalid comment end")) +
-            (property(w_ast,w_end,"tokLen").tryParseInt64() ?? 0);
-        if (v_first < 0 || v_stop < v_first || v_stop > v_documentLimit) { throw ReviewError("invalid comment bounds"); }
-        int64 v_size = v_stop - v_first;
-        NativeBuffer s_comment = new NativeBuffer(v_size);
-        NativeBuffer w_comment = s_comment;
-        if (v_size > 0 && filesystem.readAt(v_path,w_comment,v_first) != v_size) { throw ReviewError("truncated comment"); }
-        v_extra = v_extra + ",\"documentation\":" + quoted(text.decodeUtf8(w_comment,0,v_size));
+    string extraValue = "";
+    if (spellingOwner.count() > 0) { extraValue = ",\"spelling\":{"+spellingOwner.join(",")+"}"; }
+    own List<weak json.Node> commentsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> commentsView = &commentsOwner;
+    clangChildren(astView,declView,"FullComment",commentsView);
+    if (commentsOwner.count() > 0) {
+        weak json.Node spanView = field(astView,commentsOwner[commentsOwner.count()-1],"range");
+        weak json.Node endView = field(astView,spanView,"end");
+        int64 firstValue = requiredNumber(property(astView,field(astView,spanView,"begin"),"offset"), "invalid comment offset");
+        int64 stopValue = (requiredNumber(property(astView,endView,"offset"), "invalid comment end")) +
+            (numberOr(property(astView,endView,"tokLen"), 0));
+        if (firstValue < 0 || stopValue < firstValue || stopValue > documentLimit) { throw ReviewError("invalid comment bounds"); }
+        int64 sizeValue = stopValue - firstValue;
+        own NativeBuffer commentOwner = new NativeBuffer(sizeValue);
+        weak NativeBuffer commentView = commentOwner;
+        if (sizeValue > 0 && filesystem.readAt(pathValue,commentView,firstValue) != sizeValue) { throw ReviewError("truncated comment"); }
+        extraValue = extraValue + ",\"documentation\":" + quoted(text.decodeUtf8(commentView,0,sizeValue));
     }
-    return "{\"begin\":" + sourceLocation(w_ast, field(w_ast, w_range, "begin"), v_file, w_lines, false) +
-        ",\"end\":" + sourceLocation(w_ast, field(w_ast, w_range, "end"), v_file, w_lines, true) +
-        ",\"location\":" + sourceLocation(w_ast, field(w_ast, w_decl, "loc"), v_file, w_lines, false) + v_extra + "}";
+    return "{\"begin\":" + sourceLocation(astView, field(astView, rangeView, "begin"), fileValue, linesView, false) +
+        ",\"end\":" + sourceLocation(astView, field(astView, rangeView, "end"), fileValue, linesView, true) +
+        ",\"location\":" + sourceLocation(astView, field(astView, declView, "loc"), fileValue, linesView, false) + extraValue + "}";
 }
 
 class DirectFunction {
-    string v_name;
-    string v_api;
-    string v_location;
-    string v_declaration;
-    string v_reason;
-    string v_classification;
+    string nameValue;
+    string apiValue;
+    string locationValue;
+    string declarationValue;
+    string reasonValue;
+    string classificationValue;
 
-    void assign(string v_name, string v_api, string v_location, string v_declaration, string v_reason, string v_classification) {
-        this?.v_name = v_name;
-        this?.v_api = v_api;
-        this?.v_location = v_location;
-        this?.v_declaration = v_declaration;
-        this?.v_reason = v_reason;
-        this?.v_classification = v_classification;
+    void assign(string nameValue, string apiValue, string locationValue, string declarationValue, string reasonValue, string classificationValue) {
+        this?.nameValue = nameValue;
+        this?.apiValue = apiValue;
+        this?.locationValue = locationValue;
+        this?.declarationValue = declarationValue;
+        this?.reasonValue = reasonValue;
+        this?.classificationValue = classificationValue;
     }
 }
 
-void measuredFunction(json.Document w_ast, json.Node w_node, string v_file, List<int64> w_lines, string v_data,Map<string,string> w_facts,DeclarationGroup w_group, DirectFunction w_output) {
-    string v_name = property(w_ast,w_node,"name");
-    DeclarationSite w_at = w_group?.w_origin;
-    if ((w_group?.v_unavailable ?? throw ReviewError("expired DeclarationGroup"))) {
-        string v_absent = "{\"kind\":\"FunctionDecl\",\"classification\":\"review\",\"sites\":[" + (w_group?.v_sites ?? throw ReviewError("expired DeclarationGroup")) +
-            "],\"spelling\":" + quoted(typeSpelling(w_ast,w_node)) + (w_group?.v_attributes ?? throw ReviewError("expired DeclarationGroup")) + ",\"reason\":\"unavailable on this target\"}";
-        w_output?.assign(v_name,v_absent,(w_at?.v_json ?? throw ReviewError("expired DeclarationSite")),"","unavailable on this target","review"); return;
+void measuredFunction(weak json.Document astView, weak json.Node nodeView, string fileValue, weak List<int64> linesView, string dataValue,weak Map<string,string> factsView,weak DeclarationGroup groupView, weak DirectFunction outputView) {
+    string nameValue = property(astView,nodeView,"name");
+    weak DeclarationSite atView = groupView?.origin;
+    if ((groupView?.unavailableValue ?? throw ReviewError("expired DeclarationGroup"))) {
+        string absentValue = "{\"kind\":\"FunctionDecl\",\"classification\":\"review\",\"sites\":[" + (groupView?.sitesValue ?? throw ReviewError("expired DeclarationGroup")) +
+            "],\"spelling\":" + quoted(typeSpelling(astView,nodeView)) + (groupView?.attributesValue ?? throw ReviewError("expired DeclarationGroup")) + ",\"reason\":\"unavailable on this target\"}";
+        outputView?.assign(nameValue,absentValue,(atView?.jsonValue ?? throw ReviewError("expired DeclarationSite")),"","unavailable on this target","review"); return;
     }
-    json.Document s_tree = new json.Document(v_data,v_documentLimit,v_documentLimit,100);
-    json.Document w_tree = s_tree;
-    json.Node w_fn = field(w_tree,s_tree.root(),"function");
-    json.Node w_result = field(w_tree,w_fn,"result");
-    string v_signature = typeSpelling(w_ast,w_node);
-    string v_reason = "";
-    string v_extra = "";
-    if (part(w_tree,w_fn,"variadic") == "true") { v_reason = "variadic calls require a fixed-arity adapter"; }
-    if ((w_group?.v_wrap ?? throw ReviewError("expired DeclarationGroup"))) {
-        v_extra = ",\"requires_wrapper\":true";
-        if (v_reason == "") { v_reason = "inline, static or defined function requires an adapter"; }
+    own json.Document tree = new json.Document(dataValue,documentLimit,documentLimit,100);
+    weak json.Document treeView = &tree;
+    weak json.Node fn = field(treeView,tree.root(),"function");
+    weak json.Node resultView = field(treeView,fn,"result");
+    string signature = typeSpelling(astView,nodeView);
+    string reasonValue = "";
+    string extraValue = "";
+    if (part(treeView,fn,"variadic") == "true") { reasonValue = "variadic calls require a fixed-arity adapter"; }
+    if ((groupView?.wrap ?? throw ReviewError("expired DeclarationGroup"))) {
+        extraValue = ",\"requires_wrapper\":true";
+        if (reasonValue == "") { reasonValue = "inline, static or defined function requires an adapter"; }
     }
-    if (v_reason == "" && part(w_tree,w_fn,"prototype") != "true") { v_reason = "missing C prototype"; }
-    if (v_reason == "" && property(w_tree,w_fn,"convention") != "cdecl") {
-        v_reason = "unsupported calling convention " + property(w_tree,w_fn,"convention");
+    if (reasonValue == "" && part(treeView,fn,"prototype") != "true") { reasonValue = "missing C prototype"; }
+    if (reasonValue == "" && property(treeView,fn,"convention") != "cdecl") {
+        reasonValue = "unsupported calling convention " + property(treeView,fn,"convention");
     }
-    if (v_reason == "") { v_reason = (w_group?.v_restriction ?? throw ReviewError("expired DeclarationGroup")); }
-    if (v_reason == "") { v_reason = typeReason(w_tree,w_result,"result"); }
-    json.Node w_parameters = field(w_tree,w_fn,"parameters");
-    bool v_badScalar = false;
-    json.Node w_slot = s_tree.first(w_parameters);
-    List<string> s_parameters = new List<string>();
-    List<string> s_args = new List<string>();
-    List<string> s_native = new List<string>();
-    json.Node w_inner = w_ast?.child(w_node,"inner");
-    if (w_inner != null) {
-        json.Node w_items = nodeOr(w_inner, w_node);
-        json.Node w_it = w_ast?.first(w_items);
-        while (w_it != null) {
-            json.Node w_child = w_it;
-            string v_tag = property(w_ast,w_child,"kind");
-            if (v_tag == "CompoundStmt") {
-                v_extra = ",\"requires_wrapper\":true";
-                if (part(w_tree,w_fn,"variadic") != "true") { v_reason = "inline, static or defined function requires an adapter"; }
-            } else if (v_tag == "ParmVarDecl") {
-                json.Node w_param = requiredNode(w_slot, "inconsistent target parameter count");
-                string v_abi = typeSpelling(w_ast,w_child);
-                string v_more = "\"abi_spelling\":" + quoted(v_abi) + ",\"name\":" + part(w_ast,w_child,"name") +
-                    ",\"site\":" + sourceSite(w_ast,w_child,v_file,w_lines,(w_group?.w_chosen?.v_path ?? throw ReviewError("expired DeclarationGroup")));
-                s_parameters.add(extendedObject(enumTypeFact(fragment(w_tree,w_param),w_facts),v_more));
-                if (v_reason == "") { v_reason = typeReason(w_tree,w_param,"parameter " + s_parameters.count().toString()); }
-                s_native.add(v_abi);
-                if (v_reason == "") {
-                    try { s_args.add(directType(v_abi) + " v_arg" + s_args.count().toString()); }
-                    catch (ReviewError v_unknown) { v_badScalar = true; }
+    if (reasonValue == "") { reasonValue = (groupView?.restriction ?? throw ReviewError("expired DeclarationGroup")); }
+    if (reasonValue == "") { reasonValue = typeReason(treeView,resultView,"result"); }
+    weak json.Node parametersView = field(treeView,fn,"parameters");
+    bool badScalar = false;
+    weak json.Node slotView = tree.first(parametersView);
+    own List<string> parametersOwner = new List<string>();
+    own List<string> argsOwner = new List<string>();
+    own List<string> nativeOwner = new List<string>();
+    weak json.Node innerView = astView?.child(nodeView,"inner");
+    if (innerView != null) {
+        weak json.Node itemsView = nodeOr(innerView, nodeView);
+        weak json.Node itView = astView?.first(itemsView);
+        while (itView != null) {
+            weak json.Node childView = itView;
+            string tagValue = property(astView,childView,"kind");
+            if (tagValue == "CompoundStmt") {
+                extraValue = ",\"requires_wrapper\":true";
+                if (part(treeView,fn,"variadic") != "true") { reasonValue = "inline, static or defined function requires an adapter"; }
+            } else if (tagValue == "ParmVarDecl") {
+                weak json.Node param = requiredNode(slotView, "inconsistent target parameter count");
+                string abiValue = typeSpelling(astView,childView);
+                string more = "\"abi_spelling\":" + quoted(abiValue) + ",\"name\":" + part(astView,childView,"name") +
+                    ",\"site\":" + sourceSite(astView,childView,fileValue,linesView,(groupView?.chosen?.pathValue ?? throw ReviewError("expired DeclarationGroup")));
+                parametersOwner.add(extendedObject(enumTypeFact(fragment(treeView,param),factsView),more));
+                if (reasonValue == "") { reasonValue = typeReason(treeView,param,"parameter " + parametersOwner.count().toString()); }
+                nativeOwner.add(abiValue);
+                if (reasonValue == "") {
+                    try { argsOwner.add(directType(abiValue) + " argValue" + argsOwner.count().toString()); }
+                    catch (ReviewError unknownValue) { badScalar = true; }
                 }
-                w_slot = s_tree.next(w_parameters,w_param);
-            } else if (v_tag != "FullComment" && !v_tag.endsWith("Attr")) { throw ReviewError((w_at?.v_where ?? throw ReviewError("expired DeclarationSite")) + ": unreviewed declaration attributes"); }
-            w_it = w_ast?.next(w_items,w_child);
+                slotView = tree.next(parametersView,param);
+            } else if (tagValue != "FullComment" && !tagValue.endsWith("Attr")) { throw ReviewError((atView?.where ?? throw ReviewError("expired DeclarationSite")) + ": unreviewed declaration attributes"); }
+            itView = astView?.next(itemsView,childView);
         }
     }
-    if (w_slot != null) { throw ReviewError("inconsistent target parameter count"); }
-    if (v_badScalar && v_reason == "") { v_reason = "unsupported scalar spelling or ABI: " + v_signature; }
-    if (!identifier(v_name)) { v_reason = "unsupported external identifier"; }
-    string v_decl = "";
-    string v_classification = "review";
-    if (v_reason == "") {
-        if (s_native.count() == 0) { s_native.add("void"); }
-        string v_c = property(w_tree,w_result,"spelling");
-        if (v_signature != v_c + " (" + s_native.join(", ") + ")") { throw ReviewError("inconsistent target prototype"); }
+    if (slotView != null) { throw ReviewError("inconsistent target parameter count"); }
+    if (badScalar && reasonValue == "") { reasonValue = "unsupported scalar spelling or ABI: " + signature; }
+    if (!identifier(nameValue)) { reasonValue = "unsupported external identifier"; }
+    string decl = "";
+    string classificationValue = "review";
+    if (reasonValue == "") {
+        if (nativeOwner.count() == 0) { nativeOwner.add("void"); }
+        string cValue = property(treeView,resultView,"spelling");
+        if (signature != cValue + " (" + nativeOwner.join(", ") + ")") { throw ReviewError("inconsistent target prototype"); }
         try {
-            v_decl = "// " + (w_at?.v_where ?? throw ReviewError("expired DeclarationSite")) + "\nextern \"C\" " + directType(v_c) + " " + v_name + "(" + s_args.join(", ") + ");";
-            v_classification = "scalar-candidate";
-        } catch (ReviewError v_unknownType) { v_reason = "unsupported scalar spelling or ABI: " + v_signature; }
+            decl = "// " + (atView?.where ?? throw ReviewError("expired DeclarationSite")) + "\nextern \"C\" " + directType(cValue) + " " + nameValue + "(" + argsOwner.join(", ") + ");";
+            classificationValue = "scalar-candidate";
+        } catch (ReviewError unknownType) { reasonValue = "unsupported scalar spelling or ABI: " + signature; }
     }
-    if (v_reason != "") { v_extra = v_extra + ",\"reason\":" + quoted(v_reason); }
-    string v_api = "{\"kind\":\"FunctionDecl\",\"classification\":" + quoted(v_classification) +
-        ",\"prototype\":" + part(w_tree,w_fn,"prototype") + ",\"convention\":" + part(w_tree,w_fn,"convention") +
-        ",\"variadic\":" + part(w_tree,w_fn,"variadic") + ",\"spelling\":" + quoted(v_signature) +
-        ",\"result\":" + enumTypeFact(fragment(w_tree,w_result),w_facts) + ",\"parameters\":[" + s_parameters.join(",") +
-        "],\"sites\":[" + (w_group?.v_sites ?? throw ReviewError("expired DeclarationGroup")) + "]" + (w_group?.v_attributes ?? throw ReviewError("expired DeclarationGroup")) + v_extra + "}";
-    w_output?.assign(v_name,v_api,(w_at?.v_json ?? throw ReviewError("expired DeclarationSite")),v_decl,v_reason,v_classification);
+    if (reasonValue != "") { extraValue = extraValue + ",\"reason\":" + quoted(reasonValue); }
+    string apiValue = "{\"kind\":\"FunctionDecl\",\"classification\":" + quoted(classificationValue) +
+        ",\"prototype\":" + part(treeView,fn,"prototype") + ",\"convention\":" + part(treeView,fn,"convention") +
+        ",\"variadic\":" + part(treeView,fn,"variadic") + ",\"spelling\":" + quoted(signature) +
+        ",\"result\":" + enumTypeFact(fragment(treeView,resultView),factsView) + ",\"parameters\":[" + parametersOwner.join(",") +
+        "],\"sites\":[" + (groupView?.sitesValue ?? throw ReviewError("expired DeclarationGroup")) + "]" + (groupView?.attributesValue ?? throw ReviewError("expired DeclarationGroup")) + extraValue + "}";
+    outputView?.assign(nameValue,apiValue,(atView?.jsonValue ?? throw ReviewError("expired DeclarationSite")),decl,reasonValue,classificationValue);
 }
 
-string providerInfo(string v_root, string v_dir, string v_version) {
-    string v_path = inRoot(v_root, v_root, v_version);
-    if (!belowRoot(v_dir, v_path) || v_version.startsWith("/") || v_version.contains(":")) {
+string providerInfo(string rootValue, string dir, string versionValue) {
+    string pathValue = inRoot(rootValue, rootValue, versionValue);
+    if (!belowRoot(dir, pathValue) || versionValue.startsWith("/") || versionValue.contains(":")) {
         throw ReviewError("expected a package-local provider version file");
     }
-    string v_raw = filesystem.readText(v_path, 512);
-    string v_label = v_raw.trim();
-    bool v_ok = v_label != "" && v_label.byteLength() <= 128;
-    NativeBuffer s_bytes = new NativeBuffer(512);
-    NativeBuffer w_bytes = s_bytes;
-    int64 v_size = text.encodeUtf8(v_label, w_bytes, 0);
-    int64 v_i = 0;
-    while (v_i < v_size) {
-        int64 v_c = s_bytes[v_i];
-        if (!((v_c >= 65 && v_c <= 90) || (v_c >= 97 && v_c <= 122) ||
-            (v_c >= 48 && v_c <= 57) || (v_i > 0 && "._+/-".containsRune(v_c)))) { v_ok = false; }
-        v_i = v_i + 1;
+    string raw = filesystem.readText(pathValue, 512);
+    string labelValue = raw.trim();
+    bool okValue = labelValue != "" && labelValue.byteLength() <= 128;
+    own NativeBuffer bytesOwner = new NativeBuffer(512);
+    weak NativeBuffer bytesView = bytesOwner;
+    int64 sizeValue = text.encodeUtf8(labelValue, bytesView, 0);
+    int64 iValue = 0;
+    while (iValue < sizeValue) {
+        int64 cValue = bytesOwner[iValue];
+        if (!((cValue >= 65 && cValue <= 90) || (cValue >= 97 && cValue <= 122) ||
+            (cValue >= 48 && cValue <= 57) || (iValue > 0 && "._+/-".containsRune(cValue)))) { okValue = false; }
+        iValue = iValue + 1;
     }
-    string v_lower = v_label.toLower();
-    if (!v_ok || v_lower == "unknown" || v_lower == "latest" || v_lower == "todo") {
+    string lower = labelValue.toLower();
+    if (!okValue || lower == "unknown" || lower == "latest" || lower == "todo") {
         throw ReviewError("expected one explicit provider version");
     }
-    return "{\"path\":" + quoted(paths.relative(v_root, v_path)) + ",\"version\":" + quoted(v_label) +
-        ",\"sha256\":" + quoted(hash.sha256(v_raw)) + "}";
+    return "{\"path\":" + quoted(paths.relative(rootValue, pathValue)) + ",\"version\":" + quoted(labelValue) +
+        ",\"sha256\":" + quoted(hash.sha256(raw)) + "}";
 }
 
-string inspectHeader(string v_root, string v_compiler, string v_entry, string? v_version, List<string> w_symbols, List<string> w_constants, List<string> w_roots, string? v_delivery) {
-    return inspectUsing(v_root, v_compiler, v_entry, v_version, w_symbols, w_constants, w_roots, v_delivery, "");
+string inspectHeader(string rootValue, string compilerValue, string entryValue, bool hasVersion, string versionValue, weak List<string> symbolsView, weak List<string> constantsView, weak List<string> rootsView, bool hasDelivery, string deliveryValue) {
+    return inspectUsing(rootValue, compilerValue, entryValue, hasVersion, versionValue, symbolsView, constantsView, rootsView, hasDelivery, deliveryValue, "");
 }
 
-string inspectUsing(string v_root, string v_compiler, string v_entry, string? v_version, List<string> w_symbols, List<string> w_constants, List<string> w_roots, string? v_delivery, string v_work) {
-    Toolchain s_tool = new Toolchain(v_root, v_compiler);
-    Toolchain w_tool = s_tool;
-    string v_path = inRoot(s_tool.v_root, s_tool.v_root, v_entry);
-    string v_file = paths.relative(s_tool.v_root, v_path);
-    string v_dir = headerFolder(s_tool.v_root, v_path);
-    if (!v_file.endsWith(".h") || v_file.contains("\n") || v_file.contains("\r")) { throw ReviewError("expected a header"); }
-    List<string> s_flags = new List<string>();
-    List<string> w_flags = s_flags;
-    headerOptions(w_tool, v_dir, w_flags);
-    List<string> s_includes = new List<string>();
-    List<string> s_defines = new List<string>();
-    for (string v_flag in s_flags) {
-        if (v_flag.startsWith("-D")) { s_defines.add(quoted(v_flag.trimPrefix("-D"))); }
-        else if (v_flag != "-I") { s_includes.add(quoted(paths.relative(s_tool.v_root, v_flag))); }
+string inspectUsing(string rootValue, string compilerValue, string entryValue, bool hasVersion, string versionValue, weak List<string> symbolsView, weak List<string> constantsView, weak List<string> rootsView, bool hasDelivery, string deliveryValue, string workValue) {
+    own Toolchain toolOwner = new Toolchain(rootValue, compilerValue);
+    weak Toolchain toolView = &toolOwner;
+    string pathValue = inRoot(toolOwner.rootValue, toolOwner.rootValue, entryValue);
+    string fileValue = paths.relative(toolOwner.rootValue, pathValue);
+    string dir = headerFolder(toolOwner.rootValue, pathValue);
+    if (!fileValue.endsWith(".h") || fileValue.contains("\n") || fileValue.contains("\r")) { throw ReviewError("expected a header"); }
+    own List<string> flagsOwner = new List<string>();
+    weak List<string> flagsView = &flagsOwner;
+    headerOptions(toolView, dir, flagsView);
+    own List<string> includes = new List<string>();
+    own List<string> definesOwner = new List<string>();
+    for (string flagValue in flagsOwner) {
+        if (flagValue.startsWith("-D")) { definesOwner.add(quoted(flagValue.trimPrefix("-D"))); }
+        else if (flagValue != "-I") { includes.add(quoted(paths.relative(toolOwner.rootValue, flagValue))); }
     }
-    List<string> s_roots = new List<string>();
-    List<string> s_encoded = new List<string>();
-    for (string v_rootArg in w_roots) {
-        string v_pub = inRoot(s_tool.v_root, s_tool.v_root, v_rootArg);
-        if (v_rootArg.startsWith("/") || v_rootArg.contains(":") || !belowRoot(v_dir, v_pub) ||
-            filesystem.kind(v_pub) != filesystem.PathKind.Directory || s_roots.contains(v_pub)) {
+    own List<string> roots = new List<string>();
+    own List<string> encoded = new List<string>();
+    for (string rootArg in rootsView) {
+        string pub = inRoot(toolOwner.rootValue, toolOwner.rootValue, rootArg);
+        if (rootArg.startsWith("/") || rootArg.contains(":") || !belowRoot(dir, pub) ||
+            filesystem.kind(pub) != filesystem.PathKind.Directory || roots.contains(pub)) {
             throw ReviewError("public root must be a unique package directory");
         }
-        s_roots.add(v_pub);
-        s_encoded.add(quoted(paths.relative(s_tool.v_root, v_pub)));
+        roots.add(pub);
+        encoded.add(quoted(paths.relative(toolOwner.rootValue, pub)));
     }
-    int64 v_skip = s_tool.e_inputs?.count() ?? 0;
-    NativeBuffer s_stdout = new NativeBuffer(16384);
-    NativeBuffer w_stdout = s_stdout;
-    NativeBuffer s_stderr = new NativeBuffer(4096);
-    NativeBuffer w_stderr = s_stderr;
+    int64 skip = toolOwner.inputsChild?.count() ?? 0;
+    own NativeBuffer stdoutOwner = new NativeBuffer(16384);
+    weak NativeBuffer stdout = stdoutOwner;
+    own NativeBuffer stderrOwner = new NativeBuffer(4096);
+    weak NativeBuffer stderr = stderrOwner;
     // Clang's preprocessing and AST actions are exclusive. Collect the
     // dependency sidecar with preprocessing when macros are already needed.
-    string v_stream = "";
-    string v_before = "";
-    bool v_combined = v_work != "" && (w_symbols?.count() != 0 || w_constants?.count() != 0);
-    if (v_combined) {
-        v_stream = macroStream(w_stdout, w_stderr, w_tool, v_path, w_flags, v_work + "/before.d");
-        v_before = filesystem.readText(v_work + "/before.d", v_outputLimit).replaceAll("\r\n", "\n");
+    string streamValue = "";
+    string beforeValue = "";
+    bool combined = workValue != "" && ((symbolsView?.count() ?? throw ReviewError("expired input")) != 0 || (constantsView?.count() ?? throw ReviewError("expired input")) != 0);
+    if (combined) {
+        streamValue = macroStream(stdout, stderr, toolView, pathValue, flagsView, workValue + "/before.d");
+        beforeValue = filesystem.readText(workValue + "/before.d", outputLimit).replaceAll("\r\n", "\n");
     } else {
-        v_before = dependencyList(w_stdout, w_stderr, w_tool, v_path, w_flags, null, true);
+        beforeValue = dependencyList(stdout, stderr, toolView, pathValue, flagsView, null, true);
     }
-    checkDependencies(w_tool, v_dir, v_before);
-    int64 v_inputCount = s_tool.e_inputs?.count() ?? 0;
-    List<embed Option> s_files = new List<embed Option>();
-    List<embed Option> w_files = s_files;
-    List<string> s_visible = new List<string>();
-    List<string> w_visible = s_visible;
-    for (Option w_input in s_tool.e_inputs) {
-        if (v_skip > 0) { v_skip = v_skip - 1; continue; }
-        string v_access = "private";
-        if (isSystemInput((w_input?.v_key ?? throw ReviewError("expired Option")))) { v_access = "system"; }
+    checkDependencies(toolView, dir, beforeValue);
+    int64 inputCount = toolOwner.inputsChild?.count() ?? 0;
+    own List<embed Option> filesOwner = new List<embed Option>();
+    weak List<embed Option> filesView = &filesOwner;
+    own List<string> visibleOwner = new List<string>();
+    weak List<string> visible = &visibleOwner;
+    for (weak Option inputView in toolOwner.inputsChild) {
+        if (skip > 0) { skip = skip - 1; continue; }
+        string access = "private";
+        if (isSystemInput((inputView?.keyValue ?? throw ReviewError("expired Option")))) { access = "system"; }
         else {
-            string v_full = paths.canonical(s_tool.v_root + "/" + (w_input?.v_key ?? throw ReviewError("expired Option")));
-            if (v_full == v_path) { v_access = "public"; }
-            for (string v_search in s_roots) {
-                if (belowRoot(v_search, v_full)) { v_access = "public"; }
+            string full = paths.canonical(toolOwner.rootValue + "/" + (inputView?.keyValue ?? throw ReviewError("expired Option")));
+            if (full == pathValue) { access = "public"; }
+            for (string searchValue in roots) {
+                if (belowRoot(searchValue, full)) { access = "public"; }
             }
-            if (v_access == "public") { s_visible.add(v_full); }
+            if (access == "public") { visibleOwner.add(full); }
         }
-        s_files.add(new Option((w_input?.v_key ?? throw ReviewError("expired Option")), quoted(v_access)));
+        filesOwner.add(new Option((inputView?.keyValue ?? throw ReviewError("expired Option")), quoted(access)));
     }
-    Map<string,string> s_hidden = new Map<string,string>();
-    Map<string,string> w_hidden = s_hidden;
-    Set<string> s_requested = new Set<string>();
-    Set<string> w_requested = s_requested;
-    for (string v_request in w_symbols) {
-        string v_baseName = v_request;
-        if (v_request.startsWith("struct ")) { v_baseName = v_request.trimPrefix("struct "); }
-        else if (v_request.startsWith("enum ")) { v_baseName = v_request.trimPrefix("enum "); }
-        else if (v_request.startsWith("union ")) { v_baseName = v_request.trimPrefix("union "); }
-        if (v_baseName == "" || (!identifier(v_baseName) && !(v_baseName.startsWith("_") && identifier("x"+v_baseName))) || s_requested.contains(v_request)) {
+    own Map<string,string> hiddenOwner = new Map<string,string>();
+    weak Map<string,string> hiddenView = &hiddenOwner;
+    own Set<string> requestedOwner = new Set<string>();
+    weak Set<string> requestedView = &requestedOwner;
+    for (string requestValue in symbolsView) {
+        string baseName = requestValue;
+        if (requestValue.startsWith("struct ")) { baseName = requestValue.trimPrefix("struct "); }
+        else if (requestValue.startsWith("enum ")) { baseName = requestValue.trimPrefix("enum "); }
+        else if (requestValue.startsWith("union ")) { baseName = requestValue.trimPrefix("union "); }
+        if (baseName == "" || (!identifier(baseName) && !(baseName.startsWith("_") && identifier("x"+baseName))) || requestedOwner.contains(requestValue)) {
             throw ReviewError("expected distinct C symbol names");
         }
-        s_requested.add(v_request);
+        requestedOwner.add(requestValue);
     }
-    List<embed Option> s_macros = new List<embed Option>();
-    List<embed Option> w_macros = s_macros;
-    List<embed Option> s_values = new List<embed Option>();
-    List<embed Option> w_values = s_values;
-    List<string> s_macroNotes = new List<string>();
-    List<string> w_macroNotes = s_macroNotes;
-    List<string> s_skipped = new List<string>();
-    if (w_symbols?.count() != 0 || w_constants?.count() != 0 || s_files.count() > 1 || filesystem.readText(v_path, v_documentLimit).contains("#")) {
-        if (!v_combined) { v_stream = macroStream(w_stdout, w_stderr, w_tool, v_path, w_flags, ""); }
-        measuredMacros(v_stream, w_tool, v_path, w_flags, w_constants, w_visible, w_macros, w_values, w_macroNotes, w_requested, w_hidden, w_files);
-        v_stream = "";
+    own List<embed Option> macrosOwner = new List<embed Option>();
+    weak List<embed Option> macrosView = &macrosOwner;
+    own List<embed Option> valuesOwner = new List<embed Option>();
+    weak List<embed Option> values = &valuesOwner;
+    own List<string> macroNotes = new List<string>();
+    weak List<string> macroNotesView = &macroNotes;
+    own List<string> skipped = new List<string>();
+    if ((symbolsView?.count() ?? throw ReviewError("expired input")) != 0 || (constantsView?.count() ?? throw ReviewError("expired input")) != 0 || filesOwner.count() > 1 || filesystem.readText(pathValue, documentLimit).contains("#")) {
+        if (!combined) { streamValue = macroStream(stdout, stderr, toolView, pathValue, flagsView, ""); }
+        measuredMacros(streamValue, toolView, pathValue, flagsView, constantsView, visible, macrosView, values, macroNotesView, requestedView, hiddenView, filesView);
+        streamValue = "";
     }
-    List<string> s_flagsAst = new List<string>();
-    List<string> w_flagsAst = s_flagsAst;
-    s_flagsAst.add("-std=c99"); s_flagsAst.add("-x"); s_flagsAst.add("c");
-    for (string v_arg in s_flags) { s_flagsAst.add(v_arg); }
-    s_flagsAst.add("-include"); s_flagsAst.add(v_path);
-    s_flagsAst.add("-Werror=unknown-attributes"); s_flagsAst.add("-Werror=ignored-attributes");
-    List<string> s_base = new List<string>();
-    List<string> w_base = s_base;
-    for (string v_switch in s_flagsAst) { s_base.add(v_switch); }
-    s_flagsAst.add("-fsyntax-only"); s_flagsAst.add("-fparse-all-comments"); s_flagsAst.add("-Xclang"); s_flagsAst.add("-ast-dump=json"); s_flagsAst.add("-");
-    json.Document s_ast = new json.Document(cToolUsing(w_stdout, w_stderr, s_tool.v_compiler, s_tool.v_root, w_flagsAst, ""), v_outputLimit, v_outputLimit, 100);
-    json.Document w_ref_ast = s_ast;
-    json.Node w_nodes = field(w_ref_ast, s_ast.root(), "inner");
-    json.Node w_cursor = s_ast.first(w_nodes);
-    List<embed Option> s_probes = new List<embed Option>();
-    List<embed Option> w_probes = s_probes;
-    Map<string,string> s_facts = new Map<string,string>();
-    Map<string,string> w_ref_facts = s_facts;
-    Map<string,string> s_aliases = new Map<string,string>();
-    Map<string,string> w_aliases = s_aliases;
-    Map<string,string> s_layouts = new Map<string,string>();
-    Map<string,string> w_layouts = s_layouts;
-    aliasTags(w_ref_ast,w_nodes,w_aliases);
-    List<embed DeclarationSite> s_sites = new List<embed DeclarationSite>();
-    List<embed DeclarationSite> w_sites = s_sites;
-    List<string> s_keys = new List<string>();
-    Map<string,int64> s_latest = new Map<string,int64>();
-    bool v_records = false;
-    List<int64> s_input = new List<int64>();
-    List<int64> w_ref_input = s_input;
-    string v_cached = "";
-    string v_probeFile = "";
-    while (w_cursor != null) {
-        json.Node w_inputNode = w_cursor;
-        if (part(w_ref_ast,w_inputNode,"isImplicit") != "true") {
-            json.Node w_point = field(w_ref_ast,w_inputNode,"loc");
-            if (s_ast.child(w_point,"file") != null) { v_probeFile = clangSourceFile(property(w_ref_ast,w_point,"file")); }
-            if (s_visible.contains(v_probeFile)) {
-                if (v_cached != v_probeFile) { indexLines(v_probeFile,w_ref_input); v_cached = v_probeFile; }
-                string v_rel = paths.relative(s_tool.v_root,v_probeFile);
-                SourcePoint s_at = new SourcePoint();
-                SourcePoint w_ref_at = s_at;
-                sourcePoint(w_ref_ast,w_point,v_rel,w_ref_input,false, w_ref_at);
-                string v_key = declarationKey(w_ref_ast,w_inputNode,s_at.v_where);
-                int64 v_previous = s_latest[v_key] ?? -1;
-                if (v_previous < 0) { s_keys.add(v_key); } else { s_latest.remove(v_key); }
-                s_latest.insert(v_key,s_sites.count());
-                s_sites.add(new DeclarationSite(w_inputNode,v_probeFile,s_at.v_json,s_at.v_where,sourceSite(w_ref_ast,w_inputNode,v_rel,w_ref_input,v_probeFile),v_previous));
+    own List<string> flagsAst = new List<string>();
+    weak List<string> flagsAstView = &flagsAst;
+    flagsAst.add("-std=c99"); flagsAst.add("-x"); flagsAst.add("c");
+    for (string argValue in flagsOwner) { flagsAst.add(argValue); }
+    flagsAst.add("-include"); flagsAst.add(pathValue);
+    flagsAst.add("-Werror=unknown-attributes"); flagsAst.add("-Werror=ignored-attributes");
+    own List<string> baseOwner = new List<string>();
+    weak List<string> baseView = &baseOwner;
+    for (string switchValue in flagsAst) { baseOwner.add(switchValue); }
+    flagsAst.add("-fsyntax-only"); flagsAst.add("-fparse-all-comments"); flagsAst.add("-Xclang"); flagsAst.add("-ast-dump=json"); flagsAst.add("-");
+    own json.Document astOwner = new json.Document(cToolUsing(stdout, stderr, toolOwner.compilerValue, toolOwner.rootValue, flagsAstView, ""), outputLimit, outputLimit, 100);
+    weak json.Document ref_ast = &astOwner;
+    weak json.Node nodesView = field(ref_ast, astOwner.root(), "inner");
+    weak json.Node cursorView = astOwner.first(nodesView);
+    own List<embed Option> probesOwner = new List<embed Option>();
+    weak List<embed Option> probesView = &probesOwner;
+    own Map<string,string> facts = new Map<string,string>();
+    weak Map<string,string> ref_facts = &facts;
+    own Map<string,string> aliasesOwner = new Map<string,string>();
+    weak Map<string,string> aliases = &aliasesOwner;
+    own Map<string,string> layoutsOwner = new Map<string,string>();
+    weak Map<string,string> layoutsView = &layoutsOwner;
+    aliasTags(ref_ast,nodesView,aliases);
+    own List<embed DeclarationSite> sitesOwner = new List<embed DeclarationSite>();
+    weak List<embed DeclarationSite> sitesView = &sitesOwner;
+    own List<string> keysOwner = new List<string>();
+    own Map<string,int64> latestOwner = new Map<string,int64>();
+    bool recordsValue = false;
+    own List<int64> inputOwner = new List<int64>();
+    weak List<int64> ref_input = &inputOwner;
+    string cached = "";
+    string probeFile = "";
+    while (cursorView != null) {
+        weak json.Node inputNode = cursorView;
+        if (part(ref_ast,inputNode,"isImplicit") != "true") {
+            weak json.Node pointView = field(ref_ast,inputNode,"loc");
+            if (astOwner.child(pointView,"file") != null) { probeFile = clangSourceFile(property(ref_ast,pointView,"file")); }
+            if (visibleOwner.contains(probeFile)) {
+                if (cached != probeFile) { indexLines(probeFile,ref_input); cached = probeFile; }
+                string rel = paths.relative(toolOwner.rootValue,probeFile);
+                own SourcePoint atOwner = new SourcePoint();
+                weak SourcePoint ref_at = &atOwner;
+                sourcePoint(ref_ast,pointView,rel,ref_input,false, ref_at);
+                string keyValue = declarationKey(ref_ast,inputNode,atOwner.where);
+                int64 previous = latestOwner[keyValue] ?? -1;
+                if (previous < 0) { keysOwner.add(keyValue); } else { latestOwner.remove(keyValue); }
+                latestOwner.insert(keyValue,sitesOwner.count());
+                sitesOwner.add(new DeclarationSite(inputNode,probeFile,atOwner.jsonValue,atOwner.where,sourceSite(ref_ast,inputNode,rel,ref_input,probeFile),previous));
             } else {
-                string v_private = property(w_ref_ast,w_inputNode,"name");
-                if (s_requested.contains(v_private) && !s_hidden.containsKey(v_private)) {
-                    s_hidden.insert(v_private,dependencyLabel(s_tool.v_root,v_probeFile,w_files,false));
+                string privateValue = property(ref_ast,inputNode,"name");
+                if (requestedOwner.contains(privateValue) && !hiddenOwner.containsKey(privateValue)) {
+                    hiddenOwner.insert(privateValue,dependencyLabel(toolOwner.rootValue,probeFile,filesView,false));
                 }
             }
         }
-        if (s_ast.hasMemberBelow(w_inputNode, "file")) {
-            v_probeFile = expandedFile(w_ref_ast,w_inputNode,v_probeFile);
+        if (astOwner.hasMemberBelow(inputNode, "file")) {
+            probeFile = expandedFile(ref_ast,inputNode,probeFile);
         }
-        w_cursor = s_ast.next(w_nodes,w_inputNode);
+        cursorView = astOwner.next(nodesView,inputNode);
     }
-    List<embed DeclarationGroup> s_groups = new List<embed DeclarationGroup>();
-    List<embed DeclarationGroup> w_groups = s_groups;
-    for (string v_label in s_keys) {
-        DeclarationGroup w_row = groupSites(w_ref_ast,w_sites,s_latest[v_label] ?? throw ReviewError("missing site"), w_groups);
-        json.Node w_probeNode = w_row?.w_chosen?.w_node;
-        string v_kind = property(w_ref_ast,w_probeNode,"kind");
-        if (v_kind == "FunctionDecl" && !(w_row?.v_unavailable ?? throw ReviewError("expired DeclarationGroup"))) {
-            if (!identifier("x" + v_label)) { throw ReviewError("unsupported external identifier"); }
-            s_probes.add(new Option(v_label,"__typeof__(" + v_label + ")"));
-        } else if (v_kind == "RecordDecl" || v_kind == "EnumDecl") {
-            if (v_kind == "RecordDecl") { v_records = true; }
-            recordProbes(w_ref_ast,w_probeNode,cTag(w_ref_ast,w_probeNode,w_aliases),w_probes);
+    own List<embed DeclarationGroup> groupsOwner = new List<embed DeclarationGroup>();
+    weak List<embed DeclarationGroup> groupsView = &groupsOwner;
+    for (string labelValue in keysOwner) {
+        weak DeclarationGroup row = groupSites(ref_ast,sitesView,latestOwner[labelValue] ?? throw ReviewError("missing site"), groupsView);
+        weak json.Node probeNode = row?.chosen?.nodeView;
+        string kindValue = property(ref_ast,probeNode,"kind");
+        if (kindValue == "FunctionDecl" && !(row?.unavailableValue ?? throw ReviewError("expired DeclarationGroup"))) {
+            if (!identifier("x" + labelValue)) { throw ReviewError("unsupported external identifier"); }
+            probesOwner.add(new Option(labelValue,"__typeof__(" + labelValue + ")"));
+        } else if (kindValue == "RecordDecl" || kindValue == "EnumDecl") {
+            if (kindValue == "RecordDecl") { recordsValue = true; }
+            recordProbes(ref_ast,probeNode,cTag(ref_ast,probeNode,aliases),probesView);
         }
     }
-    if (v_records) { recordLayouts(w_stdout, w_stderr, w_tool,w_base,w_layouts); }
-    string v_afterFile = "";
-    if (v_work != "" && s_probes.count() > 0) { v_afterFile = v_work + "/after.d"; }
-    probeTypes(w_stdout, w_stderr, w_tool, w_base, w_probes, w_ref_facts, v_afterFile);
-    List<embed Option> s_api = new List<embed Option>();
-    List<embed Option> w_api = s_api;
-    List<embed Option> s_decls = new List<embed Option>();
-    List<embed Option> w_decls = s_decls;
-    List<embed Option> s_requests = new List<embed Option>();
-    List<embed Option> w_requests = s_requests;
-    Set<string> s_known = new Set<string>();
-    for (DeclarationGroup w_group in s_groups) {
-            json.Node w_node = w_group?.w_chosen?.w_node;
-            string v_currentFile = (w_group?.w_chosen?.v_path ?? throw ReviewError("expired DeclarationGroup"));
-            if (v_cached != v_currentFile) { indexLines(v_currentFile,w_ref_input); v_cached = v_currentFile; }
-            string v_nodeKind = property(w_ref_ast,w_node,"kind");
-            DirectFunction s_fn = new DirectFunction();
-            DirectFunction w_ref_fn = s_fn;
-            if (v_nodeKind == "FunctionDecl") {
-                measuredFunction(w_ref_ast, w_node, paths.relative(s_tool.v_root, v_currentFile), w_ref_input,
-                    s_facts[property(w_ref_ast,w_node,"name")] ?? "",w_ref_facts,w_group, w_ref_fn);
+    if (recordsValue) { recordLayouts(stdout, stderr, toolView,baseView,layoutsView); }
+    string afterFile = "";
+    if (workValue != "" && probesOwner.count() > 0) { afterFile = workValue + "/after.d"; }
+    probeTypes(stdout, stderr, toolView, baseView, probesView, ref_facts, afterFile);
+    own List<embed Option> apiOwner = new List<embed Option>();
+    weak List<embed Option> apiView = &apiOwner;
+    own List<embed Option> declsOwner = new List<embed Option>();
+    weak List<embed Option> decls = &declsOwner;
+    own List<embed Option> requests = new List<embed Option>();
+    weak List<embed Option> requestsView = &requests;
+    own Set<string> known = new Set<string>();
+    for (weak DeclarationGroup groupView in groupsOwner) {
+            weak json.Node nodeView = groupView?.chosen?.nodeView;
+            string currentFile = (groupView?.chosen?.pathValue ?? throw ReviewError("expired DeclarationGroup"));
+            if (cached != currentFile) { indexLines(currentFile,ref_input); cached = currentFile; }
+            string nodeKind = property(ref_ast,nodeView,"kind");
+            own DirectFunction fnOwner = new DirectFunction();
+            weak DirectFunction ref_fn = &fnOwner;
+            if (nodeKind == "FunctionDecl") {
+                measuredFunction(ref_ast, nodeView, paths.relative(toolOwner.rootValue, currentFile), ref_input,
+                    facts[property(ref_ast,nodeView,"name")] ?? "",ref_facts,groupView, ref_fn);
             } else {
-                declarationMetadata(w_ref_ast,w_node,paths.relative(s_tool.v_root,v_currentFile),w_ref_input,w_aliases,w_ref_facts,w_layouts,w_api,w_group, w_ref_fn);
+                declarationMetadata(ref_ast,nodeView,paths.relative(toolOwner.rootValue,currentFile),ref_input,aliases,ref_facts,layoutsView,apiView,groupView, ref_fn);
             }
-            string v_name = s_fn.v_name;
-            for (Option w_macro in s_macros) {
-                if (w_macro?.v_key == v_name) { throw ReviewError("macro shadows the declaration"); }
+            string nameValue = fnOwner.nameValue;
+            for (weak Option macroView in macrosOwner) {
+                if ((macroView?.keyValue ?? throw ReviewError("expired input")) == nameValue) { throw ReviewError("macro shadows the declaration"); }
             }
-            if (s_known.contains(v_name)) { throw ReviewError("repeated C declaration: " + v_name); }
-            s_known.add(v_name);
-            s_api.add(new Option(v_name, s_fn.v_api));
-            string v_details = "";
-            if (s_fn.v_reason != "") {
-                v_details = ",\"reason\":" + quoted(s_fn.v_reason);
+            if (known.contains(nameValue)) { throw ReviewError("repeated C declaration: " + nameValue); }
+            known.add(nameValue);
+            apiOwner.add(new Option(nameValue, fnOwner.apiValue));
+            string details = "";
+            if (fnOwner.reasonValue != "") {
+                details = ",\"reason\":" + quoted(fnOwner.reasonValue);
             }
-            if (s_fn.v_classification != "scalar-candidate") {
-                string v_reasonText = s_fn.v_reason;
-                if (v_reasonText == "") { v_reasonText = "type metadata only"; }
-                DeclarationSite w_origin = w_group?.w_origin;
-                s_skipped.add(quoted((w_origin?.v_where ?? throw ReviewError("expired DeclarationSite")) + " " + v_nodeKind + " " + v_name + ": " + v_reasonText));
+            if (fnOwner.classificationValue != "scalar-candidate") {
+                string reasonText = fnOwner.reasonValue;
+                if (reasonText == "") { reasonText = "type metadata only"; }
+                weak DeclarationSite origin = groupView?.origin;
+                skipped.add(quoted((origin?.where ?? throw ReviewError("expired DeclarationSite")) + " " + nodeKind + " " + nameValue + ": " + reasonText));
             }
-            if (w_symbols?.count() == 0 || w_symbols?.contains(v_name) == true) {
-                if (s_fn.v_declaration != "") { s_decls.add(new Option(v_name, quoted(s_fn.v_declaration))); }
-                if (w_symbols?.count() != 0) {
-                    s_requests.add(new Option(v_name, "{\"classification\":" + quoted(s_fn.v_classification) + ",\"location\":" + s_fn.v_location + v_details + "}"));
+            if ((symbolsView?.count() ?? throw ReviewError("expired input")) == 0 || (symbolsView?.contains(nameValue) ?? false) == true) {
+                if (fnOwner.declarationValue != "") { declsOwner.add(new Option(nameValue, quoted(fnOwner.declarationValue))); }
+                if ((symbolsView?.count() ?? throw ReviewError("expired input")) != 0) {
+                    requests.add(new Option(nameValue, "{\"classification\":" + quoted(fnOwner.classificationValue) + ",\"location\":" + fnOwner.locationValue + details + "}"));
                 }
             }
     }
-    for (string v_note in s_macroNotes) { s_skipped.add(v_note); }
-    List<weak Option> s_outcomes = new List<weak Option>();
-    for (Option w_item in s_macros) { s_outcomes.add(w_item); }
-    int64 v_enums = 0;
-    int64 v_expected = 0;
-    for (Option w_value in s_values) {
-        if ((w_value?.v_value ?? throw ReviewError("expired Option")).contains("\"kind\":\"enumerator\"")) { v_expected = v_expected + 1; }
+    for (string noteValue in macroNotes) { skipped.add(noteValue); }
+    own List<weak Option> outcomes = new List<weak Option>();
+    for (weak Option itemView in macrosOwner) { outcomes.add(itemView); }
+    int64 enumsValue = 0;
+    int64 expectedValue = 0;
+    for (weak Option valueView in valuesOwner) {
+        if ((valueView?.valueData ?? throw ReviewError("expired Option")).contains("\"kind\":\"enumerator\"")) { expectedValue = expectedValue + 1; }
     }
-    int64 v_ix = 0;
-    while (v_ix < s_api.count()) {
-        Option w_entryItem = s_api[v_ix];
-        if ((w_entryItem?.v_value ?? throw ReviewError("expired Option")).startsWith("{\"kind\":\"EnumConstantDecl\",")) {
-            for (Option w_fact in s_values) {
-                if (w_fact?.v_key == (w_entryItem?.v_key ?? throw ReviewError("expired Option")) && (w_fact?.v_value ?? throw ReviewError("expired Option")).contains("\"kind\":\"enumerator\"")) {
-                    w_entryItem?.v_value = (w_entryItem?.v_value ?? throw ReviewError("expired Option")).replaceAll("\"classification\":\"enumerator\"",
-                        "\"classification\":\"constant\",\"measurement\":" + (w_fact?.v_value ?? throw ReviewError("expired Option")));
-                    v_enums = v_enums + 1;
+    int64 ix = 0;
+    while (ix < apiOwner.count()) {
+        weak Option entryItem = &apiOwner[ix];
+        if ((entryItem?.valueData ?? throw ReviewError("expired Option")).startsWith("{\"kind\":\"EnumConstantDecl\",")) {
+            for (weak Option factView in valuesOwner) {
+                if ((factView?.keyValue ?? throw ReviewError("expired input")) == (entryItem?.keyValue ?? throw ReviewError("expired Option")) && (factView?.valueData ?? throw ReviewError("expired Option")).contains("\"kind\":\"enumerator\"")) {
+                    entryItem?.valueData = (entryItem?.valueData ?? throw ReviewError("expired Option")).replaceAll("\"classification\":\"enumerator\"",
+                        "\"classification\":\"constant\",\"measurement\":" + (factView?.valueData ?? throw ReviewError("expired Option")));
+                    enumsValue = enumsValue + 1;
                 }
             }
-            s_outcomes.add(w_entryItem);
+            outcomes.add(entryItem);
         }
-        v_ix = v_ix + 1;
+        ix = ix + 1;
     }
-    if (v_enums != v_expected) { throw ReviewError("constant outside public headers"); }
-    for (string v_symbol in w_symbols) {
-        if (s_known.contains(v_symbol)) { continue; }
-        string v_outcome = "";
-        for (Option w_match in s_outcomes) {
-            if (w_match?.v_key != v_symbol) { continue; }
-            json.Document s_detail = new json.Document((w_match?.v_value ?? throw ReviewError("expired Option")),v_documentLimit,v_documentLimit,100);
-            json.Document w_detail = s_detail;
-            json.Node w_rootItem = s_detail.root();
-            v_outcome = "{\"classification\":" + part(w_detail,w_rootItem,"classification") + ",\"location\":" + part(w_detail,w_rootItem,"location");
-            if (s_detail.child(w_rootItem,"reason") != null) { v_outcome = v_outcome + ",\"reason\":" + part(w_detail,w_rootItem,"reason"); }
-            v_outcome = v_outcome + "}";
+    if (enumsValue != expectedValue) { throw ReviewError("constant outside public headers"); }
+    for (string symbolValue in symbolsView) {
+        if (known.contains(symbolValue)) { continue; }
+        string outcomeValue = "";
+        for (weak Option matchView in outcomes) {
+            if ((matchView?.keyValue ?? throw ReviewError("expired input")) != symbolValue) { continue; }
+            own json.Document detailOwner = new json.Document((matchView?.valueData ?? throw ReviewError("expired Option")),documentLimit,documentLimit,100);
+            weak json.Document detailView = &detailOwner;
+            weak json.Node rootItem = detailOwner.root();
+            outcomeValue = "{\"classification\":" + part(detailView,rootItem,"classification") + ",\"location\":" + part(detailView,rootItem,"location");
+            if (detailOwner.child(rootItem,"reason") != null) { outcomeValue = outcomeValue + ",\"reason\":" + part(detailView,rootItem,"reason"); }
+            outcomeValue = outcomeValue + "}";
         }
-        if (v_outcome == "") {
-            string v_why = s_hidden[v_symbol] ?? missingSymbol(s_tool.v_root,v_symbol,w_visible,w_macros);
-            v_outcome = "{\"classification\":\"excluded\",\"reason\":" + quoted(v_why) + "}";
+        if (outcomeValue == "") {
+            string why = hiddenOwner[symbolValue] ?? missingSymbol(toolOwner.rootValue,symbolValue,visible,macrosView);
+            outcomeValue = "{\"classification\":\"excluded\",\"reason\":" + quoted(why) + "}";
         }
-        s_requests.add(new Option(v_symbol,v_outcome));
+        requests.add(new Option(symbolValue,outcomeValue));
     }
-    if (s_requests.count() != w_symbols?.count()) { throw ReviewError("duplicate requested symbol"); }
-    string v_after = "";
-    if (v_afterFile == "") {
-        v_after = dependencyList(w_stdout, w_stderr, w_tool, v_path, w_flags, null, true);
+    if (requests.count() != (symbolsView?.count() ?? throw ReviewError("expired input"))) { throw ReviewError("duplicate requested symbol"); }
+    string afterValue = "";
+    if (afterFile == "") {
+        afterValue = dependencyList(stdout, stderr, toolView, pathValue, flagsView, null, true);
     } else {
-        v_after = filesystem.readText(v_afterFile, v_outputLimit).replaceAll("\r\n", "\n");
+        afterValue = filesystem.readText(afterFile, outputLimit).replaceAll("\r\n", "\n");
     }
-    if (v_before != v_after) { throw ReviewError(v_entry + ": dependencies changed during validation"); }
-    checkDependencies(w_tool, v_dir, v_after);
+    if (beforeValue != afterValue) { throw ReviewError(entryValue + ": dependencies changed during validation"); }
+    checkDependencies(toolView, dir, afterValue);
     // A spelling can remain unchanged while a link starts resolving to
     // another file. Revalidation must never extend the reviewed input set.
-    if (s_tool.e_inputs?.count() != v_inputCount) { throw ReviewError(v_entry + ": resolved inputs changed during validation"); }
-    string v_more = "";
-    if (v_version != null) {
-        string v_provider = providerInfo(s_tool.v_root, v_dir, v_version ?? "");
-        if (v_delivery == null) { providerUnits(w_tool, v_dir, w_flags); }
-        v_more = ",\"provider\":" + v_provider + ",\"tools\":{\"compiler\":" + quoted(hash.fileDigest(s_tool.v_compiler, v_documentLimit)) +
-            ",\"clang\":" + quoted(s_tool.v_version) + ",\"meo-bind\":" + quoted(hash.fileDigest(paths.executable(), v_documentLimit)) + "}";
+    if ((toolOwner.inputsChild?.count() ?? throw ReviewError("expired input")) != inputCount) { throw ReviewError(entryValue + ": resolved inputs changed during validation"); }
+    string more = "";
+    if (hasVersion) {
+        string providerValue = providerInfo(toolOwner.rootValue, dir, versionValue);
+        if (!hasDelivery) { providerUnits(toolView, dir, flagsView); }
+        more = ",\"provider\":" + providerValue + ",\"tools\":{\"compiler\":" + quoted(hash.fileDigest(toolOwner.compilerValue, documentLimit)) +
+            ",\"clang\":" + quoted(toolOwner.versionValue) + ",\"meo-bind\":" + quoted(hash.fileDigest(paths.executable(), documentLimit)) + "}";
     }
-    if (v_delivery != null) {
-        if (v_version == null) { throw ReviewError("--delivery requires --provider-version-file"); }
-        v_more = v_more + ",\"delivery\":" + shipment(w_tool, v_delivery ?? "", v_dir, v_version ?? "");
+    if (hasDelivery) {
+        if (!hasVersion) { throw ReviewError("--delivery requires --provider-version-file"); }
+        more = more + ",\"delivery\":" + shipment(toolView, deliveryValue, dir, versionValue);
     }
-    if (s_values.count() != 0) {
-        v_more = v_more + ",\"constant_header\":" + quoted(v_entry) + ",\"constants\":" + pairsObject(w_values);
+    if (valuesOwner.count() != 0) {
+        more = more + ",\"constant_header\":" + quoted(entryValue) + ",\"constants\":" + pairsObject(values);
     }
-    List<embed Option> w_view_inputs = s_tool.e_inputs;
-    string v_body = "{\"discovery\":{\"entry\":" + quoted(v_file) + ",\"standard\":\"c99\",\"public_roots\":[" + s_encoded.join(",") +
-        "],\"include_dirs\":[" + s_includes.join(",") + "],\"defines\":[" + s_defines.join(",") + "],\"dependencies\":" +
-        pairsObject(w_files) + ",\"api\":" + pairsObject(w_api) + ",\"requested\":" + pairsObject(w_requests) +
-        ",\"macros\":" + pairsObject(w_macros) + "},\"inputs\":" + pairsObject(w_view_inputs) + ",\"target\":" + quoted(s_tool.v_target) +
-        ",\"clang\":" + s_tool.v_clang + ",\"declarations\":" + pairsObject(w_decls) + ",\"unsupported\":[" + s_skipped.join(",") + "]" + v_more + "}";
-    if (v_version != null) { return identified(v_body, "inspection"); }
-    return v_body;
+    weak List<embed Option> view_inputs = &toolOwner.inputsChild;
+    string bodyValue = "{\"discovery\":{\"entry\":" + quoted(fileValue) + ",\"standard\":\"c99\",\"public_roots\":[" + encoded.join(",") +
+        "],\"include_dirs\":[" + includes.join(",") + "],\"defines\":[" + definesOwner.join(",") + "],\"dependencies\":" +
+        pairsObject(filesView) + ",\"api\":" + pairsObject(apiView) + ",\"requested\":" + pairsObject(requestsView) +
+        ",\"macros\":" + pairsObject(macrosView) + "},\"inputs\":" + pairsObject(view_inputs) + ",\"target\":" + quoted(toolOwner.targetValue) +
+        ",\"clang\":" + toolOwner.clangValue + ",\"declarations\":" + pairsObject(decls) + ",\"unsupported\":[" + skipped.join(",") + "]" + more + "}";
+    if (hasVersion) { return identified(bodyValue, "inspection"); }
+    return bodyValue;
 }
 
-void inspectCommand(Command w_cmd, string v_root) {
-    List<string> s_names = new List<string>();
-    List<string> w_names = s_names;
-    List<string> s_constantNames = new List<string>();
-    List<string> w_constantNames = s_constantNames;
-    List<string> s_roots = new List<string>();
-    List<string> w_ref_roots = s_roots;
-    for (Option w_opt in w_cmd?.e_options) {
-        if (w_opt?.v_key == "symbols") { s_names.add((w_opt?.v_value ?? throw ReviewError("expired Option"))); }
-        if (w_opt?.v_key == "constants") { s_constantNames.add((w_opt?.v_value ?? throw ReviewError("expired Option"))); }
-        if (w_opt?.v_key == "public-root") { s_roots.add((w_opt?.v_value ?? throw ReviewError("expired Option"))); }
+void inspectCommand(weak Command cmd, string rootValue) {
+    own List<string> namesOwner = new List<string>();
+    weak List<string> namesView = &namesOwner;
+    own List<string> constantNames = new List<string>();
+    weak List<string> constantNamesView = &constantNames;
+    own List<string> roots = new List<string>();
+    weak List<string> ref_roots = &roots;
+    for (weak Option opt in cmd?.optionsChild) {
+        if ((opt?.keyValue ?? throw ReviewError("expired input")) == "symbols") { namesOwner.add((opt?.valueData ?? throw ReviewError("expired Option"))); }
+        if ((opt?.keyValue ?? throw ReviewError("expired input")) == "constants") { constantNames.add((opt?.valueData ?? throw ReviewError("expired Option"))); }
+        if ((opt?.keyValue ?? throw ReviewError("expired input")) == "public-root") { roots.add((opt?.valueData ?? throw ReviewError("expired Option"))); }
     }
-    string v_parent = paths.parent((w_cmd?.e_args?.[1] ?? "").replaceAll("\\", "/"));
-    if (v_parent == "") { v_parent = v_root; }
-    paths.TemporaryTree s_temp = new paths.TemporaryTree(v_parent);
-    string v_data = inspectUsing(v_root, w_cmd?.v_compiler ?? "", w_cmd?.e_args?.[0] ?? "", w_cmd?.get("provider-version-file"), w_names, w_constantNames, w_ref_roots, w_cmd?.get("delivery"), s_temp.v_path);
-    s_temp.clear();
-    putText(w_cmd?.e_args?.[1] ?? "", authorJson(v_data, true, v_documentLimit), false);
+    string parentValue = paths.parent((cmd?.argsChild?.[1] ?? "").replaceAll("\\", "/"));
+    if (parentValue == "") { parentValue = rootValue; }
+    own paths.TemporaryTree temp = new paths.TemporaryTree(parentValue);
+    string dataValue = inspectUsing(rootValue, cmd?.compilerValue ?? "", cmd?.argsChild?.[0] ?? "", cmd?.get("provider-version-file") != null, cmd?.get("provider-version-file")?.valueData ?? "", namesView, constantNamesView, ref_roots, cmd?.get("delivery") != null, cmd?.get("delivery")?.valueData ?? "", temp.pathValue);
+    temp.clear();
+    putText(cmd?.argsChild?.[1] ?? "", authorJson(dataValue, true, documentLimit), false);
 }

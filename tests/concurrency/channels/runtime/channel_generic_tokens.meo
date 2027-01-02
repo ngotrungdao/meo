@@ -1,40 +1,40 @@
 import std.console { print };
-T token<T : unmanaged & hashable>(T v_token) { return v_token; }
-T copy<T : value>(T v_item) { return v_item; }
-T plain<T : unmanaged>(T v_item) { return v_item; }
-T key<T : hashable>(T v_item) { return v_item; }
+T token<T : unmanaged & hashable>(T tokenValue) { return tokenValue; }
+T copy<T : value>(T itemValue) { return itemValue; }
+T plain<T : unmanaged>(T itemValue) { return itemValue; }
+T key<T : hashable>(T itemValue) { return itemValue; }
 
 void main() {
-    Sender<int64> v_old;
-    Receiver<int64> v_reader;
-    Map<Sender<int64>, int64> s_map = new Map<Sender<int64>, int64>();
-    Set<Receiver<int64>> s_keys = new Set<Receiver<int64>>();
-    Receiver<int64> v_key;
+    Sender<int64> oldValue;
+    Receiver<int64> readerValue;
+    own Map<Sender<int64>, int64> map = new Map<Sender<int64>, int64>();
+    own Set<Receiver<int64>> keysOwner = new Set<Receiver<int64>>();
+    Receiver<int64> keyValue;
     {
-        Channel<int64> s_jobs = new Channel<int64>(1, 64);
-        Sender<int64> v_tx = s_jobs.sender();
-        Receiver<int64> v_rx = s_jobs.receiver();
-        v_old = copy<Sender<int64>>(plain(key(v_tx)));
-        v_reader = copy(plain<Receiver<int64>>(key<Receiver<int64>>(v_rx)));
-        s_map[key<Sender<int64>>(v_tx)] = 42;
-        v_key = token(v_reader);
-        s_keys.add(v_key);
-        print(v_old.trySend(7) == ChannelStatus.Sent);
-        int64 v_num = 0;
-        ReceiveResult<int64> v_delivery1 = v_reader.tryReceive();
-        if (v_delivery1.status == ChannelStatus.Received) { v_num = v_delivery1.value; }
-        print(v_delivery1.status == ChannelStatus.Received);
-        print(v_num);
-        s_jobs.close();
-        print(v_old.trySend(8) == ChannelStatus.Closed);
+        own Channel<int64> jobsOwner = new Channel<int64>(1, 64);
+        Sender<int64> tx = jobsOwner.sender();
+        Receiver<int64> rx = jobsOwner.receiver();
+        oldValue = copy<Sender<int64>>(plain(key(tx)));
+        readerValue = copy(plain<Receiver<int64>>(key<Receiver<int64>>(rx)));
+        map[key<Sender<int64>>(tx)] = 42;
+        keyValue = token(readerValue);
+        keysOwner.add(keyValue);
+        print(oldValue.trySend(7) == ChannelStatus.Sent);
+        int64 num = 0;
+        ReceiveResult<int64> delivery1 = readerValue.tryReceive();
+        if (delivery1.status == ChannelStatus.Received) { num = delivery1.value; }
+        print(delivery1.status == ChannelStatus.Received);
+        print(num);
+        jobsOwner.close();
+        print(oldValue.trySend(8) == ChannelStatus.Closed);
     }
-    Channel<int64> s_next = new Channel<int64>(1, 64);
-    int64 v_out = 99;
-    print(v_old.trySend(9) == ChannelStatus.Expired);
-    ReceiveResult<int64> v_delivery2 = v_reader.tryReceive();
-    print(v_delivery2.status == ChannelStatus.Expired);
-    print(v_out);
-    print(s_map[v_old] ?? -1);
-    print(s_map[s_next.sender()] == null);
-    print(s_keys.contains(key(v_key)));
+    own Channel<int64> next = new Channel<int64>(1, 64);
+    int64 outValue = 99;
+    print(oldValue.trySend(9) == ChannelStatus.Expired);
+    ReceiveResult<int64> delivery2 = readerValue.tryReceive();
+    print(delivery2.status == ChannelStatus.Expired);
+    print(outValue);
+    print(map[oldValue] ?? -1);
+    print(!map.containsKey(next.sender()));
+    print(keysOwner.contains(key(keyValue)));
 }

@@ -1,5 +1,5 @@
 class Node {}
 
-void retain(Node s_node) {}
+void retain(own Node nodeOwner) {}
 
 void main() {}

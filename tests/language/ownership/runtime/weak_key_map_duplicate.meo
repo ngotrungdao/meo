@@ -1,8 +1,8 @@
 class Item {}
 void main() {
-    Map<weak Item, string> s_map = new Map<weak Item, string>();
-    Item s_item = new Item();
-    Item w_item = s_item;
-    s_map.insert(w_item, "first:" + "value");
-    s_map.insert(w_item, "second:" + "value");
+    own Map<weak Item, string> map = new Map<weak Item, string>();
+    own Item itemOwner = new Item();
+    weak Item itemView = &itemOwner;
+    map.insert(itemView, "first:" + "value");
+    map.insert(itemView, "second:" + "value");
 }

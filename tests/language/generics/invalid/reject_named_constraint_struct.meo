@@ -1,3 +1,3 @@
 enum Record { Item }
-bool accept<T : Record>(T w_item) { return w_item == null; }
+bool accept<T : Record>(weak T itemView) { return itemView == null; }
 void main() {}

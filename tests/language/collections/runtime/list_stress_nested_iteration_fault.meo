@@ -1,25 +1,25 @@
 class Note {
-    string v_label;
-    constructor(string v_label) { this.v_label = v_label + ":owned"; }
+    string labelValue;
+    constructor(string labelValue) { this.labelValue = labelValue + ":owned"; }
 }
 
-void remove_match(List<embed Note> w_notes, Note w_note) {
-    w_notes?.removeAll(w_note);
+void remove_match(weak List<embed Note> notesView, weak Note noteView) {
+    notesView?.removeAll(noteView);
 }
 
 void main() {
-    List<string> s_labels = new List<string>();
-    s_labels.add("dynamic:" + "label");
-    List<embed Note> s_notes = new List<embed Note>();
-    List<embed Note> w_ref_notes = s_notes;
-    s_notes.add(new Note("first"));
-    s_notes.add(new Note("second"));
-    List<weak Note> s_observers = new List<weak Note>();
-    s_observers.add(s_notes[0]);
-    for (string v_label in s_labels) {
-        for (Note w_note in s_notes) {
-            s_notes.reserve(30);
-            remove_match(w_ref_notes, w_note);
+    own List<string> labels = new List<string>();
+    labels.add("dynamic:" + "label");
+    own List<embed Note> notes = new List<embed Note>();
+    weak List<embed Note> ref_notes = &notes;
+    notes.add(new Note("first"));
+    notes.add(new Note("second"));
+    own List<weak Note> observers = new List<weak Note>();
+    observers.add(&notes[0]);
+    for (string labelValue in labels) {
+        for (weak Note noteView in notes) {
+            notes.reserve(30);
+            remove_match(ref_notes, noteView);
         }
     }
 }

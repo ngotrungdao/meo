@@ -120,7 +120,7 @@ def main():
             if status != 1 or fault["Error"] not in text:
                 raise RuntimeError(f"Expected buffer runtime failure '{fault['Error']}': {text}")
         source.write_text(
-            "import std.console { print }; int64 sideEffect() { print(99); return 1; } void main() { NativeBuffer s_buffer = new NativeBuffer(1); s_buffer[1] = sideEffect(); }",
+            "import std.console { print }; int64 sideEffect() { print(99); return 1; } void main() { own NativeBuffer buffer = new NativeBuffer(1); buffer[1] = sideEffect(); }",
             encoding="utf-8"
         )
         require([compiler, source], "Buffer evaluation fixture failed to compile")
@@ -132,8 +132,8 @@ def main():
             ("const ", "", "Mutable header for const buffer was not rejected"),
         ):
             source.write_text(
-                f'extern "C" int64 native_fill({qualifier}nativebuffer v_data, int64 v_length); '
-                "void main() { NativeBuffer s_buffer = new NativeBuffer(1); unsafe { native_fill(s_buffer, 1); } }",
+                f'extern "C" int64 native_fill({qualifier}nativebuffer dataValue, int64 lengthValue); '
+                "void main() { own NativeBuffer buffer = new NativeBuffer(1); unsafe { native_fill(buffer, 1); } }",
                 encoding="utf-8"
             )
             header.write_text(f"#include <stdint.h>\nint64_t native_fill({header_qualifier}void *, int64_t);\n",
@@ -160,24 +160,24 @@ def main():
             encoding="utf-8")
         build_provider()
         declarations = "import std.console { print }; " + (
-            'extern "C" int64 bytes(c_inout uint8[] v_a, c_in uint8[] v_b, '
-            'nativebuffer v_c, int64 v_n);\n'
-            'extern "C" int64 empty(c_inout uint8[] v_a, c_in uint8[] v_b, int64 v_n);\n'
-            'extern "C" int64 optional_bytes(c_inout uint8[]? v_a, c_in uint8[]? v_b);\n'
+            'extern "C" int64 bytes(c_inout uint8[] aValue, c_in uint8[] bValue, '
+            'nativebuffer cValue, int64 nValue);\n'
+            'extern "C" int64 empty(c_inout uint8[] aValue, c_in uint8[] bValue, int64 nValue);\n'
+            'extern "C" int64 optional_bytes(c_inout uint8[]? aValue, c_in uint8[]? bValue);\n'
         )
         source.write_text(
             declarations +
-            'exception Problem { int64 v_code; }\n'
+            'exception Problem { int64 codeValue; }\n'
             'int64 throwing() { throw Problem(7); }\n'
-            'void main() { NativeBuffer s_data = new NativeBuffer(1); s_data[0] = 7; '
-            's_data.resize(4); unsafe { print(bytes(s_data, s_data, s_data, s_data.count())); } '
-            'print(s_data[3]); NativeBuffer s_empty = new NativeBuffer(0); '
-            'unsafe { print(empty(s_empty, s_empty, 0)); } '
-            'unsafe { print(optional_bytes(null, s_empty)); } '
-            's_empty.resize(1); s_empty.resize(0); '
-            'unsafe { print(empty(s_empty, s_empty, 0)); } '
-            'try { unsafe { bytes(s_data, s_data, s_data, throwing()); } } '
-            'catch (Problem v_problem) { print(v_problem.v_code); } }\n',
+            'void main() { own NativeBuffer dataOwner = new NativeBuffer(1); dataOwner[0] = 7; '
+            'dataOwner.resize(4); unsafe { print(bytes(dataOwner, dataOwner, dataOwner, dataOwner.count())); } '
+            'print(dataOwner[3]); own NativeBuffer emptyOwner = new NativeBuffer(0); '
+            'unsafe { print(empty(emptyOwner, emptyOwner, 0)); } '
+            'unsafe { print(optional_bytes(null, emptyOwner)); } '
+            'emptyOwner.resize(1); emptyOwner.resize(0); '
+            'unsafe { print(empty(emptyOwner, emptyOwner, 0)); } '
+            'try { unsafe { bytes(dataOwner, dataOwner, dataOwner, throwing()); } } '
+            'catch (Problem problem) { print(problem.codeValue); } }\n',
             encoding="utf-8")
         require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
                 "Typed buffer executable build failed")
@@ -200,25 +200,25 @@ def main():
         empty_types = (("uint8", "uint8", "bytes", "7"), ("int32", "int32", "ints", "-8"),
                        ("bool", "bool", "bools", "true"), ("c_int", "int64", "alias", "9"),
                        ("EmptyItem", "EmptyItem", "structs", "EmptyItem(42)"))
-        empty_decl = 'import std.console { print }; extern "C" struct EmptyItem { int32 v_value as "value"; }\n' + "".join(
-            f'extern "C" c_int empty_{name}(c_inout {native}[]? v_a, '
-            f'c_in {native}[] v_b, c_in {native}[]? v_absent);\n'
+        empty_decl = 'import std.console { print }; extern "C" struct EmptyItem { int32 valueData as "value"; }\n' + "".join(
+            f'extern "C" c_int empty_{name}(c_inout {native}[]? aValue, '
+            f'c_in {native}[] bValue, c_in {native}[]? absentValue);\n'
             for native, _, name, _ in empty_types)
         empty_body = "".join(
-            f'List<{stored}> s_{name} = new List<{stored}>(); '
-            f'unsafe {{ print(empty_{name}(s_{name}, s_{name}, null)); }} '
-            f'List<{stored}> s_reserved_{name} = new List<{stored}>(); '
-            f's_reserved_{name}.reserve(4); '
-            f'unsafe {{ print(empty_{name}(s_reserved_{name}, s_reserved_{name}, null)); }} '
+            f'List<{stored}> owner{name} = new List<{stored}>(); '
+            f'unsafe {{ print(empty_{name}(owner{name}, owner{name}, null)); }} '
+            f'List<{stored}> reserved_{name} = new List<{stored}>(); '
+            f'reserved_{name}.reserve(4); '
+            f'unsafe {{ print(empty_{name}(reserved_{name}, reserved_{name}, null)); }} '
             # clear must discard actual live elements, not just reserved storage.
-            f's_reserved_{name}.add({value}); s_reserved_{name}.add({value}); '
-            f's_reserved_{name}.clear(); '
-            f'print(s_reserved_{name}.count() == 0 && s_reserved_{name}.capacity() == 0); '
-            f'unsafe {{ print(empty_{name}(s_reserved_{name}, s_reserved_{name}, null)); }} '
+            f'reserved_{name}.add({value}); reserved_{name}.add({value}); '
+            f'reserved_{name}.clear(); '
+            f'print(reserved_{name}.count() == 0 && reserved_{name}.capacity() == 0); '
+            f'unsafe {{ print(empty_{name}(reserved_{name}, reserved_{name}, null)); }} '
             for _, stored, name, value in empty_types)
         source.write_text(empty_decl + 'void main() { ' + empty_body +
-                          'NativeBuffer s_buffer = new NativeBuffer(0); '
-                          'unsafe { print(empty_bytes(s_buffer, s_buffer, null)); } }', encoding="utf-8")
+                          'own NativeBuffer buffer = new NativeBuffer(0); '
+                          'unsafe { print(empty_bytes(buffer, buffer, null)); } }', encoding="utf-8")
         require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
                 "Empty array provider build failed")
         if require([exe], "Empty array provider failed") != "\n".join(["1", "1", "true", "1"] * 5 + ["1"]):
@@ -231,7 +231,7 @@ def main():
             ("c_in uint8[]", "const int8_t *"),
             ("c_inout uint8[]", "uint16_t *"),
         ):
-            source.write_text(f'extern "C" void bad({decl} v_a); void main() {{}}', encoding="utf-8")
+            source.write_text(f'extern "C" void bad({decl} aValue); void main() {{}}', encoding="utf-8")
             header.write_text(f"#include <stdint.h>\nvoid bad({prototype});\n", encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or "C header signature validation failed" not in text:
@@ -239,15 +239,15 @@ def main():
         header.write_text("#include <stdint.h>\nvoid bad(uint8_t *);\n", encoding="utf-8")
         for body, error in (
             ('unsafe { bad(null); }', "requires a strong NativeBuffer local"),
-            ('NativePtr v_p; unsafe { bad(v_p); }', "requires a strong NativeBuffer local"),
-            ('NativeBuffer s_data = new NativeBuffer(1); bad(s_data);', "requires an unsafe block"),
+            ('NativePtr p; unsafe { bad(p); }', "requires a strong NativeBuffer local"),
+            ('own NativeBuffer dataOwner = new NativeBuffer(1); bad(dataOwner);', "requires an unsafe block"),
         ):
-            source.write_text('extern "C" void bad(c_inout uint8[] v_a); void main() { ' + body + ' }',
+            source.write_text('extern "C" void bad(c_inout uint8[] aValue); void main() { ' + body + ' }',
                               encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or error not in text:
                 raise RuntimeError(f"Typed buffer rejection missing '{error}': {text}")
-        source.write_text('extern "C" void bad(c_inout string[] v_a); void main() {}', encoding="utf-8")
+        source.write_text('extern "C" void bad(c_inout string[] aValue); void main() {}', encoding="utf-8")
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
         if status == 0 or "C pointer parameter requires a C struct or supported scalar type" not in text:
             raise RuntimeError(f"Unsupported typed buffer accepted: {text}")
@@ -274,11 +274,11 @@ def main():
         if require([probe], "String array probe failed") != "true":
             raise RuntimeError("String array probe returned unexpected output")
         sweep()
-        string_probe(strings.replace('s_words.add("one");', 's_words.add(`${v_nul}`);'))
+        string_probe(strings.replace('wordsOwner.add("one");', 'wordsOwner.add(`${nul}`);'))
         status, text = run_command([probe], root)
         if status != 1 or text != "MEO C string contains NUL":
             raise RuntimeError(f"Native string vector NUL rejection or cleanup failed: {text}")
-        source.write_text(strings.replace("inspect_strings(s_words,", "inspect_strings(s_rows,"),
+        source.write_text(strings.replace("inspect_strings(wordsOwner,", "inspect_strings(rowsOwner,"),
                           encoding="utf-8")
         status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
         if not status or "matching embedded List<string>" not in text:
@@ -310,32 +310,32 @@ def main():
             encoding="utf-8")
         build_provider()
         declarations = "import std.console { print }; " + (
-            'extern "C" int64 ints(c_inout int32[] v_a, c_in int32[] v_b, int64 v_n);\n'
-            'extern "C" int64 empty_ints(c_in int32[] v_a, c_inout int32[] v_b, int64 v_n);\n'
+            'extern "C" int64 ints(c_inout int32[] aValue, c_in int32[] bValue, int64 nValue);\n'
+            'extern "C" int64 empty_ints(c_in int32[] aValue, c_inout int32[] bValue, int64 nValue);\n'
         )
         source.write_text(
             declarations +
-            'exception Problem { int64 v_code; }\n'
+            'exception Problem { int64 codeValue; }\n'
             'int64 throwing() { throw Problem(7); }\n'
-            'int64 grow(List<int32> w_data) { w_data?.reserve(128); w_data?.add(9); return 3; }\n'
-            'int64 reserve_late(List<int32> w_data) { w_data?.reserve(256); return 3; }\n'
-            'void main() { List<int32> s_data = new List<int32>(); List<int32> w_data = s_data; '
-            's_data.add(7); s_data.insertAt(0, -8); '
-            'unsafe { print(ints(s_data, s_data, grow(w_data))); } '
-            'print(s_data[0]); print(s_data[2]); '
-            'List<int32> s_empty = new List<int32>(); '
-            'unsafe { print(empty_ints(s_empty, s_empty, 0)); } '
-            's_empty.reserve(4); unsafe { print(empty_ints(s_empty, s_empty, 0)); } '
-            'try { unsafe { ints(s_data, s_data, throwing()); } } '
-            'catch (Problem v_problem) { print(v_problem.v_code); } '
+            'int64 grow(weak List<int32> dataView) { dataView?.reserve(128); dataView?.add(9); return 3; }\n'
+            'int64 reserve_late(weak List<int32> dataView) { dataView?.reserve(256); return 3; }\n'
+            'void main() { own List<int32> dataOwner = new List<int32>(); weak List<int32> dataView = &dataOwner; '
+            'dataOwner.add(7); dataOwner.insertAt(0, -8); '
+            'unsafe { print(ints(dataOwner, dataOwner, grow(dataView))); } '
+            'print(dataOwner[0]); print(dataOwner[2]); '
+            'own List<int32> emptyOwner = new List<int32>(); '
+            'unsafe { print(empty_ints(emptyOwner, emptyOwner, 0)); } '
+            'emptyOwner.reserve(4); unsafe { print(empty_ints(emptyOwner, emptyOwner, 0)); } '
+            'try { unsafe { ints(dataOwner, dataOwner, throwing()); } } '
+            'catch (Problem problem) { print(problem.codeValue); } '
             # Reserve is nonstructural even with an active iterator. A later
             # argument relocates the list before the native pointers are taken.
-            's_data[0] = -8; s_data[2] = 9; int64 v_seen = 0; int64 v_sum = 0; '
-            'for (int32 v_item in s_data) { '
-            'if (v_seen == 0) { unsafe { print(ints(s_data, s_data, reserve_late(w_data))); } } '
-            'v_seen = v_seen + 1; v_sum = v_sum + v_item.toInt64(); } '
-            'print(v_seen == 3 && v_sum == 2147483646 && '
-            's_data.capacity() == 256 && s_data[2] == 2147483647); }\n',
+            'dataOwner[0] = -8; dataOwner[2] = 9; int64 seen = 0; int64 sumValue = 0; '
+            'for (int32 itemValue in dataOwner) { '
+            'if (seen == 0) { unsafe { print(ints(dataOwner, dataOwner, reserve_late(dataView))); } } '
+            'seen = seen + 1; sumValue = sumValue + itemValue.toInt64(); } '
+            'print(seen == 3 && sumValue == 2147483646 && '
+            'dataOwner.capacity() == 256 && dataOwner[2] == 2147483647); }\n',
             encoding="utf-8")
         expected = "1\n-2147483648\n2147483647\n1\n1\n7\n1\ntrue"
         require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
@@ -351,10 +351,10 @@ def main():
         # Late reserve must not disable the existing structural-mutation guard.
         source.write_text(
             declarations +
-            'int64 grow(List<int32> w_data) { w_data?.reserve(128); w_data?.add(9); return 3; }\n'
-            'void main() { List<int32> s_data = new List<int32>(); List<int32> w_data = s_data; s_data.add(-8); s_data.add(7); '
-            'for (int32 v_item in s_data) { '
-            'unsafe { print(ints(s_data, s_data, grow(w_data))); } } }\n',
+            'int64 grow(weak List<int32> dataView) { dataView?.reserve(128); dataView?.add(9); return 3; }\n'
+            'void main() { own List<int32> dataOwner = new List<int32>(); weak List<int32> dataView = &dataOwner; dataOwner.add(-8); dataOwner.add(7); '
+            'for (int32 itemValue in dataOwner) { '
+            'unsafe { print(ints(dataOwner, dataOwner, grow(dataView))); } } }\n',
             encoding="utf-8")
         require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
                 "Late-reserve iterator invariant fixture failed to build")
@@ -368,7 +368,7 @@ def main():
             ("c_in int32[]", "const uint32_t *"),
             ("c_inout int32[]", "int64_t *"),
         ):
-            source.write_text(f'extern "C" void bad({decl} v_a); void main() {{}}', encoding="utf-8")
+            source.write_text(f'extern "C" void bad({decl} aValue); void main() {{}}', encoding="utf-8")
             header.write_text(f"#include <stdint.h>\nvoid bad({prototype});\n", encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or "C header signature validation failed" not in text:
@@ -376,26 +376,26 @@ def main():
         header.write_text("#include <stdint.h>\nvoid bad(int32_t *);\n", encoding="utf-8")
         for body, error in (
             ('unsafe { bad(null); }', "requires a strong List<int32> local"),
-            ('List<int64> s_data = new List<int64>(); unsafe { bad(s_data); }',
+            ('own List<int64> dataOwner = new List<int64>(); unsafe { bad(dataOwner); }',
              "requires a strong List<int32> local"),
-            ('List<int32?> s_data = new List<int32?>(); unsafe { bad(s_data); }',
+            ('own List<int32?> dataOwner = new List<int32?>(); unsafe { bad(dataOwner); }',
              "requires a strong List<int32> local"),
-            ('List<int32> s_data = new List<int32>(); List<int32> w_data = s_data; unsafe { bad(w_data); }',
+            ('own List<int32> dataOwner = new List<int32>(); weak List<int32> dataView = &dataOwner; unsafe { bad(dataView); }',
              "requires a strong List<int32> local"),
             ('unsafe { bad(new List<int32>()); }', "requires a strong List<int32> local"),
-            ('List<int32> s_data = new List<int32>(); bad(s_data);', "requires an unsafe block"),
+            ('own List<int32> dataOwner = new List<int32>(); bad(dataOwner);', "requires an unsafe block"),
         ):
-            source.write_text('extern "C" void bad(c_inout int32[] v_a); void main() { ' + body + ' }',
+            source.write_text('extern "C" void bad(c_inout int32[] aValue); void main() { ' + body + ' }',
                               encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or error not in text:
                 raise RuntimeError(f"Int32 array rejection missing '{error}': {text}")
         for body in (
-            'NativePtr v_p; unsafe { bad(v_p); }',
-            'List<int32> s_data = new List<int32>(); List<int32> w_data = s_data; unsafe { bad(w_data); }',
+            'NativePtr p; unsafe { bad(p); }',
+            'own List<int32> dataOwner = new List<int32>(); weak List<int32> dataView = &dataOwner; unsafe { bad(dataView); }',
             'unsafe { bad(new List<int32>()); }',
         ):
-            source.write_text('extern "C" void bad(c_inout int32[]? v_a); void main() { ' + body + ' }',
+            source.write_text('extern "C" void bad(c_inout int32[]? aValue); void main() { ' + body + ' }',
                               encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or "requires a strong List<int32> local" not in text:
@@ -428,23 +428,23 @@ def main():
             f"int null_{vo}({c} *a, const {c} *b) {{ return !a ? (b ? 2 : 1) : 0; }}\n"
             for vo, c, low, high in types), encoding="utf-8")
         declarations = "import std.console { print }; " + "".join(
-            f'extern "C" c_int array_{vo}(c_inout {vo}[]? v_a, c_in {vo}[] v_b, int64 v_n);\n'
-            f'extern "C" c_int null_{vo}(c_inout {vo}[]? v_a, c_in {vo}[]? v_b);\n'
+            f'extern "C" c_int array_{vo}(c_inout {vo}[]? aValue, c_in {vo}[] bValue, int64 nValue);\n'
+            f'extern "C" c_int null_{vo}(c_inout {vo}[]? aValue, c_in {vo}[]? bValue);\n'
             for vo, _, _, _ in types)
         growers = "".join(
-            f'int64 grow_{vo}(List<{vo}> w_data) '
-            '{ w_data?.reserve(128); w_data?.add(2); return 2; }\n'
+            f'int64 grow_{vo}(List<{vo}> dataView) '
+            '{ dataView?.reserve(128); dataView?.add(2); return 2; }\n'
             for vo, _, _, _ in types)
         program = "".join(
-            f'List<{vo}> s_{vo} = new List<{vo}>(); '
+            f'List<{vo}> owner{vo} = new List<{vo}>(); '
             f'unsafe {{ print(null_{vo}(null, null)); }} '
-            f'unsafe {{ print(null_{vo}(null, s_{vo})); }} '
-            f'unsafe {{ print(array_{vo}(s_{vo}, s_{vo}, 0)); }} '
-            f's_{vo}.reserve(4); unsafe {{ print(array_{vo}(s_{vo}, s_{vo}, 0)); }} '
-            f's_{vo}.clear(); unsafe {{ print(array_{vo}(s_{vo}, s_{vo}, 0)); }} '
-            f's_{vo}.add(1); '
-            f'List<{vo}> w_{vo} = s_{vo}; '
-            f'unsafe {{ print(array_{vo}(s_{vo}, s_{vo}, grow_{vo}(w_{vo}))); }} '
+            f'unsafe {{ print(null_{vo}(null, owner{vo})); }} '
+            f'unsafe {{ print(array_{vo}(owner{vo}, owner{vo}, 0)); }} '
+            f'owner{vo}.reserve(4); unsafe {{ print(array_{vo}(owner{vo}, owner{vo}, 0)); }} '
+            f'owner{vo}.clear(); unsafe {{ print(array_{vo}(owner{vo}, owner{vo}, 0)); }} '
+            f'owner{vo}.add(1); '
+            f'List<{vo}> view{vo} = owner{vo}; '
+            f'unsafe {{ print(array_{vo}(owner{vo}, owner{vo}, grow_{vo}(view{vo}))); }} '
             for vo, _, _, _ in types)
         # Read back through Meo and compare with values provided separately by C,
         # avoiding host-language literal limitations at uint64/int64 boundaries.
@@ -458,14 +458,14 @@ def main():
             f'extern "C" {vo} low_{vo}(); extern "C" {vo} high_{vo}();\n'
             for vo, _, _, _ in types)
         checks = "".join(
-            f'unsafe {{ print(s_{vo}[0] == low_{vo}()); print(s_{vo}[1] == high_{vo}()); }} '
+            f'unsafe {{ print(owner{vo}[0] == low_{vo}()); print(owner{vo}[1] == high_{vo}()); }} '
             for vo, _, _, _ in types)
         source.write_text(
-            declarations + growers + 'exception ArrayProblem { int64 v_code; } '
+            declarations + growers + 'exception ArrayProblem { int64 codeValue; } '
             'int64 array_throw() { throw ArrayProblem(7); } '
             "void main() { " + program + checks +
-            'try { unsafe { array_int16(s_int16, s_int16, array_throw()); } } '
-            'catch (ArrayProblem v_problem) { print(v_problem.v_code); } }', encoding="utf-8")
+            'try { unsafe { array_int16(int16Owner, int16Owner, array_throw()); } } '
+            'catch (ArrayProblem problem) { print(problem.codeValue); } }', encoding="utf-8")
         expected = "\n".join(["1", "2", "1", "1", "1", "1"] * len(types) + ["true"] * (len(types) * 2) + ["7"])
         require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
                 "Scalar array executable build failed")
@@ -523,36 +523,36 @@ def main():
             "void release_factory(void *p) { if (p) puts(\"released\"); }\n", encoding="utf-8")
         build_provider()
         declarations = "import std.console { print }; " + "".join(
-            f'extern "C" c_int staged_{vo}(c_inout {vo}[]? v_a, c_in {vo}[] v_b, int64 v_n); '
-            f'extern "C" c_int null_staged_{vo}(c_inout {vo}[]? v_a, c_in {vo}[]? v_b); '
+            f'extern "C" c_int staged_{vo}(c_inout {vo}[]? aValue, c_in {vo}[] bValue, int64 nValue); '
+            f'extern "C" c_int null_staged_{vo}(c_inout {vo}[]? aValue, c_in {vo}[]? bValue); '
             f'extern "C" {vo} lo_{vo}(); extern "C" {vo} hi_{vo}();\n'
             for vo, _, _, _, _ in staged) + \
-            'extern "C" c_int two(c_inout c_int[] v_a, c_inout c_int[]? v_b); '
+            'extern "C" c_int two(c_inout c_int[] aValue, c_inout c_int[]? bValue); '
         growers = "".join(
-            f'int64 grow_staged_{vo}(List<{stored}> w_data) '
-            f'{{ w_data?.reserve(128); w_data?.add({"false" if stored == "bool" else "0"}); return 2; }}\n'
+            f'int64 grow_staged_{vo}(List<{stored}> dataView) '
+            f'{{ dataView?.reserve(128); dataView?.add({"false" if stored == "bool" else "0"}); return 2; }}\n'
             for vo, _, stored, _, _ in staged)
         program = "".join(
-            f'List<{stored}> s_{vo} = new List<{stored}>(); '
+            f'List<{stored}> owner{vo} = new List<{stored}>(); '
             f'unsafe {{ print(null_staged_{vo}(null, null)); }} '
-            f'unsafe {{ print(null_staged_{vo}(null, s_{vo})); }} '
-            f'unsafe {{ print(staged_{vo}(s_{vo}, s_{vo}, 0)); }} '
-            f's_{vo}.reserve(4); unsafe {{ print(staged_{vo}(s_{vo}, s_{vo}, 0)); }} '
-            f's_{vo}.clear(); unsafe {{ print(staged_{vo}(s_{vo}, s_{vo}, 0)); }} '
-            f's_{vo}.add({"true" if stored == "bool" else "1"}); '
-            f'List<{stored}> w_{vo} = s_{vo}; '
-            f'unsafe {{ print(staged_{vo}(s_{vo}, s_{vo}, grow_staged_{vo}(w_{vo}))); '
-            f'print(s_{vo}[0] == lo_{vo}()); print(s_{vo}[1] == hi_{vo}()); }} '
+            f'unsafe {{ print(null_staged_{vo}(null, owner{vo})); }} '
+            f'unsafe {{ print(staged_{vo}(owner{vo}, owner{vo}, 0)); }} '
+            f'owner{vo}.reserve(4); unsafe {{ print(staged_{vo}(owner{vo}, owner{vo}, 0)); }} '
+            f'owner{vo}.clear(); unsafe {{ print(staged_{vo}(owner{vo}, owner{vo}, 0)); }} '
+            f'owner{vo}.add({"true" if stored == "bool" else "1"}); '
+            f'List<{stored}> view{vo} = owner{vo}; '
+            f'unsafe {{ print(staged_{vo}(owner{vo}, owner{vo}, grow_staged_{vo}(view{vo}))); '
+            f'print(owner{vo}[0] == lo_{vo}()); print(owner{vo}[1] == hi_{vo}()); }} '
             for vo, _, stored, _, _ in staged)
         source.write_text(declarations + growers +
-                          'exception StagedProblem { int64 v_code; } '
+                          'exception StagedProblem { int64 codeValue; } '
                           'int64 staged_throw() { throw StagedProblem(7); } '
                           'void main() { ' + program +
-                          'unsafe { print(two(s_c_int, s_c_int)); } print(s_c_int[0]); '
-                          'List<int64> s_extra = new List<int64>(); s_extra.add(2); '
-                          'unsafe { print(two(s_c_int, s_extra)); } print(s_c_int[0]); print(s_extra[0]); '
-                          'try { unsafe { staged_c_int(s_c_int, s_c_int, staged_throw()); } } '
-                          'catch (StagedProblem v_problem) { print(v_problem.v_code); } }', encoding="utf-8")
+                          'unsafe { print(two(c_intOwner, c_intOwner)); } print(c_intOwner[0]); '
+                          'own List<int64> extra = new List<int64>(); extra.add(2); '
+                          'unsafe { print(two(c_intOwner, extra)); } print(c_intOwner[0]); print(extra[0]); '
+                          'try { unsafe { staged_c_int(c_intOwner, c_intOwner, staged_throw()); } } '
+                          'catch (StagedProblem problem) { print(problem.codeValue); } }', encoding="utf-8")
         expected = "\n".join(["1", "2", "1", "1", "1", "1", "true", "true"] * len(staged) +
                              ["1", "5", "1", "4", "5", "7"])
         require([compiler, "--c-header", header, "--native-lib", direct_provider, source],
@@ -572,30 +572,30 @@ def main():
         ):
             stored = "uint64" if declaration == "c_unsigned_char" else "int64"
             source.write_text(
-                f'extern "C" c_int staged_{declaration}(c_inout {declaration}[] v_a, '
-                f'c_in {declaration}[] v_b, int64 v_n); '
-                f'void main() {{ List<{stored}> s_data = new List<{stored}>(); s_data.add({values}); '
-                f'unsafe {{ staged_{declaration}(s_data, s_data, 1); }} }}', encoding="utf-8")
+                f'extern "C" c_int staged_{declaration}(c_inout {declaration}[] aValue, '
+                f'c_in {declaration}[] bValue, int64 nValue); '
+                f'void main() {{ List<{stored}> dataOwner = new List<{stored}>(); dataOwner.add({values}); '
+                f'unsafe {{ staged_{declaration}(dataOwner, dataOwner, 1); }} }}', encoding="utf-8")
             require([compiler, "--emit-c", "--c-header", header, source, output], "Range fixture emission failed")
             build_probe()
             status, text = run_command([probe], root)
             if status != 1 or error not in text:
                 raise RuntimeError(f"Staged input range failure missing ({declaration}): {text}")
         source.write_text(
-            'extern "C" char4 invalid_result(c_inout c_int[] v_a); '
-            'void main() { List<int64> s_data = new List<int64>(); s_data.add(1); '
-            'unsafe { invalid_result(s_data); } }', encoding="utf-8")
+            'extern "C" char4 invalid_result(c_inout c_int[] aValue); '
+            'void main() { own List<int64> dataOwner = new List<int64>(); dataOwner.add(1); '
+            'unsafe { invalid_result(dataOwner); } }', encoding="utf-8")
         require([compiler, "--emit-c", "--c-header", header, source, output], "Invalid result emission failed")
         build_probe()
         status, text = run_command([probe], root)
         if status != 1 or "invalid Unicode scalar" not in text:
             raise RuntimeError(f"Invalid native result did not clean up staged storage: {text}")
         source.write_text(
-            'extern "C" NativePtr bad_factory(c_inout c_int[] v_a, c_inout char4[] v_b); '
-            'extern "C" void release_factory(NativePtr v_p); '
-            "void main() { List<int64> s_a = new List<int64>(); s_a.add(1); "
-            "List<char4> s_b = new List<char4>(); s_b.add('A'); "
-            "unsafe { NativeResource s_resource = new NativeResource(bad_factory(s_a, s_b), release_factory); } }",
+            'extern "C" NativePtr bad_factory(c_inout c_int[] aValue, c_inout char4[] bValue); '
+            'extern "C" void release_factory(NativePtr p); '
+            "void main() { own List<int64> aOwner = new List<int64>(); aOwner.add(1); "
+            "own List<char4> bOwner = new List<char4>(); bOwner.add('A'); "
+            "unsafe { own NativeResource resource = new NativeResource(bad_factory(aOwner, bOwner), release_factory); } }",
             encoding="utf-8")
         require([compiler, "--emit-c", "--c-header", header, source, output], "Factory failure emission failed")
         build_probe()
@@ -607,22 +607,22 @@ def main():
                                            (f"c_inout {vo}[]?", f"const {c} *"),
                                            (f"c_inout {vo}[]?", "void *"),
                                            (f"c_inout {vo}[]?", "float *")):
-                source.write_text(f'extern "C" void bad({declaration} v_a); void main() {{}}', encoding="utf-8")
+                source.write_text(f'extern "C" void bad({declaration} aValue); void main() {{}}', encoding="utf-8")
                 header.write_text(includes + f"void bad({prototype});\n", encoding="utf-8")
                 status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
                 if status == 0 or "C header signature validation failed" not in text:
                     raise RuntimeError(f"Staged array header mismatch accepted ({declaration}, {prototype}): {text}")
             wrong = "bool" if stored != "bool" else "int64"
             source.write_text(
-                f'extern "C" void bad(c_inout {vo}[] v_a); void main() {{ '
-                f'List<{wrong}> s_x = new List<{wrong}>(); unsafe {{ bad(s_x); }} }}',
+                f'extern "C" void bad(c_inout {vo}[] aValue); void main() {{ '
+                f'List<{wrong}> xOwner = new List<{wrong}>(); unsafe {{ bad(xOwner); }} }}',
                 encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", source, output], root)
             if status == 0 or f"strong List<{stored}> local" not in text:
                 raise RuntimeError(f"Wrong List type accepted for {vo}: {text}")
         for other in ("int64", "c_long"):
-            source.write_text(f'extern "C" void bad(c_in c_int[] v_a, c_inout {other}[] v_b); '
-                              'void main() { List<int64> s_x = new List<int64>(); unsafe { bad(s_x, s_x); } }',
+            source.write_text(f'extern "C" void bad(c_in c_int[] aValue, c_inout {other}[] bValue); '
+                              'void main() { own List<int64> xOwner = new List<int64>(); unsafe { bad(xOwner, xOwner); } }',
                               encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", source, output], root)
             if status == 0 or "identical native element types" not in text:
@@ -632,26 +632,26 @@ def main():
                                            (f"c_inout {vo}[]?", f"const {c} *"),
                                            (f"c_inout {vo}[]?", "void *"),
                                            (f"c_inout {vo}[]?", "float *" if c != "float" else "double *")):
-                source.write_text(f'extern "C" void bad({declaration} v_a); void main() {{}}', encoding="utf-8")
+                source.write_text(f'extern "C" void bad({declaration} aValue); void main() {{}}', encoding="utf-8")
                 header.write_text(f"#include <stdint.h>\nvoid bad({prototype});\n", encoding="utf-8")
                 status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
                 if status == 0 or "C header signature validation failed" not in text:
                     raise RuntimeError(f"Scalar array header mismatch accepted ({declaration}, {prototype}): {text}")
             wrong = "int8" if vo != "int8" else "uint8"
             source.write_text(
-                f'extern "C" void bad(c_inout {vo}[] v_a); void main() {{ '
-                f'List<{wrong}> s_wrong = new List<{wrong}>(); unsafe {{ bad(s_wrong); }} }}',
+                f'extern "C" void bad(c_inout {vo}[] aValue); void main() {{ '
+                f'List<{wrong}> wrong = new List<{wrong}>(); unsafe {{ bad(wrong); }} }}',
                 encoding="utf-8")
             header.write_text(f"#include <stdint.h>\nvoid bad({c} *);\n", encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or f"strong List<{vo}> local" not in text:
                 raise RuntimeError(f"Wrong List type accepted for {vo}: {text}")
         for element in ("string",):
-            source.write_text(f'extern "C" void bad(c_inout {element}[] v_a); void main() {{}}', encoding="utf-8")
+            source.write_text(f'extern "C" void bad(c_inout {element}[] aValue); void main() {{}}', encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", source, output], root)
             if status == 0 or "C pointer parameter requires a C struct or supported scalar type" not in text:
                 raise RuntimeError(f"Unsupported array type {element} accepted: {text}")
-        source.write_text('extern "C" void bad(c_in int16?[] v_a); void main() {}', encoding="utf-8")
+        source.write_text('extern "C" void bad(c_in int16?[] aValue); void main() {}', encoding="utf-8")
         status, text = run_command([compiler, "--emit-c", source, output], root)
         if status == 0 or "C array pointer parameter cannot be nullable" not in text:
             raise RuntimeError(f"Nullable array declaration accepted: {text}")

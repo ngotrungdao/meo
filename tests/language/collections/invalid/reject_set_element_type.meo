@@ -1,3 +1,3 @@
 void main() {
-    Set<float64> s_values = new Set<float64>();
+    own Set<float64> valuesOwner = new Set<float64>();
 }

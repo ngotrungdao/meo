@@ -4,6 +4,14 @@ Plans track implementation and review evidence. Use the
 [handbook](../docs/README.md) for approved behavior and the
 [roadmap](../docs/roadmap.md) for priorities.
 
+- [Phase 48 — Explicit absence and initialized children](phase-48.md) (development work order)
+- [Phase 47 — Channel delivery proofs and argument ownership](phase-47.md) (development compiler)
+  - [Expected changes and guarded access controls](phase-47-cases.json)
+- [Phase 46 — Ownership, access and weak projection](phase-46.md) (development compiler)
+  - [Access and projection comparison cases](phase-46-cases.json)
+  - [Post-Phase 46 language consistency audit](language-audit-after-46.md)
+- [Phase 45 — Replace ownership prefixes with explicit declarations](phase-45.md) (repository migrated, qualification ongoing)
+  - [Ownership syntax review](ownership-syntax-review.md) and [Meow adoption](../meow/plans/phase-45-adoption.md)
 - [Phase 44 — Qualify Meo for dependable use](phase-44.md) (implementation started; maturity and CLI work remain incomplete; qualification gates open)
 - Phase 44 companions: [Dart/Flutter research](../meow/plans/phase-44-toolchain-research.md), [CLI capability parity](../meow/plans/phase-44-cli-parity.md) and [Meow toolkit contract](../meow/plans/phase-44-toolchain.md) (implemented experimental commands, SDK adapters and session integration)
 - [Phase 44 folder layout](../meow/plans/phase-44-toolchain-layout.md) (implementation layout; recorded 2026-12-31; separate language and CLI development)

@@ -1,5 +1,5 @@
 void main() {
-    Map<string, string> s_map = new Map<string, string>();
-    s_map.insert("same:" + "key", "old:" + "value");
-    s_map.insert("same:" + "key", "new:" + "value");
+    own Map<string, string> map = new Map<string, string>();
+    map.insert("same:" + "key", "old:" + "value");
+    map.insert("same:" + "key", "new:" + "value");
 }

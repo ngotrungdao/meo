@@ -1,31 +1,31 @@
 import std.console { print }; class State {
-    static int64 v_other = 41;
-    static int64 v_value = initialize();
-    static string v_failed = failOnce();
+    static int64 otherValue = 41;
+    static int64 valueData = initialize();
+    static string failedValue = failOnce();
 }
 exception Failure {}
 string failOnce() {
-    if (State.v_other == 41) { throw Failure(); }
+    if (State.otherValue == 41) { throw Failure(); }
     return "unexpected";
 }
 int64 initialize() {
     print("begin");
-    int64 v_i = 0;
-    while (v_i < 2000) { v_i = v_i + 1; }
-    int64 v_result = State.v_other + 1;
+    int64 iValue = 0;
+    while (iValue < 2000) { iValue = iValue + 1; }
+    int64 resultValue = State.otherValue + 1;
     print("end");
-    return v_result;
+    return resultValue;
 }
 void main() {
-    Task<void> s_ready = async { print(State.v_value); };
-    print(State.v_value);
-    await s_ready;
-    try { print(State.v_failed); }
-    catch (Failure v_error) { print("caught"); }
-    finally { print(State.v_other); }
+    own Task<void> readyOwner = async { print(State.valueData); };
+    print(State.valueData);
+    await readyOwner;
+    try { print(State.failedValue); }
+    catch (Failure errorValue) { print("caught"); }
+    finally { print(State.otherValue); }
     yield();
-    State.v_value = 99;
-    Isolate<int64> s_worker = isolate { return State.v_value; };
-    print(await s_worker);
-    print(State.v_value);
+    State.valueData = 99;
+    own Isolate<int64> workerOwner = isolate { return State.valueData; };
+    print(await workerOwner);
+    print(State.valueData);
 }

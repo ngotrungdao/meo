@@ -1,40 +1,40 @@
 module receiver;
 
 class Seen {
-    static int64 v_digits = 0;
-    static int64 v_overlap = 0;
-    static int64 v_cancel = 0;
+    static int64 digitsValue = 0;
+    static int64 overlap = 0;
+    static int64 cancelValue = 0;
 }
 exception Failed {}
 
-void receive(int64 v_turn, int64 v_slot, int64 v_generation, int64 v_code, int64 v_value) {
+void receive(int64 turn, int64 slotValue, int64 generation, int64 codeValue, int64 valueData) {
     unsafe {
-        if (FeedPending() != -1 || FeedCancel(v_turn + 1) != 0 ||
-            v_slot != 7 || v_value != v_code * 10) { throw Failed(); }
-        if (Seen.v_cancel == 1) {
-            Seen.v_cancel = 2;
+        if (FeedPending() != -1 || FeedCancel(turn + 1) != 0 ||
+            slotValue != 7 || valueData != codeValue * 10) { throw Failed(); }
+        if (Seen.cancelValue == 1) {
+            Seen.cancelValue = 2;
             yield();
-            Seen.v_cancel = 3;
+            Seen.cancelValue = 3;
         }
-        Seen.v_digits = Seen.v_digits * 10 + v_code;
-        if (v_code == 2) { throw Failed(); }
-        if (v_code == 3) {
+        Seen.digitsValue = Seen.digitsValue * 10 + codeValue;
+        if (codeValue == 2) { throw Failed(); }
+        if (codeValue == 3) {
             command(9);
             command(-2);
         }
-        if (v_code == 6) {
-            if (v_generation != 2) { throw Failed(); }
-            Task<void> s_overlap = async {
+        if (codeValue == 6) {
+            if (generation != 2) { throw Failed(); }
+            own Task<void> overlapOwner = async {
                 unsafe {
-                    NativeCallback s_other = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-                    if (!s_other.isOpen() && FeedPending() == -1) { Seen.v_overlap = 1; }
+                    own NativeCallback otherOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+                    if (!otherOwner.isOpen() && FeedPending() == -1) { Seen.overlap = 1; }
                 }
             };
-            await s_overlap;
+            await overlapOwner;
         }
-        if (v_code == 7) {
+        if (codeValue == 7) {
             command(9);
-            if (FeedCancel(v_turn) != 1 || FeedCancel(v_turn) != 0) { throw Failed(); }
+            if (FeedCancel(turn) != 1 || FeedCancel(turn) != 0) { throw Failed(); }
         }
     }
 }
@@ -42,50 +42,50 @@ void receive(int64 v_turn, int64 v_slot, int64 v_generation, int64 v_code, int64
 public int64 verify() {
     unsafe {
         command(-1);
-        NativeCallback s_failed = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-        if (s_failed.isOpen() || s_failed.dispatchAsync() || balance() != 0) { return -1; }
-        NativeCallback s_feed = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-        if (!s_feed.isOpen()) { return -2; }
+        own NativeCallback failedOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (failedOwner.isOpen() || failedOwner.dispatchAsync() || balance() != 0) { return -1; }
+        own NativeCallback feed = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!feed.isOpen()) { return -2; }
         command(2); command(3); command(4); command(5);
-        if (FeedOverflow() != 1 || Seen.v_digits != 0) { return -3; }
-        if (FeedPending() != 1 || !s_feed.dispatchAsync()) { return -4; }
+        if (FeedOverflow() != 1 || Seen.digitsValue != 0) { return -3; }
+        if (FeedPending() != 1 || !feed.dispatchAsync()) { return -4; }
         if (FeedPending() != 1) { return -5; }
-        try { s_feed.dispatchAsync(); return -6; } catch (Failed v_error) {}
+        try { feed.dispatchAsync(); return -6; } catch (Failed errorValue) {}
         command(5);
         command(8);
-        if (FeedPending() != 1 || !s_feed.dispatchAsync()) { return -7; }
-        if (Seen.v_digits != 123) { return -8; }
-        while (FeedPending() == 1) { s_feed.dispatchAsync(); }
-        if (FeedPending() != 0 || Seen.v_digits != 123) { return -9; }
+        if (FeedPending() != 1 || !feed.dispatchAsync()) { return -7; }
+        if (Seen.digitsValue != 123) { return -8; }
+        while (FeedPending() == 1) { feed.dispatchAsync(); }
+        if (FeedPending() != 0 || Seen.digitsValue != 123) { return -9; }
         command(6);
-        if (FeedPending() != 1 || !s_feed.dispatchAsync()) { return -15; }
-        if (Seen.v_digits != 1236 || Seen.v_overlap != 1) { return -16; }
+        if (FeedPending() != 1 || !feed.dispatchAsync()) { return -15; }
+        if (Seen.digitsValue != 1236 || Seen.overlap != 1) { return -16; }
         command(7); command(8); command(9); command(9);
-        if (FeedPending() != 1 || !s_feed.dispatchAsync()) { return -10; }
-        if (FeedPending() != -2 || Seen.v_digits != 12367 || balance() != 1) { return -11; }
-        s_feed.close();
-        s_feed.close();
-        if (s_feed.dispatchAsync()) { return -12; }
-        NativeCallback s_new = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (FeedPending() != 1 || !feed.dispatchAsync()) { return -10; }
+        if (FeedPending() != -2 || Seen.digitsValue != 12367 || balance() != 1) { return -11; }
+        feed.close();
+        feed.close();
+        if (feed.dispatchAsync()) { return -12; }
+        own NativeCallback newOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
         FeedDispatch(2);
-        if (FeedOverflow() != 0 || FeedPending() != 1 || !s_new.dispatchAsync()) { return -13; }
+        if (FeedOverflow() != 0 || FeedPending() != 1 || !newOwner.dispatchAsync()) { return -13; }
         command(2); command(3); command(4); command(5);
-        s_new.close();
-        if (balance() != 2 || Seen.v_digits != 123671) { return -14; }
+        newOwner.close();
+        if (balance() != 2 || Seen.digitsValue != 123671) { return -14; }
     }
-    Seen.v_cancel = 1;
+    Seen.cancelValue = 1;
     {
-        Task<void> s_cancel = async {
+        own Task<void> cancel = async {
             unsafe {
-                NativeCallback s_pending = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-                if (FeedPending() == 1) { s_pending.dispatchAsync(); }
+                own NativeCallback pending = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+                if (FeedPending() == 1) { pending.dispatchAsync(); }
             }
         };
         yield();
     }
     yield();
     unsafe {
-        if (Seen.v_cancel != 2 || balance() != 3 || FeedPending() != -2) { return -17; }
+        if (Seen.cancelValue != 2 || balance() != 3 || FeedPending() != -2) { return -17; }
     }
     return 42;
 }

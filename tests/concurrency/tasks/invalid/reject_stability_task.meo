@@ -1,6 +1,7 @@
+class Text { string valueData; }
 alias Reader = string Function();
-string read(string v_text) { return v_text; }
+string read(string textValue2) { return textValue2; }
 void main() {
-    string? v_text = "ok";
-    if (v_text != null) { Task<string> s_job = async { return read(v_text); }; }
+    own Text ownerText = new Text(); weak Text textValue2 = &ownerText;
+    if (textValue2 != null) { own Task<string> job = async { return read(textValue2?.valueData); }; }
 }

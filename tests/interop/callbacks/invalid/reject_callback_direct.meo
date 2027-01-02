@@ -1,7 +1,7 @@
-extern "C" NativePtr subscribe(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
-extern "C" void unsubscribe(NativePtr v_handle);
+extern "C" NativePtr subscribe(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);
+extern "C" void unsubscribe(NativePtr handleValue);
 
-void receive(int64 v_value) {}
+void receive(int64 valueData) {}
 
 void main() {
     unsafe { subscribe(null, null, null); }

@@ -1,5 +1,5 @@
 alias Action = void Function();
 void pause() { yield(); }
-int64 load(Action v_job) { v_job(); return 1; }
-class State { static int64 v_count = load(pause); }
+int64 load(Action jobValue) { jobValue(); return 1; }
+class State { static int64 countValue = load(pause); }
 void main() {}

@@ -1,2 +1,2 @@
-import std.console { print }; class Obj indexed { int64 get(int64 v_key) { return v_key; } }
-void main() { Obj s_obj = new Obj(); Obj w_obj = s_obj; print(w_obj[1]); }
+import std.console { print }; class Obj indexed { int64 get(int64 keyValue) { return keyValue; } }
+void main() { own Obj obj = new Obj(); weak Obj objView = &obj; print(objView[1]); }

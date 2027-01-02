@@ -1,55 +1,55 @@
 module byteops; import std.console { print };
 
-extern "C" int64 increment(c_inout uint8 v_data, int64 v_length);
+extern "C" int64 increment(c_inout uint8 dataValue, int64 lengthValue);
 extern "C" c_owned uint8 make_step();
-extern "C" void drop_step(c_inout uint8 v_step);
-extern "C" int64 add_step(c_inout uint8 v_data, int64 v_length, c_in uint8 v_step);
+extern "C" void drop_step(c_inout uint8 stepValue);
+extern "C" int64 add_step(c_inout uint8 dataValue, int64 lengthValue, c_in uint8 stepValue);
 
-extern "C" int64 pair_step(c_inout uint8 v_data, int64 v_length, c_in uint8 v_a, c_in uint8 v_b,
-                         c_inout uint8 v_errors, int64 v_size, NativePtr v_poll);
+extern "C" int64 pair_step(c_inout uint8 dataValue, int64 lengthValue, c_in uint8 aValue, c_in uint8 bValue,
+                         c_inout uint8 errorsValue, int64 sizeValue, NativePtr poll);
 
 public void pair() {
-    NativeBuffer s_data = new NativeBuffer(1);
-    NativeBuffer s_error = new NativeBuffer(4);
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    own NativeBuffer error = new NativeBuffer(4);
     unsafe {
-        NativeResource s_first = new NativeResource(make_step(), drop_step);
-        NativeResource s_second = new NativeResource(make_step(), drop_step);
-        s_data[0] = 38;
-        s_error[0] = 9;
-        print(s_data.runAsync(pair_step, s_first, s_second, s_error, -1));
-        print(s_data[0]);
-        print(s_error[0]);
-        print(s_data.runAsync(pair_step, s_first, s_second, s_error, -1));
-        print(s_data[0]);
-        print(s_error[0]);
-        print(s_error[3]);
-        s_error.resize(3);
-        print(s_data.runAsync(pair_step, s_first, s_second, s_error, -1));
-        s_error.resize(4);
-        s_data[0] = 99;
-        s_error[0] = 8;
-        print(s_data.runAsync(pair_step, s_first, s_second, s_error, 1));
-        print(s_error[0]);
+        own NativeResource firstOwner = new NativeResource(make_step(), drop_step);
+        own NativeResource secondOwner = new NativeResource(make_step(), drop_step);
+        dataOwner[0] = 38;
+        error[0] = 9;
+        print(dataOwner.runAsync(pair_step, firstOwner, secondOwner, error, -1));
+        print(dataOwner[0]);
+        print(error[0]);
+        print(dataOwner.runAsync(pair_step, firstOwner, secondOwner, error, -1));
+        print(dataOwner[0]);
+        print(error[0]);
+        print(error[3]);
+        error.resize(3);
+        print(dataOwner.runAsync(pair_step, firstOwner, secondOwner, error, -1));
+        error.resize(4);
+        dataOwner[0] = 99;
+        error[0] = 8;
+        print(dataOwner.runAsync(pair_step, firstOwner, secondOwner, error, 1));
+        print(error[0]);
     }
 }
 
-public int64 nextByte(int64 v_value) {
-    NativeBuffer s_data = new NativeBuffer(1);
-    s_data[0] = v_value;
+public int64 nextByte(int64 valueData) {
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    dataOwner[0] = valueData;
     unsafe {
-        int64 v_result = s_data.runAsync(increment, -1);
-        if (v_result != 1) { return v_result; }
+        int64 resultValue = dataOwner.runAsync(increment, -1);
+        if (resultValue != 1) { return resultValue; }
     }
-    return s_data[0];
+    return dataOwner[0];
 }
 
-public int64 advance(int64 v_value, int64 v_timeout) {
-    NativeBuffer s_data = new NativeBuffer(1);
-    s_data[0] = v_value;
+public int64 advance(int64 valueData, int64 timeoutValue) {
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    dataOwner[0] = valueData;
     unsafe {
-        NativeResource s_step = new NativeResource(make_step(), drop_step);
-        int64 v_result = s_data.runAsync(add_step, s_step, v_timeout);
-        if (v_result != 1) { return v_result; }
+        own NativeResource step = new NativeResource(make_step(), drop_step);
+        int64 resultValue = dataOwner.runAsync(add_step, step, timeoutValue);
+        if (resultValue != 1) { return resultValue; }
     }
-    return s_data[0];
+    return dataOwner[0];
 }

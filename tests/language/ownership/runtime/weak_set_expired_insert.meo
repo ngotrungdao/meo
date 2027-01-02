@@ -1,7 +1,7 @@
 class Item {}
 void main() {
-    Set<weak Item> s_items = new Set<weak Item>();
-    Item w_item;
-    { Item s_item = new Item(); w_item = s_item; }
-    s_items.add(w_item);
+    own Set<weak Item> items = new Set<weak Item>();
+    weak Item itemView;
+    { own Item itemOwner = new Item(); itemView = &itemOwner; }
+    items.add(itemView);
 }

@@ -41,26 +41,25 @@ nested"""
 NATIVE = PREFIX.replace("module owners;", "module widgets;") + """
 exception Failed {}
 class Derived extends Box {
-    NativeResource<drop_item> e_second;
-    constructor(bool v_fail) {
-        unsafe { this.e_second = transfer makeItem(); }
-        if (v_fail) { throw Failed(); }
+    embed NativeResource<drop_item> secondChild;
+    constructor(bool failValue) {
+        unsafe { this.secondChild = transfer makeItem(); }
+        if (failValue) { throw Failed(); }
     }
 }
-class Container { Box e_owner; }
+class Container { embed Box owner = new Derived(false); }
 void main() {
     {
-        Container s_holder = new Container();
-        s_holder.e_owner = new Derived(false);
-        Box w_first = s_holder.e_owner;
-        try { s_holder.e_owner = new Derived(true); }
-        catch (Failed v_error) { print(w_first != null); }
-        s_holder.e_owner = null;
-        print(w_first == null);
+        own Container holder = new Container();
+        weak Box firstView = &holder.owner;
+        try { holder.owner = new Derived(true); }
+        catch (Failed errorValue) { print(firstView != null); }
+        holder.owner = new Box();
+        print(firstView == null);
     }
     {
-        Task<void> s_job = async {
-            Box s_temp = new Derived(false);
+        own Task<void> job = async {
+            own Box temp = new Derived(false);
             print("ready");
             yield(10000);
         };
@@ -73,10 +72,10 @@ void main() {
 
 LIBRARY = """module api;\nimport std.console { print };
 public class Parent {
-    int64 _v_state = 4;
-    protected int64 v_offset = 3;
-    protected virtual int64 read() { return this?._v_state; }
-    virtual void receive(int64 v_input) { print(v_input); }
+    int64 _state = 4;
+    protected int64 offsetValue = 3;
+    protected virtual int64 read() { return this?._state; }
+    virtual void receive(int64 inputValue) { print(inputValue); }
 }
 """
 
@@ -84,47 +83,51 @@ CROSS_MODULE = """module widgets;
 import api { Parent };
 import std.console { print };
 class Child extends Parent {
-    int64 _v_state = 8;
-    override int64 read() { return (super?.read() ?? 0) + (this?._v_state ?? 0); }
-    int64 offset(Child w_child) { return w_child?.v_offset ?? 0; }
-    void test(Holder w_holder) { super?.receive(clear(w_holder)); }
+    int64 _state = 8;
+    override int64 read() { return (super?.read() ?? 0) + (this?._state ?? 0); }
+    int64 offset(weak Child childView) { return childView?.offsetValue ?? 0; }
+    void test(weak Holder holderView) { super?.receive(clear(holderView)); }
 }
-class Holder { Child e_child; }
-int64 clear(Holder w_holder) { w_holder?.e_child = null; return 42; }
+class Holder { embed Child childData = new Child(); }
+int64 clear(weak Holder holderView) { holderView?.childData = new Child(); return 42; }
 void main() {
-    Holder s_holder = new Holder();
-    s_holder.e_child = new Child();
-    Child w_view = s_holder.e_child;
-    print(w_view?.read());
-    print(w_view?.offset(w_view));
-    Holder w_holder = s_holder;
-    w_view?.test(w_holder);
-    print(w_view == null);
+    own Holder holder = new Holder();
+    holder.childData = new Child();
+    weak Child viewData = &holder.childData;
+    print(viewData?.read() ?? -1);
+    print(viewData?.offset(viewData) ?? -1);
+    weak Holder holderView = &holder;
+    viewData?.test(holderView);
+    print(viewData == null);
 }
 """
 
 BAD = [
     ("class X { constructor() {} constructor() {} }", "duplicate constructor"),
-    ("class X { void f(int64 v_n) {} void f(bool v_b) {} }", "duplicate method"),
-    ("class X { final int64 v_n; constructor() {} constructor(int64 v_n) { this.v_n = v_n; } }",
+    ("class X { void f(int64 nValue) {} void f(bool bValue) {} }", "duplicate method"),
+    ("class X { final int64 nValue; constructor() {} constructor(int64 nValue) { this.nValue = nValue; } }",
      "must initialize"),
     ("class B { virtual void f() {} } class D extends B { protected override void f() {} }",
      "preserve base visibility"),
-    ("class B { protected int64 v_n; } class D extends B { void edit(B w_x) { w_x?.v_n = 1; } }",
+    ("class B { protected int64 nValue; } class D extends B { void edit(weak B xView) { xView?.nValue = 1; } }",
      "protected member"),
     ("class B { protected void f() {} } class S extends B {} "
-     "class D extends B { void edit(S w_x) { w_x?.f(); } }", "protected member"),
+     "class D extends B { void edit(weak S xView) { xView?.f(); } }", "protected member"),
     ("abstract class B { abstract void f(); } class D extends B { override void f() { super?.f(); } }",
      "concrete base method"),
     ("class B {} class D extends B { constructor() { super?.work(); } }", "constructor"),
-    ("class B {} class X {} void bad() { B s_owner = new X(); }", "constructor must match"),
-    ("abstract class B {} void bad() { B s_owner = new B(); }", "abstract class"),
-    ("class B {} class D extends B {} class X { B e_b; } "
-     "void bad() { X s_x = new X(); D s_d = new D(); s_x.e_b = s_d; }", "requires new"),
-    ("class B {} class D extends B {} void bad() { List<embed D> s_d = new List<embed D>(); "
-     "List<embed B> w_b = s_d; }", "weak reference"),
+    ("class B {} class X {} void bad() { own B ownerData = new X(); }", "constructor must match"),
+    ("abstract class B {} void bad() { own B ownerData = new B(); }", "abstract class"),
+    ("class B {} class D extends B {} class X { embed B b = new B(); } "
+     "void bad() { own X xOwner = new X(); own D dOwner = new D(); xOwner.b = dOwner; }", "requires new"),
+    ("class B {} class D extends B {} void bad() { own List<embed D> dOwner = new List<embed D>(); "
+     "weak List<embed B> bView = &dOwner; }", "weak reference"),
+    ("class B {} class D extends B {} void bad() { own List<embed D> items = new List<embed D>(); "
+     "weak List<embed B> view; view = &items; }", "weak reference"),
+    ("class B {} class D extends B {} class Store { embed List<embed D> items = new List<embed D>(); } "
+     "void bad() { own Store store = new Store(); weak List<embed B> view = &store.items; }", "weak reference"),
     ("class B { virtual void work() {} } class D extends B { override void work() { yield(); } } "
-     "void bad() { B s_item = new D(); try {} finally { s_item.work(); } }", "suspend"),
+     "void bad() { own B itemOwner = new D(); try {} finally { itemOwner.work(); } }", "suspend"),
 ]
 
 
@@ -169,7 +172,7 @@ def project(root, c):
     (app / "provider.h").write_text(HEADER, encoding="utf-8")
     with (app / "meo.toml").open("a", encoding="utf-8") as manifest:
         manifest.write('\n[native]\nsource = "provider.h"\n')
-    exercise(NATIVE, "true\ntrue\nready\n6")
+    exercise(NATIVE, "true\ntrue\nready\n7")
     print("PASS native derived cleanup, constructor failure and task cancellation", flush=True)
 
 

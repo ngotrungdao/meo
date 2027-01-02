@@ -1,37 +1,37 @@
-import std.console { print }; exception Failure { int64 v_code; }
+import std.console { print }; exception Failure { int64 codeValue; }
 class Item {
-    string v_name;
-    constructor(bool v_fail) {
-        this.v_name = "constructed:" + "item";
-        if (v_fail) { throw Failure(7); }
+    string nameValue;
+    constructor(bool failValue) {
+        this.nameValue = "constructed:" + "item";
+        if (failValue) { throw Failure(7); }
     }
 }
-class Holder { Map<int64, embed Ending> e_items; }
+class Holder { embed Map<int64, embed Ending> itemsChild = new Map<int64, embed Ending>(); }
 class Ending {
-    constructor(Holder w_holder) {
-        w_holder?.e_items = null;
+    constructor(weak Holder holderView) {
+        holderView?.itemsChild = new Map<int64, embed Ending>();
         throw Failure(8);
     }
 }
 
 void main() {
-    Map<int64, embed Item> s_items = new Map<int64, embed Item>();
-    s_items.insert(1, new Item(false));
-    Item w_old = s_items[1];
+    own Map<int64, embed Item> items = new Map<int64, embed Item>();
+    items.insert(1, new Item(false));
+    weak Item oldView = &items[1];
     try {
-        s_items.replace(1, new Item(true));
-    } catch (Failure v_error) {
-        print(v_error.v_code == 7 && w_old != null &&
-              (s_items[1]?.v_name ?? "") == "constructed:item");
+        items.replace(1, new Item(true));
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue == 7 && oldView != null &&
+              (items[1]?.nameValue ?? "") == "constructed:item");
     }
-    s_items.replace(1, new Item(false));
-    print(w_old == null && s_items[1] != null && s_items.count() == 1);
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_items = new Map<int64, embed Ending>();
+    items.replace(1, new Item(false));
+    print(oldView == null && items[1] != null && items.count() == 1);
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    weak Map<int64, embed Ending> previous = &holder.itemsChild;
     try {
-        s_holder.e_items?.insert(1, new Ending(w_ref_holder));
-    } catch (Failure v_ending_error) {
-        print(v_ending_error.v_code == 8 && s_holder.e_items == null);
+        holder.itemsChild?.insert(1, new Ending(ref_holder));
+    } catch (Failure ending_error) {
+        print(ending_error.codeValue == 8 && previous == null && (holder.itemsChild?.isEmpty() ?? false));
     }
 }

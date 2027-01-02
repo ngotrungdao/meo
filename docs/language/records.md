@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Represent recoverable outcomes with concrete status and payload fields. Keep record declarations non-generic, preserve channel and C boundaries and check ordinary result status explicitly.
+
 ## Replacing ordinary structs
 
 An ordinary `struct` declaration is a source error, including `public`
@@ -11,7 +13,7 @@ code uses the declaration. Native records follow the
 
 ### Boundary records
 
-Use `record` for a channel message, a [C export](../interop/c-export.md#declaring-an-exported-c-layout)
+Use `record` for a concrete top-level function result, a channel message, a [C export](../interop/c-export.md#declaring-an-exported-c-layout)
 or an [ordered reply text row](../interop/callbacks.md#ordered-synchronous-replies). A declaration
 must participate in at least one of these uses. A nested record qualifies
 through a field, collection member or supported C array. A typed
@@ -19,14 +21,14 @@ through a field, collection member or supported C array. A typed
 Add `public` before `record` for cross-module use.
 
 ```meo
-record Item { final int64 v_id; string v_text; }
-record Envelope { Item v_item; List<Item> e_items; }
+record Item { final int64 idValue; string textValue2; }
+record Envelope { Item itemValue; embed List<Item> itemsChild; }
 
-Envelope payload(int64 v_id) {
-    Item v_item = Item(v_id, "original");
-    Envelope v_row = Envelope(v_item, new List<Item>());
-    v_row.e_items?.add(v_item);
-    return v_row;
+Envelope payload(int64 idValue) {
+    Item itemValue = Item(idValue, "original");
+    Envelope rowValue = Envelope(itemValue, new List<Item>());
+    rowValue.itemsChild?.add(itemValue);
+    return rowValue;
 }
 ```
 
@@ -35,8 +37,7 @@ The [complete example](../../tests/language/records/struct_data_tests.py) sends
 still reads the original entry. See [channel snapshots](../concurrency/channels.md#using-channels)
 for the byte budget, cancellation and receive rules.
 
-* A public `v_` field holds a scalar, string, enum, flags, another record or
-  a supported nullable value. An `e_` field owns a list, map or set.
+* A public value field holds a scalar, string, enum, flags or another record. An `embed` field owns a list, map or set.
   Check every element, key and value recursively. Nested collections use
   `embed`. Ordinary key and element restrictions still apply.
 * No weak references, class instances, interface references, native
@@ -51,7 +52,7 @@ for the byte budget, cancellation and receive rules.
   and generic record declarations are errors.
 * Keep classes and records separate in both directions. Class fields,
   including private, static and weak collection fields, cannot contain a
-  record at any depth. This includes nullable records, map keys and set
+  record at any depth. This includes nested records, map keys and set
   elements. A concrete record field is invalid even in an unused generic
   class. A typed channel endpoint holds a handle and stores no message.
   A receive result includes its payload. Receive a record in a top-level
@@ -78,22 +79,22 @@ For a single number or text result, return that value directly.
 import std.console { print };
 
 class Bag {
-    List<int64> e_items;
-    constructor() { this.e_items = new List<int64>(); }
+    embed List<int64> itemsChild;
+    constructor() { this.itemsChild = new List<int64>(); }
 }
 
 class Holder {
-    Bag e_bag;
-    constructor() { this.e_bag = new Bag(); }
-    void add() { this?.e_bag?.e_items?.add(1); }
+    embed Bag bag;
+    constructor() { this.bag = new Bag(); }
+    void add() { this?.bag?.itemsChild?.add(1); }
 }
 
 void main() {
-    Holder s_h = new Holder();
-    s_h.add();
-    print(s_h.e_bag?.e_items?.count() ?? 0);
-    s_h.e_bag?.e_items?.add(2);
-    print(s_h.e_bag?.e_items?.count() ?? 0);
+    own Holder h = new Holder();
+    h.add();
+    print(h.bag?.itemsChild?.count() ?? 0);
+    h.bag?.itemsChild?.add(2);
+    print(h.bag?.itemsChild?.count() ?? 0);
 }
 ```
 

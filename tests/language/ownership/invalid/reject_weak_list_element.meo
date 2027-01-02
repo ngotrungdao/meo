@@ -2,8 +2,8 @@ class Item {}
 class Other {}
 
 void main() {
-    List<weak Item> s_items = new List<weak Item>();
-    Other s_other = new Other();
-    Other w_other = s_other;
-    s_items.add(w_other);
+    own List<weak Item> items = new List<weak Item>();
+    own Other otherOwner = new Other();
+    weak Other otherView = &otherOwner;
+    items.add(otherView);
 }

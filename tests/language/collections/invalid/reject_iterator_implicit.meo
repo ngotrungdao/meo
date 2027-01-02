@@ -1,10 +1,10 @@
 class Source {}
 class Cursor {
-    constructor(Source w_source) {}
+    constructor(weak Source sourceView) {}
     bool moveNext() { return false; }
     int64 current() { return 0; }
 }
 void main() {
-    Source s_source = new Source();
-    for (int64 v_item in s_source) {}
+    own Source sourceOwner = new Source();
+    for (int64 itemValue in sourceOwner) {}
 }

@@ -1,18 +1,18 @@
 import std.console { print };
-extern "C" int64 checkCopy(int64 v_mode, c_reply<(copy string), copy string> v_policy);
-extern "C" int64 exercise(int64 v_mode);
-string echo(string v_text) { return v_text; }
+extern "C" int64 checkCopy(int64 modeValue, c_reply<(copy string), copy string> policyValue);
+extern "C" int64 exercise(int64 modeValue);
+string echo(string textValue2) { return textValue2; }
 
 void main() {
     unsafe {
         if (checkCopy(0, echo) != 42 || exercise(1) != 42) { return; }
         {
-            Task<void> s_child = async { unsafe { exercise(2); } };
+            own Task<void> childOwner = async { unsafe { exercise(2); } };
             yield();
         }
         yield();
         {
-            Task<void> s_second = async { unsafe { exercise(4); } };
+            own Task<void> secondOwner = async { unsafe { exercise(4); } };
             yield();
         }
         yield();

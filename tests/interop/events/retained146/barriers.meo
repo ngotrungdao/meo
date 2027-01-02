@@ -1,50 +1,50 @@
-extern "C" NativePtr provider_start(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
-extern "C" void provider_stop(NativePtr v_handle);
-extern "C" void record_delivery(int64 v_value);
+extern "C" NativePtr provider_start(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);
+extern "C" void provider_stop(NativePtr handleValue);
+extern "C" void record_delivery(int64 valueData);
 extern "C" void fail_registration();
 extern "C" void check_refund();
-extern "C" void checkpoint(int64 v_step);
+extern "C" void checkpoint(int64 stepValue);
 
 exception HandlerError {}
 
-void receive(int64 v_value) {
-    unsafe { record_delivery(v_value); }
-    if (v_value == -7) { throw HandlerError(); }
+void receive(int64 valueData) {
+    unsafe { record_delivery(valueData); }
+    if (valueData == -7) { throw HandlerError(); }
 }
 
 void main() {
     unsafe {
-        NativeCallback s_failed = new NativeCallback(provider_start, provider_stop, receive);
-        if (s_failed.isOpen() || s_failed.dispatchAsync()) { checkpoint(-1); }
-        s_failed.close();
+        own NativeCallback failedOwner = new NativeCallback(provider_start, provider_stop, receive);
+        if (failedOwner.isOpen() || failedOwner.dispatchAsync()) { checkpoint(-1); }
+        failedOwner.close();
         checkpoint(0);
         try {
             fail_registration();
-            NativeCallback s_oom = new NativeCallback(provider_start, provider_stop, receive);
+            own NativeCallback oomOwner = new NativeCallback(provider_start, provider_stop, receive);
             checkpoint(-1);
-        } catch (OutOfMemoryException v_memory) {
+        } catch (OutOfMemoryException memory) {
             check_refund();
         }
 
-        NativeCallback s_burst = new NativeCallback(provider_start, provider_stop, receive);
-        if (!s_burst.isOpen() || !s_burst.dispatchAsync()) { checkpoint(-1); }
+        own NativeCallback burst = new NativeCallback(provider_start, provider_stop, receive);
+        if (!burst.isOpen() || !burst.dispatchAsync()) { checkpoint(-1); }
         try {
-            s_burst.dispatchAsync();
+            burst.dispatchAsync();
             checkpoint(-1);
-        } catch (HandlerError v_error) {
+        } catch (HandlerError errorValue) {
             checkpoint(1);
         }
-        if (!s_burst.dispatchAsync()) { checkpoint(-1); }
+        if (!burst.dispatchAsync()) { checkpoint(-1); }
         checkpoint(2);
-        s_burst.close();
-        s_burst.close();
-        if (s_burst.dispatchAsync()) { checkpoint(-1); }
+        burst.close();
+        burst.close();
+        if (burst.dispatchAsync()) { checkpoint(-1); }
     }
     {
-        Task<void> s_cancel = async {
+        own Task<void> cancel = async {
             unsafe {
-                NativeCallback s_wait = new NativeCallback(provider_start, provider_stop, receive);
-                s_wait.dispatchAsync();
+                own NativeCallback wait = new NativeCallback(provider_start, provider_stop, receive);
+                wait.dispatchAsync();
                 checkpoint(-1);
             }
         };
@@ -54,17 +54,17 @@ void main() {
     yield();
     unsafe {
         checkpoint(4);
-        NativeCallback s_late = new NativeCallback(provider_start, provider_stop, receive);
+        own NativeCallback late = new NativeCallback(provider_start, provider_stop, receive);
         checkpoint(5);
-        s_late.close();
-        s_late.close();
-        if (s_late.isOpen() || s_late.dispatchAsync()) { checkpoint(-1); }
+        late.close();
+        late.close();
+        if (late.isOpen() || late.dispatchAsync()) { checkpoint(-1); }
         checkpoint(6);
     }
-    Task<void> s_shutdown = async {
+    own Task<void> shutdownOwner = async {
         unsafe {
-            NativeCallback s_final = new NativeCallback(provider_start, provider_stop, receive);
-            s_final.dispatchAsync();
+            own NativeCallback finalOwner = new NativeCallback(provider_start, provider_stop, receive);
+            finalOwner.dispatchAsync();
             checkpoint(-1);
         }
     };

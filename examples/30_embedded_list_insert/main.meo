@@ -1,18 +1,18 @@
 import std.console { print };
 class Item {
-    string v_name;
+    string name;
 
-    constructor(string v_name) {
-        this.v_name = v_name;
+    constructor(string name) {
+        this.name = name;
     }
 }
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    s_items.add(new Item("Bình"));
-    s_items.add(new Item("Đào"));
-    s_items.insertAt(1, new Item("An"));
-    for (Item w_item in s_items) {
-        print(w_item?.v_name ?? "");
+    own List<embed Item> items = new List<embed Item>();
+    items.add(new Item("Bình"));
+    items.add(new Item("Đào"));
+    items.insertAt(1, new Item("An"));
+    for (weak Item item in items) {
+        print(item?.name ?? "");
     }
 }

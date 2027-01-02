@@ -1,36 +1,36 @@
-import std.console { print }; class Item { Item e_child; }
+import std.console { print }; class Item { embed List<embed Item> children = new List<embed Item>(); }
 class Box {
-    Map<int64, embed Item> e_owned;
-    Map<weak Item, string> e_index;
+    embed Map<int64, embed Item> ownedChild = new Map<int64, embed Item>();
+    embed Map<weak Item, string> index = new Map<weak Item, string>();
 }
 
 void main() {
-    Box s_box = new Box();
-    s_box.e_owned = new Map<int64, embed Item>();
-    s_box.e_index = new Map<weak Item, string>();
-    s_box.e_owned?.insert(1, new Item());
-    s_box.e_owned?.insert(2, new Item());
-    Item w_first = s_box.e_owned?.[1];
-    Item w_second = s_box.e_owned?.[2];
-    w_first?.e_child = new Item();
-    Item w_child = w_first?.e_child;
-    s_box.e_index?.insert(w_child, "child");
-    s_box.e_index?.insert(w_second, "second");
+    own Box boxOwner = new Box();
+    boxOwner.ownedChild = new Map<int64, embed Item>();
+    boxOwner.index = new Map<weak Item, string>();
+    boxOwner.ownedChild?.insert(1, new Item());
+    boxOwner.ownedChild?.insert(2, new Item());
+    weak Item firstView = boxOwner.ownedChild?.[1];
+    weak Item secondView = boxOwner.ownedChild?.[2];
+    firstView?.children?.add(new Item());
+    weak Item childView = firstView?.children?.[0];
+    boxOwner.index?.insert(childView, "child");
+    boxOwner.index?.insert(secondView, "second");
 
-    int64 v_seen = 0;
-    for (Item w_key, string v_value in s_box.e_index) {
-        v_seen = v_seen + 1;
-        if (v_value == "child") {
-            s_box.e_owned?.remove(1);
-            print(w_key == null && w_child == null && w_first == null);
+    int64 seen = 0;
+    for (weak Item keyView, string valueData in boxOwner.index) {
+        seen = seen + 1;
+        if (valueData == "child") {
+            boxOwner.ownedChild?.remove(1);
+            print(keyView == null && childView == null && firstView == null);
         }
     }
-    print(v_seen == 2 && (s_box.e_index?.count() ?? 0) == 1 && w_second != null);
+    print(seen == 2 && (boxOwner.index?.count() ?? 0) == 1 && secondView != null);
 
-    s_box.e_index = null;
-    print(w_second != null);
-    s_box.e_index = new Map<weak Item, string>();
-    s_box.e_index?.insert(w_second, "second");
-    s_box.e_owned?.clear();
-    print(w_second == null && (s_box.e_index?.isEmpty() ?? false));
+    boxOwner.index = new Map<weak Item, string>();
+    print(secondView != null);
+    boxOwner.index = new Map<weak Item, string>();
+    boxOwner.index?.insert(secondView, "second");
+    boxOwner.ownedChild?.clear();
+    print(secondView == null && (boxOwner.index?.isEmpty() ?? false));
 }

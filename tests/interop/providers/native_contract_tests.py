@@ -34,38 +34,38 @@ int64_t readFrame(void *data, int64_t capacity) {
 }
 """
 API = """
-extern "C" int64 readFrame(nativebuffer v_data, int64 v_capacity);
-public exception ReadError { int64 v_primary; int64 v_secondary; }
-public string? read(int64 v_mode) {
-    NativeBuffer s_frame = new NativeBuffer(6);
-    s_frame[0] = v_mode;
-    int64 v_size = 0;
-    unsafe { v_size = readFrame(s_frame, s_frame.count()); }
-    if (v_size < 4 || v_size > s_frame.count()) { throw ReadError(-1, 0); }
-    int64 v_count = s_frame[3];
-    if (v_count != v_size - 4 || s_frame[0] > 1 || (s_frame[0] == 1 && v_count != 0)) {
+extern "C" int64 readFrame(nativebuffer dataValue, int64 capacityValue);
+public exception ReadError { int64 primary; int64 secondary; }
+public string? read(int64 modeValue) {
+    own NativeBuffer frameOwner = new NativeBuffer(6);
+    frameOwner[0] = modeValue;
+    int64 sizeValue = 0;
+    unsafe { sizeValue = readFrame(frameOwner, frameOwner.count()); }
+    if (sizeValue < 4 || sizeValue > frameOwner.count()) { throw ReadError(-1, 0); }
+    int64 countValue = frameOwner[3];
+    if (countValue != sizeValue - 4 || frameOwner[0] > 1 || (frameOwner[0] == 1 && countValue != 0)) {
         throw ReadError(-1, 0);
     }
-    if (s_frame[1] != 0 || s_frame[2] != 0) {
-        throw ReadError(s_frame[1], s_frame[2]);
+    if (frameOwner[1] != 0 || frameOwner[2] != 0) {
+        throw ReadError(frameOwner[1], frameOwner[2]);
     }
-    if (s_frame[0] == 1) { return null; }
-    return s_frame.readUtf8(4, v_count);
+    if (frameOwner[0] == 1) { return null; }
+    return frameOwner.readUtf8(4, countValue);
 }
 """
 CLIENT = """
-void check(int64 v_mode) {
-    string? v_previous = "old";
-    try { v_previous = frames.read(v_mode); }
-    catch (frames.ReadError v_error) {
-        print(v_error.v_primary);
-        print(v_error.v_secondary);
+void check(int64 modeValue) {
+    string? previous = "old";
+    try { previous = frames.read(modeValue); }
+    catch (frames.ReadError errorValue) {
+        print(errorValue.primary);
+        print(errorValue.secondary);
     }
-    print(v_previous ?? "EOF");
+    print(previous ?? "EOF");
 }
 void main() {
-    int64 v_i = 0;
-    while (v_i < 9) { check(v_i); v_i = v_i + 1; }
+    int64 iValue = 0;
+    while (iValue < 9) { check(iValue); iValue = iValue + 1; }
     print("done");
 }
 """

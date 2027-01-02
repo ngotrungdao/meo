@@ -1,5 +1,5 @@
 import std.console { print };
-int64 choose(bool? v_flag) {
-    switch (v_flag) { case true: return 1; case false: return 2; }
+int64 choose(int64 flagValue) {
+    switch (flagValue) { case 1: return 1; case 2: return 2; }
 }
-void main() { print(choose(null)); }
+void main() { print(choose(0)); }

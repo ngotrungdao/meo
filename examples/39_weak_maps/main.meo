@@ -1,16 +1,16 @@
 import std.console { print };
-class Person { string v_name; }
+class Person { string name; }
 
 void main() {
-    Map<string, weak Person> s_people = new Map<string, weak Person>();
+    own Map<string, weak Person> people = new Map<string, weak Person>();
     {
-        Person s_person = new Person();
-        Person w_person = s_person;
-        s_person.v_name = "Bình";
-        s_people.insert("bình", w_person);
-        print(s_people["bình"]?.v_name ?? "");
+        own Person person = new Person();
+        weak Person personView = &person;
+        person.name = "Bình";
+        people.insert("bình", personView);
+        print(people["bình"]?.name ?? "");
     }
-    print(s_people.containsKey("bình"));
-    print(s_people["bình"] == null);
-    print(s_people.removeExpired());
+    print(people.containsKey("bình"));
+    print(people["bình"] == null);
+    print(people.removeExpired());
 }

@@ -1,42 +1,42 @@
 import std.console { print };
 class Range iterates RangeCursor {
-    int64 _v_start;
-    int64 _v_end;
-    constructor(int64 v_start, int64 v_end) {
-        this._v_start = v_start;
-        this._v_end = v_end;
+    int64 _start;
+    int64 _end;
+    constructor(int64 startValue, int64 endValue) {
+        this._start = startValue;
+        this._end = endValue;
     }
-    int64 start() { return this?._v_start; }
-    int64 end() { return this?._v_end; }
+    int64 start() { return this?._start; }
+    int64 end() { return this?._end; }
 }
 class RangeCursor {
-    int64 _v_next;
-    int64 _v_limit;
-    int64 _v_item;
-    constructor(Range w_range) {
-        this._v_next = w_range?.start() ?? 0;
-        this._v_limit = w_range?.end() ?? 0;
+    int64 _next;
+    int64 _limit;
+    int64 _item;
+    constructor(weak Range range) {
+        this._next = range?.start() ?? 0;
+        this._limit = range?.end() ?? 0;
     }
     bool moveNext() {
-        if (this?._v_next >= this?._v_limit) { return false; }
-        this?._v_item = this?._v_next;
-        this?._v_next = this?._v_next + 1;
+        if (this?._next >= this?._limit) { return false; }
+        this?._item = this?._next;
+        this?._next = this?._next + 1;
         return true;
     }
-    int64 current() { return this?._v_item; }
+    int64 current() { return this?._item; }
 }
 void main() {
-    Range s_numbers = new Range(1, 5);
-    for (int64 v_number in s_numbers) {
-        print(v_number);
+    own Range numbers = new Range(1, 5);
+    for (int64 number in numbers) {
+        print(number);
     }
-    Range s_empty = new Range(3, 3);
-    for (int64 v_unused in s_empty) { print("unexpected"); }
-    int64 v_pairs = 0;
-    for (int64 v_left in s_numbers) {
-        for (int64 v_right in s_numbers) {
-            if (v_left < v_right) { v_pairs = v_pairs + 1; }
+    own Range empty = new Range(3, 3);
+    for (int64 unused in empty) { print("unexpected"); }
+    int64 pairs = 0;
+    for (int64 left in numbers) {
+        for (int64 right in numbers) {
+            if (left < right) { pairs = pairs + 1; }
         }
     }
-    print(v_pairs);
+    print(pairs);
 }

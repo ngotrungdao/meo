@@ -152,13 +152,13 @@ def exercise(tool, cc, root, library, names):
     src, out, exe = root / "probe.meo", root / "program.c", root / "program.exe"
     scalar = (FIXTURES / "language/expressions/runtime/phase96_scalar.meo").read_text(encoding="utf-8")
     live = scalar.rsplit("}", 1)[0] + """
-    List<string> s_parts = new List<string>();
-    s_parts.add("a"); s_parts.add("b");
-    check(s_parts.join("-") == "a-b");
-    check(`${null}${v_d.toString()}` == "null" + v_d.toString());
+    own List<string> parts = new List<string>();
+    parts.add("a"); parts.add("b");
+    check(parts.join("-") == "a-b");
+    check(`${null}${dValue.toString()}` == "null" + dValue.toString());
 }"""
-    dead = """void unused() { string v_x = `${true}`; List<string> s_l = new List<string>();
-    s_l.join("-"); } void main() { "a".count("b"); }"""
+    dead = """void unused() { string xValue = `${true}`; own List<string> l = new List<string>();
+    l.join("-"); } void main() { "a".count("b"); }"""
     for program, required in [(live, True), (dead, False)]:
         src.write_text(program, encoding="utf-8")
         for embedded in (False, True):

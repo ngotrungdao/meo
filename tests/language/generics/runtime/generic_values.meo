@@ -1,45 +1,47 @@
-import std.console { print }; T identity<T : value>(T v_input) {
-    T v_copy = v_input;
-    return v_copy;
+import std.console { print }; T identity<T : value>(T inputValue) {
+    T copyValue = inputValue;
+    return copyValue;
 }
 
-T first<T : value, U : value>(T v_input, {U v_unused}) {
-    return identity<T>(v_input);
+T first<T : value, U : value>(T inputValue, {U unusedValue}) {
+    return identity<T>(inputValue);
 }
 
-T recurse<T : value>(T v_input, int64 v_depth) {
-    T v_copy = v_input;
-    if (v_depth == 0) { return v_copy; }
-    return recurse<T>(v_copy, v_depth - 1);
+T recurse<T : value>(T inputValue, int64 depthValue) {
+    T copyValue = inputValue;
+    if (depthValue == 0) { return copyValue; }
+    return recurse<T>(copyValue, depthValue - 1);
 }
 
-string render<T : value>(T v_input) {
-    return `copied:${identity<T>(v_input)}`;
+string render<T : value>(T inputValue) {
+    return `copied:${identity<T>(inputValue)}`;
 }
 
-string create_text(int64 v_number) {
-    return `managed text:${v_number}`;
+string create_text(int64 numberValue) {
+    return `managed text:${numberValue}`;
 }
 
 void main() {
+    own Map<int64,string> missingNames = new Map<int64,string>();
+    own Map<int64,int64> missingNumbers = new Map<int64,int64>();
     print(identity<int64>(9) == 9);
     print(identity<bool>(true));
     print(identity<float32>(1.5) == 1.5);
     print(identity<float64>(2.5) == 2.5);
-    print((identity<int64?>(null) ?? 7) == 7);
+    print((identity<int64>(missingNumbers[0] ?? 7)) == 7);
     print((1 < 2) && (3 > (2)));
-    int64 v_source = (3);
-    int64 v_copy = identity<int64>(v_source);
-    v_copy = 10;
-    print(v_source == 3 && v_copy == 10);
+    int64 sourceValue = (3);
+    int64 copyValue = identity<int64>(sourceValue);
+    copyValue = 10;
+    print(sourceValue == 3 && copyValue == 10);
 
-    string v_text = create_text(123);
-    string v_result = first<string, string>(recurse<string>(v_text, 3),
-                                            v_unused = create_text(456));
-    print(v_result == "managed text:123");
-    print(first<string, int64>(v_result, v_unused = identity<int64>(12) / 3 + 2) == v_text);
-    print(render<string>(v_result) == "copied:managed text:123");
-    print(identity<string?>(v_text) == "managed text:123");
-    print(identity<string?>(null) == null);
+    string textValue2 = create_text(123);
+    string resultValue = first<string, string>(recurse<string>(textValue2, 3),
+                                            unusedValue = create_text(456));
+    print(resultValue == "managed text:123");
+    print(first<string, int64>(resultValue, unusedValue = identity<int64>(12) / 3 + 2) == textValue2);
+    print(render<string>(resultValue) == "copied:managed text:123");
+    print(identity<string>(textValue2) == "managed text:123");
+    print(identity<string>(missingNames[0] ?? "") == "");
     identity<string>(create_text(789));
 }

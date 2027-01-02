@@ -1,3 +1,3 @@
-interface Reader { T read<T : unmanaged>(T v_x); }
-class Test implements Reader { T read<T : message>(T v_x) { return v_x; } }
+interface Reader { T read<T : unmanaged>(T xValue); }
+class Test implements Reader { T read<T : message>(T xValue) { return xValue; } }
 void main() {}

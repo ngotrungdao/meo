@@ -1,7 +1,7 @@
-import std.console { print }; interface Numeric { T identity<T : integer>(T v_value); }
-class Example implements Numeric { T identity<T : integer>(T v_value) { return v_value; } }
+import std.console { print }; interface Numeric { T identity<T : integer>(T valueData); }
+class Example implements Numeric { T identity<T : integer>(T valueData) { return valueData; } }
 void main() {
-    Example s_example = new Example();
-    Numeric w_example = s_example;
-    print(w_example?.identity<float64>(1.5));
+    own Example example = new Example();
+    weak Numeric exampleView = &example;
+    print(exampleView?.identity<float64>(1.5));
 }

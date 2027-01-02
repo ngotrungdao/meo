@@ -13,7 +13,7 @@
 - These examples are legal identifiers:
 
 ```meo
-v_đôi_mắt
+đôi_mắt
 _private
 số2
 ```
@@ -37,13 +37,13 @@ The exact documentation-comment behavior remains to be specified.
 ## Sample program
 
 ```meo
-int64 v_đôi_mắt = 23;
+int64 đôi_mắt = 23;
 
 int64 trả_tiền_thối() {
-    return v_đôi_mắt;
+    return đôi_mắt;
 }
 
-`Có ${v_đôi_mắt} đôi mắt.`
+`Có ${đôi_mắt} đôi mắt.`
 ```
 
 ## Statement terminators
@@ -54,7 +54,7 @@ Simple statements end with a required semicolon (`;`). This includes variable de
 
 | Unsupported form | Supported alternative |
 |---|---|
-| Arithmetic compound assignment, postfix increment, chained assignments and assignments inside expressions | Write separate statements such as `v_n = v_n + 1;`. Nullable destinations also support `??=`. |
+| Arithmetic compound assignment, postfix increment, chained assignments and assignments inside expressions | Write separate statements such as `nValue = nValue + 1;`. Weak destinations also support `??=`. |
 | Ternary `?:` | Use an `if` statement or an exhaustive switch expression. |
 | C-style `for` and `do`/`while` | Use `for ... in` for iteration or `while` for a condition. |
 | Default or variadic parameters and overloads distinguished only by type | Supply all arguments. Top-level functions, class methods and class constructors may [overload by arity](functions.md#function-overloads-and-named-parameters). |

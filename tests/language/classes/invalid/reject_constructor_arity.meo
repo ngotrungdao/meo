@@ -1,7 +1,7 @@
 class Node {
-    constructor(int64 v_value) {}
+    constructor(int64 valueData) {}
 }
 
 void main() {
-    Node s_node = new Node();
+    own Node nodeOwner = new Node();
 }

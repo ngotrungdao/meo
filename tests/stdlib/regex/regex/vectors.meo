@@ -5,29 +5,29 @@ import std.regex;
 import std.testing;
 import std.text;
 
-void span(regex.Span w_value, int64 v_start, int64 v_end) {
-    testing.check(w_value?.v_matched == true, "missing span");
-    testing.equal(v_start, w_value?.v_start ?? -1);
-    testing.equal(v_end, w_value?.v_end ?? -1);
+void span(weak regex.Span valueView, int64 startValue, int64 endValue) {
+    testing.check(valueView?.matched == true, "missing span");
+    testing.equal(startValue, valueView?.startValue ?? -1);
+    testing.equal(endValue, valueView?.endValue ?? -1);
 }
 
-void invalid(string v_source, string v_reason, int64 v_at) {
+void invalid(string sourceValue, string reasonValue, int64 atValue) {
     try {
-        regex.Pattern s_invalid = new regex.Pattern(v_source);
-        throw testing.AssertionError("accepted " + v_source);
-    } catch (regex.PatternError v_error) {
-        testing.equalText(v_reason, v_error.v_reason);
-        testing.equal(v_at, v_error.v_offset);
+        own regex.Pattern invalidOwner = new regex.Pattern(sourceValue);
+        throw testing.AssertionError("accepted " + sourceValue);
+    } catch (regex.PatternError errorValue) {
+        testing.equalText(reasonValue, errorValue.reasonValue);
+        testing.equal(atValue, errorValue.offsetValue);
     }
 }
 
-void over(string v_source, string v_reason, int64 v_at) {
+void over(string sourceValue, string reasonValue, int64 atValue) {
     try {
-        regex.Pattern s_invalid = new regex.Pattern(v_source);
+        own regex.Pattern invalidOwner = new regex.Pattern(sourceValue);
         throw testing.AssertionError("missing limit");
-    } catch (regex.LimitError v_error) {
-        testing.equalText(v_reason, v_error.v_reason);
-        testing.equal(v_at, v_error.v_offset);
+    } catch (regex.LimitError errorValue) {
+        testing.equalText(reasonValue, errorValue.reasonValue);
+        testing.equal(atValue, errorValue.offsetValue);
     }
 }
 
@@ -55,30 +55,30 @@ void rejected() {
     over("(?:".repeat(65), "nesting", 192);
     over("()".repeat(33), "captures", 64);
     // 4095 literals plus accept, exactly 16384 UTF-8 bytes.
-    string v_exact = "(?:" + "🙂".repeat(4095) + ")";
-    regex.Pattern s_exact = new regex.Pattern(v_exact);
-    over(v_exact + "a", "pattern bytes", 0);
+    string exact = "(?:" + "🙂".repeat(4095) + ")";
+    own regex.Pattern exactOwner = new regex.Pattern(exact);
+    over(exact + "a", "pattern bytes", 0);
     over("a".repeat(4096), "instructions", 4095);
-    regex.Pattern s_depth = new regex.Pattern("(?:".repeat(64) + "x" + ")".repeat(64));
-    testing.check(s_depth.matches("x"), "nesting boundary");
-    regex.Pattern s_groups = new regex.Pattern("()".repeat(32));
-    testing.check(s_groups.matches(""), "capture boundary");
-    regex.Pattern s_repeat = new regex.Pattern("a{1000}");
+    own regex.Pattern depth = new regex.Pattern("(?:".repeat(64) + "x" + ")".repeat(64));
+    testing.check(depth.matches("x"), "nesting boundary");
+    own regex.Pattern groupsOwner = new regex.Pattern("()".repeat(32));
+    testing.check(groupsOwner.matches(""), "capture boundary");
+    own regex.Pattern repeatOwner = new regex.Pattern("a{1000}");
     // 32 groups * 3 instructions, 3999 literals and the accept instruction.
-    regex.Pattern s_max = new regex.Pattern("()".repeat(32) + "a{1000}".repeat(3) + "a{999}");
-    regex.Pattern w_max = s_max;
-    regex.Results s_miss = new regex.Results(w_max, "", 0);
-    testing.equal(0, s_miss.count());
+    own regex.Pattern maxOwner = new regex.Pattern("()".repeat(32) + "a{1000}".repeat(3) + "a{999}");
+    weak regex.Pattern maxView = &maxOwner;
+    own regex.Results miss = new regex.Results(maxView, "", 0);
+    testing.equal(0, miss.count());
 }
 
 void unicodeCases() {
-    regex.Span s_span = new regex.Span();
-    regex.Span w_span = s_span;
-    regex.Pattern s_letters = new regex.Pattern("\\p{L}+");
-    testing.check(s_letters.matches("ViệtNamÉΩ界"), "letters");
-    testing.check(!s_letters.matches("é"), "no normalization");
-    testing.check(s_letters.find("🙂 Việt12", w_span) == true, "missing span");
-    span(w_span, 2, 6);
+    own regex.Span spanOwner = new regex.Span();
+    weak regex.Span spanView = &spanOwner;
+    own regex.Pattern lettersOwner = new regex.Pattern("\\p{L}+");
+    testing.check(lettersOwner.matches("ViệtNamÉΩ界"), "letters");
+    testing.check(!lettersOwner.matches("é"), "no normalization");
+    testing.check(lettersOwner.find("🙂 Việt12", spanView) == true, "missing span");
+    span(spanView, 2, 6);
     testing.check(regex.matches("٣३", "\\p{Nd}+"), "decimal digits");
     testing.check(!regex.matches("٣", "\\d"), "ASCII digit");
     testing.check(regex.matches("🙂", "\\P{L}"), "inverse property");
@@ -89,226 +89,226 @@ void unicodeCases() {
     testing.check(regex.matches("🙂a", "\\u{1F642}\\x61"), "scalar escapes");
     testing.check(regex.matches("\n\t", "\\n\\t"), "control");
     testing.check(regex.matches("[x].", "\\[x\\]\\."), "escaped literals");
-    string v_nul = (0).toChar4().toString();
-    testing.check(regex.matches("a" + v_nul + "b", "a.b"), "embedded NUL");
-    regex.Pattern s_end = new regex.Pattern("a$");
-    testing.check(s_end.find("a\n", w_span) == false, "strict end");
+    string nul = (0).toChar4().toString();
+    testing.check(regex.matches("a" + nul + "b", "a.b"), "embedded NUL");
+    own regex.Pattern endOwner = new regex.Pattern("a$");
+    testing.check(endOwner.find("a\n", spanView) == false, "strict end");
     testing.check(!regex.matches("\r\n", ".."), "dot excludes line feed");
-    regex.Pattern s_mark = new regex.Pattern("́");
-    testing.check(s_mark.find("🙂é", w_span) == true, "missing span");
-    span(w_span, 2, 3);
+    own regex.Pattern markOwner = new regex.Pattern("́");
+    testing.check(markOwner.find("🙂é", spanView) == true, "missing span");
+    span(spanView, 2, 3);
 }
 
 // The constructor's pattern and input die while the saved result remains accessible.
 class Saved {
-    regex.Results e_result;
-    regex.Pattern w_pattern;
+    embed regex.Results resultChild;
+    weak regex.Pattern patternView;
     constructor() {
-        string v_input = "🙂é xé";
-        regex.Pattern s_pattern = new regex.Pattern("(?<opt>x)?(é)");
-        regex.Pattern w_ref_pattern = s_pattern;
-        this.w_pattern = s_pattern;
-        this.e_result = new regex.Results(w_ref_pattern, v_input, 2);
-        testing.check(!s_pattern.matches(""), "reuse after scan");
+        string inputValue = "🙂é xé";
+        own regex.Pattern patternOwner = new regex.Pattern("(?<opt>x)?(é)");
+        weak regex.Pattern ref_pattern = &patternOwner;
+        this.patternView = &patternOwner;
+        this.resultChild = new regex.Results(ref_pattern, inputValue, 2);
+        testing.check(!patternOwner.matches(""), "reuse after scan");
     }
 }
 
 void captures() {
-    regex.Span s_span = new regex.Span();
-    regex.Span w_span = s_span;
-    Saved s_owner = new Saved();
-    testing.check(s_owner.w_pattern == null, "result retained pattern");
-    testing.check(s_owner.e_result?.named(0, "opt", w_span) == false, "missing name");
-    testing.check(s_owner.e_result?.named(1, "opt", w_span) == true, "missing span");
-    span(w_span, 3, 4);
-    testing.check(s_owner.e_result?.group(0, 2, w_span) == true, "missing span");
-    span(w_span, 1, 2);
-    testing.equalText("xé", s_owner.e_result?.text(1, 0) ?? "");
-    testing.check(s_owner.e_result?.text(0, 1) == null, "unmatched capture");
+    own regex.Span spanOwner = new regex.Span();
+    weak regex.Span spanView = &spanOwner;
+    own Saved ownerData = new Saved();
+    testing.check(ownerData.patternView == null, "result retained pattern");
+    testing.check(ownerData.resultChild?.named(0, "opt", spanView) == false, "missing name");
+    testing.check(ownerData.resultChild?.named(1, "opt", spanView) == true, "missing span");
+    span(spanView, 3, 4);
+    testing.check(ownerData.resultChild?.group(0, 2, spanView) == true, "missing span");
+    span(spanView, 1, 2);
+    testing.equalText("xé", ownerData.resultChild?.text(1, 0) ?? "");
+    testing.check(ownerData.resultChild?.text(0, 1) == null, "unmatched capture");
     try {
-        regex.Results s_bad = new regex.Results(s_owner.w_pattern, "", 1);
+        own regex.Results badOwner = new regex.Results(ownerData.patternView, "", 1);
         throw testing.AssertionError("expired pattern");
-    } catch (regex.PatternError v_expired) {}
-    regex.Pattern s_empty = new regex.Pattern("(a*)b");
-    regex.Pattern w_empty = s_empty;
-    regex.Results s_result = new regex.Results(w_empty, "b", 1);
-    testing.check(s_result.group(0, 1, w_span) == true, "missing span");
-    span(w_span, 0, 0);
-    testing.equalText("", s_result.text(0, 1) ?? "missing");
-    try { s_result.group(0, 2, w_span); throw testing.AssertionError("bad group"); }
-    catch (regex.PatternError v_bad) {}
-    try { s_result.named(0, "missing", w_span); throw testing.AssertionError("bad name"); }
-    catch (regex.PatternError v_missing) {}
-    regex.Pattern s_repeat = new regex.Pattern("(?<n>[0-9]){2}");
-    regex.Pattern w_repeat = s_repeat;
-    regex.Results s_pair = new regex.Results(w_repeat, "42", 1);
-    testing.check(s_pair.named(0, "n", w_span) == true, "missing span");
-    span(w_span, 1, 2);
+    } catch (regex.PatternError expiredValue) {}
+    own regex.Pattern emptyOwner = new regex.Pattern("(a*)b");
+    weak regex.Pattern emptyView = &emptyOwner;
+    own regex.Results resultOwner = new regex.Results(emptyView, "b", 1);
+    testing.check(resultOwner.group(0, 1, spanView) == true, "missing span");
+    span(spanView, 0, 0);
+    testing.equalText("", resultOwner.text(0, 1));
+    try { resultOwner.group(0, 2, spanView); throw testing.AssertionError("bad group"); }
+    catch (regex.PatternError badValue) {}
+    try { resultOwner.named(0, "missing", spanView); throw testing.AssertionError("bad name"); }
+    catch (regex.PatternError missingValue) {}
+    own regex.Pattern repeatOwner = new regex.Pattern("(?<n>[0-9]){2}");
+    weak regex.Pattern repeatView = &repeatOwner;
+    own regex.Results pairOwner = new regex.Results(repeatView, "42", 1);
+    testing.check(pairOwner.named(0, "n", spanView) == true, "missing span");
+    span(spanView, 1, 2);
 }
 
 void outputs() {
-    regex.Pattern s_zero = new regex.Pattern("");
-    regex.Pattern w_zero = s_zero;
-    testing.equalText("-🙂-a-", s_zero.replaceAll("🙂a", "-", 8));
-    testing.equalText("-", s_zero.replaceAll("", "-", 1));
-    regex.Pattern s_comma = new regex.Pattern("(,)");
-    regex.Pattern w_comma = s_comma;
-    regex.Parts s_parts = new regex.Parts(w_comma, ",a,,", 4);
-    testing.equal(4, s_parts.count());
-    testing.equalText("", s_parts.at(0) + s_parts.at(2) + s_parts.at(3));
-    testing.equalText("a", s_parts.at(1));
-    regex.Parts s_boundaries = new regex.Parts(w_zero, "🙂a", 4);
-    testing.equal(4, s_boundaries.count());
-    testing.equalText("🙂", s_boundaries.at(1));
-    testing.equalText("a", s_boundaries.at(2));
+    own regex.Pattern zero = new regex.Pattern("");
+    weak regex.Pattern zeroView = &zero;
+    testing.equalText("-🙂-a-", zero.replaceAll("🙂a", "-", 8));
+    testing.equalText("-", zero.replaceAll("", "-", 1));
+    own regex.Pattern commaOwner = new regex.Pattern("(,)");
+    weak regex.Pattern comma = &commaOwner;
+    own regex.Parts parts = new regex.Parts(comma, ",a,,", 4);
+    testing.equal(4, parts.count());
+    testing.equalText("", parts.at(0) + parts.at(2) + parts.at(3));
+    testing.equalText("a", parts.at(1));
+    own regex.Parts boundaries = new regex.Parts(zeroView, "🙂a", 4);
+    testing.equal(4, boundaries.count());
+    testing.equalText("🙂", boundaries.at(1));
+    testing.equalText("a", boundaries.at(2));
     try {
-        regex.Parts s_short = new regex.Parts(w_comma, ",a,,", 3);
+        own regex.Parts shortOwner = new regex.Parts(comma, ",a,,", 3);
         throw testing.AssertionError("short split");
-    } catch (regex.LimitError v_short) {}
-    regex.Results s_none = new regex.Results(w_comma, "a", 0);
-    testing.equal(0, s_none.count());
+    } catch (regex.LimitError shortValue) {}
+    own regex.Results noneOwner = new regex.Results(comma, "a", 0);
+    testing.equal(0, noneOwner.count());
     try {
-        regex.Results s_shortResults = new regex.Results(w_comma, ",,", 1);
+        own regex.Results shortResults = new regex.Results(comma, ",,", 1);
         throw testing.AssertionError("short results");
-    } catch (regex.LimitError v_hits) {}
-    testing.equalText("$1,", s_comma.replaceFirst(",,", "$1", 3));
-    regex.Pattern s_words = new regex.Pattern("(?<letter>a)(b)?");
-    testing.equalText("ab-a-b-$ a-a--$", s_words.expandAll("ab a", "$0-${letter}-$2-$$", 64));
-    string v_previous = "prior";
+    } catch (regex.LimitError hitsValue) {}
+    testing.equalText("$1,", commaOwner.replaceFirst(",,", "$1", 3));
+    own regex.Pattern wordsOwner = new regex.Pattern("(?<letter>a)(b)?");
+    testing.equalText("ab-a-b-$ a-a--$", wordsOwner.expandAll("ab a", "$0-${letter}-$2-$$", 64));
+    string previous = "prior";
     try {
-        v_previous = s_words.expandAll("none", "$9", 64);
+        previous = wordsOwner.expandAll("none", "$9", 64);
         throw testing.AssertionError("unvalidated template");
-    } catch (regex.PatternError v_template) {}
+    } catch (regex.PatternError templateValue) {}
     try {
-        v_previous = s_words.replaceAll("aa", "🙂", 7);
+        previous = wordsOwner.replaceAll("aa", "🙂", 7);
         throw testing.AssertionError("short output");
-    } catch (regex.LimitError v_bytes) {}
-    testing.equalText("prior", v_previous);
-    testing.equalText("🙂🙂", s_words.replaceAll("aa", "🙂", 8));
+    } catch (regex.LimitError bytesValue) {}
+    testing.equalText("prior", previous);
+    testing.equalText("🙂🙂", wordsOwner.replaceAll("aa", "🙂", 8));
 }
 
 void priority() {
-    regex.Span s_span = new regex.Span();
-    regex.Span w_span = s_span;
-    regex.Pattern s_first = new regex.Pattern("(|a)*");
-    regex.Pattern w_first = s_first;
-    testing.check(s_first.find("a", w_span) == true, "missing span");
-    span(w_span, 0, 0);
-    regex.Results s_hits = new regex.Results(w_first, "a", 2);
-    testing.check(s_hits.group(0, 1, w_span) == true, "missing span");
-    span(w_span, 0, 0);
-    testing.check(s_hits.group(1, 1, w_span) == true, "missing span");
-    span(w_span, 1, 1);
-    testing.check(s_first.matches("a"), "full match must still accept a");
-    regex.Pattern s_lazy = new regex.Pattern("()*?");
-    regex.Pattern w_lazy = s_lazy;
-    regex.Results s_skip = new regex.Results(w_lazy, "", 1);
-    testing.check(s_skip.group(0, 1, w_span) == false, "lazy empty body was entered");
-    regex.Pattern s_greedy = new regex.Pattern("()*");
-    regex.Pattern w_greedy = s_greedy;
-    regex.Results s_enter = new regex.Results(w_greedy, "", 1);
-    testing.check(s_enter.group(0, 1, w_span) == true, "missing span");
-    span(w_span, 0, 0);
+    own regex.Span spanOwner = new regex.Span();
+    weak regex.Span spanView = &spanOwner;
+    own regex.Pattern firstOwner = new regex.Pattern("(|a)*");
+    weak regex.Pattern firstView = &firstOwner;
+    testing.check(firstOwner.find("a", spanView) == true, "missing span");
+    span(spanView, 0, 0);
+    own regex.Results hits = new regex.Results(firstView, "a", 2);
+    testing.check(hits.group(0, 1, spanView) == true, "missing span");
+    span(spanView, 0, 0);
+    testing.check(hits.group(1, 1, spanView) == true, "missing span");
+    span(spanView, 1, 1);
+    testing.check(firstOwner.matches("a"), "full match must still accept a");
+    own regex.Pattern lazyOwner = new regex.Pattern("()*?");
+    weak regex.Pattern lazyView = &lazyOwner;
+    own regex.Results skipOwner = new regex.Results(lazyView, "", 1);
+    testing.check(skipOwner.group(0, 1, spanView) == false, "lazy empty body was entered");
+    own regex.Pattern greedy = new regex.Pattern("()*");
+    weak regex.Pattern greedyView = &greedy;
+    own regex.Results enterOwner = new regex.Results(greedyView, "", 1);
+    testing.check(enterOwner.group(0, 1, spanView) == true, "missing span");
+    span(spanView, 0, 0);
 }
 
 void destinations() {
-    regex.Pattern s_sep = new regex.Pattern("(,)");
-    List<embed regex.Span> s_spans = new List<embed regex.Span>();
-    List<embed regex.Span> w_spans = s_spans;
-    s_spans.add(new regex.Span(8, 9));
+    own regex.Pattern sepOwner = new regex.Pattern("(,)");
+    own List<embed regex.Span> spansOwner = new List<embed regex.Span>();
+    weak List<embed regex.Span> spansView = &spansOwner;
+    spansOwner.add(new regex.Span(8, 9));
     try {
-        s_sep.appendSpans(",,", w_spans, 1);
+        sepOwner.appendSpans(",,", spansView, 1);
         throw testing.AssertionError("spans overflow");
-    } catch (regex.LimitError v_hits) {}
-    testing.equal(1, s_spans.count());
-    span(s_spans[0], 8, 9);
-    s_sep.appendSpans(",,", w_spans, 2);
-    testing.equal(5, s_spans.count());
-    span(s_spans[4], 1, 2);
-    List<string> s_fields = new List<string>();
-    List<string> w_fields = s_fields;
-    s_fields.add("sentinel");
+    } catch (regex.LimitError hitsValue) {}
+    testing.equal(1, spansOwner.count());
+    span(&spansOwner[0], 8, 9);
+    sepOwner.appendSpans(",,", spansView, 2);
+    testing.equal(5, spansOwner.count());
+    span(&spansOwner[4], 1, 2);
+    own List<string> fieldsOwner = new List<string>();
+    weak List<string> fieldsView = &fieldsOwner;
+    fieldsOwner.add("sentinel");
     try {
-        s_sep.appendParts("a,b,c", w_fields, 2);
+        sepOwner.appendParts("a,b,c", fieldsView, 2);
         throw testing.AssertionError("fields overflow");
-    } catch (regex.LimitError v_fields) {}
-    testing.equal(1, s_fields.count());
-    testing.equalText("sentinel", s_fields[0]);
-    s_sep.appendParts("a,b,c", w_fields, 3);
-    testing.equalText("sentinel|a|b|c", s_fields.join("|"));
-    regex.Pattern s_opt = new regex.Pattern("(x)?y");
-    s_opt.appendSpans("y", w_spans, 1);
-    span(s_spans[5], 0, 1);
-    testing.check(s_spans[6]?.v_matched == false, "missing group marker");
-    try { s_opt.find("y", null); throw testing.AssertionError("expired span destination"); }
-    catch (regex.PatternError v_bad) {}
+    } catch (regex.LimitError fieldsValue) {}
+    testing.equal(1, fieldsOwner.count());
+    testing.equalText("sentinel", fieldsOwner[0]);
+    sepOwner.appendParts("a,b,c", fieldsView, 3);
+    testing.equalText("sentinel|a|b|c", fieldsOwner.join("|"));
+    own regex.Pattern optOwner = new regex.Pattern("(x)?y");
+    optOwner.appendSpans("y", spansView, 1);
+    span(&spansOwner[5], 0, 1);
+    testing.check(spansOwner[6]?.matched == false, "missing group marker");
+    try { optOwner.find("y", null); throw testing.AssertionError("expired span destination"); }
+    catch (regex.PatternError badValue) {}
 }
 
 void growth() {
-    regex.Span s_span = new regex.Span();
-    regex.Span w_span = s_span;
-    regex.Pattern s_pattern = new regex.Pattern("(?:[a-b]|aa)*z");
-    string v_short = "a".repeat(64);
-    regex.Stats s_a = new regex.Stats();
-    regex.Stats w_a = s_a;
-    s_pattern.measure(v_short, w_a);
-    regex.Stats s_b = new regex.Stats();
-    regex.Stats w_b = s_b;
-    s_pattern.measure(v_short + v_short, w_b);
-    testing.check(s_a.v_visits > 0 && s_a.v_classes > 0, "empty counters");
-    testing.check(s_b.v_visits <= 2 * s_a.v_visits + 16 &&
-                  s_b.v_classes <= 2 * s_a.v_classes + 16 &&
-                  s_b.v_work <= 2 * s_a.v_work + 32, "superlinear");
-    testing.check(s_pattern.find(v_short, w_span) == false, "long failing prefix");
+    own regex.Span spanOwner = new regex.Span();
+    weak regex.Span spanView = &spanOwner;
+    own regex.Pattern patternOwner = new regex.Pattern("(?:[a-b]|aa)*z");
+    string shortValue = "a".repeat(64);
+    own regex.Stats aOwner = new regex.Stats();
+    weak regex.Stats aView = &aOwner;
+    patternOwner.measure(shortValue, aView);
+    own regex.Stats bOwner = new regex.Stats();
+    weak regex.Stats bView = &bOwner;
+    patternOwner.measure(shortValue + shortValue, bView);
+    testing.check(aOwner.visits > 0 && aOwner.classes > 0, "empty counters");
+    testing.check(bOwner.visits <= 2 * aOwner.visits + 16 &&
+                  bOwner.classes <= 2 * aOwner.classes + 16 &&
+                  bOwner.workValue <= 2 * aOwner.workValue + 32, "superlinear");
+    testing.check(patternOwner.find(shortValue, spanView) == false, "long failing prefix");
     testing.check(regex.matches("aaa", "(?:a?)*"), "nullable repetition");
     testing.check(regex.matches("", "(?:(?:a*)*)*"), "nested empty repetitions");
 }
 
-string bounds(regex.Span w_value) {
-    if (w_value?.v_matched != true) { return "-"; }
-    return (w_value?.v_start ?? -1).toString() + "," + (w_value?.v_end ?? -1).toString();
+string bounds(weak regex.Span valueView) {
+    if (valueView?.matched != true) { return "-"; }
+    return (valueView?.startValue ?? -1).toString() + "," + (valueView?.endValue ?? -1).toString();
 }
 
 // One application run covers all inputs. The expected values stay outside the program.
 void differential() {
-    regex.Span s_span = new regex.Span();
-    regex.Span w_span = s_span;
-    text.Tokens s_rows = new text.Tokens(filesystem.readText("rows.txt", 65536),
+    own regex.Span spanOwner = new regex.Span();
+    weak regex.Span spanView = &spanOwner;
+    own text.Tokens rowsOwner = new text.Tokens(filesystem.readText("rows.txt", 65536),
         text.SplitMode.Delimiter, "\n", 1000, 65536);
-    int64 v_i = 0;
-    while (v_i < s_rows.count()) {
-        text.Tokens s_row = new text.Tokens(s_rows.at(v_i), text.SplitMode.Delimiter, "\t", 3, 1024);
-        regex.Pattern s_pattern = new regex.Pattern(s_row.at(0));
-        regex.Pattern w_ref_pattern = s_pattern;
-        int64 v_groups = s_row.at(1).parseInt64();
-        string v_input = s_row.at(2);
-        s_pattern.find(v_input, w_span);
-        string v_got = s_pattern.matches(v_input).toString() + " " + bounds(w_span);
-        regex.Results s_hits = new regex.Results(w_ref_pattern, v_input, 16);
-        int64 v_match = 0;
-        while (v_match < s_hits.count()) {
-            s_hits.at(v_match, w_span);
-            v_got = v_got + " |" + bounds(w_span);
-            int64 v_k = 1;
-            while (v_k <= v_groups) {
-                s_hits.group(v_match, v_k, w_span);
-                v_got = v_got + " " + bounds(w_span);
-                v_k = v_k + 1;
+    int64 iValue = 0;
+    while (iValue < rowsOwner.count()) {
+        own text.Tokens rowOwner = new text.Tokens(rowsOwner.at(iValue), text.SplitMode.Delimiter, "\t", 3, 1024);
+        own regex.Pattern patternOwner = new regex.Pattern(rowOwner.at(0));
+        weak regex.Pattern ref_pattern = &patternOwner;
+        int64 groupsValue = rowOwner.at(1).parseInt64();
+        string inputValue = rowOwner.at(2);
+        patternOwner.find(inputValue, spanView);
+        string got = patternOwner.matches(inputValue).toString() + " " + bounds(spanView);
+        own regex.Results hits = new regex.Results(ref_pattern, inputValue, 16);
+        int64 matchValue = 0;
+        while (matchValue < hits.count()) {
+            hits.at(matchValue, spanView);
+            got = got + " |" + bounds(spanView);
+            int64 k = 1;
+            while (k <= groupsValue) {
+                hits.group(matchValue, k, spanView);
+                got = got + " " + bounds(spanView);
+                k = k + 1;
             }
-            v_match = v_match + 1;
+            matchValue = matchValue + 1;
         }
-        print(v_got);
-        v_i = v_i + 1;
+        print(got);
+        iValue = iValue + 1;
     }
 }
 
 void main() {
-    regex.Span s_span = new regex.Span();
-    regex.Span w_span = s_span;
-    regex.Pattern s_word = new regex.Pattern("é🙂");
-    testing.check(s_word.find("🙂é🙂", w_span) == true, "missing span");
-    span(w_span, 1, 3);
-    if (s_word.find("🙂", w_span) || s_span.v_matched || !s_word.matches("é🙂") || s_word.matches("É🙂")) {
+    own regex.Span spanOwner = new regex.Span();
+    weak regex.Span spanView = &spanOwner;
+    own regex.Pattern wordOwner = new regex.Pattern("é🙂");
+    testing.check(wordOwner.find("🙂é🙂", spanView) == true, "missing span");
+    span(spanView, 1, 3);
+    if (wordOwner.find("🙂", spanView) || spanOwner.matched || !wordOwner.matches("é🙂") || wordOwner.matches("É🙂")) {
         throw testing.AssertionError("literal path");
     }
     rejected();

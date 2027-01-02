@@ -3,6 +3,6 @@ class Node {
 }
 
 void main() {
-    Node w_node;
-    int64 v_result = w_node?.value();
+    weak Node nodeView;
+    int64 resultValue = nodeView?.value();
 }

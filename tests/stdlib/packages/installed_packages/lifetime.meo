@@ -5,14 +5,14 @@ import std.paths;
 exception Failed {}
 
 void main() {
-    final string v_home = paths.workingDirectory();
-    string v_stage = "";
+    final string home = paths.workingDirectory();
+    string stage = "";
     try {
-        paths.TemporaryDirectory s_temp = new paths.TemporaryDirectory(v_home);
-        v_stage = s_temp.v_path;
-        if (!filesystem.exists(v_stage)) { return; }
+        own paths.TemporaryDirectory temp = new paths.TemporaryDirectory(home);
+        stage = temp.pathValue;
+        if (!filesystem.exists(stage)) { return; }
         throw Failed();
-    } catch (Failed v_expected) {}
-    if (filesystem.exists(v_stage)) { throw Failed(); }
+    } catch (Failed expectedValue) {}
+    if (filesystem.exists(stage)) { throw Failed(); }
     print(42);
 }

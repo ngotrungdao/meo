@@ -1,5 +1,5 @@
-import std.console { print }; int64 score({int64 v_n}) { return v_n; }
+import std.console { print }; int64 score({int64 nValue}) { return nValue; }
 void main() {
-    int64 v_n = 8;
-    print(score(v_n/ 2));
+    int64 nValue = 8;
+    print(score(nValue/ 2));
 }

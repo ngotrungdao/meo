@@ -1,49 +1,49 @@
 module text;
 
-extern "C" atomic_safe c_out string meo_text_to_lower(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_to_lower(c_in string receiverValue);
 
-public string toLower(string v_receiver) {
-    unsafe { return meo_text_to_lower(v_receiver); }
+public string toLower(string receiverValue) {
+    unsafe { return meo_text_to_lower(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_to_upper(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_to_upper(c_in string receiverValue);
 
-public string toUpper(string v_receiver) {
-    unsafe { return meo_text_to_upper(v_receiver); }
+public string toUpper(string receiverValue) {
+    unsafe { return meo_text_to_upper(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_to_title(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_to_title(c_in string receiverValue);
 
-public string toTitle(string v_receiver) {
-    unsafe { return meo_text_to_title(v_receiver); }
+public string toTitle(string receiverValue) {
+    unsafe { return meo_text_to_title(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_lower_locale(c_in string v_receiver, c_in string v_locale);
+extern "C" atomic_safe c_out string meo_text_lower_locale(c_in string receiverValue, c_in string locale);
 
-public string toLowerLocale(string v_receiver, string v_locale) {
-    unsafe { return meo_text_lower_locale(v_receiver, v_locale); }
+public string toLowerLocale(string receiverValue, string locale) {
+    unsafe { return meo_text_lower_locale(receiverValue, locale); }
 }
 
-extern "C" atomic_safe c_out string meo_text_upper_locale(c_in string v_receiver, c_in string v_locale);
+extern "C" atomic_safe c_out string meo_text_upper_locale(c_in string receiverValue, c_in string locale);
 
-public string toUpperLocale(string v_receiver, string v_locale) {
-    unsafe { return meo_text_upper_locale(v_receiver, v_locale); }
+public string toUpperLocale(string receiverValue, string locale) {
+    unsafe { return meo_text_upper_locale(receiverValue, locale); }
 }
 
-extern "C" atomic_safe c_out string meo_text_title_words(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_title_words(c_in string receiverValue);
 
-public string toTitleWords(string v_receiver) {
-    unsafe { return meo_text_title_words(v_receiver); }
+public string toTitleWords(string receiverValue) {
+    unsafe { return meo_text_title_words(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_title_words_locale(c_in string v_receiver, c_in string v_locale);
+extern "C" atomic_safe c_out string meo_text_title_words_locale(c_in string receiverValue, c_in string locale);
 
-public string toTitleWordsLocale(string v_receiver, string v_locale) {
-    unsafe { return meo_text_title_words_locale(v_receiver, v_locale); }
+public string toTitleWordsLocale(string receiverValue, string locale) {
+    unsafe { return meo_text_title_words_locale(receiverValue, locale); }
 }
 
-extern "C" atomic_safe bool meo_text_equal_fold(c_in string v_receiver, c_in string v_other);
+extern "C" atomic_safe bool meo_text_equal_fold(c_in string receiverValue, c_in string otherValue);
 
-public bool equalFold(string v_receiver, string v_other) {
-    unsafe { return meo_text_equal_fold(v_receiver, v_other); }
+public bool equalFold(string receiverValue, string otherValue) {
+    unsafe { return meo_text_equal_fold(receiverValue, otherValue); }
 }

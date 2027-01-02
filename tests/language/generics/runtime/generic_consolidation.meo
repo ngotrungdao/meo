@@ -1,25 +1,25 @@
 import std.console { print }; interface Read<T : value> { T read(); }
 class Item implements Read<int64> { int64 read() { return 42; } }
 class Child extends Item {}
-class Root { static Child s_item = new Child(); }
-weak Item choose() { return Root.s_item; }
+class Root { static own Child itemOwner = new Child(); }
+weak Item choose() { return &Root.itemOwner; }
 weak T choose<T : object>() { return null; }
-weak T observe<T : object>(T w_item) { return w_item; }
-class Ops { static weak T observe<T : object>(T w_item) { return w_item; } }
+weak T observe<T : object>(weak T itemView) { return itemView; }
+class Ops { static weak T observe<T : object>(weak T itemView) { return itemView; } }
 void main() {
-    Item w_plain = choose();
-    Item w_explicit = choose<Item>();
-    print(w_plain?.read() ?? -1);
-    print(w_explicit == null);
-    Map<string, weak Item> s_index = new Map<string, weak Item>();
-    Child w_static_item = Root.s_item;
-    s_index.insert("key", w_static_item);
-    s_index["key"] = observe(w_static_item);
-    s_index.remove("key");
-    print(s_index.count() == 0);
-    List<weak Item> s_items = new List<weak Item>();
-    s_items.add(w_static_item);
-    s_items[0] = Ops.observe(w_static_item);
-    s_items.removeAt(0);
-    print(s_items.count() == 0);
+    weak Item plainView = choose();
+    weak Item explicitView = choose<Item>();
+    print(plainView?.read() ?? -1);
+    print(explicitView == null);
+    own Map<string, weak Item> indexOwner = new Map<string, weak Item>();
+    weak Child static_item = &Root.itemOwner;
+    indexOwner.insert("key", static_item);
+    indexOwner["key"] = observe(static_item);
+    indexOwner.remove("key");
+    print(indexOwner.count() == 0);
+    own List<weak Item> items = new List<weak Item>();
+    items.add(static_item);
+    items[0] = Ops.observe(static_item);
+    items.removeAt(0);
+    print(items.count() == 0);
 }

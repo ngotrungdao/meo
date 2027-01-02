@@ -1,7 +1,7 @@
 alias Reader<T : value> = T Function();
 Reader<string> bad() {
-    string v_text = `value ${7}`;
-    Reader<string> s_callback = () { return v_text; };
-    return s_callback;
+    string textValue2 = `value ${7}`;
+    own Reader<string> callbackOwner = () { return textValue2; };
+    return callbackOwner;
 }
 void main() {}

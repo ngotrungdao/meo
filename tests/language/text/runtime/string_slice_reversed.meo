@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
-    string v_text = "a" + "😀";
-    print(v_text.slice(1, 0));
+    string textValue2 = "a" + "😀";
+    print(textValue2.slice(1, 0));
 }

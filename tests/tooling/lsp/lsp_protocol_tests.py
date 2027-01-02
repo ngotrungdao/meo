@@ -79,7 +79,7 @@ def main():
         broken = (
             "module lsp_core;\n"
             "void main() {\n"
-            "    /* 😀 */ int64 v_bad = missing_value;\n"
+            "    /* 😀 */ int64 badValue = missing_value;\n"
             "}\n"
         )
         client.send_notification("textDocument/didChange", {
@@ -160,22 +160,22 @@ def main():
             "void main() { break; }",
             "void main() { rethrow; }",
             "void main() { throw 7; }",
-            "int64 choose(bool v_b) { if (v_b) { return 1; } } void main() {}",
-            "void main() { int8 v_n = -129; }",
-            "void main() { bool v_b = true < false; }",
+            "int64 choose(bool bValue) { if (bValue) { return 1; } } void main() {}",
+            "void main() { int8 nValue = -129; }",
+            "void main() { bool bValue = true < false; }",
             "void main() { switch (1) { case 0: break; case -0: break; } }",
-            "void main() { int64 v_n = null; }",
-            "void main() { int64? v_x = null; int64 v_y = v_x + 1; }",
-            "void main() { bool? v_b = null; if (v_b) {} }",
-            "T id<T : value>(T v_x) { return v_x; } void main() { int64? v_n; int64 v_y = id<int64>(v_n); }",
+            "void main() { int64 nValue = null; }",
+            "void main() { int64? xValue = null; int64 yValue = xValue + 1; }",
+            "void main() { bool? bValue = null; if (bValue) {} }",
+            "T id<T : value>(T xValue) { return xValue; } void main() { int64? nValue; int64 yValue = id<int64>(nValue); }",
         ]
         last_version = 5 + 2 * len(invalid)
         for version in range(6, last_version + 1):
             text = ("module lsp_core;\n" + invalid[(version - 6) // 2]
                     if version % 2 == 0 else original)
             if version == last_version:
-                text = ("module lsp_core; T id<T : value>(T v_x) { return v_x; } "
-                        "void main() { bool? v_b = true; bool v_y = id<bool>(v_b); }")
+                text = ("module lsp_core; T id<T : value>(T xValue) { return xValue; } "
+                        "void main() { bool bValue = true; bool yValue = id<bool>(bValue); }")
             client.send_notification("textDocument/didChange", {
                 "textDocument": {"uri": uri, "version": version},
                 "contentChanges": [{"text": text}],

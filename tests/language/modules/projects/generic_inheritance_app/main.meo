@@ -2,25 +2,25 @@ module generic_inheritance_app; import std.console { print };
 import generic_inheritance_lib as lib;
 import generic_inheritance_lib { Box, Note };
 class Custom extends Box<Note> {
-    constructor(string v_name) { super(v_name); }
-    override string describe() { return `custom:${this?.v_label}`; }
+    constructor(string nameValue) { super(nameValue); }
+    override string describe() { return `custom:${this?.labelValue ?? ""}`; }
 }
 class Decorated<T : object> extends lib.Box<T> {
-    constructor(string v_name) { super(v_name); }
-    override string describe() { return `decorated:${this?.e_item?.v_name}`; }
+    constructor(string nameValue) { super(nameValue); }
+    override string describe() { return `decorated:${this?.itemChild?.nameValue ?? ""}`; }
 }
 class Labeled extends lib.AbstractBox<Note> {
-    constructor(string v_name) { super(v_name); }
-    override string category() { return `label:${this?.v_label}`; }
+    constructor(string nameValue) { super(nameValue); }
+    override string category() { return `label:${this?.labelValue ?? ""}`; }
 }
 void main() {
-    Custom s_custom = new Custom(`tea:${1}`);
-    lib.Box<lib.Note> w_first = s_custom;
-    print(w_first?.describe());
-    Decorated<Note> s_decorated = new Decorated<Note>("coffee");
-    Box<Note> w_second = s_decorated;
-    print(w_second?.describe());
-    Labeled s_labeled = new Labeled("sugar");
-    lib.AbstractBox<Note> w_abstract = s_labeled;
-    print(w_abstract?.category());
+    own Custom customOwner = new Custom(`tea:${1}`);
+    weak lib.Box<lib.Note> firstView = &customOwner;
+    print(firstView?.describe() ?? "");
+    own Decorated<Note> decoratedOwner = new Decorated<Note>("coffee");
+    weak Box<Note> secondView = &decoratedOwner;
+    print(secondView?.describe() ?? "");
+    own Labeled labeled = new Labeled("sugar");
+    weak lib.AbstractBox<Note> abstractView = &labeled;
+    print(abstractView?.category() ?? "");
 }

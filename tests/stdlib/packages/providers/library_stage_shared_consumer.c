@@ -10,11 +10,11 @@ int main(void) {
     int64_t total = -1;
     if (meo_p5_stage_context_create(&context) != MEO_OK) return 1;
     if (meo_p5_stage_caught(context, &box, &result) != MEO_OK ||
-        result != 43 || box.v_value != 43) return 2;
+        result != 43 || box.valueData != 43) return 2;
     if (meo_p5_stage_caught_nested(context, &box, &result) != MEO_OK ||
-        result != 44 || box.v_value != 44) return 3;
+        result != 44 || box.valueData != 44) return 3;
     if (meo_p5_stage_uncaught(context, &box, &result) != MEO_EXCEPTION ||
-        box.v_value != 44 || result != 44) return 4;
+        box.valueData != 44 || result != 44) return 4;
     if (meo_p5_stage_sum_array(context, values, 2, &total) != MEO_OK || total != 6) return 5;
     if (meo_p5_stage_update_array(context, values, 2, &result) != MEO_OK ||
         result != 5 || values[0] != 5 || values[1] != 4) return 6;
@@ -25,7 +25,7 @@ int main(void) {
     if (meo_p5_stage_catch_array(context, values, 2, &result) != MEO_OK ||
         values[0] != 20 || result != 20) return 8;
     if (meo_p5_stage_update_struct_array(context, items, 1, &result) != MEO_OK ||
-        result != 18 || items[0].v_value != 18) return 9;
+        result != 18 || items[0].valueData != 18) return 9;
     if (meo_p5_stage_local_caught(context, &result) != MEO_OK || result != 43) return 10;
     if (meo_p5_stage_context_destroy(context) != MEO_OK) return 11;
     return 0;

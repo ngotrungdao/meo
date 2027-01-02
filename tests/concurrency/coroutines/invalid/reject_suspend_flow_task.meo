@@ -2,10 +2,10 @@ alias Action = void Function();
 void safe() {}
 void pause() { yield(); }
 void main() {
-    Action v_job = pause;
-    Task<void> s_child = async {
-        try {} finally { v_job(); }
+    Action jobValue = pause;
+    own Task<void> childOwner = async {
+        try {} finally { jobValue(); }
     };
-    v_job = safe;
-    await s_child;
+    jobValue = safe;
+    await childOwner;
 }

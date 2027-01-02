@@ -1,5 +1,5 @@
 struct Box<T : unmanaged> {
-    T v_value;
-    U method<U : value>(U v_value) { return v_value; }
+    T valueData;
+    U method<U : value>(U valueData) { return valueData; }
 }
 void main() {}

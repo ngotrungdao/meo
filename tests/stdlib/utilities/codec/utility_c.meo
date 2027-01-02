@@ -6,32 +6,32 @@ import std.console;
 import std.json;
 import std.time;
 
-int64 compare(string v_a, string v_b) { return v_a.compare(v_b); }
+int64 compare(string aValue, string bValue) { return aValue.compare(bValue); }
 
 // Normalize line endings, sort stably and print the result as JSON.
 void main() {
-    int64 v_start = time.monotonic();
-    filesystem.FileReader s_reader = new filesystem.FileReader("input.txt");
-    filesystem.FileReader w_reader = s_reader;
-    io.Buffer s_source = new io.Buffer(4096);
-    List<string> s_rows = new List<string>();
-    List<string> w_rows = s_rows;
-    bool v_eof = false;
-    while (!v_eof) {
-        v_eof = s_source.readFile(w_reader, 1024) == 0;
+    int64 startValue = time.monotonic();
+    own filesystem.FileReader readerOwner = new filesystem.FileReader("input.txt");
+    weak filesystem.FileReader reader = &readerOwner;
+    own io.Buffer sourceOwner = new io.Buffer(4096);
+    own List<string> rowsOwner = new List<string>();
+    weak List<string> rowsView = &rowsOwner;
+    bool eof = false;
+    while (!eof) {
+        eof = sourceOwner.readFile(reader, 1024) == 0;
         while (true) {
-            string? v_line = s_source.readLine(v_eof);
-            if (v_line == null) { break; }
-            if (s_rows.count() >= 512) { throw io.StreamError("too many lines"); }
-            s_rows.add(v_line ?? "");
+            if (!sourceOwner.readLine(eof)) { break; }
+            string lineValue = sourceOwner.readText();
+            if (rowsOwner.count() >= 512) { throw io.StreamError("too many lines"); }
+            rowsOwner.add(lineValue);
         }
     }
-    s_reader.close();
-    order.sort(w_rows, compare);
-    json.Writer s_json = new json.Writer(65536);
-    s_json.beginArray(null);
-    for (string v_row in s_rows) { s_json.writeString(null, v_row); }
-    s_json.end();
-    console.writeExact(s_json.snapshot());
-    console.writeError(time.elapsed(v_start).toString() + "\n");
+    readerOwner.close();
+    order.sort(rowsView, compare);
+    own json.Writer jsonOwner = new json.Writer(65536);
+    jsonOwner.beginArray();
+    for (string rowValue in rowsOwner) { jsonOwner.writeString(rowValue); }
+    jsonOwner.end();
+    console.writeExact(jsonOwner.snapshot());
+    console.writeError(time.elapsed(startValue).toString() + "\n");
 }

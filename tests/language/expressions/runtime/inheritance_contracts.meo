@@ -1,24 +1,26 @@
-import std.console { print }; interface Left { string read({int64 v_id}); }
-interface Right { string read({int64 v_id}); }
+import std.console { print }; interface Left { string read({int64 idValue}); }
+interface Right { string read({int64 idValue}); }
 abstract class Base implements Left {}
 abstract class Both extends Base implements Right {}
 class Parent extends Both {
-    virtual string read({int64 v_id}) { return `parent:${v_id}`; }
+    virtual string read({int64 idValue}) { return `parent:${idValue}`; }
 }
 class Child extends Parent {
-    override string read({int64 v_id}) { return `child:${v_id}`; }
+    override string read({int64 idValue}) { return `child:${idValue}`; }
 }
-class Holder { Child e_child; }
+class Holder { embed Child childData = new Child(); }
 
 void main() {
-    Holder s_holder = new Holder();
-    s_holder.e_child = new Child();
-    Parent w_parent = s_holder.e_child;
-    Left w_left = s_holder.e_child;
-    Right w_right = s_holder.e_child;
-    print(w_parent?.read(v_id = 1));
-    print(w_left?.read(v_id = 2));
-    print(w_right?.read(v_id = 3));
-    s_holder.e_child = null;
-    print(w_parent == null && w_left == null && w_right == null);
+    own Holder holder = new Holder();
+    holder.childData = new Child();
+    weak Parent parentView = &holder.childData;
+    weak Left leftView = &holder.childData;
+    weak Right rightView = &holder.childData;
+    print((parentView?.read(idValue = 1)) ?? throw MissingResult());
+    print((leftView?.read(idValue = 2)) ?? throw MissingResult());
+    print((rightView?.read(idValue = 3)) ?? throw MissingResult());
+    holder.childData = new Child();
+    print(parentView == null && leftView == null && rightView == null);
 }
+
+exception MissingResult {}

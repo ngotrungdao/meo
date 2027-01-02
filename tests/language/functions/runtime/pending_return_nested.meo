@@ -1,7 +1,7 @@
 import std.console { print };
 exception Interrupted {}
 
-string message(bool v_fail) {
+string message(bool failValue) {
     try {
         try {
             return "original" + " value";
@@ -9,7 +9,7 @@ string message(bool v_fail) {
             print("inner");
         }
     } finally {
-        if (v_fail) { throw Interrupted(); }
+        if (failValue) { throw Interrupted(); }
         print("outer");
     }
 }
@@ -18,7 +18,7 @@ string recover() {
     try {
         try { return "abandoned" + " value"; }
         finally { throw Interrupted(); }
-    } catch (Interrupted v_error) {
+    } catch (Interrupted errorValue) {
         return "replacement" + " value";
     }
 }
@@ -26,6 +26,6 @@ string recover() {
 void main() {
     print(message(false));
     try { print(message(true)); }
-    catch (Interrupted v_error) { print("caught"); }
+    catch (Interrupted errorValue) { print("caught"); }
     print(recover());
 }

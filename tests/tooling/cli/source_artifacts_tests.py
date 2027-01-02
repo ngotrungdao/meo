@@ -30,7 +30,7 @@ def main():
         manifest=project/'meo.toml'
         manifest.write_text('[package]\nname="calc"\nkind="library"\nartifact="c-source"\n',encoding='utf8')
         source=project/'src/calc/main.meo'
-        source.write_text('module calc;\nexport "C" int64 add(int64 v_left,int64 v_right){\n    int64 v_sum=v_left+v_right;\n    return v_sum;\n}\n',encoding='utf8')
+        source.write_text('module calc;\nexport "C" int64 add(int64 leftValue,int64 rightValue){\n    int64 sumValue=leftValue+rightValue;\n    return sumValue;\n}\n',encoding='utf8')
         if args.expect_publication_rejection:
             for debug in (False,True):
                 failed_publication=run([compiler,'build',*(['--debug'] if debug else [])],project,False)
@@ -81,7 +81,7 @@ def main():
         (project/'native').mkdir()
         (project/'native/bridge.h').write_text('#include <stdint.h>\nstatic int64_t native_add(int64_t value){return value;}\n',encoding='utf8')
         manifest.write_text('[package]\nname="calc"\nkind="library"\nartifact="c-source"\n[native]\nsource="native/bridge.h"\n',encoding='utf8')
-        source.write_text('module calc; extern "C" int64 native_add(int64 v_x); export "C" int64 add(int64 v_left,int64 v_right){unsafe{return native_add(v_left+v_right);}}',encoding='utf8')
+        source.write_text('module calc; extern "C" int64 native_add(int64 xValue); export "C" int64 add(int64 leftValue,int64 rightValue){unsafe{return native_add(leftValue+rightValue);}}',encoding='utf8')
         assert b'native provider export is unavailable' in run([compiler,'build'],project,False).stderr
         assert not list(project.rglob('.meo-library-*')),'failed build leaked a stage'
         print('PASS real CLI project, shared C artifact publication, C consumer, debug map and rejection preservation')

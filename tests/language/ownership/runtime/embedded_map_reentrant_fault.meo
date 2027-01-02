@@ -1,14 +1,14 @@
 class Item {
-    constructor(Map<string, embed Item> w_map) {
-        if (w_map != null) {
-            w_map?.clear();
+    constructor(weak Map<string, embed Item> mapView) {
+        if (mapView != null) {
+            mapView?.clear();
         }
     }
 }
 
 void main() {
-    Map<string, embed Item> s_items = new Map<string, embed Item>();
-    Map<string, embed Item> w_items = s_items;
-    s_items.insert("original", new Item(null));
-    s_items.replace("original", new Item(w_items));
+    own Map<string, embed Item> items = new Map<string, embed Item>();
+    weak Map<string, embed Item> itemsView = &items;
+    items.insert("original", new Item(null));
+    items.replace("original", new Item(itemsView));
 }

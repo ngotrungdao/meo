@@ -1,26 +1,28 @@
 import std.console { print }; class Node {
-    int64 v_value;
-    Node w_peer;
+    int64 valueData;
+    weak Node peer;
 }
 
-class Box { Node e_node; }
+class Box { embed Node nodeChild = new Node(); }
 
-int64 clear_box(Box w_box) {
-    w_box?.e_node = null;
+int64 clear_box(weak Box boxView) {
+    boxView?.nodeChild = new Node();
     return 0;
 }
 
 void main() {
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_node = new Node();
-    Node w_destination = s_box.e_node;
-    List<embed Node> s_sources = new List<embed Node>();
-    s_sources.add(new Node());
-    s_sources[0]?.v_value = 17;
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.nodeChild = new Node();
+    weak Node destinationView = &boxOwner.nodeChild;
+    own List<embed Node> sources = new List<embed Node>();
+    sources.add(new Node());
+    sources[0]?.valueData = 17;
 
     // The RHS produces a weak handle after the destination dies.
-    w_destination?.w_peer = s_sources[clear_box(w_ref_box)];
-    print(w_destination == null);
-    print(s_sources[0]?.v_value);
+    destinationView?.peer = &sources[clear_box(ref_box)];
+    print(destinationView == null);
+    print((sources[0]?.valueData) ?? throw MissingResult());
 }
+
+exception MissingResult {}

@@ -1,5 +1,5 @@
-T identity<T : value>(T v_input) { return v_input; }
+T identity<T : value>(T inputValue) { return inputValue; }
 void main() {
-    Set<int64> s_items = new Set<int64>();
-    identity(s_items.containsKey(1));
+    own Set<int64> items = new Set<int64>();
+    identity(items.containsKey(1));
 }

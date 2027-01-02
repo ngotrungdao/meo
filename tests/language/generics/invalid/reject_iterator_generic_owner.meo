@@ -1,2 +1,2 @@
-void inspect<T : value, S : iterable<T>>(S s_source) {}
+void inspect<T : value, S : iterable<T>>(own S sourceOwner) {}
 void main() {}

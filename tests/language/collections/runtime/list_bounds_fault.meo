@@ -1,8 +1,8 @@
 class Node {}
 
 void main() {
-    List<embed Node> s_nodes = new List<embed Node>();
-    s_nodes.add(new Node());
-    Node w_node = s_nodes[0];
-    s_nodes.removeAt(-1);
+    own List<embed Node> nodes = new List<embed Node>();
+    nodes.add(new Node());
+    weak Node nodeView = &nodes[0];
+    nodes.removeAt(-1);
 }

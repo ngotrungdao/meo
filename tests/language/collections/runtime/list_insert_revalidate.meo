@@ -1,11 +1,11 @@
-string shrink(List<string> w_items) {
-    w_items?.clear();
+string shrink(weak List<string> itemsView) {
+    itemsView?.clear();
     return "allocated:" + "value";
 }
 
 void main() {
-    List<string> s_items = new List<string>();
-    List<string> w_ref_items = s_items;
-    s_items.add("old");
-    s_items.insertAt(1, shrink(w_ref_items));
+    own List<string> items = new List<string>();
+    weak List<string> ref_items = &items;
+    items.add("old");
+    items.insertAt(1, shrink(ref_items));
 }

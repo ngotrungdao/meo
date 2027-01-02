@@ -1,4 +1,4 @@
-void main() { Channel<int64> s_jobs = new Channel<int64>(1, 16);
-    Sender<int64> v_tx = s_jobs.sender();
-    atomic { v_tx.send(1); }
+void main() { own Channel<int64> jobsOwner = new Channel<int64>(1, 16);
+    Sender<int64> tx = jobsOwner.sender();
+    atomic { tx.send(1); }
 }

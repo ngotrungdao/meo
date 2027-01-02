@@ -1,27 +1,27 @@
-import std.console { print }; class Item { int64 v_id; }
-class Items iterates ItemCursor { Item e_item; }
-class Host { Items e_items; }
+import std.console { print }; class Item { int64 idValue; }
+class Items iterates ItemCursor { embed Item itemChild = new Item(); }
+class Host { embed Items itemsChild = new Items(); }
 class ItemCursor {
-    Items w_source;
-    bool v_done;
-    constructor(Items w_source) { this.w_source = w_source; }
+    weak Items sourceView;
+    bool done;
+    constructor(weak Items sourceView) { this.sourceView = sourceView; }
     bool moveNext() {
-        if (this?.v_done) { return false; }
-        this?.v_done = true;
+        if (this?.done) { return false; }
+        this?.done = true;
         return true;
     }
-    weak Item current() { return this?.w_source?.e_item; }
+    weak Item current() { return this?.sourceView?.itemChild; }
 }
 void main() {
-    Host s_host = new Host();
-    s_host.e_items = new Items();
-    s_host.e_items?.e_item = new Item();
-    Item w_saved;
-    for (Item w_item in s_host.e_items) {
-        print(w_item != null);
-        w_saved = w_item;
-        s_host.e_items = null;
-        print(w_item == null);
+    own Host host = new Host();
+    host.itemsChild = new Items();
+    host.itemsChild?.itemChild = new Item();
+    weak Item saved;
+    for (weak Item itemView in host.itemsChild) {
+        print(itemView != null);
+        saved = itemView;
+        host.itemsChild = new Items();
+        print(itemView == null);
     }
-    print(w_saved == null);
+    print(saved == null);
 }

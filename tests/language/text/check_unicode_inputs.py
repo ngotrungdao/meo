@@ -47,7 +47,7 @@ def check(root, compiler, cc):
              for files, methods in groups for method in methods]
     cases.extend([
         ("search", 'void main() { "abc".contains("b"); }', []),
-        ("format", 'void main() { int64 v_n = 9; string v_s = `${v_n}`; }', []),
+        ("format", 'void main() { int64 nValue = 9; string s = `${nValue}`; }', []),
         ("console", 'import std.console { print }; void main() { print("a"); }', []),
         ("mixed", 'void main() { "abc".toTitleWords().normalizeNFC(); }', words + norm[2:]),
     ])

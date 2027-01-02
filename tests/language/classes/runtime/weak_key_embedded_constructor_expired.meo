@@ -1,13 +1,13 @@
 class Key {}
-class Holder { Key e_key; }
+class Holder { embed Key key = new Key(); }
 class Value {
-    constructor(Holder w_holder) { w_holder?.e_key = null; }
+    constructor(weak Holder holderView) { holderView?.key = new Key(); }
 }
 void main() {
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_key = new Key();
-    Map<weak Key, embed Value> s_map = new Map<weak Key, embed Value>();
-    Key w_view_key = s_holder.e_key;
-    s_map.insert(w_view_key, new Value(w_ref_holder));
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    holder.key = new Key();
+    own Map<weak Key, embed Value> map = new Map<weak Key, embed Value>();
+    weak Key view_key = &holder.key;
+    map.insert(view_key, new Value(ref_holder));
 }

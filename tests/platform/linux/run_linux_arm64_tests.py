@@ -70,7 +70,7 @@ def main():
         build_clang = args.host_clang.resolve() if args.host_clang else backend
         run(sys.executable, ROOT / "scripts" / "build.py", "--clang", build_clang, "--output", compiler)
         source, header = root / "program.meo", root / "api.h"
-        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); '
                           'void main() { unsafe { print(add(1, 2)); } }\n', encoding="utf-8")
         header.write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n", encoding="utf-8")
         provider = root / "provider.c"
@@ -171,7 +171,7 @@ def main():
                            'double native_cos(double x) { (void)x; return 74.0; }\n', encoding="utf-8")
         run(cc, "-c", builtin, "-o", root / "builtin.o")
         run("ar", "rcs", root / "builtin.a", root / "builtin.o")
-        source.write_text('import std.console { print }; extern "C" float64 __builtin_cos(float64 v_x); '
+        source.write_text('import std.console { print }; extern "C" float64 __builtin_cos(float64 xValue); '
                           'void main() { unsafe { print(__builtin_cos(0.25)); } }\n', encoding="utf-8")
         header.write_text("double __builtin_cos(double);\n", encoding="utf-8")
         run(*command, root / "builtin.a", source, clean=True)
@@ -216,7 +216,7 @@ def main():
         (package / "api.h").write_text("#include <stdint.h>\nint64_t add(int64_t, int64_t);\n",
                                        encoding="utf-8")
         (package / "src" / "app" / "main.meo").write_text(
-            'module app; import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+            'module app; import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); '
             'void main() { unsafe { print(add(1, 2)); } }\n', encoding="utf-8")
         for library in (archive, shared):
             shutil.copyfile(library, package / library.name)

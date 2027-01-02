@@ -3,16 +3,16 @@ import std.console { print };
 
 extern "C" struct Trial;
 extern "C" struct Answer {
-    c_int v_status as "status";
-    c_int v_present as "present";
-    int64 v_integer as "integer";
-    float64 v_real as "real";
+    c_int statusValue as "status";
+    c_int presentValue as "present";
+    int64 integerValue as "integer";
+    float64 realValue as "real";
 }
 extern "C" c_int trial_start();
-extern "C" c_owned Trial trial_open(c_int v_fault);
-extern "C" void trial_close(c_inout Trial v_owner);
-extern "C" Answer trial_call(c_inout Trial v_owner, c_int v_op, c_int v_first,
-                            int64 v_number, float32 v_factor, float64 v_multiplier);
+extern "C" c_owned Trial trial_open(c_int fault);
+extern "C" void trial_close(c_inout Trial ownerValue);
+extern "C" Answer trial_call(c_inout Trial ownerValue, c_int opValue, c_int firstValue,
+                            int64 numberValue, float32 factor, float64 multiplier);
 extern "C" c_int trial_status();
 extern "C" c_int trial_live();
 
@@ -20,77 +20,77 @@ exception TrialStop {}
 
 void unwindTrial() {
     unsafe {
-        NativeResource s_item = new NativeResource(trial_open(0), trial_close);
-        if (s_item.isOpen()) { throw TrialStop(); }
+        own NativeResource itemOwner = new NativeResource(trial_open(0), trial_close);
+        if (itemOwner.isOpen()) { throw TrialStop(); }
     }
 }
 
 // Keep the owner and every native declaration private to this module.
-public int64 exercise(bool v_show) {
+public int64 exercise(bool showValue) {
     unsafe {
         if (trial_start() != 0 || trial_start() != 0) { return -10; }
-        int64 v_fault = 1;
-        while (v_fault <= 5) {
-            NativeResource s_failed = new NativeResource(trial_open(v_fault), trial_close);
-            int64 v_expected = -9;
-            if (v_fault == 4) { v_expected = -3; }
-            if (v_fault == 5) { v_expected = -2; }
-            if (s_failed.isOpen() || trial_status() != v_expected || trial_live() != 0) { return -11; }
-            v_fault = v_fault + 1;
+        int64 fault = 1;
+        while (fault <= 5) {
+            own NativeResource failedOwner = new NativeResource(trial_open(fault), trial_close);
+            int64 expectedValue = -9;
+            if (fault == 4) { expectedValue = -3; }
+            if (fault == 5) { expectedValue = -2; }
+            if (failedOwner.isOpen() || trial_status() != expectedValue || trial_live() != 0) { return -11; }
+            fault = fault + 1;
         }
-        NativeResource s_item = new NativeResource(trial_open(0), trial_close);
-        if (!s_item.isOpen()) { return -12; }
-        float32 v_x = (1.625).toFloat32();
-        Answer v_constant = trial_call(s_item, 0, 0, 0, v_x, 2.0);
-        Answer v_get = trial_call(s_item, 1, 0, 0, v_x, 2.0);
-        Answer v_write = trial_call(s_item, 2, 0, 41, v_x, 2.0);
-        Answer v_read = trial_call(s_item, 1, 0, 0, v_x, 2.0);
-        Answer v_sum = trial_call(s_item, 3, -1, 43, v_x, 2.0);
-        Answer v_yes = trial_call(s_item, 4, 0, 41, v_x, 2.0);
-        Answer v_no = trial_call(s_item, 4, 0, -1, v_x, 2.0);
-        Answer v_scale = trial_call(s_item, 5, 0, 0, v_x, 2.0);
-        if (v_constant.v_status != 0 || v_get.v_status != 0 || v_write.v_status != 0
-            || v_write.v_present != 0 || v_read.v_status != 0 || v_sum.v_status != 0
-            || v_yes.v_status != 0 || v_no.v_status != 0 || v_no.v_present != 1
-            || v_scale.v_status != 0) { return -13; }
-        Answer v_some = trial_call(s_item, 6, 1, 0, v_x, 2.0);
-        Answer v_none = trial_call(s_item, 6, 0, 0, v_x, 2.0);
-        Answer v_error = trial_call(s_item, 7, 1, 0, v_x, 2.0);
-        Answer v_zero = trial_call(s_item, 7, 0, 0, v_x, 2.0);
-        if (v_some.v_status != 0 || v_some.v_present != 1 || v_some.v_integer != 1
-            || v_none.v_status != 0 || v_none.v_present != 0
-            || v_error.v_status != -4 || v_error.v_present != 0 || v_error.v_integer != 0
-            || v_zero.v_status != 0 || v_zero.v_present != 1 || v_zero.v_integer != 0) { return -14; }
-        int64 v_op = 8;
-        while (v_op <= 18) {
-            Answer v_bad = trial_call(s_item, v_op, 0, 0, v_x, 2.0);
-            int64 v_code = -6;
-            if (v_op <= 9) { v_code = -1; }
-            if (v_op == 11 || v_op == 13) { v_code = -3; }
-            if (v_op >= 14 && v_op <= 16) { v_code = -7; }
-            if (v_bad.v_status != v_code || v_bad.v_present != 0 || v_bad.v_integer != 0
-                || v_bad.v_real != 0.0) { return -15; }
-            v_op = v_op + 1;
+        own NativeResource itemOwner = new NativeResource(trial_open(0), trial_close);
+        if (!itemOwner.isOpen()) { return -12; }
+        float32 xValue = (1.625).toFloat32();
+        Answer constant = trial_call(itemOwner, 0, 0, 0, xValue, 2.0);
+        Answer getValue = trial_call(itemOwner, 1, 0, 0, xValue, 2.0);
+        Answer write = trial_call(itemOwner, 2, 0, 41, xValue, 2.0);
+        Answer readValue = trial_call(itemOwner, 1, 0, 0, xValue, 2.0);
+        Answer sumValue = trial_call(itemOwner, 3, -1, 43, xValue, 2.0);
+        Answer yes = trial_call(itemOwner, 4, 0, 41, xValue, 2.0);
+        Answer noValue = trial_call(itemOwner, 4, 0, -1, xValue, 2.0);
+        Answer scaleValue = trial_call(itemOwner, 5, 0, 0, xValue, 2.0);
+        if (constant.statusValue != 0 || getValue.statusValue != 0 || write.statusValue != 0
+            || write.presentValue != 0 || readValue.statusValue != 0 || sumValue.statusValue != 0
+            || yes.statusValue != 0 || noValue.statusValue != 0 || noValue.presentValue != 1
+            || scaleValue.statusValue != 0) { return -13; }
+        Answer some = trial_call(itemOwner, 6, 1, 0, xValue, 2.0);
+        Answer none = trial_call(itemOwner, 6, 0, 0, xValue, 2.0);
+        Answer errorValue = trial_call(itemOwner, 7, 1, 0, xValue, 2.0);
+        Answer zeroValue = trial_call(itemOwner, 7, 0, 0, xValue, 2.0);
+        if (some.statusValue != 0 || some.presentValue != 1 || some.integerValue != 1
+            || none.statusValue != 0 || none.presentValue != 0
+            || errorValue.statusValue != -4 || errorValue.presentValue != 0 || errorValue.integerValue != 0
+            || zeroValue.statusValue != 0 || zeroValue.presentValue != 1 || zeroValue.integerValue != 0) { return -14; }
+        int64 opValue = 8;
+        while (opValue <= 18) {
+            Answer badValue = trial_call(itemOwner, opValue, 0, 0, xValue, 2.0);
+            int64 codeValue = -6;
+            if (opValue <= 9) { codeValue = -1; }
+            if (opValue == 11 || opValue == 13) { codeValue = -3; }
+            if (opValue >= 14 && opValue <= 16) { codeValue = -7; }
+            if (badValue.statusValue != codeValue || badValue.presentValue != 0 || badValue.integerValue != 0
+                || badValue.realValue != 0.0) { return -15; }
+            opValue = opValue + 1;
         }
-        Answer v_retry = trial_call(s_item, 1, 0, 0, v_x, 2.0);
-        if (v_retry.v_status != 0 || v_retry.v_integer != 41) { return -16; }
-        s_item.close();
-        s_item.close();
+        Answer retryValue = trial_call(itemOwner, 1, 0, 0, xValue, 2.0);
+        if (retryValue.statusValue != 0 || retryValue.integerValue != 41) { return -16; }
+        itemOwner.close();
+        itemOwner.close();
         if (trial_live() != 0) { return -17; }
-        if (v_show) {
-            print(v_constant.v_integer);
-            print(v_get.v_integer);
-            print(v_read.v_integer);
-            print(v_sum.v_integer);
-            print(v_yes.v_integer);
-            print(v_no.v_integer);
-            print(v_scale.v_real);
-            print(v_some.v_integer);
-            print(v_none.v_present);
-            print(v_error.v_status);
-            print(v_zero.v_integer);
+        if (showValue) {
+            print(constant.integerValue);
+            print(getValue.integerValue);
+            print(readValue.integerValue);
+            print(sumValue.integerValue);
+            print(yes.integerValue);
+            print(noValue.integerValue);
+            print(scaleValue.realValue);
+            print(some.integerValue);
+            print(none.presentValue);
+            print(errorValue.statusValue);
+            print(zeroValue.integerValue);
         }
-        try { unwindTrial(); } catch (TrialStop v_stop) { return trial_live(); }
+        try { unwindTrial(); } catch (TrialStop stopValue) { return trial_live(); }
         return -18;
     }
 }

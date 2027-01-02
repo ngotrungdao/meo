@@ -54,9 +54,9 @@ def collection_client(compiler, cc, flags, work):
     source.write_text("""module inputs;
 import std.console { print };
 void main() {
-    List<string> s_words = new List<string>();
-    s_words.add("red");
-    print(s_words[0]);
+    own List<string> wordsOwner = new List<string>();
+    wordsOwner.add("red");
+    print(wordsOwner[0]);
 }
 """, encoding="utf8")
     run(compiler, "build", cwd=pkg)
@@ -154,7 +154,7 @@ def main():
         source = api.replace("module shared;", "module portable;\nimport std.console { print };")
         source = source.replace('export "C" ', '') + """
 void main() {
-    try { report("!"); return; } catch (InvalidRecord v_error) {}
+    try { report("!"); return; } catch (InvalidRecord errorValue) {}
     print(report("Méo"));
 }
 """
@@ -180,11 +180,11 @@ void main() {
                                "\nexception MobileFailure")
         mixed += """
 void application_did_become_active() {
-    List<string> s_labels = new List<string>();
-    s_labels.add("active");
+    own List<string> labels = new List<string>();
+    labels.add("active");
     try { throw MobileFailure(7); }
-    catch (MobileFailure v_err) { if (v_err.v_step != 7) { throw v_err; } }
-    finally { print(s_labels[0]); }
+    catch (MobileFailure errValue) { if (errValue.stepValue != 7) { throw errValue; } }
+    finally { print(labels[0]); }
 }
 """
         (app / "src/portable/main.meo").write_text("module portable;\n" + mixed, encoding="utf8")

@@ -1,42 +1,42 @@
 import std.console { print };
 
 // The allocation probe inspects the live collection at these checkpoints.
-class ReplacementCheckpoint { int64 v_marker; }
+class ReplacementCheckpoint { int64 markerValue; }
 
-string make_entry(int64 v_id) {
-    return `text:${v_id}:note:${v_id}`;
+string make_entry(int64 idValue) {
+    return `text:${idValue}:note:${idValue}`;
 }
 
 void check_list() {
-    List<string> s_list = new List<string>();
-    s_list.add(make_entry(1));
-    string v_replacement = make_entry(2);
+    own List<string> listOwner = new List<string>();
+    listOwner.add(make_entry(1));
+    string replacement = make_entry(2);
     {
-        ReplacementCheckpoint s_before = new ReplacementCheckpoint();
+        own ReplacementCheckpoint before = new ReplacementCheckpoint();
     }
-    s_list.replaceAt(0, v_replacement);
+    listOwner.replaceAt(0, replacement);
     {
-        ReplacementCheckpoint s_after = new ReplacementCheckpoint();
+        own ReplacementCheckpoint afterOwner = new ReplacementCheckpoint();
     }
-    print(s_list.count() == 1 && s_list[0] == "text:2:note:2");
-    print(v_replacement == "text:2:note:2");
+    print(listOwner.count() == 1 && listOwner[0] == "text:2:note:2");
+    print(replacement == "text:2:note:2");
 }
 
 void check_map() {
-    Map<string, string> s_map = new Map<string, string>();
-    string v_key = make_entry(3);
-    s_map.insert(v_key, make_entry(4));
-    string v_replacement = make_entry(5);
+    own Map<string, string> map = new Map<string, string>();
+    string keyValue = make_entry(3);
+    map.insert(keyValue, make_entry(4));
+    string replacement = make_entry(5);
     {
-        ReplacementCheckpoint s_before = new ReplacementCheckpoint();
+        own ReplacementCheckpoint before = new ReplacementCheckpoint();
     }
-    s_map[v_key] = v_replacement;
+    map[keyValue] = replacement;
     {
-        ReplacementCheckpoint s_after = new ReplacementCheckpoint();
+        own ReplacementCheckpoint afterOwner = new ReplacementCheckpoint();
     }
-    string v_default;
-    print(s_map.count() == 1 && (s_map[v_key] ?? v_default) == "text:5:note:5");
-    print(v_replacement == "text:5:note:5");
+    string defaultValue;
+    print(map.count() == 1 && (map[keyValue] ?? defaultValue) == "text:5:note:5");
+    print(replacement == "text:5:note:5");
 }
 
 void main() {

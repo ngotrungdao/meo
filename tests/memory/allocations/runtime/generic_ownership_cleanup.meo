@@ -1,3 +1,3 @@
 import std.console { print }; class Item {}
-weak T view<T : object>(T w_x) { return w_x; }
-void main() { Item s_item = new Item(); Item w_item = s_item; atomic { print(view(w_item) != null); } }
+weak T view<T : object>(weak T xView) { return xView; }
+void main() { own Item itemOwner = new Item(); weak Item itemView = &itemOwner; atomic { print(view(itemView) != null); } }

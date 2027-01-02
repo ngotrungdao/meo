@@ -25,6 +25,8 @@ def main():
     host = 'windows-x64' if os.name == 'nt' else 'macos-arm64' if platform.system() == 'Darwin' else 'linux-x64'
     meow = ROOT / 'meow/build' / ('meow.exe' if os.name == 'nt' else 'meow')
     env = os.environ.copy()
+    # This test installs and corrupts a private pin under MEOW_HOME.
+    env.pop('MEOW_PIN', None)
     if os.name == 'nt':
         env['MEO_TOOLCHAIN_ROOT'] = str(compiler.parent)
     else:
@@ -84,7 +86,21 @@ def main():
         run(meow, ['build'], project)
         assert run(meow, ['run'], project) == 'Hello, world!\n'
         source = project / 'src/probe/main.meo'
-        source.write_text('module probe;\nimport std.console;\nimport std.process;\nimport std.filesystem;\nvoid main() { console.print(process.argumentAt(0) ?? "missing"); console.print(filesystem.readText("marker.txt")); }\n', encoding='utf-8')
+        projection = '''module probe;
+import std.console { print };
+class Person { int64 number = 42; }
+void show(weak Person person) { print(person?.number ?? -1); }
+void main() {
+    own Person person = new Person();
+    weak Person observer = &person;
+    show(&person);
+}
+'''
+        source.write_text(projection, encoding='utf-8')
+        assert run(meow, ['run'], project) == '42\n'
+        source.write_text(projection.replace('show(&person)', 'show(&observer)'), encoding='utf-8')
+        run(meow, ['build'], project, ok=False)
+        source.write_text('module probe;\nimport std.console;\nimport std.process;\nimport std.filesystem;\nvoid main() { console.print(process.argumentOr(0, "missing")); console.print(filesystem.readText("marker.txt")); }\n', encoding='utf-8')
         (project / 'marker.txt').write_text('caller cwd', encoding='utf-8')
         assert run(meow, ['run', '--', 'space \" and Unicode β'], project) == 'space \" and Unicode β\ncaller cwd\n'
         output = project / 'build' / ('probe.exe' if os.name == 'nt' else 'probe')
@@ -215,7 +231,7 @@ def main():
         run(compiler, ['create', 'cli', 'provider_tool'])
         tool_project = work / 'provider_tool'
         tool_source = tool_project / 'src/provider_tool/main.meo'
-        tool_source.write_text('module provider_tool; import std.console; import std.process; void main() { console.print(process.argumentAt(0) ?? ""); console.print(process.argumentAt(1) ?? ""); }', encoding='utf-8')
+        tool_source.write_text('module provider_tool; import std.console; import std.process; void main() { console.print(process.argumentOr(0, "")); console.print(process.argumentOr(1, "")); }', encoding='utf-8')
         run(compiler, ['build'], tool_project)
         tool = (tool_project/'build'/('provider_tool.exe' if os.name=='nt' else 'provider_tool')).resolve()
         extra = home/'commands.toml'

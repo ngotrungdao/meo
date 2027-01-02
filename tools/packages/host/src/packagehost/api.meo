@@ -1,17 +1,17 @@
 module packagehost;
 import std.paths;
 import std.text;
-extern "C" atomic_safe c_owned uint8 packageLockOpen(const nativebuffer v_path, int64 v_n);
-extern "C" atomic_safe c_int packageLockDrop(c_release_if_nonzero c_inout uint8 v_lock);
+extern "C" atomic_safe c_owned uint8 packageLockOpen(const nativebuffer path, int64 n);
+extern "C" atomic_safe c_int packageLockDrop(c_release_if_nonzero c_inout uint8 lock);
 public class Lock {
-    void close() { int64? v_status = this?._e_owner.close(); if (v_status != null && v_status != 0) { throw paths.PathError("", "package lock close failed", v_status ?? 0); } }
-    NativeResource<packageLockDrop> _e_owner;
-    constructor(string v_path) {
-        NativeBuffer s_path = new NativeBuffer(v_path.byteLength() + 1); NativeBuffer w_path = s_path;
-        int64 v_n = text.encodeUtf8(v_path, w_path, 0); s_path[v_n] = 0;
+    void close() { int64 status = this?._owner.close() ?? 0; if (status != 0) { throw paths.PathError("", "package lock close failed", status); } }
+    embed NativeResource<packageLockDrop> _owner;
+    constructor(string path) {
+        own NativeBuffer pathOwner = new NativeBuffer(path.byteLength() + 1); weak NativeBuffer pathView = pathOwner;
+        int64 n = text.encodeUtf8(path, pathView, 0); pathOwner[n] = 0;
         unsafe {
-            this._e_owner = new NativeResource(packageLockOpen(s_path, v_n), packageLockDrop);
-            if (!this._e_owner.isOpen()) { throw paths.PathError(v_path, "package operation busy or invalid lock", 0); }
+            this._owner = new NativeResource(packageLockOpen(pathOwner, n), packageLockDrop);
+            if (!this._owner.isOpen()) { throw paths.PathError(path, "package operation busy or invalid lock", 0); }
         }
     }
 }

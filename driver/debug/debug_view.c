@@ -919,7 +919,7 @@ static const MeoDebugLocal *find_local(const MeoDebugView *view, DebugHandle sco
 #include "../../compiler/src/debug/scalar_facts.h"
 
 static int primitive_local_type(const char *type) {
-#define MEO_SCALAR_NAME(storage, spelling, kind, primitive) if (!strcmp(type, spelling)) return primitive;
+#define MEO_SCALAR_NAME(storage, spelling, kind, primitive, width) if (!strcmp(type, spelling)) return primitive;
     MEO_DEBUG_SCALARS(MEO_SCALAR_NAME)
 #undef MEO_SCALAR_NAME
     /* Adapter spellings, not additional Meo source types. */
@@ -1140,6 +1140,18 @@ static int translate_variables(MeoDebugView *view, MeoJson *root, int *locals, D
     if (!variables || variables->kind != MEO_JSON_ARRAY)
         return 0;
     *locals = 1;
+    int delivered = 0;
+    const MeoDebugLocal *delivery = view->selected.local;
+    if (!view->selected.parent && meo_debug_receive_local(delivery) && delivery->field_count >= 2) {
+        for (size_t i = 0; i < variables->u.array.count; ++i) {
+            MeoJson *item = variables->u.array.items[i];
+            if (!strcmp(string_member(item, "name"), delivery->fields[0].c_name)) {
+                const char *s = string_member(item, "value");
+                delivered = s[0] && !s[1] && meo_debug_received((unsigned)(s[0] - '0'));
+                break;
+            }
+        }
+    } else delivery = NULL;
     size_t native_count = variables->u.array.count;
     for (size_t i = 0; i < variables->u.array.count;) {
         MeoJson *value = variables->u.array.items[i];
@@ -1158,6 +1170,7 @@ static int translate_variables(MeoDebugView *view, MeoJson *root, int *locals, D
         } else {
             for (size_t j = 0; j < h.local->field_count; ++j) {
                 const MeoDebugField *f = &h.local->fields[j];
+                if (delivery && j == 1 && !delivered) continue;
                 if (!strcmp(f->c_name, raw) && (name = direct_child(h.parent, f))) {
                     h.parent = f;
                     break;
@@ -1423,7 +1436,15 @@ static int translate_evaluate_response(MeoDebugView *view, MeoJson *root, unsign
             unsigned long long address = strtoull(text, &end, 16);
             int expired = 0;
             const uint64_t *words = ownership(view, pending.frame.id);
-            if (strncmp(text, "0x", 2) || (*end && *end != ' ') || address == UINT64_MAX)
+            int list_check = pending.checking_parent == MEO_DEBUG_CHECK_LIST;
+            int receive_check = pending.checking_parent == MEO_DEBUG_CHECK_RECEIVE;
+            int scalar_check = list_check || receive_check;
+            if (receive_check && (!text[0] || text[1] || !meo_debug_received((unsigned)(text[0] - '0'))))
+                fail_read(root, "ReceiveResult payload unavailable.");
+            else if (list_check && strcmp(text, "1"))
+                fail_read(root, !strcmp(text, "0") ? "List index out of bounds or invalid storage." :
+                          "List layout unavailable.");
+            else if (!scalar_check && (strncmp(text, "0x", 2) || (*end && *end != ' ') || address == UINT64_MAX))
                 fail_read(root, "Parent unavailable.");
             else if (!address && pending.checking_parent > 1) {
                 meo_json_set(body, "result", meo_json_new_string("null"));
@@ -1434,7 +1455,7 @@ static int translate_evaluate_response(MeoDebugView *view, MeoJson *root, unsign
                 fail_read(root, "Cannot read a field of a null parent.");
             else if (pending.checking_parent == 2 && !weak_row(words, address, &expired))
                 fail_read(root, expired ? "Weak target expired." : "Weak target unavailable.");
-            else if (pending.checking_parent != 2 && view->inspect && !object_row(words, address))
+            else if (!scalar_check && pending.checking_parent != 2 && view->inspect && !object_row(words, address))
                 fail_read(root, "Object unavailable in the selected isolate.");
             else {
                 MeoDebugEvaluation part = {0};
@@ -1744,11 +1765,14 @@ static int read_value(MeoDebugView *view, MeoPendingPrefetch *p, MeoJson *root) 
             decode_base64(data, &size) : NULL;
         if (bytes && size == expected) {
             if (p->index_plus_one) {
-                int64_t value;
-                memcpy(&value, bytes, sizeof(value));
-                snprintf(number, sizeof(number), "%lld", (long long)value);
-                display = number;
-                meo_json_set(p->target, "type", meo_json_new_string("int64"));
+                const MeoDebugElement *element = meo_debug_list_element(type);
+                if (element && element->width == size &&
+                    render_debug_scalar(number, sizeof(number), element->name, element->kind, bytes, size)) {
+                    display = number;
+                    meo_json_set(p->target, "type", meo_json_new_string(element->name));
+                    if (view->inspect)
+                        set_owned_member(p->target, "meoOwnership", meo_json_new_string("value"));
+                }
             } else {
                 owned = render_string_bytes(bytes, size, p->length);
                 display = owned;
@@ -1775,8 +1799,9 @@ static int read_value(MeoDebugView *view, MeoPendingPrefetch *p, MeoJson *root) 
         unsigned long long offset = 0;
         if (p->index_plus_one) {
             unsigned long long count, capacity, width;
+            const MeoDebugElement *element = meo_debug_list_element(type);
             if (!child_size(children, "count", &count) || !child_size(children, "capacity", &capacity) ||
-                !child_size(children, "element_size", &width) || width != sizeof(int64_t) ||
+                !child_size(children, "element_size", &width) || !element || width != element->width ||
                 count > capacity || capacity > SIZE_MAX / width)
                 goto finish;
             if (p->index_plus_one > count) {

@@ -15,45 +15,45 @@ from tests.stdlib.packages.package_independence_tests import run
 UNRELATED = """
 exception Wrong {}
 class Local {
-    int64 readUtf8(int64 v_n) { return v_n; }
-    int64 writeUtf8(int64 v_n) { return v_n + 1; }
-    int64 copyUtf8Z(int64 v_n) { return v_n + 2; }
+    int64 readUtf8(int64 nValue) { return nValue; }
+    int64 writeUtf8(int64 nValue) { return nValue + 1; }
+    int64 copyUtf8Z(int64 nValue) { return nValue + 2; }
 }
-int64 invoke<T : value>(T v_value) {
-    Local s_obj = new Local();
-    return s_obj.copyUtf8Z(s_obj.writeUtf8(s_obj.readUtf8(4)));
+int64 invoke<T : value>(T valueData) {
+    own Local obj = new Local();
+    return obj.copyUtf8Z(obj.writeUtf8(obj.readUtf8(4)));
 }
-string dormant<T : value>(T v_tag) {
-    NativeBuffer s_data = new NativeBuffer(1);
-    s_data.writeUtf8("x", 0, 0);
-    NativeConstPtr v_pointer = null;
-    unsafe { if (false) { return v_pointer.copyUtf8Z(1); } }
-    return s_data.readUtf8(0, 1);
+string dormant<T : value>(T tagValue) {
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    dataOwner.writeUtf8("x", 0, 0);
+    NativeConstPtr pointerValue = null;
+    unsafe { if (false) { return pointerValue.copyUtf8Z(1); } }
+    return dataOwner.readUtf8(0, 1);
 }
 void main() {
-    Local s_obj = new Local();
-    if (s_obj.readUtf8(1) != 1 || s_obj.writeUtf8(1) != 2 ||
-        s_obj.copyUtf8Z(1) != 3 || invoke(1) != 7) { throw Wrong(); }
+    own Local obj = new Local();
+    if (obj.readUtf8(1) != 1 || obj.writeUtf8(1) != 2 ||
+        obj.copyUtf8Z(1) != 3 || invoke(1) != 7) { throw Wrong(); }
 }
 """
 
 BUFFER = """
 exception Wrong {}
-string roundTrip<T : value>(T v_item) {
-    NativeBuffer s_data = new NativeBuffer(3);
-    int64 v_count = s_data.writeUtf8("é猫", 0, 0);
-    if (v_count != 3 || s_data[2] != 231) { throw Wrong(); }
-    string v_saved = s_data.readUtf8(0, 2);
-    s_data.resize(0);
-    return v_saved;
+string roundTrip<T : value>(T itemValue) {
+    own NativeBuffer dataOwner = new NativeBuffer(3);
+    int64 countValue = dataOwner.writeUtf8("é猫", 0, 0);
+    if (countValue != 3 || dataOwner[2] != 231) { throw Wrong(); }
+    string savedValue = dataOwner.readUtf8(0, 2);
+    dataOwner.resize(0);
+    return savedValue;
 }
 void main() { if (roundTrip(1) != "é") { throw Wrong(); } }
 """
 
-POINTER = """string copy<T : value>(T v_item) {
-    NativeConstPtr v_ptr = null;
+POINTER = """string copy<T : value>(T itemValue) {
+    NativeConstPtr ptr = null;
     unsafe {
-        return v_ptr.copyUtf8Z(1);
+        return ptr.copyUtf8Z(1);
     }
 }
 void main() { copy(1); }

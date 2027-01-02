@@ -43,7 +43,7 @@ def projects(compiler, root):
     command(app, compiler, "check")
     valid = main.read_bytes()
     previous = (app / "build" / exe).read_bytes()
-    main.write_bytes(valid.replace(b"connectAsync(v_host, v_port, 1000)", b"connectAsync(v_host)"))
+    main.write_bytes(valid.replace(b"connectAsync(hostValue, portValue, 1000)", b"connectAsync(hostValue)"))
     for action in ("check", "build"):
         rejected = subprocess.run([compiler, action], cwd=app, capture_output=True, timeout=60)
         require(rejected.returncode and b"connectAsync" in rejected.stderr and

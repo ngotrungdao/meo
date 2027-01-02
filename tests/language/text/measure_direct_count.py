@@ -15,11 +15,11 @@ def measure(root, compiler, cc):
     source = root / "main.meo"
     source.write_text('''exception Wrong {}
 void main() {
-    string v_text = "abc".repeat(8);
-    int64 v_i = 0;
-    while (v_i < 500000) {
-        if (v_text.count("bc") != 8) { throw Wrong(); }
-        v_i = v_i + 1;
+    string textValue2 = "abc".repeat(8);
+    int64 iValue = 0;
+    while (iValue < 500000) {
+        if (textValue2.count("bc") != 8) { throw Wrong(); }
+        iValue = iValue + 1;
     }
 }''')
     output = root / "program.c"

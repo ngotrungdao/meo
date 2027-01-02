@@ -1,5 +1,5 @@
-class Base { int64 _v_secret; }
+class Base { int64 _secret; }
 class Derived extends Base {
-    int64 secret() { return this?._v_secret ?? 0; }
+    int64 secret() { return this?._secret ?? 0; }
 }
 void main() {}

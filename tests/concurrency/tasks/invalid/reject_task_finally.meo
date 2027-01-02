@@ -1,8 +1,8 @@
 import std.console { print }; void main() {
-    Task<void> s_work = async {};
+    own Task<void> workOwner = async {};
     try {
         print("try");
     } finally {
-        await s_work;
+        await workOwner;
     }
 }

@@ -1,11 +1,11 @@
 alias Action = void Function();
 void safe() {}
 void pause() { yield(); }
-Action recurse(Action v_job, int64 v_count) {
-    if (v_count == 0) { return v_job; }
-    return recurse(v_job, v_count - 1);
+Action recurse(Action jobValue, int64 countValue) {
+    if (countValue == 0) { return jobValue; }
+    return recurse(jobValue, countValue - 1);
 }
 void main() {
-    Action v_job = recurse(pause, 2);
-    try {} finally { v_job(); }
+    Action jobValue = recurse(pause, 2);
+    try {} finally { jobValue(); }
 }

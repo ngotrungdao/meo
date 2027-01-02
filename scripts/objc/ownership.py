@@ -174,7 +174,7 @@ def declare(header, meo, native, spec, selected):
         tag = "MbOwner_" + owner
         proto = f"MB_API int mb_release_{owner}(struct {tag} *box)"
         header.append(proto + ";")
-        meo.append(f'extern "C" c_int mb_release_{owner}(c_release_if_nonzero c_inout {tag} v_owner);')
+        meo.append(f'extern "C" c_int mb_release_{owner}(c_release_if_nonzero c_inout {tag} ownerValue);')
         if owner in listeners:
             delegates.cleanup(native, owner, listeners[owner]["delegate"])
         native.append(proto + " {")
@@ -188,8 +188,8 @@ def declare(header, meo, native, spec, selected):
     if any(r.get("operation") == "snapshot" for r, _ in selected):
         header.extend(["MB_API void mb_free_bytes(unsigned char *bytes);",
                        "MB_API int64_t mb_byte_count(unsigned char *bytes);"])
-        meo.extend(['extern "C" void mb_free_bytes(c_inout uint8 v_bytes);',
-                    'extern "C" int64 mb_byte_count(c_inout uint8 v_bytes);'])
+        meo.extend(['extern "C" void mb_free_bytes(c_inout uint8 bytesValue);',
+                    'extern "C" int64 mb_byte_count(c_inout uint8 bytesValue);'])
         native.extend(['#include <stddef.h>', '#include "snapshot.inc"'])
 
 
@@ -205,10 +205,10 @@ def render(row, name, header, meo, native):
     if op in ("identity", "byte"):
         identity = op == "identity"
         encoding = "@20@0:8B16" if identity else "i24@0:8r*16"
-        c_args, m_args = ("", "") if identity else (", unsigned char value", ", uint8 v_value")
+        c_args, m_args = ("", "") if identity else (", unsigned char value", ", uint8 valueData")
         proto = f"MB_API struct MbAnswer {name}(struct {tag} *box, _Bool present{c_args})"
         header.append(proto + ";")
-        meo.append(f'extern "C" MbAnswer {name}(c_inout {tag} v_owner, bool v_present{m_args});')
+        meo.append(f'extern "C" MbAnswer {name}(c_inout {tag} ownerValue, bool presentValue{m_args});')
         native.extend([proto + " {", "    struct MbAnswer answer = {0};",
             "    if (!MB_THREAD()) return (struct MbAnswer){.status=MD_THREAD};",
             f"    if (!box || !MB_INSTANCE(box->object, {owner})) return (struct MbAnswer){{.status=MD_RECEIVER}};",
@@ -225,7 +225,7 @@ def render(row, name, header, meo, native):
         return
     if op == "consume":
         header.append(f"MB_API int64_t {name}(struct {tag} *box);")
-        meo.append(f'extern "C" int64 {name}(c_take_if_ne({REJECT}) {tag} v_owner);')
+        meo.append(f'extern "C" int64 {name}(c_take_if_ne({REJECT}) {tag} ownerValue);')
         native.extend(f"""MB_API int64_t {name}(struct {tag} *box) {{
     if (!MB_THREAD() || !box || !MB_INSTANCE(box->object, {owner})) return {REJECT}LL;
     int64_t result = {REJECT}LL;
@@ -246,7 +246,7 @@ def render(row, name, header, meo, native):
         length = row["length"]
         proto = f"MB_API int {name}(struct {tag} *box, unsigned char **out)"
         header.append(proto + ";")
-        meo.append(f'extern "C" c_int {name}(c_inout {tag} v_owner, c_owned_out_if_zero uint8 v_out);')
+        meo.append(f'extern "C" c_int {name}(c_inout {tag} ownerValue, c_owned_out_if_zero uint8 outValue);')
         native.extend(f"""{proto} {{
     if (!MB_THREAD()) return MD_THREAD;
     if (!box || !out || !MB_INSTANCE(box->object, {owner})) return MD_RECEIVER;
@@ -271,18 +271,18 @@ def render(row, name, header, meo, native):
     args, params, ctrl = [], [], []
     if borrow:
         args.append(f"struct {tag} *source")
-        params.append(f"c_inout {tag} v_source")
+        params.append(f"c_inout {tag} sourceValue")
         ctrl.append("source->object")
     if init:
         ctrl.append("raw")
     value = ""
     if row["parameters"]:
         args.append("int64_t value")
-        params.append("int64 v_value")
+        params.append("int64 valueData")
         ctrl.append("value")
         value = "value"
     args.append(f"struct {tag} **out")
-    params.append(f"c_owned_out_if_zero {tag} v_out")
+    params.append(f"c_owned_out_if_zero {tag} outValue")
     proto = f'MB_API int {name}({", ".join(args)})'
     header.append(proto + ";")
     meo.append(f'extern "C" c_int {name}({", ".join(params)});')

@@ -35,7 +35,7 @@ static size_t debug_task_type(EmitCDebug *d, Binding *b) {
     unsigned role = MEO_DEBUG_OWNERSHIP_VALUE;
     if (kind == MEO_TASK_CALLABLE) {
         if (b->closure_owner) role = MEO_DEBUG_OWNERSHIP_STRONG;
-        else if (b->name && !strncmp(b->name, "w_", 2)) role = MEO_DEBUG_OWNERSHIP_WEAK;
+        else if (b->declaration.written_role == 'w') role = MEO_DEBUG_OWNERSHIP_WEAK;
     }
     for (DebugTaskType *n = d->task_types; n; n = n->next)
         if (n->kind == kind && n->callable_role == role && n->storage == type && n->object == object &&
@@ -126,8 +126,11 @@ static void debug_task_children(EmitCDebug *d, FILE *out, DebugTaskType *n) {
         n->width = emit_c_format("sizeof(%s)", emit_c_type(n->storage));
         if (base != n->storage)
             n->payload = emit_c_format("__builtin_offsetof(%s,value)", emit_c_type(n->storage));
-        if (n->kind == MEO_TASK_STRUCT)
-            debug_task_members(d, out, struct_for_type(base)->fields, emit_c_type(base));
+        if (n->kind == MEO_TASK_STRUCT) {
+            StructType *layout = struct_for_type(base);
+            if (layout->receive_payload) n->detail = "1";
+            debug_task_members(d, out, layout->fields, emit_c_type(base));
+        }
         if (n->kind == MEO_TASK_CALLABLE) {
             n->detail = emit_c_format("%u", n->callable_role);
             /* Match a live environment by its compiler-generated type tag.

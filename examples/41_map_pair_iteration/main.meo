@@ -1,19 +1,19 @@
 import std.console { print };
 class Person {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string name;
+    constructor(string name) { this.name = name; }
 }
 
 void main() {
-    Map<string, int64> s_scores = new Map<string, int64>();
-    s_scores.insert("Bình", 8);
-    s_scores.insert("An", 9);
-    for (string v_name, int64 v_score in s_scores) {
-        print(`${v_name}: ${v_score}`);
+    own Map<string, int64> scores = new Map<string, int64>();
+    scores.insert("Bình", 8);
+    scores.insert("An", 9);
+    for (string name, int64 score in scores) {
+        print(`${name}: ${score}`);
     }
-    Map<string, embed Person> s_people = new Map<string, embed Person>();
-    s_people.insert("b", new Person("Bình"));
-    for (string v_id, Person w_person in s_people) {
-        print(`${v_id}: ${w_person?.v_name ?? ""}`);
+    own Map<string, embed Person> people = new Map<string, embed Person>();
+    people.insert("b", new Person("Bình"));
+    for (string id, weak Person person in people) {
+        print(`${id}: ${person?.name ?? ""}`);
     }
 }

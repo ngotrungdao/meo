@@ -2,7 +2,7 @@ class Note {}
 class Other {}
 
 void main() {
-    Map<int64, weak Note> s_notes = new Map<int64, weak Note>();
-    Other s_other = new Other();
-    s_notes[1] = s_other;
+    own Map<int64, weak Note> notes = new Map<int64, weak Note>();
+    own Other otherOwner = new Other();
+    notes[1] = &otherOwner;
 }

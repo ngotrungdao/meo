@@ -1,1 +1,1 @@
-void main() { Task<void> s_task = async {}; atomic { await s_task; } }
+void main() { own Task<void> task = async {}; atomic { await task; } }

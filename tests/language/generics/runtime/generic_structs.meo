@@ -1,44 +1,47 @@
 import std.console { print }; class Pair<T : value> {
-    T v_left;
-    T v_right;
-    constructor(T v_left, T v_right) {
-        this.v_left = v_left;
-        this.v_right = v_right;
+    T leftValue;
+    T rightValue;
+    constructor(T leftValue, T rightValue) {
+        this.leftValue = leftValue;
+        this.rightValue = rightValue;
     }
 }
 class Box<T : value> {
-    Pair<T> e_pair;
-    constructor(T v_a, T v_b) { this.e_pair = new Pair<T>(v_a, v_b); }
+    embed Pair<T> pair;
+    constructor(T aValue, T bValue) { this.pair = new Pair<T>(aValue, bValue); }
 }
-T identity<T : value>(T v_value) { return v_value; }
-T make_late<T : value>(T v_value) {
-    Pair<T> s_pair = new Pair<T>(v_value, v_value);
-    return s_pair.v_left;
+T identity<T : value>(T valueData) { return valueData; }
+T make_late<T : value>(T valueData) {
+    own Pair<T> pairOwner = new Pair<T>(valueData, valueData);
+    return pairOwner.leftValue;
 }
-int64 inspect<T : value>(Box<T> w_box) { return w_box?.e_pair?.v_left ?? -1; }
+int64 inspect<T : value>(weak Box<T> boxView) { return boxView?.pair?.leftValue ?? -1; }
 
 void main() {
-    Pair<int64> s_original = new Pair<int64>(3, 4);
-    Pair<int64> w_copySource_original = s_original;
-    Pair<int64> s_changed = new Pair<int64>.copy(w_copySource_original) ?? new Pair<int64>(3, 4);
-    s_changed.v_left = 9;
-    print(s_original.v_left == 3 && s_changed.v_left == 9);
-    print(identity(s_original.v_right) == 4);
-    print(identity<int64>(s_changed.v_left) == 9);
-    Box<int64> s_default = new Box<int64>(0, 0);
-    Box<int64> w_copySource_default = s_default;
-    print(s_default.e_pair?.v_left == 0);
-    Box<int64> s_copy = new Box<int64>.copy(w_copySource_default) ?? new Box<int64>(0, 0);
-    Box<int64> w_copy = s_copy;
-    s_copy.e_pair?.v_left = 8;
-    print(s_default.e_pair?.v_left == 0 && s_copy.e_pair?.v_left == 8);
-    Box<int64> s_nested = new Box<int64>(s_original.v_left, s_changed.v_left);
-    print(s_nested.e_pair?.v_left == s_original.v_left);
-    print(s_nested.e_pair?.v_right == s_changed.v_left);
-    Pair<int64?> s_optional = new Pair<int64?>(null, 7);
-    print(s_optional.v_left == null && (s_optional.v_right ?? 0) == 7);
+    own Map<int64,int64> missingNumbers = new Map<int64,int64>();
+    own Pair<int64> originalOwner = new Pair<int64>(3, 4);
+    weak Pair<int64> copySource_original = &originalOwner;
+    own Pair<int64> changedOwner = new Pair<int64>.copy(copySource_original) ?? new Pair<int64>(3, 4);
+    changedOwner.leftValue = 9;
+    print(originalOwner.leftValue == 3 && changedOwner.leftValue == 9);
+    print(identity(originalOwner.rightValue) == 4);
+    print(identity<int64>(changedOwner.leftValue) == 9);
+    own Box<int64> defaultOwner = new Box<int64>(0, 0);
+    weak Box<int64> copySource_default = &defaultOwner;
+    print((defaultOwner.pair?.leftValue ?? throw MissingResult()) == 0);
+    own Box<int64> copyOwner = new Box<int64>.copy(copySource_default) ?? new Box<int64>(0, 0);
+    weak Box<int64> copyView = &copyOwner;
+    copyOwner.pair?.leftValue = 8;
+    print((defaultOwner.pair?.leftValue ?? throw MissingResult()) == 0 && (copyOwner.pair?.leftValue ?? throw MissingResult()) == 8);
+    own Box<int64> nestedOwner = new Box<int64>(originalOwner.leftValue, changedOwner.leftValue);
+    print((nestedOwner.pair?.leftValue ?? throw MissingResult()) == originalOwner.leftValue);
+    print((nestedOwner.pair?.rightValue ?? throw MissingResult()) == changedOwner.leftValue);
+    own Pair<int64> optional = new Pair<int64>(missingNumbers[0] ?? 0, 7);
+    print(optional.leftValue == 0 && (optional.rightValue) == 7);
     print(make_late(true));
-    print(inspect<int64>(w_copy) == 8);
-    s_nested.e_pair?.v_right = 14;
-    print(s_nested.e_pair?.v_right == 14 && s_changed.v_left == 9);
+    print(inspect<int64>(copyView) == 8);
+    nestedOwner.pair?.rightValue = 14;
+    print((nestedOwner.pair?.rightValue ?? throw MissingResult()) == 14 && changedOwner.leftValue == 9);
 }
+
+exception MissingResult {}

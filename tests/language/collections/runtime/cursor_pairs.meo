@@ -1,41 +1,41 @@
 import std.console { print };
 
 exception Stop {}
-class Source iterates Cursor { bool v_fail; }
+class Source iterates Cursor { bool failValue; }
 class Cursor {
-    int64 v_pos;
-    bool v_fail;
-    constructor(Source w_source) { this.v_fail = w_source?.v_fail ?? false; }
+    int64 pos;
+    bool failValue;
+    constructor(weak Source sourceView) { this.failValue = sourceView?.failValue ?? false; }
     bool moveNext() {
-        this?.v_pos = (this?.v_pos ?? 0) + 1;
-        return (this?.v_pos ?? 0) <= 2;
+        this?.pos = (this?.pos ?? 0) + 1;
+        return (this?.pos ?? 0) <= 2;
     }
-    string current() { return `key:${this?.v_pos ?? 0}`; }
+    string current() { return `key:${this?.pos ?? 0}`; }
     string currentValue() {
-        if (this?.v_fail) { throw Stop(); }
-        return `value:${this?.v_pos ?? 0}`;
+        if (this?.failValue) { throw Stop(); }
+        return `value:${this?.pos ?? 0}`;
     }
 }
-void show<K : value, V : value, S : iterable<K, V>>(S w_source) {
-    for (K v_key, V v_value in w_source) {
-        print(v_key);
-        print(v_value);
+void show<K : value, V : value, S : iterable<K, V>>(weak S sourceView) {
+    for (K keyValue, V valueData in sourceView) {
+        print(keyValue);
+        print(valueData);
         continue;
     }
 }
-string first(Source w_source) {
-    for (string v_key, string v_value in w_source) { return v_key + v_value; }
+string first(weak Source sourceView) {
+    for (string keyValue, string valueData in sourceView) { return keyValue + valueData; }
     return "empty";
 }
 void main() {
-    Source s_source = new Source();
-    Source w_ref_source = s_source;
-    show(w_ref_source);
-    print(first(w_ref_source));
-    s_source.v_fail = true;
-    for (string v_key in s_source) { print(v_key); break; }
-    try { show<string, string, Source>(w_ref_source); }
-    catch (Stop v_stop) { print("caught"); }
-    s_source.v_fail = false;
-    print(first(w_ref_source));
+    own Source sourceOwner = new Source();
+    weak Source ref_source = &sourceOwner;
+    show(ref_source);
+    print(first(ref_source));
+    sourceOwner.failValue = true;
+    for (string keyValue in sourceOwner) { print(keyValue); break; }
+    try { show<string, string, Source>(ref_source); }
+    catch (Stop stopValue) { print("caught"); }
+    sourceOwner.failValue = false;
+    print(first(ref_source));
 }

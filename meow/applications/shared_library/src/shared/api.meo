@@ -4,28 +4,27 @@ import std.regex;
 import std.json;
 
 exception InvalidRecord {}
+class Parent { embed Entry childData = new Entry(); }
 class Entry {
-    Entry e_child;
-    int64 v_value;
-    static int64 v_calls = 0;
+    int64 valueData;
+    static int64 callsValue = 0;
 }
 
 export "C" int64 next() {
-    Entry.v_calls = Entry.v_calls + 1;
-    return Entry.v_calls;
+    Entry.callsValue = Entry.callsValue + 1;
+    return Entry.callsValue;
 }
 
-export "C" string report(string v_label) {
-    if (!regex.matches(v_label, "[^!]+")) { throw InvalidRecord(); }
-    Entry w_saved;
-    List<int64> s_rows = new List<int64>();
+export "C" string report(string labelValue) {
+    if (!regex.matches(labelValue, "[^!]+")) { throw InvalidRecord(); }
+    weak Entry saved;
+    own List<int64> rowsOwner = new List<int64>();
     {
-        Entry s_parent = new Entry();
-        s_parent.e_child = new Entry();
-        w_saved = s_parent.e_child;
-        w_saved?.v_value = 42;
-        s_rows.add(w_saved?.v_value ?? 0);
+        own Parent parentOwner = new Parent();
+        saved = &parentOwner.childData;
+        saved?.valueData = 42;
+        rowsOwner.add(saved?.valueData ?? 0);
     }
-    if (w_saved != null) { throw InvalidRecord(); }
-    return "[" + json.quote(v_label, 256) + "," + s_rows[0].toString() + "]";
+    if (saved != null) { throw InvalidRecord(); }
+    return "[" + json.quote(labelValue, 256) + "," + rowsOwner[0].toString() + "]";
 }

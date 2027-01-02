@@ -1,8 +1,8 @@
 class Item {}
 void main() {
-    Map<weak Item, int64> s_map = new Map<weak Item, int64>();
-    Item s_first = new Item();
-    Item s_second = new Item();
-    s_map[s_first] = 1;
-    for (Item w_item in s_map) { s_map[s_second] = 2; }
+    own Map<weak Item, int64> map = new Map<weak Item, int64>();
+    own Item firstOwner = new Item();
+    own Item secondOwner = new Item();
+    map[&firstOwner] = 1;
+    for (weak Item itemView in map) { map[&secondOwner] = 2; }
 }

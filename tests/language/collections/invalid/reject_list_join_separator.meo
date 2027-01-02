@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
-    List<string> s_words = new List<string>();
-    print(s_words.join(1));
+    own List<string> wordsOwner = new List<string>();
+    print(wordsOwner.join(1));
 }

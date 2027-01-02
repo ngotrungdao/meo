@@ -1,113 +1,114 @@
 module app; import std.console { print };
 import std.process as process;
 
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 
-void exceptionCleanup(string v_executable) {
-    List<string> s_arguments = new List<string>();
-    List<string> w_ref_arguments = s_arguments;
-    s_arguments.add("stream-hold");
-    process.ChildProcess s_child = new process.ChildProcess(v_executable, w_ref_arguments);
-    print(s_child.exitCode() == null);
-    print(s_child.wait(process.StreamReady.Stdout, 40) == process.StreamReady.none);
+void exceptionCleanup(string executableValue) {
+    own List<string> argumentsOwner = new List<string>();
+    weak List<string> ref_arguments = &argumentsOwner;
+    argumentsOwner.add("stream-hold");
+    own process.ChildProcess childOwner = new process.ChildProcess(executableValue, ref_arguments);
+    try { childOwner.exitCode(); print(false); }
+    catch (process.ProcessError running) { print(running.operationValue == "still running"); }
+    print(childOwner.wait(process.StreamReady.Stdout, 40) == process.StreamReady.none);
     throw Problem(7);
 }
 
 void main() {
-    string v_executable = process.argumentAt(1) ?? "";
-    try { exceptionCleanup(v_executable); }
-    catch (Problem v_problem) { print(v_problem.v_code == 7); }
+    string executableValue = process.argumentOr(1, "");
+    try { exceptionCleanup(executableValue); }
+    catch (Problem problem) { print(problem.codeValue == 7); }
 
-    List<string> s_empty = new List<string>();
-    List<string> w_empty = s_empty;
-    bool v_startFailed = false;
+    own List<string> emptyOwner = new List<string>();
+    weak List<string> emptyView = &emptyOwner;
+    bool startFailed = false;
     try {
-        process.ChildProcess s_missing = new process.ChildProcess(`${v_executable}.missing`, w_empty);
-    } catch (process.ProcessError v_startError) {
-        v_startFailed = v_startError.v_operation == "start" && v_startError.v_code > 0;
+        own process.ChildProcess missingOwner = new process.ChildProcess(`${executableValue}.missing`, emptyView);
+    } catch (process.ProcessError startError) {
+        startFailed = startError.operationValue == "start" && startError.codeValue > 0;
     }
-    print(v_startFailed);
+    print(startFailed);
 
-    List<string> w_expired;
-    { List<string> s_temporary = new List<string>(); w_expired = s_temporary; }
-    bool v_expired = false;
-    try { process.ChildProcess s_expired = new process.ChildProcess(v_executable, w_expired); }
-    catch (process.ProcessError v_expiredError) { v_expired = v_expiredError.v_operation == "arguments"; }
-    print(v_expired);
+    weak List<string> expiredView;
+    { own List<string> temporary = new List<string>(); expiredView = &temporary; }
+    bool expiredValue = false;
+    try { own process.ChildProcess expired = new process.ChildProcess(executableValue, expiredView); }
+    catch (process.ProcessError expiredError) { expiredValue = expiredError.operationValue == "arguments"; }
+    print(expiredValue);
 
     {
-        List<string> s_exitArguments = new List<string>();
-        List<string> w_exitArguments = s_exitArguments;
-        s_exitArguments.add("stream-exit-259");
-        process.ChildProcess s_exitChild = new process.ChildProcess(v_executable, w_exitArguments);
-        s_exitChild.wait(process.StreamReady.Exit, 5000);
-        print(s_exitChild.exitCode() == 259);
+        own List<string> exitArguments = new List<string>();
+        weak List<string> exitArgumentsView = &exitArguments;
+        exitArguments.add("stream-exit-259");
+        own process.ChildProcess exitChild = new process.ChildProcess(executableValue, exitArgumentsView);
+        exitChild.wait(process.StreamReady.Exit, 5000);
+        print(exitChild.exitCode() == 259);
     }
 
-    List<string> s_arguments = new List<string>();
-    s_arguments.add("stream-child");
-    List<string> w_arguments = s_arguments;
-    process.ChildProcess s_child = new process.ChildProcess(v_executable, w_arguments);
-    NativeBuffer s_input = new NativeBuffer(4096);
-    NativeBuffer w_input = s_input;
-    NativeBuffer s_output = new NativeBuffer(1031);
-    NativeBuffer w_output = s_output;
-    int64 v_index = 0;
-    while (v_index < s_input.count()) {
-        s_input[v_index] = 65;
-        v_index = v_index + 1;
+    own List<string> argumentsOwner = new List<string>();
+    argumentsOwner.add("stream-child");
+    weak List<string> argumentsView = &argumentsOwner;
+    own process.ChildProcess childOwner = new process.ChildProcess(executableValue, argumentsView);
+    own NativeBuffer inputOwner = new NativeBuffer(4096);
+    weak NativeBuffer inputView = inputOwner;
+    own NativeBuffer output = new NativeBuffer(1031);
+    weak NativeBuffer outputView = output;
+    int64 indexValue = 0;
+    while (indexValue < inputOwner.count()) {
+        inputOwner[indexValue] = 65;
+        indexValue = indexValue + 1;
     }
 
-    bool v_badRange = false;
-    try { s_child.readStdout(w_output, -1, 1); }
-    catch (process.ProcessError v_error) { v_badRange = v_error.v_operation == "range"; }
-    print(v_badRange);
+    bool badRange = false;
+    try { childOwner.readStdout(outputView, -1, 1); }
+    catch (process.ProcessError errorValue) { badRange = errorValue.operationValue == "range"; }
+    print(badRange);
 
-    int64 v_sent = 0;
-    int64 v_stdout = 0;
-    int64 v_stderr = 0;
-    bool v_valid = true;
-    bool v_closed = false;
-    bool v_stdoutOpen = true;
-    bool v_stderrOpen = true;
-    int64 v_round = 0;
-    while ((v_stdoutOpen || v_stderrOpen) && v_round < 5000) {
-        if (v_sent < 65536) {
-            s_input[0] = 65;
-            int64 v_written = s_child.writeStdin(w_input, 0, s_input.count());
-            v_sent = v_sent + v_written;
-            s_input[0] = 0;
-        } else if (v_closed == false) {
-            v_closed = s_child.closeStdin();
+    int64 sent = 0;
+    int64 stdoutValue = 0;
+    int64 stderrValue = 0;
+    bool valid = true;
+    bool closedValue = false;
+    bool stdoutOpen = true;
+    bool stderrOpen = true;
+    int64 roundValue = 0;
+    while ((stdoutOpen || stderrOpen) && roundValue < 5000) {
+        if (sent < 65536) {
+            inputOwner[0] = 65;
+            int64 written = childOwner.writeStdin(inputView, 0, inputOwner.count());
+            sent = sent + written;
+            inputOwner[0] = 0;
+        } else if (closedValue == false) {
+            closedValue = childOwner.closeStdin();
         }
-        if (v_stdoutOpen) {
-            int64 v_count = s_child.readStdout(w_output, 0, s_output.count());
-            if (v_count < 0) { v_stdoutOpen = false; }
-            int64 v_outByte = 0;
-            while (v_outByte < v_count) {
-                if (s_output[v_outByte] != 65) { v_valid = false; }
-                v_outByte = v_outByte + 1;
+        if (stdoutOpen) {
+            int64 countValue = childOwner.readStdout(outputView, 0, output.count());
+            if (countValue < 0) { stdoutOpen = false; }
+            int64 outByte = 0;
+            while (outByte < countValue) {
+                if (output[outByte] != 65) { valid = false; }
+                outByte = outByte + 1;
             }
-            if (v_count > 0) { v_stdout = v_stdout + v_count; }
+            if (countValue > 0) { stdoutValue = stdoutValue + countValue; }
         }
-        if (v_stderrOpen) {
-            int64 v_errorCount = s_child.readStderr(w_output, 0, s_output.count());
-            if (v_errorCount < 0) { v_stderrOpen = false; }
-            int64 v_errorByte = 0;
-            while (v_errorByte < v_errorCount) {
-                if (s_output[v_errorByte] != 228) { v_valid = false; }
-                v_errorByte = v_errorByte + 1;
+        if (stderrOpen) {
+            int64 errorCount = childOwner.readStderr(outputView, 0, output.count());
+            if (errorCount < 0) { stderrOpen = false; }
+            int64 errorByte = 0;
+            while (errorByte < errorCount) {
+                if (output[errorByte] != 228) { valid = false; }
+                errorByte = errorByte + 1;
             }
-            if (v_errorCount > 0) { v_stderr = v_stderr + v_errorCount; }
+            if (errorCount > 0) { stderrValue = stderrValue + errorCount; }
         }
-        process.StreamReady v_interests = process.StreamReady.none;
-        if (v_stdoutOpen) { v_interests = v_interests | process.StreamReady.Stdout; }
-        if (v_stderrOpen) { v_interests = v_interests | process.StreamReady.Stderr; }
-        if (v_closed == false) { v_interests = v_interests | process.StreamReady.Stdin; }
-        if (v_interests != process.StreamReady.none) { s_child.wait(v_interests, 20); }
-        v_round = v_round + 1;
+        process.StreamReady interests = process.StreamReady.none;
+        if (stdoutOpen) { interests = interests | process.StreamReady.Stdout; }
+        if (stderrOpen) { interests = interests | process.StreamReady.Stderr; }
+        if (closedValue == false) { interests = interests | process.StreamReady.Stdin; }
+        if (interests != process.StreamReady.none) { childOwner.wait(interests, 20); }
+        roundValue = roundValue + 1;
     }
-    print(v_valid && v_closed && v_sent == 65536 && v_stdout == 65536 && v_stderr == 65536);
-    process.StreamReady v_exit = s_child.wait(process.StreamReady.Exit, 5000);
-    print(v_exit.has(process.StreamReady.Exit) && s_child.exitCode() == 0);
+    print(valid && closedValue && sent == 65536 && stdoutValue == 65536 && stderrValue == 65536);
+    process.StreamReady exitValue = childOwner.wait(process.StreamReady.Exit, 5000);
+    print(exitValue.has(process.StreamReady.Exit) && childOwner.exitCode() == 0);
 }

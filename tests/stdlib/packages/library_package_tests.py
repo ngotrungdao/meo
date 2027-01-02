@@ -124,8 +124,8 @@ def main():
             return path
 
         first = package("exports", (FIXTURES / "interop/export/runtime/c_exports.meo").read_text(encoding="utf-8"))
-        second = package("second", 'module second; export "C" int64 add(int64 v_a, int64 v_b) '
-                         '{ return v_a + v_b + 10; }')
+        second = package("second", 'module second; export "C" int64 add(int64 aValue, int64 bValue) '
+                         '{ return aValue + bValue + 10; }')
 
         def build(path):
             result = run([compiler, "build"], cwd=path)
@@ -155,7 +155,7 @@ def main():
         run_clients(root, baseline_objects, baseline_library, env, "windows" if windows else "linux")
         check_versions(root, backend, baseline_library, env, "windows" if windows else "linux")
         # Same ABI version and symbols, but an intentionally broken application behavior.
-        changed = baseline_source.replace("return v_a + v_b;", "return v_a + v_b + 1;")
+        changed = baseline_source.replace("return aValue + bValue;", "return aValue + bValue + 1;")
         if changed == baseline_source:
             raise RuntimeError("Baseline negative control did not alter the source")
         (baseline_package / "src" / "exports" / "lib.meo").write_text(changed, encoding="utf-8")
@@ -165,7 +165,7 @@ def main():
         original_exports = pe_exports(baseline_library) if windows else elf_exports(baseline_library)
         added_symbol = "meo_p7_exports_additive"
         additive_source = baseline_source + (
-            '\nexport "C" int64 additive(int64 v_value) { return v_value + 77; }\n')
+            '\nexport "C" int64 additive(int64 valueData) { return valueData + 77; }\n')
 
         def build_additive_library():
             (baseline_package / "src" / "exports" / "lib.meo").write_text(
@@ -325,7 +325,7 @@ def main():
         weak_nested = package(
             "nestedweak",
             "module nestedweak; export \"C\" int64 reject("
-            "c_array List<weak List<int32>> w_rows) { return 0; }")
+            "c_array weak List<weak List<int32>> rowsView) { return 0; }")
         rejection = run([compiler, "build"], cwd=weak_nested, expect=1)
         if "C array annotations require a List<T> parameter with a value element type" not in rejection.stderr:
             raise RuntimeError(f"Nested C arrays accepted non-embedded rows: {rejection.stderr}")
@@ -359,27 +359,29 @@ def main():
         check_collection_package("opt")
         check_collection_package("edit")
         for name, shape, error in (
-                ("nullmutable", "c_array_inout List<embed List<string?>>", "does not yet support string elements"),
+                ("nullmutable", "c_array_inout List<embed List<string?>>", "nullable value types were removed"),
                 ("identity", "c_array Set<embed List<int32>>", "hashable values"),
                 ("mapout", "c_array_out Map<embed List<int32>, int32>", "hashable values"),
                 ("setmutable", "c_array_inout Set<string>", "does not yet support string elements")):
-            rejected = package(name, f'module {name}; export "C" void reject({shape} w_items) {{}}')
-            if error not in run([compiler, "build"], cwd=rejected, expect=1).stderr:
-                raise RuntimeError(f"Missing rejection for {shape}")
+            mode, collection = shape.split(" ", 1)
+            rejected = package(name, f'module {name}; export "C" void reject({mode} weak {collection} itemsView) {{}}')
+            diagnostic = run([compiler, "build"], cwd=rejected, expect=1).stderr
+            if error not in diagnostic:
+                raise RuntimeError(f"Missing rejection for {shape}: {diagnostic}")
 
         collision = package("collision", '''module collision;
 import alpha;
 import beta;
-record Mixed { float32 v_fraction; int32 v_count; }
-export "C" Mixed identity(Mixed v_value) { return v_value; }
+record Mixed { float32 fraction; int32 countValue; }
+export "C" Mixed identity(Mixed valueData) { return valueData; }
 export "C" int32 struct_Mixed() { return 42; }
-export "C" Mixed valid_Mixed(Mixed v_value) { return v_value; }
-export "C" Mixed to_internal_Mixed(Mixed v_value) { return v_value; }
-export "C" Mixed to_public_Mixed(Mixed v_value) { return v_value; }
-export "C" alpha.Mixed alpha_identity(alpha.Mixed v_value) { return v_value; }
-export "C" beta.Mixed beta_identity(beta.Mixed v_value) { return v_value; }
+export "C" Mixed valid_Mixed(Mixed valueData) { return valueData; }
+export "C" Mixed to_internal_Mixed(Mixed valueData) { return valueData; }
+export "C" Mixed to_public_Mixed(Mixed valueData) { return valueData; }
+export "C" alpha.Mixed alpha_identity(alpha.Mixed valueData) { return valueData; }
+export "C" beta.Mixed beta_identity(beta.Mixed valueData) { return valueData; }
 ''')
-        for module, field in (("alpha", "v_a"), ("beta", "v_b")):
+        for module, field in (("alpha", "aValue"), ("beta", "bValue")):
             directory = collision / "src" / module
             directory.mkdir()
             (directory / "lib.meo").write_text(
@@ -398,12 +400,12 @@ int main(void) {
     if (meo_p9_collision_context_create(&context) ||
         meo_p9_collision_identity(context, value, &result) ||
         meo_p9_collision_struct_Mixed(context, &number) || number != 42 ||
-        meo_p9_collision_alpha_identity(context, a, &ar) || ar.v_a != 7 ||
-        meo_p9_collision_beta_identity(context, b, &br) || br.v_b != 8 ||
+        meo_p9_collision_alpha_identity(context, a, &ar) || ar.aValue != 7 ||
+        meo_p9_collision_beta_identity(context, b, &br) || br.bValue != 8 ||
         meo_p9_collision_valid_Mixed(context, value, &result) ||
         meo_p9_collision_to_internal_Mixed(context, result, &result) ||
         meo_p9_collision_to_public_Mixed(context, result, &result) ||
-        result.v_fraction != 1.5f || result.v_count != 17 ||
+        result.fraction != 1.5f || result.countValue != 17 ||
         meo_p9_collision_context_destroy(context)) return 1;
     return 0;
 }
@@ -424,20 +426,20 @@ int main(void) {
 
         # Native C identifiers are not reserved for generated private names.
         native_names = package("pkg", '''module pkg;
-record Box { int32 v_value; }
+record Box { int32 valueData; }
 extern "C" int32 meo_t706b67_m706b67_s426f78();
 extern "C" int32 meo_t706b67_m706b67_s426f78_();
 extern "C" int32 meo_f_312e706b672e757064617465_1_inout();
 extern "C" int32 meo_f_312e706b672e757064617465_1_inout_();
 extern "C" int32 meo_v_765f626f78();
-export "C" int32 update(c_inout Box v_box) {
+export "C" int32 update(c_inout Box boxValue) {
     unsafe {
-        v_box.v_value = v_box.v_value + meo_t706b67_m706b67_s426f78()
+        boxValue.valueData = boxValue.valueData + meo_t706b67_m706b67_s426f78()
             + meo_t706b67_m706b67_s426f78_()
             + meo_f_312e706b672e757064617465_1_inout()
             + meo_f_312e706b672e757064617465_1_inout_() + meo_v_765f626f78();
     }
-    return v_box.v_value;
+    return boxValue.valueData;
 }
 ''')
         native_dir = native_names / "native"
@@ -471,7 +473,7 @@ int main(void) {
     int32_t result = 0;
     if (meo_p3_pkg_context_create(&context) ||
         meo_p3_pkg_update(context, &box, &result) ||
-        result != 8 || box.v_value != 8 ||
+        result != 8 || box.valueData != 8 ||
         meo_p3_pkg_context_destroy(context)) return 1;
     return 0;
 }
@@ -647,42 +649,42 @@ sys.exit(1)
             raise RuntimeError("Failed build left a staged library directory")
 
         for declaration, diagnostic in (
-            ('public record Orphan { int32 v_value; } '
-             'export "C" int32 localUse() { Orphan v_item = Orphan(1); return v_item.v_value; }',
+            ('public record Orphan { int32 valueData; } '
+             'export "C" int32 localUse() { Orphan itemValue = Orphan(1); return itemValue.valueData; }',
              "record 'Orphan' must be used by a channel, C export or c_reply text row"),
-            ('record Record<T : value> { T v_item; } export "C" void ok() {}',
+            ('record Record<T : value> { T itemValue; } export "C" void ok() {}',
              "records cannot be generic"),
             ('export "C" NativePtr bad() { return null; }', "C export result must be"),
-            ('export "C" int64 bad(NativePtr v_value) { return 1; }', "C export parameters must be"),
-            ('export "C" uint64? bad() { return null; }', "C export result must be"),
-            ('export "C" void bad(bool? v_value) {}', "C export parameters must be"),
-            ('export "C" void bad(c_in int32 v_value) {}', "C export c_in parameter requires"),
-            ('export "C" void bad(c_inout int32 v_value) {}', "C export c_inout parameter requires"),
-            ('record Record { string v_text; } export "C" void bad(c_inout Record v_item) {}',
+            ('export "C" int64 bad(NativePtr valueData) { return 1; }', "C export parameters must be"),
+            ('export "C" uint64? bad() { return null; }', "nullable value types were removed"),
+            ('export "C" void bad(bool? valueData) {}', "nullable value types were removed"),
+            ('export "C" void bad(c_in int32 valueData) {}', "C export c_in parameter requires"),
+            ('export "C" void bad(c_inout int32 valueData) {}', "C export c_inout parameter requires"),
+            ('record Record { string textValue2; } export "C" void bad(c_inout Record itemValue) {}',
              "C export parameter struct 'Record'"),
-            ('record Record { string v_text; } export "C" void bad(c_array_inout List<Record> w_items) {}',
+            ('record Record { string textValue2; } export "C" void bad(c_array_inout weak List<Record> itemsView) {}',
              "C export array element struct 'Record'"),
-            ('class Owner {} record Record { Owner w_owner; } export "C" void bad(c_array_out List<Record> w_items) {}',
+            ('class Owner {} record Record { weak Owner ownerView; } export "C" void bad(c_array_out weak List<Record> itemsView) {}',
              "no weak references"),
-            ('record Node { List<Node> e_items; } export "C" void bad(Node v_node) {}',
+            ('record Node { embed List<Node> itemsChild; } export "C" void bad(Node nodeValue) {}',
              "recursive C export collection"),
-            ('class Owner {} record Record { List<weak Owner> e_items; } '
-             'export "C" void bad(Record v_item) {}', "only value or embedded collection elements"),
-            ('class Owner {} record Record { List<embed Owner> e_items; } '
-             'export "C" void bad(Record v_item) {}', "only value or embedded collection elements"),
-            ('export "C" char4? bad() { return null; }', "C export result must be"),
+            ('class Owner {} record Record { embed List<weak Owner> itemsChild; } '
+             'export "C" void bad(Record itemValue) {}', "only value or embedded collection elements"),
+            ('class Owner {} record Record { embed List<embed Owner> itemsChild; } '
+             'export "C" void bad(Record itemValue) {}', "only value or embedded collection elements"),
+            ('export "C" char4? bad() { return null; }', "nullable value types were removed"),
             ('export "C" int64 context_create() { return 1; }', "reserved C export name"),
             ('export "C" int64 abi_version() { return 1; }', "reserved C export name"),
             ('export "C" int64 last_error_message() { return 1; }', "reserved C export name"),
-            ('export "C" void bad(NativeBuffer w_buffer) {}', "requires an s_ name"),
+            ('export "C" void bad(weak NativeBuffer bufferView) {}', "requires 'own'"),
         ):
             source.write_text("module exports; " + declaration, encoding="utf-8")
             result = run([compiler, "build"], cwd=first, expect=1)
             if diagnostic not in result.stderr or (library.read_bytes(), header.read_bytes()) != original:
                 raise RuntimeError(f"Incorrect C export rejection: {result.stderr}")
         source.write_text(
-            'module exports; class Owner {} record Managed { string v_text; Owner w_owner; } '
-            'export "C" Managed bad(Managed v_value) { return v_value; }',
+            'module exports; class Owner {} record Managed { string textValue2; weak Owner ownerView; } '
+            'export "C" Managed bad(Managed valueData) { return valueData; }',
             encoding="utf-8")
         result = run([compiler, "build"], cwd=first, expect=1)
         if ("no weak references" not in result.stderr or
@@ -690,7 +692,7 @@ sys.exit(1)
             raise RuntimeError(f"Weak C export struct was not rejected safely: {result.stderr}")
         source.write_text(
             'module exports; record Empty {} '
-            'export "C" Empty bad(Empty v_value) { return v_value; }',
+            'export "C" Empty bad(Empty valueData) { return valueData; }',
             encoding="utf-8")
         result = run([compiler, "build"], cwd=first, expect=1)
         if ("C export result struct 'Empty' must be non-empty" not in result.stderr or
@@ -748,35 +750,35 @@ sys.exit(1)
             run([backend, "-std=c99", *pic, "-c", "-o", obj, provider])
             run(["ar", "rcs", archive, obj])
         run([backend, "-std=c99", "-shared", *pic, "-o", dll, provider])
-        source.write_text('module exports; exception Failure { int64 v_code; } '
-                          'extern "C" int64 native(int64 v_x); '
+        source.write_text('module exports; exception Failure { int64 codeValue; } '
+                          'extern "C" int64 native(int64 xValue); '
                           'extern "C" NativePtr native_open(); '
-                          'extern "C" void native_release(NativePtr v_pointer); '
+                          'extern "C" void native_release(NativePtr pointerValue); '
                           'extern "C" int64 native_live(); '
                           'extern "C" int64 native_releases(); '
                           'extern "C" int64 native_bad_calls(); '
-                          'extern "C" char4 native_bad_char4(int64 v_kind, c_inout c_int[] v_a); '
-                          'extern "C" struct Leaf { char4 v_ch as "ch"; cstring v_text as "text"; } '
-                          'extern "C" struct Record { Leaf v_leaf as "leaf"; } '
+                          'extern "C" char4 native_bad_char4(int64 kindValue, c_inout c_int[] aValue); '
+                          'extern "C" struct Leaf { char4 chValue as "ch"; cstring textValue2 as "text"; } '
+                          'extern "C" struct Record { Leaf leaf as "leaf"; } '
                           'extern "C" c_owned Record record_open(); '
-                          'extern "C" c_owned Record record_bad(c_inout Record v_p, int64 v_kind); '
-                          'extern "C" void record_close(c_inout Record v_p); '
+                          'extern "C" c_owned Record record_bad(c_inout Record p, int64 kindValue); '
+                          'extern "C" void record_close(c_inout Record p); '
                           'export "C" int64 value() { unsafe { '
-                          'NativeResource s_resource = new NativeResource(native_open(), native_release); '
+                          'own NativeResource resource = new NativeResource(native_open(), native_release); '
                           'return native(41); } } '
                           'export "C" int64 fail() { unsafe { '
-                          'NativeResource s_resource = new NativeResource(native_open(), native_release); '
+                          'own NativeResource resource = new NativeResource(native_open(), native_release); '
                           'throw Failure(7); } } '
                           'export "C" int64 live() { unsafe { return native_live(); } } '
                           'export "C" int64 releases() { unsafe { return native_releases(); } } '
                           'export "C" int64 bad_calls() { unsafe { return native_bad_calls(); } } '
-                          'export "C" char4 bad_char4(int64 v_kind) { unsafe { '
-                          'NativeResource s_resource = new NativeResource(native_open(), native_release); '
-                          'List<int64> s_data = new List<int64>(); s_data.add(3); '
-                          'return native_bad_char4(v_kind, s_data); } } '
-                          'export "C" int64 bad_record(int64 v_kind) { unsafe { '
-                          'NativeResource s_p = new NativeResource(record_open(), record_close); '
-                          'NativeResource s_new = new NativeResource(record_bad(s_p, v_kind), record_close); '
+                          'export "C" char4 bad_char4(int64 kindValue) { unsafe { '
+                          'own NativeResource resource = new NativeResource(native_open(), native_release); '
+                          'own List<int64> dataOwner = new List<int64>(); dataOwner.add(3); '
+                          'return native_bad_char4(kindValue, dataOwner); } } '
+                          'export "C" int64 bad_record(int64 kindValue) { unsafe { '
+                          'own NativeResource pOwner = new NativeResource(record_open(), record_close); '
+                          'own NativeResource newOwner = new NativeResource(record_bad(pOwner, kindValue), record_close); '
                           'return 99; } }',
                           encoding="utf-8")
         consumer = root / "native-consumer.c"
@@ -936,7 +938,7 @@ sys.exit(1)
         with (dependency / "meo.toml").open("a", encoding="utf-8") as dep_manifest:
             dep_manifest.write("[native]\nheaders = ['native/api.h']\nlibraries = ['native/provider.a']\n")
         (dependency / "src" / "dep" / "lib.meo").write_text(
-            'module dep; extern "C" int64 native(int64 v_x); '
+            'module dep; extern "C" int64 native(int64 xValue); '
             'public int64 internal() { unsafe { return native(41); } }', encoding="utf-8")
         dependency_bundle = build(scoped)
         dependency_library = dependency_bundle / ("scoped.dll" if windows else "libscoped.so")

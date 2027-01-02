@@ -4,11 +4,13 @@ import std.process;
 import std.console { print };
 
 void main() {
-    List<float64> s_values = new List<float64>();
-    List<float64> w_values = s_values;
-    dense.load(process.argumentAt(0) ?? "weights.csv", w_values);
-    dense.Network s_model = new dense.Network(w_values);
-    float64 v_x = (process.argumentAt(1) ?? "1").tryParseFloat64() ?? throw dense.ShapeError("x");
-    float64 v_y = (process.argumentAt(2) ?? "0").tryParseFloat64() ?? throw dense.ShapeError("y");
-    print(s_model.predict(v_x, v_y));
+    own List<float64> valuesOwner = new List<float64>();
+    weak List<float64> values = &valuesOwner;
+    dense.load(process.argumentOr(0, "weights.csv"), values);
+    own dense.Network modelOwner = new dense.Network(values);
+    float64 xValue = 0.0;
+    try { xValue = (process.argumentOr(1, "1")).parseFloat64(); } catch (ConversionError invalid) { throw dense.ShapeError("x"); }
+    float64 yValue = 0.0;
+    try { yValue = (process.argumentOr(2, "0")).parseFloat64(); } catch (ConversionError invalid) { throw dense.ShapeError("y"); }
+    print(modelOwner.predict(xValue, yValue));
 }

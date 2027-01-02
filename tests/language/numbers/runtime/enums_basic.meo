@@ -23,50 +23,49 @@ enum WideUnsigned : uint64 {
 }
 
 class StatusBox {
-    Status v_status;
+    Status statusValue;
 }
 
 class StatusHolder {
-    Status v_status;
-    StatusBox e_box;
-    constructor() { this.e_box = new StatusBox(); }
+    Status statusValue;
+    embed StatusBox box;
+    constructor() { this.box = new StatusBox(); }
 }
 
 void main() {
-    Status v_default;
-    StatusBox s_box = new StatusBox();
-    StatusHolder s_holder = new StatusHolder();
-    Status v_busy = Status.Busy;
-    print(s_box.v_status == Status.Ready);
-    print(s_holder.v_status == Status.Ready);
-    print(s_holder.e_box?.v_status == Status.Ready);
-    print(v_default == Status.Ready);
-    print(v_busy == Status.Busy);
-    print(v_busy != Status.Done);
+    Status defaultValue;
+    own StatusBox boxOwner = new StatusBox();
+    own StatusHolder holder = new StatusHolder();
+    Status busyValue = Status.Busy;
+    print(boxOwner.statusValue == Status.Ready);
+    print(holder.statusValue == Status.Ready);
+    print((holder.box?.statusValue ?? Status.Done) == Status.Ready);
+    print(defaultValue == Status.Ready);
+    print(busyValue == Status.Busy);
+    print(busyValue != Status.Done);
     print(WideSigned.Minimum.name() == "Minimum");
     print(WideUnsigned.Maximum.name() == "Maximum");
     print(Status.count);
     print(Status.count());
     print(Status.fromInt64(7) == Status.Busy);
-    Status? v_invalid = Status.tryFromInt64(6);
-    print(v_invalid == null);
+    print((Status.tryFromInt64(6) ?? Status.Ready) != (Status.tryFromInt64(6) ?? Status.Busy));
     print(Status.Ready.name());
     print(Status.Done.numericValue());
     print(Status.marker());
-    Map<Status, string> s_statuses = new Map<Status, string>();
-    s_statuses.insert(Status.Busy, "busy");
-    print(s_statuses[Status.Busy] == "busy");
-    Set<Status> s_seen = new Set<Status>();
-    print(s_seen.add(Status.Done) && s_seen.contains(Status.Done));
+    own Map<Status, string> statuses = new Map<Status, string>();
+    statuses.insert(Status.Busy, "busy");
+    print((statuses[Status.Busy] ?? "") == "busy");
+    own Set<Status> seenOwner = new Set<Status>();
+    print(seenOwner.add(Status.Done) && seenOwner.contains(Status.Done));
     try {
         Status.fromInt64(6);
         print("unreachable");
-    } catch (EnumConversionError v_error) {
+    } catch (EnumConversionError errorValue) {
         print("caught conversion");
     }
-    string v_order = "";
-    for (Status v_status in Status) {
-        v_order = v_order + v_status.name();
+    string order = "";
+    for (Status statusValue in Status) {
+        order = order + statusValue.name();
     }
-    print(v_order == "ReadyBusyDone");
+    print(order == "ReadyBusyDone");
 }

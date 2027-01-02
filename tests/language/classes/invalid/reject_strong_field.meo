@@ -1,6 +1,6 @@
 class Node {}
 class Box {
-    Node s_child;
+    own Node childOwner;
 }
 
 void main() {}

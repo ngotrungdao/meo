@@ -3,20 +3,20 @@ import std.console { print };
 // / means divide
 // * and / are operators and cannot be used as standalone identifiers
 // function name can be utf8.
-// for transpiler: just do something like: var1 --> tính_diện_tích, var2 --> v_dài, var3 --> v_rộng
+// for transpiler: just do something like: var1 --> tính_diện_tích, var2 --> dàiValue, var3 --> rộngValue
 // that way, it's easier when transpiling to c
 
-float64 tính_diện_tích(float64 v_dài, float64 v_rộng) {
-    return v_dài * v_rộng;
+float64 tính_diện_tích(float64 dài, float64 rộng) {
+    return dài * rộng;
 }
 
-void in_thông_tin(float64 v_dài, float64 v_rộng) {
-    print(`chiều dài: ${v_dài}cm, chiều rộng: ${v_rộng}cm`);
+void in_thông_tin(float64 dài, float64 rộng) {
+    print(`chiều dài: ${dài}cm, chiều rộng: ${rộng}cm`);
 }
 
 void main() {
-    float64 v_dài = 12.5;
-    float64 v_rộng = 6.0;
-    in_thông_tin(v_dài, v_rộng);
-    print(`diện tích: ${tính_diện_tích(v_dài, v_rộng)}cm²`);
+    float64 dài = 12.5;
+    float64 rộng = 6.0;
+    in_thông_tin(dài, rộng);
+    print(`diện tích: ${tính_diện_tích(dài, rộng)}cm²`);
 }

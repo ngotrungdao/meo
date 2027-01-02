@@ -1,19 +1,19 @@
 import std.console { print }; class Slot indexed {
-    string v_value;
-    string get(int64 v_key) { return this?.v_value ?? "missing"; }
-    void set(int64 v_key, string v_input) { this?.v_value = v_input; }
+    string valueData;
+    string get(int64 keyValue) { return this?.valueData ?? "missing"; }
+    void set(int64 keyValue, string inputValue) { this?.valueData = inputValue; }
 }
-weak Slot receiver(Slot w_slot) { print("receiver"); return w_slot; }
+weak Slot receiver(weak Slot slotView) { print("receiver"); return slotView; }
 int64 key() { print("key"); return 1; }
 string value() { print("value"); return "val" + "ue"; }
 void main() {
-    Slot s_slot = new Slot();
-    Slot w_ref_slot = s_slot;
-    s_slot[1] = "initial";
-    print(s_slot[1]);
-    receiver(w_ref_slot)?.[key()] = value();
-    print(receiver(w_ref_slot)?.[key()] ?? "none");
-    Slot w_empty;
-    w_empty?.[key()] = value();
-    print(w_empty?.[key()] ?? "none");
+    own Slot slotOwner = new Slot();
+    weak Slot ref_slot = &slotOwner;
+    slotOwner[1] = "initial";
+    print(slotOwner[1]);
+    receiver(ref_slot)?.[key()] = value();
+    print(receiver(ref_slot)?.[key()] ?? "none");
+    weak Slot emptyView;
+    emptyView?.[key()] = value();
+    print(emptyView?.[key()] ?? "none");
 }

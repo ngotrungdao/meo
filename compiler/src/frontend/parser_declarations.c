@@ -26,11 +26,16 @@ void parser_function_parameters(Parser *p, Function *function) {
             else if (function->c_export && take(p, "c_inout"))
                 (*parameter)->library_struct_pointer = 2;
             (*parameter)->final_site = parser_final(p);
+            Parser qualified = *p;
+            int has_const = take(&qualified, "const");
+            char role = parser_role(&qualified);
+            if (role) *p = qualified;
+            if (role && (*parameter)->final_site) fail("final applies only to values");
             (*parameter)->type_parameter = parser_inference_parameter_index(p);
             int collection_pattern = 0;
             Parser pattern = *p;
             Parser mode = *p;
-            int readonly = take(&mode, "const");
+            int readonly = role ? has_const : take(&mode, "const");
             int buffer = take_runtime(&mode, RT_NATIVE_BUFFER);
             int view = readonly && !buffer && take_runtime(&mode, RT_NATIVE_VIEW);
             int resource = !view && !buffer && take_runtime(&mode, RT_NATIVE_RESOURCE) && equal(mode.token.text, "<");
@@ -45,6 +50,10 @@ void parser_function_parameters(Parser *p, Function *function) {
                             collection_pattern = 1;
                 locate(p->token);
             }
+            if (role == 'e' || (role == 's' && !(buffer && function->c_export)))
+                fail("ordinary parameters require values or weak references");
+            if (role && readonly && !buffer && !view && !resource)
+                fail("const requires scoped native access");
             if (resource) {
                 Binding *b = *parameter;
                 if (!function_resource_eligible(function) || function->type == INVALID)
@@ -56,9 +65,9 @@ void parser_function_parameters(Parser *p, Function *function) {
                     fail("resource parameter requires a concrete release function");
                 b->native_resource_contract = parser_named_type(p);
                 require(p, ">");
-                b->name = parser_binding_name(p, b, 0);
-                if (!parser_has_prefix(b->name, 'w'))
-                    fail("resource parameter requires a w_ name");
+                b->name = parser_binding_name(p, b);
+                if (role != 'w')
+                    fail("resource parameter requires 'weak'");
                 b->type = WEAK;
                 b->runtime_type = RT_NATIVE_RESOURCE;
             } else if (view) {
@@ -70,10 +79,10 @@ void parser_function_parameters(Parser *p, Function *function) {
                 b->runtime_type = RT_NATIVE_VIEW;
                 b->buffer_mode = BUFFER_READ;
                 b->native_resource_const = 1;
-                b->name = parser_binding_name(p, b, 0);
-                if (!parser_has_prefix(b->name, 'w')) {
+                b->name = parser_binding_name(p, b);
+                if (role != 'w') {
                     locate(b->declaration);
-                    fail("const NativeView reply parameter requires a w_ name");
+                    fail("const NativeView reply parameter requires 'weak'");
                 }
             } else if (buffer) {
                 Binding *b = *parameter;
@@ -84,11 +93,11 @@ void parser_function_parameters(Parser *p, Function *function) {
                 b->runtime_type = RT_NATIVE_BUFFER;
                 if (!function->c_export)
                     b->buffer_mode = readonly ? BUFFER_READ : BUFFER_MUT;
-                b->name = parser_binding_name(p, b, 0);
-                if (!parser_has_prefix(b->name, function->c_export ? 's' : 'w')) {
+                b->name = parser_binding_name(p, b);
+                if ((role != (function->c_export ? 's' : 'w'))) {
                     locate(b->declaration);
-                    fail(function->c_export ? "NativeBuffer export parameter requires an s_ name" :
-                         "NativeBuffer parameter requires a w_ name for scoped access");
+                    fail(function->c_export ? "NativeBuffer export parameter requires 'own'" :
+                         "NativeBuffer parameter requires 'weak' for scoped access");
                 }
             } else if (collection_pattern) {
                 TypePattern *type = (*parameter)->type_pattern;
@@ -98,14 +107,14 @@ void parser_function_parameters(Parser *p, Function *function) {
                 *p = pattern;
                 (*parameter)->type = WEAK;
                 (*parameter)->list_type = LIST_EMBED;
-                (*parameter)->name = parser_binding_name(p, *parameter, 0);
-                if (!parser_has_prefix((*parameter)->name, 'w'))
-                    fail("object parameter '%s' requires w_", (*parameter)->name);
+                (*parameter)->name = parser_binding_name(p, *parameter);
+                if (role != 'w')
+                    fail("object parameter '%s' requires weak", (*parameter)->name);
             } else {
-                parser_binding(p, *parameter, 0);
+                parser_binding(p, *parameter, 0, role);
             }
             if ((*parameter)->final_site && (function->c_export || function->external ||
-                !parser_has_prefix((*parameter)->name, 'v') || (*parameter)->buffer_mode))
+                (role != 0) || (*parameter)->buffer_mode))
                 fail("final requires a Meo value parameter");
             (*parameter)->declaration.final_decl = (*parameter)->final_site != NULL;
             (*parameter)->named_parameter = named;
@@ -159,7 +168,7 @@ static Function *function_header(Parser *p, Class *owner, int constructor, int c
         } else {
             function->type = parser_type(p);
         }
-        function->name = parser_name(p, 0);
+        function->name = parser_symbol(p);
     }
     function->owner = owner;
     return function;
@@ -322,12 +331,16 @@ void parser_class_body(Parser *p, Class *class_type) {
             fail("virtual, override and abstract require a method");
         Binding *field = allocate(sizeof(*field));
         field->final_site = final_site;
+        char role = parser_role(p);
+        if (role && final_site) fail("final requires a value field");
+        if (static_member && role == 'e') fail("static fields cannot be embedded");
         if (static_member) {
             field->static_member = 1;
             field->protected_member = protected_member;
             if (parser_current_type(p)) {
+                if (role) fail("value fields cannot have an ownership modifier");
                 field->type = parser_type(p);
-                field->name = parser_binding_name(p, field, 1);
+                field->name = parser_binding_name(p, field);
                 if (field->type == VOID)
                     fail("field cannot have type void");
                 if (take(p, "="))
@@ -336,24 +349,20 @@ void parser_class_body(Parser *p, Class *class_type) {
                 parser_require_nonchannel(p->token);
                 p->static_map_root = 1;
                 field->class_name = parser_object_type(p, &field->list_type, &field->runtime_type);
-                int optional = take(p, "?");
+                parser_check_value_suffix(p);
                 check_runtime_storage(field->runtime_type, 0);
-                field->name = parser_binding_name(p, field, 0);
+                field->name = parser_binding_name(p, field);
                 MapType *map = map_type(field->list_type);
-                if (map && map->stream_value && !parser_has_prefix(field->name, 's'))
+                if (map && map->stream_value && (role != 's'))
                     fail("a TCP stream map requires a static strong property");
-                if (!field->list_type && parser_has_prefix(field->name, 'v')) {
+                if (!field->list_type && (role == 0)) {
                     field->type = intern_struct(field->class_name)->type;
                     StructType *structure = struct_for_type(field->type);
                     structure->value_use = field->class_name;
                     require_nonopaque_field(structure);
-                    if (optional)
-                        field->type = parser_nullable_named_struct(field->class_name);
                     if (take(p, "="))
                         field->initializer = parse_expression(p, 1, 0);
-                } else if (optional) {
-                    fail("only value types can be marked nullable");
-                } else if (parser_has_prefix(field->name, 's')) {
+                } else if (role == 's') {
                     field->type = OBJECT;
                     if (!take(p, "="))
                         fail("static strong property '%s' requires an initializer", field->name);
@@ -363,19 +372,21 @@ void parser_class_body(Parser *p, Class *class_type) {
                     require_static_constructor(field);
                     if (!field->list_type && !field->initializer->list_type && !field->initializer->runtime_type)
                         field->initializer->token = contextual_constructor(field->initializer->token, field->class_name);
-                } else if (parser_has_prefix(field->name, 'w')) {
+                } else if (role == 'w') {
                     field->type = WEAK;
                     if (take(p, "="))
                         field->initializer = parse_expression(p, 1, 0);
                 } else {
-                    fail("static object property '%s' requires an s_ or w_ name", field->name);
+                    fail("static object property '%s' requires 'own' or 'weak'", field->name);
                 }
             }
         } else {
-            parser_binding(p, field, 1);
+            parser_binding(p, field, 1, role);
             if (take(p, "=")) {
-                if (!parser_has_prefix(field->name, 'v'))
-                    fail("only value fields support declaration initializers");
+                if (role != 0 && role != 'e')
+                    fail("only value and embedded fields support declaration initializers");
+                if (role == 'e' && field->native_resource_contract.text)
+                    fail("initialize embedded native resources in the constructor's unsafe block");
                 Initializer *init = allocate(sizeof(*init));
                 *init = (Initializer){field, *p, initializers};
                 initializers = init;
@@ -384,12 +395,13 @@ void parser_class_body(Parser *p, Class *class_type) {
             if (take(p, "dependsOn")) {
                 if (!field->native_resource_contract.text)
                     fail("dependsOn requires a NativeResource field");
-                field->resource_dependency = parser_name(p, 0);
+                field->resource_dependency = parser_symbol(p);
             }
         }
+        field->declaration.written_role = role;
         field->declaration.final_decl = final_site != NULL;
-        if (final_site && (!parser_has_prefix(field->name, 'v') || (static_member && !field->initializer)))
-            fail("final requires a v_ field and static fields require an initializer");
+        if (final_site && ((role != 0) || (static_member && !field->initializer)))
+            fail("final requires a value field and static fields require an initializer");
         field->protected_member = protected_member;
         if (field->type == VOID)
             fail("field cannot have type void");
@@ -456,18 +468,18 @@ static Token *parser_record_field_start(Parser *p) {
     return final_site;
 }
 
-static void parser_record_field_end(Parser *p, Token name, Token *final_site) {
+static void parser_record_field_end(Parser *p, Token name, Token *final_site, char role) {
     if (name.text[0] == '_') {
         locate(name);
         fail("record fields must be public. Remove the leading '_' from '%s'", name.text);
     }
-    if (parser_has_prefix(name.text, 'w')) {
+    if (role == 'w') {
         locate(name);
-        fail("record fields allow no weak references. Use v_ values or e_ collections");
+        fail("record fields allow no weak references. Use values or embed collections");
     }
-    if (final_site && !parser_has_prefix(name.text, 'v')) {
+    if (final_site && (role != 0)) {
         locate(*final_site);
-        fail("final requires a v_ field");
+        fail("final requires a value field");
     }
     if (equal(p->token.text, "=")) {
         locate(p->token);
@@ -483,21 +495,22 @@ static void parser_record_body(Parser *p, StructType *structure) {
     while (!take(p, "}")) {
         Binding *field = allocate(sizeof(*field));
         field->final_site = parser_record_field_start(p);
-        parser_binding(p, field, 1);
+        char role = parser_role(p);
+        parser_binding(p, field, 1, role);
         field->declaration.final_decl = field->final_site != NULL;
         if (field->native_resource_contract.text)
             fail("NativeResource fields require a class");
         for (Binding *previous = structure->fields; previous; previous = previous->next)
             if (equal(previous->name, field->name))
                 fail("duplicate field '%s'", field->name);
-        parser_record_field_end(p, field->declaration, field->final_site);
+        parser_record_field_end(p, field->declaration, field->final_site, role);
         *tail = field;
         tail = &field->next;
     }
 }
 
 void parser_record(Parser *p, int exported) {
-    Token name = parser_name(p, 0);
+    Token name = parser_symbol(p);
     require_visible(name, exported);
     StructType *structure = find_struct(name);
     if (parser_find_generic_alias(name) || (structure && structure->defined))
@@ -514,7 +527,7 @@ void parser_record(Parser *p, int exported) {
 }
 
 void parser_exception(Parser *p, int exported) {
-    Token name = parser_name(p, 0);
+    Token name = parser_symbol(p);
     StructType *exception = find_struct(name);
     require_visible(name, exported);
     if (parser_find_generic_alias(name) || (exception && exception->defined))
@@ -527,16 +540,20 @@ void parser_exception(Parser *p, int exported) {
     require(p, "{");
     while (!take(p, "}")) {
         Binding *field = allocate(sizeof(*field));
-        parser_binding(p, field, 0);
+        char role = parser_role(p);
+        parser_binding(p, field, 0, role);
         locate(name);
         require_exception_field(field, 0);
-        if (!parser_has_prefix(field->name, 'v')) {
+        if (role != 0) {
             locate(name);
-            fail("exception field '%s' requires a v_ or _v_ name", field->name);
+            fail("exception field '%s' requires an unqualified value", field->name);
         }
         for (Binding *previous = exception->fields; previous; previous = previous->next)
             if (equal(previous->name, field->name))
                 fail("duplicate exception field '%s'", field->name);
+        if (field->type == TEXT && equal(field->name, "message")) {
+            exception->message_field = field;
+        }
         Binding **tail = &exception->fields;
         while (*tail)
             tail = &(*tail)->next;
@@ -546,7 +563,7 @@ void parser_exception(Parser *p, int exported) {
 }
 
 void parser_enum(Parser *p, int exported, int flags) {
-    Token name = parser_name(p, 0);
+    Token name = parser_symbol(p);
     StructType *enumeration = find_struct(name);
     require_visible(name, exported);
     if (parser_find_generic_alias(name) || (enumeration && enumeration->defined))
@@ -601,7 +618,7 @@ void parser_enum(Parser *p, int exported, int flags) {
             continue;
         }
         EnumMember *member = allocate(sizeof(*member));
-        member->name = parser_name(p, 0);
+        member->name = parser_symbol(p);
         if (equal(member->name.text, "count") ||
             equal(member->name.text, "fromInt64") ||
             equal(member->name.text, "tryFromInt64") ||

@@ -2,8 +2,8 @@ import std.console { print }; extern "C" void meo_probe_block();
 extern "C" void meo_probe_started();
 
 void main() {
-    Isolate<void> s_parent = isolate {
-        Isolate<void> s_child = isolate {
+    own Isolate<void> parentOwner = isolate {
+        own Isolate<void> childOwner = isolate {
             try {
                 unsafe { meo_probe_block(); }
                 print("unexpected resume");
@@ -12,7 +12,7 @@ void main() {
             }
         };
         try {
-            await s_child;
+            await childOwner;
         } finally {
             print("parent cleanup");
         }

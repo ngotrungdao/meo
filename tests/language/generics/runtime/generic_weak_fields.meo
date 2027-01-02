@@ -1,59 +1,61 @@
-import std.console { print }; class Note { int64 v_number; }
-class Other { int64 v_number; }
+import std.console { print }; class Note { int64 numberValue; }
+class Other { int64 numberValue; }
 
 class Observer<T : object> {
-    T w_item;
-    T _w_backup;
+    weak T itemView;
+    weak T _backup;
 
-    constructor(T w_input) {
-        this.w_item = w_input;
-        this._w_backup = w_input;
+    constructor(weak T inputView) {
+        this.itemView = inputView;
+        this._backup = inputView;
     }
 
-    int64 read_backup() { return this?._w_backup?.v_number ?? -1; }
+    int64 read_backup() { return this?._backup?.numberValue ?? -1; }
 }
 
 class Owner<T : object> {
-    T e_item;
-    T w_alias;
+    embed T itemChild;
+    weak T aliasView;
     constructor() {
-        this.e_item = new T();
-        this.w_alias = this.e_item;
+        this.itemChild = new T();
+        this.aliasView = &this.itemChild;
     }
 }
 
 void main() {
-    Observer<Note> s_observer = new Observer<Note>(null);
-    print(s_observer.w_item == null);
+    own Observer<Note> observer = new Observer<Note>(null);
+    print(observer.itemView == null);
     {
-        Note s_note = new Note();
-        s_note.v_number = 11;
-        s_observer.w_item = s_note;
-        print(s_observer.w_item?.v_number == 11);
+        own Note noteOwner = new Note();
+        noteOwner.numberValue = 11;
+        observer.itemView = &noteOwner;
+        print((observer.itemView?.numberValue ?? throw MissingResult()) == 11);
     }
-    print(s_observer.w_item == null);
+    print(observer.itemView == null);
 
     {
-        Note s_replacement = new Note();
-        s_replacement.v_number = 23;
-        s_observer.w_item = s_replacement;
-        print(s_observer.w_item?.v_number == 23);
-        s_observer.w_item = null;
-        print(s_observer.w_item == null && s_replacement.v_number == 23);
+        own Note replacementOwner = new Note();
+        replacementOwner.numberValue = 23;
+        observer.itemView = &replacementOwner;
+        print((observer.itemView?.numberValue ?? throw MissingResult()) == 23);
+        observer.itemView = null;
+        print(observer.itemView == null && replacementOwner.numberValue == 23);
     }
 
-    Other s_other = new Other();
-    Other w_other = s_other;
-    s_other.v_number = 31;
-    Observer<Other> s_other_observer = new Observer<Other>(w_other);
-    s_other_observer.w_item = null;
-    print(s_other_observer.read_backup() == 31);
+    own Other otherOwner = new Other();
+    weak Other otherView = &otherOwner;
+    otherOwner.numberValue = 31;
+    own Observer<Other> other_observer = new Observer<Other>(otherView);
+    other_observer.itemView = null;
+    print(other_observer.read_backup() == 31);
 
-    Note w_saved;
+    weak Note saved;
     {
-        Owner<Note> s_owner = new Owner<Note>();
-        w_saved = s_owner.w_alias;
-        print(w_saved != null);
+        own Owner<Note> ownerData = new Owner<Note>();
+        saved = ownerData.aliasView;
+        print(saved != null);
     }
-    print(w_saved == null);
+    print(saved == null);
 }
+
+exception MissingResult {}

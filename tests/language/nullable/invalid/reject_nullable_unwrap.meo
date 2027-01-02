@@ -1,4 +1,4 @@
 void main() {
-    int64? v_optional = null;
-    int64 v_required = v_optional;
+    own Map<int64,int64> inputs = new Map<int64,int64>();
+    int64 requiredValue = inputs[1];
 }

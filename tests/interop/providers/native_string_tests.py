@@ -89,7 +89,7 @@ def main():
         user_native.mkdir()
         user_builtin.mkdir()
         (user_native / "main.meo").write_text(
-            "module native; import std.native as built; public exception NativeStringError { int64 v_code; } public int64 value() { return 42; }",
+            "module native; import std.native as built; public exception NativeStringError { int64 codeValue; } public int64 value() { return 42; }",
             encoding="utf-8"
         )
         (user_builtin / "main.meo").write_text(
@@ -161,14 +161,14 @@ def main():
         shutil.copyfile(user_native / "main.meo", package_native / "main.meo")
         (package_app / "main.meo").write_text("""\
 module app; import std.console { print }; import std.native { NativeStringError }; import native as user;
-extern "C" NativePtr native_get(int64 v_mode);
-extern "C" void native_release(NativePtr v_pointer);
+extern "C" NativePtr native_get(int64 modeValue);
+extern "C" void native_release(NativePtr pointerValue);
 void main() {
     print(user.value());
     unsafe {
-        NativeResource s_text = new NativeResource(native_get(1), native_release);
-        try { print(s_text.copyUtf8Z(4)); }
-        catch (NativeStringError v_error) { print(v_error.v_reason); }
+        own NativeResource textOwner = new NativeResource(native_get(1), native_release);
+        try { print(textOwner.copyUtf8Z(4)); }
+        catch (NativeStringError errorValue) { print(errorValue.reasonValue); }
     }
 }
 """, encoding="utf-8")
@@ -179,7 +179,7 @@ void main() {
             raise RuntimeError(f"Native string package failed: {text}; {events}")
         for case in data["cases"]:
             bad = ("module app; import std.native as nt;" + data["declarations"] +
-                   "void main() { unsafe { NativeResource s_text = new NativeResource(native_get(1), native_release); " +
+                   "void main() { unsafe { own NativeResource textOwner = new NativeResource(native_get(1), native_release); " +
                    case["Call"] + "; } }")
             source.write_text(bad, encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)

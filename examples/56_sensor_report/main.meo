@@ -1,11 +1,11 @@
 import std.console { print };
 extern "C" NativePtr sensor_open();
-extern "C" void sensor_close(NativePtr v_sensor);
-extern "C" c_size_t sensor_read(nativeresource v_sensor, nativebuffer v_data, c_size_t v_capacity);
+extern "C" void sensor_close(NativePtr sensorValue);
+extern "C" c_size_t sensor_read(nativeresource sensorValue, nativebuffer dataValue, c_size_t capacityValue);
 extern "C" c_int sensor_active();
 
 exception SensorError {
-    string v_message;
+    string message;
 }
 
 enum Level {
@@ -16,58 +16,58 @@ enum Level {
 alias AlertCheck = bool Function(int64);
 
 class Metrics {
-    static int64 v_readings = 0;
+    static int64 readingsValue = 0;
 
-    static void addReading(int64 v_count) {
-        Metrics.v_readings = Metrics.v_readings + v_count;
+    static void addReading(int64 countValue) {
+        Metrics.readingsValue = Metrics.readingsValue + countValue;
     }
 }
 
 void report() {
-    NativeBuffer s_readings = new NativeBuffer(3);
+    own NativeBuffer readingsOwner = new NativeBuffer(3);
     unsafe {
-        NativeResource s_sensor = new NativeResource(sensor_open(), sensor_close);
-        if (s_sensor.isOpen() == false) {
+        own NativeResource sensorOwner = new NativeResource(sensor_open(), sensor_close);
+        if (sensorOwner.isOpen() == false) {
             throw SensorError("Unable to open sensor");
         }
-        int64 v_count = sensor_read(s_sensor, s_readings, s_readings.count()).toInt64();
-        if (v_count == 0) {
+        int64 countValue = sensor_read(sensorOwner, readingsOwner, readingsOwner.count()).toInt64();
+        if (countValue == 0) {
             throw SensorError("No readings");
         }
-        int64 v_index = 0;
-        int64 v_sum = 0;
-        while (v_index < v_count) {
-            v_sum = v_sum + s_readings[v_index];
-            v_index = v_index + 1;
+        int64 indexValue = 0;
+        int64 sumValue = 0;
+        while (indexValue < countValue) {
+            sumValue = sumValue + readingsOwner[indexValue];
+            indexValue = indexValue + 1;
         }
-        Metrics.addReading(v_count);
+        Metrics.addReading(countValue);
 
-        int64 v_threshold = 20;
-        AlertCheck s_isHigh = (int64 v_average) {
-            return v_average > v_threshold;
+        int64 threshold = 20;
+        own AlertCheck isHigh = (int64 average) {
+            return average > threshold;
         };
-        Level v_level = Level.Normal;
-        if (s_isHigh((v_sum / v_count))) {
-            v_level = Level.High;
+        Level levelValue = Level.Normal;
+        if (isHigh((sumValue / countValue))) {
+            levelValue = Level.High;
         }
-        string v_label = switch (v_level) {
+        string labelValue = switch (levelValue) {
             case Level.Normal => "normal",
             case Level.High => "high"
         };
         print("Readings:");
-        print(v_count);
+        print(countValue);
         print("Sum:");
-        print(v_sum);
-        print(v_label);
-        print(Metrics.v_readings);
+        print(sumValue);
+        print(labelValue);
+        print(Metrics.readingsValue);
     }
 }
 
 void main() {
     try {
         report();
-    } catch (SensorError v_error) {
-        print(v_error.v_message);
+    } catch (SensorError errorValue) {
+        print(errorValue.message);
     }
     unsafe {
         print(sensor_active());

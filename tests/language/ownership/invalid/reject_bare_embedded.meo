@@ -1,2 +1,2 @@
-class Item { void e_() {} }
-void main() {}
+class Item {}
+void main() { embed int64 number = 0; }

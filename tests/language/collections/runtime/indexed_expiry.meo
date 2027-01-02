@@ -1,30 +1,32 @@
 import std.console { print }; exception Stop {}
 class Slot indexed {
-    string v_text;
-    string get(string v_key) { return this?.v_text ?? ""; }
-    void set(string v_key, string v_text) { this?.v_text = v_text; }
+    string textValue2;
+    string get(string keyValue) { return this?.textValue2 ?? ""; }
+    void set(string keyValue, string textValue2) { this?.textValue2 = textValue2; }
 }
-class Holder { Slot e_slot; }
-string expire(Holder w_owner) {
-    w_owner?.e_slot = null;
+class Holder { embed Slot slot = new Slot(); }
+string expire(weak Holder ownerView) {
+    ownerView?.slot = new Slot();
     print("expired");
     return "gone" + "!";
 }
 string unexpected() { print("unexpected"); return "wrong"; }
 string stop() { throw Stop(); }
 void main() {
-    Holder s_owner = new Holder();
-    Holder w_ref_owner = s_owner;
-    s_owner.e_slot = new Slot();
-    s_owner.e_slot?.[expire(w_ref_owner)] = unexpected();
-    s_owner.e_slot = new Slot();
-    s_owner.e_slot?.["x" + "!"] = expire(w_ref_owner);
-    s_owner.e_slot = new Slot();
-    print(s_owner.e_slot?.[expire(w_ref_owner)] ?? "absent");
-    s_owner.e_slot = new Slot();
-    s_owner.e_slot?.["x"] = "safe" + "!";
-    try { s_owner.e_slot?.["x" + "!"] = stop(); }
-    catch (Stop v_stop) { print(s_owner.e_slot?.["x"]); }
-    try { s_owner.e_slot?.[stop()] = unexpected(); }
-    catch (Stop v_keyStop) { print(s_owner.e_slot?.["x"]); }
+    own Holder ownerData = new Holder();
+    weak Holder ref_owner = &ownerData;
+    ownerData.slot = new Slot();
+    ownerData.slot?.[expire(ref_owner)] = unexpected();
+    ownerData.slot = new Slot();
+    ownerData.slot?.["x" + "!"] = expire(ref_owner);
+    ownerData.slot = new Slot();
+    print(ownerData.slot?.[expire(ref_owner)] ?? "absent");
+    ownerData.slot = new Slot();
+    ownerData.slot?.["x"] = "safe" + "!";
+    try { ownerData.slot?.["x" + "!"] = stop(); }
+    catch (Stop stopValue) { print((ownerData.slot?.["x"]) ?? throw MissingResult()); }
+    try { ownerData.slot?.[stop()] = unexpected(); }
+    catch (Stop keyStop) { print((ownerData.slot?.["x"]) ?? throw MissingResult()); }
 }
+
+exception MissingResult {}

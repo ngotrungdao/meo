@@ -61,17 +61,17 @@ int64_t packets(Policy fn, uint64_t ticket) {
 SOURCE = """module packets;
 import std.console { print };
 extern "C" struct Part as "struct Block" {
-    uint8[4096] v_data as "data";
+    uint8[4096] dataValue as "data";
 }
 extern "C" struct Packet as "struct Pair" {
-    Part v_first as "first";
-    Part v_second as "second";
+    Part firstValue as "first";
+    Part secondValue as "second";
 }
-extern "C" int64 packets(c_reply<(Packet, Packet), Part> v_cb);
-Part edit(Packet v_a, Packet v_b) {
-    Part v_out = v_a.v_first;
-    v_out.v_data[0] = v_b.v_second.v_data[0];
-    return v_out;
+extern "C" int64 packets(c_reply<(Packet, Packet), Part> cb);
+Part edit(Packet aValue, Packet bValue) {
+    Part outValue = aValue.firstValue;
+    outValue.dataValue[0] = bValue.secondValue.dataValue[0];
+    return outValue;
 }
 void main() { unsafe { print(packets(edit)); } }
 """
@@ -139,7 +139,7 @@ def verify(compiler, root):
     # aggregate size is invalid. The fixture body need not link.
     put(header, HEADER.replace("struct Block *", "struct Pair *"))
     put(source, SOURCE.replace("), Part>", "), Packet>").replace("Part edit", "Packet edit")
-        .replace("return v_out;", "return v_a;"))
+        .replace("return outValue;", "return aValue;"))
     failed = invoke(compiler, app, "build")
     require(failed.returncode and "20480" in failed.stderr and
             "main.meo:10" in failed.stderr and published(app) == before, failed)

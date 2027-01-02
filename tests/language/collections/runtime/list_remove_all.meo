@@ -1,72 +1,72 @@
-import std.console { print }; class Child { string v_label; }
-class Item { int64 v_number; Child e_child; }
-class Box { List<weak Item> e_items; }
+import std.console { print }; class Child { string labelValue; }
+class Item { int64 numberValue; embed Child childData = new Child(); }
+class Box { embed List<weak Item> itemsChild = new List<weak Item>(); }
 
-int64 expire_list(Box w_box) {
-    w_box?.e_items = null;
+int64 expire_list(weak Box boxView) {
+    boxView?.itemsChild = new List<weak Item>();
     return 0;
 }
 
 void main() {
-    List<string> s_words = new List<string>();
-    print(s_words.removeAll("absent") == 0);
-    s_words.add("owned:" + "value");
-    s_words.add("first");
-    s_words.add("owned:" + "value");
-    s_words.add("second");
-    s_words.add("owned:" + "value");
-    int64 v_capacity = s_words.capacity();
-    print(s_words.removeAll(s_words[0]) == 3 && s_words.join("|") == "first|second");
-    print(s_words.capacity() == v_capacity);
-    for (string v_word in s_words) {
-        print(s_words.removeAll("missing:" + "word") == 0);
+    own List<string> wordsOwner = new List<string>();
+    print(wordsOwner.removeAll("absent") == 0);
+    wordsOwner.add("owned:" + "value");
+    wordsOwner.add("first");
+    wordsOwner.add("owned:" + "value");
+    wordsOwner.add("second");
+    wordsOwner.add("owned:" + "value");
+    int64 capacityValue = wordsOwner.capacity();
+    print(wordsOwner.removeAll(wordsOwner[0]) == 3 && wordsOwner.join("|") == "first|second");
+    print(wordsOwner.capacity() == capacityValue);
+    for (string wordValue in wordsOwner) {
+        print(wordsOwner.removeAll("missing:" + "word") == 0);
         break;
     }
 
-    List<string?> s_optional = new List<string?>();
-    s_optional.add(null);
-    s_optional.add("");
-    s_optional.add(null);
-    print(s_optional.removeAll(null) == 2 && s_optional.count() == 1 && s_optional[0] == "");
-    print(s_optional.removeAll("") == 1 && s_optional.isEmpty());
+    own List<string> optional = new List<string>();
+    optional.add("distinct");
+    optional.add("");
+    optional.add("distinct");
+    print(optional.removeAll("distinct") == 2 && optional.count() == 1 && optional[0] == "");
+    print(optional.removeAll("") == 1 && optional.isEmpty());
 
-    List<weak Item> s_weak = new List<weak Item>();
-    Item s_survivor = new Item();
-    Item w_survivor = s_survivor;
-    s_survivor.v_number = 9;
-    Item w_expired;
+    own List<weak Item> weakOwner = new List<weak Item>();
+    own Item survivorOwner = new Item();
+    weak Item survivor = &survivorOwner;
+    survivorOwner.numberValue = 9;
+    weak Item expiredView;
     {
-        Item s_target = new Item();
-        Item w_target = s_target;
-        w_expired = s_target;
-        s_weak.add(w_survivor);
-        s_weak.add(w_target);
-        s_weak.add(w_survivor);
-        s_weak.add(w_target);
-        s_weak.add(w_target);
-        print(s_weak.removeAll(w_target) == 3 && s_weak.count() == 2 && w_expired != null);
-        s_weak.insertAt(0, w_target);
-        s_weak.add(w_target);
+        own Item targetOwner = new Item();
+        weak Item target = &targetOwner;
+        expiredView = &targetOwner;
+        weakOwner.add(survivor);
+        weakOwner.add(target);
+        weakOwner.add(survivor);
+        weakOwner.add(target);
+        weakOwner.add(target);
+        print(weakOwner.removeAll(target) == 3 && weakOwner.count() == 2 && expiredView != null);
+        weakOwner.insertAt(0, target);
+        weakOwner.add(target);
     }
-    print(w_expired == null && s_weak.removeAll(w_expired) == 0);
-    print(s_weak.count() == 2 && (s_weak[0]?.v_number ?? 0) == 9 && (s_weak[1]?.v_number ?? 0) == 9);
-    print(s_weak.removeAll(w_survivor) == 2 && s_weak.isEmpty() && s_survivor.v_number == 9);
+    print(expiredView == null && weakOwner.removeAll(expiredView) == 0);
+    print(weakOwner.count() == 2 && (weakOwner[0]?.numberValue ?? 0) == 9 && (weakOwner[1]?.numberValue ?? 0) == 9);
+    print(weakOwner.removeAll(survivor) == 2 && weakOwner.isEmpty() && survivorOwner.numberValue == 9);
 
-    List<embed Item> s_owned = new List<embed Item>();
-    s_owned.add(new Item());
-    s_owned.add(new Item());
-    s_owned[0]?.e_child = new Child();
-    s_owned[0]?.e_child?.v_label = "owned:" + "subtree";
-    Item w_first = s_owned[0];
-    Child w_child = w_first?.e_child;
-    Item w_second = s_owned[1];
-    print(s_owned.removeAll(s_owned[0]) == 1);
-    print(w_first == null && w_child == null && s_owned.indexOf(w_second) == 0);
-    print(s_owned.removeAll(w_first) == 0 && s_owned.count() == 1);
+    own List<embed Item> ownedOwner = new List<embed Item>();
+    ownedOwner.add(new Item());
+    ownedOwner.add(new Item());
+    ownedOwner[0]?.childData = new Child();
+    ownedOwner[0]?.childData?.labelValue = "owned:" + "subtree";
+    weak Item firstView = &ownedOwner[0];
+    weak Child childView = firstView?.childData;
+    weak Item secondView = &ownedOwner[1];
+    print(ownedOwner.removeAll(&ownedOwner[0]) == 1);
+    print(firstView == null && childView == null && ownedOwner.indexOf(secondView) == 0);
+    print(ownedOwner.removeAll(firstView) == 0 && ownedOwner.count() == 1);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_items = new List<weak Item>();
-    List<weak Item> w_list = s_box.e_items;
-    print(w_list?.removeAll(s_owned[expire_list(w_ref_box)]) == null && w_list == null);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.itemsChild = new List<weak Item>();
+    weak List<weak Item> listView = &boxOwner.itemsChild;
+    print((listView?.removeAll(&ownedOwner[expire_list(ref_box)]) ?? -2) == -2 && listView == null);
 }

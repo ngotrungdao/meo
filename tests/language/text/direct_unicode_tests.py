@@ -49,9 +49,9 @@ def check(root, installed, cc, sanitize):
             lines.append(f'if ({receiver}.{name}({args}) != {expected} || '
                          f't.{name}({arguments}) != {expected}) {{ throw Wrong(); }}')
         if not replace:
-            lines += ['string v_input = "ﬁé".repeat(513);',
-                      'string v_saved = v_input.normalizeNFKD().toUpper();',
-                      'if (v_saved != "FIÉ".repeat(513) || v_input.byteLength() != 2565) '
+            lines += ['string inputValue = "ﬁé".repeat(513);',
+                      'string savedValue = inputValue.normalizeNFKD().toUpper();',
+                      'if (savedValue != "FIÉ".repeat(513) || inputValue.byteLength() != 2565) '
                       '{ throw Wrong(); }']
         src.write_text("\n".join(lines + ["}"]), encoding="utf-8")
         run(root, compiler, "--emit-c", src, out)

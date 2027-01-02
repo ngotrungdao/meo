@@ -71,8 +71,8 @@ def check(tool, cc, root):
                  ("std.text.format_integer", "std.text.unknown"),
                  ("[append]", '[append]\nint64 = "std.text.duplicate"')]),
         (declaration, [("atomic_safe", ""), ("c_out string", "string"),
-                       ("int64 v_value", "c_inout int64 v_value"),
-                       ("int64 v_value", "uint64 v_value"),
+                       ("int64 valueData", "c_inout int64 valueData"),
+                       ("int64 valueData", "uint64 valueData"),
                        ("extern", "public extern"), ("module text;", "module other;"),
                        ("// meo:binding int8", "// meo:binding int16"),
                        ("// meo:binding int64", "// meo:binding missing")]),
@@ -85,8 +85,8 @@ def check(tool, cc, root):
         path.write_text(original, encoding="utf-8")
     emit(tool, src, out)
     assert out.read_bytes() == code
-    for bad in ("int64? v_n = null; v_n.toString()", "(7).toString<int64>()",
-                "(7).toString(1)", "(7).toString(v_value: 7)"):
+    for bad in ("int64? nValue = null; nValue.toString()", "(7).toString<int64>()",
+                "(7).toString(1)", "(7).toString(valueData: 7)"):
         src.write_text("void main() { " + bad + "; }")
         emit(tool, src, out, False)
     for name in ("src/text/format_integer.meo", "native/integer.h", "meo.toml"):

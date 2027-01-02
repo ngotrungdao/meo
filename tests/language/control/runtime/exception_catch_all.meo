@@ -1,15 +1,15 @@
 import std.console { print }; exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 exception Other {
-    int64 v_code;
+    int64 codeValue;
 }
 
 void main() {
     try {
         throw Failure(2);
-    } catch (Other v_error) {
+    } catch (Other errorValue) {
         print("wrong typed catch");
     } catch {
         print("universal catch");

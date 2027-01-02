@@ -1,38 +1,38 @@
 module time;
 import std.text;
 
-public exception TimeError { string v_reason; }
+public exception TimeError { string reasonValue; }
 // Monotonic ticks, Unix timestamps and durations are in milliseconds.
 // The UTC offset is measured in minutes east of UTC.
 public class Date {
-    int64 v_year;
-    int64 v_month;
-    int64 v_day;
+    int64 yearValue;
+    int64 month;
+    int64 dayValue;
 
     constructor() {}
-    constructor(int64 v_year, int64 v_month, int64 v_day) {
-        this.v_year = v_year;
-        this.v_month = v_month;
-        this.v_day = v_day;
+    constructor(int64 yearValue, int64 month, int64 dayValue) {
+        this.yearValue = yearValue;
+        this.month = month;
+        this.dayValue = dayValue;
     }
 }
 
 public class DateTime extends Date {
-    int64 v_hour;
-    int64 v_minute;
-    int64 v_second;
-    int64 v_millis;
-    int64 v_offsetMinutes;
+    int64 hour;
+    int64 minuteValue;
+    int64 secondValue;
+    int64 millis;
+    int64 offsetMinutes;
 
     constructor() {}
-    constructor(int64 v_year, int64 v_month, int64 v_day, int64 v_hour,
-                int64 v_minute, int64 v_second, int64 v_millis, int64 v_offsetMinutes) {
-        super(v_year, v_month, v_day);
-        this.v_hour = v_hour;
-        this.v_minute = v_minute;
-        this.v_second = v_second;
-        this.v_millis = v_millis;
-        this.v_offsetMinutes = v_offsetMinutes;
+    constructor(int64 yearValue, int64 month, int64 dayValue, int64 hour,
+                int64 minuteValue, int64 secondValue, int64 millis, int64 offsetMinutes) {
+        super(yearValue, month, dayValue);
+        this.hour = hour;
+        this.minuteValue = minuteValue;
+        this.secondValue = secondValue;
+        this.millis = millis;
+        this.offsetMinutes = offsetMinutes;
     }
 }
 
@@ -40,208 +40,208 @@ extern "C" atomic_safe int64 meoMonotonicMillis();
 extern "C" atomic_safe int64 meoUtcMillis();
 
 public int64 monotonic() {
-    int64 v_n = 0;
-    unsafe { v_n = meoMonotonicMillis(); }
-    if (v_n < 0) { throw TimeError("monotonic clock"); }
-    return v_n;
+    int64 nValue = 0;
+    unsafe { nValue = meoMonotonicMillis(); }
+    if (nValue < 0) { throw TimeError("monotonic clock"); }
+    return nValue;
 }
 
 public int64 now() {
-    int64 v_n = 0;
-    unsafe { v_n = meoUtcMillis(); }
-    if (v_n == -9223372036854775808) { throw TimeError("UTC clock"); }
-    return v_n;
+    int64 nValue = 0;
+    unsafe { nValue = meoUtcMillis(); }
+    if (nValue == -9223372036854775808) { throw TimeError("UTC clock"); }
+    return nValue;
 }
 
-public int64 elapsed(int64 v_start) {
-    int64 v_end = monotonic();
-    if (v_start < 0 || v_end < v_start) { throw TimeError("instant"); }
-    return v_end - v_start;
+public int64 elapsed(int64 startValue) {
+    int64 endValue = monotonic();
+    if (startValue < 0 || endValue < startValue) { throw TimeError("instant"); }
+    return endValue - startValue;
 }
 
-public int64 remainingMillis(int64 v_start, int64 v_budget) {
-    if (v_budget < 0) { throw TimeError("negative budget"); }
-    int64 v_used = elapsed(v_start);
-    if (v_used >= v_budget) { return 0; }
-    return v_budget - v_used;
+public int64 remainingMillis(int64 startValue, int64 budgetValue) {
+    if (budgetValue < 0) { throw TimeError("negative budget"); }
+    int64 used = elapsed(startValue);
+    if (used >= budgetValue) { return 0; }
+    return budgetValue - used;
 }
 
-public void delayAsync(int64 v_ms) {
-    if (v_ms < 0 || v_ms > 4294967294) { throw TimeError("delay"); }
+public void delayAsync(int64 msValue) {
+    if (msValue < 0 || msValue > 4294967294) { throw TimeError("delay"); }
     // Establish a scheduler even if the caller has no other tasks.
-    Task<void> s_timer = async { yield(v_ms); };
-    await s_timer;
+    own Task<void> timer = async { yield(msValue); };
+    await timer;
 }
 
-public int64 add(int64 v_time, int64 v_delta) {
-    return v_time + v_delta;
+public int64 add(int64 timeValue, int64 deltaValue) {
+    return timeValue + deltaValue;
 }
 
-public int64 between(int64 v_start, int64 v_end) {
-    return v_end - v_start;
+public int64 between(int64 startValue, int64 endValue) {
+    return endValue - startValue;
 }
 
-public int64 plus(int64 v_left, int64 v_right) {
-    return v_left + v_right;
+public int64 plus(int64 leftValue, int64 rightValue) {
+    return leftValue + rightValue;
 }
 
-public int64 seconds(int64 v_seconds) { return v_seconds * 1000; }
+public int64 seconds(int64 secondsValue) { return secondsValue * 1000; }
 
-public bool isLeapYear(int64 v_y) {
-    return v_y % 4 == 0 && (v_y % 100 != 0 || v_y % 400 == 0);
+public bool isLeapYear(int64 yValue) {
+    return yValue % 4 == 0 && (yValue % 100 != 0 || yValue % 400 == 0);
 }
 
-public int64 daysInMonth(int64 v_y, int64 v_m) {
-    if (v_y < 1 || v_y > 9999 || v_m < 1 || v_m > 12) { throw TimeError("calendar"); }
-    if (v_m == 2) {
-        if (isLeapYear(v_y)) { return 29; }
+public int64 daysInMonth(int64 yValue, int64 mValue) {
+    if (yValue < 1 || yValue > 9999 || mValue < 1 || mValue > 12) { throw TimeError("calendar"); }
+    if (mValue == 2) {
+        if (isLeapYear(yValue)) { return 29; }
         return 28;
     }
-    if (v_m == 4 || v_m == 6 || v_m == 9 || v_m == 11) { return 30; }
+    if (mValue == 4 || mValue == 6 || mValue == 9 || mValue == 11) { return 30; }
     return 31;
 }
 
 // Zero-based Gregorian day ordinal relative to 0001-01-01.
-int64 _yearStart(int64 v_year) {
-    int64 v_n = v_year - 1;
-    return v_n * 365 + v_n / 4 - v_n / 100 + v_n / 400;
+int64 _yearStart(int64 yearValue) {
+    int64 nValue = yearValue - 1;
+    return nValue * 365 + nValue / 4 - nValue / 100 + nValue / 400;
 }
 
-int64 _ordinal(Date w_date) {
-    int64 v_year = w_date?.v_year ?? throw TimeError("date");
-    int64 v_dateMonth = w_date?.v_month ?? 0;
-    int64 v_dateDay = w_date?.v_day ?? 0;
-    int64 v_max = daysInMonth(v_year, v_dateMonth);
-    if (v_dateDay < 1 || v_dateDay > v_max) { throw TimeError("day"); }
-    int64 v_day = _yearStart(v_year) + v_dateDay - 1;
-    int64 v_month = 1;
-    while (v_month < v_dateMonth) {
-        v_day = v_day + daysInMonth(v_year, v_month);
-        v_month = v_month + 1;
+int64 _ordinal(weak Date dateView) {
+    int64 yearValue = dateView?.yearValue ?? throw TimeError("date");
+    int64 dateMonth = dateView?.month ?? 0;
+    int64 dateDay = dateView?.dayValue ?? 0;
+    int64 max = daysInMonth(yearValue, dateMonth);
+    if (dateDay < 1 || dateDay > max) { throw TimeError("day"); }
+    int64 dayValue = _yearStart(yearValue) + dateDay - 1;
+    int64 month = 1;
+    while (month < dateMonth) {
+        dayValue = dayValue + daysInMonth(yearValue, month);
+        month = month + 1;
     }
-    return v_day;
+    return dayValue;
 }
 
-void _date(int64 v_day, Date w_result) {
-    if (w_result == null) { throw TimeError("destination"); }
-    if (v_day < 0 || v_day >= _yearStart(10000)) { throw TimeError("year"); }
-    int64 v_lo = 1;
-    int64 v_hi = 10000;
-    while (v_hi - v_lo > 1) {
-        int64 v_mid = (v_hi + v_lo) / 2;
-        if (_yearStart(v_mid) <= v_day) { v_lo = v_mid; }
-        else { v_hi = v_mid; }
+void _date(int64 dayValue, weak Date resultView) {
+    if (resultView == null) { throw TimeError("destination"); }
+    if (dayValue < 0 || dayValue >= _yearStart(10000)) { throw TimeError("year"); }
+    int64 lo = 1;
+    int64 hi = 10000;
+    while (hi - lo > 1) {
+        int64 mid = (hi + lo) / 2;
+        if (_yearStart(mid) <= dayValue) { lo = mid; }
+        else { hi = mid; }
     }
-    v_day = v_day - _yearStart(v_lo);
-    int64 v_m = 1;
-    while (v_day >= daysInMonth(v_lo, v_m)) {
-        v_day = v_day - daysInMonth(v_lo, v_m);
-        v_m = v_m + 1;
+    dayValue = dayValue - _yearStart(lo);
+    int64 mValue = 1;
+    while (dayValue >= daysInMonth(lo, mValue)) {
+        dayValue = dayValue - daysInMonth(lo, mValue);
+        mValue = mValue + 1;
     }
-    w_result?.v_year = v_lo;
-    w_result?.v_month = v_m;
-    w_result?.v_day = v_day + 1;
+    resultView?.yearValue = lo;
+    resultView?.month = mValue;
+    resultView?.dayValue = dayValue + 1;
 }
 
-public void addDays(Date w_date, int64 v_days, Date w_result) {
-    _date(_ordinal(w_date) + v_days, w_result);
+public void addDays(weak Date dateView, int64 days, weak Date resultView) {
+    _date(_ordinal(dateView) + days, resultView);
 }
 
-int64 _offset(int64 v_zone) {
-    if (v_zone < -840 || v_zone > 840) { throw TimeError("offset"); }
-    return v_zone * 60000;
+int64 _offset(int64 zoneValue) {
+    if (zoneValue < -840 || zoneValue > 840) { throw TimeError("offset"); }
+    return zoneValue * 60000;
 }
 
-public int64 timestamp(DateTime w_local) {
-    int64 v_hour = w_local?.v_hour ?? throw TimeError("time");
-    int64 v_minute = w_local?.v_minute ?? 0;
-    int64 v_second = w_local?.v_second ?? 0;
-    int64 v_millis = w_local?.v_millis ?? 0;
-    if (v_hour < 0 || v_hour > 23 || v_minute < 0 || v_minute > 59 ||
-        v_second < 0 || v_second > 59 || v_millis < 0 || v_millis > 999) {
+public int64 timestamp(weak DateTime localView) {
+    int64 hour = localView?.hour ?? throw TimeError("time");
+    int64 minuteValue = localView?.minuteValue ?? 0;
+    int64 secondValue = localView?.secondValue ?? 0;
+    int64 millis = localView?.millis ?? 0;
+    if (hour < 0 || hour > 23 || minuteValue < 0 || minuteValue > 59 ||
+        secondValue < 0 || secondValue > 59 || millis < 0 || millis > 999) {
         throw TimeError("time");
     }
-    int64 v_ms = (_ordinal(w_local) - _yearStart(1970)) * 86400000;
-    return v_ms + v_hour * 3600000 + v_minute * 60000 +
-        v_second * 1000 + v_millis - _offset(w_local?.v_offsetMinutes ?? 0);
+    int64 msValue = (_ordinal(localView) - _yearStart(1970)) * 86400000;
+    return msValue + hour * 3600000 + minuteValue * 60000 +
+        secondValue * 1000 + millis - _offset(localView?.offsetMinutes ?? 0);
 }
 
-public void atOffset(int64 v_stamp, int64 v_zone, DateTime w_result) {
-    int64 v_ms = v_stamp + _offset(v_zone);
-    int64 v_rem = v_ms % 86400000;
-    int64 v_day = v_ms / 86400000;
-    if (v_rem < 0) { v_rem = v_rem + 86400000; v_day = v_day - 1; }
-    _date(v_day + _yearStart(1970), w_result);
-    w_result?.v_hour = v_rem / 3600000;
-    w_result?.v_minute = v_rem / 60000 % 60;
-    w_result?.v_second = v_rem / 1000 % 60;
-    w_result?.v_millis = v_rem % 1000;
-    w_result?.v_offsetMinutes = v_zone;
+public void atOffset(int64 stampValue, int64 zoneValue, weak DateTime resultView) {
+    int64 msValue = stampValue + _offset(zoneValue);
+    int64 rem = msValue % 86400000;
+    int64 dayValue = msValue / 86400000;
+    if (rem < 0) { rem = rem + 86400000; dayValue = dayValue - 1; }
+    _date(dayValue + _yearStart(1970), resultView);
+    resultView?.hour = rem / 3600000;
+    resultView?.minuteValue = rem / 60000 % 60;
+    resultView?.secondValue = rem / 1000 % 60;
+    resultView?.millis = rem % 1000;
+    resultView?.offsetMinutes = zoneValue;
 }
 
-string _pad(int64 v_value, int64 v_width) {
-    string v_text = v_value.toString();
-    while (v_text.byteLength() < v_width) { v_text = "0" + v_text; }
-    return v_text;
+string _pad(int64 valueData, int64 widthValue) {
+    string textValue2 = valueData.toString();
+    while (textValue2.byteLength() < widthValue) { textValue2 = "0" + textValue2; }
+    return textValue2;
 }
 
-public string formatIso(int64 v_stamp, int64 v_zone) {
-    DateTime s_local = new DateTime();
-    DateTime w_ref_local = s_local;
-    atOffset(v_stamp, v_zone, w_ref_local);
-    string v_suffix = "Z";
-    int64 v_n = v_zone;
-    if (v_n != 0) {
-        v_suffix = "+";
-        if (v_n < 0) { v_suffix = "-"; v_n = -v_n; }
-        v_suffix = v_suffix + _pad(v_n / 60, 2) + ":" + _pad(v_n % 60, 2);
+public string formatIso(int64 stampValue, int64 zoneValue) {
+    own DateTime local = new DateTime();
+    weak DateTime ref_local = &local;
+    atOffset(stampValue, zoneValue, ref_local);
+    string suffixValue = "Z";
+    int64 nValue = zoneValue;
+    if (nValue != 0) {
+        suffixValue = "+";
+        if (nValue < 0) { suffixValue = "-"; nValue = -nValue; }
+        suffixValue = suffixValue + _pad(nValue / 60, 2) + ":" + _pad(nValue % 60, 2);
     }
-    return _pad(s_local.v_year, 4) + "-" + _pad(s_local.v_month, 2) + "-" + _pad(s_local.v_day, 2) +
-        "T" + _pad(s_local.v_hour, 2) + ":" + _pad(s_local.v_minute, 2) + ":" +
-        _pad(s_local.v_second, 2) + "." + _pad(s_local.v_millis, 3) + v_suffix;
+    return _pad(local.yearValue, 4) + "-" + _pad(local.month, 2) + "-" + _pad(local.dayValue, 2) +
+        "T" + _pad(local.hour, 2) + ":" + _pad(local.minuteValue, 2) + ":" +
+        _pad(local.secondValue, 2) + "." + _pad(local.millis, 3) + suffixValue;
 }
 
-int64 _digits(const NativeBuffer w_data, int64 v_start, int64 v_size) {
-    int64 v_x = 0;
-    int64 v_i = v_start;
-    while (v_i < v_start + v_size) {
-        int64 v_c = w_data[v_i];
-        if (v_c < 48 || v_c > 57) { throw TimeError("digit"); }
-        v_x = v_x * 10 + v_c - 48;
-        v_i = v_i + 1;
+int64 _digits(const weak NativeBuffer dataView, int64 startValue, int64 sizeValue) {
+    int64 xValue = 0;
+    int64 iValue = startValue;
+    while (iValue < startValue + sizeValue) {
+        int64 cValue = dataView[iValue];
+        if (cValue < 48 || cValue > 57) { throw TimeError("digit"); }
+        xValue = xValue * 10 + cValue - 48;
+        iValue = iValue + 1;
     }
-    return v_x;
+    return xValue;
 }
 
-public int64 parseIso(string v_source) {
-    int64 v_n = v_source.byteLength();
-    if (v_n < 20 || v_n > 29) { throw TimeError("length"); }
-    NativeBuffer s_data = new NativeBuffer(v_n);
-    NativeBuffer w_ref_data = s_data;
-    text.encodeUtf8(v_source, w_ref_data, 0);
-    if (s_data[4] != 45 || s_data[7] != 45 || s_data[10] != 84 || s_data[13] != 58 ||
-        s_data[16] != 58) { throw TimeError("separator"); }
-    int64 v_at = 19;
-    int64 v_ms = 0;
-    if (s_data[v_at] == 46) {
-        v_at = 20;
-        while (v_at < v_n && v_at < 23 && s_data[v_at] >= 48 && s_data[v_at] <= 57) {
-            v_ms = v_ms * 10 + s_data[v_at] - 48;
-            v_at = v_at + 1;
+public int64 parseIso(string sourceValue) {
+    int64 nValue = sourceValue.byteLength();
+    if (nValue < 20 || nValue > 29) { throw TimeError("length"); }
+    own NativeBuffer dataOwner = new NativeBuffer(nValue);
+    weak NativeBuffer ref_data = dataOwner;
+    text.encodeUtf8(sourceValue, ref_data, 0);
+    if (dataOwner[4] != 45 || dataOwner[7] != 45 || dataOwner[10] != 84 || dataOwner[13] != 58 ||
+        dataOwner[16] != 58) { throw TimeError("separator"); }
+    int64 atValue = 19;
+    int64 msValue = 0;
+    if (dataOwner[atValue] == 46) {
+        atValue = 20;
+        while (atValue < nValue && atValue < 23 && dataOwner[atValue] >= 48 && dataOwner[atValue] <= 57) {
+            msValue = msValue * 10 + dataOwner[atValue] - 48;
+            atValue = atValue + 1;
         }
-        if (v_at == 20) { throw TimeError("fraction"); }
-        if (v_at == 21) { v_ms = v_ms * 100; }
-        if (v_at == 22) { v_ms = v_ms * 10; }
+        if (atValue == 20) { throw TimeError("fraction"); }
+        if (atValue == 21) { msValue = msValue * 100; }
+        if (atValue == 22) { msValue = msValue * 10; }
     }
-    int64 v_offset = 0;
-    if (v_n == v_at + 6 && (s_data[v_at] == 43 || s_data[v_at] == 45) && s_data[v_at + 3] == 58) {
-        int64 v_minute = _digits(w_ref_data, v_at + 4, 2);
-        if (v_minute > 59) { throw TimeError("offset minute"); }
-        v_offset = _digits(w_ref_data, v_at + 1, 2) * 60 + v_minute;
-        if (s_data[v_at] == 45) { v_offset = -v_offset; }
-    } else if (v_n != v_at + 1 || s_data[v_at] != 90) { throw TimeError("zone"); }
-    DateTime s_local = new DateTime(_digits(w_ref_data, 0, 4), _digits(w_ref_data, 5, 2), _digits(w_ref_data, 8, 2),
-        _digits(w_ref_data, 11, 2), _digits(w_ref_data, 14, 2), _digits(w_ref_data, 17, 2), v_ms, v_offset);
-    DateTime w_ref_local = s_local;
-    return timestamp(w_ref_local);
+    int64 offsetValue = 0;
+    if (nValue == atValue + 6 && (dataOwner[atValue] == 43 || dataOwner[atValue] == 45) && dataOwner[atValue + 3] == 58) {
+        int64 minuteValue = _digits(ref_data, atValue + 4, 2);
+        if (minuteValue > 59) { throw TimeError("offset minute"); }
+        offsetValue = _digits(ref_data, atValue + 1, 2) * 60 + minuteValue;
+        if (dataOwner[atValue] == 45) { offsetValue = -offsetValue; }
+    } else if (nValue != atValue + 1 || dataOwner[atValue] != 90) { throw TimeError("zone"); }
+    own DateTime local = new DateTime(_digits(ref_data, 0, 4), _digits(ref_data, 5, 2), _digits(ref_data, 8, 2),
+        _digits(ref_data, 11, 2), _digits(ref_data, 14, 2), _digits(ref_data, 17, 2), msValue, offsetValue);
+    weak DateTime ref_local = &local;
+    return timestamp(ref_local);
 }

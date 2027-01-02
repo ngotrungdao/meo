@@ -1,26 +1,28 @@
-import std.console { print }; class Item {}
+import std.console { print };
+extern "C" void probeWorkerCleanup();
+class Item {}
 
 void consume() {
-    Item s_item = new Item();
-    string v_text = "owned" + " value";
-    int64 v_i = 0;
-    while (v_i < 100) { v_i = v_i + 1; }
+    own Item itemOwner = new Item();
+    string textValue2 = "owned" + " value";
+    int64 iValue = 0;
+    while (iValue < 100) { iValue = iValue + 1; }
     print("unexpected completion");
 }
 
 void main() {
-    Channel<int64> s_ready = new Channel<int64>(1, 64);
-    Sender<int64> v_tx = s_ready.sender();
-    Receiver<int64> v_rx = s_ready.receiver();
+    own Channel<int64> readyOwner = new Channel<int64>(1, 64);
+    Sender<int64> tx = readyOwner.sender();
+    Receiver<int64> rx = readyOwner.receiver();
     {
-        Isolate<void> s_worker = isolate {
-            Item s_outer = new Item();
+        own Isolate<void> workerOwner = isolate {
+            own Item outerOwner = new Item();
             try {
                 try {
-                    v_tx.send(1);
+                    tx.send(1);
                     while (true) { yield(); }
                 } finally {
-                    print("worker cleanup");
+                    unsafe { probeWorkerCleanup(); }
                     consume();
                 }
             } catch {
@@ -29,8 +31,8 @@ void main() {
                 print("budget reset");
             }
         };
-        int64 v_ack = 0;
-        ReceiveResult<int64> v_delivery1 = v_rx.receive();
-        if (v_delivery1.status == ChannelStatus.Received) { v_ack = v_delivery1.value; }
+        int64 ackValue = 0;
+        ReceiveResult<int64> delivery1 = rx.receive();
+        if (delivery1.status == ChannelStatus.Received) { ackValue = delivery1.value; }
     }
 }

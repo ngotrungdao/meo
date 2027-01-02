@@ -287,6 +287,7 @@ static Type expression_type(Expression *e, int exact) {
     case NEW_OBJECT:
     case TRANSFER:
         return INVALID;
+    case PROJECT_WEAK:
     case CAST:
         return WEAK;
     case TYPE_TEST:
@@ -455,8 +456,7 @@ Type hint(Expression *e) {
     return expression_type(e, 0);
 }
 
-Type expression_value_type(Expression *e) {
-    Type result = expression_type(e, 1);
+Type guarded_read_type(Expression *e, Type result) {
     if (e->weak_access && (e->kind == FIELD || e->kind == METHOD || e->kind == INDEX)) {
         if (e->kind == FIELD && flow_live_receiver(e->left))
             return result;
@@ -465,6 +465,10 @@ Type expression_value_type(Expression *e) {
             return optional;
     }
     return result;
+}
+
+Type expression_value_type(Expression *e) {
+    return guarded_read_type(e, expression_type(e, 1));
 }
 
 int has_fractional_literal(Expression *e) {

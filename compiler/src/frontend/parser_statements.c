@@ -1,4 +1,5 @@
 #include "parser_internal.h"
+#include <string.h>
 
 static void parse_try(Parser *p, Statement *node, int depth);
 
@@ -22,24 +23,35 @@ static int starts_owner(Parser *p) {
     return valid && lookahead.token.kind == NAME;
 }
 
-int parser_has_prefix(const char *name, char prefix) {
-    if (*name == '_')
-        name++;
-    return name[0] == prefix && name[1] == '_' && name[2];
+/* A modifier is contextual: a type or a call named own still parses normally. */
+char parser_role(Parser *p) {
+    char role = equal(p->token.text, "own") ? 's' :
+                equal(p->token.text, "weak") ? 'w' :
+                equal(p->token.text, "embed") ? 'e' : 0;
+    if (!role) return 0;
+    Parser probe = *p;
+    advance(&probe);
+    int declaration = parser_skip_type(&probe) && probe.token.kind == NAME;
+    locate(p->token);
+    if (!declaration) return 0;
+    advance(p);
+    return role;
 }
 
-void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
+void parser_binding(Parser *p, Binding *binding, int allow_embedded, char role) {
+    if (role == 's') fail("own requires a local or static root");
+    if (role == 'e' && !allow_embedded) fail("embed requires an instance field");
     TypeArgument *argument = parser_current_type_argument(p);
     if (argument && argument->type == OBJECT) {
         Token type_name = p->token;
         advance(p);
-        Token name = parser_name(p, 0);
+        Token name = parser_symbol(p);
         int field = allow_embedded && p->generic_class_body;
-        int embedded = field && parser_has_prefix(name.text, 'e');
-        if (!embedded && !parser_has_prefix(name.text, 'w')) {
+        int embedded = field && (role == 'e');
+        if (!embedded && (role != 'w')) {
             locate(name);
-            fail(field ? "object type parameter '%s' requires a w_ or e_ field" :
-                        "object type parameter '%s' requires a w_ or _w_ parameter",
+            fail(field ? "object type parameter '%s' requires a weak or embed field" :
+                        "object type parameter '%s' requires a weak parameter",
                  type_name.text);
         }
         binding->type = embedded ? EMBEDDED : WEAK;
@@ -51,16 +63,17 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
         binding->type = parser_type(p);
         StructType *structure = struct_for_type(binding->type);
         if (structure && structure->callable_type) {
-            binding->name = parser_binding_name(p, binding, 0);
-            if (allow_embedded && parser_has_prefix(binding->name, 'e')) {
+            binding->name = parser_binding_name(p, binding);
+            if (allow_embedded && (role == 'e')) {
                 binding->type = EMBEDDED;
                 binding->callable_signature = structure;
-            } else if (!parser_has_prefix(binding->name, 'v')) {
-                fail("callable binding '%s' requires a v_ parameter/value or e_ embedded field",
+            } else if (role != 0) {
+                fail("callable binding '%s' requires a value parameter or an embedded field",
                      binding->name);
             }
         } else {
-            binding->name = parser_binding_name(p, binding, 1);
+            if (role) fail("value bindings cannot have an ownership modifier");
+            binding->name = parser_binding_name(p, binding);
         }
     } else {
         binding->type = WEAK;
@@ -72,20 +85,20 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
             binding->native_resource_contract = parser_named_type(p);
             require(p, ">");
         }
-        int optional = take(p, "?");
+        parser_check_value_suffix(p);
         check_runtime_storage(binding->runtime_type, binding->native_resource_contract.text != NULL);
-        binding->name = parser_binding_name(p, binding, 0);
-        if (task && !parser_has_prefix(binding->name, 'w') &&
-            !(allow_embedded && parser_has_prefix(binding->name, 'e')))
+        binding->name = parser_binding_name(p, binding);
+        if (task && (role != 'w') &&
+            !(allow_embedded && (role == 'e')))
             fail("%s<T> requires a weak parameter or a weak or embedded field",
                  isolate ? "Isolate" : "Task");
         if (binding->native_resource_contract.text) {
-            if (optional || !parser_has_prefix(binding->name, 'e'))
-                fail("NativeResource field requires an e_ name and exact release contract");
+            if ((role != 'e'))
+                fail("NativeResource field requires 'embed' and exact release contract");
             binding->type = EMBEDDED;
             return;
         }
-        if (!binding->list_type && parser_has_prefix(binding->name, 'v')) {
+        if (!binding->list_type && (role == 0)) {
             binding->type = p->generic_signature_probe && binding->class_name.generic_type ?
                             INTEGER : intern_struct(binding->class_name)->type;
             StructType *structure = struct_for_type(binding->type);
@@ -94,17 +107,12 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded) {
                 if (structure->native_opaque)
                     fail("opaque C struct '%s' cannot be used as a value", structure->name.text);
             }
-            if (optional)
-                binding->type = p->generic_signature_probe && binding->class_name.generic_type ?
-                                nullable_type(INTEGER) : parser_nullable_named_struct(binding->class_name);
         }
-        else if (optional)
-            fail("only value types can be marked nullable");
-        else if (allow_embedded && parser_has_prefix(binding->name, 'e'))
+        else if (allow_embedded && (role == 'e'))
             binding->type = EMBEDDED;
-        else if (!parser_has_prefix(binding->name, 'w'))
+        else if (role != 'w')
             fail("object %s '%s' requires %s", allow_embedded ? "field" : "parameter",
-                 binding->name, allow_embedded ? "w_ or e_" : "w_");
+                 binding->name, allow_embedded ? "weak or embed" : "weak");
     }
 }
 
@@ -124,17 +132,17 @@ Token *parser_final(Parser *p) {
     return site;
 }
 
-static void callable_initializer(Parser *p, Statement *node) {
-    if (parser_has_prefix(node->token.text, 's')) node->kind = OWN;
-    else if (parser_has_prefix(node->token.text, 'v') || parser_has_prefix(node->token.text, 'w'))
+static void callable_initializer(Parser *p, Statement *node, char role) {
+    if (role == 's') node->kind = OWN;
+    else if ((role == 0) || (role == 'w'))
         node->kind = DECLARE;
-    else fail("callable local '%s' requires s_, v_, or w_ ownership", node->token.text);
+    else fail("callable local '%s' requires own, value, or weak ownership", node->token.text);
     if (take(p, "=")) node->value = parse_expression(p, 1, 0);
     if (node->kind == OWN && !node->value)
         fail("strong callable local '%s' requires a closure initializer", node->token.text);
 }
 
-static void parse_object_local(Parser *p, Statement *node) {
+static void parse_object_local(Parser *p, Statement *node, char role) {
     const char *name;
     int channel = equal(p->token.text, "Channel");
     int endpoint = equal(p->token.text, "Sender") || equal(p->token.text, "Receiver");
@@ -142,48 +150,44 @@ static void parse_object_local(Parser *p, Statement *node) {
     int task = isolate || equal(p->token.text, "Task");
     node->kind = OWN;
     node->class_name = parser_object_type(p, &node->list_type, &node->runtime_type);
-    int optional = take(p, "?");
-    node->token = parser_name(p, 0);
+    parser_check_value_suffix(p);
+    node->token = parser_symbol(p);
     name = node->token.text;
     StructType *callable = !node->runtime_type && !node->list_type ? find_struct(node->class_name) : NULL;
     if (callable && callable->callable_type) {
         require_visible(node->class_name, callable->exported);
-        node->type = optional ? parser_nullable_named_struct(node->class_name) : callable->type;
-        callable_initializer(p, node);
+        node->type = callable->type;
+        callable_initializer(p, node, role);
         return;
     }
-    if (channel && !parser_has_prefix(name, 's'))
+    if (channel && (role != 's'))
         fail("Channel<T> requires a strong local owner");
-    if (endpoint && !parser_has_prefix(name, 'v'))
-        fail("channel endpoints require a v_ local");
-    if (task && !parser_has_prefix(name, 's') && !parser_has_prefix(name, 'w'))
-        fail("%s<T> requires an s_ or w_ local", isolate ? "Isolate" : "Task");
-    if (!parser_has_prefix(name, 's') &&
-        !(node->runtime_type == RT_NATIVE_BUFFER && parser_has_prefix(name, 'w')))
+    if (endpoint && (role != 0))
+        fail("channel endpoints require a value local");
+    if (task && (role != 's') && (role != 'w'))
+        fail("%s<T> requires an 'own' or 'weak' local", isolate ? "Isolate" : "Task");
+    if ((role != 's') &&
+        !(node->runtime_type == RT_NATIVE_BUFFER && (role == 'w')))
         check_runtime_storage(node->runtime_type, 0);
-    if (!node->list_type && parser_has_prefix(name, 'v')) {
+    if (!node->list_type && (role == 0)) {
         node->kind = DECLARE;
         node->type = intern_struct(node->class_name)->type;
         StructType *structure = struct_for_type(node->type);
         structure->value_use = node->class_name;
         if (structure->native_opaque)
             fail("opaque C struct '%s' cannot be used as a value", structure->name.text);
-        if (optional)
-            node->type = parser_nullable_named_struct(node->class_name);
         if (take(p, "="))
             node->value = parse_expression(p, 1, 0);
         return;
     }
-    if (optional)
-        fail("only value types can be marked nullable");
-    if (parser_has_prefix(name, 'w')) {
+    if (role == 'w') {
         node->kind = OBSERVE;
         if (take(p, "="))
             node->value = parse_expression(p, 1, 0);
         return;
     }
-    if (!parser_has_prefix(name, 's'))
-        fail("object local '%s' requires s_ or w_", name);
+    if (role != 's')
+        fail("object local '%s' requires 'own' or 'weak'", name);
     require(p, "=");
     if (ready_owner(node->runtime_type)) {
         node->value = parse_expression(p, 1, 0);
@@ -277,11 +281,12 @@ static void parse_control(Parser *p, Statement *node, int depth) {
 }
 
 static void parse_iteration_binding(Parser *p, Token *name, Type *type, Token *class_name, int *collection) {
+    char role = parser_role(p);
     if (parser_starts_collection(p)) {
         *class_name = parser_object_type(p, collection, &(RuntimeType){0});
-        *name = parser_name(p, 0);
-        if (!parser_has_prefix(name->text, 'w'))
-            fail("collection iteration requires a w_ binding");
+        *name = parser_symbol(p);
+        if (role != 'w')
+            fail("collection iteration requires a weak binding");
         return;
     }
     TypeArgument *argument = parser_current_type_argument(p);
@@ -291,17 +296,15 @@ static void parse_iteration_binding(Parser *p, Token *name, Type *type, Token *c
         advance(p);
     else
         type_name = parser_collection_referent(p);
-    int optional = take(p, "?");
-    *name = parser_name(p, 0);
-    if (argument && argument->type == OBJECT && !parser_has_prefix(name->text, 'w'))
-        fail("object iteration requires a w_ binding");
-    if (parser_has_prefix(name->text, 'v')) {
+    parser_check_value_suffix(p);
+    *name = parser_symbol(p);
+    if (argument && argument->type == OBJECT && (role != 'w'))
+        fail("object iteration requires a weak binding");
+    if (role == 0) {
         *type = item_type ? item_type : intern_struct(type_name)->type;
-        if (optional && !(*type = nullable_type(*type)))
-            fail("only value types can be marked nullable");
     } else {
-        if (item_type || optional || !parser_has_prefix(name->text, 'w'))
-            fail("for-in element requires a matching v_ or w_ binding");
+        if (item_type || (role != 'w'))
+            fail("for-in element requires a matching value or weak binding");
         *class_name = type_name;
     }
 }
@@ -320,13 +323,16 @@ Statement *parser_statement(Parser *p, int depth) {
     Statement *node = allocate(sizeof(*node));
     SourceRange range = p->token.range;
     node->final_site = parser_final(p);
+    char role = parser_role(p);
+    if (role == 'e') fail("embed requires an instance field");
+    if (role && node->final_site) fail("final applies only to value bindings");
     if (p->token.kind == NAME) {
         Parser probe = *p;
         advance(&probe);
         locate(p->token);
         if (equal(probe.token.text, ":")) {
             node->loop_label = allocate(sizeof(Token));
-            *node->loop_label = parser_name(p, 0);
+            *node->loop_label = parser_symbol(p);
             require(p, ":");
             if (!equal(p->token.text, "while") && !equal(p->token.text, "for")) {
                 locate(*node->loop_label);
@@ -335,7 +341,9 @@ Statement *parser_statement(Parser *p, int depth) {
         }
     }
     node->token = p->token;
-    if (take(p, "atomic")) {
+    if (role && !parser_current_type(p)) {
+        parse_object_local(p, node, role);
+    } else if (take(p, "atomic")) {
         node->kind = BLOCK;
         node->atomic_block = 1;
         node->body = parser_block(p, depth + 1);
@@ -384,7 +392,7 @@ Statement *parser_statement(Parser *p, int depth) {
         /* An immutable local keeps status proofs bound to a single delivery. */
         node->kind = DECLARE;
         node->type = parser_receive_result(p);
-        node->token = parser_name(p, 1);
+        node->token = parser_symbol(p);
         if (!node->final_site) node->final_site = &node->token;
         if (!take(p, "=")) fail("ReceiveResult requires an initialized local");
         node->value = parse_expression(p, 1, 0);
@@ -400,11 +408,12 @@ Statement *parser_statement(Parser *p, int depth) {
             node->type = parser_type(p);
             StructType *declared = struct_for_type(node->type);
             if (declared && declared->callable_type) {
-                node->token = parser_name(p, 0);
-                callable_initializer(p, node);
+                node->token = parser_symbol(p);
+                callable_initializer(p, node, role);
             } else {
+                if (role) fail("value bindings cannot have an ownership modifier");
                 node->kind = DECLARE;
-                node->token = parser_name(p, 1);
+                node->token = parser_symbol(p);
                 if (declared) require_nonexception_local(declared->type);
                 if (take(p, "="))
                     node->value = parse_expression(p, 1, 0);
@@ -423,7 +432,7 @@ Statement *parser_statement(Parser *p, int depth) {
         node->kind = INVOKE;
         node->value = parse_expression(p, 1, 0);
     } else if (starts_owner(p)) {
-        parse_object_local(p, node);
+        parse_object_local(p, node, role);
     } else {
         node->kind = INVOKE;
         node->value = parse_expression(p, 1, 0);
@@ -449,12 +458,13 @@ Statement *parser_statement(Parser *p, int depth) {
     }
     if ((node->kind == BREAK || node->kind == CONTINUE) && p->token.kind == NAME) {
         node->loop_label = allocate(sizeof(Token));
-        *node->loop_label = parser_name(p, 0);
+        *node->loop_label = parser_symbol(p);
     }
+    node->token.written_role = role;
     if (node->final_site) node->token.final_decl = 1;
-    if (node->final_site && (node->kind != DECLARE || !node->value || !parser_has_prefix(node->token.text, 'v'))) {
+    if (node->final_site && (node->kind != DECLARE || !node->value || (role != 0))) {
         locate(*node->final_site);
-        fail("final requires an initialized v_ value local");
+        fail("final requires an initialized value local");
     }
     if (node->kind != BLOCK && node->kind != IF && node->kind != WHILE &&
         node->kind != FOR_IN && node->kind != TRY && node->kind != SWITCH)
@@ -590,11 +600,7 @@ static void parse_try(Parser *p, Statement *node, int depth) {
                 locate(name);
                 require_catch_type(exception, 0);
             }
-            clause->binding = parser_name(p, 0);
-            if (!parser_has_prefix(clause->binding.text, 'v')) {
-                locate(clause->binding);
-                fail("exception binding '%s' requires a v_ name", clause->binding.text);
-            }
+            clause->binding = parser_symbol(p);
             require(p, ")");
         } else {
             clause->catch_all = 1;

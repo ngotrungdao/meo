@@ -2,18 +2,18 @@ exception Failure {}
 exception Other {}
 
 void main() {
-    Task<void> s_source = async { throw Failure(); };
-    Task<void> w_source = s_source;
-    Task<void> s_other = async { yield(); throw Other(); };
-    Task<void> w_other = s_other;
-    Task<void> s_waiter = async {
-        try { await w_source; }
-        catch (Failure v_error) {
-            try { await w_other; } catch (Other v_nested) {}
+    own Task<void> sourceOwner = async { throw Failure(); };
+    weak Task<void> sourceView = &sourceOwner;
+    own Task<void> otherOwner = async { yield(); throw Other(); };
+    weak Task<void> otherView = &otherOwner;
+    own Task<void> waiter = async {
+        try { await sourceView; }
+        catch (Failure errorValue) {
+            try { await otherView; } catch (Other nestedValue) {}
             rethrow;
         }
     };
-    try { await s_source; } catch (Failure v_first) {}
-    try { await s_other; } catch (Other v_second) {}
+    try { await sourceOwner; } catch (Failure firstValue) {}
+    try { await otherOwner; } catch (Other secondValue) {}
     yield();
 }

@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Port binding-tool option state without changing generated pointer contracts or provider selection. The earlier examples below describe the Phase 47 baseline.
+
 Use the installed [offline inspector](#installed-c-author-workflow)
 on trusted local sources. These files stay with the package author.
 `meo.toml`, `meo build`, `meo check` and the language server do not read
@@ -216,7 +218,7 @@ meo-bind verify-constants adder/add.h report.json --finals values.meo
 Inspect the selected integer constants with `--constants` first.
 Verification remeasures target, header, width, signedness and value.
 The optional output is a declaration fragment such as
-`public final int32 v_HIGH = 3;`. Add it after your module and imports.
+`public final int32 HIGH = 3;`. Add it after your module and imports.
 Choose a new file path. Publication requires hard links and refuses
 overwrite. Use `--assertions` separately for C assertions. Existing
 package generation is unchanged.

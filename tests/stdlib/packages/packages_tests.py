@@ -69,11 +69,11 @@ def main():
         src.write_text(src.read_text() + """
 /// Throws: none
 /// See: doubleValue
-public int64 identity(int64 v_input) { return v_input; }
+public int64 identity(int64 inputValue) { return inputValue; }
 """, encoding="utf8")
         doc = run(lib, sys.executable, "-B", API, "--compiler", compiler, src,
                   label="cold_lsp_docs", contains="Example: doubleValue(21)")
-        assert "int64 v_value" in doc and "Throws: none" in doc and "(#doublevalue)" in doc, doc
+        assert "int64 valueData" in doc and "Throws: none" in doc and "(#doublevalue)" in doc, doc
         run(root, compiler, "create", "cli", "demo")
         project = root / "demo"
         run(project, compiler, "build", label="clean")
@@ -104,10 +104,10 @@ import std.console { print };
 import catalog;
 import mathlib { doubleValue };
 void main() {
-    Map<int64, string> s_titles = new Map<int64, string>();
-    Map<int64, string> w_titles = s_titles;
-    catalog.add(w_titles, catalog.Entry<int64, string>(7, "Dune"));
-    print(s_titles[7] ?? "missing");
+    own Map<int64, string> titles = new Map<int64, string>();
+    weak Map<int64, string> titlesView = &titles;
+    catalog.add(titlesView, catalog.Entry<int64, string>(7, "Dune"));
+    print(titles[7] ?? "missing");
     print(doubleValue(21));
 }
 """, encoding="utf8")

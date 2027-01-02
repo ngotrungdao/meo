@@ -27,7 +27,7 @@ native inputs. Do not repeat the block in `native.readiness`.
 The seven operation shapes
 determine result type, receiver, buffer access and suspension. Use a direct
 strong local initializer such as
-`sig.Signal s_watch = sig.waitFor(42, true, "abc", 5000);`.
+`sig.Signal watchOwner = sig.waitFor(42, true, "abc", 5000);`.
 The final optional timeout is in milliseconds. Typed factories take
 positional int64, bool or counted string arguments. Empty parentheses
 declare zero parameters. Omitting the list preserves the legacy string
@@ -91,9 +91,9 @@ different layers. Internal backend hooks remain private.
 ## Local readiness registrations
 
 In an unsafe block, a strong local `NativeResource` owning a uint8
-registration can call `s_watch.waitReady(adapter, timeoutMs)`. This
+registration can call `watchOwner.waitReady(adapter, timeoutMs)`. This
 suspending call is forbidden during atomic execution and cleanup.
-The adapter signature is `extern "C" int64 adapter(c_inout uint8 v_state, uint64 v_id)`.
+The adapter signature is `extern "C" int64 adapter(c_inout uint8 stateValue, uint64 idValue)`.
 It runs synchronously on the isolate. A nonzero ID arms the watch and
 zero requests withdrawal, even after partial registration. Return zero
 on success or a negative adapter error. Withdrawal must finish all
@@ -274,16 +274,16 @@ local `NativeBuffer` and decodes the completed prefix. See the
 needs scheduler headers, registration or an operation-specific compiler hook.
 
 ```meo
-extern "C" int64 increment(c_inout uint8 v_data, int64 v_length);
+extern "C" int64 increment(c_inout uint8 dataValue, int64 lengthValue);
 
-public int64 nextByte(int64 v_value) {
-    NativeBuffer s_data = new NativeBuffer(1);
-    s_data[0] = v_value;
+public int64 nextByte(int64 valueData) {
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    dataOwner[0] = valueData;
     unsafe {
-        int64 v_result = s_data.runAsync(increment, -1);
-        if (v_result != 1) { return v_result; }
+        int64 resultValue = dataOwner.runAsync(increment, -1);
+        if (resultValue != 1) { return resultValue; }
     }
-    return s_data[0];
+    return dataOwner[0];
 }
 ```
 
@@ -309,7 +309,7 @@ then take, in order,
    parameter automatically.
 
 For example, the [pair fixture](../../tests/language/modules/projects/byteops/byteops.meo)
-uses `s_data.runAsync(pair_step, s_first, s_second, s_error, v_ms)`.
+uses `dataOwner.runAsync(pair_step, firstOwner, secondOwner, error, msValue)`.
 The timeout is always last. Failed admission unwinds any handles already
 attached. A close revokes delivery and defers physical release of each
 handle independently. Cancellation never releases storage under a worker.

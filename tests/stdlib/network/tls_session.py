@@ -39,31 +39,31 @@ int64_t meoTlsWork(uint8_t *data, int64_t n, const uint8_t *p, void *context) {
 
 CASE = """
 void main() {
-    Session s_session = new Session();
-    Session w_session = s_session;
-    s_session.connectAsync("localhost", PORT, true, "local.pem", 5000);
+    own Session session = new Session();
+    weak Session sessionView = &session;
+    session.connectAsync("localhost", PORT, true, "local.pem", 5000);
     {
-        Task<void> s_job = async {
-            io.Buffer s_pending = new io.Buffer(8);
-            io.Buffer w_pending = s_pending;
-            w_session?.readAsync(w_pending, 1, 5000);
+        own Task<void> job = async {
+            own io.Buffer pending = new io.Buffer(8);
+            weak io.Buffer pendingView = &pending;
+            sessionView?.readAsync(pendingView, 1, 5000);
             print("unexpected delivery");
         };
         WAIT
         try {
-            s_session.connectAsync("localhost", PORT, true, "local.pem", 5000);
+            session.connectAsync("localhost", PORT, true, "local.pem", 5000);
             print("overlap accepted");
-        } catch (TransportError v_busy) { print(v_busy.v_stage); }
+        } catch (TransportError busyValue) { print(busyValue.stage); }
     }
     yield(5);
-    s_session.connectAsync("localhost", PORT, true, "local.pem", 5000);
+    session.connectAsync("localhost", PORT, true, "local.pem", 5000);
     RESUME
-    io.Buffer s_reply = new io.Buffer(8);
-    io.Buffer w_reply = s_reply;
-    print(s_session.readAsync(w_reply, 1, 5000));
-    print(s_reply.count());
-    s_session.close();
-    s_session.close();
+    io.Buffer reply = new io.Buffer(8);
+    weak io.Buffer replyView = &reply;
+    print(session.readAsync(replyView, 1, 5000));
+    print(reply.count());
+    session.close();
+    session.close();
     VERIFY
 }
 """
@@ -103,9 +103,9 @@ def exercise(app, compiler, source, *, network=False):
         print("passed cleanup budget", budget)
     if not network:
         published = PublishedProject(app, compiler, app / "build" / ("probe" + compiler.suffix))
-        bad = source.replace("readAsync(w_reply,", "readAsync(s_reply,", 1)
+        bad = source.replace("readAsync(replyView,", "readAsync(reply,", 1)
         (app / "src/probe/main.meo").write_text(bad, encoding="utf-8")
-        published.reject("TLS owner argument", "strong argument", bad[:bad.index("readAsync(s_reply,")].count("\n") + 1)
+        published.reject("TLS owner argument", "strong argument", bad[:bad.index("readAsync(reply,")].count("\n") + 1)
         published.verify("connect\n1\n1")
 
 

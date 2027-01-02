@@ -28,8 +28,8 @@ from tests.support.test_support import build_windows_executable
 
 HERE = ROOT / "tests/interop/replies/reply17"
 COMPARE = """module compare;
-extern "C" int64 decide(int64 v_a, c_reply<(int64, int64), bool> v_policy);
-bool less(int64 v_a, int64 v_b) { return v_a < v_b; }
+extern "C" int64 decide(int64 aValue, c_reply<(int64, int64), bool> policyValue);
+bool less(int64 aValue, int64 bValue) { return aValue < bValue; }
 void main() { unsafe { decide(2, less); } }
 """
 
@@ -138,27 +138,27 @@ def project(compiler, root, source):
     require(saved == published(app) and path.read_text(encoding="utf8") == source, "LSP mutated project")
     print("PASS CLI, release and debug", flush=True)
     cases = [
-        ("int64 v_d, c_reply", "int64 v_d, " + "".join(f"int64 v_p{i}, " for i in range(27)) + "c_reply", "zero to 30"),
+        ("int64 dValue, c_reply", "int64 dValue, " + "".join(f"int64 p{i}, " for i in range(27)) + "c_reply", "zero to 30"),
         ("(int64, int64), bool", "(), bool", "one to 30"),
         ("(int64, int64), bool", "(" + ", ".join(["int64"]*31) + "), bool", "one to 30"),
         ("(int64, int64), bool", "(int64, int64?), bool", "cannot be nullable"),
         ("(int64, int64), bool", "(uint64, int64), bool", "handler input 1"),
         ("(int64, int64), bool", "(int64, uint64), bool", "handler input 2"),
         ("(int64, int64), bool", "(int64), bool", "named top-level"),
-        ("int64 v_x as", "NativePtr v_x as", "v_x"),
+        ("int64 xValue as", "NativePtr xValue as", "xValue"),
         ("copy string,", "string,", "fixed-width"),
         ("copy List<int64>", "copy List<int64?>", "snapshots require"),
         ("copy Map<int64, int64>", "copy Map<float64, int64>", "not a supported"),
-        ("copy string> v_policy", "copy List<string>> v_policy", "output requires"),
+        ("copy string> policyValue", "copy List<string>> policyValue", "output requires"),
         ("copy Set<int64>", "copy Set<float64>", "not a supported set element"),
         ("weak Item), int64>", "weak Item), copy string>", "require a scalar answer"),
         ("weak Item),", "weak Parent),", "matching provider class"),
-        ("consult(s_item, s_other, 0", "consult(s_other, s_item, 0", "class local"),
-        ("return w_item?.v_number", "w_item?.v_number = 1; return w_item?.v_number", "read-only"),
-        ("v_result.v_x = v_p.v_y;", "yield(); v_result.v_x = v_p.v_y;", "forbids waits"),
-        ("return v_a < v_b;", "yield(); return v_a < v_b;", "forbids waits"),
-        ("return v_copy;", "return v_copy + v_text;", "string copies"),
-        ("return v_copy;", "unsafe { settled(); } return v_copy;", "forbids unsafe"),
+        ("consult(itemOwner, otherOwner, 0", "consult(otherOwner, itemOwner, 0", "class local"),
+        ("return itemView?.numberValue", "itemView?.numberValue = 1; return itemView?.numberValue", "read-only"),
+        ("resultValue.xValue = p.yValue;", "yield(); resultValue.xValue = p.yValue;", "forbids waits"),
+        ("return aValue < bValue;", "yield(); return aValue < bValue;", "forbids waits"),
+        ("return copyValue;", "return copyValue + textValue2;", "string copies"),
+        ("return copyValue;", "unsafe { settled(); } return copyValue;", "forbids unsafe"),
     ]
     diagnostics = []
     for old, new, msg in cases:

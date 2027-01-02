@@ -1,13 +1,14 @@
+class Cell { int64 valueData; }
 class Item {}
-int64 inspect(List<embed Item> w_items, int64? v_number) {
-    if (v_number == null) { return 0; }
+int64 inspect(weak List<embed Item> itemsView, weak Cell numberValue) {
+    if (numberValue == null) { return 0; }
     try {
-        for (Item w_item in w_items) {
-            v_number = null;
+        for (weak Item itemView in itemsView) {
+            numberValue = null;
             continue;
         }
-    } catch (OutOfMemoryException v_error) {
-        return v_number;
+    } catch (OutOfMemoryException errorValue) {
+        return numberValue?.valueData;
     }
     return 1;
 }

@@ -1,6 +1,32 @@
 #include "sema_internal.h"
 #include <string.h>
 
+/* A List or Map may be empty. Only direct child fields force construction.
+   Resolve leaves first so a cycle cannot exhaust the compiler's C stack. */
+static void check_child_graph(Class *classes) {
+    for (;;) {
+        int progress = 0;
+        Class *blocked = NULL;
+        for (Class *c = classes; c; c = c->next) {
+            if (c->finite_children) continue;
+            int ready = !c->base || c->base->finite_children;
+            for (Binding *f = c->fields; ready && f; f = f->next)
+                if (f->type == EMBEDDED && !f->list_type && f->class_type &&
+                    !f->class_type->finite_children)
+                    ready = 0;
+            if (ready) {
+                c->finite_children = 1;
+                progress = 1;
+            } else blocked = c;
+        }
+        if (!blocked) return;
+        if (!progress) {
+            locate(blocked->name);
+            fail("class '%s' requires an embedded ownership cycle", blocked->name.text);
+        }
+    }
+}
+
 static void append_ordered_classes(Class *remaining, Class **tail, int late) {
     while (remaining) {
         int progress = 0;
@@ -30,6 +56,7 @@ static void append_ordered_classes(Class *remaining, Class **tail, int late) {
 
 void order_classes(void) {
     append_ordered_classes(meo_context->classes, &meo_context->classes, 0);
+    check_child_graph(meo_context->classes);
 }
 
 int same_function_signature(Function *method, Function *inherited) {
@@ -329,6 +356,7 @@ void validate_late_generic_classes(void) {
         pending_tail = &class_type->next;
     }
     append_ordered_classes(pending, tail, 1);
+    check_child_graph(meo_context->classes);
     validate_pending_layouts();
     validate_generic_constraints();
 }

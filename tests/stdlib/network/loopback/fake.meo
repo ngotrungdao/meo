@@ -1,43 +1,43 @@
 extern "C" int64 drained();
 exception Failed {}
 
-void scripted(int64 v_case) {
-    Session s_link = new Session();
-    io.Buffer s_buf = new io.Buffer(8);
-    io.Buffer w_buf = s_buf;
-    NativeBuffer s_raw = new NativeBuffer(2);
-    NativeBuffer w_raw = s_raw;
+void scripted(int64 caseValue) {
+    own Session linkOwner = new Session();
+    own io.Buffer bufOwner = new io.Buffer(8);
+    weak io.Buffer buf = &bufOwner;
+    own NativeBuffer rawOwner = new NativeBuffer(2);
+    weak NativeBuffer rawView = rawOwner;
     try {
-        s_link.connectAsync("fixture", v_case, true, "", 100);
-        if (v_case == 2) { s_link.readAsync(w_buf, 2, 100); }
-        if (v_case == 3 || v_case == 5) {
-            s_buf.writeAll(w_raw, 0, 2);
-            s_link.writeAsync(w_buf, 2, 100);
+        linkOwner.connectAsync("fixture", caseValue, true, "", 100);
+        if (caseValue == 2) { linkOwner.readAsync(buf, 2, 100); }
+        if (caseValue == 3 || caseValue == 5) {
+            bufOwner.writeAll(rawView, 0, 2);
+            linkOwner.writeAsync(buf, 2, 100);
         }
-        if (v_case == 4) { s_link.shutdownAsync(100); }
-        if (v_case != 6) { throw Failed(); }
-        if (s_link.readAsync(w_buf, 2, 1000) != 1) { throw Failed(); }
-        s_buf.readExact(w_raw, 0, 1);
-        if (s_raw[0] != 42) { throw Failed(); }
-        s_link.shutdownAsync(1000);
-    } catch (TransportError v_error) {
-        if (v_case == 6 || s_buf.count() != 0) { throw Failed(); }
-        if (v_case == 5) {
-            if (v_error.v_code != -6) { throw Failed(); }
-        } else if (v_error.v_code != -2) { throw Failed(); }
+        if (caseValue == 4) { linkOwner.shutdownAsync(100); }
+        if (caseValue != 6) { throw Failed(); }
+        if (linkOwner.readAsync(buf, 2, 1000) != 1) { throw Failed(); }
+        bufOwner.readExact(rawView, 0, 1);
+        if (rawOwner[0] != 42) { throw Failed(); }
+        linkOwner.shutdownAsync(1000);
+    } catch (TransportError errorValue) {
+        if (caseValue == 6 || bufOwner.count() != 0) { throw Failed(); }
+        if (caseValue == 5) {
+            if (errorValue.codeValue != -6) { throw Failed(); }
+        } else if (errorValue.codeValue != -2) { throw Failed(); }
     }
-    s_link.close();
-    s_link.close();
+    linkOwner.close();
+    linkOwner.close();
 }
 
 void main() {
-    int64 v_case = 1;
-    while (v_case <= 6) { scripted(v_case); v_case = v_case + 1; }
-    int64 v_i = 0;
-    while (v_i < 200) {
+    int64 caseValue = 1;
+    while (caseValue <= 6) { scripted(caseValue); caseValue = caseValue + 1; }
+    int64 iValue = 0;
+    while (iValue < 200) {
         unsafe { if (drained() == 1) { print("drained"); return; } }
         yield(5);
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
     throw Failed();
 }

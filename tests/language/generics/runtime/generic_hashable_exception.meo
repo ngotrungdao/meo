@@ -1,13 +1,13 @@
-import std.console { print }; exception Failure { string v_message; }
-void fail<T : hashable>(T v_key, string v_label) {
-    Map<T, string> s_values = new Map<T, string>();
-    s_values[v_key] = v_label;
-    throw Failure(s_values[v_key] ?? "missing");
+import std.console { print }; exception Failure { string message; }
+void fail<T : hashable>(T keyValue, string labelValue) {
+    own Map<T, string> valuesOwner = new Map<T, string>();
+    valuesOwner[keyValue] = labelValue;
+    throw Failure(valuesOwner[keyValue] ?? "missing");
 }
 void main() {
     try {
         fail((`key:${7}`), `failed:${8}`);
-    } catch (Failure v_error) {
-        print(v_error.v_message);
+    } catch (Failure errorValue) {
+        print(errorValue.message);
     }
 }

@@ -384,7 +384,7 @@ def main():
             write("lib/meo.toml", lib_manifest + "[native]\nheaders = ['api.h']\nlibraries = ['provider.a']\n" + settings)
             for package, modifier in (("app", "public"), ("lib", 'export "C"')):
                 write("lib/src/lib/main.meo",
-                      'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+                      'module lib; extern "C" int64 add(int64 aValue, int64 bValue); '
                       + modifier + ' int64 value() { unsafe { return add(1, 2); } }')
                 def check_product(result):
                     if package == "app":
@@ -490,7 +490,7 @@ def main():
         original_baseline_bytes = baseline_library.read_bytes()
         run_clients(root, baseline_objects, baseline_library, env, "macos")
         check_versions(root, clang, baseline_library, env, "macos")
-        changed = baseline_source.replace("return v_a + v_b;", "return v_a + v_b + 1;")
+        changed = baseline_source.replace("return aValue + bValue;", "return aValue + bValue + 1;")
         if changed == baseline_source:
             raise RuntimeError("Baseline negative control did not alter the source")
         write("baseline/src/exports/main.meo", changed)
@@ -499,7 +499,7 @@ def main():
         original_exports = dylib_exports(baseline_library)
         added_symbol = "meo_p7_exports_additive"
         additive_source = baseline_source + (
-            '\nexport "C" int64 additive(int64 v_value) { return v_value + 77; }\n')
+            '\nexport "C" int64 additive(int64 valueData) { return valueData + 77; }\n')
 
         def build_additive_library():
             write("baseline/src/exports/main.meo", additive_source)
@@ -600,7 +600,7 @@ def main():
         if (first_library.read_bytes(), first_header.read_bytes()) != original_library:
             raise RuntimeError("Malformed Mach-O changed a previous library bundle")
         write("app/src/app/main.meo",
-              "module app; class Item {} void main() { Set<weak Item> s_items = new Set<weak Item>(); }")
+              "module app; class Item {} void main() { own Set<weak Item> items = new Set<weak Item>(); }")
         run("app", "build", "--no-weak-sets", status=1, contains="weak sets are disabled")
         write("app/src/app/main.meo", app_source)
 
@@ -611,7 +611,7 @@ def main():
         write("lib/meo.toml", lib_manifest +
               "[native]\nheaders = ['api.h', './api.h']\nlibraries = ['provider.dylib', './provider.dylib']\n")
         write("lib/src/lib/main.meo",
-              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module lib; extern "C" int64 add(int64 aValue, int64 bValue); '
               'public int64 value() { unsafe { return add(1, 2); } }')
         lockfile.unlink()
         run("app", "build")
@@ -640,7 +640,7 @@ def main():
         write("lib/meo.toml", lib_manifest +
               "[native]\nheaders = ['api.h', './api.h']\nlibraries = ['provider.dylib', './provider.dylib']\n")
         write("lib/src/lib/main.meo",
-              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module lib; extern "C" int64 add(int64 aValue, int64 bValue); '
               'export "C" int64 value() { unsafe { return add(1, 2); } }')
         native_bundle = Path(run("lib", "build").stdout.strip())
         native_library = native_bundle / "liblib.dylib"
@@ -675,7 +675,7 @@ def main():
         write("lib/meo.toml", lib_manifest +
               "[native]\nheaders = ['api.h', './api.h']\nlibraries = ['provider.dylib', './provider.dylib']\n")
         write("lib/src/lib/main.meo",
-              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module lib; extern "C" int64 add(int64 aValue, int64 bValue); '
               'public int64 value() { unsafe { return add(1, 2); } }')
         probe_compiler = build_driver_probe(root, clang)
         result = run("app", "build", executable_compiler=probe_compiler)
@@ -695,7 +695,7 @@ def main():
             if executable.read_bytes() != probe_binary:
                 raise RuntimeError("Driver I/O failure replaced the previous executable")
         write("lib/src/lib/main.meo",
-              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module lib; extern "C" int64 add(int64 aValue, int64 bValue); '
               'export "C" int64 value() { unsafe { return add(1, 2); } }')
         result = run("lib", "build", executable_compiler=probe_compiler)
         match = re.search(r"MEO_PROBE_ALLOCATIONS=(\d+)", result.stderr)
@@ -715,10 +715,10 @@ def main():
         if not match or Path(match.group(2)).stat().st_ino != int(match.group(1)) or list(Path(match.group(2)).iterdir()):
             raise RuntimeError(f"Library publication replaced a collision: {result.stderr}")
         write("lib/src/lib/main.meo",
-              'module lib; extern "C" int64 add(int64 v_a, int64 v_b); '
+              'module lib; extern "C" int64 add(int64 aValue, int64 bValue); '
               'public int64 value() { unsafe { return add(1, 2); } }')
         source = root / "direct.meo"
-        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); '
                           'void main() { unsafe { print(add(1, 2)); } }', encoding="utf-8")
         direct = subprocess.run([str(probe_compiler), "--c-header", str(project / "lib" / "api.h"),
                                  "--native-lib", str(provider), str(source)],

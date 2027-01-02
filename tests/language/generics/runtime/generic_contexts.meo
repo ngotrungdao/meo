@@ -1,82 +1,83 @@
-import std.console { print }; T pair<T : value, U : value>(T v_first, {U v_second}) {
-    return v_first;
+import std.console { print }; T pair<T : value, U : value>(T firstValue, {U secondValue}) {
+    return firstValue;
 }
-class Note { string v_name; }
+class Note { string nameValue; }
 class Box<T : value, U : object> {
-    T v_item;
-    U w_note;
-    constructor(T v_item, U w_note) {
-        this.v_item = v_item;
-        this.w_note = w_note;
+    T itemValue;
+    weak U noteView;
+    constructor(T itemValue, weak U noteView) {
+        this.itemValue = itemValue;
+        this.noteView = noteView;
     }
 }
 class Root {
-    Box<int8, Note> e_box;
-    constructor(Note w_note) { this.e_box = new Box(blank(), w_note); }
+    embed Box<int8, Note> box;
+    constructor(weak Note noteView) { this.box = new Box(blank(), noteView); }
 }
 class Ops {
-    static T echo<T : value>(T v_input) { return v_input; }
-    static T empty<T : value>() { T v_item; return v_item; }
+    static T echo<T : value>(T inputValue) { return inputValue; }
+    static T empty<T : value>() { T itemValue; return itemValue; }
 }
-T blank<T : value>() { T v_item; return v_item; }
-T echo<T : value>(T v_input) { return v_input; }
-T first<T : value>(T v_input, {T v_other}) { return v_input; }
-T? maybe<T : value>(T? v_input) { return v_input; }
-T read<T : value>(T v_input) { return v_input; }
-T select<T : value, U : object>(Box<T, U> w_box, T v_default) {
-    return w_box?.v_item ?? v_default;
+T blank<T : value>() { T itemValue; return itemValue; }
+T echo<T : value>(T inputValue) { return inputValue; }
+T first<T : value>(T inputValue, {T otherValue}) { return inputValue; }
+T maybe<T : value>(T inputValue) { return inputValue; }
+T read<T : value>(T inputValue) { return inputValue; }
+T select<T : value, U : object>(weak Box<T, U> boxView, T defaultValue) {
+    return boxView?.itemValue ?? defaultValue;
 }
-T cell<T : value>(T v_input) { return echo(v_input); }
+T cell<T : value>(T inputValue) { return echo(inputValue); }
 weak T expired<T : object>() { return null; }
-bool gone<T : object>(T w_a, T w_b) { return w_a == null; }
-T unpack<T : value>(T v_input) { return v_input; }
+bool gone<T : object>(weak T aView, weak T bView) { return aView == null; }
+T unpack<T : value>(T inputValue) { return inputValue; }
 class Cache {
-    static Box<int8, Note> s_box = new Box(2, null);
-    static Box<string, Note> s_text = new Box<string, Note>(`saved:${4}`, null);
+    static own Box<int8, Note> boxOwner = new Box(2, null);
+    static own Box<string, Note> textOwner = new Box<string, Note>(`saved:${4}`, null);
 }
-T number<T : integer>(T v_input) { return v_input; }
+T number<T : integer>(T inputValue) { return inputValue; }
 void main() {
-    int8? v_lift = number(3);
-    int8 v_fallback = blank() ?? 4;
-    int8 v_expr = echo(1 + 2);
-    int8 v_calc = read(cell(echo(1 + 2)));
-    int8 v_switch = echo(switch (true) { case true => 1, case false => 2 });
-    print((v_lift ?? 0) == 3 && v_fallback == 4 && v_expr == 3 && v_calc == 3 && v_switch == 1);
-    int8 v_n = 7;
-    int8 v_sum = echo(1) + Ops.echo(2);
-    print(v_sum);
-    print(first(1, v_other = echo(2.5)) == 1.0);
-    int8 v_partial = unpack(pair(blank(), v_second = "typed"));
-    print(v_partial);
-    print(Cache.s_box.v_item);
-    print(Cache.s_text.v_item);
-    int8 v_small = first(echo(3), v_other = v_n);
-    print(v_small == first<int8>(echo<int8>(3), v_other = v_n));
-    int8 v_nested = Ops.echo(echo(Ops.echo(-7)));
-    print(v_nested);
-    float32 v_float = echo(Ops.echo(1.5));
-    print(v_float == 1.5);
-    print(first(2, v_other = 3.25) == 2.0);
-    int8? v_null = maybe(echo(null));
-    print(v_null == null);
-    string? v_none = echo(maybe(null));
-    print(v_none == null);
-    int8 v_outer = cell(cell(blank()));
-    print(v_outer);
-    int8 v_empty = read(cell(Ops.empty()));
-    print(v_empty);
-    string v_text = echo(`abc:${3}`);
-    int8 v_pair = pair(echo(4), v_second = v_text);
-    print(v_pair);
-    print(v_text);
+    own Map<int64,string> missingNames = new Map<int64,string>();
+    int8 lift = number(3);
+    int8 fallback = maybe((128).tryToInt8() ?? 4);
+    int8 expr = echo(1 + 2);
+    int8 calcValue = read(cell(echo(1 + 2)));
+    int8 switchValue = echo(switch (true) { case true => 1, case false => 2 });
+    print((lift) == 3 && fallback == 4 && expr == 3 && calcValue == 3 && switchValue == 1);
+    int8 nValue = 7;
+    int8 sumValue = echo(1) + Ops.echo(2);
+    print(sumValue);
+    print(first(1, otherValue = echo(2.5)) == 1.0);
+    int8 partial = unpack(pair(blank(), secondValue = "typed"));
+    print(partial);
+    print(Cache.boxOwner.itemValue);
+    print(Cache.textOwner.itemValue);
+    int8 small = first(echo(3), otherValue = nValue);
+    print(small == first<int8>(echo<int8>(3), otherValue = nValue));
+    int8 nestedValue = Ops.echo(echo(Ops.echo(-7)));
+    print(nestedValue);
+    float32 floatValue = echo(Ops.echo(1.5));
+    print(floatValue == 1.5);
+    print(first(2, otherValue = 3.25) == 2.0);
+    int8 nullValue = maybe(echo((128).tryToInt8() ?? 4));
+    print(nullValue == 4);
+    string none = echo(maybe(missingNames[0] ?? ""));
+    print(none == "");
+    int8 outerValue = cell(cell(blank()));
+    print(outerValue);
+    int8 emptyValue = read(cell(Ops.empty()));
+    print(emptyValue);
+    string textValue2 = echo(`abc:${3}`);
+    int8 pairValue = pair(echo(4), secondValue = textValue2);
+    print(pairValue);
+    print(textValue2);
     print(read(cell(`text:${1}`)));
-    print(read(cell(v_n)));
-    Note s_note = new Note();
-    Note w_ref_note = s_note;
-    Box<int8, Note> s_box = new Box(echo(5), w_ref_note);
-    Box<int8, Note> w_ref_box = s_box;
-    print(select(w_ref_box, blank()));
-    print(gone(expired(), w_ref_note));
-    Root s_root = new Root(w_ref_note);
-    print(s_root.e_box?.v_item ?? -1);
+    print(read(cell(nValue)));
+    own Note noteOwner = new Note();
+    weak Note ref_note = &noteOwner;
+    own Box<int8, Note> boxOwner = new Box(echo(5), ref_note);
+    weak Box<int8, Note> ref_box = &boxOwner;
+    print(select(ref_box, blank()));
+    print(gone(expired(), ref_note));
+    own Root rootOwner = new Root(ref_note);
+    print(rootOwner.box?.itemValue ?? -1);
 }

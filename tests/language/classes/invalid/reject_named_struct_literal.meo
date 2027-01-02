@@ -1,2 +1,2 @@
-class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } }
-void main() { Point s_point = new Point(v_x = 2); }
+class Point { int64 xValue; constructor(int64 xValue) { this.xValue = xValue; } }
+void main() { own Point pointOwner = new Point(xValue = 2); }

@@ -1,7 +1,7 @@
 module reject_list_output_mismatch;
 void main() {
-    List<int64> s_a = new List<int64>();
-    List<string> s_b = new List<string>();
-    List<string> w_b = s_b;
-    s_a.swapContents(w_b);
+    own List<int64> aOwner = new List<int64>();
+    own List<string> bOwner = new List<string>();
+    weak List<string> bView = &bOwner;
+    aOwner.swapContents(bView);
 }

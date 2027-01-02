@@ -1,90 +1,92 @@
-import std.console { print }; class Key { int64 v_number; }
-class Value { int64 v_number; }
-class Item { int64 v_number; }
-class Holder { Key e_first; Key e_second; Key e_third; Value e_one; Value e_two; Item e_self; }
+import std.console { print }; class Key { int64 numberValue; }
+class Value { int64 numberValue; }
+class Item { int64 numberValue; }
+class Holder { embed Key firstChild = new Key(); embed Key secondChild = new Key(); embed Key thirdChild = new Key(); embed Value one = new Value(); embed Value two = new Value(); embed Item selfChild = new Item(); }
 
 void main() {
-    Holder s_holder = new Holder();
-    s_holder.e_first = new Key();
-    s_holder.e_second = new Key();
-    s_holder.e_third = new Key();
-    s_holder.e_one = new Value();
-    s_holder.e_two = new Value();
-    s_holder.e_first?.v_number = 1;
-    s_holder.e_second?.v_number = 2;
-    s_holder.e_third?.v_number = 3;
-    s_holder.e_one?.v_number = 10;
-    s_holder.e_two?.v_number = 20;
-    Map<weak Key, weak Value> s_map = new Map<weak Key, weak Value>();
-    print(s_map[null] == null && s_map.containsKey(null) == false && s_map.remove(null) == false);
-    Key w_view_first = s_holder.e_first;
-    Value w_view_one = s_holder.e_one;
-    s_map.insert(w_view_first, w_view_one);
-    s_map[s_holder.e_second] = s_holder.e_one;
-    s_map[s_holder.e_third] = s_holder.e_two;
-    print(s_map.count() == 3 && s_map[s_holder.e_first]?.v_number == 10);
-    s_holder.e_one = null;
-    Key w_view_second = s_holder.e_second;
-    print(s_map.count() == 1 && s_map.containsKey(w_view_first) == false && s_map.containsKey(w_view_second) == false);
-    s_map[s_holder.e_first] = s_holder.e_two;
-    s_map[s_holder.e_second] = s_holder.e_two;
-    int64 v_outer = 0;
-    int64 v_inner = 0;
-    for (Key w_key, Value w_value in s_map) {
-        int64 v_number = w_key?.v_number ?? 0;
-        v_outer = v_outer + v_number;
-        if (v_number == 3) {
-            for (Key w_inner in s_map) {
-                v_inner = v_inner + (w_inner?.v_number ?? 0);
-                if (w_inner?.v_number == 3) { s_holder.e_third = null; }
+    own Holder holder = new Holder();
+    holder.firstChild = new Key();
+    holder.secondChild = new Key();
+    holder.thirdChild = new Key();
+    holder.one = new Value();
+    holder.two = new Value();
+    holder.firstChild?.numberValue = 1;
+    holder.secondChild?.numberValue = 2;
+    holder.thirdChild?.numberValue = 3;
+    holder.one?.numberValue = 10;
+    holder.two?.numberValue = 20;
+    own Map<weak Key, weak Value> map = new Map<weak Key, weak Value>();
+    print(map[null] == null && map.containsKey(null) == false && map.remove(null) == false);
+    weak Key view_first = &holder.firstChild;
+    weak Value view_one = &holder.one;
+    map.insert(view_first, view_one);
+    map[&holder.secondChild] = &holder.one;
+    map[&holder.thirdChild] = &holder.two;
+    print(map.count() == 3 && (map[&holder.firstChild]?.numberValue ?? -1) == 10);
+    holder.one = new Value();
+    weak Key view_second = &holder.secondChild;
+    print(map.count() == 1 && map.containsKey(view_first) == false && map.containsKey(view_second) == false);
+    map[&holder.firstChild] = &holder.two;
+    map[&holder.secondChild] = &holder.two;
+    int64 outerValue = 0;
+    int64 innerValue = 0;
+    for (weak Key keyView, weak Value valueView in map) {
+        int64 numberValue = keyView?.numberValue ?? 0;
+        outerValue = outerValue + numberValue;
+        if (numberValue == 3) {
+            for (weak Key innerView in map) {
+                innerValue = innerValue + (innerView?.numberValue ?? 0);
+                if ((innerView?.numberValue ?? throw MissingResult()) == 3) { holder.thirdChild = new Key(); }
             }
-            print(w_key == null && w_value?.v_number == 20);
+            print(keyView == null && (valueView?.numberValue ?? throw MissingResult()) == 20);
         }
     }
-    print(v_outer == 6 && v_inner == 6 && s_map.count() == 2);
-    Key w_view_first2 = s_holder.e_first;
-    s_map.remove(w_view_first2);
-    s_map.remove(w_view_first2);
-    print(s_map.count() == 1 && s_map.containsKey(w_view_first2) == false);
-    s_holder.e_two = null;
-    print(s_map.isEmpty() && s_map.removeExpired() == 0);
+    print(outerValue == 6 && innerValue == 6 && map.count() == 2);
+    weak Key view_first2 = &holder.firstChild;
+    map.remove(view_first2);
+    map.remove(view_first2);
+    print(map.count() == 1 && map.containsKey(view_first2) == false);
+    holder.two = new Value();
+    print(map.isEmpty() && map.removeExpired() == 0);
 
-    s_holder.e_third = new Key();
-    s_holder.e_third?.v_number = 3;
-    s_holder.e_one = new Value();
-    s_holder.e_two = new Value();
-    s_map[s_holder.e_first] = s_holder.e_one;
-    s_map[s_holder.e_second] = s_holder.e_one;
-    s_map[s_holder.e_third] = s_holder.e_two;
-    int64 v_sum = 0;
-    for (Key w_next, Value w_next_value in s_map) {
-        int64 v_next = w_next?.v_number ?? 0;
-        v_sum = v_sum + v_next;
-        if (v_next == 1) {
-            s_holder.e_one = null;
-            print(w_next != null && w_next_value == null);
+    holder.thirdChild = new Key();
+    holder.thirdChild?.numberValue = 3;
+    holder.one = new Value();
+    holder.two = new Value();
+    map[&holder.firstChild] = &holder.one;
+    map[&holder.secondChild] = &holder.one;
+    map[&holder.thirdChild] = &holder.two;
+    int64 sumValue = 0;
+    for (weak Key nextView, weak Value next_value in map) {
+        int64 nextValue = nextView?.numberValue ?? 0;
+        sumValue = sumValue + nextValue;
+        if (nextValue == 1) {
+            holder.one = new Value();
+            print(nextView != null && next_value == null);
         }
     }
-    Key w_view_third = s_holder.e_third;
-    print(v_sum == 4 && s_map.count() == 1 && s_map.containsKey(w_view_third));
-    s_map.remove(w_view_third);
-    print(s_map.isEmpty() && s_holder.e_third != null);
+    weak Key view_third = &holder.thirdChild;
+    print(sumValue == 4 && map.count() == 1 && map.containsKey(view_third));
+    map.remove(view_third);
+    print(map.isEmpty() && holder.thirdChild != null);
 
-    Map<weak Item, weak Item> s_self = new Map<weak Item, weak Item>();
-    Map<weak Item, weak Item> s_other = new Map<weak Item, weak Item>();
-    s_holder.e_self = new Item();
-    s_self[s_holder.e_self] = s_holder.e_self;
-    s_other[s_holder.e_self] = s_holder.e_self;
-    print(s_self.count() == 1 && s_self[s_holder.e_self] != null);
-    s_self[s_holder.e_self] = s_holder.e_self;
-    s_holder.e_self = null;
-    print(s_self.isEmpty() && s_other.isEmpty());
+    own Map<weak Item, weak Item> selfOwner = new Map<weak Item, weak Item>();
+    own Map<weak Item, weak Item> otherOwner = new Map<weak Item, weak Item>();
+    holder.selfChild = new Item();
+    selfOwner[&holder.selfChild] = &holder.selfChild;
+    otherOwner[&holder.selfChild] = &holder.selfChild;
+    print(selfOwner.count() == 1 && selfOwner[&holder.selfChild] != null);
+    selfOwner[&holder.selfChild] = &holder.selfChild;
+    holder.selfChild = new Item();
+    print(selfOwner.isEmpty() && otherOwner.isEmpty());
 
-    s_holder.e_self = new Item();
+    holder.selfChild = new Item();
     {
-        Map<weak Item, weak Item> s_short = new Map<weak Item, weak Item>();
-        Item w_view_self = s_holder.e_self;
-        s_short.insert(w_view_self, w_view_self);
+        own Map<weak Item, weak Item> shortOwner = new Map<weak Item, weak Item>();
+        weak Item view_self = &holder.selfChild;
+        shortOwner.insert(view_self, view_self);
     }
-    print(s_holder.e_self != null);
+    print(holder.selfChild != null);
 }
+
+exception MissingResult {}

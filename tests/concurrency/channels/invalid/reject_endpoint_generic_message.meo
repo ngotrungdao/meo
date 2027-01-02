@@ -1,1 +1,1 @@
-void main() { Channel<Sender<int64>> s_jobs = new Channel<Sender<int64>>(1, 32); }
+void main() { own Channel<Sender<int64>> jobsOwner = new Channel<Sender<int64>>(1, 32); }

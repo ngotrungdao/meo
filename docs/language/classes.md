@@ -2,30 +2,33 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Give each embedded field a real child at declaration or on every successful constructor path. Reject explicit null, empty exits and early publication. Use a list of children for recursive trees. Failed replacement keeps the old child. Ordinary methods keep weak `this?.`.
+
 ## Embedded class fields
 
-An `s_` binding owns the root of an ownership tree and is declared inside a function or as a class static strong property. Its binding is permanent; a local's scope controls its lifetime, while a static root is lazily initialized and reclaimed at shutdown. An `e_` class field owns a child beneath that root. Fresh construction in the field gives the child one parent for its lifetime. Class fields that refer to existing objects use `w_`, which leaves ownership with the existing owner. A weak back-reference to a parent is valid and creates no ownership cycle.
+An `own` binding owns the root of an ownership tree and is declared inside a function or as a class static strong property. Its binding is permanent; a local's scope controls its lifetime, while a static root is lazily initialized and reclaimed at shutdown. An `embed` class field owns a child beneath that root. Fresh construction in the field gives the child one parent for its lifetime. Class fields that refer to existing objects use `weak`, which leaves ownership with the existing owner. A weak back-reference to a parent is valid and creates no ownership cycle.
 
-An `e_` field holds one child object owned by its containing object. Use `_e_` for a private embedded field. The field starts empty. Assign `new ClassName()` to construct a child directly in the field or replace its current child. Assign `null` to clear the field. Replacement and clearing destroy the old subtree and invalidate its weak handles.
+An `embed` field holds one child object owned by its containing object. A leading underscore makes the field private, as in `embed Item _child;`. Initialize the field at its declaration or on every successful constructor path. Assign `new ClassName()` to replace its current child. Replacement destroys the old subtree and invalidates its weak handles. A recursive tree uses an initialized collection so leaves can have zero children.
 
-Use `?.` to call a method on a child. To pass that child as an argument, first bind a `w_` view. See [passing arguments](type-capabilities.md#passing-arguments). The containing object retains ownership. A failed replacement allocation leaves the previous child in the slot until the normal error cleanup runs.
+Use `?.` to call a method on a child. Pass `&parent.child` to a weak parameter when the parent is an owner. For a weak parent, pass `parent?.child` directly. See [passing arguments](type-capabilities.md#passing-arguments). The containing object retains ownership. A failed replacement allocation leaves the previous child in the slot until the normal error cleanup runs.
 
 ```meo
 // stdout: 7\ntrue
 import std.console { print };
 class Nút {
-    int64 v_giá_trị;
-    Nút e_con;
+    int64 giá_trị;
+}
+class Cây {
+    embed Nút con = new Nút();
 }
 
 void main() {
-    Nút s_gốc = new Nút();
-    s_gốc.e_con = new Nút();
-    s_gốc.e_con?.v_giá_trị = 7;
-    Nút w_con = s_gốc.e_con;
-    print(w_con?.v_giá_trị);
-    s_gốc.e_con = null;
-    print(w_con == null);
+    own Cây gốcOwner = new Cây();
+    gốcOwner.con?.giá_trị = 7;
+    weak Nút conView = &gốcOwner.con;
+    print(conView?.giá_trị ?? 0);
+    gốcOwner.con = new Nút();
+    print(conView == null);
 }
 ```
 
@@ -33,7 +36,7 @@ void main() {
 
 Declare a method inside its class using the ordinary function declaration form. A method name starting with `_` is private to the class. Methods may access private fields and methods of their own class.
 
-Call a method on a strong owner with `.`, or on a weak reference or embedded child with `?.`. Inside an ordinary instance method, the implicit receiver is always weak. Use `this?.` for field access and calls, including when the caller used a strong owner. Method parameters follow the function rules for `v_` and `w_`.
+Call a method on a strong owner with `.`, or on a weak reference or embedded child with `?.`. Inside an ordinary instance method, the implicit receiver is always weak. Use `this?.` for field access and calls, including when the caller used a strong owner. Method parameters follow the function rules for values and weak references.
 
 A call through `?.` skips argument evaluation if the receiver is absent. The receiver is checked again after argument evaluation. If the call is skipped, a value-returning method yields null. Use `??` to supply a non-null fallback.
 
@@ -41,30 +44,30 @@ A call through `?.` skips argument evaluation if the receiver is absent. The rec
 // stdout: 3
 import std.console { print };
 class ConChó {
-    int64 _v_tuổi;
+    int64 _tuổi;
 
-    void đặt_tuổi(int64 v_tuổi_mới) {
-        this?._v_tuổi = v_tuổi_mới;
+    void đặt_tuổi(int64 tuổi_mới) {
+        this?._tuổi = tuổi_mới;
     }
 
     int64 tuổi() {
-        return this?._v_tuổi ?? 0;
+        return this?._tuổi ?? 0;
     }
 }
 
 void main() {
-    ConChó s_chó = new ConChó();
-    s_chó.đặt_tuổi(3);
-    ConChó w_chó = s_chó;
-    print(w_chó?.tuổi() ?? 0);
+    own ConChó chó = new ConChó();
+    chó.đặt_tuổi(3);
+    weak ConChó chóView = &chó;
+    print(chóView?.tuổi() ?? 0);
 }
 ```
 
-Direct reads of non-null value fields through `this?.` can be used as non-null values while the compiler can prove the receiver is alive. A string getter can use `return this?.v_tên;`. Calls, embedded ownership changes, and loops can make the compiler lose that proof. Use `??` when a potentially absent read needs to produce a non-null value.
+Direct reads of non-null value fields through `this?.` can be used as non-null values while the compiler can prove the receiver is alive. A string getter can use `return this?.tên;`. Calls, embedded ownership changes, and loops can make the compiler lose that proof. Use `??` when a potentially absent read needs to produce a non-null value.
 
 ## Constructors
 
-A class can declare one `constructor(...)` per argument count. Its parameters follow the usual `v_` and `w_` rules. Call it with `new ClassName(...)` for a strong local or an embedded field. Use `list.add(new ClassName(...))` to construct an embedded list element. A class with no constructor supports default initialization with no arguments.
+A class can declare one `constructor(...)` per argument count. Its parameters follow the usual values and weak references rules. Call it with `new ClassName(...)` for a strong local or an embedded field. Use `list.add(new ClassName(...))` to construct an embedded list element. A class with no constructor supports default initialization with no arguments.
 
 Fields start with their type defaults. Mutable and `final` instance value
 fields may have declaration initializers. Each constructor runs these in
@@ -77,15 +80,15 @@ An embedded replacement is published after its constructor succeeds. A failed co
 ```meo
 // stdout:
 class ConChó {
-    string _v_tên;
+    string _tên;
 
-    constructor(string v_tên) {
-        this._v_tên = v_tên;
+    constructor(string tên) {
+        this._tên = tên;
     }
 }
 
 void main() {
-    ConChó s_chó = new ConChó("Mực");
+    own ConChó chó = new ConChó("Mực");
 }
 ```
 
@@ -100,7 +103,7 @@ hide a public or protected field, static property or method in the base chain.
 
 A strong local, embedded field or embedded class element of a list, map or
 set may construct a concrete subclass directly. For example,
-`Animal s_pet = new Dog();` is valid when `Dog extends Animal`, even if
+`Animal petOwner = new Dog();` is valid when `Dog extends Animal`, even if
 `Animal` is abstract. The binding exposes the declared type. Construction,
 virtual dispatch and destruction use the concrete type. A base view shares
 the original weak control block. Existing owners cannot move into these
@@ -122,19 +125,19 @@ replacement expires weak references to the previous child and its descendants.
 
 ```meo
 class ĐộngVật {
-    string v_tên;
+    string tên;
 
-    constructor(string v_tên) {
-        this.v_tên = v_tên;
+    constructor(string tên) {
+        this.tên = tên;
     }
 }
 
 class ConChó extends ĐộngVật {
-    int64 v_tuổi;
+    int64 tuổi;
 
-    constructor(string v_tên, int64 v_tuổi) {
-        super(v_tên);
-        this.v_tuổi = v_tuổi;
+    constructor(string tên, int64 tuổi) {
+        super(tên);
+        this.tuổi = tuổi;
     }
 }
 ```
@@ -154,7 +157,7 @@ Base constructors, protected members, virtual dispatch, inherited interfaces, an
 
 ## Protected and virtual members
 
-Use `protected` before a field or method declaration to allow access from the declaring class and its subclasses. The member keeps its usual ownership or value prefix. A protected member uses a name without the private underscore.
+Use `protected` before a field or method declaration to allow access from the declaring class and its subclasses. The member uses its usual ownership modifier or plain value type. A protected member uses a name without the private underscore.
 Outside the declaring class, protected instance access requires a receiver
 typed as the accessing subclass or one of its descendants.
 
@@ -167,16 +170,16 @@ evaluation and the receiver is checked again before the call.
 
 ```meo
 class ĐộngVật {
-    protected string v_tên;
+    protected string tên;
 
     virtual string mô_tả() {
-        return this?.v_tên;
+        return this?.tên;
     }
 }
 
 class ConChó extends ĐộngVật {
     override string mô_tả() {
-        return `Chó: ${this?.v_tên}`;
+        return `Chó: ${this?.tên}`;
     }
 }
 ```
@@ -190,7 +193,7 @@ A virtual call selects the most-derived override on the live receiver, including
 Functions and methods can return a weak class or interface reference with an explicit `weak` result type. Callable aliases use the same spelling:
 
 ```meo
-weak T observe<T : object>(T w_value) { return w_value; }
+weak T observe<T : object>(weak T valueView) { return valueView; }
 alias Finder<T : object> = weak T Function(weak T);
 ```
 
@@ -216,9 +219,9 @@ Generic arguments can be inferred from parameters or an expected weak result typ
 Sources may be strong owners, embedded children, weak references, or `null`; targets are classes or interfaces, including qualified and specialized generic types. Generic specializations have distinct identities. The source is evaluated once. A successful cast shares the weak control block and never owns or extends the object's lifetime, so access still uses `?.`:
 
 ```meo
-Dog w_dog = w_animal as? Dog;
-Named w_named = w_animal as Named;
-print((w_animal as? Dog)?.name() ?? "not a dog");
+weak Dog dogView = animal as? Dog;
+weak Named named = animal as Named;
+print((animal as? Dog)?.name() ?? "not a dog");
 ```
 
 ---

@@ -75,7 +75,7 @@ def inventory_errors(vocabulary, symbols, declarations, methods, contextual=()):
     """Check lookup coverage against compiler data, without parsing Meo."""
     required = set(re.findall(r'X\("([^"]+)"\)', vocabulary))
     required.update(contextual)
-    required.update("final ?.[ ?.( as? weak embed s_ w_ e_ v_ iterates indexed noncopyable c_inout".split())
+    required.update("final ?.[ ?.( as? own weak embed iterates indexed noncopyable c_inout".split())
     required.update("c_take_" + x for x in
                     "always if_true if_false if_zero if_nonzero if_eq if_ne if_null if_nonnull".split())
     seen = set()

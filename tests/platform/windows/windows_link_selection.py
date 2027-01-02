@@ -72,7 +72,7 @@ def check(root, compiler, trace=False):
         ("consoleapp", "import std.console as io;", 'io.write("ok");', False),
         ("unused", "import std.net as net;", "", False),
         ("listener", "import std.net as net;",
-         'net.TcpListener s_server = net.listen("127.0.0.1", 0); s_server.close();', True),
+         'own net.TcpListener server = net.listen("127.0.0.1", 0); server.close();', True),
     ]:
         project = root / name
         folder = project / "src" / name

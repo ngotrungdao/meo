@@ -1,10 +1,10 @@
 void main() {
-    Set<string> s_left = new Set<string>();
-    Set<string> s_right = new Set<string>();
-    Set<string> w_right = s_right;
-    s_left.add("left:" + "entry");
-    s_right.add("right:" + "entry");
-    for (string v_name in s_right) {
-        s_left.union(w_right, w_right);
+    own Set<string> leftOwner = new Set<string>();
+    own Set<string> rightOwner = new Set<string>();
+    weak Set<string> rightView = &rightOwner;
+    leftOwner.add("left:" + "entry");
+    rightOwner.add("right:" + "entry");
+    for (string nameValue in rightOwner) {
+        leftOwner.union(rightView, rightView);
     }
 }

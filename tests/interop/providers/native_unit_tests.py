@@ -27,7 +27,7 @@ VALID = "int unit_value(int x) { return x + 5; }\n"
 INVALID = "double unit_value(double x) { return x + 5.0; }\n"
 APP = """module unitapp;
 import std.console { print };
-extern "C" c_int unit_value(c_int v_x);
+extern "C" c_int unit_value(c_int xValue);
 public int64 answer() { unsafe { return unit_value(4); } }
 void main() { print(answer()); }
 """
@@ -113,7 +113,7 @@ def exercise(compiler, work, env, baseline=False):
     put(unit, f"__attribute__(({convention})) " + VALID)
     reject_build("calling convention", "unit.c:", "unit_value", "calling convention")
 
-    put(source, APP.replace("c_int v_x", "cstring v_x").replace("unit_value(4)", 'unit_value("9")'))
+    put(source, APP.replace("c_int xValue", "cstring xValue").replace("unit_value(4)", 'unit_value("9")'))
     put(app / "api.h", "int unit_value(const char *);\n")
     put(unit, "int unit_value(const char *x) { return *x - '0'; }\n")
     if command("const input", "run") != "9":
@@ -184,7 +184,7 @@ units = ["unit.c", "peer.c", "dormant.c"]
     command("remove dependency", "update")
     put(unit, VALID)
     put(manifest, '[package]\nname="unitapp"\nkind="library"\n' + MANIFEST)
-    put(source, 'module unitapp;\nextern "C" c_int unit_value(c_int v_x);\n'
+    put(source, 'module unitapp;\nextern "C" c_int unit_value(c_int xValue);\n'
                 'export "C" int64 answer() { unsafe { return unit_value(4); } }\n')
     command("library lock", "update")
     command("library", "build")

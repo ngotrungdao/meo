@@ -1,51 +1,51 @@
 import std.console { print }; class Registry {
-    static int64 v_reads = 0;
-    static int64 v_created = 0;
-    static string v_label = "root";
-    static Node s_root = new Node();
-    static Node w_observed;
+    static int64 reads = 0;
+    static int64 created = 0;
+    static string labelValue = "root";
+    static own Node rootOwner = new Node();
+    static weak Node observed;
 
     static int64 read_root() {
-        Registry.v_reads = Registry.v_reads + 1;
-        return Registry.s_root.v_value;
+        Registry.reads = Registry.reads + 1;
+        return Registry.rootOwner.valueData;
     }
 
     static int64 read_count() {
-        return Registry.v_reads;
+        return Registry.reads;
     }
 
     static int64 created_count() {
-        return Registry.v_created;
+        return Registry.created;
     }
 
     static string label() {
-        return Registry.v_label;
+        return Registry.labelValue;
     }
 }
 
 class Node {
-    int64 v_value;
+    int64 valueData;
 
     constructor() {
-        Registry.v_created = Registry.v_created + 1;
-        this.v_value = 41;
+        Registry.created = Registry.created + 1;
+        this.valueData = 41;
     }
 }
 
 void set_temporary_watch() {
-    Node s_temporary = new Node();
-    Registry.w_observed = s_temporary;
-    print(Registry.w_observed != null);
+    own Node temporary = new Node();
+    Registry.observed = &temporary;
+    print(Registry.observed != null);
 }
 
 void main() {
     print(Registry.label());
-    Registry.v_label = Registry.label() + "!";
+    Registry.labelValue = Registry.label() + "!";
     print(Registry.label());
     print(Registry.read_root());
     print(Registry.read_root());
     print(Registry.read_count());
     print(Registry.created_count());
     set_temporary_watch();
-    print(Registry.w_observed == null);
+    print(Registry.observed == null);
 }

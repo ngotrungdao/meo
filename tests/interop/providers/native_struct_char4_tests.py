@@ -19,31 +19,31 @@ from tests.support.test_support import build_windows_coff_archive
 
 
 DECL = "import std.console { print }; " + '''\
-extern "C" struct Letters { char4 v_first as "first"; char4 v_second as "second"; }
-extern "C" struct LetterBox { Letters v_letters as "letters"; cstring v_text as "text"; NativePtr v_pointer as "pointer"; }
-extern "C" struct WideBox { c_uintmax_t v_wide as "wide"; }
-extern "C" void boxes_wide(c_inout WideBox[] v_a);
-extern "C" c_int boxes_wide_result(c_inout WideBox[]? v_a);
-extern "C" c_owned c_char boxes_wide_factory(c_inout WideBox[]? v_a);
-extern "C" c_int boxes(c_inout LetterBox[]? v_a, c_in LetterBox[]? v_alias, int64 v_n, c_int v_kind);
-extern "C" c_borrow c_int boxes_borrow(c_inout LetterBox[] v_a, c_int v_kind);
-extern "C" c_owned c_char boxes_factory(c_inout LetterBox[] v_a, c_int v_kind);
-extern "C" c_int mutate(c_inout Letters v_one, c_inout Letters v_two,
-                        c_in Letters v_alias, c_int v_kind);
-extern "C" void change(c_inout Letters v_one, c_int v_kind);
-extern "C" char4 change_result(c_inout Letters v_one, c_int v_kind);
-extern "C" c_int read_fields(c_in Letters v_one);
+extern "C" struct Letters { char4 firstValue as "first"; char4 secondValue as "second"; }
+extern "C" struct LetterBox { Letters letters as "letters"; cstring textValue2 as "text"; NativePtr pointerValue as "pointer"; }
+extern "C" struct WideBox { c_uintmax_t wideValue as "wide"; }
+extern "C" void boxes_wide(c_inout WideBox[] aValue);
+extern "C" c_int boxes_wide_result(c_inout WideBox[]? aValue);
+extern "C" c_owned c_char boxes_wide_factory(c_inout WideBox[]? aValue);
+extern "C" c_int boxes(c_inout LetterBox[]? aValue, c_in LetterBox[]? aliasValue, int64 nValue, c_int kindValue);
+extern "C" c_borrow c_int boxes_borrow(c_inout LetterBox[] aValue, c_int kindValue);
+extern "C" c_owned c_char boxes_factory(c_inout LetterBox[] aValue, c_int kindValue);
+extern "C" c_int mutate(c_inout Letters oneValue, c_inout Letters twoValue,
+                        c_in Letters aliasValue, c_int kindValue);
+extern "C" void change(c_inout Letters oneValue, c_int kindValue);
+extern "C" char4 change_result(c_inout Letters oneValue, c_int kindValue);
+extern "C" c_int read_fields(c_in Letters oneValue);
 extern "C" NativePtr open_resource();
-extern "C" NativePtr open_mutate(c_inout Letters v_one, c_inout Letters v_two, c_int v_kind);
-extern "C" void release_resource(NativePtr v_pointer);
+extern "C" NativePtr open_mutate(c_inout Letters oneValue, c_inout Letters twoValue, c_int kindValue);
+extern "C" void release_resource(NativePtr pointerValue);
 extern "C" c_int releases();
-extern "C" c_int array_mutate(c_inout char4[]? v_a, c_inout char4[] v_b,
-                              c_in char4[] v_alias, int64 v_n, c_int v_kind);
-extern "C" c_int array_optional(c_inout char4[]? v_a, c_in char4[]? v_b, c_int v_kind);
-extern "C" void array_void(c_inout char4[] v_a, c_in int32[] v_other, c_int v_kind);
-extern "C" c_borrow char4 array_borrow(c_inout char4[] v_a, c_int v_kind);
-extern "C" c_owned c_char array_factory(c_inout char4[] v_a, c_int v_kind);
-extern "C" void array_release(c_inout c_char v_p);
+extern "C" c_int array_mutate(c_inout char4[]? aValue, c_inout char4[] bValue,
+                              c_in char4[] aliasValue, int64 nValue, c_int kindValue);
+extern "C" c_int array_optional(c_inout char4[]? aValue, c_in char4[]? bValue, c_int kindValue);
+extern "C" void array_void(c_inout char4[] aValue, c_in int32[] otherValue, c_int kindValue);
+extern "C" c_borrow char4 array_borrow(c_inout char4[] aValue, c_int kindValue);
+extern "C" c_owned c_char array_factory(c_inout char4[] aValue, c_int kindValue);
+extern "C" void array_release(c_inout c_char p);
 '''
 HEADER = '''\
 #include <stdint.h>
@@ -232,67 +232,67 @@ def main():
 
         def emit(body):
             source.write_text(DECL +
-                              "int64 grow_chars(List<char4> w_data) { "
-                              "w_data?.reserve(128); w_data?.add('A'); "
-                              "w_data?.add('A'); w_data?.add('B'); return 4; }\n" +
-                              "int64 grow_boxes(List<LetterBox> w_data) { "
-                              "w_data?.reserve(128); w_data?.add(LetterBox(Letters('A', 'B'), null, null)); "
-                              "w_data?.add(LetterBox(Letters('A', 'B'), null, null)); "
-                              "w_data?.add(LetterBox(Letters('A', 'B'), null, null)); return 4; }\n" +
+                              "int64 grow_chars(weak List<char4> dataView) { "
+                              "dataView?.reserve(128); dataView?.add('A'); "
+                              "dataView?.add('A'); dataView?.add('B'); return 4; }\n" +
+                              "int64 grow_boxes(weak List<LetterBox> dataView) { "
+                              "dataView?.reserve(128); dataView?.add(LetterBox(Letters('A', 'B'), null, null)); "
+                              "dataView?.add(LetterBox(Letters('A', 'B'), null, null)); "
+                              "dataView?.add(LetterBox(Letters('A', 'B'), null, null)); return 4; }\n" +
                               "void main() { " + body + " }\n", encoding="utf-8")
             run(*command)
             run(*build)
 
-        emit("Letters v_a = Letters('A', 'x'); Letters v_b; "
-             "v_a.v_first = (0).toChar4(); v_a.v_second = 'é'; "
-             "unsafe { print(read_fields(v_a)); print(mutate(v_a, v_b, v_a, 0)); } "
-             "print(v_a.v_first.toInt64() == 0 && v_a.v_second == 'é'); "
-             "print(v_b.v_first == '😀' && v_b.v_second.toInt64() == 1114111); "
-             "unsafe { print(mutate(v_a, v_a, v_a, 0)); } "
-             "print(v_a.v_first == '😀' && v_a.v_second.toInt64() == 1114111);")
+        emit("Letters aValue = Letters('A', 'x'); Letters bValue; "
+             "aValue.firstValue = (0).toChar4(); aValue.secondValue = 'é'; "
+             "unsafe { print(read_fields(aValue)); print(mutate(aValue, bValue, aValue, 0)); } "
+             "print(aValue.firstValue.toInt64() == 0 && aValue.secondValue == 'é'); "
+             "print(bValue.firstValue == '😀' && bValue.secondValue.toInt64() == 1114111); "
+             "unsafe { print(mutate(aValue, aValue, aValue, 0)); } "
+             "print(aValue.firstValue == '😀' && aValue.secondValue.toInt64() == 1114111);")
         if run(executable).stdout.splitlines() != ["1", "17", "true", "true", "17", "true"]:
             raise RuntimeError("native char4 field values or aliasing failed")
 
-        array_setup = ("List<char4> s_a = new List<char4>(); "
-                       "s_a.add('A'); s_a.add('A'); s_a.add('A'); s_a.add('B'); "
-                       "List<char4> s_b = new List<char4>(); "
-                       "s_b.add('A'); s_b.add('A'); s_b.add('A'); s_b.add('B'); "
-                       "List<int32> s_other = new List<int32>(); s_other.add(9); ")
+        array_setup = ("own List<char4> aOwner = new List<char4>(); "
+                       "aOwner.add('A'); aOwner.add('A'); aOwner.add('A'); aOwner.add('B'); "
+                       "own List<char4> bOwner = new List<char4>(); "
+                       "bOwner.add('A'); bOwner.add('A'); bOwner.add('A'); bOwner.add('B'); "
+                       "own List<int32> otherOwner = new List<int32>(); otherOwner.add(9); ")
         emit("unsafe { print(array_optional(null, null, 0)); } "
-             "List<char4> s_empty = new List<char4>(); "
-             "unsafe { print(array_mutate(s_empty, s_empty, s_empty, 0, 0)); } "
-             "s_empty.reserve(4); unsafe { print(array_mutate(s_empty, s_empty, s_empty, 0, 0)); } "
+             "own List<char4> emptyOwner = new List<char4>(); "
+             "unsafe { print(array_mutate(emptyOwner, emptyOwner, emptyOwner, 0, 0)); } "
+             "emptyOwner.reserve(4); unsafe { print(array_mutate(emptyOwner, emptyOwner, emptyOwner, 0, 0)); } "
              + array_setup +
-             "unsafe { print(array_mutate(s_a, s_b, s_a, 4, 0)); } "
-             "print(s_a[0].toInt64()); print(s_a[1].toInt64()); "
-             "print(s_a[2].toInt64()); print(s_a[3].toInt64()); "
-             "List<char4> s_late = new List<char4>(); s_late.add('A'); "
-             "unsafe { print(array_mutate(s_late, s_late, s_late, grow_chars(s_late), 0)); "
-             "array_void(s_late, s_other, 0); print((array_borrow(s_late, 0) ?? 'X') == 'A'); "
-             "NativeResource s_new = new NativeResource(array_factory(s_late, 0), array_release); } "
-             "print(s_late[1] == 'B');")
+             "unsafe { print(array_mutate(aOwner, bOwner, aOwner, 4, 0)); } "
+             "print(aOwner[0].toInt64()); print(aOwner[1].toInt64()); "
+             "print(aOwner[2].toInt64()); print(aOwner[3].toInt64()); "
+             "own List<char4> late = new List<char4>(); late.add('A'); "
+             "unsafe { print(array_mutate(late, late, late, grow_chars(late), 0)); "
+             "array_void(late, otherOwner, 0); print((array_borrow(late, 0) ?? 'X') == 'A'); "
+             "own NativeResource newOwner = new NativeResource(array_factory(late, 0), array_release); } "
+             "print(late[1] == 'B');")
         if run(executable).stdout.splitlines() != ["1", "1", "1", "17", "0", "55295", "57344", "1114111",
                                                    "17", "true", "true"]:
             raise RuntimeError("native char4 array boundary roundtrip failed")
 
-        box_setup = ("List<LetterBox> s_boxes = new List<LetterBox>(); "
-                     "s_boxes.add(LetterBox(Letters('A', 'B'), null, null)); "
-                     "s_boxes.add(LetterBox(Letters('A', 'B'), null, null)); ")
+        box_setup = ("own List<LetterBox> boxes = new List<LetterBox>(); "
+                     "boxes.add(LetterBox(Letters('A', 'B'), null, null)); "
+                     "boxes.add(LetterBox(Letters('A', 'B'), null, null)); ")
         emit("unsafe { print(boxes(null, null, 0, 2)); } "
-             "List<LetterBox> s_empty = new List<LetterBox>(); "
-             "unsafe { print(boxes(null, s_empty, 0, 1)); } "
-             "unsafe { print(boxes(s_empty, s_empty, 0, 0)); } "
-             "s_empty.reserve(4); unsafe { print(boxes(s_empty, s_empty, 0, 0)); } " +
-             "s_empty.clear(); unsafe { print(boxes(s_empty, s_empty, 0, 0)); } " +
+             "own List<LetterBox> emptyOwner = new List<LetterBox>(); "
+             "unsafe { print(boxes(null, emptyOwner, 0, 1)); } "
+             "unsafe { print(boxes(emptyOwner, emptyOwner, 0, 0)); } "
+             "emptyOwner.reserve(4); unsafe { print(boxes(emptyOwner, emptyOwner, 0, 0)); } " +
+             "emptyOwner.clear(); unsafe { print(boxes(emptyOwner, emptyOwner, 0, 0)); } " +
              box_setup +
-             "s_boxes.removeAt(1); unsafe { print(boxes(s_boxes, s_boxes, grow_boxes(s_boxes), 0)); } "
-             "print(s_boxes[3].v_letters.v_second == 'B'); "
-             "print(s_boxes[3].v_text != null); print(s_boxes[3].v_pointer != null);")
+             "boxes.removeAt(1); unsafe { print(boxes(boxes, boxes, grow_boxes(boxes), 0)); } "
+             "print(boxes[3].letters.secondValue == 'B'); "
+             "print(boxes[3].textValue2 != null); print(boxes[3].pointerValue != null);")
         if run(executable).stdout.splitlines() != ["1", "2", "1", "1", "1", "17", "true", "true", "true"]:
             raise RuntimeError("nested struct array identity, growth, or borrowed fields failed")
-        for operation in ("boxes_borrow(s_boxes, 1);",
-                          "NativeResource s_new = new NativeResource(boxes_factory(s_boxes, 1), array_release);"):
-            emit(box_setup + "unsafe { NativeResource s_resource = new NativeResource("
+        for operation in ("boxes_borrow(boxes, 1);",
+                          "own NativeResource newOwner = new NativeResource(boxes_factory(boxes, 1), array_release);"):
+            emit(box_setup + "unsafe { own NativeResource resource = new NativeResource("
                  "open_resource(), release_resource); " + operation + ' print("UNREACHABLE"); }')
             run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
         for failure in range(1, 65):
@@ -306,14 +306,14 @@ def main():
                 raise RuntimeError(f"unexpected struct array allocation failure {failure}: {text}")
         else:
             raise RuntimeError("struct array allocation sweep exceeded its limit")
-        emit("List<LetterBox> s_boxes = new List<LetterBox>(); "
-             "s_boxes.add(LetterBox(Letters('A', 'B'), null, null)); "
-             "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
-             "boxes(s_boxes, s_boxes, grow_boxes(s_boxes), 1); }")
+        emit("own List<LetterBox> boxes = new List<LetterBox>(); "
+             "boxes.add(LetterBox(Letters('A', 'B'), null, null)); "
+             "unsafe { own NativeResource resource = new NativeResource(open_resource(), release_resource); "
+             "boxes(boxes, boxes, grow_boxes(boxes), 1); }")
         run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
-        emit("List<WideBox> s_wide = new List<WideBox>(); s_wide.add(WideBox(1)); "
-             "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
-             "boxes_wide(s_wide); }")
+        emit("own List<WideBox> wide = new List<WideBox>(); wide.add(WideBox(1)); "
+             "unsafe { own NativeResource resource = new NativeResource(open_resource(), release_resource); "
+             "boxes_wide(wide); }")
         code = generated.read_text(encoding="utf-8")
         helper = re.search(r"static uint64_t meo_native_uintmax_result\(uintmax_t value\) \{\n.*?\n\}",
                            code, re.DOTALL)
@@ -330,14 +330,14 @@ def main():
         # This is branch coverage for an unsupported ABI, not a wide host ABI.
         events = root / "wide-events"
         for operation, expected_events in (
-            ("boxes_wide_result(s_wide);", "xc"),  # discarded non-void result
-            ("NativeResource s_new = new NativeResource("
-             "boxes_wide_factory(s_wide), array_release);", "xcc"),
+            ("boxes_wide_result(wide);", "xc"),  # discarded non-void result
+            ("own NativeResource newOwner = new NativeResource("
+             "boxes_wide_factory(wide), array_release);", "xcc"),
         ):
             for present in (False, True):
-                emit("List<WideBox> s_wide = new List<WideBox>(); s_wide.add(WideBox(1)); "
-                     "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
-                     + (operation if present else operation.replace("(s_wide)", "(null)")) +
+                emit("own List<WideBox> wide = new List<WideBox>(); wide.add(WideBox(1)); "
+                     "unsafe { own NativeResource resource = new NativeResource(open_resource(), release_resource); "
+                     + (operation if present else operation.replace("(wide)", "(null)")) +
                      ' print("after"); }')
                 code = generated.read_text(encoding="utf-8")
                 helper = re.search(
@@ -363,29 +363,29 @@ def main():
 
         for kind in (1, 2, 3):
             for operation in (
-                f"array_mutate(s_a, s_b, s_a, 4, {kind});",
-                f"array_mutate(s_a, s_a, s_a, 4, {kind});",
-                f"array_optional(s_a, null, {kind});",
-                f"array_void(s_a, s_other, {kind});",
-                f"array_borrow(s_a, {kind});",
-                f"NativeResource s_new = new NativeResource(array_factory(s_a, {kind}), array_release);",
+                f"array_mutate(aOwner, bOwner, aOwner, 4, {kind});",
+                f"array_mutate(aOwner, aOwner, aOwner, 4, {kind});",
+                f"array_optional(aOwner, null, {kind});",
+                f"array_void(aOwner, otherOwner, {kind});",
+                f"array_borrow(aOwner, {kind});",
+                f"NativeResource newOwner = new NativeResource(array_factory(aOwner, {kind}), array_release);",
             ):
-                emit(array_setup + "unsafe { NativeResource s_resource = new NativeResource("
+                emit(array_setup + "unsafe { own NativeResource resource = new NativeResource("
                      "open_resource(), release_resource); " + operation + ' print("UNREACHABLE"); }')
                 result = run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
                 if "UNREACHABLE" in result.stdout:
                     raise RuntimeError("invalid native array reached Meo code")
-            emit("List<char4> s_late = new List<char4>(); s_late.add('A'); "
-                 f"unsafe {{ array_mutate(s_late, s_late, s_late, grow_chars(s_late), {kind}); "
+            emit("own List<char4> late = new List<char4>(); late.add('A'); "
+                 f"unsafe {{ array_mutate(late, late, late, grow_chars(late), {kind}); "
                  'print("UNREACHABLE"); }')
             result = run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
             if "UNREACHABLE" in result.stdout:
                 raise RuntimeError("late-grown invalid native array reached Meo code")
         # Sweep the factory case, including ownership established immediately
         # before post-call validation fails.
-        emit(array_setup + "unsafe { NativeResource s_resource = new NativeResource("
-             "open_resource(), release_resource); NativeResource s_new = new NativeResource("
-             "array_factory(s_a, 1), array_release); }")
+        emit(array_setup + "unsafe { own NativeResource resource = new NativeResource("
+             "open_resource(), release_resource); own NativeResource newOwner = new NativeResource("
+             "array_factory(aOwner, 1), array_release); }")
         for failure in range(1, 65):
             result = run(executable, failure, status=1)
             text = result.stdout + result.stderr
@@ -402,14 +402,14 @@ def main():
         # non-void results, and the separately lowered NativeResource factory.
         for kind in (1, 2, 3):
             for operation in (
-                f"print(mutate(v_a, v_b, v_a, {kind}));",
-                f"print(mutate(v_a, v_a, v_a, {kind}));",
-                f"change(v_a, {kind});",
-                f"print(change_result(v_a, {kind}) == 'é');",
-                f"NativeResource s_other = new NativeResource(open_mutate(v_a, v_b, {kind}), release_resource);",
+                f"print(mutate(aValue, bValue, aValue, {kind}));",
+                f"print(mutate(aValue, aValue, aValue, {kind}));",
+                f"change(aValue, {kind});",
+                f"print(change_result(aValue, {kind}) == 'é');",
+                f"NativeResource otherOwner = new NativeResource(open_mutate(aValue, bValue, {kind}), release_resource);",
             ):
-                emit("NativeBuffer s_buffer = new NativeBuffer(3); Letters v_a; Letters v_b; "
-                     "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
+                emit("own NativeBuffer buffer = new NativeBuffer(3); Letters aValue; Letters bValue; "
+                     "unsafe { own NativeResource resource = new NativeResource(open_resource(), release_resource); "
                      + operation + ' print("UNREACHABLE"); }')
                 result = run(executable, status=1, contains="MEO invalid Unicode scalar from native function")
                 if "UNREACHABLE" in result.stdout:
@@ -447,7 +447,7 @@ def main():
             ("c_inout char4[]?", "int32_t *"),
             ("c_inout char4[]?", "void *"),
         ):
-            source.write_text(f'extern "C" void bad({declaration} v_a); void main() {{}}', encoding="utf-8")
+            source.write_text(f'extern "C" void bad({declaration} aValue); void main() {{}}', encoding="utf-8")
             header.write_text(f"#include <stdint.h>\nvoid bad({prototype});\n", encoding="utf-8")
             run(*command, status=1, contains="C header signature validation failed")
         for declaration, prototype in (
@@ -457,41 +457,41 @@ def main():
             ("c_in LetterBox[]", "const struct Letters *"),
         ):
             source.write_text(DECL.split('extern "C" c_int boxes', 1)[0] +
-                              f'extern "C" void bad({declaration} v_a); void main() {{}}',
+                              f'extern "C" void bad({declaration} aValue); void main() {{}}',
                               encoding="utf-8")
             header.write_text(HEADER + f"\nvoid bad({prototype});\n", encoding="utf-8")
             run(*command, status=1, contains="C header signature validation failed")
         header.write_text(HEADER + "\nvoid bad(struct LetterBox *);\n", encoding="utf-8")
         for body in (
             "unsafe { bad(null); }",
-            "List<Letters> s_a = new List<Letters>(); unsafe { bad(s_a); }",
-            "List<LetterBox> s_a = new List<LetterBox>(); List<LetterBox> w_a = s_a; unsafe { bad(w_a); }",
+            "own List<Letters> aOwner = new List<Letters>(); unsafe { bad(aOwner); }",
+            "own List<LetterBox> aOwner = new List<LetterBox>(); weak List<LetterBox> aView = &aOwner; unsafe { bad(aView); }",
             "unsafe { bad(new List<LetterBox>()); }",
         ):
             source.write_text(DECL.split('extern "C" c_int boxes', 1)[0] +
-                              'extern "C" void bad(c_inout LetterBox[] v_a); void main() { ' + body + ' }',
+                              'extern "C" void bad(c_inout LetterBox[] aValue); void main() { ' + body + ' }',
                               encoding="utf-8")
             run(*command, status=1, contains="strong List<LetterBox> local")
         for declaration in (
-            'enum Plain { Zero } extern "C" void bad(c_in Plain[] v_a);',
-            'extern "C" void bad(c_in Later[] v_a); '
-            'extern "C" struct Later { int64 v_x as "x"; }',
+            'enum Plain { Zero } extern "C" void bad(c_in Plain[] aValue);',
+            'extern "C" void bad(c_in Later[] aValue); '
+            'extern "C" struct Later { int64 xValue as "x"; }',
         ):
             source.write_text(declaration + " void main() {}", encoding="utf-8")
             run(*command, status=1, contains="already-defined C struct type")
         header.write_text("#include <stdint.h>\nvoid bad(uint32_t *);\n", encoding="utf-8")
         for body in (
             "unsafe { bad(null); }",
-            "List<uint32> s_a = new List<uint32>(); unsafe { bad(s_a); }",
-            "List<char4?> s_a = new List<char4?>(); unsafe { bad(s_a); }",
-            "List<char4> s_a = new List<char4>(); List<char4> w_a = s_a; unsafe { bad(w_a); }",
+            "own List<uint32> aOwner = new List<uint32>(); unsafe { bad(aOwner); }",
+            "own List<char4?> aOwner = new List<char4?>(); unsafe { bad(aOwner); }",
+            "own List<char4> aOwner = new List<char4>(); weak List<char4> aView = &aOwner; unsafe { bad(aView); }",
             "unsafe { bad(new List<char4>()); }",
         ):
-            source.write_text('extern "C" void bad(c_inout char4[] v_a); void main() { ' + body + ' }',
+            source.write_text('extern "C" void bad(c_inout char4[] aValue); void main() { ' + body + ' }',
                               encoding="utf-8")
             run(*command, status=1, contains="strong List<char4> local")
         header.write_text(HEADER, encoding="utf-8")
-        source.write_text('extern "C" struct Bad { char4? v_bad as "bad"; } void main() {}',
+        source.write_text('extern "C" struct Bad { char4? badValue as "bad"; } void main() {}',
                           encoding="utf-8")
         run(*command, status=1, contains="C struct fields cannot be nullable")
 
@@ -519,25 +519,25 @@ def main():
             f"[native]\nheaders = ['api.h']\nlibraries = ['{native_library.name}']\n", encoding="utf-8")
         (module / "main.meo").write_text(
             "module lib; " + DECL +
-            'export "C" int64 run(int64 v_kind, bool v_factory) { Letters v_a; Letters v_b; '
-            'unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'if (v_factory) { NativeResource s_other = new NativeResource('
-            'open_mutate(v_a, v_b, v_kind), release_resource); } '
-            'else { mutate(v_a, v_b, v_a, v_kind); } } return 99; } '
-            'export "C" int64 run_array(int64 v_kind, bool v_factory) { '
-            'List<char4> s_a = new List<char4>(); s_a.add(\'A\'); s_a.add(\'A\'); '
-            'unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'if (v_factory) { NativeResource s_other = new NativeResource('
-            'array_factory(s_a, v_kind), array_release); } '
-            'else { array_borrow(s_a, v_kind); } } return 99; } '
-            'export "C" int64 run_boxes(int64 v_kind, bool v_factory) { '
-            "List<LetterBox> s_a = new List<LetterBox>(); "
-            "s_a.add(LetterBox(Letters('A', 'B'), null, null)); "
-            "s_a.add(LetterBox(Letters('A', 'B'), null, null)); "
-            'unsafe { NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            'if (v_factory) { NativeResource s_other = new NativeResource('
-            'boxes_factory(s_a, v_kind), array_release); } '
-            'else { boxes_borrow(s_a, v_kind); } } return 99; } '
+            'export "C" int64 run(int64 kindValue, bool factoryValue) { Letters aValue; Letters bValue; '
+            'unsafe { own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            'if (factoryValue) { own NativeResource otherOwner = new NativeResource('
+            'open_mutate(aValue, bValue, kindValue), release_resource); } '
+            'else { mutate(aValue, bValue, aValue, kindValue); } } return 99; } '
+            'export "C" int64 run_array(int64 kindValue, bool factoryValue) { '
+            'own List<char4> aOwner = new List<char4>(); aOwner.add(\'A\'); aOwner.add(\'A\'); '
+            'unsafe { own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            'if (factoryValue) { own NativeResource otherOwner = new NativeResource('
+            'array_factory(aOwner, kindValue), array_release); } '
+            'else { array_borrow(aOwner, kindValue); } } return 99; } '
+            'export "C" int64 run_boxes(int64 kindValue, bool factoryValue) { '
+            "own List<LetterBox> aOwner = new List<LetterBox>(); "
+            "aOwner.add(LetterBox(Letters('A', 'B'), null, null)); "
+            "aOwner.add(LetterBox(Letters('A', 'B'), null, null)); "
+            'unsafe { own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            'if (factoryValue) { own NativeResource otherOwner = new NativeResource('
+            'boxes_factory(aOwner, kindValue), array_release); } '
+            'else { boxes_borrow(aOwner, kindValue); } } return 99; } '
             'export "C" int64 count() { unsafe { return releases(); } }', encoding="utf-8")
         bundle = Path(run(compiler, "build", cwd=package).stdout.strip())
         library = bundle / ("lib.dll" if os.name == "nt" else

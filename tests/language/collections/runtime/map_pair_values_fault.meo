@@ -1,8 +1,8 @@
 void main() {
-    Map<string, string> s_map = new Map<string, string>();
-    s_map.insert("owned:" + "key", "owned:" + "value");
-    for (string v_key, string v_value in s_map) {
-        string v_temporary = v_key + v_value;
-        int64 v_error = 1 / 0;
+    own Map<string, string> map = new Map<string, string>();
+    map.insert("owned:" + "key", "owned:" + "value");
+    for (string keyValue, string valueData in map) {
+        string temporaryValue = keyValue + valueData;
+        int64 errorValue = 1 / 0;
     }
 }

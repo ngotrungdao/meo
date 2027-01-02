@@ -4,12 +4,15 @@
 
 ## Exceptions
 
-Declare custom exception values with primitive or string fields. Field names use the `v_` or `_v_` prefix.
+Declare custom exception values with primitive or string fields. A leading underscore marks a private field.
+Name a string field `message` to expose its text in the debugger's exception
+details. When migrating an exception with a `v_message` field, rename the
+field and its uses together. The old spelling is an ordinary field name.
 
 ```meo
 exception Failure {
-    int64 v_code;
-    string v_message;
+    int64 code;
+    string message;
 }
 ```
 
@@ -25,8 +28,8 @@ Handle exceptions with typed catches, an optional final universal catch, and an 
 ```meo
 try {
     risky_operation();
-} catch (Failure v_error) {
-    print(v_error.v_message);
+} catch (Failure error) {
+    print(error.message);
 } catch {
     print("other exception");
 } finally {
@@ -42,14 +45,14 @@ The current compiler supports explicit custom exception values and synchronous c
 
 ```meo
 exception Failure {
-    int64 v_code;
-    string v_message;
+    int64 code;
+    string message;
 }
 
 try {
     throw Failure(7, "problem");
-} catch (Failure v_error) {
-    print(v_error.v_code);
+} catch (Failure error) {
+    print(error.code);
 } catch {
     print("other exception");
 } finally {
@@ -62,7 +65,7 @@ try {
 #### Exception diagnostics and stack traces
 
 An ordinary `throw` captures the active Meo functions before any owner
-cleanup or finalizer runs. This includes `throw v_error;` in a catch.
+cleanup or finalizer runs. This includes `throw error;` in a catch.
 `rethrow;` forwards the original record and trace, even after a nested
 handler has caught another failure.
 

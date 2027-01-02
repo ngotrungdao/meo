@@ -1,57 +1,59 @@
-import std.console { print }; class Note { string v_label; }
+import std.console { print }; class Note { string labelValue; }
 class Special extends Note {}
-class Box { Note e_note; Map<string, weak Note> e_lookup; }
+class Box { embed Note noteChild = new Note(); embed Map<string, weak Note> lookupChild = new Map<string, weak Note>(); }
 
 void main() {
-    Map<string, weak Note> s_notes = new Map<string, weak Note>();
-    List<weak Note> s_list = new List<weak Note>();
-    Note w_saved;
-    Special s_live = new Special();
-    Special w_live = s_live;
-    s_live.v_label = "live";
+    own Map<string, weak Note> notes = new Map<string, weak Note>();
+    own List<weak Note> listOwner = new List<weak Note>();
+    weak Note saved;
+    own Special liveOwner = new Special();
+    weak Special liveView = &liveOwner;
+    liveOwner.labelValue = "live";
     {
-        Note s_note = new Note();
-        Note w_note = s_note;
-        s_note.v_label = "owned:" + "note";
-        s_notes.insert("dynamic:" + "key", w_note);
-        s_notes.insert("second", w_note);
-        s_list.add(w_note);
-        w_saved = s_notes["dynamic:key"];
-        s_notes["second"] = s_notes["second"];
-        s_notes["live"] = s_live;
-        s_notes["extra"] = s_live;
-        print((s_notes["dynamic:key"]?.v_label ?? "") == "owned:note" && w_saved != null);
+        own Note noteOwner = new Note();
+        weak Note noteView = &noteOwner;
+        noteOwner.labelValue = "owned:" + "note";
+        notes.insert("dynamic:" + "key", noteView);
+        notes.insert("second", noteView);
+        listOwner.add(noteView);
+        saved = notes["dynamic:key"];
+        notes["second"] = notes["second"];
+        notes["live"] = &liveOwner;
+        notes["extra"] = &liveOwner;
+        print((notes["dynamic:key"]?.labelValue ?? "") == "owned:note" && saved != null);
     }
-    print(w_saved == null && s_list.isEmpty());
-    print(s_notes["dynamic:key"] == null && s_notes.containsKey("dynamic:key") == false);
-    print(s_notes.count() == 2 && s_notes.removeExpired() == 0);
-    string v_order = "";
-    for (string v_key in s_notes) {
-        v_order = v_order + "|" + v_key;
+    print(saved == null && listOwner.isEmpty());
+    print(notes["dynamic:key"] == null && notes.containsKey("dynamic:key") == false);
+    print(notes.count() == 2 && notes.removeExpired() == 0);
+    string order = "";
+    for (string keyValue in notes) {
+        order = order + "|" + keyValue;
     }
-    print(v_order == "|live|extra" && (s_notes["live"]?.v_label ?? "") == "live");
-    s_notes.remove("live");
-    print(s_notes["live"] == null && s_notes.containsKey("live") == false);
-    print(s_notes.remove("live") == false && s_notes.count() == 1 && (s_notes["extra"]?.v_label ?? "") == "live");
+    print(order == "|live|extra" && (notes["live"]?.labelValue ?? "") == "live");
+    notes.remove("live");
+    print(notes["live"] == null && notes.containsKey("live") == false);
+    print(notes.remove("live") == false && notes.count() == 1 && (notes["extra"]?.labelValue ?? "") == "live");
 
-    Box s_box = new Box();
-    s_box.e_note = new Note();
-    s_box.e_lookup = new Map<string, weak Note>();
-    Note w_view_note = s_box.e_note;
-    s_box.e_lookup?.insert("child", w_view_note);
-    Map<string, weak Note> w_lookup = s_box.e_lookup;
-    w_lookup?.insert("next", w_live);
-    int64 v_visited = 0;
-    for (string v_lookup_key in w_lookup) {
-        if (v_lookup_key == "child") {
-            s_box.e_note = null;
-            print(w_lookup?.["child"] == null && (w_lookup?.containsKey("child") ?? true) == false);
+    own Box boxOwner = new Box();
+    boxOwner.noteChild = new Note();
+    boxOwner.lookupChild = new Map<string, weak Note>();
+    weak Note view_note = &boxOwner.noteChild;
+    boxOwner.lookupChild?.insert("child", view_note);
+    weak Map<string, weak Note> lookup = &boxOwner.lookupChild;
+    lookup?.insert("next", liveView);
+    int64 visited = 0;
+    for (string lookup_key in lookup) {
+        if (lookup_key == "child") {
+            boxOwner.noteChild = new Note();
+            print(lookup?.["child"] == null && (lookup?.containsKey("child") ?? true) == false);
         }
-        v_visited = v_visited + 1;
+        visited = visited + 1;
     }
-    print(v_visited == 2 && (w_lookup?.removeExpired() ?? -1) == 0);
-    w_lookup?.clear();
-    print((w_lookup?.isEmpty() ?? false) && s_live.v_label == "live");
-    s_box.e_lookup = null;
-    print(w_lookup?.removeExpired() == null && w_lookup?.["child"] == null);
+    print(visited == 2 && (lookup?.removeExpired() ?? -1) == 0);
+    lookup?.clear();
+    print((lookup?.isEmpty() ?? false) && liveOwner.labelValue == "live");
+    boxOwner.lookupChild = new Map<string, weak Note>();
+    print((lookup?.removeExpired() ?? -1) == -1 && lookup?.["child"] == null);
 }
+
+exception MissingResult {}

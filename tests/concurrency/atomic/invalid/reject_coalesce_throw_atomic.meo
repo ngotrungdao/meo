@@ -1,6 +1,6 @@
-import std.console { print }; exception Missing { int64 v_id; }
+import std.console { print }; exception Missing { int64 idValue; }
 int64 pause() { yield(); return 4; }
 void main() {
-    int64? v_input;
-    atomic { print(v_input ?? throw Missing(pause())); }
+    own Map<int64,int64> inputs = new Map<int64,int64>();
+    atomic { print(inputs[1] ?? throw Missing(pause())); }
 }

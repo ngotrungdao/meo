@@ -1,10 +1,10 @@
 class Item {}
 void main() {
-    Item s_live = new Item();
-    Item w_live = s_live;
-    Item w_dead;
-    { Item s_temp = new Item(); w_dead = s_temp; }
-    List<weak Item> s_items = new List<weak Item>();
-    s_items.add(w_live);
-    s_items[0] = w_dead;
+    own Item liveOwner = new Item();
+    weak Item liveView = &liveOwner;
+    weak Item dead;
+    { own Item temp = new Item(); dead = &temp; }
+    own List<weak Item> items = new List<weak Item>();
+    items.add(liveView);
+    items[0] = dead;
 }

@@ -1,7 +1,7 @@
 class Item {}
 
 void main() {
-    Item w_missing;
-    Map<string, weak Item> s_items = new Map<string, weak Item>();
-    s_items.insert("key", w_missing);
+    weak Item missingView;
+    own Map<string, weak Item> items = new Map<string, weak Item>();
+    items.insert("key", missingView);
 }

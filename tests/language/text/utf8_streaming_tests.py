@@ -87,16 +87,16 @@ def main():
         build("""\
 module app; import std.console { print }; import std.native as native;
 void main() {
-    native.Utf8Decoder s_decoder = new native.Utf8Decoder();
-    NativeBuffer s_buffer = new NativeBuffer(3);
-    NativeBuffer w_buffer = s_buffer;
-    s_buffer[0] = 226; s_buffer[1] = 65; s_buffer[2] = 172;
-    s_decoder.decode(w_buffer, 0, 1);
-    try { s_decoder.decode(w_buffer, 1, 1); }
-    catch (native.NativeStringError v_error) { print(v_error.v_reason); }
-    s_buffer[1] = 130;
-    print(s_decoder.decode(w_buffer, 1, 2).byteLength());
-    s_decoder.finish();
+    own native.Utf8Decoder decoder = new native.Utf8Decoder();
+    own NativeBuffer buffer = new NativeBuffer(3);
+    weak NativeBuffer bufferView = buffer;
+    buffer[0] = 226; buffer[1] = 65; buffer[2] = 172;
+    decoder.decode(bufferView, 0, 1);
+    try { decoder.decode(bufferView, 1, 1); }
+    catch (native.NativeStringError errorValue) { print(errorValue.reasonValue); }
+    buffer[1] = 130;
+    print(decoder.decode(bufferView, 1, 2).byteLength());
+    decoder.finish();
 }
 """, ["-DMEO_COUNT_ATTEMPTS"])
         diagnostics = sweep_utf8_allocations(probe, root, "streaming conversion and cleanup")
@@ -106,18 +106,18 @@ void main() {
         expect("""\
 module app; import std.console { print }; import std.native as native;
 void main() {
-    native.Utf8Decoder s_decoder = new native.Utf8Decoder();
-    NativeBuffer s_buffer = new NativeBuffer(3);
-    NativeBuffer w_buffer = s_buffer;
-    s_buffer[0] = 226; s_buffer[1] = 130; s_buffer[2] = 172;
-    int64 v_index = 0;
-    while (v_index < 10000) {
-        s_decoder.decode(w_buffer, 0, 1);
-        s_decoder.decode(w_buffer, 1, 2);
-        v_index = v_index + 1;
+    own native.Utf8Decoder decoder = new native.Utf8Decoder();
+    own NativeBuffer buffer = new NativeBuffer(3);
+    weak NativeBuffer bufferView = buffer;
+    buffer[0] = 226; buffer[1] = 130; buffer[2] = 172;
+    int64 indexValue = 0;
+    while (indexValue < 10000) {
+        decoder.decode(bufferView, 0, 1);
+        decoder.decode(bufferView, 1, 2);
+        indexValue = indexValue + 1;
     }
-    s_decoder.finish();
-    print(v_index == 10000);
+    decoder.finish();
+    print(indexValue == 10000);
 }
 """, "true", "UTF-8 bounded-memory probe failed", ["-DUTF8_STREAM_BOUND_PROBE"])
         print("PASS streaming UTF-8 bounded memory")
@@ -131,9 +131,9 @@ void main() {
 module app; import std.console { print };
 class Item {}
 class Helper<T : object> {
-    static int64 encode<U : value>(U v_value) {
-        NativeBuffer s_buffer = new NativeBuffer(3);
-        return s_buffer.writeUtf8("ok", 0, 0);
+    static int64 encode<U : value>(U valueData) {
+        own NativeBuffer buffer = new NativeBuffer(3);
+        return buffer.writeUtf8("ok", 0, 0);
     }
 }
 void main() { print(Helper<Item>.encode(1) == 2); }
@@ -142,12 +142,12 @@ void main() { print(Helper<Item>.encode(1) == 2); }
 
         # No explicit provider or console import to mask implicit discovery.
         expect("""module app;
-string read<T : value>(const NativeBuffer w_b, T v_tag) { return w_b.readUtf8(0, 0); }
-void main() { NativeBuffer s_b = new NativeBuffer(0); NativeBuffer w_ref_b = s_b; read(w_ref_b, 1); }
+string read<T : value>(const weak NativeBuffer bView, T tagValue) { return bView.readUtf8(0, 0); }
+void main() { own NativeBuffer bOwner = new NativeBuffer(0); weak NativeBuffer ref_b = bOwner; read(ref_b, 1); }
 """, "", "Implicit generic counted conversion failed")
-        for arguments in ("", "0", "0, 0, 0", "v_offset = 0, v_length = 0"):
-            source.write_text("module app; void main() { NativeBuffer s_b = new NativeBuffer(1); "
-                              "s_b.readUtf8(" + arguments + "); }")
+        for arguments in ("", "0", "0, 0, 0", "offsetValue = 0, lengthValue = 0"):
+            source.write_text("module app; void main() { own NativeBuffer bOwner = new NativeBuffer(1); "
+                              "bOwner.readUtf8(" + arguments + "); }")
             status, text = run_command([compiler, "--emit-c", source, generated], root)
             error = "'readUtf8' does not accept named arguments" if "=" in arguments else "NativeBuffer.readUtf8 expects"
             if status != 1 or error not in text:
@@ -161,32 +161,32 @@ import std.native as n;
 import builtin.native as legacy;
 import std.console { print };
 class Reader {
-    n.Utf8Decoder e_decoder;
-    constructor() { this.e_decoder = new n.Utf8Decoder(); }
+    embed n.Utf8Decoder decoderChild;
+    constructor() { this.decoderChild = new n.Utf8Decoder(); }
 }
-bool expired<T : object>(T w_item) { return w_item == null; }
+bool expired<T : object>(weak T itemView) { return itemView == null; }
 void main() {
-    legacy.Utf8Decoder w_decoder;
-    NativeBuffer s_input = new NativeBuffer(2);
-    NativeBuffer w_input = s_input;
-    s_input[0] = 194;
-    s_input[1] = 162;
+    weak legacy.Utf8Decoder decoderView;
+    own NativeBuffer inputOwner = new NativeBuffer(2);
+    weak NativeBuffer inputView = inputOwner;
+    inputOwner[0] = 194;
+    inputOwner[1] = 162;
     {
-        Reader s_reader = new Reader();
-        w_decoder = s_reader.e_decoder;
-        w_decoder?.decode(w_input, 0, 1);
-        s_input[0] = 0;
-        print((w_decoder?.decode(w_input, 1, 1) ?? "").byteLength());
-        w_decoder?.finish();
+        own Reader readerOwner = new Reader();
+        decoderView = &readerOwner.decoderChild;
+        decoderView?.decode(inputView, 0, 1);
+        inputOwner[0] = 0;
+        print((decoderView?.decode(inputView, 1, 1) ?? "").byteLength());
+        decoderView?.finish();
     }
-    print(expired<n.Utf8Decoder>(w_decoder));
+    print(expired<n.Utf8Decoder>(decoderView));
 }
 """, "2\ntrue", "Embedded decoder lifetime or copied pending bytes failed", ["-DMEO_COUNT_ATTEMPTS"])
         sweep_utf8_allocations(probe, root, "embedded decoder and weak expiry")
         for body, diagnostic in (
-            ("void bad(n.Utf8Decoder s_bad) {} void main() {}", "object parameter 's_bad' requires w_"),
-            ("class Bad { n.Utf8Decoder s_bad; } void main() {}", "object field 's_bad' requires w_ or e_"),
-            ("void main() { n.Utf8Decoder s_d = new n.Utf8Decoder(); s_d._v_count = s_d._v_count; }", "field '_v_count' is private"),
+            ("void bad(own n.Utf8Decoder badOwner) {} void main() {}", "ordinary parameters require values or weak references"),
+            ("class Bad { own n.Utf8Decoder badOwner; } void main() {}", "own requires a local or static root"),
+            ("void main() { own n.Utf8Decoder dOwner = new n.Utf8Decoder(); dOwner._count = dOwner._count; }", "field '_count' is private"),
         ):
             source.write_text("module app; import std.native as n; " + body, encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", source, generated], root)

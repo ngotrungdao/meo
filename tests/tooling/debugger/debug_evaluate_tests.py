@@ -76,65 +76,93 @@ import std.console { print };
 extern "C" void checkpoint();
 extern "C" void verifyPause();
 
-final int64 v_twelve = 3 * 4;
-record Pair { int64 v_x; int64 v_y; }
+final int64 twelve = 3 * 4;
+record Pair { int64 xValue; int64 yValue; }
 enum Color : uint8 { Red = 1, Green = 2 }
 
-record Box { Pair v_pair; }
-class Child { int64 v_number; }
+record Box { Pair pairValue; }
+class Child { int64 numberValue; }
+class GradeReport { int64 physicGrade = 42; }
+class Student { embed GradeReport report = new GradeReport(); }
+class Classroom { embed List<embed Student> students = new List<embed Student>(); }
+class School { embed List<embed Classroom> classes = new List<embed Classroom>(); }
 class Counter {
-    Child e_child;
-    int64 v_value;
-    constructor(int64 v_start) {
-        this.v_value = v_start;
+    embed Child childData = new Child();
+    int64 valueData;
+    constructor(int64 startValue) {
+        this.valueData = startValue;
         unsafe { checkpoint(); }
-        int64 v_marker = 0;
+        int64 markerValue = 0;
         unsafe { verifyPause(); }
     }
-    int64 bump(int64 v_by) {
-        this?.v_value = this?.v_value + v_by;
-        return this?.v_value;
+    int64 bump(int64 by) {
+        this?.valueData = this?.valueData + by;
+        return this?.valueData;
     }
 }
 
-int64 inspect(int64 v_a, int64 v_b) {
-    final Pair v_pair = Pair(11, v_twelve);
-    Channel<Box> s_boxes = new Channel<Box>(1, 4096);
-    Sender<Box> v_tx = s_boxes.sender();
-    Receiver<Box> v_rx = s_boxes.receiver();
-    if (v_tx.trySend(Box(v_pair)) != ChannelStatus.Sent) { return 0; }
-    Box v_box;
-    ReceiveResult<Box> v_delivery1 = v_rx.tryReceive(); if (v_delivery1.status == ChannelStatus.Received) { v_box = v_delivery1.value; } if (v_delivery1.status != ChannelStatus.Received) { return 0; }
-    final string v_text = "héllo🌍";
-    string v_empty = "";
-    string? v_none = null;
-    string? v_some = "雪";
-    string v_long = "LONG_TEXT";
-    if (v_a < v_b) {
-        int64 v_gone = 13;
+int64 inspect(int64 aValue, int64 bValue) {
+    final Pair pairValue = Pair(11, twelve);
+    own Channel<Box> boxes = new Channel<Box>(1, 4096);
+    Sender<Box> tx = boxes.sender();
+    Receiver<Box> rx = boxes.receiver();
+    if (tx.trySend(Box(pairValue)) != ChannelStatus.Sent) { return 0; }
+    Box boxValue;
+    ReceiveResult<Box> delivery1 = rx.tryReceive(); if (delivery1.status == ChannelStatus.Received) { boxValue = delivery1.value; } if (delivery1.status != ChannelStatus.Received) { return 0; }
+    ReceiveResult<Box> missed = rx.tryReceive();
+    boxes.close();
+    ReceiveResult<Box> closedResult = rx.receive();
+    final string textValue2 = "héllo🌍";
+    string emptyValue = "";
+    weak Child absent = null;
+    int64 resolved = absent?.numberValue ?? -7;
+    string some = "雪";
+    string longValue = "LONG_TEXT";
+    if (aValue < bValue) {
+        int64 gone = 13;
     }
-    bool v_ok = v_a < v_b;
-    Color v_color = Color.Green;
-    int64 v_sum = v_a + v_b;
+    bool okValue = aValue < bValue;
+    Color color = Color.Green;
+    int64 sumValue = aValue + bValue;
     unsafe { checkpoint(); }
-    int64 v_checked = v_sum;
+    int64 checkedValue = sumValue;
     unsafe { verifyPause(); }
-    return v_checked;
+    return checkedValue;
 }
 
 void main() {
-    int64 v_value = inspect(1, 2);
-    Counter s_counter = new Counter(10);
-    s_counter.e_child = new Child();
-    List<int64> s_items = new List<int64>();
-    s_items.add(17);
-    s_items.add(31);
-    int64 v_result = s_counter.bump(1);
+    int64 valueData = inspect(1, 2);
+    own Counter counterOwner = new Counter(10);
+    counterOwner.childData = new Child();
+    own List<int64> items = new List<int64>();
+    items.add(17);
+    items.add(31);
+    own List<int8> tiny = new List<int8>();
+    tiny.add(-7);
+    own List<uint32> wide = new List<uint32>();
+    wide.add(4000000000);
+    own List<bool> bits = new List<bool>();
+    bits.add(false);
+    own List<char4> codes = new List<char4>();
+    codes.add((65).toChar4());
+    own List<float32> fractions = new List<float32>();
+    fractions.add(1.5);
+    own List<float64> doubles = new List<float64>();
+    doubles.add(-2.25);
+    own School school = new School();
+    school.classes = new List<embed Classroom>();
+    school.classes?.add(new Classroom());
+    school.classes?.[0]?.students = new List<embed Student>();
+    school.classes?.[0]?.students?.add(new Student());
+    school.classes?.[0]?.students?.add(new Student());
+    school.classes?.[0]?.students?.add(new Student());
+    school.classes?.[0]?.students?.[2]?.report = new GradeReport();
+    int64 resultValue = counterOwner.bump(1);
     unsafe { checkpoint(); }
-    int64 v_before = s_counter.v_value;
+    int64 beforeValue = counterOwner.valueData;
     unsafe { verifyPause(); }
-    print(`COUNTER=${s_counter.v_value}`);
-    if (v_value + v_result == 999) {
+    print(`COUNTER=${counterOwner.valueData}`);
+    if (valueData + resultValue == 999) {
         return;
     }
 }
@@ -199,11 +227,11 @@ def main():
         source.write_text(SOURCE, encoding="utf-8")
         lines = SOURCE.splitlines()
         inspect_line = next(i for i, line in enumerate(lines, 1)
-                            if "int64 v_checked =" in line)
+                            if "int64 checkedValue =" in line)
         constructor_line = next(i for i, line in enumerate(lines, 1)
-                                if "int64 v_marker" in line)
+                                if "int64 markerValue" in line)
         main_line = next(i for i, line in enumerate(lines, 1)
-                         if "int64 v_before" in line)
+                         if "int64 beforeValue" in line)
         dap = Dap([str(compiler), "debug", "--dap"], project, work / "evaluate.log")
         try:
             dap.response(dap.send("initialize", INITIALIZE), timeout=30)
@@ -242,45 +270,54 @@ def main():
             ref = next(x["variablesReference"] for x in scopes if x["name"] == "Locals")
             values = dap.response(dap.send("variables", {"variablesReference": ref}))["body"]["variables"]
             locals_by_name = {v["name"]: v for v in values}
-            if "v_gone" in locals_by_name:
+            for name in ("delivery1", "missed", "closedResult"):
+                children = dap.response(dap.send("variables", {
+                    "variablesReference": locals_by_name[name]["variablesReference"],
+                }))["body"]["variables"]
+                names = {child["name"] for child in children}
+                assert "status" in names and ("value" in names) == (name == "delivery1"), children
+            expect_value(dap, frame, "delivery1.value.pairValue.yValue", "12", "int64")
+            for name in ("missed", "closedResult"):
+                expect_rejected(dap, frame, name + ".value", "payload unavailable")
+            if "gone" in locals_by_name:
                 raise RuntimeError("out-of-scope local visible")
-            expect_rejected(dap, frame, "v_gone", "out of scope")
+            expect_rejected(dap, frame, "gone", "out of scope")
             for name, expected in {
-                "v_text": '"héllo🌍" [10 bytes]', "v_empty": '"" [0 bytes]',
-                "v_none": "null", "v_some": '"雪" [3 bytes]',
-                "v_long": '"' + "a" * 4095 + '" [4099 bytes, truncated]',
-                "v_pair": "Pair", "v_box": "Box",
+                "textValue2": '"héllo🌍" [10 bytes]', "emptyValue": '"" [0 bytes]',
+                "resolved": "-7", "some": '"雪" [3 bytes]',
+                "longValue": '"' + "a" * 4095 + '" [4099 bytes, truncated]',
+                "pairValue": "Pair", "boxValue": "Box",
             }.items():
                 local = locals_by_name[name]
                 if local["value"] != expected:
                     raise RuntimeError(f"wrong {name} preview {local['value'][-65:]!r}")
                 for context in ("hover", "watch"):
                     expect_value(dap, frame, name, expected, local["type"], context)
-            box = evaluate(dap, frame, "v_box", "watch")["body"]
-            for child, value in (("v_pair", "Pair"), ("v_y", "12")):
+            box = evaluate(dap, frame, "boxValue", "watch")["body"]
+            for child, value in (("pairValue", "Pair"), ("yValue", "12")):
                 fields = dap.response(dap.send("variables", {
                     "variablesReference": box["variablesReference"],
                 }))["body"]["variables"]
                 box = next((field for field in fields if field["name"] == child), None)
                 if not box or box["value"] != value:
                     raise RuntimeError("aggregate expansion mismatch: " + repr((child, fields)))
-            expect_value(dap, frame, "v_box.v_pair.v_y", "12", "int64")
-            expect_rejected(dap, frame, "v_pair[0]", "index")
-            expect_value(dap, frame, "v_a", "1", "int64")
-            expect_value(dap, frame, "v_b", "2", "int64", "watch")
-            expect_value(dap, frame, "v_sum", "3", "int64")
-            expect_value(dap, frame, "v_ok", "true", "bool")
-            expect_value(dap, frame, "v_color", "Color(2)", "Color")
-            expect_value(dap, frame, "v_pair.v_y", "12", "int64")
-            expect_rejected(dap, frame, "v_a + 1", "field paths")
-            for bad in ("*v_a", "&v_a", "v_pair->v_x", "v_a = 2", "v_a++", "v_" + "a" * 512):
+            expect_value(dap, frame, "boxValue.pairValue.yValue", "12", "int64")
+            expect_rejected(dap, frame, "pairValue[0]", "index")
+            expect_value(dap, frame, "aValue", "1", "int64")
+            expect_value(dap, frame, "bValue", "2", "int64", "watch")
+            expect_value(dap, frame, "sumValue", "3", "int64")
+            expect_value(dap, frame, "okValue", "true", "bool")
+            expect_value(dap, frame, "color", "Color(2)", "Color")
+            expect_value(dap, frame, "pairValue.yValue", "12", "int64")
+            expect_rejected(dap, frame, "aValue + 1", "field paths")
+            for bad in ("*aValue", "&aValue", "pairValue->xValue", "aValue = 2", "aValue++", "v_" + "a" * 512):
                 expect_rejected(dap, frame, bad, "field paths")
-            for bad in ("v_box.missing.v_y", "v_box.v_pair.v_y()", "v_box.v_pair.v_y.extra"):
+            for bad in ("boxValue.missing.yValue", "boxValue.pairValue.yValue()", "boxValue.pairValue.yValue.extra"):
                 expect_rejected(dap, frame, bad, "unavailable")
             if dap.response(dap.send("readMemory", {"memoryReference": "0x0", "count": 1})).get("success"):
                 raise RuntimeError("client memory request accepted")
-            expect_rejected(dap, frame, "v_missing", "not a local")
-            stale = evaluate(dap, 999999, "v_a")
+            expect_rejected(dap, frame, "missingValue", "not a local")
+            stale = evaluate(dap, 999999, "aValue")
             if stale.get("success") or "no longer available" not in \
                     (stale.get("message") or ""):
                 raise RuntimeError("stale frame was not rejected cleanly: " + repr(stale))
@@ -293,14 +330,14 @@ def main():
             if not stack or stack[0].get("name") != "evaluate_probe.Counter.constructor":
                 raise RuntimeError("constructor stop was not reached: " + repr(stack))
             frame = stack[0]["id"]
-            expect_rejected(dap, old_frame, "v_a", "no longer available")
+            expect_rejected(dap, old_frame, "aValue", "no longer available")
             if dap.response(dap.send("variables", {"variablesReference": ref})).get("success"):
                 raise RuntimeError("stale variable reference accepted")
-            expect_rejected(dap, frame, "v_marker", "out of scope")
-            expect_rejected(dap, frame, "this.e_child.v_number", "null parent")
-            expect_value(dap, frame, "this.e_child", "null", "Child")
-            expect_value(dap, frame, "this.v_value", "10", "int64")
-            expect_value(dap, frame, "v_start", "10", "int64")
+            expect_rejected(dap, frame, "markerValue", "out of scope")
+            expect_value(dap, frame, "this.childData.numberValue", "0", "int64")
+            expect_value(dap, frame, "this.childData.numberValue", "0", "int64", "watch")
+            expect_value(dap, frame, "this.valueData", "10", "int64")
+            expect_value(dap, frame, "startValue", "10", "int64")
 
             dap.send("continue", {"threadId": thread})
             stopped = dap.event("stopped", timeout=60)
@@ -310,20 +347,30 @@ def main():
             if not stack or stack[0].get("name") != "evaluate_probe.main":
                 raise RuntimeError("main print stop was not reached: " + repr(stack))
             frame = stack[0]["id"]
-            expect_value(dap, frame, "s_counter.v_value", "11", "int64")
-            expect_value(dap, frame, "s_counter.e_child.v_number", "0", "int64", "watch")
+            expect_value(dap, frame, "counterOwner.valueData", "11", "int64")
+            expect_value(dap, frame, "counterOwner.childData.numberValue", "0", "int64", "watch")
             main_ref = dap.response(dap.send("scopes", {"frameId": frame}))["body"]["scopes"][0]["variablesReference"]
             main_vars = dap.response(dap.send("variables", {"variablesReference": main_ref}))["body"]["variables"]
-            if not any(v["name"] == "s_items" and v["type"] == "List<int64>" for v in main_vars):
+            if not any(v["name"] == "items" and v["type"] == "List<int64>" for v in main_vars):
                 raise RuntimeError("missing concrete list type")
-            expect_value(dap, frame, "s_counter.e_child.v_number", "0", "int64")
-            expect_value(dap, frame, "s_items[1]", "31", "int64")
-            expect_rejected(dap, frame, "s_items[2]", "bounds")
-            for index in ("-1", "4096", "1+1", "v_result", "999999999999999999999"):
-                expect_rejected(dap, frame, f"s_items[{index}]", "index")
-            expect_value(dap, frame, "v_result", "11", "int64")
-            expect_rejected(dap, frame, "s_counter.bump(5)", "field access")
-            expect_rejected(dap, frame, "s_counter.v_value = 99", "field access")
+            expect_value(dap, frame, "counterOwner.childData.numberValue", "0", "int64")
+            expect_value(dap, frame, "items[1]", "31", "int64")
+            path = "school.classes?.[0]?.students?.[2]?.report?.physicGrade"
+            expect_value(dap, frame, path, "42", "int64", "watch")
+            expect_value(dap, frame, path.replace("[2]", "[1]"), "42", "int64")
+            for index in ("[0]", "[2]"):
+                expect_rejected(dap, frame, path.replace(index, "[9]"), "bounds")
+            for name, value, kind in (("tiny", "-7", "int8"), ("wide", "4000000000", "uint32"),
+                                      ("bits", "false", "bool"), ("codes", "65", "char4"),
+                                      ("fractions", "1.5", "float32"), ("doubles", "-2.25", "float64")):
+                expect_value(dap, frame, name + "[0]", value, kind)
+                expect_rejected(dap, frame, name + "[1]", "bounds")
+            expect_rejected(dap, frame, "items[2]", "bounds")
+            for index in ("-1", "4096", "1+1", "resultValue", "999999999999999999999"):
+                expect_rejected(dap, frame, f"items[{index}]", "index")
+            expect_value(dap, frame, "resultValue", "11", "int64")
+            expect_rejected(dap, frame, "counterOwner.bump(5)", "field access")
+            expect_rejected(dap, frame, "counterOwner.valueData = 99", "field access")
 
             dap.send("continue", {"threadId": thread})
             outputs = []

@@ -1,4 +1,4 @@
 class Note {}
-class Cell<T : value> { T v_item; Note w_note; }
+class Cell<T : value> { T itemValue; weak Note noteView; }
 void send<T : message>() {}
 void main() { send<Cell<int64>>(); }

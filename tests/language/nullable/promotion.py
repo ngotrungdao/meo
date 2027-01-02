@@ -37,7 +37,7 @@ def projects(root, compiler, rows, baseline):
         if baseline:
             if row["baseline"] == "000":
                 continue
-            src.write_text(PREFIX + row["source"], encoding="utf8")
+            src.write_text(PREFIX + row.get("baselineSource", row["source"]), encoding="utf8")
             for code, cmd in zip(row["baseline"], (("check",), ("build",), ("build", "--debug"))):
                 invoke(app, compiler, *cmd, status=int(code))
         elif "error" in row:
@@ -57,19 +57,20 @@ def projects(root, compiler, rows, baseline):
     prior.verify("17")
     for row in rows:
         if "output" in row and (not baseline or row["baseline"] == "000"):
-            publish(row["source"], row["output"])
+            source = row.get("baselineSource", row["source"]) if baseline else row["source"]
+            publish(source, row["output"])
     if not baseline and len(rows) > len(QUICK):
-        # Imported module finals and signatures must retain nullable storage.
+        # Imported finals and signatures must preserve guarded lookup diagnostics.
         pkg = root / "options"
         (pkg / "src/options").mkdir(parents=True)
         (pkg / "meo.toml").write_text('[package]\nname="options"\nkind="library"\n', encoding="utf8")
         (pkg / "src/options/values.meo").write_text(
-            "module options; public final int64? v_none = null; "
-            "public int64? get() { return v_none; }", encoding="utf8")
+            "module options; public final int64 key = 5; "
+            "public int64 get() { return key; }", encoding="utf8")
         with (app / "meo.toml").open("a", encoding="utf8") as manifest:
             manifest.write('\n[dependencies]\noptions={path="../options"}\n')
-        imported = ("import options as opt;\nfinal bool v_empty = null == opt.v_none;\n"
-                    "void main() { int64 v_n = opt.get() ?? 7; print(v_empty); print(v_n); }")
+        imported = ("import options as opt;\nfinal bool emptyValue = opt.key == 5;\n"
+                    "void main() { own Map<int64,int64> values = new Map<int64,int64>(); int64 nValue = values[opt.get()] ?? 7; print(emptyValue); print(nValue); }")
         prior = publish(imported, "true\n7")
         src.write_text(PREFIX + imported.replace(" ?? 7", ""), encoding="utf8")
         prior.reject("imported", "expected non-null int64", 5)

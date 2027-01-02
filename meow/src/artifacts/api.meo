@@ -5,82 +5,82 @@ import std.hash;
 import std.json;
 import common;
 
-void eraseStage(string v_root, string v_name) {
-    common.require(v_name.startsWith(".stage-") && common.id(v_name.trimPrefix(".stage-") + v_name.trimPrefix(".stage-")), "invalid SDK stage name");
-    string v_path = paths.join(v_root, v_name); paths.relative(v_root, v_path); paths.identity(v_path);
-    List<string> s_entries = new List<string>(); List<string> w_entries = s_entries;
-    paths.walk(v_path, w_entries, 32, 4096, 1048576);
-    common.require(s_entries.count() == 0 || fs.readText(v_path + "/.meow-sdk-stage", 64) == "meow-sdk-stage-v1\n", "unowned SDK stage");
-    int64 v_i = s_entries.count();
-    while (v_i > 0) {
-        v_i = v_i - 1; string v_entry = s_entries[v_i];
-        string v_full = v_path + "/" + v_entry.trimSuffix("/"); paths.identity(v_full); paths.relative(v_path, v_full);
-        if (v_entry.endsWith("/")) { fs.removeDirectory(v_full); }
-        else if (v_entry != ".meow-sdk-stage") { fs.removeFile(v_full); }
+void eraseStage(string rootPath, string name) {
+    common.require(name.startsWith(".stage-") && common.id(name.trimPrefix(".stage-") + name.trimPrefix(".stage-")), "invalid SDK stage name");
+    string path = paths.join(rootPath, name); paths.relative(rootPath, path); paths.identity(path);
+    own List<string> entriesOwner = new List<string>(); weak List<string> entriesView = &entriesOwner;
+    paths.walk(path, entriesView, 32, 4096, 1048576);
+    common.require(entriesOwner.count() == 0 || fs.readText(path + "/.meow-sdk-stage", 64) == "meow-sdk-stage-v1\n", "unowned SDK stage");
+    int64 i = entriesOwner.count();
+    while (i > 0) {
+        i = i - 1; string entry = entriesOwner[i];
+        string full = path + "/" + entry.trimSuffix("/"); paths.identity(full); paths.relative(path, full);
+        if (entry.endsWith("/")) { fs.removeDirectory(full); }
+        else if (entry != ".meow-sdk-stage") { fs.removeFile(full); }
     }
-    if (fs.exists(v_path + "/.meow-sdk-stage")) { fs.removeFile(v_path + "/.meow-sdk-stage"); }
-    fs.removeDirectory(v_path);
+    if (fs.exists(path + "/.meow-sdk-stage")) { fs.removeFile(path + "/.meow-sdk-stage"); }
+    fs.removeDirectory(path);
 }
-void check(string v_root, string v_id) {
-    if (v_id == "") { return; }
-    common.require(common.id(v_id), "invalid SDK artifact identity");
-    string v_file = paths.join(v_root, v_id + ".bin"); paths.identity(v_file);
-    common.require(paths.linkCount(v_file) == 1 && hash.fileDigest(v_file, 268435456) == v_id, "SDK artifact changed");
+void check(string rootPath, string id) {
+    if (id == "") { return; }
+    common.require(common.id(id), "invalid SDK artifact identity");
+    string file = paths.join(rootPath, id + ".bin"); paths.identity(file);
+    common.require(paths.linkCount(file) == 1 && hash.fileDigest(file, 268435456) == id, "SDK artifact changed");
 }
 public class Publication {
-    final string v_root;
-    string v_output;
-    string v_active;
-    string v_rollback;
-    paths.TemporaryTree _e_stage;
-    constructor(string v_root, bool v_needed) {
-        this.v_root = v_root; this.v_output = ""; this.v_active = ""; this.v_rollback = "";
-        if (v_needed) {
-            bool v_new = !fs.exists(v_root); common.directory(v_root);
-            if (v_new) { fs.writeText(v_root + "/.meow-artifacts", "meow-artifacts-v1\n"); }
-            common.require(fs.readText(v_root + "/.meow-artifacts", 64) == "meow-artifacts-v1\n", "unowned SDK artifact directory");
-            if (fs.exists(v_root + "/current.json")) {
-                json.Document s_state = new json.Document(fs.readText(v_root + "/current.json", 4096), 4096, 32, 4);
-                json.Document w_state = s_state; json.Node w_obj = s_state.root();
-                common.require(s_state.integerAt(s_state.requireField(w_obj, "schema")) == 1, "unsupported SDK artifact state");
-                this.v_active = common.field(w_state, w_obj, "active"); this.v_rollback = common.field(w_state, w_obj, "rollback");
+    final string rootPath;
+    string output;
+    string active;
+    string rollback;
+    embed List<embed paths.TemporaryTree> _stages = new List<embed paths.TemporaryTree>();
+    constructor(string rootPath, bool needed) {
+        this.rootPath = rootPath; this.output = ""; this.active = ""; this.rollback = "";
+        if (needed) {
+            bool newValue = !fs.exists(rootPath); common.directory(rootPath);
+            if (newValue) { fs.writeText(rootPath + "/.meow-artifacts", "meow-artifacts-v1\n"); }
+            common.require(fs.readText(rootPath + "/.meow-artifacts", 64) == "meow-artifacts-v1\n", "unowned SDK artifact directory");
+            if (fs.exists(rootPath + "/current.json")) {
+                own json.Document stateOwner = new json.Document(fs.readText(rootPath + "/current.json", 4096), 4096, 32, 4);
+                weak json.Document stateView = &stateOwner; weak json.Node objView = stateOwner.root();
+                common.require(stateOwner.integerAt(stateOwner.requireField(objView, "schema")) == 1, "unsupported SDK artifact state");
+                this.active = common.field(stateView, objView, "active"); this.rollback = common.field(stateView, objView, "rollback");
             }
-            check(v_root, this.v_active); check(v_root, this.v_rollback);
-            List<string> s_files = new List<string>(); List<string> w_files = s_files;
-            fs.listDirectory(v_root, w_files, 256, 1048576);
-            for (string v_file in s_files) {
-                if (v_file.startsWith(".stage-")) { eraseStage(v_root, v_file); }
-                else if (v_file.endsWith(".bin") && common.id(v_file.trimSuffix(".bin"))) {
-                    if (v_file != this.v_active + ".bin" && v_file != this.v_rollback + ".bin") {
-                        paths.identity(v_root + "/" + v_file); fs.removeFile(v_root + "/" + v_file);
+            check(rootPath, this.active); check(rootPath, this.rollback);
+            own List<string> filesOwner = new List<string>(); weak List<string> filesView = &filesOwner;
+            fs.listDirectory(rootPath, filesView, 256, 1048576);
+            for (string file in filesOwner) {
+                if (file.startsWith(".stage-")) { eraseStage(rootPath, file); }
+                else if (file.endsWith(".bin") && common.id(file.trimSuffix(".bin"))) {
+                    if (file != this.active + ".bin" && file != this.rollback + ".bin") {
+                        paths.identity(rootPath + "/" + file); fs.removeFile(rootPath + "/" + file);
                     }
-                } else { common.require(v_file == ".meow-artifacts" || v_file == "current.json", "unknown SDK artifact entry"); }
+                } else { common.require(file == ".meow-artifacts" || file == "current.json", "unknown SDK artifact entry"); }
             }
-            this._e_stage = new paths.TemporaryTree(v_root);
-            string v_stage = this._e_stage?.v_path ?? throw common.Error("expired SDK stage");
-            fs.writeText(v_stage + "/.meow-sdk-stage", "meow-sdk-stage-v1\n");
-            this.v_output = v_stage + "/package.bin";
+            this._stages?.add(new paths.TemporaryTree(rootPath));
+            string stage = this._stages?.[0]?.pathValue ?? throw common.Error("expired SDK stage");
+            fs.writeText(stage + "/.meow-sdk-stage", "meow-sdk-stage-v1\n");
+            this.output = stage + "/package.bin";
         }
     }
     string commit() {
-        string v_file = this?.v_output ?? "";
-        common.require(v_file != "" && fs.kind(v_file) == fs.PathKind.File, "SDK provider did not produce the staged bundle");
-        paths.identity(v_file); common.require(paths.linkCount(v_file) == 1 && fs.size(v_file) <= 268435456, "SDK bundle limit or linked output");
-        NativeBuffer s_data = new NativeBuffer(fs.size(v_file)); NativeBuffer w_data = s_data;
-        int64 v_size = fs.readBytes(v_file, w_data); common.require(v_size == s_data.count(), "short SDK bundle read");
-        hash.Sha256 s_hash = new hash.Sha256(); s_hash.update(w_data, 0, v_size); string v_id = s_hash.finish();
-        string v_root = this?.v_root ?? ""; string v_target = v_root + "/" + v_id + ".bin";
-        if (fs.exists(v_target)) { check(v_root, v_id); } else { fs.saveBytes(v_target, w_data, v_size); }
-        string v_previous = this?.v_active ?? "";
-        if (v_previous == v_id) { return v_target; }
-        json.Writer s_out = new json.Writer(4096); s_out.beginObject(null); s_out.writeInteger("schema", 1);
-        s_out.writeString("active", v_id); s_out.writeString("rollback", v_previous); s_out.end();
-        fs.saveText(v_root + "/current.json", s_out.snapshot());
-        string v_obsolete = this?.v_rollback ?? "";
-        this?.v_active = v_id; this?.v_rollback = v_previous;
-        if (v_obsolete != "" && v_obsolete != v_id && v_obsolete != v_previous) {
-            check(v_root, v_obsolete); fs.removeFile(v_root + "/" + v_obsolete + ".bin");
+        string file = this?.output ?? "";
+        common.require(file != "" && fs.kind(file) == fs.PathKind.File, "SDK provider did not produce the staged bundle");
+        paths.identity(file); common.require(paths.linkCount(file) == 1 && fs.size(file) <= 268435456, "SDK bundle limit or linked output");
+        own NativeBuffer dataOwner = new NativeBuffer(fs.size(file)); weak NativeBuffer dataView = dataOwner;
+        int64 size = fs.readBytes(file, dataView); common.require(size == dataOwner.count(), "short SDK bundle read");
+        own hash.Sha256 hashOwner = new hash.Sha256(); hashOwner.update(dataView, 0, size); string id = hashOwner.finish();
+        string rootPath = this?.rootPath ?? ""; string target = rootPath + "/" + id + ".bin";
+        if (fs.exists(target)) { check(rootPath, id); } else { fs.saveBytes(target, dataView, size); }
+        string previous = this?.active ?? "";
+        if (previous == id) { return target; }
+        own json.Writer outOwner = new json.Writer(4096); outOwner.beginObject(); outOwner.writeInteger("schema", 1);
+        outOwner.writeString("active", id); outOwner.writeString("rollback", previous); outOwner.end();
+        fs.saveText(rootPath + "/current.json", outOwner.snapshot());
+        string obsolete = this?.rollback ?? "";
+        this?.active = id; this?.rollback = previous;
+        if (obsolete != "" && obsolete != id && obsolete != previous) {
+            check(rootPath, obsolete); fs.removeFile(rootPath + "/" + obsolete + ".bin");
         }
-        return v_target;
+        return target;
     }
 }

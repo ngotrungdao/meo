@@ -1,16 +1,16 @@
-int64 tổng(int64 v_số) {
-    return v_số;
+int64 tổng(int64 số) {
+    return số;
 }
 
-int64 tổng(int64 v_a, int64 v_b) {
-    return v_a + v_b;
+int64 tổng(int64 aValue, int64 bValue) {
+    return aValue + bValue;
 }
 
-string mô_tả({required int64 v_x, required int64 v_y}) {
-    return `(${v_x}, ${v_y})`;
+string mô_tả({required int64 xValue, required int64 yValue}) {
+    return `(${xValue}, ${yValue})`;
 }
 
-int64 giai_thừa(int64 v_n) {
-    if (v_n == 0) { return 1; }
-    return v_n * giai_thừa(v_n - 1);
+int64 giai_thừa(int64 nValue) {
+    if (nValue == 0) { return 1; }
+    return nValue * giai_thừa(nValue - 1);
 }

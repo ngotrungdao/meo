@@ -1,8 +1,8 @@
 alias Action = void Function();
 void safe() {}
 void pause() { yield(); }
-void cleanup(Action v_job) {
-    try {} finally { v_job(); }
+void cleanup(Action jobValue) {
+    try {} finally { jobValue(); }
 }
 void main() {
     cleanup(safe);

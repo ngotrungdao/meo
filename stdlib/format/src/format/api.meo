@@ -1,48 +1,48 @@
 module format;
 import std.text;
 
-public exception FormatError { string v_reason; }
-extern "C" atomic_safe int64 meoFormatDecimal(float64 v_value, int64 v_digits, int64 v_scientific, nativebuffer v_out);
+public exception FormatError { string reasonValue; }
+extern "C" atomic_safe int64 meoFormatDecimal(float64 valueData, int64 digitsValue, int64 scientificValue, nativebuffer outValue);
 
-string _decimal(float64 v_value, int64 v_digits, int64 v_mode) {
+string _decimal(float64 valueData, int64 digitsValue, int64 modeValue) {
     // Sign, at most 309 integral digits, point and 64 fractional digits.
-    NativeBuffer s_out = new NativeBuffer(384);
-    NativeBuffer w_out = s_out;
-    int64 v_n = 0;
-    unsafe { v_n = meoFormatDecimal(v_value, v_digits, v_mode, s_out); }
-    if (v_n < 0) { throw FormatError("nonfinite value or precision outside 0..64"); }
-    return text.decodeUtf8(w_out, 0, v_n);
+    own NativeBuffer outOwner = new NativeBuffer(384);
+    weak NativeBuffer outView = outOwner;
+    int64 nValue = 0;
+    unsafe { nValue = meoFormatDecimal(valueData, digitsValue, modeValue, outOwner); }
+    if (nValue < 0) { throw FormatError("nonfinite value or precision outside 0..64"); }
+    return text.decodeUtf8(outView, 0, nValue);
 }
 
-public string fixed(float64 v_value, int64 v_precision) { return _decimal(v_value, v_precision, 0); }
-public string scientific(float64 v_value, int64 v_precision) { return _decimal(v_value, v_precision, 1); }
+public string fixed(float64 valueData, int64 precisionValue) { return _decimal(valueData, precisionValue, 0); }
+public string scientific(float64 valueData, int64 precisionValue) { return _decimal(valueData, precisionValue, 1); }
 
-public string radix(int64 v_value, int64 v_base) {
-    if (v_base < 2 || v_base > 36) { throw FormatError("base outside 2..36"); }
-    NativeBuffer s_digits = new NativeBuffer(65);
-    NativeBuffer w_digits = s_digits;
-    int64 v_at = 65;
-    bool v_negative = v_value < 0;
-    if (!v_negative) { v_value = -v_value; }
+public string radix(int64 valueData, int64 baseValue) {
+    if (baseValue < 2 || baseValue > 36) { throw FormatError("base outside 2..36"); }
+    own NativeBuffer digitsOwner = new NativeBuffer(65);
+    weak NativeBuffer digitsView = digitsOwner;
+    int64 atValue = 65;
+    bool negativeValue = valueData < 0;
+    if (!negativeValue) { valueData = -valueData; }
     while (true) {
-        int64 v_digit = -(v_value % v_base);
-        v_at = v_at - 1;
-        if (v_digit < 10) { s_digits[v_at] = v_digit + 48; }
-        else { s_digits[v_at] = v_digit + 55; }
-        v_value = v_value / v_base;
-        if (v_value == 0) { break; }
+        int64 digitValue = -(valueData % baseValue);
+        atValue = atValue - 1;
+        if (digitValue < 10) { digitsOwner[atValue] = digitValue + 48; }
+        else { digitsOwner[atValue] = digitValue + 55; }
+        valueData = valueData / baseValue;
+        if (valueData == 0) { break; }
     }
-    if (v_negative) { v_at = v_at - 1; s_digits[v_at] = 45; }
-    return text.decodeUtf8(w_digits, v_at, 65 - v_at);
+    if (negativeValue) { atValue = atValue - 1; digitsOwner[atValue] = 45; }
+    return text.decodeUtf8(digitsView, atValue, 65 - atValue);
 }
 
-public string hex(int64 v_value) { return radix(v_value, 16); }
-public string binary(int64 v_value) { return radix(v_value, 2); }
+public string hex(int64 valueData) { return radix(valueData, 16); }
+public string binary(int64 valueData) { return radix(valueData, 2); }
 public enum Alignment { Left, Center, Right }
-public string align(string v_value, int64 v_width, string v_fill, Alignment v_side, int64 v_limit) {
-    if (v_side == Alignment.Center && v_width > v_value.codePointCount()) {
-        int64 v_mid = v_value.codePointCount() + (v_width - v_value.codePointCount()) / 2;
-        v_value = text.pad(v_value, v_mid, v_fill, true, v_limit);
+public string align(string valueData, int64 widthValue, string fill, Alignment side, int64 limitValue) {
+    if (side == Alignment.Center && widthValue > valueData.codePointCount()) {
+        int64 mid = valueData.codePointCount() + (widthValue - valueData.codePointCount()) / 2;
+        valueData = text.pad(valueData, mid, fill, true, limitValue);
     }
-    return text.pad(v_value, v_width, v_fill, v_side == Alignment.Right, v_limit);
+    return text.pad(valueData, widthValue, fill, side == Alignment.Right, limitValue);
 }

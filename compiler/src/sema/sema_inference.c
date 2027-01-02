@@ -89,6 +89,8 @@ static void merge_inferred_type(Type *slot, Type type, Expression *call) {
     if (type == INVALID)
         return;
     locate(call->token);
+    if (has_nullable_storage(type))
+        fail("resolve guarded value with ?? before generic inference");
     if (!value_type_candidate(type))
         fail("generic type arguments must be value types");
     if (*slot && *slot != type)

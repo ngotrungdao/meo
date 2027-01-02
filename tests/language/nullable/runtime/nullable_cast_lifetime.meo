@@ -1,53 +1,51 @@
 import std.console { print }; class Base {}
 class Item extends Base {
-    string v_name;
-    string name() { return this?.v_name ?? "missing"; }
+    string nameValue;
+    string name() { return this?.nameValue ?? "missing"; }
 }
-class Holder { Item e_item; }
+class Holder { embed Item itemChild = new Item(); }
 
-T copy<T : value>(T v_input) { return v_input; }
+T copy<T : value>(T inputValue) { return inputValue; }
 
 exception Missing {}
-string requiredName(string? v_name) {
-    if (v_name == null) { throw Missing(); }
-    return v_name;
+string requiredName(string nameValue) {
+    return nameValue;
 }
 
-void check(Base w_view, Holder w_owner, bool? v_flag) {
-    if (null == v_flag || !v_flag || !(w_view is Item)) {
+void check(weak Base viewData, weak Holder ownerView, bool hasFlag, bool flagValue) {
+    if (!hasFlag || !flagValue || !(viewData is Item)) {
         print("skip");
         return;
     }
-    Item w_checked = w_view as Item;
-    string? v_snapshot = w_view?.name();
-    if (v_snapshot == null) { return; }
-    Task<void> s_clear = async { w_owner?.e_item = null; };
-    await s_clear;
+    weak Item checked = viewData as Item;
+    string snapshotValue = viewData?.name() ?? throw Missing();
+    own Task<void> clearOwner = async { ownerView?.itemChild = new Item(); };
+    await clearOwner;
     // The promoted value survives independently. Neither typed view owns the item.
-    string v_copy = copy(v_snapshot);
-    print(v_copy);
-    print(w_checked == null);
-    print(w_view?.name() ?? "expired");
-    try { print(requiredName(w_view?.name())); }
-    catch (Missing v_missing) { print("absent"); }
-    print(!(w_view is Item));
-    print((w_view as? Item) == null);
+    string copyValue = copy(snapshotValue);
+    print(copyValue);
+    print(checked == null);
+    print(viewData?.name() ?? "expired");
+    try { print(requiredName(viewData?.name() ?? throw Missing())); }
+    catch (Missing missingValue) { print("absent"); }
+    print(!(viewData is Item));
+    print((viewData as? Item) == null);
     try {
-        Item w_again = w_view as Item;
+        weak Item againView = viewData as Item;
         print("unexpected");
-    } catch (InvalidCastException v_error) {
+    } catch (InvalidCastException errorValue) {
         print("caught");
     }
 }
 
 void main() {
-    Holder s_owner = new Holder();
-    Holder w_ref_owner = s_owner;
-    s_owner.e_item = new Item();
-    s_owner.e_item?.v_name = "kept" + " value";
-    print(requiredName(s_owner.e_item?.v_name));
-    Item w_view_item = s_owner.e_item;
-    check(w_view_item, w_ref_owner, null);
-    check(w_view_item, w_ref_owner, false);
-    check(w_view_item, w_ref_owner, true);
+    own Holder ownerData = new Holder();
+    weak Holder ref_owner = &ownerData;
+    ownerData.itemChild = new Item();
+    ownerData.itemChild?.nameValue = "kept" + " value";
+    print(requiredName(ownerData.itemChild?.nameValue ?? throw Missing()));
+    weak Item view_item = &ownerData.itemChild;
+    check(view_item, ref_owner, false, false);
+    check(view_item, ref_owner, true, false);
+    check(view_item, ref_owner, true, true);
 }

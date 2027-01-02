@@ -1,2 +1,2 @@
-class Box<T : unmanaged & numeric> { T v_value; }
-void main() { Box<bool> s_box = new Box<bool>(); }
+class Box<T : unmanaged & numeric> { T valueData; }
+void main() { own Box<bool> boxOwner = new Box<bool>(); }

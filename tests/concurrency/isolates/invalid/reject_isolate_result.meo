@@ -1,2 +1,2 @@
-class Managed { string v_text; }
-void main() { Isolate<Managed> s_bad = isolate { return null; }; }
+class Managed { string textValue2; }
+void main() { own Isolate<Managed> badOwner = isolate { return null; }; }

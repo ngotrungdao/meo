@@ -374,7 +374,7 @@ Binding *list_swap_argument(Expression *call, Binding *receiver) {
         !other || arg->next || arg->argument_label || other->type != WEAK ||
         other->list_type != receiver->list_type) {
         if (arg) locate(arg->token);
-        fail("swapContents requires two matching value lists and an explicit w_ argument");
+        fail("swapContents requires two matching value lists and an explicit weak local");
     }
     return other;
 }
@@ -918,13 +918,18 @@ void validate_functions(int require_main) {
                      function->name.text);
         }
         validate_parameters(function);
+        if (!function->owner && !function->struct_owner && !function->external &&
+            !function->generic_template && !function->generic_instance) {
+            StructType *result = struct_for_type(function->type);
+            if (result && result->boundary_record) result->operation_result = 1;
+        }
     }
     /* Check participation after resolving all channel and ABI signatures,
        including indirect uses through fields and collection elements. */
     for (StructType *s = meo_context->structs; s; s = s->next) {
-        if (s->boundary_record && !s->channel_payload && !s->library_depth && !s->reply_text_fields) {
+        if (s->boundary_record && !s->operation_result && !s->channel_payload && !s->library_depth && !s->reply_text_fields) {
             locate(s->name);
-            fail("record '%s' must be used by a channel, C export or c_reply text row", s->name.text);
+            fail("record '%s' must be used by a channel, C export or c_reply text row, or returned by a top-level function", s->name.text);
         }
     }
     unsigned next_reply = 0;

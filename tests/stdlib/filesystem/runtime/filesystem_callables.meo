@@ -12,32 +12,32 @@ alias ReadLimit = string Function(string, int64);
 alias Stat = void Function(string, weak FileInfo);
 
 void main() {
-    PathAction v_mkdir = createDirectory;
-    PathAction v_create = createFile;
-    Resize v_truncate = truncateFile;
-    TextAction v_write = writeText;
-    TextAction v_save = saveText;
-    TextAction v_rename = rename;
-    Read v_read = readText;
-    ReadLimit v_limited = readText;
-    Stat v_info = info;
-    PathAction v_remove = removeFile;
-    PathAction v_rmdir = removeDirectory;
-    v_mkdir("callable-dir");
-    v_create("callable-dir/file");
-    v_write("callable-dir/file", "hello");
-    print(v_read("callable-dir/file") ?? "missing");
-    print(v_limited("callable-dir/file", 10) ?? "missing");
-    v_truncate("callable-dir/file", 2);
-    FileInfo s_file = new FileInfo();
-    FileInfo w_file = s_file;
-    v_info("callable-dir/file", w_file);
-    print(s_file.v_size);
-    v_save("callable-dir/file", "saved");
-    v_rename("callable-dir/file", "callable-dir/moved");
-    print(v_read("callable-dir/moved") ?? "missing");
-    v_remove("callable-dir/moved");
-    v_rmdir("callable-dir");
-    try { v_read("missing-callable"); }
-    catch (FileError v_error) { print(v_error.v_operation); }
+    PathAction mkdir = createDirectory;
+    PathAction create = createFile;
+    Resize truncate = truncateFile;
+    TextAction write = writeText;
+    TextAction save = saveText;
+    TextAction renameValue = rename;
+    Read readValue = readText;
+    ReadLimit limited = readText;
+    Stat infoValue = info;
+    PathAction remove = removeFile;
+    PathAction rmdir = removeDirectory;
+    mkdir("callable-dir");
+    create("callable-dir/file");
+    write("callable-dir/file", "hello");
+    print(readValue("callable-dir/file") ?? "missing");
+    print(limited("callable-dir/file", 10) ?? "missing");
+    truncate("callable-dir/file", 2);
+    own FileInfo fileOwner = new FileInfo();
+    weak FileInfo fileView = &fileOwner;
+    infoValue("callable-dir/file", fileView);
+    print(fileOwner.sizeValue);
+    save("callable-dir/file", "saved");
+    renameValue("callable-dir/file", "callable-dir/moved");
+    print(readValue("callable-dir/moved") ?? "missing");
+    remove("callable-dir/moved");
+    rmdir("callable-dir");
+    try { readValue("missing-callable"); }
+    catch (FileError errorValue) { print(errorValue.operationValue); }
 }

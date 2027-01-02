@@ -1,73 +1,73 @@
 extern "C" void msdl_track();
 extern "C" void mn_track();
-extern "C" void gui_fault(int64 v_code);
-extern "C" void gui_live(int64 v_expected);
+extern "C" void gui_fault(int64 codeValue);
+extern "C" void gui_live(int64 expectedValue);
 extern "C" void gui_empty();
 extern "C" int64 gui_presented();
-extern "C" void gui_mark(int64 v_step);
+extern "C" void gui_mark(int64 stepValue);
 
 class Scene implements View {
-    void layout(Context w_ui, Input w_input) {
-        w_ui?.row(32, 0, 1);
-        w_ui?.button("Count", true);
+    void layout(weak Context uiView, weak Input inputView) {
+        uiView?.row(32, 0, 1);
+        uiView?.button("Count", true);
     }
 }
 void tracked() {
-    Session s_app = new Session("Tracked", 320, 240, true);
-    Scene s_scene = new Scene();
-    Scene w_scene = s_scene;
-    s_app.textInput(true);
-    Event s_event = new Event();
-    Event w_event = s_event;
-    s_event.assign(EventKind.Focus, 0, s_app.id(), 0, 0, 0, 0, false,
+    own Session app = new Session("Tracked", 320, 240, true);
+    own Scene sceneOwner = new Scene();
+    weak Scene scene = &sceneOwner;
+    app.textInput(true);
+    own Event eventOwner = new Event();
+    weak Event eventView = &eventOwner;
+    eventOwner.assign(EventKind.Focus, 0, app.id(), 0, 0, 0, 0, false,
                           "", 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, false);
-    int64 v_fail = 3;
-    while (v_fail > 0) {
-        unsafe { gui_fault(v_fail); }
-        try { s_app.frame(w_scene, w_event); throw GuiError("missing rejection"); }
-        catch (SdlError v_error) {
-            if (v_fail == 3 && v_error.v_detail != "denied upload") { rethrow; }
-            if (v_fail == 2 && v_error.v_detail != "denied presentation") { rethrow; }
-            if (v_fail == 1 && v_error.v_detail != "denied geometry") { rethrow; }
+    int64 failValue = 3;
+    while (failValue > 0) {
+        unsafe { gui_fault(failValue); }
+        try { app.frame(scene, eventView); throw GuiError("missing rejection"); }
+        catch (SdlError errorValue) {
+            if (failValue == 3 && errorValue.detail != "denied upload") { rethrow; }
+            if (failValue == 2 && errorValue.detail != "denied presentation") { rethrow; }
+            if (failValue == 1 && errorValue.detail != "denied geometry") { rethrow; }
         }
         unsafe {
-            if (v_fail == 3) { gui_live(0); } else { gui_live(1); }
+            if (failValue == 3) { gui_live(0); } else { gui_live(1); }
             if (gui_presented() != 0) { throw GuiError("partial present"); }
         }
-        v_fail = v_fail - 1;
+        failValue = failValue - 1;
     }
     unsafe { gui_fault(0); }
-    s_app.frame(w_scene, w_event);
+    app.frame(scene, eventView);
     unsafe { gui_live(1); gui_mark(0); }
-    s_app.frame(w_scene, w_event);
+    app.frame(scene, eventView);
     unsafe { gui_mark(1); gui_live(1); }
-    NativeBuffer s_strokes = new NativeBuffer(5);
-    NativeBuffer w_strokes = s_strokes;
-    s_strokes[0] = 1;
-    s_strokes[3] = 255;
-    s_strokes[4] = 255;
+    own NativeBuffer strokes = new NativeBuffer(5);
+    weak NativeBuffer strokesView = strokes;
+    strokes[0] = 1;
+    strokes[3] = 255;
+    strokes[4] = 255;
     unsafe { gui_fault(3); }
-    try { s_app.useStrokes(w_strokes, 65, 1, 65, 16); throw GuiError("missing font rejection"); }
-    catch (SdlError v_font) {
-        if (v_font.v_detail != "denied upload") { rethrow; }
+    try { app.useStrokes(strokesView, 65, 1, 65, 16); throw GuiError("missing font rejection"); }
+    catch (SdlError fontValue) {
+        if (fontValue.detail != "denied upload") { rethrow; }
     }
     unsafe { gui_live(1); gui_fault(0); }
-    s_app.useStrokes(w_strokes, 65, 1, 65, 16);
+    app.useStrokes(strokesView, 65, 1, 65, 16);
     unsafe { gui_live(1); }
-    NativeBuffer s_pixels = new NativeBuffer(64);
-    NativeBuffer w_pixels = s_pixels;
-    int64 v_sheet = s_app.upload(4, 4, w_pixels);
-    int64 v_first = s_app.subImage(v_sheet, 0, 0, 2, 2);
-    int64 v_second = s_app.subImage(v_sheet, 2, 2, 2, 2);
+    own NativeBuffer pixels = new NativeBuffer(64);
+    weak NativeBuffer pixelsView = pixels;
+    int64 sheet = app.upload(4, 4, pixelsView);
+    int64 firstValue = app.subImage(sheet, 0, 0, 2, 2);
+    int64 secondValue = app.subImage(sheet, 2, 2, 2, 2);
     unsafe { gui_live(2); }
-    s_app.removeSubImage(v_first);
+    app.removeSubImage(firstValue);
     unsafe { gui_live(2); }
-    s_app.recreate();
-    try { s_app.removeSubImage(v_second); throw GuiError("surviving region"); }
-    catch (UiError v_expired) { if (v_expired.v_code != -4) { rethrow; } }
-    s_app.frame(w_scene, w_event);
+    app.recreate();
+    try { app.removeSubImage(secondValue); throw GuiError("surviving region"); }
+    catch (UiError expiredValue) { if (expiredValue.codeValue != -4) { rethrow; } }
+    app.frame(scene, eventView);
     unsafe { gui_live(1); }
-    s_app.close();
+    app.close();
     unsafe { gui_empty(); }
 }
 void main() {

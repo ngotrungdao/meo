@@ -2,32 +2,32 @@ import std.console { print };
 import std.text;
 
 // Equivalent to a full match against [a-z]+[0-9]+.
-bool valid(string v_value) {
-    int64 v_size = v_value.byteLength();
-    NativeBuffer s_bytes = new NativeBuffer(v_size);
-    NativeBuffer w_bytes = s_bytes;
-    text.encodeUtf8(v_value, w_bytes, 0);
-    int64 v_at = 0;
-    while (v_at < v_size && s_bytes[v_at] >= 97 && s_bytes[v_at] <= 122) {
-        v_at = v_at + 1;
+bool valid(string valueData) {
+    int64 sizeValue = valueData.byteLength();
+    own NativeBuffer bytesOwner = new NativeBuffer(sizeValue);
+    weak NativeBuffer bytesView = bytesOwner;
+    text.encodeUtf8(valueData, bytesView, 0);
+    int64 atValue = 0;
+    while (atValue < sizeValue && bytesOwner[atValue] >= 97 && bytesOwner[atValue] <= 122) {
+        atValue = atValue + 1;
     }
-    if (v_at == 0 || v_at == v_size) { return false; }
-    while (v_at < v_size && s_bytes[v_at] >= 48 && s_bytes[v_at] <= 57) {
-        v_at = v_at + 1;
+    if (atValue == 0 || atValue == sizeValue) { return false; }
+    while (atValue < sizeValue && bytesOwner[atValue] >= 48 && bytesOwner[atValue] <= 57) {
+        atValue = atValue + 1;
     }
-    return v_at == v_size;
+    return atValue == sizeValue;
 }
 
 void main() {
-    string v_input = "red,green,blue";
-    int64 v_total = 0;
-    int64 v_i = 0;
-    while (v_i < 32) {
-        int64 v_at = v_input.indexOf("green");
-        text.Tokens s_parts = new text.Tokens(v_input, text.SplitMode.Delimiter, ",", 3, 64);
-        v_total = v_total + v_at + s_parts.count() + s_parts.at(1).byteLength();
-        if (valid("alpha42") && !valid("a42x")) { v_total = v_total + 1; }
-        v_i = v_i + 1;
+    string inputValue = "red,green,blue";
+    int64 total = 0;
+    int64 iValue = 0;
+    while (iValue < 32) {
+        int64 atValue = inputValue.indexOf("green");
+        own text.Tokens parts = new text.Tokens(inputValue, text.SplitMode.Delimiter, ",", 3, 64);
+        total = total + atValue + parts.count() + parts.at(1).byteLength();
+        if (valid("alpha42") && !valid("a42x")) { total = total + 1; }
+        iValue = iValue + 1;
     }
-    print(v_total);
+    print(total);
 }

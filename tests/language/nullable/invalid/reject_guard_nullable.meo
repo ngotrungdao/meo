@@ -1,2 +1,3 @@
-int64 value(bool v_flag, int64? v_n) { if (v_flag) { if (v_n == null) { return 0; } } return v_n; }
+class Cell { int64 valueData; }
+int64 value(bool flagValue, weak Cell nValue) { if (flagValue) { if (nValue == null) { return 0; } } return nValue?.valueData; }
 void main() {}

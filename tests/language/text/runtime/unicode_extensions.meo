@@ -1,5 +1,5 @@
 exception Mismatch {}
-void check(bool v_pass) { if (!v_pass) { throw Mismatch(); } }
+void check(bool pass) { if (!pass) { throw Mismatch(); } }
 
 void main() {
     check("𖺠".toLower() == "𖺻");

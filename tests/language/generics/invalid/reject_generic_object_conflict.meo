@@ -1,8 +1,8 @@
 class Note {}
 class Other {}
-bool absent<T : object>(T w_item, T w_other) { return w_item == null && w_other == null; }
+bool absent<T : object>(weak T itemView, weak T otherView) { return itemView == null && otherView == null; }
 void main() {
-    Note w_note;
-    Other w_other;
-    absent(w_note, w_other);
+    weak Note noteView;
+    weak Other otherView;
+    absent(noteView, otherView);
 }

@@ -74,15 +74,15 @@ def projects(root, compiler, rows, baseline):
         invoke(root, compiler, "create", "lib", "store")
         library = pkg / "src/store/main.meo"
         library.write_text("module store; public class Cache<T : value> { "
-                           "static List<T> s_items = new List<T>(); "
-                           "static void put(T v_x) { Cache<T>.s_items.add(v_x); } }",
+                           "static own List<T> items = new List<T>(); "
+                           "static void put(T xValue) { Cache<T>.items.add(xValue); } }",
                            encoding="utf8")
         with (app / "meo.toml").open("a", encoding="utf8") as manifest:
             manifest.write('\n[dependencies]\nstore={path="../store"}\n')
         program = ('import store as st;\nvoid main() { st.Cache<int64>.put(7); '
-                   'print(st.Cache<int64>.s_items[0]); }')
+                   'print(st.Cache<int64>.items[0]); }')
         prior = publish(program, "7")
-        src.write_text(PREFIX + program.replace("put(7)", 's_items.add("bad")'), encoding="utf8")
+        src.write_text(PREFIX + program.replace("put(7)", 'items.add("bad")'), encoding="utf8")
         prior.reject("imported", "expected int64, got string", 4)
         prior.verify("7")
         publish(program, "7")
@@ -93,7 +93,7 @@ def projects(root, compiler, rows, baseline):
 def library_rollback(pkg, compiler, src):
     from tests.support.native import published
     valid = ('module store;\nexport "C" int64 countItems() { '
-             'List<int64> s_list=new List<int64>(); s_list.add(1); return s_list.count(); }')
+             'own List<int64> listOwner=new List<int64>(); listOwner.add(1); return listOwner.count(); }')
     src.write_text(valid, encoding="utf8")
     invoke(pkg, compiler, "build")
     before = published(pkg)
@@ -110,15 +110,15 @@ def library_rollback(pkg, compiler, src):
 def editor(app, compiler, src):
     from tests.interop.providers.native_analysis_tests import _server, _edit, test_uri
     uri = test_uri(src)
-    body = PREFIX + ('class Cache<T : value> { static List<T> s_items = new List<T>(); '
-                     'static void put(T v_x) { Cache<T>.s_items.add(v_x); } }\n'
+    body = PREFIX + ('class Cache<T : value> { static own List<T> items = new List<T>(); '
+                     'static void put(T xValue) { Cache<T>.items.add(xValue); } }\n'
                      'void main() { Cache<int64>.put(1); }')
     with _server(compiler, app, None) as client:
         _edit(client, uri, 1, body)
-        bad = body.replace("add(v_x)", 'add("bad")')
+        bad = body.replace("add(xValue)", 'add("bad")')
         _edit(client, uri, 2, bad, "list element: expected int64, got string", '"bad"')
         _edit(client, uri, 3, body)
-        wrong = body.replace("put(1)", 's_items.add(null)')
+        wrong = body.replace("put(1)", 'items.add(null)')
         _edit(client, uri, 4, wrong, "list element: cannot assign null to int64", "null")
         _edit(client, uri, 5, body)
 

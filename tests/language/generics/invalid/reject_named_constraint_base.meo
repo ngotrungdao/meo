@@ -1,7 +1,7 @@
 import std.console { print }; class Base {}
 class Other {}
-bool accept<T : Base>(T w_item) { return w_item == null; }
+bool accept<T : Base>(weak T itemView) { return itemView == null; }
 void main() {
-    Other s_other = new Other();
-    print(accept(s_other));
+    own Other otherOwner = new Other();
+    print(accept(otherOwner));
 }

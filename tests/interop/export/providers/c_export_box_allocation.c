@@ -3,7 +3,7 @@
 int main(void) {
     const unsigned char key[] = "key";
     const int64_t ids[] = {1};
-    meo_t626f78_m626f78_s426f78_f655f6d6170_0_pair entries[] = {{{key, 3}, {ids, 1}}};
+    meo_t626f78_m626f78_s426f78_f6d61704368696c64_0_pair entries[] = {{{key, 3}, {ids, 1}}};
     MeoLibraryStringView names[] = {{key, 3}};
     meo_p3_box_struct_Box input = {8, {{key, 3}, 'A'}, {names, 1, 1}, {entries, 1, 1}};
     for (size_t failure = 1; failure < 512; ++failure) {
@@ -19,7 +19,7 @@ int main(void) {
             if ((status != MEO_LIBRARY_FAILED && status != MEO_LIBRARY_FATAL) ||
                 result.data || result._token || counts.data || counts._token ||
                 counts.length || counts.element_size) return 2;
-        } else if (status || !result.data || result.data->v_id != 9 ||
+        } else if (status || !result.data || result.data->idValue != 9 ||
                    meo_p3_box_struct_release_meo_t626f78_m626f78_s426f78(ctx, &result) ||
                    meo_p3_box_array_release_int32(ctx, &counts)) return 3;
         if (meo_p3_box_context_destroy(ctx) || live) return 4;

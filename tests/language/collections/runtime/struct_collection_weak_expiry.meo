@@ -2,30 +2,30 @@ import std.console { print };
 class Session {}
 
 class Summary {
-    List<embed Set<string>> e_groups;
-    constructor() { this.e_groups = new List<embed Set<string>>(); }
+    embed List<embed Set<string>> groups;
+    constructor() { this.groups = new List<embed Set<string>>(); }
 }
 
 void main() {
-    Map<weak Session, embed List<int32>> s_rows =
+    own Map<weak Session, embed List<int32>> rowsOwner =
         new Map<weak Session, embed List<int32>>();
-    Map<weak List<int32>, embed Summary> s_summaries =
+    own Map<weak List<int32>, embed Summary> summaries =
         new Map<weak List<int32>, embed Summary>();
-    List<int32> w_rows;
+    weak List<int32> rowsView;
     {
-        Session s_session = new Session();
-        Session w_session = s_session;
-        s_rows.insert(w_session, new List<int32>());
-        w_rows = s_rows[s_session];
-        w_rows?.add(1);
+        own Session session = new Session();
+        weak Session sessionView = &session;
+        rowsOwner.insert(sessionView, new List<int32>());
+        rowsView = &rowsOwner[&session];
+        rowsView?.add(1);
 
-        s_summaries.insert(w_rows, new Summary());
-        Summary w_summary = s_summaries[w_rows];
-        w_summary?.e_groups?.add(new Set<string>());
-        w_summary?.e_groups?.[0]?.add("ready");
-        Summary s_saved = new Summary.copy(w_summary) ?? new Summary();
-        w_summary?.e_groups?.clear();
-        print(s_saved.e_groups?.[0]?.contains("ready") ?? false);
+        summaries.insert(rowsView, new Summary());
+        weak Summary summary = &summaries[rowsView];
+        summary?.groups?.add(new Set<string>());
+        summary?.groups?.[0]?.add("ready");
+        own Summary savedOwner = new Summary.copy(summary) ?? new Summary();
+        summary?.groups?.clear();
+        print(savedOwner.groups?.[0]?.contains("ready") ?? false);
     }
-    print(w_rows == null && s_rows.isEmpty() && s_summaries.isEmpty());
+    print(rowsView == null && rowsOwner.isEmpty() && summaries.isEmpty());
 }

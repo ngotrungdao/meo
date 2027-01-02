@@ -22,11 +22,11 @@ import helpers as second;
 import helpers;
 import std.console as io;
 import std.console { print };
-T deferred<T : value>(T v_arg) {
-    lib.Point s_temp = new lib.Point(1);
-    lib.Point w_temp = s_temp;
-    string v_desc = `lib literal ${lib.amount(w_temp)}`;
-    return v_arg;
+T deferred<T : value>(T argValue) {
+    own lib.Point temp = new lib.Point(1);
+    weak lib.Point tempView = &temp;
+    string descValue = `lib literal ${lib.amount(tempView)}`;
+    return argValue;
 }
 void main() {
     outer: while (true) {
@@ -36,30 +36,30 @@ void main() {
         }
     }
     outer: while (false) { break outer; }
-    string v_name = "break outer;";
+    string nameValue = "break outer;";
     // continue outer;
-    int64 v_đếm = lib.add(v_delta = 2);
-    int64 v_second = other();
-    print(v_đếm + v_second);
-    lib.Point s_point = new lib.Point(3);
-    lib.Point w_point = s_point;
-    int64 v_result = second.amount(w_point);
-    string v_desc = `lib literal ${lib.amount(w_point)}`;
-    // lib.add and v_đếm stay in this comment
-    io.print("lib.add v_đếm");
+    int64 đếm = lib.add(deltaValue = 2);
+    int64 secondValue = other();
+    print(đếm + secondValue);
+    own lib.Point pointOwner = new lib.Point(3);
+    weak lib.Point pointView = &pointOwner;
+    int64 resultValue = second.amount(pointView);
+    string descValue = `lib literal ${lib.amount(pointView)}`;
+    // lib.add and đếm stay in this comment
+    io.print("lib.add đếm");
 }
 """
 HELPER = """module helpers;
-public class Point { int64 v_x; constructor(int64 v_n) { this.v_x = v_n; } }
-public int64 amount(Point w_p) { return w_p?.v_x ?? 0; }
-public int64 add({int64 v_delta}) { return v_delta + 1; }
-int64 taken(int64 v_x) { return v_x; }
+public class Point { int64 xValue; constructor(int64 nValue) { this.xValue = nValue; } }
+public int64 amount(weak Point pView) { return pView?.xValue ?? 0; }
+public int64 add({int64 deltaValue}) { return deltaValue + 1; }
+int64 taken(int64 xValue) { return xValue; }
 """
 OTHER = """module rename_demo;
 import helpers { add };
 import helpers as lib;
-int64 same(lib.Point w_p) { return lib.amount(w_p); }
-int64 other() { return add(v_delta = 4); }
+int64 same(weak lib.Point pView) { return lib.amount(pView); }
+int64 other() { return add(deltaValue = 4); }
 """
 UNRELATED = """module unrelated;
 int64 add() { return 55; }
@@ -140,8 +140,8 @@ def test_project(exe, root):
         label = preview(rename("main", "outer;", "vòng"), "outer", "vòng")
         assert label == {"main": label_text.replace("outer", "vòng", 3)}, label
         assert preview(rename("main", "outer:", "vòng"), "outer", "vòng") == label
-        assert preview(rename("main", "outer:", "v_name"), "outer", "v_name") == {
-            "main": label_text.replace("outer", "v_name", 3)}
+        assert preview(rename("main", "outer:", "nameValue"), "outer", "nameValue") == {
+            "main": label_text.replace("outer", "nameValue", 3)}
         for invalid in ("inner", "while", "bad name", "٣bad"):
             rename("main", "outer:", invalid, rejected=True)
         doc = {"uri": uri["main"]}
@@ -182,15 +182,18 @@ def test_project(exe, root):
         assert edited == {"main": sources["main"].replace("lib.add", "lib.cộng", 1),
                           "helper": HELPER.replace("add", "cộng"),
                           "other": OTHER.replace("add", "cộng")}, edited
-        local = preview(rename("main", "v_đếm", "v_count"), "v_đếm", "v_count")
-        assert local == {"main": sources["main"].replace("v_đếm", "v_count", 2)}
-        named = preview(rename("helper", "v_delta", "v_step"), "v_delta", "v_step")
-        assert named == {key: sources[key].replace("v_delta", "v_step") for key in edited}, named
-        for name in ["if", "٣abc", "has space", "_add", "s_add", "taken", ""]:
+        local = preview(rename("main", "đếm", "countValue"), "đếm", "countValue")
+        assert local == {"main": sources["main"].replace("đếm", "countValue", 2)}
+        named = preview(rename("helper", "deltaValue", "stepValue"), "deltaValue", "stepValue")
+        assert named == {key: sources[key].replace("deltaValue", "stepValue") for key in edited}, named
+        for name in ["if", "٣abc", "has space", "_add", "taken", ""]:
             rename("main", "add(", name, rejected=True)
-        for name in ["s_count", "_v_count", "v_second"]:
-            rename("main", "v_đếm", name, rejected=True)
-        for token in ["print(", "main()", "add and", "add v_"]:
+        for name in ["count", "countOwner"]:
+            assert preview(rename("main", "đếm", name), "đếm", name) == {
+                "main": sources["main"].replace("đếm", name, 2)}
+        for name in ["_count", "secondValue"]:
+            rename("main", "đếm", name, rejected=True)
+        for token in ["print(", "main()", "add and", "add đếm"]:
             rename("main", token, rejected=True)
         assert not update("helper", HELPER + "public int64 add() { return 4; }\n")
         assert "ambiguous" in rename("main", "add(", rejected=True)["message"]
@@ -217,7 +220,7 @@ def test_project(exe, root):
         for key, text in state.items():
             files[key].write_bytes(text.encode())
         run = subprocess.run([exe, "run"], cwd=root, capture_output=True)
-        assert run.returncode == 0 and run.stdout.decode().splitlines() == ["8", "lib.add v_đếm"], run
+        assert run.returncode == 0 and run.stdout.decode().splitlines() == ["8", "lib.add đếm"], run
 
 
 def test_native_aliases(exe, work):
@@ -237,13 +240,13 @@ int plain(int value) { return value + 1; }
     path = root / "src/aliases/main.meo"
     source = """module aliases;
 import std.console { print };
-extern "C" struct Sample as "struct VendorPoint" { c_int v_x as "x"; }
+extern "C" struct Sample as "struct VendorPoint" { c_int xValue as "x"; }
 extern "C" struct Opaque;
-extern "C" c_int readPoint(Sample v_point) as "vendor_read";
-extern "C" c_int plain(c_int v_value);
+extern "C" c_int readPoint(Sample pointValue) as "vendor_read";
+extern "C" c_int plain(c_int valueData);
 void main() {
-    Sample v_point = Sample(8);
-    unsafe { print(plain(readPoint(v_point))); }
+    Sample pointValue = Sample(8);
+    unsafe { print(plain(readPoint(pointValue))); }
 }
 """
     path.write_bytes(source.encode())
@@ -262,7 +265,7 @@ void main() {
             assert "error" in request(needle), needle
             assert "error" in request(needle, "unrelated"), needle
         for version, (needle, old, new) in enumerate([
-            ("readPoint(v_point)", "readPoint", "sampleValue"),
+            ("readPoint(pointValue)", "readPoint", "sampleValue"),
             ("Sample as", "Sample", "LocalPoint"),
         ], 2):
             assert request(needle)["result"]["placeholder"] == old

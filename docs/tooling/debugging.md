@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** command reference · **Owner:** developer tools
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Inspect ordinary values and explicit status fields. Watch weak expiry and replacement separately from an unavailable channel payload. The earlier examples below describe the Phase 47 baseline.
+
 Build the [debug profile](cli.md) with `meo build --debug`. Check
 `meo debug --adapter-path` and the [debugger prerequisites](../getting-started/installation.md#debugger-prerequisites).
 For interactive use, open the project in [VS Code](vscode.md), set a
@@ -22,6 +24,14 @@ breakpoint on an executable line and start the Meo debug configuration.
    an adapter issue. Preserve the first diagnostic.
 
 ## Adapter boundary
+
+Watch expressions can read fixed-width scalar elements of a strong local
+list using a decimal index from 0 through 4095. The debugger checks the
+live count and storage width. Strings have a separate
+layout and cannot be read through this scalar shortcut. For an embedded
+object list, continue through the element to a mapped field, for example
+`display.badges?.[0]?.numberValue`. Watches cannot invoke custom getters
+or evaluate arbitrary index expressions.
 
 With ownership inspection enabled (`MEO_DEBUG_OWNERSHIP=1`), a strong
 closure local exposes its environment owner and captured snapshots.

@@ -6,51 +6,51 @@ import std.process;
 import std.console { print };
 
 class Counter implements gui.View {
-    int64 v_count;
+    int64 count;
 
-    void layout(ui.Context w_ui, gui.Input w_input) {
-        int64 v_value = this?.v_count ?? 0;
-        w_ui?.row(38, 0, 1);
-        w_ui?.alignedLabel(`Count ${v_value}`, ui.Alignment.Center);
-        w_ui?.row(36, 0, 2);
-        if (w_ui?.focusButton(1, "Add", true) == true ||
-            (w_ui?.focusId() == 0 && (w_input?.v_key ?? throw gui.GuiError("expired input")) == 32)) {
-            this?.v_count = v_value + 1;
+    void layout(weak ui.Context context, weak gui.Input input) {
+        int64 value = this?.count ?? 0;
+        context?.row(38, 0, 1);
+        context?.alignedLabel(`Count ${value}`, ui.Alignment.Center);
+        context?.row(36, 0, 2);
+        if ((context?.focusButton(1, "Add", true) ?? false) ||
+            ((context?.focusId() ?? -1) == 0 && (input?.keyValue ?? throw gui.GuiError("expired input")) == 32)) {
+            this?.count = value + 1;
         }
-        if (w_ui?.focusButton(2, "Reset", v_value != 0) == true) {
-            this?.v_count = 0;
+        if ((context?.focusButton(2, "Reset", value != 0) ?? false)) {
+            this?.count = 0;
         }
-        w_ui?.row(30, 0, 1);
-        w_ui?.label("Tab to move. Esc to exit.");
+        context?.row(30, 0, 1);
+        context?.label("Tab to move. Esc to exit.");
     }
 }
 
-void runCounter(bool v_demo) {
-    Counter s_view = new Counter();
-    Counter w_view = s_view;
-    NativeBuffer s_text = new NativeBuffer(4096);
-    NativeBuffer w_text = s_text;
-    gui.Session s_app = new gui.Session("Meow Counter", 400, 200, false);
+void runCounter(bool demo) {
+    own Counter counter = new Counter();
+    weak Counter view = &counter;
+    own NativeBuffer buffer = new NativeBuffer(4096);
+    weak NativeBuffer textView = buffer;
+    own gui.Session app = new gui.Session("Meow Counter", 400, 200, false);
     try {
-        s_app.theme(false);
-        bool v_redraw = true;
+        app.theme(false);
+        bool redraw = true;
         while (true) {
-            int64 v_wait = 80;
-            if (v_redraw) { v_wait = 0; }
-            sdl.Event s_event = new sdl.Event();
-            sdl.Event w_event = s_event;
-            s_app.nextEvent(v_wait, w_text, w_event);
-            if (!v_redraw && s_event.v_kind == sdl.EventKind.None) { continue; }
-            if (s_event.v_kind == sdl.EventKind.KeyDown && s_event.v_key == 27) { break; }
-            v_redraw = s_event.v_kind != sdl.EventKind.None;
-            if (!s_app.frame(w_view, w_event)) { break; }
-            if (v_demo) { break; }
+            int64 waitMs = 80;
+            if (redraw) { waitMs = 0; }
+            own sdl.Event event = new sdl.Event();
+            weak sdl.Event eventView = &event;
+            app.nextEvent(waitMs, textView, eventView);
+            if (!redraw && event.kindValue == sdl.EventKind.None) { continue; }
+            if (event.kindValue == sdl.EventKind.KeyDown && event.keyValue == 27) { break; }
+            redraw = event.kindValue != sdl.EventKind.None;
+            if (!app.frame(view, eventView)) { break; }
+            if (demo) { break; }
         }
-    } finally { s_app.close(); }
+    } finally { app.close(); }
 }
 
 void main() {
-    bool v_demo = process.argumentAt(0) == "--demo";
-    runCounter(v_demo);
-    if (v_demo) { print("counter ready"); }
+    bool demo = process.argumentOr(0, "") == "--demo";
+    runCounter(demo);
+    if (demo) { print("counter ready"); }
 }

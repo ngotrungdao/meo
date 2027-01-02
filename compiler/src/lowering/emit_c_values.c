@@ -210,6 +210,9 @@ const char *emit_c_lowering_acquire_weak(EmitCContext *ctx, Expression *e, Class
     if (!e || emit_c_is_null(e))
         return "NULL";
     Binding *source = checked_reference_source(e, expected, list_type);
+    /* Destination owns the acquisition and its unwind entry. */
+    if (e->kind == PROJECT_WEAK)
+        return emit_c_lowering_acquire_weak(ctx, e->left, expected, list_type);
     if (source->type == OBJECT) {
         const char *owner = e->kind == VARIABLE ? emit_c_name("meo_v_", e->token.text) :
                             emit_c_lowering_lower(ctx, e, OBJECT).code;

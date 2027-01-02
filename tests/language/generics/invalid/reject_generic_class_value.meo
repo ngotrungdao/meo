@@ -1,2 +1,2 @@
-class Owner<T : object> { T e_note; }
-void main() { Owner<int64> s_owner = new Owner<int64>(); }
+class Owner<T : object> { embed T noteChild; }
+void main() { own Owner<int64> ownerData = new Owner<int64>(); }

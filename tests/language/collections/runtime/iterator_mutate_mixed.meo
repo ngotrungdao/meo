@@ -1,25 +1,25 @@
 interface Snapshot iterates CopyCursor {}
 class Source implements Snapshot iterates LiveCursor {
-    int64 v_size;
+    int64 sizeValue;
 }
 class LiveCursor {
-    Source w_live;
-    constructor(Source w_source) { this.w_live = w_source; }
+    weak Source liveView;
+    constructor(weak Source sourceView) { this.liveView = sourceView; }
     bool moveNext() { return true; }
-    int64 current() { return this?.w_live?.v_size ?? 0; }
+    int64 current() { return this?.liveView?.sizeValue ?? 0; }
 }
 class CopyCursor {
-    int64 v_copy;
-    constructor(Snapshot w_source) {}
+    int64 copyValue;
+    constructor(weak Snapshot sourceView) {}
     bool moveNext() { return true; }
-    int64 current() { return this?.v_copy; }
+    int64 current() { return this?.copyValue; }
 }
 void main() {
-    Source s_source = new Source();
-    Snapshot w_copy = s_source;
-    for (int64 v_live in s_source) {
-        for (int64 v_copy in w_copy) {
-            s_source.v_size = 1;
+    own Source sourceOwner = new Source();
+    weak Snapshot copyView = &sourceOwner;
+    for (int64 live in sourceOwner) {
+        for (int64 copyValue in copyView) {
+            sourceOwner.sizeValue = 1;
             break;
         }
         break;

@@ -2,10 +2,11 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — All scalar widths, strings, enums and flags have ordinary values only. Choose explicit conversion outcomes instead of using an invalid number as a sentinel.
+
 ## Primitive type names
 
-The following ordinary scalar types are implemented, including nullable forms
-where applicable, along with the built-in `string` type:
+The following ordinary scalar types are implemented along with the built-in `string` type:
 
 - Boolean: `bool` (1 byte)
 - Signed integers: `int8`, `int16`, `int32`, `int64`
@@ -56,7 +57,7 @@ Integer magnitudes may use `0x` or `0X` for hexadecimal and `0b` or
 `0B` for binary. Require at least one digit in that base. Hexadecimal
 letters are case insensitive. Prefixed magnitudes must fit uint64 before
 contextual conversion. A minus sign remains a separate unary operator.
-For example, `int8 v_min = -0x80;` is valid and `int8 v_bad = 0x80;`
+For example, `int8 min = -0x80;` is valid and `int8 badValue = 0x80;`
 exceeds the positive range.
 
 A single ASCII underscore may separate adjacent digits of the same digit
@@ -74,10 +75,10 @@ Explicit conversion methods provide the source/target combinations described
 here for non-null integer, floating-point, and `char4` values. Integer targets
 are `Int8`, `Int16`, `Int32`, `Int64`, `UInt8`, `UInt16`, `UInt32`, `UInt64`,
 and `Char4`; use either
-`toTarget()` or `tryToTarget()`, for example `v_value.toUInt64()` and
-`v_value.tryToChar4()`. `toTarget()` returns the value or throws the catchable
+`toTarget()` or `tryToTarget()`, for example `valueData.toUInt64()` and
+`valueData.tryToChar4()`. `toTarget()` returns the value or throws the catchable
 `ConversionError` when it cannot represent the result; `tryToTarget()` returns
-a nullable result, using `null` on failure. The target suffixes are written
+a transient result. Resolve failure with `??` or `?? throw`. The target suffixes are written
 exactly as listed above, so the methods include `toInt8()`, `toUInt64()`,
 `toChar4()` and the corresponding `tryToInt8()`, `tryToUInt64()`,
 `tryToChar4()` forms. `bool` is not numeric and has no numeric conversion
@@ -153,17 +154,17 @@ enum Status : uint8 {
 }
 
 void main() {
-    Status v_status;
-    print(v_status == Status.Ready);
+    Status statusValue;
+    print(statusValue == Status.Ready);
     print(Status.count);
     print(Status.Ready.name());
-    for (Status v_member in Status) {
-        print(v_member.name());
+    for (Status memberValue in Status) {
+        print(memberValue.name());
     }
 }
 ```
 
-The first declared member is the default value. Nullable enums use `Status?`. `Status.fromInt64(value)` validates and returns an enum or raises `EnumConversionError`; `Status.tryFromInt64(value)` returns a nullable enum. `value.toInt64()` and `value.name()` provide conversions and name lookup. Enum members are stored in immutable static metadata; iteration follows declaration order and does not allocate.
+The first declared member is the default value. `Status.fromInt64(value)` validates and returns an enum or raises `EnumConversionError`; `Status.tryFromInt64(value)` requires a fallback on failure. `value.toInt64()` and `value.name()` provide conversions and name lookup. Enum members are stored in immutable static metadata; iteration follows declaration order and does not allocate.
 
 ### Flags
 
@@ -176,8 +177,8 @@ flags Permission : uint32 {
     Execute = 8
 }
 
-Permission v_access = Permission.Read | Permission.Write;
-print(v_access.has(Permission.Read));
+Permission access = Permission.Read | Permission.Write;
+print(access.has(Permission.Read));
 ```
 
 The optional unsigned backing type defaults to `uint32`; `uint8`, `uint16`, `uint32`, and `uint64` are supported. Each member is a unique, nonzero power of two. Automatic values start at one and double the preceding member's value, including after an explicit value; overflow is an error. `Permission.none` is zero and `Permission.all` contains all declared bits. Both names are reserved, and default initialization yields `none`.
@@ -197,7 +198,7 @@ set converted to `int64` (previously fatal) and a negative enum converted
 to `uint64`. `tryToInt64()` and `tryToUInt64()` return null instead.
 Rename user methods that conflict with these built-in names.
 
-Nullable flags, value copying, record and class fields, lists, maps and sets follow existing enum value rules. Declared members can be iterated in declaration order; `count` counts only those members. `name()` is not supported on flags combinations. A flags switch requires a `default`, because combinations are not limited to individual members.
+Flags, value copying, record and class fields, lists, maps and sets follow existing enum value rules. Declared members can be iterated in declaration order; `count` counts only those members. `name()` is not supported on flags combinations. A flags switch requires a `default`, because combinations are not limited to individual members.
 
 A type pattern uses the same compatibility rule as `is`. Two concrete
 classes must be related by inheritance. When either side is an interface,
@@ -209,13 +210,13 @@ constant labels are compared at subject precision, so `0` and `-0` overlap.
 Switch statements and expressions use these forms:
 
 ```meo
-switch (v_status) {
+switch (statusValue) {
     case Status.Ready: print("ready");
     case Status.Busy: print("busy");
     case Status.Done: print("done");
 }
 
-string v_label = switch (v_status) {
+string labelValue = switch (statusValue) {
     case Status.Ready => "ready",
     case Status.Busy => "busy",
     case Status.Done => "done"
@@ -225,24 +226,14 @@ string v_label = switch (v_status) {
 Switch patterns match constant values, including enum members, null and runtime class types.
 
 ```meo
-switch (w_animal) {
-    case is Dog w_dog: print(w_dog?.v_name);
+switch (animal) {
+    case is weak Dog dogView: print(dogView?.nameValue ?? "expired");
     case null: print("expired");
     default: print("other");
 }
 ```
 
-A match on a local or parameter can narrow the subject itself. For example,
-after this switch the only continuing path has a present value.
-
-```meo
-int64 checked(int64? v_n) {
-    switch (v_n) { case null: return 0; }
-    return v_n;
-}
-```
-
-In a `case is Dog w_dog` arm, a direct weak subject also has the Dog
+In a `case is Dog dogView` arm, a direct weak subject also has the Dog
 view. Both references can expire. Assigning the subject removes its
 proof. Repeated field reads and function calls receive no such refinement.
 Value patterns accept literals (including negative numbers), enum
@@ -252,11 +243,10 @@ value at the subject's precision are duplicates. For example, `-1` and
 `-2` are distinct, while `0` and `-0` match the same value.
 See the [indexed iterator and switch example](../../tests/language/collections/runtime/indexed_iteration_switch.meo).
 
-A switch on `bool?` needs a null arm or a default in addition to both
-Boolean cases to cover every value. A statement may leave a path unmatched.
+Resolve a guarded Boolean with `??` before switching on its value. A statement may leave a path unmatched.
 These rules apply at every nesting depth.
 
-Object pattern bindings use `w_` and remain weak. Read fields explicitly through a live object.
+Object pattern bindings use `weak` and remain weak. Read fields explicitly through a live object.
 
 ---
 

@@ -1,2 +1,2 @@
-void inspect<S : iterable<Missing>>(S w_source) {}
+void inspect<S : iterable<Missing>>(weak S sourceView) {}
 void main() {}

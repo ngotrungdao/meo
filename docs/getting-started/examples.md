@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** tutorial · **Owner:** onboarding
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Port nullable examples with an explicit fallback or concrete result record and initialize embedded class children. The earlier examples below describe the Phase 47 baseline.
+
 These examples cover the newer implemented features. Unless noted otherwise, output values in the table appear on separate lines.
 
 The experimental [C library example](../../examples/93_c_library/README.md) builds a
@@ -43,8 +45,8 @@ shared library and calls it from a separate C program.
 | [79_process_arguments](../../examples/79_process_arguments/app/main.meo) | Read and display command-line arguments | `Argument 0: hello`, `Argument 1: two words` |
 | [80_cli_status](../../examples/80_cli_status/app/main.meo) | Report usage on stderr and set a nonzero exit code | Argument `Ada`: `Hello, Ada!` |
 | [81_numeric_conversion](../../examples/81_numeric_conversion/main.meo) | Convert between `int64` and `float64`, including an out-of-range check | `42`, `23`, `Out of range` |
-| [82_conversion_matrix](../../examples/82_conversion_matrix/main.meo) | Parse, format, and convert numeric and boolean values with nullable and strict failure handling | `42`, `42`, `42`, `1.5`, `2`, `true`, `Invalid number`, `Caught conversion error`, `true` |
-| [83_object_casts](../../examples/83_object_casts/main.meo) | Compare smart and explicit casts, expiration, and reassignment | `Smart local: Rex`, `Smart parameter: Rex`, `Explicit cast: Rex`, `Interface: Rex`, `true`, `Invalid cast`, `After removal: expired`, `Retested: cat`, `Cat: not a dog` |
+| [82_conversion_matrix](../../examples/82_conversion_matrix/main.meo) | Parse, format, and convert numeric and boolean values with fallbacks and checked conversions | `42`, `42`, `42`, `1.5`, `2`, `true`, `Invalid number`, `Caught conversion error`, `true` |
+| [83_object_casts](../../examples/83_object_casts/main.meo) | Compare smart and explicit casts, expiration, and reassignment | `Smart local: Rex`, `Smart parameter: Rex`, `Explicit cast: Rex`, `Interface: Rex`, `true`, `Invalid cast`, `After replacement: expired`, `Retested: cat`, `Cat: not a dog` |
 | [84_filesystem_text](../../examples/84_filesystem_text/demo/main.meo) | Read ASCII/UTF-8 text of unknown size and handle an optional size limit | `Hello, Meo!`, `true`, `limit` |
 | [85_filesystem_write_text](../../examples/85_filesystem_write_text/demo/main.meo) | Write and read ASCII/UTF-8 text | `Hello, Meo!` |
 | [86_binary_files](../../examples/86_binary_files/demo/main.meo) | Write and read raw bytes, including non-UTF-8 values | `4`, `4`, `0`, `255`, `65`, `128` |
@@ -53,7 +55,7 @@ shared library and calls it from a separate C program.
 | [89_process_streams](../../examples/89_process_streams/app/main.meo) | Run a child and stream stdout and stderr as bytes | Bytes and exit status depend on the executable |
 | [90_process_utf8](../../examples/90_process_utf8/app/main.meo) | Send UTF-8 stdin while draining stdout and stderr | Requires a child that uses UTF-8 for both output streams |
 | [91_static_collections](../../examples/91_static_collections/main.meo) | Use static collections with generic weak and embedded elements, generic functions and static methods, and automatic observation cleanup | `tea: 12`, `coffee: true`, `Counts: 1, 1`, `Removed observation: true` |
-| [92_nullable_collections](../../examples/92_nullable_collections/main.meo) | Use nullable values in collections and an optional address | `Static null key: true`, `Local null key: 12`, `Optional address: Hanoi` |
+| [92_nullable_collections](../../examples/92_nullable_collections/main.meo) | Distinguish missing map entries and expired weak contacts | `0`, `-1`, `Hanoi`, `unknown` |
 | [100_class_copy](../../examples/100_class_copy/main.meo) | Create a fresh copy of an eligible plain-data class; owned data is independent while weak observations retain their original targets | `Original`, `100`, `1`, `2`, `100`, `true`, `V8`, `250` |
 
 In example 52, the closure captures the original factor by value. In example 54, the borrowed pointer refers to C static storage and must not be freed; the owned resource is automatically closed when an exception leaves its scope, as shown by the active-resource count.
@@ -232,8 +234,8 @@ import std.filesystem as fs;
 
 void main() {
     fs.writeText("ascii.txt", "Hello, ASCII!"); // Creates or replaces the file.
-    string v_text = fs.readText("ascii.txt");
-    print(v_text);
+    string textValue2 = fs.readText("ascii.txt");
+    print(textValue2);
 }
 ```
 

@@ -1,87 +1,88 @@
 import std.console { print }; alias Unary = int64 Function(int64);
 alias Reader = int64 Function();
 
-int64 increment(int64 v_value) {
-    return v_value + 1;
+int64 increment(int64 valueData) {
+    return valueData + 1;
 }
 
 Unary getIncrement() {
     return increment;
 }
 
-int64 apply(Unary v_callback, int64 v_value) {
-    return v_callback(v_value) ?? -1;
+int64 apply(Unary callback, int64 valueData) {
+    return callback(valueData) ?? -1;
 }
 
 int64 readExpiredWeakCapture() {
-    Cell w_cell = null;
+    weak Cell cellView = null;
     {
-        Cell s_cell = new Cell(9);
-        w_cell = s_cell;
+        own Cell cell = new Cell(9);
+        cellView = &cell;
     }
-    Reader s_read = () {
-        return w_cell?.read() ?? -1;
+    own Reader readOwner = () {
+        return cellView?.read() ?? -1;
     };
-    return s_read();
+    return readOwner();
 }
 
 int64 readLiveWeakCapture() {
-    Cell s_cell = new Cell(11);
-    Cell w_cell = s_cell;
-    Reader s_read = () {
-        return w_cell?.read() ?? -1;
+    own Cell cell = new Cell(11);
+    weak Cell cellView = &cell;
+    own Reader readOwner = () {
+        return cellView?.read() ?? -1;
     };
-    return s_read();
+    return readOwner();
 }
 
 class Cell {
-    int64 v_value;
+    int64 valueData;
 
-    constructor(int64 v_value) {
-        this.v_value = v_value;
+    constructor(int64 valueData) {
+        this.valueData = valueData;
     }
 
     int64 read() {
-        return this?.v_value;
+        return this?.valueData;
     }
 }
 
 class Button {
-    Unary e_action;
+    embed Unary action;
+    constructor() { this.action.create((int64 n) { return n; }); }
 
-    void install(int64 v_delta) {
-        this?.e_action.create((int64 v_value) {
-            return v_value + v_delta;
+    void install(int64 deltaValue) {
+        this?.action.create((int64 valueData) {
+            return valueData + deltaValue;
         });
     }
 
-    int64 invoke(int64 v_value) {
-        return this?.e_action?.(v_value) ?? -1;
+    int64 invoke(int64 valueData) {
+        return this?.action?.(valueData) ?? -1;
     }
 }
 
 void main() {
-    int64 v_factor = 3;
-    Unary s_times = (int64 v_value) {
-        return v_value * v_factor;
+    int64 factor = 3;
+    own Unary times = (int64 valueData) {
+        return valueData * factor;
     };
-    Unary w_times = s_times;
-    Unary v_increment = getIncrement();
+    weak Unary timesView = times;
+    Unary incrementValue = getIncrement();
     print(apply(increment, 41));
-    print(s_times(14));
-    v_factor = 100;
-    print(s_times(10));
-    print(apply(w_times, 10));
+    print(times(14));
+    factor = 100;
+    print(times(10));
+    print(apply(timesView, 10));
     print(readExpiredWeakCapture());
     print(readLiveWeakCapture());
-    Unary v_expired;
+    Unary expiredValue;
     {
-        int64 v_offset = 99;
-        Unary s_local = (int64 v_value) { return v_offset + v_value; };
-        v_expired = s_local;
+        int64 offsetValue = 99;
+        own Unary local = (int64 valueData) { return offsetValue + valueData; };
+        expiredValue = local;
     }
-    print(v_expired?.(1) ?? -1);
-    Button s_button = new Button();
-    s_button.install(5);
-    print(s_button.invoke(7));
+    print(expiredValue?.(1) ?? -1);
+    own Button buttonOwner = new Button();
+    buttonOwner.install(5);
+    print(buttonOwner.invoke(7));
 }

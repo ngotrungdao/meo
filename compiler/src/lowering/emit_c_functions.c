@@ -172,6 +172,11 @@ static void emit_exception_frame_type(FILE *output, Function *function,
 static int scalar_adapter_expression(Expression *expr, const char *parameter) {
     for (; expr; expr = expr->next) {
         if (expr->kind == VARIABLE && equal(expr->token.text, parameter)) return 0;
+        if (expr->kind == LITERAL && expr->token.kind == TEMPLATE) return 0;
+        if (expr->kind == CALL && find_struct(expr->token)) {
+            if (!scalar_adapter_expression(expr->arguments, parameter)) return 0;
+            continue;
+        }
         if (expr->kind != VARIABLE && expr->kind != LITERAL &&
             expr->kind != BINARY && expr->kind != METHOD) return 0;
         if (!scalar_adapter_expression(expr->left, parameter) ||
@@ -196,11 +201,22 @@ static int scalar_adapter(Function *fn) {
         return target && has_nullable_storage(target->type) && target->body &&
             target->body->kind == DECLARE && scalar_adapter(target);
     }
-    if (first->kind != DECLARE || !first->value || first->value->kind != LITERAL ||
-        !first->next || first->next->next || !first->next->unsafe_block) return 0;
-    Statement *value = first->next->body;
-    if (!value || value->kind != DECLARE || !value->value || value->value->kind != CALL)
-        return 0;
+    if (first->kind != DECLARE || first->type != TYPE_UINT8 || !first->value ||
+        first->value->kind != LITERAL || first->value->token.kind == TEMPLATE) return 0;
+    /* Both adapter forms consume the string in the first native call.
+       A result record may stage the scalar outside the unsafe block. */
+    Statement *block = first->next;
+    int staged = block && block->kind == DECLARE && !block->value;
+    if (staged) block = block->next;
+    if (!block || block->kind != BLOCK || !block->unsafe_block) return 0;
+    Statement *value = block->body;
+    if (!value || !value->value || value->value->kind != CALL) return 0;
+    if (staged) {
+        if (value->kind != ASSIGN || value->next || value->assign_if_absent ||
+            !value->destination || value->destination->kind != VARIABLE ||
+            !equal(value->destination->token.text, first->next->token.text) ||
+            equal(value->destination->token.text, p->name)) return 0;
+    } else if (value->kind != DECLARE || block->next) return 0;
     Function *native = find_function(value->value->token);
     Expression *arg = value->value->arguments;
     if (!native || !native->external || !native->atomic_safe || !native->parameters ||
@@ -208,9 +224,26 @@ static int scalar_adapter(Function *fn) {
         !equal(arg->token.text, p->name) || !arg->next || arg->next->next ||
         arg->next->kind != VARIABLE || !equal(arg->next->token.text, first->token.text))
         return 0;
-    Statement *guard = value->next;
+    Statement *guard = staged ? block->next : value->next;
+    if (staged) {
+        if (guard && guard->kind == DECLARE) {
+            if (!scalar_adapter_expression(guard->value, p->name)) return 0;
+            guard = guard->next;
+        }
+        if (guard && guard->kind == IF) {
+            Statement *write = guard->body;
+            if (guard->alternative || !write || write->next || write->kind != ASSIGN ||
+                !write->destination || write->destination->kind != VARIABLE ||
+                !equal(write->destination->token.text, first->token.text) ||
+                !scalar_adapter_expression(guard->value, p->name) ||
+                !scalar_adapter_expression(write->value, p->name)) return 0;
+            guard = guard->next;
+        }
+        return guard && guard->kind == RETURN && !guard->next &&
+               scalar_adapter_expression(guard->value, p->name);
+    }
     return guard && guard->kind == IF && !guard->alternative && guard->body &&
-        !guard->body->next && guard->body->kind == RETURN && guard->next &&
+        !guard->body->next && (guard->body->kind == RETURN || guard->body->kind == THROW) && guard->next &&
         guard->next->kind == RETURN && !guard->next->next &&
         scalar_adapter_expression(guard->value, p->name) &&
         scalar_adapter_expression(guard->body->value, p->name) &&

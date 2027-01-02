@@ -83,6 +83,7 @@ int parser_starts_lambda(Parser *p) {
         return 0;
     if (!take(&probe, ")")) {
         for (;;) {
+            parser_role(&probe);
             if (!parser_skip_type(&probe) || probe.token.kind != NAME)
                 return 0;
             advance(&probe);
@@ -126,7 +127,10 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
     if (depth > 256)
         fail("expression nesting limit exceeded");
     expression->token = p->token;
-    if (take(p, "await")) {
+    if (take(p, "&")) {
+        expression->kind = PROJECT_WEAK;
+        expression->left = parse_expression(p, PREFIX_PRECEDENCE, depth + 1);
+    } else if (take(p, "await")) {
         expression->kind = AWAIT;
         expression->left = parse_expression(p, PREFIX_PRECEDENCE, depth + 1);
     } else if (take(p, "transfer")) {

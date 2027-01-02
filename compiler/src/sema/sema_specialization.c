@@ -196,13 +196,8 @@ void discover(Expression *e, Type expected, Class *weak) {
                 discover_value(a, INVALID, NULL);
                 Type storage = expression_value_type(a);
                 Type type = base_value_type(storage);
+                check_operand(a, INVALID);
                 require_template_value(a, type);
-                if (is_null_literal(a) || has_nullable_storage(storage) ||
-                    has_nullable_storage(expression_storage_type(a))) {
-                    Function *null = resolve_template_operation(a->token, "null");
-                    if (meo_context->effect_discovery) sema_effects_native(null);
-                }
-                if (is_null_literal(a)) continue;
                 if (a->kind == LITERAL && a->token.kind == STRING) {
                     if (strlen(a->token.text) > 2) {
                         Function *literal = resolve_template_operation(a->token, "literal");
@@ -387,14 +382,7 @@ void discover(Expression *e, Type expected, Class *weak) {
             e->lifetime_embedded = member && member->type == EMBEDDED;
             e->lifetime_class = member && !member->list_type ? member->class_type : NULL;
         }
-        if (equal(e->token.text, "value") && e->left->kind == VARIABLE) {
-            Binding *local = find_local(e->left->token.text);
-            StructType *s = local ? struct_for_type(local->type) : NULL;
-            if (s && s->receive_payload) {
-                locate(e->token);
-                require_received(local);
-            }
-        }
+        require_received(e);
         if (meo_context->effect_discovery && e->left->kind == VARIABLE &&
             !find_local(e->left->token.text)) {
             Class *class_type = find_class(e->left->token);
@@ -408,7 +396,7 @@ void discover(Expression *e, Type expected, Class *weak) {
             resolve_callable_reference(e, callable, NULL);
         Binding *result_field = e->static_access ? e->static_access :
             base ? find_field(base, e->token.text) : NULL;
-        e->ownership = binding_ownership(result_field);
+        e->ownership = read_ownership(e, result_field);
         return;
     }
     case NEW_OBJECT:
@@ -440,6 +428,13 @@ void discover(Expression *e, Type expected, Class *weak) {
             discover_value(arm->result, expected, weak);
             flow_leave_arm(&scope, FLOW_NEXT);
         }
+        return;
+    }
+    case PROJECT_WEAK: {
+        discover(e->left, INVALID, NULL);
+        Binding *view = lookup_binding(e);
+        if (meo_context->effect_discovery) expose_weak_source(e, NULL);
+        e->lifetime_class = view->class_type;
         return;
     }
     case CAST:
@@ -491,7 +486,7 @@ void discover(Expression *e, Type expected, Class *weak) {
         discover(e->right, INTEGER, NULL);
         break;
     }
-    /* Also catch temporaries, such as readRow().v_id, with no record local. */
+    /* Also catch temporaries, such as readRow().idValue, with no record local. */
     if (e->kind == CALL || e->kind == METHOD)
         e->lifetime_class = callable ? callable->callable_result_class : weak_result_class(target);
     if (e->kind == CALL || e->kind == METHOD)
@@ -590,9 +585,6 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
                 s->owner_exposed = 1;
                 if (actual == owner && !owner->constructor && !owner->base) s->local_class = owner;
             }
-            if (s->kind == OBSERVE && s->list_type &&
-                s->value && s->value->kind == VARIABLE)
-                checked_reference_source(s->value, owner, s->list_type);
             ReadyOp *factory_op = NULL;
             if (s->kind == OWN && ready_owner(s->runtime_type)) {
                 ReadyOp *op = discover_ready_factory(s);
@@ -664,8 +656,11 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             else if (!factory_op)
                 discover(s->value, type, owner);
             if (s->kind != OWN) require_callable_store(s->value);
-            if (s->kind == OBSERVE && !s->list_type && !s->runtime_type)
-                check_weak_input(s->value, owner);
+            /* A for-in receiver is observed by the expansion, not a user weak initializer. */
+            if (s->kind == OBSERVE && !s->runtime_type) {
+                if (s->iterator_source) check_weak_input(s->value, owner);
+                else check_weak_destination(s->value, owner, s->list_type);
+            }
             Function *release = NULL;
             if (s->kind == OWN && s->runtime_type == RT_NATIVE_RESOURCE && s->value && s->value->arguments) {
                 Expression *factory = s->value->arguments;
@@ -708,7 +703,10 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
             if (returns.release) discover_transfer_value(s->value, returns.type, returns.referent);
             else discover_value(s->value, returns.type, returns.referent);
             validate_return_ownership(s->value);
-            if (returns.type == WEAK) check_weak_input(s->value, returns.referent);
+            if (returns.type == WEAK) {
+                require_projection(s->value);
+                check_weak_input(s->value, returns.referent);
+            }
             check_local_return(s->value, returns.type);
             break;
         case ASSIGN: {
@@ -738,8 +736,8 @@ static FlowRoutes discover_sequence(Statement *body, ReturnTarget returns) {
                 fail("embedded callable assignment requires create with a closure literal");
             }
             require_callable_store(s->value);
-            if (binding->type == WEAK && !binding->list_type && !binding->runtime_type)
-                check_weak_input(s->value, binding->class_type);
+            if (binding->type == WEAK && !binding->runtime_type)
+                check_weak_destination(s->value, binding->class_type, binding->list_type);
             if (s->value->kind == TRANSFER && binding &&
                 (resource_owner(binding) || binding->native_resource_contract.text))
                 check_resource_assignment(dest, binding, s->value->left);
@@ -950,6 +948,8 @@ void discover_specializations(void) {
             for (Binding *field = type->static_fields; field; field = field->next) {
                 if (meo_context->effect_discovery) sema_effects_enter_static(field);
                 discover_value(field->initializer, field->type, field->class_type);
+                if (field->type == WEAK && !field->runtime_type)
+                    require_projection(field->initializer);
                 if (meo_context->effect_discovery && field->initializer &&
                     field->initializer->kind == NEW_OBJECT && !field->initializer->list_type &&
                     !field->initializer->runtime_type) {

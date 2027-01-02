@@ -19,10 +19,10 @@ from native_bindings import render
 
 
 def arity(seeds, inputs):
-    args = [f"int64 v_p{i}" for i in range(seeds)]
-    args.append("c_reply<(" + ", ".join(["int64"]*inputs) + "), int64> v_handler")
-    formals = ", ".join(f"int64 v_i{i}" for i in range(inputs))
-    total = " + ".join(f"v_i{i}" for i in range(inputs))
+    args = [f"int64 p{i}" for i in range(seeds)]
+    args.append("c_reply<(" + ", ".join(["int64"]*inputs) + "), int64> handlerValue")
+    formals = ", ".join(f"int64 iValue{i}" for i in range(inputs))
+    total = " + ".join(f"iValue{i}" for i in range(inputs))
     values = ", ".join([str(i) for i in range(seeds)] + ["sumInputs"])
     return f"""module boundary;
 extern "C" int64 callPolicy({', '.join(args)});
@@ -72,7 +72,7 @@ int64_t callPolicy({arguments}, int (*cb)({callback}), uint64_t ticket) {{
 }}
 """)
         valid = arity(30, 30).replace("module boundary;", "module boundary; import std.console { print };")
-        valid = valid.replace("v_i29;", "v_i29 * 2;").replace("unsafe { callPolicy", "unsafe { print(callPolicy")
+        valid = valid.replace("i29;", "i29 * 2;").replace("unsafe { callPolicy", "unsafe { print(callPolicy")
         put(path, valid.replace("sumInputs);", "sumInputs));"))
         run(compiler, "check", cwd=app)
         run(compiler, "build", cwd=app)
@@ -188,9 +188,9 @@ def positive(compiler, root, sanitize):
     print("PASS handwritten advanced callbacks in release and debug", flush=True)
     cases = [
         ("copy List<embed List<int64>>", "copy List<embed List<embed List<int64>>>", "one level"),
-        ("copy List<int64>> v_cb", "copy List<uint8>> v_cb", "matching weak output"),
-        ("this?.v_number =", "yield(); this?.v_number =", "forbids waits"),
-        ("return v_original;", "yield(); return v_original;", "forbids waits"),
+        ("copy List<int64>> cb", "copy List<uint8>> cb", "matching weak output"),
+        ("this?.numberValue =", "yield(); this?.numberValue =", "forbids waits"),
+        ("return original;", "yield(); return original;", "forbids waits"),
         ("2097154, 1024", "0, 1024", "positive integer"),
         ("2097154, 1024", "16777217, 1024", "positive integer"),
         ("2048, 1025", "2048, 65537", "positive integer"),

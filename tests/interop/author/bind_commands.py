@@ -472,7 +472,7 @@ def exercise(compiler, ref, candidate, root, probe_env=None, *, contracts_only=F
     compare(*command,"--finals","unused.meo","--assertions","actual.h",bad=True)
     run(compiler,"create","cli","values",cwd=root)
     consumer = root/"values"
-    (consumer/"src/values/main.meo").write_bytes(b"module values;\nimport std.console { print };\n"+expected+b"\nvoid main(){ print(v_ITEM); }\n")
+    (consumer/"src/values/main.meo").write_bytes(b"module values;\nimport std.console { print };\n"+expected+b"\nvoid main(){ print(ITEM); }\n")
     run(compiler,"update",cwd=consumer)
     run(compiler,"build","--locked","--offline",cwd=consumer)
     require(run(compiler,"run",cwd=consumer).strip()=="23",expected)

@@ -1,1 +1,1 @@
-void main() { Sender<Receiver<int64>> v_sender; }
+void main() { Sender<Receiver<int64>> sender; }

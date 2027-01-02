@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Keep borrowed and owned pointer contracts intact. Resolve guarded input values before native calls. The earlier examples below describe the Phase 47 baseline.
+
 ## Supported declarations
 
 The compiler parses external
@@ -45,12 +47,12 @@ An external declaration names a precompiled C function, and each call requires a
 ```meo
 // requires: matching C header and native provider
 import std.console { print };
-extern "C" int64 add(int64 v_a, int64 v_b);
+extern "C" int64 add(int64 aValue, int64 bValue);
 
 void main() {
     unsafe {
-        int64 v_result = add(1, 2);
-        print(v_result);
+        int64 resultValue = add(1, 2);
+        print(resultValue);
     }
 }
 ```
@@ -66,9 +68,9 @@ list of an imported function. This decision changes only the spelling of
 an import. It adds no ownership, call conversion or export ABI.
 
 ```meo
-extern "C" struct Point as "VendorPoint" { c_int v_x as "x"; }
-extern "C" struct Pair as "struct VendorPair" { Point v_first as "first"; }
-extern "C" c_int readPoint(Point v_p) as "vendor_read";
+extern "C" struct Point as "VendorPoint" { c_int xValue as "x"; }
+extern "C" struct Pair as "struct VendorPair" { Point firstValue as "first"; }
+extern "C" c_int readPoint(Point p) as "vendor_read";
 ```
 
 - Without `as` the function name is the exact C symbol and a record
@@ -210,13 +212,13 @@ given a header declaring `enum NativeMode { N_LOW = -3, N_HIGH = 7 };` and
 ```meo
 // requires: matching C header and native provider
 import std.console { print };
-extern "C" c_int native_mode(c_int v_value);
+extern "C" c_int native_mode(c_int valueData);
 enum Mode : int64 { Low = -3, High = 7 }
 
 void main() {
     unsafe {
-        Mode v_result = Mode.fromInt64(native_mode(Mode.Low.toInt64()));
-        print(v_result == Mode.High);
+        Mode resultValue = Mode.fromInt64(native_mode(Mode.Low.toInt64()));
+        print(resultValue == Mode.High);
     }
 }
 ```
@@ -234,32 +236,32 @@ the Meo enum backing type. See platform evidence.
 
 To permit a native function inside an [atomic block](../concurrency/atomic.md#using-atomic-blocks),
 put `atomic_safe` immediately after `extern "C"`, as in
-`extern "C" atomic_safe int64 atomic_increment(int64 v_value);`.
+`extern "C" atomic_safe int64 atomic_increment(int64 valueData);`.
 This is an unsafe promise by the declaration author. Calls still require
 an `unsafe` block, and the usual C header and signature checks apply.
 
 ```meo
 // requires: matching C header and native provider
 import std.console { print };
-extern "C" int64 native_read(nativebuffer v_data, int64 v_length);
-extern "C" int64 native_write(const nativebuffer v_data, int64 v_length);
+extern "C" int64 native_read(nativebuffer dataValue, int64 lengthValue);
+extern "C" int64 native_write(const nativebuffer dataValue, int64 lengthValue);
 void main() {
-    NativeBuffer s_data = new NativeBuffer(1024);
-    unsafe { print(native_read(s_data, s_data.count())); }
-    print(s_data[0]);
-    unsafe { print(native_write(s_data, s_data.count())); }
+    own NativeBuffer dataOwner = new NativeBuffer(1024);
+    unsafe { print(native_read(dataOwner, dataOwner.count())); }
+    print(dataOwner[0]);
+    unsafe { print(native_write(dataOwner, dataOwner.count())); }
 }
 ```
 
 ```meo
 // requires: matching C header and native provider
-extern "C" NativePtr native_open(cstring v_name);
-extern "C" void native_close(NativePtr v_handle);
+extern "C" NativePtr native_open(cstring nameValue);
+extern "C" void native_close(NativePtr handleValue);
 
 void main() {
     unsafe {
-        NativePtr v_handle = native_open("example");
-        if (v_handle != null) { native_close(v_handle); }
+        NativePtr handleValue = native_open("example");
+        if (handleValue != null) { native_close(handleValue); }
     }
 }
 ```

@@ -7,34 +7,34 @@ import std.filesystem;
 exception Failed {}
 
 void main() {
-    NativeBuffer s_input = new NativeBuffer(9);
-    NativeBuffer w_input = s_input;
-    int64 v_n = text.encodeUtf8("123456789", w_input, 0);
-    if (hash.crc32(w_input, 0, v_n) != 3421780262 ||
+    own NativeBuffer inputOwner = new NativeBuffer(9);
+    weak NativeBuffer inputView = inputOwner;
+    int64 nValue = text.encodeUtf8("123456789", inputView, 0);
+    if (hash.crc32(inputView, 0, nValue) != 3421780262 ||
         hash.sha256("") != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") { throw Failed(); }
-    hash.Sha256 s_h = new hash.Sha256();
-    s_h.update(w_input, 0, 4);
-    s_h.update(w_input, 4, 5);
-    if (s_h.finish() != hash.sha256("123456789")) { throw Failed(); }
-    try { s_h.finish(); throw Failed(); } catch (hash.HashError v_used) {}
-    NativeBuffer s_zip = new NativeBuffer(1024);
-    NativeBuffer w_zip = s_zip;
-    List<embed zip.Entry> s_files = new List<embed zip.Entry>();
-    List<embed zip.Entry> w_files = s_files;
-    s_files.add(new zip.Entry("empty/", 0, 0));
-    s_files.add(new zip.Entry("data.bin", 0, v_n));
-    int64 v_length = zip.store(w_files, w_input, w_zip);
-    filesystem.publishNew("image.zip", w_zip, v_length);
-    try { filesystem.publishNew("image.zip", w_zip, 0); throw Failed(); }
-    catch (filesystem.FileError v_exists) {}
-    NativeBuffer s_read = new NativeBuffer(v_length);
-    NativeBuffer w_read = s_read;
-    if (filesystem.readBytes("image.zip", w_read) != v_length) { throw Failed(); }
-    filesystem.saveBytes("image.zip", w_read, v_length);
-    final string v_digest = hash.fileDigest("image.zip", 1024);
+    own hash.Sha256 h = new hash.Sha256();
+    h.update(inputView, 0, 4);
+    h.update(inputView, 4, 5);
+    if (h.finish() != hash.sha256("123456789")) { throw Failed(); }
+    try { h.finish(); throw Failed(); } catch (hash.HashError used) {}
+    own NativeBuffer zipOwner = new NativeBuffer(1024);
+    weak NativeBuffer zipView = zipOwner;
+    own List<embed zip.Entry> filesOwner = new List<embed zip.Entry>();
+    weak List<embed zip.Entry> filesView = &filesOwner;
+    filesOwner.add(new zip.Entry("empty/", 0, 0));
+    filesOwner.add(new zip.Entry("data.bin", 0, nValue));
+    int64 lengthValue = zip.store(filesView, inputView, zipView);
+    filesystem.publishNew("image.zip", zipView, lengthValue);
+    try { filesystem.publishNew("image.zip", zipView, 0); throw Failed(); }
+    catch (filesystem.FileError existsValue) {}
+    own NativeBuffer readOwner = new NativeBuffer(lengthValue);
+    weak NativeBuffer readView = readOwner;
+    if (filesystem.readBytes("image.zip", readView) != lengthValue) { throw Failed(); }
+    filesystem.saveBytes("image.zip", readView, lengthValue);
+    final string digestValue = hash.fileDigest("image.zip", 1024);
     try { hash.copyVerified("image.zip", "bad.zip", "wrong", 1024); throw Failed(); }
-    catch (hash.HashError v_hash) {}
+    catch (hash.HashError hashValue) {}
     if (filesystem.exists("bad.zip")) { throw Failed(); }
-    hash.copyVerified("image.zip", "copy.zip", v_digest, 1024);
+    hash.copyVerified("image.zip", "copy.zip", digestValue, 1024);
     print(hash.fileDigest("copy.zip", 1024));
 }

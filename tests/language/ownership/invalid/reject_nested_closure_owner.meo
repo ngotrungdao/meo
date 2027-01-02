@@ -1,12 +1,12 @@
 alias Check = bool Function();
 class Item {}
 void main() {
-    Item s_item = new Item();
-    Check s_outer = () {
-        Check s_middle = () {
-            Check s_inner = () { return s_item == null; };
-            return s_inner();
+    own Item itemOwner = new Item();
+    own Check outerOwner = () {
+        own Check middleOwner = () {
+            own Check innerOwner = () { return itemOwner == null; };
+            return innerOwner();
         };
-        return s_middle();
+        return middleOwner();
     };
 }

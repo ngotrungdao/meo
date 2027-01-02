@@ -1,21 +1,21 @@
 module tcp; import std.console { print };
 import std.net as net;
 
-void exchange(string v_address) {
-    net.TcpListener s_server = net.listen(v_address + "", 0);
-    int64 v_port = s_server.localPort();
-    net.TcpStream s_client = net.connectAsync(v_address, v_port, 5000);
-    net.TcpStream s_peer = s_server.acceptAsync();
-    NativeBuffer s_buffer = new NativeBuffer(4);
-    NativeBuffer w_buffer = s_buffer;
-    s_buffer[1] = 255;
-    print(s_client.writeAsync(w_buffer, 1, 1));
-    print(s_peer.readAsync(w_buffer, 2, 2, 5000));
-    print(s_buffer[2]);
-    s_client.close();
-    s_client.close();
-    print(s_peer.readAsync(w_buffer, 0, 1));
-    s_server.close();
+void exchange(string addressValue) {
+    own net.TcpListener server = net.listen(addressValue + "", 0);
+    int64 portValue = server.localPort();
+    own net.TcpStream client = net.connectAsync(addressValue, portValue, 5000);
+    own net.TcpStream peerOwner = server.acceptAsync();
+    own NativeBuffer buffer = new NativeBuffer(4);
+    weak NativeBuffer bufferView = buffer;
+    buffer[1] = 255;
+    print(client.writeAsync(bufferView, 1, 1));
+    print(peerOwner.readAsync(bufferView, 2, 2, 5000));
+    print(buffer[2]);
+    client.close();
+    client.close();
+    print(peerOwner.readAsync(bufferView, 0, 1));
+    server.close();
 }
 
 void main() {

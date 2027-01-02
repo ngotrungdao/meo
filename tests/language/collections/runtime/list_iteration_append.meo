@@ -1,11 +1,11 @@
 import std.console { print }; class Item {
-    constructor(int64 v_number) { print(v_number); }
+    constructor(int64 numberValue) { print(numberValue); }
 }
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    s_items.add(new Item(1));
-    for (Item w_item in s_items) {
-        s_items.add(new Item(2));
+    own List<embed Item> items = new List<embed Item>();
+    items.add(new Item(1));
+    for (weak Item itemView in items) {
+        items.add(new Item(2));
     }
 }

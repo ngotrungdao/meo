@@ -1,17 +1,18 @@
-import std.console { print }; class Owner { Task<string> e_child; }
+import std.console { print }; class Owner { embed Task<string> childData; constructor() { this.childData = async { return ""; }; } }
 
 void main() {
-    Owner s_parent = new Owner();
-    Owner w_parent = s_parent;
-    s_parent.e_child = async {
+    own Owner parentOwner = new Owner();
+    weak Owner parentView = &parentOwner;
+    parentOwner.childData = async {
         try {
             try { return "pending" + " value"; }
             finally {
-                w_parent?.e_child = null;
+                parentView?.childData = async { return ""; };
                 print("unexpected");
             }
         } finally { print("cancelled"); }
     };
+    weak Task<string> previous = &parentOwner.childData;
     yield();
-    print(s_parent.e_child == null);
+    print(previous == null);
 }

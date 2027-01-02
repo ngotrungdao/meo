@@ -1,46 +1,48 @@
 import std.console { print }; class State {
-    static int64 v_value = 7;
-    static string v_label = "fresh";
+    static int64 valueData = 7;
+    static string labelValue = "fresh";
 }
 
 exception Failure {}
 
 void main() {
-    State.v_value = 100;
-    string v_prefix = "copy" + " me";
-    Isolate<string> s_worker = isolate {
-        State.v_label = v_prefix + "!";
-        State.v_value = 9;
-        Isolate<int64> s_nested = isolate {
-            Task<int64> s_inner = async {
+    State.valueData = 100;
+    string prefixValue = "copy" + " me";
+    own Isolate<string> workerOwner = isolate {
+        State.labelValue = prefixValue + "!";
+        State.valueData = 9;
+        own Isolate<int64> nestedOwner = isolate {
+            own Task<int64> innerOwner = async {
                 yield();
-                return State.v_value;
+                return State.valueData;
             };
-            return await s_inner;
+            return await innerOwner;
         };
-        if (await s_nested != 7) {
+        if (await nestedOwner != 7) {
             throw Failure();
         }
-        return State.v_label;
+        return State.labelValue;
     };
-    v_prefix = "changed";
-    Isolate<string> w_worker = s_worker;
-    Task<void> s_waiter = async {
-        print(await w_worker);
+    prefixValue = "changed";
+    weak Isolate<string> worker = &workerOwner;
+    own Task<void> waiter = async {
+        print((await worker) ?? throw MissingResult());
     };
-    await s_waiter;
-    print(await s_worker);
-    print(State.v_label);
-    print(State.v_value);
-    Isolate<void> s_failure = isolate { throw Failure(); };
+    await waiter;
+    print(await workerOwner);
+    print(State.labelValue);
+    print(State.valueData);
+    own Isolate<void> failureOwner = isolate { throw Failure(); };
     try {
-        await s_failure;
-    } catch (IsolateException v_failure) {
+        await failureOwner;
+    } catch (IsolateException failureValue) {
         print("isolated failure");
     }
     try {
-        await s_failure;
-    } catch (IsolateException v_again) {
+        await failureOwner;
+    } catch (IsolateException again) {
         print("repeated failure");
     }
 }
+
+exception MissingResult {}

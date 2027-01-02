@@ -1,4 +1,4 @@
 void main() {
-    List<int64> s_numbers = new List<int64>();
-    s_numbers.add("wrong type");
+    own List<int64> numbers = new List<int64>();
+    numbers.add("wrong type");
 }

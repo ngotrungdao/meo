@@ -1,2 +1,2 @@
-bool accepts<T : hashable>(T v_item) { return true; }
+bool accepts<T : hashable>(T itemValue) { return true; }
 void main() { accepts<float64?>(null); }

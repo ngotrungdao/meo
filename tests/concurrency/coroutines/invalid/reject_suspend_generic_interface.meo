@@ -1,9 +1,9 @@
-interface Visitor { void visit<T : value>(T v_item); }
+interface Visitor { void visit<T : value>(T itemValue); }
 class Worker implements Visitor {
-    void visit<T : value>(T v_item) { yield(); }
+    void visit<T : value>(T itemValue) { yield(); }
 }
 void main() {
-    Worker s_worker = new Worker();
-    Visitor w_target = s_worker;
-    try {} finally { w_target?.visit<int64>(1); }
+    own Worker workerOwner = new Worker();
+    weak Visitor target = &workerOwner;
+    try {} finally { target?.visit<int64>(1); }
 }

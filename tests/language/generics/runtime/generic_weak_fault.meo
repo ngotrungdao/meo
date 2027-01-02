@@ -1,14 +1,14 @@
 class Note {}
 
-void abort_call<T : object>(T w_item, string v_input) {
-    string v_copy = `${v_input}:${w_item != null}`;
-    int64 v_zero;
-    int64 v_invalid = 1 / v_zero;
+void abort_call<T : object>(weak T itemView, string inputValue) {
+    string copyValue = `${inputValue}:${itemView != null}`;
+    int64 zeroValue;
+    int64 invalidValue = 1 / zeroValue;
 }
 
 void main() {
-    Note s_note = new Note();
-    Note w_note = s_note;
-    string v_input = `note:${7}`;
-    abort_call(w_note, v_input);
+    own Note noteOwner = new Note();
+    weak Note noteView = &noteOwner;
+    string inputValue = `note:${7}`;
+    abort_call(noteView, inputValue);
 }

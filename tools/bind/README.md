@@ -1,5 +1,7 @@
 # Building and verifying meo-bind
 
+[Phase 48](../../plans/phase-48.md) removes nullable value storage from tool sources. Keep explicit native pointer policies and binding output compatibility.
+
 Build from this directory with the matching installed compiler and standard packages.
 
 ```text

@@ -1,36 +1,36 @@
-import std.console { print }; class Note { int64 v_id; }
-class Observer { Note w_note; }
+import std.console { print }; class Note { int64 idValue; }
+class Observer { weak Note noteView; }
 
-int64 save_first(Map<string, weak Note> w_notes, Observer w_saved) {
-    for (string v_key, Note w_value in w_notes) {
-        if (w_value == null) { continue; }
-        w_saved?.w_note = w_value;
-        return w_value?.v_id ?? 0;
+int64 save_first(weak Map<string, weak Note> notesView, weak Observer saved) {
+    for (string keyValue, weak Note valueView in notesView) {
+        if (valueView == null) { continue; }
+        saved?.noteView = valueView;
+        return valueView?.idValue ?? 0;
     }
     return -1;
 }
 
 void main() {
-    Map<string, weak Note> s_notes = new Map<string, weak Note>();
-    Map<string, weak Note> w_ref_notes = s_notes;
-    Observer s_saved = new Observer();
-    Observer w_ref_saved = s_saved;
+    own Map<string, weak Note> notes = new Map<string, weak Note>();
+    weak Map<string, weak Note> ref_notes = &notes;
+    own Observer savedOwner = new Observer();
+    weak Observer ref_saved = &savedOwner;
     {
-        Note s_note = new Note();
-        Note w_ref_note = s_note;
-        s_note.v_id = 22;
-        s_notes.insert("live:" + "key", w_ref_note);
-        print(save_first(w_ref_notes, w_ref_saved) == 22);
-        for (string v_name, Note w_snapshot in s_notes) {
-            if (w_snapshot == null) { continue; }
-            s_notes[v_name] = s_note;
-            print((w_snapshot?.v_id ?? 0) == 22 && s_notes[v_name] != null);
+        own Note noteOwner = new Note();
+        weak Note ref_note = &noteOwner;
+        noteOwner.idValue = 22;
+        notes.insert("live:" + "key", ref_note);
+        print(save_first(ref_notes, ref_saved) == 22);
+        for (string nameValue, weak Note snapshotView in notes) {
+            if (snapshotView == null) { continue; }
+            notes[nameValue] = &noteOwner;
+            print((snapshotView?.idValue ?? 0) == 22 && notes[nameValue] != null);
             break;
         }
-        s_notes["live:key"] = s_note;
+        notes["live:key"] = &noteOwner;
     }
-    print(s_saved.w_note == null && s_notes.containsKey("live:key") == false);
-    print(s_notes.isEmpty());
-    print(s_notes["live:key"] == null);
-    print(s_notes.removeExpired() == 0);
+    print(savedOwner.noteView == null && notes.containsKey("live:key") == false);
+    print(notes.isEmpty());
+    print(notes["live:key"] == null);
+    print(notes.removeExpired() == 0);
 }

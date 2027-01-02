@@ -21,39 +21,39 @@ EXPECTED = "42\ntrue\ntrue\ntrue\nexact\nnested\nnote"
 
 def invalid():
     for decl, name in [
-        ("noncopyable class Key { final int64 _v_id; constructor() { this._v_id = 42; } }", "Key"),
+        ("noncopyable class Key { final int64 _id; constructor() { this._id = 42; } }", "Key"),
         ("noncopyable class Key {} class Child extends Key {}", "Child"),
         ("abstract noncopyable class Key {} class Child extends Key {}", "Child"),
         ("noncopyable abstract class Key {} class Child extends Key {}", "Child"),
-        ("noncopyable class Key {} class Box { Key e_id; } class Outer { Box e_box; }", "Outer"),
-        ("noncopyable class Key<T : value> { T v_id; }", "Key<int64>"),
-        ("noncopyable class Key<T : value> { T v_id; } class Child extends Key<int64> {}", "Child"),
-        ("noncopyable class Key {} class Box<T : value> { Key e_id; T v_n; }", "Box<int64>"),
+        ("noncopyable class Key {} class Box { embed Key idChild = new Key(); } class Outer { embed Box box = new Box(); }", "Outer"),
+        ("noncopyable class Key<T : value> { T idValue; }", "Key<int64>"),
+        ("noncopyable class Key<T : value> { T idValue; } class Child extends Key<int64> {}", "Child"),
+        ("noncopyable class Key {} class Box<T : value> { embed Key idChild = new Key(); T nValue; }", "Box<int64>"),
     ]:
-        yield (decl + f"\nvoid main() {{ {name} s_a = new {name}();\n"
-               f"    {name} w_a = s_a; {name} s_b = new {name}.copy(w_a) ?? new {name}(); }}", "is noncopyable")
+        yield (decl + f"\nvoid main() {{ own {name} aOwner = new {name}();\n"
+               f"    weak {name} aView = &aOwner; own {name} bOwner = new {name}.copy(aView) ?? new {name}(); }}", "is noncopyable")
     yield """noncopyable class Key {}
 void main() {
-    Key w_key;
-    Key s_b = new Key.copy(w_key) ?? new Key();
+    weak Key keyView;
+    own Key bOwner = new Key.copy(keyView) ?? new Key();
 }""", "is noncopyable"
-    for method in ("Job get() { return Job(1); }", "void put(Job v_job) {}",
-                   "void make() { Job v_job = Job(1); }"):
-        yield ("record Job { int64 v_slot; }\nclass Request { " + method +
-               " }\nvoid main() { Channel<Job> s_jobs = new Channel<Job>(1, 4096); }",
+    for method in ("Job get() { return Job(1); }", "void put(Job jobValue) {}",
+                   "void make() { Job jobValue = Job(1); }"):
+        yield ("record Job { int64 slotValue; }\nclass Request { " + method +
+               " }\nvoid main() { own Channel<Job> jobsOwner = new Channel<Job>(1, 4096); }",
                "cannot be used inside a class")
 
 
 BATCH = """record Batch {
-    Map<string, embed List<embed Set<string>>> e_groups;
+    embed Map<string, embed List<embed Set<string>>> groups;
 }
 void main() {
-    Channel<Batch> s_queue = new Channel<Batch>(1, 65536);
-    Batch v_data = Batch(new Map<string, embed List<embed Set<string>>>());
-    v_data.e_groups?.insert("team", new List<embed Set<string>>());
-    v_data.e_groups?.["team"]?.add(new Set<string>());
-    Set<string> w_tags = v_data.e_groups?.["team"]?.[0];
-    w_tags?.add("red" + " tag");
+    own Channel<Batch> queue = new Channel<Batch>(1, 65536);
+    Batch dataValue = Batch(new Map<string, embed List<embed Set<string>>>());
+    dataValue.groups?.insert("team", new List<embed Set<string>>());
+    dataValue.groups?.["team"]?.add(new Set<string>());
+    weak Set<string> tagsView = dataValue.groups?.["team"]?.[0];
+    tagsView?.add("red" + " tag");
 """
 
 
@@ -64,8 +64,8 @@ def measure(root, compiler):
                     if line.startswith("public record Snapshot "))
     setup = snapshot + """
 void main() {
-    Channel<Snapshot> s_queue = new Channel<Snapshot>(1, 4096);
-    Snapshot v_data = Snapshot(false, 1, 3, "latest" + " note", "draft" + " text");
+    own Channel<Snapshot> queue = new Channel<Snapshot>(1, 4096);
+    Snapshot dataValue = Snapshot(false, 1, 3, "latest" + " note", "draft" + " text");
 """
     for name, header in (("Snapshot", setup), ("Batch", BATCH)):
         measure_copies(root, compiler, name, header)
@@ -74,8 +74,8 @@ void main() {
 def measure_copies(root, compiler, name, header):
     for count in (0, 1, 4):
         path = root / "cost.meo"
-        copies = "".join(f"    {name} v_copy{i} = v_data;\n" for i in range(count))
-        path.write_text(header + copies + "    s_queue.close();\n}\n", encoding="utf-8")
+        copies = "".join(f"    {name} copyValue{i} = dataValue;\n" for i in range(count))
+        path.write_text(header + copies + "    queue.close();\n}\n", encoding="utf-8")
         print(name, "copies", count, flush=True)
         audit_allocations(root, compiler, path, "", sweep=count == 1)
 
@@ -90,7 +90,7 @@ def project(root, c):
     (pkg / "src/tickets").mkdir(parents=True)
     (pkg / "meo.toml").write_text('[package]\nname="tickets"\nkind="library"\n')
     (pkg / "src/tickets/api.meo").write_text(
-        "module tickets; public noncopyable class Key { final int64 _v_id; constructor() { this._v_id = 42; } }\n")
+        "module tickets; public noncopyable class Key { final int64 _id; constructor() { this._id = 42; } }\n")
     with (app / "meo.toml").open("a") as manifest:
         manifest.write('\n[dependencies]\ntickets={path="../tickets"}\n')
     prefix += "import tickets;\n"
@@ -104,9 +104,9 @@ def project(root, c):
             raise RuntimeError(p)
     published = PublishedProject(app, c, exe)
     external = """void main() {
-    tickets.Key s_a = new tickets.Key();
-    tickets.Key w_a = s_a;
-    tickets.Key s_b = new tickets.Key.copy(w_a) ?? new tickets.Key();
+    own tickets.Key aOwner = new tickets.Key();
+    weak tickets.Key aView = &aOwner;
+    own tickets.Key bOwner = new tickets.Key.copy(aView) ?? new tickets.Key();
 }"""
     for i, (program, message) in enumerate([*invalid(), (external, "is noncopyable")], 1):
         src.write_text(prefix + program, encoding="utf-8")

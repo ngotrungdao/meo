@@ -10,17 +10,17 @@ import sys
 import tempfile
 
 FIXTURES = TESTS
-LISTEN = 'n.TcpListener s_listener = n.listen("127.0.0.1", 0); '
-CONNECT = 'n.TcpStream s_peer = n.connectAsync("127.0.0.1", 1); '
-BUFFER = 'NativeBuffer s_buf = new NativeBuffer(2); '
+LISTEN = 'own n.TcpListener listener = n.listen("127.0.0.1", 0); '
+CONNECT = 'own n.TcpStream peerOwner = n.connectAsync("127.0.0.1", 1); '
+BUFFER = 'own NativeBuffer bufOwner = new NativeBuffer(2); '
 CASES = {
     "": "",
-    LISTEN + "s_listener.close();": "Listen",
-    LISTEN + "s_listener.localPort();": "Listen Port",
-    LISTEN + "n.TcpStream s_peer = s_listener.acceptAsync();": "Listen Accept",
-    CONNECT + "s_peer.close();": "Connect",
-    CONNECT + BUFFER + "s_peer.readAsync(s_buf, 0, 1);": "Connect Read",
-    CONNECT + BUFFER + "s_peer.writeAsync(s_buf, 0, 1);": "Connect Write",
+    LISTEN + "listener.close();": "Listen",
+    LISTEN + "listener.localPort();": "Listen Port",
+    LISTEN + "own n.TcpStream peerOwner = listener.acceptAsync();": "Listen Accept",
+    CONNECT + "peerOwner.close();": "Connect",
+    CONNECT + BUFFER + "peerOwner.readAsync(bufOwner, 0, 1);": "Connect Read",
+    CONNECT + BUFFER + "peerOwner.writeAsync(bufOwner, 0, 1);": "Connect Write",
 }
 CALLBACKS = "Listen Port Accept Connect Read Write Release".split()
 
@@ -76,7 +76,7 @@ def compare(root, compiler, cc, label, sanitize, leaks):
     print(label, lines, flush=True)
     # Force an uncaught error to check the runtime trace points to the caller.
     source.write_text('module net_identity; import builtin.net as n;\nvoid main() {\n'
-                      '    n.TcpListener s_bad = n.listen("invalid", 0);\n}\n')
+                      '    own n.TcpListener badOwner = n.listen("invalid", 0);\n}\n')
     subprocess.run(command, check=True)
     outputs.append(code.read_bytes())
     trace_exe = root / (label + "-trace.exe")

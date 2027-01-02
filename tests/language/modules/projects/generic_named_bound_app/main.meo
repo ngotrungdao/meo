@@ -1,15 +1,15 @@
 module generic_named_bound_app; import std.console { print };
 import generic_named_bound_lib as lib;
-string read<T : lib.Reader>(T w_item) { return w_item?.read() ?? "expired"; }
+string read<T : lib.Reader>(weak T itemView) { return itemView?.read() ?? "expired"; }
 class Holder<T : lib.Base> {
-    T w_item;
-    constructor(T w_item) { this.w_item = w_item; }
-    int64 number() { return this?.w_item?.number() ?? -1; }
+    weak T itemView;
+    constructor(weak T itemView) { this.itemView = itemView; }
+    int64 number() { return this?.itemView?.number() ?? -1; }
 }
 void main() {
-    lib.Item s_item = new lib.Item();
-    lib.Item w_ref_item = s_item;
-    print(read(w_ref_item));
-    Holder<lib.Item> s_holder = new Holder<lib.Item>(w_ref_item);
-    print(s_holder.number());
+    own lib.Item itemOwner = new lib.Item();
+    weak lib.Item ref_item = &itemOwner;
+    print(read(ref_item));
+    own Holder<lib.Item> holder = new Holder<lib.Item>(ref_item);
+    print(holder.number());
 }

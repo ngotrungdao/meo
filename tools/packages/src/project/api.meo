@@ -12,347 +12,347 @@ import std.native;
 import std.time;
 import std.json;
 public class Session {
-    string v_root; string v_manifest; string v_compiler; string v_cache; bool v_meow;
-    bool v_json; bool v_offline; bool v_locked; string v_upgrade; int64 v_started;
-    List<weak repository.Source> e_sources;
-    List<weak repository.Source> e_previous;
-    Set<string> e_seen;
-    List<embed repository.Source> e_owned;
-    constructor(string v_compiler) {
-        this.v_compiler = v_compiler; this.v_started = time.monotonic();
-        this.e_sources = new List<weak repository.Source>(); this.e_previous = new List<weak repository.Source>(); this.e_seen = new Set<string>(); this.e_owned = new List<embed repository.Source>();
-        string v_root = paths.workingDirectory();
-        while (!fs.exists(v_root + "/meo.toml") && !fs.exists(v_root + "/meow.toml")) {
-            string v_next = paths.parent(v_root); support.require(v_next != "" && v_next != v_root, "no meo.toml or meow.toml project found");
-            v_root = v_next;
+    string rootPath; string manifestName; string compiler; string cache; bool meow;
+    bool jsonValue; bool offline; bool locked; string upgrade; int64 started;
+    embed List<weak repository.Source> sources;
+    embed List<weak repository.Source> previous;
+    embed Set<string> seen;
+    embed List<embed repository.Source> owned;
+    constructor(string compiler) {
+        this.compiler = compiler; this.started = time.monotonic();
+        this.sources = new List<weak repository.Source>(); this.previous = new List<weak repository.Source>(); this.seen = new Set<string>(); this.owned = new List<embed repository.Source>();
+        string rootPath = paths.workingDirectory();
+        while (!fs.exists(rootPath + "/meo.toml") && !fs.exists(rootPath + "/meow.toml")) {
+            string next = paths.parent(rootPath); support.require(next != "" && next != rootPath, "no meo.toml or meow.toml project found");
+            rootPath = next;
         }
-        this.v_root = v_root; this.v_meow = fs.exists(v_root + "/meow.toml");
-        this.v_manifest = "meo.toml"; if (this.v_meow) { this.v_manifest = "meow.toml"; }
-        support.directory(v_root + "/.meo"); support.directory(v_root + "/.meo/packages");
-        string v_cache = support.env("MEO_PACKAGE_CACHE");
-        if (v_cache == "") {
-            string v_parent = ""; if (!v_root.startsWith("/") || v_root.startsWith("//")) { v_parent = support.env("LOCALAPPDATA"); }
-            if (v_parent != "") { v_cache = v_parent + "/Meo/packages"; }
+        this.rootPath = rootPath; this.meow = fs.exists(rootPath + "/meow.toml");
+        this.manifestName = "meo.toml"; if (this.meow) { this.manifestName = "meow.toml"; }
+        support.directory(rootPath + "/.meo"); support.directory(rootPath + "/.meo/packages");
+        string cache = support.env("MEO_PACKAGE_CACHE");
+        if (cache == "") {
+            string parent = ""; if (!rootPath.startsWith("/") || rootPath.startsWith("//")) { parent = support.env("LOCALAPPDATA"); }
+            if (parent != "") { cache = parent + "/Meo/packages"; }
             else {
-                v_parent = support.env("XDG_CACHE_HOME");
-                if (v_parent == "") { v_parent = support.env("HOME") + "/.cache"; }
-                v_cache = v_parent + "/meo/packages";
+                parent = support.env("XDG_CACHE_HOME");
+                if (parent == "") { parent = support.env("HOME") + "/.cache"; }
+                cache = parent + "/meo/packages";
             }
         }
-        v_cache = v_cache.replaceAll("\\", "/"); support.directory(v_cache); this.v_cache = paths.canonical(v_cache);
+        cache = cache.replaceAll("\\", "/"); support.directory(cache); this.cache = paths.canonical(cache);
     }
-    string root() { return this?.v_root ?? throw support.Error("expired package session"); }
-    string manifest() { return (this?.v_root ?? "") + "/" + (this?.v_manifest ?? ""); }
-    string lock() { return (this?.v_root ?? "") + "/meo.sources.lock"; }
-    string journal() { return (this?.v_root ?? "") + "/.meo/package-transaction.toml"; }
+    string root() { return this?.rootPath ?? throw support.Error("expired package session"); }
+    string manifest() { return (this?.rootPath ?? "") + "/" + (this?.manifestName ?? ""); }
+    string lock() { return (this?.rootPath ?? "") + "/meo.sources.lock"; }
+    string journal() { return (this?.rootPath ?? "") + "/.meo/package-transaction.toml"; }
     void recover() {
-        if (!fs.exists(((this?.v_root ?? "") + "/.meo/package-transaction.toml"))) { return; }
-        toml.Document s_doc = new toml.Document(fs.readText(((this?.v_root ?? "") + "/.meo/package-transaction.toml"), 16777216), 16777216);
-        support.require(s_doc.integerAt("/format") == 1 && s_doc.stringAt("/manifest") == (this?.v_manifest ?? ""), "invalid package transaction; preserve files and repair explicitly");
-        toml.Document w_recovery = s_doc;
-        string v_existing = fs.readText(((this?.v_root ?? "") + "/" + (this?.v_manifest ?? "")), 1048576);
-        support.require(hash.sha256(v_existing) == s_doc.stringAt("/before") || hash.sha256(v_existing) == s_doc.stringAt("/after"), "project changed during interrupted transaction; preserving recovery journal");
-        support.require(hash.sha256(s_doc.stringAt("/original")) == s_doc.stringAt("/before"), "transaction manifest backup changed; preserving recovery data");
-        support.require(hash.sha256(s_doc.stringAt("/lock")) == s_doc.stringAt("/lock_before") && hash.sha256(s_doc.stringAt("/graph")) == s_doc.stringAt("/graph_before"), "transaction lock backup changed; preserving recovery data");
-        string v_currentLock = ""; if (fs.exists((this?.v_root ?? "") + "/meo.sources.lock")) { v_currentLock = fs.readText((this?.v_root ?? "") + "/meo.sources.lock", 16777216); }
-        string v_currentDigest = hash.sha256(v_currentLock);
-        support.require(v_currentDigest == s_doc.stringAt("/lock_before") || (support.has(w_recovery, "", "lock_after") && v_currentDigest == s_doc.stringAt("/lock_after")), "source lock changed outside the pending transaction; preserving user edits");
-        fs.saveText(((this?.v_root ?? "") + "/" + (this?.v_manifest ?? "")), s_doc.stringAt("/original"));
-        if (s_doc.booleanAt("/had_lock")) { fs.saveText(((this?.v_root ?? "") + "/meo.sources.lock"), s_doc.stringAt("/lock")); }
-        else if (fs.exists(((this?.v_root ?? "") + "/meo.sources.lock"))) { fs.removeFile(((this?.v_root ?? "") + "/meo.sources.lock")); }
-        string v_graph = (this?.v_root ?? "") + "/meo.lock";
-        if (this?.v_meow ?? false) { v_graph = (this?.v_root ?? "") + "/.meow/backend/meo.lock"; }
-        if (s_doc.booleanAt("/had_graph")) { fs.saveText(v_graph, s_doc.stringAt("/graph")); }
-        else if (fs.exists(v_graph)) { fs.removeFile(v_graph); }
-        fs.removeFile(((this?.v_root ?? "") + "/.meo/package-transaction.toml"));
+        if (!fs.exists(((this?.rootPath ?? "") + "/.meo/package-transaction.toml"))) { return; }
+        own toml.Document docOwner = new toml.Document(fs.readText(((this?.rootPath ?? "") + "/.meo/package-transaction.toml"), 16777216), 16777216);
+        support.require(docOwner.integerAt("/format") == 1 && docOwner.stringAt("/manifest") == (this?.manifestName ?? ""), "invalid package transaction; preserve files and repair explicitly");
+        weak toml.Document recoveryView = &docOwner;
+        string existing = fs.readText(((this?.rootPath ?? "") + "/" + (this?.manifestName ?? "")), 1048576);
+        support.require(hash.sha256(existing) == docOwner.stringAt("/before") || hash.sha256(existing) == docOwner.stringAt("/after"), "project changed during interrupted transaction; preserving recovery journal");
+        support.require(hash.sha256(docOwner.stringAt("/original")) == docOwner.stringAt("/before"), "transaction manifest backup changed; preserving recovery data");
+        support.require(hash.sha256(docOwner.stringAt("/lock")) == docOwner.stringAt("/lock_before") && hash.sha256(docOwner.stringAt("/graph")) == docOwner.stringAt("/graph_before"), "transaction lock backup changed; preserving recovery data");
+        string currentLock = ""; if (fs.exists((this?.rootPath ?? "") + "/meo.sources.lock")) { currentLock = fs.readText((this?.rootPath ?? "") + "/meo.sources.lock", 16777216); }
+        string currentDigest = hash.sha256(currentLock);
+        support.require(currentDigest == docOwner.stringAt("/lock_before") || (support.has(recoveryView, "", "lock_after") && currentDigest == docOwner.stringAt("/lock_after")), "source lock changed outside the pending transaction; preserving user edits");
+        fs.saveText(((this?.rootPath ?? "") + "/" + (this?.manifestName ?? "")), docOwner.stringAt("/original"));
+        if (docOwner.booleanAt("/had_lock")) { fs.saveText(((this?.rootPath ?? "") + "/meo.sources.lock"), docOwner.stringAt("/lock")); }
+        else if (fs.exists(((this?.rootPath ?? "") + "/meo.sources.lock"))) { fs.removeFile(((this?.rootPath ?? "") + "/meo.sources.lock")); }
+        string graph = (this?.rootPath ?? "") + "/meo.lock";
+        if (this?.meow ?? false) { graph = (this?.rootPath ?? "") + "/.meow/backend/meo.lock"; }
+        if (docOwner.booleanAt("/had_graph")) { fs.saveText(graph, docOwner.stringAt("/graph")); }
+        else if (fs.exists(graph)) { fs.removeFile(graph); }
+        fs.removeFile(((this?.rootPath ?? "") + "/.meo/package-transaction.toml"));
     }
     void load() {
-        this?.e_previous?.clear();
-        if (!fs.exists(((this?.v_root ?? "") + "/meo.sources.lock"))) { support.require(!(this?.v_locked ?? false), "source lock missing; run package get"); return; }
-        toml.Document s_lock = new toml.Document(fs.readText(((this?.v_root ?? "") + "/meo.sources.lock"), 16777216), 16777216);
-        toml.Document w_lock = s_lock; support.require(s_lock.integerAt("/format") == 1 && s_lock.stringAt("/base") == ".", "unsupported source lock");
-        int64 v_i = 0;
-        if (support.has(w_lock, "", "sources")) {
-            support.require(s_lock.count("/sources") <= 64, "source selection count limit");
-            while (v_i < s_lock.count("/sources")) { this?.e_owned?.add(new repository.Source()); repository.Source w_source = this?.e_owned?.[(this?.e_owned?.count() ?? 1) - 1]; repository.read(w_lock, "/sources/" + v_i.toString(), w_source); this?.e_previous?.add(w_source); v_i = v_i + 1; }
+        this?.previous?.clear();
+        if (!fs.exists(((this?.rootPath ?? "") + "/meo.sources.lock"))) { support.require(!(this?.locked ?? false), "source lock missing; run package get"); return; }
+        own toml.Document lockOwner = new toml.Document(fs.readText(((this?.rootPath ?? "") + "/meo.sources.lock"), 16777216), 16777216);
+        weak toml.Document lockView = &lockOwner; support.require(lockOwner.integerAt("/format") == 1 && lockOwner.stringAt("/base") == ".", "unsupported source lock");
+        int64 i = 0;
+        if (support.has(lockView, "", "sources")) {
+            support.require(lockOwner.count("/sources") <= 64, "source selection count limit");
+            while (i < lockOwner.count("/sources")) { this?.owned?.add(new repository.Source()); weak repository.Source sourceView = this?.owned?.[(this?.owned?.count() ?? 1) - 1]; repository.read(lockView, "/sources/" + i.toString(), sourceView); this?.previous?.add(sourceView); i = i + 1; }
         }
     }
-    void budget() { support.require(time.elapsed(this?.v_started ?? 0) < 300000, "package operation deadline"); }
-    void validate(string v_manifest) {
-        List<string> s_args = new List<string>(); List<string> w_args = s_args;
-        s_args.add("check"); s_args.add("--manifest-only"); s_args.add(v_manifest);
-        support.Result s_result = new support.Result(); support.Result w_result = s_result; support.capture(this?.v_compiler ?? "", w_args, (this?.v_root ?? ""), false, w_result);
-        support.require(s_result.v_status == 0, s_result.v_out + s_result.v_error);
+    void budget() { support.require(time.elapsed(this?.started ?? 0) < 300000, "package operation deadline"); }
+    void validate(string manifestName) {
+        own List<string> argsOwner = new List<string>(); weak List<string> argsView = &argsOwner;
+        argsOwner.add("check"); argsOwner.add("--manifest-only"); argsOwner.add(manifestName);
+        own support.Result resultOwner = new support.Result(); weak support.Result resultView = &resultOwner; support.capture(this?.compiler ?? "", argsView, (this?.rootPath ?? ""), false, resultView);
+        support.require(resultOwner.status == 0, resultOwner.out + resultOwner.error);
     }
-    string projected(toml.Document w_doc) {
-        string v_backend = (this?.v_root ?? "") + "/.meow/backend";
-        support.require(fs.readText(v_backend + "/.meow-project", 64) == "meow-project-v1\n", "Meow must supply its owned prepared project context");
-        toml.Document s_backend = new toml.Document(fs.readText(v_backend + "/meo.toml", 1048576), 1048576); toml.Document w_backend = s_backend;
-        string v_out = ""; int64 v_i = 0;
-        while (v_i < s_backend.count("")) {
-            string v_key = s_backend.keyAt("", v_i);
-            if (v_key == "verified" && support.has(w_backend, "/verified/inputs", this?.v_manifest ?? "")) {
-                string v_inputs = "{";
-                int64 v_inputIndex = 0;
-                while (v_inputIndex < s_backend.count("/verified/inputs")) {
-                    if (v_inputIndex > 0) { v_inputs = v_inputs + ", "; }
-                    string v_input = s_backend.keyAt("/verified/inputs", v_inputIndex);
-                    string v_digest = s_backend.stringAt("/verified/inputs/" + support.pointer(v_input));
-                    if (v_input == (this?.v_manifest ?? "")) { v_digest = support.fileHash((this?.v_root ?? "") + "/" + v_input); }
-                    v_inputs = v_inputs + support.quote(v_input) + " = " + support.quote(v_digest); v_inputIndex = v_inputIndex + 1;
+    string projected(weak toml.Document docView) {
+        string backend = (this?.rootPath ?? "") + "/.meow/backend";
+        support.require(fs.readText(backend + "/.meow-project", 64) == "meow-project-v1\n", "Meow must supply its owned prepared project context");
+        own toml.Document backendOwner = new toml.Document(fs.readText(backend + "/meo.toml", 1048576), 1048576); weak toml.Document backendView = &backendOwner;
+        string out = ""; int64 i = 0;
+        while (i < backendOwner.count("")) {
+            string key = backendOwner.keyAt("", i);
+            if (key == "verified" && support.has(backendView, "/verified/inputs", this?.manifestName ?? "")) {
+                string inputs = "{";
+                int64 inputIndex = 0;
+                while (inputIndex < backendOwner.count("/verified/inputs")) {
+                    if (inputIndex > 0) { inputs = inputs + ", "; }
+                    string input = backendOwner.keyAt("/verified/inputs", inputIndex);
+                    string digest = backendOwner.stringAt("/verified/inputs/" + support.pointer(input));
+                    if (input == (this?.manifestName ?? "")) { digest = support.fileHash((this?.rootPath ?? "") + "/" + input); }
+                    inputs = inputs + support.quote(input) + " = " + support.quote(digest); inputIndex = inputIndex + 1;
                 }
-                v_out = v_out + "verified = { format = 1, inputs = " + v_inputs + "} }\n";
-            } else if (v_key != "dependencies") { v_out = v_out + support.quote(v_key) + " = " + support.value(w_backend, "/" + support.pointer(v_key), 0) + "\n"; }
-            v_i = v_i + 1;
+                out = out + "verified = { format = 1, inputs = " + inputs + "} }\n";
+            } else if (key != "dependencies") { out = out + support.quote(key) + " = " + support.value(backendView, "/" + support.pointer(key), 0) + "\n"; }
+            i = i + 1;
         }
-        if (support.has(w_doc, "", "dependencies")) {
-            v_out = v_out + "\n[dependencies]\n"; int64 v_dep = 0;
-            while (v_dep < (w_doc?.count("/dependencies") ?? 0)) {
-                string v_name = w_doc?.keyAt("/dependencies", v_dep) ?? ""; string v_path = "/dependencies/" + support.pointer(v_name);
-                string v_value = support.value(w_doc, v_path, 0);
-                if (support.has(w_doc, v_path, "path")) { v_value = "{ path = " + support.quote("../../" + (w_doc?.stringAt(v_path + "/path") ?? "")) + " }"; }
-                v_out = v_out + support.quote(v_name) + " = " + v_value + "\n"; v_dep = v_dep + 1;
+        if (support.has(docView, "", "dependencies")) {
+            out = out + "\n[dependencies]\n"; int64 dep = 0;
+            while (dep < (docView?.count("/dependencies") ?? 0)) {
+                string name = docView?.keyAt("/dependencies", dep) ?? ""; string path = "/dependencies/" + support.pointer(name);
+                string value = support.value(docView, path, 0);
+                if (support.has(docView, path, "path")) { value = "{ path = " + support.quote("../../" + (docView?.stringAt(path + "/path") ?? "")) + " }"; }
+                out = out + support.quote(name) + " = " + value + "\n"; dep = dep + 1;
             }
         }
-        return v_out;
+        return out;
     }
-    weak repository.Source select(string v_name, toml.Document w_doc, string v_path) {
+    weak repository.Source select(string name, weak toml.Document docView, string path) {
         this?.budget();
-        this?.e_owned?.add(new repository.Source()); repository.Source w_request = this?.e_owned?.[(this?.e_owned?.count() ?? 1) - 1];
-        w_request?.v_name = v_name; w_request?.v_git = w_doc?.stringAt(v_path + "/git") ?? "";
-        if (support.has(w_doc, v_path, "tag")) { w_request?.v_tag = w_doc?.stringAt(v_path + "/tag") ?? ""; }
-        if (support.has(w_doc, v_path, "rev")) { w_request?.v_rev = w_doc?.stringAt(v_path + "/rev") ?? ""; }
-        if (support.has(w_doc, v_path, "subdir")) { w_request?.v_subdir = w_doc?.stringAt(v_path + "/subdir") ?? ""; }
-        if (w_request?.v_subdir != "") { support.portable(w_request?.v_subdir ?? ""); }
-        string v_key = repository.request(w_request);
-        for (repository.Source w_selected in this?.e_sources) { if (repository.request(w_selected) == v_key) { return w_selected; } }
-        if ((this?.v_upgrade ?? "") != v_key) {
-            for (repository.Source w_old in this?.e_previous) {
-                if (repository.request(w_old) == v_key) {
-                    repository.materialize(w_old, this?.v_cache ?? "", (this?.v_root ?? ""), this?.v_offline ?? false);
-                    this?.e_sources?.add(w_old); return w_old;
+        this?.owned?.add(new repository.Source()); weak repository.Source requestView = this?.owned?.[(this?.owned?.count() ?? 1) - 1];
+        requestView?.name = name; requestView?.git = docView?.stringAt(path + "/git") ?? "";
+        if (support.has(docView, path, "tag")) { requestView?.tag = docView?.stringAt(path + "/tag") ?? ""; }
+        if (support.has(docView, path, "rev")) { requestView?.rev = docView?.stringAt(path + "/rev") ?? ""; }
+        if (support.has(docView, path, "subdir")) { requestView?.subdir = docView?.stringAt(path + "/subdir") ?? ""; }
+        if ((requestView?.subdir ?? throw support.Error("expired package data")) != "") { support.portable(requestView?.subdir ?? ""); }
+        string key = repository.request(requestView);
+        for (weak repository.Source selectedView in this?.sources) { if (repository.request(selectedView) == key) { return selectedView; } }
+        if ((this?.upgrade ?? "") != key) {
+            for (weak repository.Source oldView in this?.previous) {
+                if (repository.request(oldView) == key) {
+                    repository.materialize(oldView, this?.cache ?? "", (this?.rootPath ?? ""), this?.offline ?? false);
+                    this?.sources?.add(oldView); return oldView;
                 }
             }
         }
-        support.require(!(this?.v_locked ?? false) && !(this?.v_offline ?? false), "dependency is not locked and cached: " + v_name);
-        repository.fetch(w_request, this?.v_cache ?? "", false);
-        repository.materialize(w_request, this?.v_cache ?? "", (this?.v_root ?? ""), false);
-        this?.e_sources?.add(w_request); support.require((this?.e_sources?.count() ?? 65) <= 64, "source selection count limit");
-        return w_request;
+        support.require(!(this?.locked ?? false) && !(this?.offline ?? false), "dependency is not locked and cached: " + name);
+        repository.fetch(requestView, this?.cache ?? "", false);
+        repository.materialize(requestView, this?.cache ?? "", (this?.rootPath ?? ""), false);
+        this?.sources?.add(requestView); support.require((this?.sources?.count() ?? 65) <= 64, "source selection count limit");
+        return requestView;
     }
-    void visit(string v_path, string v_repository, int64 v_depth, bool v_remote) {
-        this?.budget(); support.require(v_depth < 32, "dependency depth limit");
-        string v_root = paths.canonical(v_path); paths.identity(v_root);
-        if (v_repository != "") { paths.relative(v_repository, v_root); }
-        if (this?.e_seen?.contains(v_root) ?? true) { return; } this?.e_seen?.add(v_root); support.require((this?.e_seen?.count() ?? 513) <= 512, "package graph count limit");
-        string v_manifest = v_root + "/meo.toml"; this?.validate(v_manifest);
-        toml.Document s_doc = new toml.Document(fs.readText(v_manifest, 1048576), 1048576); toml.Document w_doc = s_doc;
-        if (v_remote) {
-            support.require(s_doc.stringAt("/package/kind") == "package", "Git acquisition requires kind = package: " + v_manifest);
-            support.require(!support.has(w_doc, "", "native") && !support.has(w_doc, "/package", "source_directory") && !support.has(w_doc, "/package", "native_directory"), "native inputs and redirected source roots require a separate reviewed recipe: " + v_manifest);
+    void visit(string path, string repositoryValue, int64 depth, bool remote) {
+        this?.budget(); support.require(depth < 32, "dependency depth limit");
+        string rootPath = paths.canonical(path); paths.identity(rootPath);
+        if (repositoryValue != "") { paths.relative(repositoryValue, rootPath); }
+        if (this?.seen?.contains(rootPath) ?? true) { return; } this?.seen?.add(rootPath); support.require((this?.seen?.count() ?? 513) <= 512, "package graph count limit");
+        string manifestName = rootPath + "/meo.toml"; this?.validate(manifestName);
+        own toml.Document docOwner = new toml.Document(fs.readText(manifestName, 1048576), 1048576); weak toml.Document docView = &docOwner;
+        if (remote) {
+            support.require(docOwner.stringAt("/package/kind") == "package", "Git acquisition requires kind = package: " + manifestName);
+            support.require(!support.has(docView, "", "native") && !support.has(docView, "/package", "source_directory") && !support.has(docView, "/package", "native_directory"), "native inputs and redirected source roots require a separate reviewed recipe: " + manifestName);
         }
-        this?.dependencies(w_doc, v_root, v_repository, v_depth, v_remote);
+        this?.dependencies(docView, rootPath, repositoryValue, depth, remote);
     }
-    void dependencies(toml.Document w_doc, string v_root, string v_repository, int64 v_depth, bool v_remote) {
-        if (!support.has(w_doc, "", "dependencies")) { return; }
-        int64 v_i = 0;
-        while (v_i < (w_doc?.count("/dependencies") ?? 0)) {
-            string v_name = w_doc?.keyAt("/dependencies", v_i) ?? ""; string v_entry = "/dependencies/" + support.pointer(v_name);
-            if (support.has(w_doc, v_entry, "git")) {
-                repository.Source w_selected = this?.select(v_name, w_doc, v_entry);
-                string v_repo = (this?.v_root ?? "") + "/.meo/packages/" + (w_selected?.v_id ?? "");
-                string v_dir = v_repo; if (w_selected?.v_subdir != "") { v_dir = v_dir + "/" + (w_selected?.v_subdir ?? ""); }
-                this?.visit(v_dir, v_repo, v_depth + 1, true);
+    void dependencies(weak toml.Document docView, string rootPath, string repositoryValue, int64 depth, bool remote) {
+        if (!support.has(docView, "", "dependencies")) { return; }
+        int64 i = 0;
+        while (i < (docView?.count("/dependencies") ?? 0)) {
+            string name = docView?.keyAt("/dependencies", i) ?? ""; string entry = "/dependencies/" + support.pointer(name);
+            if (support.has(docView, entry, "git")) {
+                weak repository.Source selectedView = this?.select(name, docView, entry);
+                string repo = (this?.rootPath ?? "") + "/.meo/packages/" + (selectedView?.id ?? "");
+                string dir = repo; if ((selectedView?.subdir ?? throw support.Error("expired package data")) != "") { dir = dir + "/" + (selectedView?.subdir ?? ""); }
+                this?.visit(dir, repo, depth + 1, true);
             } else {
-                string v_relative = w_doc?.stringAt(v_entry + "/path") ?? "";
-                this?.visit(v_root + "/" + v_relative, v_repository, v_depth + 1, v_remote);
+                string relativePath = docView?.stringAt(entry + "/path") ?? "";
+                this?.visit(rootPath + "/" + relativePath, repositoryValue, depth + 1, remote);
             }
-            v_i = v_i + 1;
+            i = i + 1;
         }
     }
-    string changed(toml.Document w_doc, string v_name, string v_url, string v_tag, string v_rev, string v_subdir, string v_local) {
-        string v_out = ""; int64 v_i = 0;
-        while (v_i < (w_doc?.count("") ?? 0)) {
-            string v_key = w_doc?.keyAt("", v_i) ?? "";
-            if (v_key != "dependencies") { v_out = v_out + support.quote(v_key) + " = " + support.value(w_doc, "/" + support.pointer(v_key), 0) + "\n"; }
-            v_i = v_i + 1;
+    string changed(weak toml.Document docView, string name, string url, string tag, string rev, string subdir, string local) {
+        string out = ""; int64 i = 0;
+        while (i < (docView?.count("") ?? 0)) {
+            string key = docView?.keyAt("", i) ?? "";
+            if (key != "dependencies") { out = out + support.quote(key) + " = " + support.value(docView, "/" + support.pointer(key), 0) + "\n"; }
+            i = i + 1;
         }
-        v_out = v_out + "\n[dependencies]\n";
-        if (support.has(w_doc, "", "dependencies")) {
-            v_i = 0;
-            while (v_i < (w_doc?.count("/dependencies") ?? 0)) {
-                string v_depKey = w_doc?.keyAt("/dependencies", v_i) ?? "";
-                if (v_depKey != v_name) { v_out = v_out + support.quote(v_depKey) + " = " + support.value(w_doc, "/dependencies/" + support.pointer(v_depKey), 0) + "\n"; }
-                v_i = v_i + 1;
+        out = out + "\n[dependencies]\n";
+        if (support.has(docView, "", "dependencies")) {
+            i = 0;
+            while (i < (docView?.count("/dependencies") ?? 0)) {
+                string depKey = docView?.keyAt("/dependencies", i) ?? "";
+                if (depKey != name) { out = out + support.quote(depKey) + " = " + support.value(docView, "/dependencies/" + support.pointer(depKey), 0) + "\n"; }
+                i = i + 1;
             }
         }
-        if (v_local != "") { return v_out + support.quote(v_name) + " = { path = " + support.quote(v_local) + " }\n"; }
-        string v_ref = "rev"; string v_value = v_rev; if (v_tag != "") { v_ref = "tag"; v_value = v_tag; }
-        v_out = v_out + support.quote(v_name) + " = { git = " + support.quote(v_url) + ", " + v_ref + " = " + support.quote(v_value);
-        if (v_subdir != "") { v_out = v_out + ", subdir = " + support.quote(v_subdir); }
-        return v_out + " }\n";
+        if (local != "") { return out + support.quote(name) + " = { path = " + support.quote(local) + " }\n"; }
+        string ref = "rev"; string value = rev; if (tag != "") { ref = "tag"; value = tag; }
+        out = out + support.quote(name) + " = { git = " + support.quote(url) + ", " + ref + " = " + support.quote(value);
+        if (subdir != "") { out = out + ", subdir = " + support.quote(subdir); }
+        return out + " }\n";
     }
     void report() {
-        json.Writer s_writer = new json.Writer(16777216);
-        s_writer.beginObject(null); s_writer.writeInteger("schema", 1); s_writer.writeInteger("protocol", 1);
-        s_writer.writeString("projectRoot", this?.v_root ?? ""); s_writer.writeString("sourceLock", (this?.v_root ?? "") + "/meo.sources.lock");
-        s_writer.beginArray("sources");
-        for (repository.Source w_source in this?.e_sources) {
-            s_writer.beginObject(null); s_writer.writeString("name", w_source?.v_name ?? "");
-            s_writer.writeString("git", w_source?.v_git ?? ""); s_writer.writeString("tag", w_source?.v_tag ?? "");
-            s_writer.writeString("rev", w_source?.v_rev ?? ""); s_writer.writeString("subdir", w_source?.v_subdir ?? "");
-            s_writer.writeString("commit", w_source?.v_commit ?? ""); s_writer.writeString("snapshot", w_source?.v_id ?? "");
-            s_writer.end();
+        own json.Writer writerOwner = new json.Writer(16777216);
+        writerOwner.beginObject(); writerOwner.writeInteger("schema", 1); writerOwner.writeInteger("protocol", 1);
+        writerOwner.writeString("projectRoot", this?.rootPath ?? ""); writerOwner.writeString("sourceLock", (this?.rootPath ?? "") + "/meo.sources.lock");
+        writerOwner.beginArray("sources");
+        for (weak repository.Source sourceView in this?.sources) {
+            writerOwner.beginObject(); writerOwner.writeString("name", sourceView?.name ?? "");
+            writerOwner.writeString("git", sourceView?.git ?? ""); writerOwner.writeString("tag", sourceView?.tag ?? "");
+            writerOwner.writeString("rev", sourceView?.rev ?? ""); writerOwner.writeString("subdir", sourceView?.subdir ?? "");
+            writerOwner.writeString("commit", sourceView?.commit ?? ""); writerOwner.writeString("snapshot", sourceView?.id ?? "");
+            writerOwner.end();
         }
-        s_writer.end(); s_writer.end(); console.write(s_writer.snapshot() + "\n");
+        writerOwner.end(); writerOwner.end(); console.write(writerOwner.snapshot() + "\n");
     }
     void reference() {
-        string v_references = (this?.v_cache ?? "") + "/projects"; support.directory(v_references);
-        fs.saveText(v_references + "/" + hash.sha256(this?.v_root ?? "") + ".toml", "format = 1\nproject = " + support.quote(this?.v_root ?? "") + "\n");
+        string references = (this?.cache ?? "") + "/projects"; support.directory(references);
+        fs.saveText(references + "/" + hash.sha256(this?.rootPath ?? "") + ".toml", "format = 1\nproject = " + support.quote(this?.rootPath ?? "") + "\n");
     }
-    void maintenance(string v_operation) {
-        packagehost.Lock s_project = new packagehost.Lock((this?.v_root ?? "") + "/.meo/package.operation.lock");
-        packagehost.Lock s_cache = new packagehost.Lock((this?.v_cache ?? "") + "/operation.lock");
-        support.require(!fs.exists((this?.v_root ?? "") + "/.meo/package-transaction.toml"), "transaction pending; run package get to recover");
-        this?.v_locked = true; this?.v_offline = true; this?.load();
-        for (repository.Source w_source in this?.e_previous) {
-            Map<string,string> w_files = w_source?.e_files;
-            string v_id = w_source?.v_id ?? ""; string v_local = (this?.v_root ?? "") + "/.meo/packages/" + v_id;
-            support.verify(v_local, w_files);
-            if (v_operation == "vendor") {
-                string v_parent = (this?.v_root ?? "") + "/vendor/packages"; support.directory(v_parent);
-                if (!fs.exists(v_parent + "/" + v_id)) {
-                    paths.TemporaryTree s_work = new paths.TemporaryTree(v_parent);
-                    support.copy(v_local, s_work.v_path + "/repo", w_files);
-                    fs.rename(s_work.v_path + "/repo", v_parent + "/" + v_id);
+    void maintenance(string operation) {
+        own packagehost.Lock projectOwner = new packagehost.Lock((this?.rootPath ?? "") + "/.meo/package.operation.lock");
+        own packagehost.Lock cacheOwner = new packagehost.Lock((this?.cache ?? "") + "/operation.lock");
+        support.require(!fs.exists((this?.rootPath ?? "") + "/.meo/package-transaction.toml"), "transaction pending; run package get to recover");
+        this?.locked = true; this?.offline = true; this?.load();
+        for (weak repository.Source sourceView in this?.previous) {
+            weak Map<string,string> filesView = sourceView?.files;
+            string id = sourceView?.id ?? ""; string local = (this?.rootPath ?? "") + "/.meo/packages/" + id;
+            support.verify(local, filesView);
+            if (operation == "vendor") {
+                string parent = (this?.rootPath ?? "") + "/vendor/packages"; support.directory(parent);
+                if (!fs.exists(parent + "/" + id)) {
+                    own paths.TemporaryTree workOwner = new paths.TemporaryTree(parent);
+                    support.copy(local, workOwner.pathValue + "/repo", filesView);
+                    fs.rename(workOwner.pathValue + "/repo", parent + "/" + id);
                 }
-                support.verify(v_parent + "/" + v_id, w_files);
+                support.verify(parent + "/" + id, filesView);
             }
         }
-        toml.Document s_projectDoc = new toml.Document(fs.readText((this?.v_root ?? "") + "/" + (this?.v_manifest ?? ""), 1048576), 1048576); toml.Document w_project = s_projectDoc;
-        this?.dependencies(w_project, this?.v_root ?? "", "", 0, false);
-        string v_expected = "format = 1\nbase = \".\"\n";
-        for (repository.Source w_selected in this?.e_sources) { v_expected = v_expected + repository.sourceRecord(w_selected); }
-        support.require(v_expected == fs.readText((this?.v_root ?? "") + "/meo.sources.lock", 16777216), "source declarations changed; run package get");
-        if (v_operation == "gc") { this?.collect(); }
-        s_cache.close(); s_project.close();
-        if (!(this?.v_json ?? false)) { console.write("Packages " + v_operation + " complete\n"); }
+        own toml.Document projectDocOwner = new toml.Document(fs.readText((this?.rootPath ?? "") + "/" + (this?.manifestName ?? ""), 1048576), 1048576); weak toml.Document projectView = &projectDocOwner;
+        this?.dependencies(projectView, this?.rootPath ?? "", "", 0, false);
+        string expected = "format = 1\nbase = \".\"\n";
+        for (weak repository.Source selectedView in this?.sources) { expected = expected + repository.sourceRecord(selectedView); }
+        support.require(expected == fs.readText((this?.rootPath ?? "") + "/meo.sources.lock", 16777216), "source declarations changed; run package get");
+        if (operation == "gc") { this?.collect(); }
+        cacheOwner.close(); projectOwner.close();
+        if (!(this?.jsonValue ?? false)) { console.write("Packages " + operation + " complete\n"); }
     }
     void collect() {
         this?.reference();
-        List<string> s_references = new List<string>(); List<string> w_references = s_references;
-        fs.listDirectory((this?.v_cache ?? "") + "/projects", w_references, 128, 65536);
-        Set<string> s_live = new Set<string>(); int64 v_bytes = 0;
-        for (string v_reference in s_references) {
-            support.portable(v_reference);
-            toml.Document s_ref = new toml.Document(fs.readText((this?.v_cache ?? "") + "/projects/" + v_reference, 65536), 65536);
-            support.require(s_ref.integerAt("/format") == 1, "unknown cache reference; preserving cache");
-            string v_lock = s_ref.stringAt("/project") + "/meo.sources.lock";
-            support.require(fs.exists(v_lock), "stale project reference; preserving cache: " + v_reference);
-            v_bytes = v_bytes + fs.size(v_lock); support.require(v_bytes <= 67108864, "cache reference byte limit");
-            toml.Document s_lock = new toml.Document(fs.readText(v_lock, 16777216), 16777216); toml.Document w_lock = s_lock;
-            support.require(s_lock.integerAt("/format") == 1, "unknown source lock; preserving cache");
-            if (support.has(w_lock, "", "sources")) {
-                int64 v_i = 0;
-                while (v_i < s_lock.count("/sources")) {
-                    s_live.add(s_lock.stringAt("/sources/" + v_i.toString() + "/snapshot")); v_i = v_i + 1;
+        own List<string> referencesOwner = new List<string>(); weak List<string> referencesView = &referencesOwner;
+        fs.listDirectory((this?.cache ?? "") + "/projects", referencesView, 128, 65536);
+        own Set<string> liveOwner = new Set<string>(); int64 bytes = 0;
+        for (string reference in referencesOwner) {
+            support.portable(reference);
+            own toml.Document refOwner = new toml.Document(fs.readText((this?.cache ?? "") + "/projects/" + reference, 65536), 65536);
+            support.require(refOwner.integerAt("/format") == 1, "unknown cache reference; preserving cache");
+            string lock = refOwner.stringAt("/project") + "/meo.sources.lock";
+            support.require(fs.exists(lock), "stale project reference; preserving cache: " + reference);
+            bytes = bytes + fs.size(lock); support.require(bytes <= 67108864, "cache reference byte limit");
+            own toml.Document lockOwner = new toml.Document(fs.readText(lock, 16777216), 16777216); weak toml.Document lockView = &lockOwner;
+            support.require(lockOwner.integerAt("/format") == 1, "unknown source lock; preserving cache");
+            if (support.has(lockView, "", "sources")) {
+                int64 i = 0;
+                while (i < lockOwner.count("/sources")) {
+                    liveOwner.add(lockOwner.stringAt("/sources/" + i.toString() + "/snapshot")); i = i + 1;
                 }
             }
         }
-        List<string> s_entries = new List<string>(); List<string> w_entries = s_entries;
-        fs.listDirectory(this?.v_cache ?? "", w_entries, 4096, 1048576);
-        for (string v_id in s_entries) {
+        own List<string> entriesOwner = new List<string>(); weak List<string> entriesView = &entriesOwner;
+        fs.listDirectory(this?.cache ?? "", entriesView, 4096, 1048576);
+        for (string id in entriesOwner) {
             this?.budget();
-            if (v_id.codePointCount() != 64 || s_live.contains(v_id)) { continue; }
-            bool v_hex = true; int64 v_at = 0;
-            while (v_at < 64) { if (!"0123456789abcdef".contains(v_id.slice(v_at, v_at + 1))) { v_hex = false; } v_at = v_at + 1; }
-            if (!v_hex) { continue; }
-            string v_root = (this?.v_cache ?? "") + "/" + v_id; paths.identity(v_root);
-            if (fs.kind(v_root) != fs.PathKind.Directory || !fs.exists(v_root + "/receipt.toml")) { continue; }
-            List<string> s_top = new List<string>(); List<string> w_top = s_top;
-            fs.listDirectory(v_root, w_top, 16, 65536);
-            if (s_top.count() != 2 || !s_top.contains("repo") || !s_top.contains("receipt.toml")) { continue; }
-            toml.Document s_receipt = new toml.Document(fs.readText(v_root + "/receipt.toml", 16777216), 16777216); toml.Document w_receipt = s_receipt;
-            if (s_receipt.integerAt("/format") != 1 || s_receipt.stringAt("/owner") != "meo-package-v1" || s_receipt.stringAt("/snapshot") != v_id) { continue; }
-            Map<string,string> s_files = new Map<string,string>(); Map<string,string> w_files = s_files;
-            int64 v_fileIndex = 0;
-            while (v_fileIndex < s_receipt.count("/files")) {
-                string v_key = s_receipt.keyAt("/files", v_fileIndex); support.portable(v_key);
-                s_files[v_key] = s_receipt.stringAt("/files/" + support.pointer(v_key)); v_fileIndex = v_fileIndex + 1;
+            if (id.codePointCount() != 64 || liveOwner.contains(id)) { continue; }
+            bool hex = true; int64 at = 0;
+            while (at < 64) { if (!"0123456789abcdef".contains(id.slice(at, at + 1))) { hex = false; } at = at + 1; }
+            if (!hex) { continue; }
+            string rootPath = (this?.cache ?? "") + "/" + id; paths.identity(rootPath);
+            if (fs.kind(rootPath) != fs.PathKind.Directory || !fs.exists(rootPath + "/receipt.toml")) { continue; }
+            own List<string> topOwner = new List<string>(); weak List<string> topView = &topOwner;
+            fs.listDirectory(rootPath, topView, 16, 65536);
+            if (topOwner.count() != 2 || !topOwner.contains("repo") || !topOwner.contains("receipt.toml")) { continue; }
+            own toml.Document receiptOwner = new toml.Document(fs.readText(rootPath + "/receipt.toml", 16777216), 16777216); weak toml.Document receiptView = &receiptOwner;
+            if (receiptOwner.integerAt("/format") != 1 || receiptOwner.stringAt("/owner") != "meo-package-v1" || receiptOwner.stringAt("/snapshot") != id) { continue; }
+            own Map<string,string> filesOwner = new Map<string,string>(); weak Map<string,string> filesView = &filesOwner;
+            int64 fileIndex = 0;
+            while (fileIndex < receiptOwner.count("/files")) {
+                string key = receiptOwner.keyAt("/files", fileIndex); support.portable(key);
+                filesOwner[key] = receiptOwner.stringAt("/files/" + support.pointer(key)); fileIndex = fileIndex + 1;
             }
-            support.require(hash.sha256(s_receipt.stringAt("/git") + "\n" + s_receipt.stringAt("/commit") + "\n" + support.filesText(w_files)) == v_id, "unknown cache identity; preserving cache");
-            support.removeOwned(v_root + "/repo", w_files); fs.removeFile(v_root + "/receipt.toml"); fs.removeDirectory(v_root);
+            support.require(hash.sha256(receiptOwner.stringAt("/git") + "\n" + receiptOwner.stringAt("/commit") + "\n" + support.filesText(filesView)) == id, "unknown cache identity; preserving cache");
+            support.removeOwned(rootPath + "/repo", filesView); fs.removeFile(rootPath + "/receipt.toml"); fs.removeDirectory(rootPath);
         }
     }
-    void apply(string v_operation, string v_name, string v_url, string v_tag, string v_rev, string v_subdir, string v_local) {
-        packagehost.Lock s_project = new packagehost.Lock((this?.v_root ?? "") + "/.meo/package.operation.lock");
-        packagehost.Lock s_cache = new packagehost.Lock((this?.v_cache ?? "") + "/operation.lock");
-        string v_buildRoot = (this?.v_root ?? "");
-        if (this?.v_meow ?? false) { v_buildRoot = v_buildRoot + "/.meow/backend"; }
-        support.directory(v_buildRoot + "/build");
-        packagehost.Lock s_build = new packagehost.Lock(v_buildRoot + "/build/.meo-build.lock");
+    void apply(string operation, string name, string url, string tag, string rev, string subdir, string local) {
+        own packagehost.Lock projectOwner = new packagehost.Lock((this?.rootPath ?? "") + "/.meo/package.operation.lock");
+        own packagehost.Lock cacheOwner = new packagehost.Lock((this?.cache ?? "") + "/operation.lock");
+        string buildRoot = (this?.rootPath ?? "");
+        if (this?.meow ?? false) { buildRoot = buildRoot + "/.meow/backend"; }
+        support.directory(buildRoot + "/build");
+        own packagehost.Lock buildOwner = new packagehost.Lock(buildRoot + "/build/.meo-build.lock");
         this?.recover(); this?.load();
-        string v_original = fs.readText(((this?.v_root ?? "") + "/" + (this?.v_manifest ?? "")), 1048576); string v_next = v_original;
-        toml.Document s_doc = new toml.Document(v_original, 1048576); toml.Document w_doc = s_doc;
-        if (v_operation == "add") {
-            support.require(!support.has(w_doc, "/dependencies", v_name), "dependency already exists; edit its declaration and use package get");
-            v_next = this?.changed(w_doc, v_name, v_url, v_tag, v_rev, v_subdir, v_local) ?? throw support.Error("expired session");
-        } else if (v_operation == "upgrade") {
-            support.require(v_name != "" && support.has(w_doc, "/dependencies", v_name), "upgrade requires one declared dependency");
-            string v_target = "/dependencies/" + support.pointer(v_name);
-            support.require(support.has(w_doc, v_target, "git"), "upgrade requires a Git dependency");
-            string v_git = w_doc?.stringAt(v_target + "/git") ?? "";
-            string v_targetTag = ""; string v_targetRev = ""; string v_targetSubdir = "";
-            if (support.has(w_doc, v_target, "tag")) { v_targetTag = w_doc?.stringAt(v_target + "/tag") ?? ""; }
-            if (support.has(w_doc, v_target, "rev")) { v_targetRev = w_doc?.stringAt(v_target + "/rev") ?? ""; }
-            if (support.has(w_doc, v_target, "subdir")) { v_targetSubdir = w_doc?.stringAt(v_target + "/subdir") ?? ""; }
-            for (repository.Source w_old in this?.e_previous) {
-                if (w_old?.v_name == v_name && w_old?.v_git == v_git && w_old?.v_tag == v_targetTag && w_old?.v_rev == v_targetRev && w_old?.v_subdir == v_targetSubdir) { this?.v_upgrade = repository.request(w_old); }
+        string original = fs.readText(((this?.rootPath ?? "") + "/" + (this?.manifestName ?? "")), 1048576); string next = original;
+        own toml.Document docOwner = new toml.Document(original, 1048576); weak toml.Document docView = &docOwner;
+        if (operation == "add") {
+            support.require(!support.has(docView, "/dependencies", name), "dependency already exists; edit its declaration and use package get");
+            next = this?.changed(docView, name, url, tag, rev, subdir, local) ?? throw support.Error("expired session");
+        } else if (operation == "upgrade") {
+            support.require(name != "" && support.has(docView, "/dependencies", name), "upgrade requires one declared dependency");
+            string target = "/dependencies/" + support.pointer(name);
+            support.require(support.has(docView, target, "git"), "upgrade requires a Git dependency");
+            string git = docView?.stringAt(target + "/git") ?? "";
+            string targetTag = ""; string targetRev = ""; string targetSubdir = "";
+            if (support.has(docView, target, "tag")) { targetTag = docView?.stringAt(target + "/tag") ?? ""; }
+            if (support.has(docView, target, "rev")) { targetRev = docView?.stringAt(target + "/rev") ?? ""; }
+            if (support.has(docView, target, "subdir")) { targetSubdir = docView?.stringAt(target + "/subdir") ?? ""; }
+            for (weak repository.Source oldView in this?.previous) {
+                if ((oldView?.name ?? throw support.Error("expired package data")) == name && (oldView?.git ?? throw support.Error("expired package data")) == git && (oldView?.tag ?? throw support.Error("expired package data")) == targetTag && (oldView?.rev ?? throw support.Error("expired package data")) == targetRev && (oldView?.subdir ?? throw support.Error("expired package data")) == targetSubdir) { this?.upgrade = repository.request(oldView); }
             }
         }
-        string v_graph = (this?.v_root ?? "") + "/meo.lock";
-        if (this?.v_meow ?? false) { v_graph = (this?.v_root ?? "") + "/.meow/backend/meo.lock"; }
-        string v_savedLock = ""; bool v_hadLock = fs.exists(((this?.v_root ?? "") + "/meo.sources.lock")); if (v_hadLock) { v_savedLock = fs.readText(((this?.v_root ?? "") + "/meo.sources.lock"), 16777216); }
-        string v_savedGraph = ""; bool v_hadGraph = fs.exists(v_graph); if (v_hadGraph) { v_savedGraph = fs.readText(v_graph, 16777216); }
-        string v_journal = "format = 1\nmanifest = " + support.quote(this?.v_manifest ?? "") + "\nbefore = " + support.quote(hash.sha256(v_original)) + "\nafter = " + support.quote(hash.sha256(v_next)) + "\noriginal = " + support.quote(v_original) + "\nhad_lock = " + v_hadLock.toString() + "\nlock = " + support.quote(v_savedLock) + "\nhad_graph = " + v_hadGraph.toString() + "\ngraph = " + support.quote(v_savedGraph) + "\nlock_before = " + support.quote(hash.sha256(v_savedLock)) + "\ngraph_before = " + support.quote(hash.sha256(v_savedGraph)) + "\n";
-        support.require(v_journal.byteLength() <= 16776960, "transaction recovery backup limit (16 MiB combined); project records were preserved");
+        string graph = (this?.rootPath ?? "") + "/meo.lock";
+        if (this?.meow ?? false) { graph = (this?.rootPath ?? "") + "/.meow/backend/meo.lock"; }
+        string savedLock = ""; bool hadLock = fs.exists(((this?.rootPath ?? "") + "/meo.sources.lock")); if (hadLock) { savedLock = fs.readText(((this?.rootPath ?? "") + "/meo.sources.lock"), 16777216); }
+        string savedGraph = ""; bool hadGraph = fs.exists(graph); if (hadGraph) { savedGraph = fs.readText(graph, 16777216); }
+        string journal = "format = 1\nmanifest = " + support.quote(this?.manifestName ?? "") + "\nbefore = " + support.quote(hash.sha256(original)) + "\nafter = " + support.quote(hash.sha256(next)) + "\noriginal = " + support.quote(original) + "\nhad_lock = " + hadLock.toString() + "\nlock = " + support.quote(savedLock) + "\nhad_graph = " + hadGraph.toString() + "\ngraph = " + support.quote(savedGraph) + "\nlock_before = " + support.quote(hash.sha256(savedLock)) + "\ngraph_before = " + support.quote(hash.sha256(savedGraph)) + "\n";
+        support.require(journal.byteLength() <= 16776960, "transaction recovery backup limit (16 MiB combined); project records were preserved");
         this?.reference();
-        fs.saveText(((this?.v_root ?? "") + "/.meo/package-transaction.toml"), v_journal);
+        fs.saveText(((this?.rootPath ?? "") + "/.meo/package-transaction.toml"), journal);
         try {
-            fs.saveText(((this?.v_root ?? "") + "/" + (this?.v_manifest ?? "")), v_next);
-            string v_validateRoot = (this?.v_root ?? "");
-            toml.Document s_current = new toml.Document(v_next, 1048576); toml.Document w_current = s_current;
-            if (this?.v_meow ?? false) {
-                v_validateRoot = (this?.v_root ?? "") + "/.meo/validation"; support.directory(v_validateRoot); support.directory(v_validateRoot + "/src");
-                fs.saveText(v_validateRoot + "/meo.toml", (this?.projected(w_current) ?? throw support.Error("expired session")));
-                this?.validate(v_validateRoot + "/meo.toml");
-            } else { this?.validate(((this?.v_root ?? "") + "/" + (this?.v_manifest ?? ""))); }
-            this?.dependencies(w_current, (this?.v_root ?? ""), "", 0, false);
-            string v_lock = "format = 1\nbase = \".\"\n";
-            for (repository.Source w_source in this?.e_sources) { v_lock = v_lock + repository.sourceRecord(w_source); }
-            if (this?.v_locked ?? false) { support.require(v_lock == v_savedLock, "source lock would change"); }
-            support.require(v_lock.byteLength() <= 16777216, "source lock output limit");
-            fs.saveText(((this?.v_root ?? "") + "/.meo/package-transaction.toml"), v_journal + "lock_after = " + support.quote(hash.sha256(v_lock)) + "\n");
-            fs.saveText(((this?.v_root ?? "") + "/meo.sources.lock"), v_lock);
-            if (this?.v_meow ?? false) { fs.saveText(v_validateRoot + "/meo.sources.lock", v_lock.replaceAll("base = \".\"\n", "base = \"../..\"\n")); }
-            if (!(this?.v_meow ?? false)) { s_build.close(); }
-            List<string> s_args = new List<string>(); List<string> w_args = s_args; s_args.add("update");
-            support.Result s_result = new support.Result(); support.Result w_result = s_result; support.capture(this?.v_compiler ?? "", w_args, v_validateRoot, false, w_result);
-            support.require(s_result.v_status == 0, s_result.v_out + s_result.v_error);
-            if ((this?.v_meow ?? false) && fs.exists((this?.v_root ?? "") + "/.meow/backend/.meow-project")) {
-                support.require(fs.readText((this?.v_root ?? "") + "/.meow/backend/.meow-project", 64) == "meow-project-v1\n", "unowned Meow backend");
-                fs.saveText(v_graph, fs.readText(v_validateRoot + "/meo.lock", 16777216));
+            fs.saveText(((this?.rootPath ?? "") + "/" + (this?.manifestName ?? "")), next);
+            string validateRoot = (this?.rootPath ?? "");
+            own toml.Document currentOwner = new toml.Document(next, 1048576); weak toml.Document currentView = &currentOwner;
+            if (this?.meow ?? false) {
+                validateRoot = (this?.rootPath ?? "") + "/.meo/validation"; support.directory(validateRoot); support.directory(validateRoot + "/src");
+                fs.saveText(validateRoot + "/meo.toml", (this?.projected(currentView) ?? throw support.Error("expired session")));
+                this?.validate(validateRoot + "/meo.toml");
+            } else { this?.validate(((this?.rootPath ?? "") + "/" + (this?.manifestName ?? ""))); }
+            this?.dependencies(currentView, (this?.rootPath ?? ""), "", 0, false);
+            string lock = "format = 1\nbase = \".\"\n";
+            for (weak repository.Source sourceView in this?.sources) { lock = lock + repository.sourceRecord(sourceView); }
+            if (this?.locked ?? false) { support.require(lock == savedLock, "source lock would change"); }
+            support.require(lock.byteLength() <= 16777216, "source lock output limit");
+            fs.saveText(((this?.rootPath ?? "") + "/.meo/package-transaction.toml"), journal + "lock_after = " + support.quote(hash.sha256(lock)) + "\n");
+            fs.saveText(((this?.rootPath ?? "") + "/meo.sources.lock"), lock);
+            if (this?.meow ?? false) { fs.saveText(validateRoot + "/meo.sources.lock", lock.replaceAll("base = \".\"\n", "base = \"../..\"\n")); }
+            if (!(this?.meow ?? false)) { buildOwner.close(); }
+            own List<string> argsOwner = new List<string>(); weak List<string> argsView = &argsOwner; argsOwner.add("update");
+            own support.Result resultOwner = new support.Result(); weak support.Result resultView = &resultOwner; support.capture(this?.compiler ?? "", argsView, validateRoot, false, resultView);
+            support.require(resultOwner.status == 0, resultOwner.out + resultOwner.error);
+            if ((this?.meow ?? false) && fs.exists((this?.rootPath ?? "") + "/.meow/backend/.meow-project")) {
+                support.require(fs.readText((this?.rootPath ?? "") + "/.meow/backend/.meow-project", 64) == "meow-project-v1\n", "unowned Meow backend");
+                fs.saveText(graph, fs.readText(validateRoot + "/meo.lock", 16777216));
             }
-            fs.removeFile(((this?.v_root ?? "") + "/.meo/package-transaction.toml"));
-            s_build.close(); s_cache.close(); s_project.close();
-            if (!(this?.v_json ?? false)) { console.write("Packages ready\n"); }
-        } catch (support.Error v_error) { this?.recover(); rethrow; }
-        catch (fs.FileError v_file) { this?.recover(); rethrow; }
-        catch (paths.PathError v_path) { this?.recover(); rethrow; }
-        catch (toml.TomlError v_toml) { this?.recover(); rethrow; }
-        catch (process.ProcessError v_process) { this?.recover(); rethrow; }
-        catch (time.TimeError v_time) { this?.recover(); rethrow; }
-        catch (native.NativeStringError v_encoding) { this?.recover(); rethrow; }
-        catch (hash.HashError v_hash) { this?.recover(); rethrow; }
+            fs.removeFile(((this?.rootPath ?? "") + "/.meo/package-transaction.toml"));
+            buildOwner.close(); cacheOwner.close(); projectOwner.close();
+            if (!(this?.jsonValue ?? false)) { console.write("Packages ready\n"); }
+        } catch (support.Error error) { this?.recover(); rethrow; }
+        catch (fs.FileError file) { this?.recover(); rethrow; }
+        catch (paths.PathError path) { this?.recover(); rethrow; }
+        catch (toml.TomlError tomlValue) { this?.recover(); rethrow; }
+        catch (process.ProcessError processValue) { this?.recover(); rethrow; }
+        catch (time.TimeError timeValue) { this?.recover(); rethrow; }
+        catch (native.NativeStringError encoding) { this?.recover(); rethrow; }
+        catch (hash.HashError hashValue) { this?.recover(); rethrow; }
     }
 }

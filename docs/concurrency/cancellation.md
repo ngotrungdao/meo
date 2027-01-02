@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** concurrency rules · **Owner:** concurrency
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Release all staged fallbacks and partial child construction on cancellation, including cleanup through finally. The earlier examples below describe the Phase 47 baseline.
+
 ## Cancellation and shutdown
 
 Cancellation removes permission to deliver a result. Only evidence of

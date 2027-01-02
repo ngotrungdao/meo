@@ -151,24 +151,35 @@ static int final_self(Expression *e) {
     return e && e->kind == VARIABLE && equal(e->token.text, "this");
 }
 
+/* A native resource slot has its own checked open/close protocol. Managed
+   children must instead be present on every successful constructor exit. */
+static int required_child(const Binding *field) {
+    return field->type == EMBEDDED && field->runtime_type != RT_NATIVE_RESOURCE &&
+           field->declaring_class;
+}
+
+static const char *init_role(const Binding *field) {
+    return field->final_site ? "final" : "embedded field";
+}
+
 static void check_final_read(Expression *e, Binding *field) {
     for (; e; e = e->next) {
         if (e->kind == FIELD && final_self(e->left)) {
             if (equal(e->token.text, field->name)) {
                 locate(e->token);
-                fail("read before initialization of final '%s'", field->name);
+                fail("read before initialization of %s '%s'", init_role(field), field->name);
             }
         } else {
             if (final_self(e)) {
                 locate(e->token);
-                fail("initialize final '%s' before exposing this", field->name);
+                fail("initialize %s '%s' before exposing this", init_role(field), field->name);
             }
             /* Closure bodies have their own bindings. An actual capture of
                constructor this is forbidden by the ordinary capture checks. */
             for (Binding *p = e->lambda ? e->lambda->captures : NULL; p; p = p->next)
                 if (equal(p->name, "this")) {
                     locate(e->token);
-                    fail("initialize final '%s' before exposing this", field->name);
+                    fail("initialize %s '%s' before exposing this", init_role(field), field->name);
                 }
             check_final_read(e->left, field);
         }
@@ -242,18 +253,23 @@ static void final_return(FlowAnalysis *a, FlowPath path, Statement *s) {
     Binding *field = a->context;
     if (*(unsigned *)path & FINAL_EMPTY) {
         locate(s->token);
-        fail("constructor returns before initializing final '%s'", field->name);
+        fail("constructor returns before initializing %s '%s'", init_role(field), field->name);
     }
 }
 
 static FlowPath final_statement(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath *errors) {
     Binding *field = a->context;
-    int write = final_write(s, field);
-    final_expression(a, path, s->value, errors);
+    Expression *call = s->kind == INVOKE ? s->value : NULL;
+    int create = field->callable_signature && required_child(field) && call &&
+                 call->kind == METHOD && equal(call->token.text, "create") &&
+                 call->left->kind == FIELD && final_self(call->left->left) &&
+                 equal(call->left->token.text, field->name);
+    int write = create || final_write(s, field);
+    final_expression(a, path, create ? call->arguments : s->value, errors);
     final_expression(a, path, s->copy_fallback, errors);
     if (!write) final_expression(a, path, s->destination, errors);
     if (write) {
-        if (*(unsigned *)path & FINAL_SET) {
+        if (field->final_site && (*(unsigned *)path & FINAL_SET)) {
             locate(s->token);
             fail("cannot reinitialize final '%s' declared on line %d", field->name, field->final_site->line);
         }
@@ -264,7 +280,7 @@ static FlowPath final_statement(FlowAnalysis *a, FlowPath path, Statement *s, Fl
 
 void verify_final_fields(Binding *fields, Function *ctor) {
     for (Binding *f = fields; f; f = f->next) {
-        if (!f->final_site) continue;
+        if (!f->final_site && !required_child(f)) continue;
         unsigned state = FINAL_EMPTY;
         FlowAnalysis analysis = {
             .context = f, .width = sizeof(state), .merge = merge_finals,
@@ -275,8 +291,8 @@ void verify_final_fields(Binding *fields, Function *ctor) {
         flow_sequence(&analysis, &state, ctor ? ctor->body : NULL, &exits);
         unsigned *after = exits.path[FLOW_NORMAL];
         if (after && (*after & FINAL_EMPTY)) {
-            locate(*f->final_site);
-            fail("constructor must initialize final '%s' on every successful path", f->name);
+            locate(f->final_site ? *f->final_site : f->declaration);
+            fail("constructor must initialize %s '%s' on every successful path", init_role(f), f->name);
         }
     }
 }
@@ -385,6 +401,10 @@ Binding *checked_assignment_target(Statement *s) {
     if (dest->kind == FIELD) {
         binding = resolve_field(dest);
         require_field_write(dest, binding);
+        if (required_child(binding) && is_null_literal(s->value)) {
+            locate(s->value->token);
+            fail("embedded field '%s' cannot be cleared; replace it with a fresh child", binding->name);
+        }
     } else {
         binding = assignment_local(s);
         if (!(resource_owner(binding) && s->value->kind == TRANSFER))
@@ -646,7 +666,7 @@ int builtin_yield(Expression *call) {
 Binding *require_await_target(Expression *value) {
     Binding *task = object_binding(value);
     if (!task->class_type || !task->class_type->task_result || task->list_type)
-        fail("await requires a Task<T>");
+        fail("await requires a Task<T> or Isolate<T>");
     return task;
 }
 
@@ -705,7 +725,7 @@ void require_local_initializer(Statement *s, Type type) {
     if (literal && (!layout || !layout->callable_type))
         fail("closure literal requires a callable type");
     if (literal)
-        fail("capturing closure local '%s' must be declared with s_ ownership", s->token.text);
+        fail("capturing closure local '%s' must be declared with 'own'", s->token.text);
 }
 
 void require_callback_constructor(Statement *s) {

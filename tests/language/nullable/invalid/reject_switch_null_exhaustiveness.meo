@@ -3,8 +3,8 @@ enum State {
     Busy
 }
 
-int64 select(State? v_state) {
-    return switch (v_state) {
+int64 select(State? stateValue) {
+    return switch (stateValue) {
         case State.Ready => 1,
         case State.Busy => 2
     };

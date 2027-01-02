@@ -1,12 +1,12 @@
-import std.console { print }; exception Primary { string v_message; }
+import std.console { print }; exception Primary { string message; }
 void main() {
     try {
         try {
             try { throw Primary("saved" + " exception"); }
-            finally { int64 v_first = 1 / 0; }
+            finally { int64 firstValue = 1 / 0; }
         } finally {
             print("middle");
-            int64 v_second = 2 / 0;
+            int64 secondValue = 2 / 0;
             print("unreachable");
         }
     } catch { print("caught"); }

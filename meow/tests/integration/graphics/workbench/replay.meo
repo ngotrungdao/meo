@@ -5,343 +5,343 @@ import nuklear_sdl as gui;
 import std.console { print };
 import std.text;
 
-exception Broken { int64 v_step; }
+exception Broken { int64 stepValue; }
 exception Interrupt {}
-void check(bool v_ok, int64 v_step) {
-    if (!v_ok) { throw Broken(v_step); }
+void check(bool okValue, int64 stepValue) {
+    if (!okValue) { throw Broken(stepValue); }
 }
 
 class Pad implements gui.View {
-    int64 v_count;
-    int64 v_mode;
-    int64 v_width;
-    string v_text;
-    string v_composition;
-    string v_notes;
-    bool v_committed;
-    int64 v_logo;
-    gui.Session w_session;
+    int64 countValue;
+    int64 modeValue;
+    int64 widthValue;
+    string textValue2;
+    string composition;
+    string notesValue;
+    bool committed;
+    int64 logo;
+    weak gui.Session sessionView;
 
-    void layout(ui.Context w_ui, gui.Input w_input) {
-        this?.v_width = (w_input?.v_width ?? throw gui.GuiError("expired input"));
-        this?.v_composition = (w_input?.v_composition ?? throw gui.GuiError("expired input"));
-        w_ui?.row(32, 0, 1);
-        if (w_ui?.button("Add", true) == true || (w_input?.v_key ?? throw gui.GuiError("expired input")) == 32) {
-            this?.v_count = (this?.v_count ?? 0) + 1;
+    void layout(weak ui.Context uiView, weak gui.Input inputView) {
+        this?.widthValue = (inputView?.widthValue ?? throw gui.GuiError("expired input"));
+        this?.composition = (inputView?.composition ?? throw gui.GuiError("expired input"));
+        uiView?.row(32, 0, 1);
+        if (uiView?.button("Add", true) == true || (inputView?.keyValue ?? throw gui.GuiError("expired input")) == 32) {
+            this?.countValue = (this?.countValue ?? 0) + 1;
         }
-        if (this?.v_mode == 1) {
-            w_ui?.pushStyle(255, 20);
+        if (this?.modeValue == 1) {
+            uiView?.pushStyle(255, 20);
             throw Interrupt();
         }
-        if (this?.v_mode == 2) { this?.w_session?.close(); }
-        if (this?.v_mode == 3) { return; }
-        if (this?.v_mode == 4) {
-            int64 v_icon = this?.v_logo ?? 0;
-            w_ui?.loadCursor(ui.Cursor.Arrow, v_icon, 0, 0);
-            w_ui?.setCursor(ui.Cursor.Arrow);
-            w_ui?.showCursor(true);
-            w_ui?.image(v_icon);
+        if (this?.modeValue == 2) { this?.sessionView?.close(); }
+        if (this?.modeValue == 3) { return; }
+        if (this?.modeValue == 4) {
+            int64 icon = this?.logo ?? 0;
+            uiView?.loadCursor(ui.Cursor.Arrow, icon, 0, 0);
+            uiView?.setCursor(ui.Cursor.Arrow);
+            uiView?.showCursor(true);
+            uiView?.image(icon);
         }
-        if (this?.v_mode == 5 || this?.v_mode == 6) {
-            NativeBuffer s_bytes = new NativeBuffer(64);
-            NativeBuffer w_bytes = s_bytes;
-            int64 v_n = text.encodeUtf8(this?.v_text ?? "", w_bytes, 0);
-            int64 v_len = w_ui?.edit(w_bytes, v_n, this?.v_mode == 5) ?? 0;
-            this?.v_text = text.decodeUtf8(w_bytes, 0, v_len);
-            this?.v_mode = 6;
+        if (this?.modeValue == 5 || this?.modeValue == 6) {
+            own NativeBuffer bytesOwner = new NativeBuffer(64);
+            weak NativeBuffer bytesView = bytesOwner;
+            int64 nValue = text.encodeUtf8(this?.textValue2 ?? "", bytesView, 0);
+            int64 len = uiView?.edit(bytesView, nValue, this?.modeValue == 5) ?? 0;
+            this?.textValue2 = text.decodeUtf8(bytesView, 0, len);
+            this?.modeValue = 6;
         }
-        if (this?.v_mode == 7) {
-            NativeBuffer s_name = new NativeBuffer(64);
-            NativeBuffer w_name = s_name;
-            NativeBuffer s_notes = new NativeBuffer(64);
-            NativeBuffer w_notes = s_notes;
-            int64 v_first = text.encodeUtf8(this?.v_text ?? "", w_name, 0);
-            int64 v_second = text.encodeUtf8(this?.v_notes ?? "", w_notes, 0);
-            ui.EditResult s_nameEdit = new ui.EditResult();
-            ui.EditResult w_nameEdit = s_nameEdit;
-            if (w_ui?.field(1, w_name, v_first, ui.FieldMode.SingleLine,
-                                               ui.InputFilter.Text, w_nameEdit) != true) { throw Broken(60); }
-            ui.EditResult s_body = new ui.EditResult();
-            ui.EditResult w_body = s_body;
-            if (w_ui?.field(2, w_notes, v_second, ui.FieldMode.Multiline,
-                                               ui.InputFilter.Text, w_body) != true) { throw Broken(61); }
-            this?.v_text = text.decodeUtf8(w_name, 0, s_nameEdit.v_length);
-            this?.v_notes = text.decodeUtf8(w_notes, 0, s_body.v_length);
-            this?.v_committed = s_body.v_committed;
+        if (this?.modeValue == 7) {
+            own NativeBuffer nameOwner = new NativeBuffer(64);
+            weak NativeBuffer nameView = nameOwner;
+            own NativeBuffer notes = new NativeBuffer(64);
+            weak NativeBuffer notesView = notes;
+            int64 firstValue = text.encodeUtf8(this?.textValue2 ?? "", nameView, 0);
+            int64 secondValue = text.encodeUtf8(this?.notesValue ?? "", notesView, 0);
+            own ui.EditResult nameEdit = new ui.EditResult();
+            weak ui.EditResult nameEditView = &nameEdit;
+            if (uiView?.field(1, nameView, firstValue, ui.FieldMode.SingleLine,
+                                               ui.InputFilter.Text, nameEditView) != true) { throw Broken(60); }
+            own ui.EditResult bodyOwner = new ui.EditResult();
+            weak ui.EditResult bodyView = &bodyOwner;
+            if (uiView?.field(2, notesView, secondValue, ui.FieldMode.Multiline,
+                                               ui.InputFilter.Text, bodyView) != true) { throw Broken(61); }
+            this?.textValue2 = text.decodeUtf8(nameView, 0, nameEdit.lengthValue);
+            this?.notesValue = text.decodeUtf8(notesView, 0, bodyOwner.lengthValue);
+            this?.committed = bodyOwner.committed;
         }
     }
 }
 
 void exercise() {
-    gui.Session s_app = new gui.Session("Test", 320, 240, true);
-    Pad s_pad = new Pad();
-    Pad w_pad = s_pad;
-    s_pad.w_session = s_app;
-    int64 v_id = s_app.id();
-    sdl.Event s_focus = new sdl.Event();
-    sdl.Event w_focus = s_focus;
-    signal(sdl.EventKind.Focus, v_id, w_focus);
-    sdl.Event s_press = new sdl.Event();
-    sdl.Event w_press = s_press;
-    event(sdl.EventKind.ButtonDown, v_id, 0, "", 90.0, 54.0, 0, false, w_press);
-    sdl.Event s_up = new sdl.Event();
-    sdl.Event w_up = s_up;
-    event(sdl.EventKind.ButtonUp, v_id, 0, "", 90.0, 54.0, 0, false, w_up);
-    sdl.Event s_key = new sdl.Event();
-    sdl.Event w_key = s_key;
-    event(sdl.EventKind.KeyDown, v_id, 32, "", 0.0, 0.0, 0, false, w_key);
-    check(s_app.frame(w_pad, w_focus), 1);
-    check(s_app.frame(w_pad, w_press) && s_app.frame(w_pad, w_up) && s_pad.v_count == 1, 2);
-    sdl.Event s_event = new sdl.Event();
-    sdl.Event w_event = s_event;
-    event(sdl.EventKind.TouchDown, v_id, 0, "", 0.3, 0.225, 1, false, w_event);
-    check(s_app.frame(w_pad, w_event), 3);
-    event(sdl.EventKind.TouchDown, v_id, 0, "", 0.3, 0.225, 2, false, w_event);
-    check(s_app.frame(w_pad, w_event), 4);
-    event(sdl.EventKind.TouchUp, v_id, 0, "", 0.3, 0.225, 2, false, w_event);
-    check(s_app.frame(w_pad, w_event), 5);
-    event(sdl.EventKind.TouchCancel, v_id, 0, "", 0.3, 0.225, 1, false, w_event);
-    check(s_app.frame(w_pad, w_event), 6);
-    event(sdl.EventKind.ButtonDown, v_id, 0, "", 90.0, 54.0, 0, true, w_event);
-    check(s_app.frame(w_pad, w_event), 7);
-    check(s_pad.v_count == 2 && s_app.frame(w_pad, w_press), 8);
-    signal(sdl.EventKind.Blur, v_id, w_event);
-    check(s_app.frame(w_pad, w_event) && s_app.frame(w_pad, w_key), 9);
-    check(s_pad.v_count == 3 && s_app.frame(w_pad, w_focus) && s_app.frame(w_pad, w_press), 10);
-    signal(sdl.EventKind.Minimize, v_id, w_event);
-    check(s_app.frame(w_pad, w_event) && s_app.frame(w_pad, w_key), 11);
-    signal(sdl.EventKind.Restore, v_id, w_event);
-    check(s_app.frame(w_pad, w_event) && s_app.frame(w_pad, w_key), 12);
-    event(sdl.EventKind.KeyDown, v_id + 1, 32, "", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 13);
-    event(sdl.EventKind.KeyDown, 0, 32, "", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 49);
-    check(s_pad.v_count == 5, 14);
-    s_app.resize(240, 320);
-    signal(sdl.EventKind.Resize, v_id, w_event);
-    check(s_app.frame(w_pad, w_event) && s_pad.v_width == 240, 15);
-    s_pad.v_mode = 1;
-    try { s_app.frame(w_pad, w_focus); throw Broken(16); } catch (Interrupt v_stop) {}
-    s_pad.v_mode = 2;
-    try { s_app.frame(w_pad, w_focus); throw Broken(17); }
-    catch (gui.GuiError v_busy) { check(v_busy.v_reason == "frame already active", 18); }
-    s_pad.v_mode = 3;
-    check(s_app.frame(w_pad, w_focus), 19);
-    NativeBuffer s_icon = new NativeBuffer(4);
-    NativeBuffer w_icon = s_icon;
-    s_icon[0] = 255;
-    s_icon[3] = 255;
-    int64 v_sheet = s_app.upload(1, 1, w_icon);
-    s_pad.v_logo = s_app.subImage(v_sheet, 0, 0, 1, 1);
-    s_pad.v_mode = 4;
-    check(s_app.frame(w_pad, w_focus), 20);
+    own gui.Session app = new gui.Session("Test", 320, 240, true);
+    own Pad padOwner = new Pad();
+    weak Pad pad = &padOwner;
+    padOwner.sessionView = app;
+    int64 idValue = app.id();
+    own sdl.Event focusOwner = new sdl.Event();
+    weak sdl.Event focus = &focusOwner;
+    signal(sdl.EventKind.Focus, idValue, focus);
+    own sdl.Event pressOwner = new sdl.Event();
+    weak sdl.Event press = &pressOwner;
+    event(sdl.EventKind.ButtonDown, idValue, 0, "", 90.0, 54.0, 0, false, press);
+    own sdl.Event upOwner = new sdl.Event();
+    weak sdl.Event up = &upOwner;
+    event(sdl.EventKind.ButtonUp, idValue, 0, "", 90.0, 54.0, 0, false, up);
+    own sdl.Event keyOwner = new sdl.Event();
+    weak sdl.Event keyView = &keyOwner;
+    event(sdl.EventKind.KeyDown, idValue, 32, "", 0.0, 0.0, 0, false, keyView);
+    check(app.frame(pad, focus), 1);
+    check(app.frame(pad, press) && app.frame(pad, up) && padOwner.countValue == 1, 2);
+    own sdl.Event eventOwner = new sdl.Event();
+    weak sdl.Event eventView = &eventOwner;
+    event(sdl.EventKind.TouchDown, idValue, 0, "", 0.3, 0.225, 1, false, eventView);
+    check(app.frame(pad, eventView), 3);
+    event(sdl.EventKind.TouchDown, idValue, 0, "", 0.3, 0.225, 2, false, eventView);
+    check(app.frame(pad, eventView), 4);
+    event(sdl.EventKind.TouchUp, idValue, 0, "", 0.3, 0.225, 2, false, eventView);
+    check(app.frame(pad, eventView), 5);
+    event(sdl.EventKind.TouchCancel, idValue, 0, "", 0.3, 0.225, 1, false, eventView);
+    check(app.frame(pad, eventView), 6);
+    event(sdl.EventKind.ButtonDown, idValue, 0, "", 90.0, 54.0, 0, true, eventView);
+    check(app.frame(pad, eventView), 7);
+    check(padOwner.countValue == 2 && app.frame(pad, press), 8);
+    signal(sdl.EventKind.Blur, idValue, eventView);
+    check(app.frame(pad, eventView) && app.frame(pad, keyView), 9);
+    check(padOwner.countValue == 3 && app.frame(pad, focus) && app.frame(pad, press), 10);
+    signal(sdl.EventKind.Minimize, idValue, eventView);
+    check(app.frame(pad, eventView) && app.frame(pad, keyView), 11);
+    signal(sdl.EventKind.Restore, idValue, eventView);
+    check(app.frame(pad, eventView) && app.frame(pad, keyView), 12);
+    event(sdl.EventKind.KeyDown, idValue + 1, 32, "", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 13);
+    event(sdl.EventKind.KeyDown, 0, 32, "", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 49);
+    check(padOwner.countValue == 5, 14);
+    app.resize(240, 320);
+    signal(sdl.EventKind.Resize, idValue, eventView);
+    check(app.frame(pad, eventView) && padOwner.widthValue == 240, 15);
+    padOwner.modeValue = 1;
+    try { app.frame(pad, focus); throw Broken(16); } catch (Interrupt stopValue) {}
+    padOwner.modeValue = 2;
+    try { app.frame(pad, focus); throw Broken(17); }
+    catch (gui.GuiError busyValue) { check(busyValue.reasonValue == "frame already active", 18); }
+    padOwner.modeValue = 3;
+    check(app.frame(pad, focus), 19);
+    own NativeBuffer iconOwner = new NativeBuffer(4);
+    weak NativeBuffer iconView = iconOwner;
+    iconOwner[0] = 255;
+    iconOwner[3] = 255;
+    int64 sheet = app.upload(1, 1, iconView);
+    padOwner.logo = app.subImage(sheet, 0, 0, 1, 1);
+    padOwner.modeValue = 4;
+    check(app.frame(pad, focus), 20);
     try {
-        signal(sdl.EventKind.RenderLost, v_id, w_event);
-        s_app.frame(w_pad, w_event);
+        signal(sdl.EventKind.RenderLost, idValue, eventView);
+        app.frame(pad, eventView);
         throw Broken(21);
     }
-    catch (ui.UiError v_expired) { check(v_expired.v_code == -4, 22); }
-    v_sheet = s_app.upload(1, 1, w_icon);
-    s_pad.v_logo = s_app.subImage(v_sheet, 0, 0, 1, 1);
-    check(s_app.frame(w_pad, w_focus), 23);
-    s_app.removeSubImage(s_pad.v_logo);
-    s_pad.v_logo = v_sheet;
-    check(s_app.frame(w_pad, w_focus), 230);
-    s_app.remove(v_sheet);
-    s_pad.v_mode = 5;
-    s_app.textInput(true);
-    check(s_app.frame(w_pad, w_focus), 24);
-    event(sdl.EventKind.Edit, v_id, 0, "pre", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 25);
-    check(s_pad.v_composition == "pre" && s_pad.v_text == "", 26);
-    event(sdl.EventKind.Text, v_id, 0, "Café", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 27);
-    check(s_pad.v_composition == "" && s_pad.v_text == "Café", 28);
-    event(sdl.EventKind.KeyDown, v_id, 97, "", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 29);
-    event(sdl.EventKind.KeyUp, v_id, 97, "", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 30);
-    event(sdl.EventKind.KeyDown, v_id, 120, "", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 31);
-    check(s_pad.v_text == "", 32);
-    event(sdl.EventKind.KeyDown, v_id, 118, "", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 33);
-    check(s_pad.v_text == "Café", 34);
-    s_pad.v_mode = 7;
-    s_pad.v_notes = "";
-    check(s_app.frame(w_pad, w_focus), 62);
-    sdl.Event s_tab = new sdl.Event();
-    sdl.Event w_tab = s_tab;
-    event(sdl.EventKind.KeyDown, v_id, 9, "", 0.0, 0.0, 0, false, w_tab);
-    check(s_app.frame(w_pad, w_tab) && s_app.frame(w_pad, w_tab), 63);
-    event(sdl.EventKind.KeyDown, v_id, 118, "", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 64);
-    check(s_pad.v_notes == "Café" && s_pad.v_text == "Café", 65);
-    event(sdl.EventKind.KeyDown, v_id, 27, "", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 66);
-    check(s_pad.v_notes == "", 67);
-    sdl.Event s_back = new sdl.Event();
-    sdl.Event w_back = s_back;
-    s_back.assign(sdl.EventKind.KeyDown, 0, v_id, 0, 9, 0, 1, false,
+    catch (ui.UiError expiredValue) { check(expiredValue.codeValue == -4, 22); }
+    sheet = app.upload(1, 1, iconView);
+    padOwner.logo = app.subImage(sheet, 0, 0, 1, 1);
+    check(app.frame(pad, focus), 23);
+    app.removeSubImage(padOwner.logo);
+    padOwner.logo = sheet;
+    check(app.frame(pad, focus), 230);
+    app.remove(sheet);
+    padOwner.modeValue = 5;
+    app.textInput(true);
+    check(app.frame(pad, focus), 24);
+    event(sdl.EventKind.Edit, idValue, 0, "pre", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 25);
+    check(padOwner.composition == "pre" && padOwner.textValue2 == "", 26);
+    event(sdl.EventKind.Text, idValue, 0, "Café", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 27);
+    check(padOwner.composition == "" && padOwner.textValue2 == "Café", 28);
+    event(sdl.EventKind.KeyDown, idValue, 97, "", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 29);
+    event(sdl.EventKind.KeyUp, idValue, 97, "", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 30);
+    event(sdl.EventKind.KeyDown, idValue, 120, "", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 31);
+    check(padOwner.textValue2 == "", 32);
+    event(sdl.EventKind.KeyDown, idValue, 118, "", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 33);
+    check(padOwner.textValue2 == "Café", 34);
+    padOwner.modeValue = 7;
+    padOwner.notesValue = "";
+    check(app.frame(pad, focus), 62);
+    own sdl.Event tabOwner = new sdl.Event();
+    weak sdl.Event tab = &tabOwner;
+    event(sdl.EventKind.KeyDown, idValue, 9, "", 0.0, 0.0, 0, false, tab);
+    check(app.frame(pad, tab) && app.frame(pad, tab), 63);
+    event(sdl.EventKind.KeyDown, idValue, 118, "", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 64);
+    check(padOwner.notesValue == "Café" && padOwner.textValue2 == "Café", 65);
+    event(sdl.EventKind.KeyDown, idValue, 27, "", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 66);
+    check(padOwner.notesValue == "", 67);
+    own sdl.Event backOwner = new sdl.Event();
+    weak sdl.Event back = &backOwner;
+    backOwner.assign(sdl.EventKind.KeyDown, 0, idValue, 0, 9, 0, 1, false,
                                  "", 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, false);
-    check(s_app.frame(w_pad, w_back), 68);
-    event(sdl.EventKind.Text, v_id, 0, "a\nb", 0.0, 0.0, 0, false, w_event);
-    check(s_app.frame(w_pad, w_event), 69);
-    sdl.Event s_commit = new sdl.Event();
-    sdl.Event w_commit = s_commit;
-    s_commit.assign(sdl.EventKind.KeyDown, 0, v_id, 0, 13, 0, 64, false,
+    check(app.frame(pad, back), 68);
+    event(sdl.EventKind.Text, idValue, 0, "a\nb", 0.0, 0.0, 0, false, eventView);
+    check(app.frame(pad, eventView), 69);
+    own sdl.Event commit = new sdl.Event();
+    weak sdl.Event commitView = &commit;
+    commit.assign(sdl.EventKind.KeyDown, 0, idValue, 0, 13, 0, 64, false,
                                    "", 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0, false);
-    check(s_app.frame(w_pad, w_commit) && s_pad.v_committed && s_pad.v_notes == "a\nb", 70);
-    signal(sdl.EventKind.Close, v_id, w_event);
-    check(!s_app.frame(w_pad, w_event), 35);
-    s_app.close();
-    s_app.close();
-    try { s_app.frame(w_pad, w_focus); throw Broken(36); }
-    catch (gui.GuiError v_closed) { check(v_closed.v_reason == "session closed", 37); }
+    check(app.frame(pad, commitView) && padOwner.committed && padOwner.notesValue == "a\nb", 70);
+    signal(sdl.EventKind.Close, idValue, eventView);
+    check(!app.frame(pad, eventView), 35);
+    app.close();
+    app.close();
+    try { app.frame(pad, focus); throw Broken(36); }
+    catch (gui.GuiError closedValue) { check(closedValue.reasonValue == "session closed", 37); }
 }
 
-bool event(sdl.EventKind v_kind, int64 v_window, int64 v_key, string v_text,
-                float64 v_x, float64 v_y, uint64 v_finger, bool v_synthetic, sdl.Event w_result) {
-    if (w_result == null) { return false; }
-    int64 v_mod = 0;
-    if (v_key == 97 || v_key == 99 || v_key == 118 || v_key == 120) { v_mod = 64; }
-    w_result?.assign(v_kind, 0, v_window, 0, v_key, 0, v_mod, false,
-                     v_text, 0, 0, v_x, v_y, 0.0, 0.0, 1, 1, 42, v_finger, v_synthetic); return true;
+bool event(sdl.EventKind kindValue, int64 windowValue, int64 keyValue, string textValue2,
+                float64 xValue, float64 yValue, uint64 fingerValue, bool syntheticValue, weak sdl.Event resultView) {
+    if (resultView == null) { return false; }
+    int64 mod = 0;
+    if (keyValue == 97 || keyValue == 99 || keyValue == 118 || keyValue == 120) { mod = 64; }
+    resultView?.assign(kindValue, 0, windowValue, 0, keyValue, 0, mod, false,
+                     textValue2, 0, 0, xValue, yValue, 0.0, 0.0, 1, 1, 42, fingerValue, syntheticValue); return true;
 }
-bool signal(sdl.EventKind v_kind, int64 v_id, sdl.Event w_result) {
-    if (w_result == null) { return false; }
-    return event(v_kind, v_id, 0, "", 0.0, 0.0, 0, false, w_result);
-}
-
-void clickCell(gui.Session w_app, Workbench w_view, ui.Bounds w_box) {
-    int64 v_id = w_app?.id() ?? 0;
-    float64 v_x = (w_box?.v_x ?? throw gui.GuiError("expired input")) + (w_box?.v_width ?? throw gui.GuiError("expired input")) / 2.0;
-    float64 v_y = (w_box?.v_y ?? throw gui.GuiError("expired input")) + (w_box?.v_height ?? throw gui.GuiError("expired input")) / 2.0;
-    sdl.Event s_event = new sdl.Event();
-    sdl.Event w_event = s_event;
-    event(sdl.EventKind.ButtonDown, v_id, 0, "", v_x, v_y, 0, false, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 71);
-    event(sdl.EventKind.ButtonUp, v_id, 0, "", v_x, v_y, 0, false, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 72);
+bool signal(sdl.EventKind kindValue, int64 idValue, weak sdl.Event resultView) {
+    if (resultView == null) { return false; }
+    return event(kindValue, idValue, 0, "", 0.0, 0.0, 0, false, resultView);
 }
 
-void records(gui.Session w_app, Workbench w_view) {
-    int64 v_id = w_app?.id() ?? 0;
-    w_view?.v_page = 4;
-    w_app?.textInput(true);
-    sdl.Event s_event = new sdl.Event();
-    sdl.Event w_event = s_event;
-    signal(sdl.EventKind.Focus, v_id, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 73);
-    RecordTable w_table = w_view?.e_table;
-    check(w_table?.v_firstId == 1 && w_table?.v_matches == 128, 74);
-    ui.Bounds w_view_firstCell = w_table?.e_firstCell;
-    clickCell(w_app, w_view, w_view_firstCell);
-    check(w_table?.v_selected == 1, 76);
-    ui.Bounds w_view_groupHeader = w_table?.e_groupHeader;
-    clickCell(w_app, w_view, w_view_groupHeader);
-    clickCell(w_app, w_view, w_view_groupHeader);
-    check(w_table?.v_byGroup == true && w_table?.v_descending == true && w_table?.v_firstId == 128, 79);
-    ui.Bounds w_view_filter = w_table?.e_filter;
-    clickCell(w_app, w_view, w_view_filter);
-    w_app?.setClipboardText("28");
-    event(sdl.EventKind.KeyDown, v_id, 118, "", 0.0, 0.0, 0, false, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 81);
-    check(w_table?.v_record == "28" && w_table?.v_matches == 2 && w_table?.v_selected == 1, 82);
-    event(sdl.EventKind.KeyDown, v_id, 9, "", 0.0, 0.0, 0, false, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 83);
-    event(sdl.EventKind.Text, v_id, 0, "8", 0.0, 0.0, 0, false, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 84);
-    check(w_table?.v_group == "8" && w_table?.v_matches == 1, 85);
-    w_app?.resize(540, 420);
-    w_table?.v_width = 110;
-    signal(sdl.EventKind.Resize, v_id, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 86);
-    signal(sdl.EventKind.RenderLost, v_id, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 87);
-    ui.Bounds w_cell = w_table?.e_firstCell;
-    check(w_cell?.v_width == 110.0 && w_table?.v_selected == 1 && w_table?.v_firstId == 128, 89);
-    w_app?.textInput(false);
+void clickCell(weak gui.Session appView, weak Workbench viewData, weak ui.Bounds boxView) {
+    int64 idValue = appView?.id() ?? 0;
+    float64 xValue = (boxView?.xValue ?? throw gui.GuiError("expired input")) + (boxView?.widthValue ?? throw gui.GuiError("expired input")) / 2.0;
+    float64 yValue = (boxView?.yValue ?? throw gui.GuiError("expired input")) + (boxView?.heightValue ?? throw gui.GuiError("expired input")) / 2.0;
+    own sdl.Event eventOwner = new sdl.Event();
+    weak sdl.Event eventView = &eventOwner;
+    event(sdl.EventKind.ButtonDown, idValue, 0, "", xValue, yValue, 0, false, eventView);
+    check(appView?.frame(viewData, eventView) == true, 71);
+    event(sdl.EventKind.ButtonUp, idValue, 0, "", xValue, yValue, 0, false, eventView);
+    check(appView?.frame(viewData, eventView) == true, 72);
+}
+
+void records(weak gui.Session appView, weak Workbench viewData) {
+    int64 idValue = appView?.id() ?? 0;
+    viewData?.page = 4;
+    appView?.textInput(true);
+    own sdl.Event eventOwner = new sdl.Event();
+    weak sdl.Event eventView = &eventOwner;
+    signal(sdl.EventKind.Focus, idValue, eventView);
+    check(appView?.frame(viewData, eventView) == true, 73);
+    weak RecordTable table = viewData?.tableChild;
+    check(table?.firstId == 1 && table?.matchesValue == 128, 74);
+    weak ui.Bounds view_firstCell = table?.firstCell;
+    clickCell(appView, viewData, view_firstCell);
+    check(table?.selectedValue == 1, 76);
+    weak ui.Bounds view_groupHeader = table?.groupHeader;
+    clickCell(appView, viewData, view_groupHeader);
+    clickCell(appView, viewData, view_groupHeader);
+    check(table?.byGroup == true && table?.descending == true && table?.firstId == 128, 79);
+    weak ui.Bounds view_filter = table?.filterChild;
+    clickCell(appView, viewData, view_filter);
+    appView?.setClipboardText("28");
+    event(sdl.EventKind.KeyDown, idValue, 118, "", 0.0, 0.0, 0, false, eventView);
+    check(appView?.frame(viewData, eventView) == true, 81);
+    check(table?.recordValue == "28" && table?.matchesValue == 2 && table?.selectedValue == 1, 82);
+    event(sdl.EventKind.KeyDown, idValue, 9, "", 0.0, 0.0, 0, false, eventView);
+    check(appView?.frame(viewData, eventView) == true, 83);
+    event(sdl.EventKind.Text, idValue, 0, "8", 0.0, 0.0, 0, false, eventView);
+    check(appView?.frame(viewData, eventView) == true, 84);
+    check(table?.groupValue == "8" && table?.matchesValue == 1, 85);
+    appView?.resize(540, 420);
+    table?.widthValue = 110;
+    signal(sdl.EventKind.Resize, idValue, eventView);
+    check(appView?.frame(viewData, eventView) == true, 86);
+    signal(sdl.EventKind.RenderLost, idValue, eventView);
+    check(appView?.frame(viewData, eventView) == true, 87);
+    weak ui.Bounds cellView = table?.firstCell;
+    check(cellView?.widthValue == 110.0 && table?.selectedValue == 1 && table?.firstId == 128, 89);
+    appView?.textInput(false);
 }
 
 void main() {
     try {
         exercise();
         exercise();
-        Workbench s_view = new Workbench(false);
-        Workbench w_ref_view = s_view;
-        s_view.openSample(true);
-        check(s_view.v_preview == "File access denied", 38);
-        s_view.openSample(false);
-        check(s_view.v_preview == "Cancelled", 39);
-        s_view.v_granted = true;
-        s_view.openSample(true);
-        check(s_view.v_preview == "Small tools, shared code.", 40);
-        s_view.digit(6);
-        s_view.calculate("x");
-        s_view.digit(7);
-        s_view.calculate("");
-        check(s_view.v_result == 42, 41);
-        s_view.calculate("/");
-        s_view.calculate("");
-        check(s_view.v_message == "Division by zero", 42);
-        gui.Session s_demo = new gui.Session("Workbench", 700, 476, true);
-        gui.Session w_demo = s_demo;
-        s_demo.theme(false);
-        sdl.Event s_focus = new sdl.Event();
-        sdl.Event w_focus = s_focus;
-        signal(sdl.EventKind.Focus, s_demo.id(), w_focus);
-        check(s_demo.frame(w_ref_view, w_focus), 43);
-        sdl.Event s_event = new sdl.Event();
-        sdl.Event w_event = s_event;
-        event(sdl.EventKind.KeyDown, s_demo.id(), 32, "", 0.0, 0.0, 0, false, w_event);
-        check(s_demo.frame(w_ref_view, w_event), 44);
-        check(s_view.v_count == 1, 45);
-        s_view.v_page = 1;
-        check(s_demo.frame(w_ref_view, w_focus), 46);
-        s_view.v_page = 2;
-        check(s_demo.frame(w_ref_view, w_focus), 47);
-        s_view.v_page = 3;
-        s_demo.theme(true);
-        check(s_demo.frame(w_ref_view, w_focus), 48);
-        records(w_demo, w_ref_view);
-        s_view.v_mobile = true;
-        s_view.v_page = 2;
-        s_demo.resize(480, 760);
-        check(s_demo.frame(w_ref_view, w_focus), 49);
-        s_view.v_note = "Café";
-        tap(w_demo, w_ref_view, 0.25, 0.335);
-        check(s_view.v_preview == "Note copied", 50);
-        tap(w_demo, w_ref_view, 0.75, 0.335);
-        check(s_view.v_note == "CaféCafé", 51);
-        s_demo.setClipboardText("one\ntwo");
-        tap(w_demo, w_ref_view, 0.75, 0.335);
-        check(s_view.v_preview == "Single line only" && s_view.v_note == "CaféCafé", 52);
-        tap(w_demo, w_ref_view, 0.14, 0.07);
-        tap(w_demo, w_ref_view, 0.5, 0.515);
-        check(s_view.v_exit, 53);
-        s_demo.close();
+        own Workbench viewOwner = new Workbench(false);
+        weak Workbench ref_view = &viewOwner;
+        viewOwner.openSample(true);
+        check(viewOwner.preview == "File access denied", 38);
+        viewOwner.openSample(false);
+        check(viewOwner.preview == "Cancelled", 39);
+        viewOwner.granted = true;
+        viewOwner.openSample(true);
+        check(viewOwner.preview == "Small tools, shared code.", 40);
+        viewOwner.digit(6);
+        viewOwner.calculate("x");
+        viewOwner.digit(7);
+        viewOwner.calculate("");
+        check(viewOwner.resultValue == 42, 41);
+        viewOwner.calculate("/");
+        viewOwner.calculate("");
+        check(viewOwner.messageValue == "Division by zero", 42);
+        own gui.Session demo = new gui.Session("Workbench", 700, 476, true);
+        weak gui.Session demoView = &demo;
+        demo.theme(false);
+        own sdl.Event focusOwner = new sdl.Event();
+        weak sdl.Event focus = &focusOwner;
+        signal(sdl.EventKind.Focus, demo.id(), focus);
+        check(demo.frame(ref_view, focus), 43);
+        own sdl.Event eventOwner = new sdl.Event();
+        weak sdl.Event eventView = &eventOwner;
+        event(sdl.EventKind.KeyDown, demo.id(), 32, "", 0.0, 0.0, 0, false, eventView);
+        check(demo.frame(ref_view, eventView), 44);
+        check(viewOwner.countValue == 1, 45);
+        viewOwner.page = 1;
+        check(demo.frame(ref_view, focus), 46);
+        viewOwner.page = 2;
+        check(demo.frame(ref_view, focus), 47);
+        viewOwner.page = 3;
+        demo.theme(true);
+        check(demo.frame(ref_view, focus), 48);
+        records(demoView, ref_view);
+        viewOwner.mobile = true;
+        viewOwner.page = 2;
+        demo.resize(480, 760);
+        check(demo.frame(ref_view, focus), 49);
+        viewOwner.noteValue = "Café";
+        tap(demoView, ref_view, 0.25, 0.335);
+        check(viewOwner.preview == "Note copied", 50);
+        tap(demoView, ref_view, 0.75, 0.335);
+        check(viewOwner.noteValue == "CaféCafé", 51);
+        demo.setClipboardText("one\ntwo");
+        tap(demoView, ref_view, 0.75, 0.335);
+        check(viewOwner.preview == "Single line only" && viewOwner.noteValue == "CaféCafé", 52);
+        tap(demoView, ref_view, 0.14, 0.07);
+        tap(demoView, ref_view, 0.5, 0.515);
+        check(viewOwner.exitValue, 53);
+        demo.close();
         print("replay OK");
-    } catch (Broken v_error) {
-        print(v_error.v_step);
+    } catch (Broken errorValue) {
+        print(errorValue.stepValue);
         rethrow;
-    } catch (ui.UiError v_ui) {
-        print(v_ui.v_operation);
-        print(v_ui.v_code);
+    } catch (ui.UiError uiValue) {
+        print(uiValue.operationValue);
+        print(uiValue.codeValue);
         rethrow;
-    } catch (sdl.SdlError v_sdl) {
-        print(v_sdl.v_detail);
+    } catch (sdl.SdlError sdlValue) {
+        print(sdlValue.detail);
         rethrow;
     }
 }
 
-void tap(gui.Session w_app, Workbench w_view, float64 v_x, float64 v_y) {
-    int64 v_id = w_app?.id() ?? 0;
-    sdl.Event s_event = new sdl.Event();
-    sdl.Event w_event = s_event;
-    event(sdl.EventKind.TouchDown, v_id, 0, "", v_x, v_y, 1, false, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 54);
-    w_view?.clipboard(w_app);
-    event(sdl.EventKind.TouchUp, v_id, 0, "", v_x, v_y, 1, false, w_event);
-    check(w_app?.frame(w_view, w_event) == true, 55);
+void tap(weak gui.Session appView, weak Workbench viewData, float64 xValue, float64 yValue) {
+    int64 idValue = appView?.id() ?? 0;
+    own sdl.Event eventOwner = new sdl.Event();
+    weak sdl.Event eventView = &eventOwner;
+    event(sdl.EventKind.TouchDown, idValue, 0, "", xValue, yValue, 1, false, eventView);
+    check(appView?.frame(viewData, eventView) == true, 54);
+    viewData?.clipboard(appView);
+    event(sdl.EventKind.TouchUp, idValue, 0, "", xValue, yValue, 1, false, eventView);
+    check(appView?.frame(viewData, eventView) == true, 55);
 }

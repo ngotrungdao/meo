@@ -1,54 +1,54 @@
 import std.console { print };
 class Delivery {
-    string v_product;
-    int64 v_quantity;
-    constructor(string v_product, int64 v_quantity) {
-        this.v_product = v_product;
-        this.v_quantity = v_quantity;
+    string product;
+    int64 quantity;
+    constructor(string product, int64 quantity) {
+        this.product = product;
+        this.quantity = quantity;
     }
 }
 
 exception InvalidDelivery {
-    int64 v_quantity;
+    int64 quantity;
 }
 
-int64 checkedQuantity(int64 v_quantity) {
-    if (v_quantity < 0) {
-        throw InvalidDelivery(v_quantity);
+int64 checkedQuantity(int64 quantity) {
+    if (quantity < 0) {
+        throw InvalidDelivery(quantity);
     }
-    return v_quantity;
+    return quantity;
 }
 
 void main() {
-    List<embed Delivery> s_deliveries = new List<embed Delivery>();
-    s_deliveries.add(new Delivery("tea", 2));
-    s_deliveries.add(new Delivery("coffee", 5));
-    s_deliveries.add(new Delivery("tea", 1));
+    own List<embed Delivery> deliveries = new List<embed Delivery>();
+    deliveries.add(new Delivery("tea", 2));
+    deliveries.add(new Delivery("coffee", 5));
+    deliveries.add(new Delivery("tea", 1));
 
-    Map<string, int64> s_stock = new Map<string, int64>();
-    for (Delivery w_delivery in s_deliveries) {
-        int64 v_previous = s_stock[(w_delivery?.v_product ?? "")] ?? 0;
-        s_stock[(w_delivery?.v_product ?? "")] = v_previous + checkedQuantity((w_delivery?.v_quantity ?? 0));
+    own Map<string, int64> stock = new Map<string, int64>();
+    for (weak Delivery delivery in deliveries) {
+        int64 previous = stock[(delivery?.product ?? "")] ?? 0;
+        stock[(delivery?.product ?? "")] = previous + checkedQuantity((delivery?.quantity ?? 0));
     }
 
-    Set<string> s_reorder = new Set<string>();
+    own Set<string> reorder = new Set<string>();
     print("Stock:");
-    for (string v_product, int64 v_quantity in s_stock) {
-        print(v_product);
-        print(v_quantity);
-        if (v_quantity <= 3) {
-            s_reorder.add(v_product);
+    for (string product, int64 quantity in stock) {
+        print(product);
+        print(quantity);
+        if (quantity <= 3) {
+            reorder.add(product);
         }
     }
     print("Reorder:");
-    for (string v_reorderProduct in s_reorder) {
-        print(v_reorderProduct);
+    for (string reorderProduct in reorder) {
+        print(reorderProduct);
     }
 
     try {
         checkedQuantity(-1);
-    } catch (InvalidDelivery v_error) {
+    } catch (InvalidDelivery error) {
         print("Rejected delivery:");
-        print(v_error.v_quantity);
+        print(error.quantity);
     }
 }

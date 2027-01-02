@@ -1,56 +1,58 @@
 import std.console { print }; interface Named { string name(); }
-interface Speaker { string speak(string v_suffix); }
+interface Speaker { string speak(string suffixValue); }
 interface Tag { string name(); }
 
 abstract class Animal implements Named, Speaker {
-    protected string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
-    string name() { return this?.v_name ?? ""; }
-    abstract string speak(string v_suffix);
+    protected string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
+    string name() { return this?.nameValue ?? ""; }
+    abstract string speak(string suffixValue);
 }
 
 class Dog extends Animal implements Tag {
-    constructor(string v_name) { super(v_name); }
-    override string speak(string v_suffix) { return `dog:${this?.v_name}:${v_suffix}`; }
+    constructor(string nameValue) { super(nameValue); }
+    override string speak(string suffixValue) { return `dog:${this?.nameValue}:${suffixValue}`; }
 }
 
 class Pup extends Dog {
-    constructor(string v_name) { super(v_name); }
-    override string speak(string v_suffix) { return `pup:${this?.v_name}:${v_suffix}`; }
+    constructor(string nameValue) { super(nameValue); }
+    override string speak(string suffixValue) { return `pup:${this?.nameValue}:${suffixValue}`; }
 }
 
 class Plain implements Speaker {
-    string speak(string v_suffix) { return `plain:${v_suffix}`; }
+    string speak(string suffixValue) { return `plain:${suffixValue}`; }
 }
 
 class Holder {
-    Speaker w_speaker;
-    Pup e_pup;
+    weak Speaker speaker;
+    embed Pup pupChild = new Pup("");
 }
 
-string suffix_after_destroy(Holder w_holder) {
-    w_holder?.e_pup = null;
+string suffix_after_destroy(weak Holder holderView) {
+    holderView?.pupChild = new Pup("");
     return `unused:${1}`;
 }
 
-string talk(Speaker w_speaker) { return w_speaker?.speak("argument") ?? "expired"; }
+string talk(weak Speaker speaker) { return speaker?.speak("argument") ?? "expired"; }
 
 void main() {
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_pup = new Pup(`P:${2}`);
-    Animal w_animal = s_holder.e_pup;
-    Named w_named = w_animal;
-    Tag w_tag = s_holder.e_pup;
-    Speaker w_sound = s_holder.e_pup;
-    s_holder.w_speaker = w_sound;
-    print(w_named?.name());
-    print(w_tag?.name());
-    print(w_animal?.speak("base"));
-    print(talk(s_holder.w_speaker));
-    print(w_sound?.speak(suffix_after_destroy(w_ref_holder)) ?? "skipped");
-    print(w_animal == null && w_named == null && w_tag == null && w_sound == null);
-    Plain s_plain = new Plain();
-    Plain w_plain = s_plain;
-    print(talk(w_plain));
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    holder.pupChild = new Pup(`P:${2}`);
+    weak Animal animal = &holder.pupChild;
+    weak Named named = animal;
+    weak Tag tag = &holder.pupChild;
+    weak Speaker sound = &holder.pupChild;
+    holder.speaker = sound;
+    print((named?.name()) ?? throw MissingResult());
+    print((tag?.name()) ?? throw MissingResult());
+    print((animal?.speak("base")) ?? throw MissingResult());
+    print(talk(holder.speaker));
+    print(sound?.speak(suffix_after_destroy(ref_holder)) ?? "skipped");
+    print(animal == null && named == null && tag == null && sound == null);
+    own Plain plainOwner = new Plain();
+    weak Plain plainView = &plainOwner;
+    print(talk(plainView));
 }
+
+exception MissingResult {}

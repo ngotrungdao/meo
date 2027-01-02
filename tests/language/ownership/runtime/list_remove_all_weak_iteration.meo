@@ -1,11 +1,11 @@
 class Item {}
 
 void main() {
-    List<weak Item> s_items = new List<weak Item>();
-    Item s_item = new Item();
-    Item w_ref_item = s_item;
-    s_items.add(w_ref_item);
-    for (Item w_item in s_items) {
-        s_items.removeAll(w_ref_item);
+    own List<weak Item> items = new List<weak Item>();
+    own Item itemOwner = new Item();
+    weak Item ref_item = &itemOwner;
+    items.add(ref_item);
+    for (weak Item itemView in items) {
+        items.removeAll(ref_item);
     }
 }

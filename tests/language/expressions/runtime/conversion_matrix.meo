@@ -1,3 +1,4 @@
+import std.text as parsing;
 import std.console { print }; string inputOnce() {
     print("input evaluated");
     return "42";
@@ -12,41 +13,41 @@ void main() {
     print(inputOnce().parseInt64() == 42);
     print(valueOnce().toInt64() == 1);
     print("42".parseInt64() == 42);
-    print("no".tryParseInt64() == null);
+    print(!parsing.tryParseInt64("no").success);
     try { print("no".repeat(2).parseInt64()); }
-    catch (ConversionError v_integerError) { print("integer error"); }
+    catch (ConversionError integerError) { print("integer error"); }
 
     print("true".parseBool());
-    print(("false".tryParseBool() ?? true) == false);
-    print("True".tryParseBool() == null);
+    print((parsing.tryParseBool("false").value) == false);
+    print(!parsing.tryParseBool("True").success);
     try { print("True".parseBool()); }
-    catch (ConversionError v_booleanError) { print("boolean error"); }
+    catch (ConversionError booleanError) { print("boolean error"); }
 
-    print(("1.25e2".tryParseFloat64() ?? 0.0) == 125.0);
+    print((parsing.tryParseFloat64("1.25e2").value) == 125.0);
     print(".5".parseFloat64() == 0.5);
-    print("1e309".tryParseFloat64() == null);
-    print(" 1.0".tryParseFloat64() == null);
-    print("NaN".tryParseFloat64() == null);
-    print("1e".tryParseFloat64() == null);
+    print(!parsing.tryParseFloat64("1e309").success);
+    print(!parsing.tryParseFloat64(" 1.0").success);
+    print(!parsing.tryParseFloat64("NaN").success);
+    print(!parsing.tryParseFloat64("1e").success);
     try { print("bad".parseFloat64()); }
-    catch (ConversionError v_floatError) { print("float error"); }
+    catch (ConversionError floatError) { print("float error"); }
 
-    float32 v_single = "1.5".parseFloat32();
-    print(v_single.toFloat64() == 1.5);
-    print((v_single.tryToInt64() ?? 0) == 1);
-    print(v_single.toInt64() == 1);
-    print("3.5e38".tryParseFloat32() == null);
+    float32 single = "1.5".parseFloat32();
+    print(single.toFloat64() == 1.5);
+    print((single.tryToInt64() ?? 0) == 1);
+    print(single.toInt64() == 1);
+    print(!parsing.tryParseFloat32("3.5e38").success);
     print(((42).toFloat32()).toFloat64() == 42.0);
-    float64 v_big = 3.5e38;
-    print(v_big.tryToFloat32() == null);
-    try { print(v_big.toFloat32()); }
-    catch (ConversionError v_narrowingError) { print("narrowing error"); }
+    float64 big = 3.5e38;
+    print(((big.tryToFloat32() ?? (1).toFloat32()) != (big.tryToFloat32() ?? (2).toFloat32())));
+    try { print(big.toFloat32()); }
+    catch (ConversionError narrowingError) { print("narrowing error"); }
 
-    int64 v_min = "-9223372036854775808".parseInt64();
-    uint64 v_max = "18446744073709551615".parseUInt64();
-    print((42).toString() == "42" && v_min.toString() == "-9223372036854775808" &&
-          v_max.toString() == "18446744073709551615" &&
-          `${v_min}:${v_max}:${0}` == "-9223372036854775808:18446744073709551615:0");
-    print(v_single.toString() == `${v_single}`);
+    int64 min = "-9223372036854775808".parseInt64();
+    uint64 max = "18446744073709551615".parseUInt64();
+    print((42).toString() == "42" && min.toString() == "-9223372036854775808" &&
+          max.toString() == "18446744073709551615" &&
+          `${min}:${max}:${0}` == "-9223372036854775808:18446744073709551615:0");
+    print(single.toString() == `${single}`);
     print((true).toString() == "true");
 }

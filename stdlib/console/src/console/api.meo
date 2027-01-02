@@ -3,141 +3,143 @@ import std.native;
 import std.text;
 
 public exception ConsoleError {
-    string v_operation;
-    int64 v_code;
-    int64 v_offset;
+    string operationValue;
+    int64 codeValue;
+    int64 offsetValue;
 }
 
-extern "C" atomic_safe int64 meoConsoleRead(nativebuffer v_bytes, int64 v_start, int64 v_size, nativebuffer v_state);
-extern "C" atomic_safe int64 meoConsoleWrite(nativebuffer v_bytes, int64 v_size, int64 v_capacity, int64 v_stream);
-extern "C" atomic_safe int64 meoConsoleWritten(const nativebuffer v_bytes, int64 v_capacity);
+extern "C" atomic_safe int64 meoConsoleRead(nativebuffer bytesValue, int64 startValue, int64 sizeValue, nativebuffer stateValue);
+extern "C" atomic_safe int64 meoConsoleWrite(nativebuffer bytesValue, int64 sizeValue, int64 capacityValue, int64 streamValue);
+extern "C" atomic_safe int64 meoConsoleWritten(const nativebuffer bytesValue, int64 capacityValue);
 
-extern "C" atomic_safe int64 meoConsoleBegin(nativebuffer v_state);
-extern "C" atomic_safe void meoConsoleEnd(nativebuffer v_state);
+extern "C" atomic_safe int64 meoConsoleBegin(nativebuffer stateValue);
+extern "C" atomic_safe void meoConsoleEnd(nativebuffer stateValue);
 extern "C" atomic_safe c_owned uint8 meoConsoleCreate();
-extern "C" atomic_safe void meoConsoleDrop(c_inout uint8 v_job);
-extern "C" atomic_safe void meoConsoleStage(nativeresource v_job, const nativebuffer v_data, int64 v_size, int64 v_stream);
-extern "C" int64 meoConsoleArm(c_inout uint8 v_job, uint64 v_id);
-extern "C" atomic_safe int64 meoConsoleProgress(nativeresource v_job);
-extern "C" atomic_safe int64 meoConsoleTake(nativeresource v_job, nativebuffer v_data, int64 v_size);
-extern "C" atomic_safe void meoConsoleCommit(nativeresource v_job);
+extern "C" atomic_safe void meoConsoleDrop(c_inout uint8 jobValue);
+extern "C" atomic_safe void meoConsoleStage(nativeresource jobValue, const nativebuffer dataValue, int64 sizeValue, int64 streamValue);
+extern "C" int64 meoConsoleArm(c_inout uint8 jobValue, uint64 idValue);
+extern "C" atomic_safe int64 meoConsoleProgress(nativeresource jobValue);
+extern "C" atomic_safe int64 meoConsoleTake(nativeresource jobValue, nativebuffer dataValue, int64 sizeValue);
+extern "C" atomic_safe void meoConsoleCommit(nativeresource jobValue);
 
-public string? readLine() {
-    NativeBuffer s_bytes = new NativeBuffer(256);
-    NativeBuffer w_bytes = s_bytes;
-    NativeBuffer s_state = new NativeBuffer(3);
-    int64 v_count = 0;
+public record LineResult { bool available; string value; }
+
+public LineResult readLine() {
+    own NativeBuffer bytesOwner = new NativeBuffer(256);
+    weak NativeBuffer bytesView = bytesOwner;
+    own NativeBuffer state = new NativeBuffer(3);
+    int64 countValue = 0;
     unsafe {
-        bool v_locked = false;
+        bool locked = false;
         try {
-            v_locked = meoConsoleBegin(s_state) != 0;
-            if (!v_locked) { throw ConsoleError("busy", 0, -1); }
+            locked = meoConsoleBegin(state) != 0;
+            if (!locked) { throw ConsoleError("busy", 0, -1); }
             while (true) {
-                int64 v_capacity = s_bytes.count();
-                v_count = meoConsoleRead(s_bytes, v_count, v_capacity, s_state);
-                if (v_count > v_capacity || v_count < -4294967295 || s_state[0] > 3 ||
-                    s_state[1] > 1 || s_state[2] > 1 ||
-                    (v_count >= 0 && s_state[0] == 3 && v_capacity - v_count >= 4)) {
+                int64 capacityValue = bytesOwner.count();
+                countValue = meoConsoleRead(bytesOwner, countValue, capacityValue, state);
+                if (countValue > capacityValue || countValue < -4294967295 || state[0] > 3 ||
+                    state[1] > 1 || state[2] > 1 ||
+                    (countValue >= 0 && state[0] == 3 && capacityValue - countValue >= 4)) {
                     throw ConsoleError("read", 0, -1);
                 }
-                if (v_count < 0) { throw ConsoleError("read", 0 - v_count, -1); }
-                if (s_state[0] != 3) { break; }
-                if (v_capacity > 9223372036854775807 - v_capacity) {
+                if (countValue < 0) { throw ConsoleError("read", 0 - countValue, -1); }
+                if (state[0] != 3) { break; }
+                if (capacityValue > 9223372036854775807 - capacityValue) {
                     throw ConsoleError("read", 0, -1);
                 }
-                s_bytes.resize(v_capacity + v_capacity);
+                bytesOwner.resize(capacityValue + capacityValue);
             }
         } finally {
-            if (v_locked) { meoConsoleEnd(s_state); }
+            if (locked) { meoConsoleEnd(state); }
         }
     }
-    if (s_state[0] == 1 && v_count == 0) { return null; }
-    if (s_state[0] == 2) { throw ConsoleError("encoding", 0, v_count); }
+    if (state[0] == 1 && countValue == 0) { return LineResult(false, ""); }
+    if (state[0] == 2) { throw ConsoleError("encoding", 0, countValue); }
     try {
-        return text.decodeUtf8(w_bytes, 0, v_count);
-    } catch (native.NativeStringError v_error) {
-        throw ConsoleError("encoding", 0, v_error.v_offset);
+        return LineResult(true, text.decodeUtf8(bytesView, 0, countValue));
+    } catch (native.NativeStringError errorValue) {
+        throw ConsoleError("encoding", 0, errorValue.offsetValue);
     }
 }
 
-void _checkWait(int64 v_result, string v_operation, int64 v_progress) {
-    if (v_result == -1) { throw ConsoleError("busy", 0, -1); }
-    if (v_result < -1) { throw ConsoleError(v_operation, 0 - v_result - 1, v_progress); }
-    if (v_result != 1) { throw ConsoleError("worker", 0, -1); }
+void _checkWait(int64 resultValue, string operationValue, int64 progressValue) {
+    if (resultValue == -1) { throw ConsoleError("busy", 0, -1); }
+    if (resultValue < -1) { throw ConsoleError(operationValue, 0 - resultValue - 1, progressValue); }
+    if (resultValue != 1) { throw ConsoleError("worker", 0, -1); }
 }
 
-public string? readLineAsync() {
+public LineResult readLineAsync() {
     unsafe {
-        NativeResource s_job = new NativeResource(meoConsoleCreate(), meoConsoleDrop);
-        _checkWait(s_job.waitReady(meoConsoleArm, -1), "read", -1);
-        NativeBuffer s_line = new NativeBuffer(1);
-        NativeBuffer w_line = s_line;
-        int64 v_count = meoConsoleTake(s_job, s_line, 1);
-        if (v_count > 0) {
-            s_line.resize(v_count + 1);
-            if (meoConsoleTake(s_job, s_line, v_count + 1) != v_count) { throw ConsoleError("read", 0, -1); }
+        own NativeResource job = new NativeResource(meoConsoleCreate(), meoConsoleDrop);
+        _checkWait(job.waitReady(meoConsoleArm, -1), "read", -1);
+        own NativeBuffer line = new NativeBuffer(1);
+        weak NativeBuffer lineView = line;
+        int64 countValue = meoConsoleTake(job, line, 1);
+        if (countValue > 0) {
+            line.resize(countValue + 1);
+            if (meoConsoleTake(job, line, countValue + 1) != countValue) { throw ConsoleError("read", 0, -1); }
         }
-        meoConsoleCommit(s_job);
-        if (s_line[0] == 1 && v_count == 0) { return null; }
-        if (s_line[0] == 2) { throw ConsoleError("encoding", 0, v_count); }
+        meoConsoleCommit(job);
+        if (line[0] == 1 && countValue == 0) { return LineResult(false, ""); }
+        if (line[0] == 2) { throw ConsoleError("encoding", 0, countValue); }
         try {
-            return text.decodeUtf8(w_line, 1, v_count);
-        } catch (native.NativeStringError v_error) {
-            throw ConsoleError("encoding", 0, v_error.v_offset);
+            return LineResult(true, text.decodeUtf8(lineView, 1, countValue));
+        } catch (native.NativeStringError errorValue) {
+            throw ConsoleError("encoding", 0, errorValue.offsetValue);
         }
     }
 }
 
-void _send(string v_text, int64 v_stream, string v_operation) {
-    int64 v_capacity = v_text.byteLength();
-    if (v_capacity < 8) { v_capacity = 8; }
-    NativeBuffer s_bytes = new NativeBuffer(v_capacity);
-    NativeBuffer w_bytes = s_bytes;
-    int64 v_count = text.encodeUtf8(v_text, w_bytes, 0);
+void _send(string textValue2, int64 streamValue, string operationValue) {
+    int64 capacityValue = textValue2.byteLength();
+    if (capacityValue < 8) { capacityValue = 8; }
+    own NativeBuffer bytesOwner = new NativeBuffer(capacityValue);
+    weak NativeBuffer bytesView = bytesOwner;
+    int64 countValue = text.encodeUtf8(textValue2, bytesView, 0);
     unsafe {
-        int64 v_status = meoConsoleWrite(s_bytes, v_count, v_capacity, v_stream);
-        if (v_status != 0) {
-            throw ConsoleError(v_operation, v_status, meoConsoleWritten(s_bytes, v_capacity));
+        int64 statusValue = meoConsoleWrite(bytesOwner, countValue, capacityValue, streamValue);
+        if (statusValue != 0) {
+            throw ConsoleError(operationValue, statusValue, meoConsoleWritten(bytesOwner, capacityValue));
         }
     }
 }
 
-public void write(string v_text) {
-    _send(v_text, 0, "write");
+public void write(string textValue2) {
+    _send(textValue2, 0, "write");
 }
 
-public void writeExact(string v_text) {
-    _send(v_text, 2, "writeExact");
+public void writeExact(string textValue2) {
+    _send(textValue2, 2, "writeExact");
 }
 
-public void writeError(string v_text) {
-    _send(v_text, 1, "writeError");
+public void writeError(string textValue2) {
+    _send(textValue2, 1, "writeError");
 }
 
-public void print<T : value>(T? v_value) {
-    write(`${v_value}\n`);
+public void print<T : value>(T valueData) {
+    write(`${valueData}\n`);
 }
 
-void _sendAsync(string v_text, int64 v_stream, string v_operation) {
-    NativeBuffer s_bytes = new NativeBuffer(v_text.byteLength());
-    NativeBuffer w_bytes = s_bytes;
-    int64 v_count = text.encodeUtf8(v_text, w_bytes, 0);
+void _sendAsync(string textValue2, int64 streamValue, string operationValue) {
+    own NativeBuffer bytesOwner = new NativeBuffer(textValue2.byteLength());
+    weak NativeBuffer bytesView = bytesOwner;
+    int64 countValue = text.encodeUtf8(textValue2, bytesView, 0);
     unsafe {
-        NativeResource s_job = new NativeResource(meoConsoleCreate(), meoConsoleDrop);
-        meoConsoleStage(s_job, s_bytes, v_count, v_stream);
-        int64 v_result = s_job.waitReady(meoConsoleArm, -1);
-        if (v_result != 1) { _checkWait(v_result, v_operation, meoConsoleProgress(s_job)); }
+        own NativeResource job = new NativeResource(meoConsoleCreate(), meoConsoleDrop);
+        meoConsoleStage(job, bytesOwner, countValue, streamValue);
+        int64 resultValue = job.waitReady(meoConsoleArm, -1);
+        if (resultValue != 1) { _checkWait(resultValue, operationValue, meoConsoleProgress(job)); }
     }
 }
 
-public void writeAsync(string v_text) {
-    _sendAsync(v_text, 1, "write");
+public void writeAsync(string textValue2) {
+    _sendAsync(textValue2, 1, "write");
 }
 
-public void writeErrorAsync(string v_text) {
-    _sendAsync(v_text, 2, "writeError");
+public void writeErrorAsync(string textValue2) {
+    _sendAsync(textValue2, 2, "writeError");
 }
 
-public void printAsync<T : value>(T? v_value) {
-    writeAsync(`${v_value}\n`);
+public void printAsync<T : value>(T valueData) {
+    writeAsync(`${valueData}\n`);
 }

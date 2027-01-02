@@ -1,27 +1,29 @@
 import std.console { print }; class Owner {
-    Isolate<void> e_worker;
+    embed Task<void> waiter; constructor() { this.waiter = async {}; }
 }
 
 void main() {
-    Owner s_owner = new Owner();
-    s_owner.e_worker = isolate {
-        Isolate<void> s_child = isolate {
+    own Owner ownerData = new Owner();
+    weak Isolate<void> worker;
+    {
+    own Isolate<void> workerOwner = isolate {
+        own Isolate<void> childOwner = isolate {
             while (true) { yield(); }
         };
-        await s_child;
+        await childOwner;
     };
-    Isolate<void> w_worker = s_owner.e_worker;
-    Task<void> s_waiter = async {
+    worker = &workerOwner;
+    ownerData.waiter = async {
         try {
-            await w_worker;
-        } catch (IsolateCancelledException v_cancelled) {
+            await worker;
+        } catch (IsolateCancelledException cancelledValue) {
             print("cancelled");
         }
     };
     yield();
-    s_owner.e_worker = null;
-    await s_waiter;
-    print(w_worker == null);
-    Isolate<int64> s_other = isolate { return 42; };
-    print(await s_other);
+    }
+    await ownerData.waiter;
+    print(worker == null);
+    own Isolate<int64> otherOwner = isolate { return 42; };
+    print(await otherOwner);
 }

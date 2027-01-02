@@ -19,22 +19,22 @@ FIXTURES = TESTS
 DECL = "import std.console { print }; " + '''
 extern "C" struct Handle;
 extern "C" struct Other;
-extern "C" struct Complete { c_int v_value as "value"; }
+extern "C" struct Complete { c_int valueData as "value"; }
 extern "C" c_owned Handle open_handle();
 extern "C" const c_owned Handle open_const();
-extern "C" void close_handle(c_inout Handle v_p);
-extern "C" void close_const(c_in Handle v_p);
-extern "C" c_int read_handle(c_in Handle v_p);
-extern "C" void mutate_handle(c_inout Handle v_p);
+extern "C" void close_handle(c_inout Handle p);
+extern "C" void close_const(c_in Handle p);
+extern "C" c_int read_handle(c_in Handle p);
+extern "C" void mutate_handle(c_inout Handle p);
 extern "C" c_ptr Handle borrow_handle();
 extern "C" const c_ptr Handle borrow_const();
-extern "C" c_int check_ptr(c_ptr Handle v_p, const c_ptr Handle v_q);
-extern "C" c_int out_handle(c_owned_out Handle v_p, c_int v_mode);
-extern "C" c_int out_const(const c_owned_out Handle v_p);
-extern "C" void slot(c_inout c_ptr Handle v_p);
-extern "C" void close_other(c_inout Other v_p);
-extern "C" void close_complete(c_inout Complete v_p);
-extern "C" c_int nullable_handle(c_in Handle? v_p);
+extern "C" c_int check_ptr(c_ptr Handle p, const c_ptr Handle qValue);
+extern "C" c_int out_handle(c_owned_out Handle p, c_int modeValue);
+extern "C" c_int out_const(const c_owned_out Handle p);
+extern "C" void slot(c_inout c_ptr Handle p);
+extern "C" void close_other(c_inout Other p);
+extern "C" void close_complete(c_inout Complete p);
+extern "C" c_int nullable_handle(c_in Handle? p);
 '''
 HEADER = '''
 struct Handle;
@@ -93,27 +93,27 @@ int nullable_handle(const struct Handle *p) { return !p; }
 '''
 PROGRAM = '''
 void main() { unsafe {
-    NativePtr v_p = borrow_handle();
-    NativeConstPtr v_q = borrow_const();
-    print(check_ptr(v_p, v_q));
+    NativePtr p = borrow_handle();
+    NativeConstPtr qValue = borrow_const();
+    print(check_ptr(p, qValue));
     print(check_ptr(null, null));
-    NativePtr v_slot;
-    slot(v_slot);
-    print(check_ptr(v_slot, v_q));
+    NativePtr slotValue;
+    slot(slotValue);
+    print(check_ptr(slotValue, qValue));
     print(nullable_handle(null));
-    Complete v_complete = Complete(42); print(v_complete.v_value);
-    NativeResource s_p = new NativeResource(open_handle(), close_handle);
-    print(read_handle(s_p));
-    mutate_handle(s_p);
-    print(read_handle(s_p));
-    s_p.close(); s_p.close();
-    NativeResource s_out = new NativeResource(null, close_handle);
-    print(out_handle(s_out, 0)); print(s_out.isOpen());
-    print(out_handle(s_out, 1)); print(read_handle(s_out));
-    NativeResource s_const = new NativeResource(open_const(), close_const);
-    print(read_handle(s_const));
-    NativeResource s_out_const = new NativeResource(null, close_const);
-    print(out_const(s_out_const)); print(read_handle(s_out_const));
+    Complete complete = Complete(42); print(complete.valueData);
+    own NativeResource pOwner = new NativeResource(open_handle(), close_handle);
+    print(read_handle(pOwner));
+    mutate_handle(pOwner);
+    print(read_handle(pOwner));
+    pOwner.close(); pOwner.close();
+    own NativeResource outOwner = new NativeResource(null, close_handle);
+    print(out_handle(outOwner, 0)); print(outOwner.isOpen());
+    print(out_handle(outOwner, 1)); print(read_handle(outOwner));
+    own NativeResource constOwner = new NativeResource(open_const(), close_const);
+    print(read_handle(constOwner));
+    own NativeResource out_const = new NativeResource(null, close_const);
+    print(out_const(out_const)); print(read_handle(out_const));
 } }
 '''
 EXPECTED = "1\n1\n1\n1\n42\n11\n12\n-7\nfalse\n-7\n11\n11\n-8\n11"
@@ -200,27 +200,27 @@ def main():
                 raise RuntimeError(f"header mismatch accepted: {wrong}\n{text}")
         header.write_text(HEADER)
         for declaration, body in (
-            ("", "Handle v_value;"),
-            ("", "Handle? v_value;"),
-            ("", "List<Handle> s_values = new List<Handle>();"),
-            ("", "Handle v_value = Handle();"),
+            ("", "Handle valueData;"),
+            ("", "Handle? valueData;"),
+            ("", "own List<Handle> valuesOwner = new List<Handle>();"),
+            ("", "Handle valueData = Handle();"),
             ("", "Handle();"),
-            ("", "Map<int64, Handle> s_values = new Map<int64, Handle>();"),
-            ("", "Set<Handle> s_values = new Set<Handle>();"),
-            ("", "List<Handle?> s_values = new List<Handle?>();"),
-            ("", "List<weak Handle> s_values = new List<weak Handle>();"),
-            ("", "Handle w_value;"),
-            ("class Container { Handle v_value; }", ""),
-            ("class Container { static Handle v_value; }", ""),
+            ("", "own Map<int64, Handle> valuesOwner = new Map<int64, Handle>();"),
+            ("", "own Set<Handle> valuesOwner = new Set<Handle>();"),
+            ("", "own List<Handle?> valuesOwner = new List<Handle?>();"),
+            ("", "own List<weak Handle> valuesOwner = new List<weak Handle>();"),
+            ("", "weak Handle valueView;"),
+            ("class Container { Handle valueData; }", ""),
+            ("class Container { static Handle valueData; }", ""),
             ("Handle bad() { return Handle(); }", ""),
-            ("void bad(Handle v_value) {}", ""),
+            ("void bad(Handle valueData) {}", ""),
             ("void ignore<T>() {}", "ignore<Handle>();"),
             ('extern "C" Handle bad();', ""),
             ('extern "C" c_borrow Handle bad();', ""),
             ('extern "C" const c_borrow Handle bad();', ""),
-            ('extern "C" void bad(Handle v_value);', ""),
-            ('extern "C" void bad(c_in Handle[] v_values);', ""),
-            ('extern "C" struct Container { Handle v_value as "value"; }', ""),
+            ('extern "C" void bad(Handle valueData);', ""),
+            ('extern "C" void bad(c_in Handle[] valuesValue);', ""),
+            ('extern "C" struct Container { Handle valueData as "value"; }', ""),
         ):
             source.write_text(DECL + declaration + "void main() { " + body + " }")
             status, text = run_command(command, root)
@@ -229,10 +229,10 @@ def main():
 
         # Value uses preceding the explicit incomplete declaration must not
         # evade the semantic check simply because the tag was interned first.
-        for prefix in ("void bad() { Handle v_value; }",
-                       "void bad() { Handle? v_value; }",
-                       "void bad(List<Handle> w_values) {}",
-                       "class Container { Handle v_value; }",
+        for prefix in ("void bad() { Handle valueData; }",
+                       "void bad() { Handle? valueData; }",
+                       "void bad(weak List<Handle> values) {}",
+                       "class Container { Handle valueData; }",
                        "void ignore<T>() {} void bad() { ignore<Handle>(); }"):
             source.write_text(prefix + DECL + "void main() {}")
             status, text = run_command(command, root)
@@ -240,12 +240,12 @@ def main():
                 raise RuntimeError(f"forward opaque value accepted: {prefix}\n{text}")
 
         for operation, diagnostic in (
-            ("NativeResource s_p = new NativeResource(open_handle(), close_other);", "matching pointer signature"),
-            ("NativeResource s_p = new NativeResource(open_handle(), close_complete);", "matching pointer signature"),
-            ("NativeResource s_p = new NativeResource(open_const(), close_handle);", "matching pointer signature"),
-            ("NativeResource s_p = new NativeResource(open_const(), close_const); mutate_handle(s_p);", "const"),
-            ("NativeResource s_p = new NativeResource(null, close_other); out_handle(s_p, 1);", "identical native pointee"),
-            ("NativeResource s_p = new NativeResource(null, close_const); out_handle(s_p, 1);", "identical native pointee"),
+            ("own NativeResource pOwner = new NativeResource(open_handle(), close_other);", "matching pointer signature"),
+            ("own NativeResource pOwner = new NativeResource(open_handle(), close_complete);", "matching pointer signature"),
+            ("own NativeResource pOwner = new NativeResource(open_const(), close_handle);", "matching pointer signature"),
+            ("own NativeResource pOwner = new NativeResource(open_const(), close_const); mutate_handle(pOwner);", "const"),
+            ("own NativeResource pOwner = new NativeResource(null, close_other); out_handle(pOwner, 1);", "identical native pointee"),
+            ("own NativeResource pOwner = new NativeResource(null, close_const); out_handle(pOwner, 1);", "identical native pointee"),
         ):
             source.write_text(DECL + "void main() { unsafe {" + operation + "} }")
             status, text = run_command(command, root)
@@ -255,23 +255,23 @@ def main():
         # Keep both release thunks present while checking fatal cleanup and
         # exception unwinding with actual provider malloc/free, not sentinels.
         owners = '''
-            NativeResource s_p = new NativeResource(null, close_handle);
-            NativeResource s_q = new NativeResource(open_const(), close_const);
+            own NativeResource pOwner = new NativeResource(null, close_handle);
+            own NativeResource q = new NativeResource(open_const(), close_const);
         '''
         for operation, diagnostic in (
-            ("out_handle(s_p, 1); out_handle(s_p, 1);", "already open"),
-            ("out_handle(s_p, 0); read_handle(s_p);", "native resource is closed"),
+            ("out_handle(pOwner, 1); out_handle(pOwner, 1);", "already open"),
+            ("out_handle(pOwner, 0); read_handle(pOwner);", "native resource is closed"),
         ):
             exe = build("void main() { unsafe {" + owners + operation + "} }")
             status, text = run_command([exe], root)
             if status != 1 or diagnostic not in text:
                 raise RuntimeError(f"opaque fatal cleanup: {status}\n{text}")
         exe = build('''
-            exception Problem { int64 v_code; }
+            exception Problem { int64 codeValue; }
             void throwing() { unsafe { ''' + owners + '''
-                out_handle(s_p, 1); throw Problem(9);
+                out_handle(pOwner, 1); throw Problem(9);
             } }
-            void main() { try { throwing(); } catch (Problem v_e) { print(v_e.v_code); } }
+            void main() { try { throwing(); } catch (Problem e) { print(e.codeValue); } }
         ''')
         status, text = run_command([exe], root)
         if status or text != "9":

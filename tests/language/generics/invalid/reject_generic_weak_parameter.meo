@@ -1,8 +1,8 @@
 class Note {}
 class Other {}
-T project<T : value>(Note w_note, T v_input) { return v_input; }
+T project<T : value>(weak Note noteView, T inputValue) { return inputValue; }
 void main() {
-    Other s_other = new Other();
-    Other w_other = s_other;
-    project<int64>(w_other, 1);
+    own Other otherOwner = new Other();
+    weak Other otherView = &otherOwner;
+    project<int64>(otherView, 1);
 }

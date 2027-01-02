@@ -1,3 +1,3 @@
-interface Speaker { void speak(int64 v_count); }
-class Dog implements Speaker { void speak(bool v_loud) {} }
+interface Speaker { void speak(int64 countValue); }
+class Dog implements Speaker { void speak(bool loud) {} }
 void main() {}

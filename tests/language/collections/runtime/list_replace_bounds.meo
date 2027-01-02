@@ -1,5 +1,5 @@
 void main() {
-    List<string> s_items = new List<string>();
-    s_items.add("old:" + "value");
-    s_items.replaceAt(1, "new");
+    own List<string> items = new List<string>();
+    items.add("old:" + "value");
+    items.replaceAt(1, "new");
 }

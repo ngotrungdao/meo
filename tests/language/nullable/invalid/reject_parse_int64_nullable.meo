@@ -1,3 +1,4 @@
+import std.text as text;
 void main() {
-    int64 v_number = "42".tryParseInt64();
+    int64 numberValue = text.tryParseInt64("42");
 }

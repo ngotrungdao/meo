@@ -1,8 +1,8 @@
 class Node {
-    int64 v_value;
+    int64 valueData;
 
     constructor() {
-        this?.v_value = 3;
+        this?.valueData = 3;
     }
 }
 

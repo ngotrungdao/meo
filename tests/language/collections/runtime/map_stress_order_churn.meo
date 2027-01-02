@@ -1,38 +1,38 @@
 import std.console { print }; void main() {
-    Map<int64, int64> s_entries = new Map<int64, int64>();
-    int64 v_item = 0;
-    while (v_item < 12) {
-        s_entries.insert(v_item, v_item * 10);
-        v_item = v_item + 1;
+    own Map<int64, int64> entriesOwner = new Map<int64, int64>();
+    int64 itemValue = 0;
+    while (itemValue < 12) {
+        entriesOwner.insert(itemValue, itemValue * 10);
+        itemValue = itemValue + 1;
     }
-    int64 v_drop = 0;
-    while (v_drop < 12) {
-        if (v_drop % 2 == 0) { s_entries.remove(v_drop); }
-        v_drop = v_drop + 1;
+    int64 dropValue = 0;
+    while (dropValue < 12) {
+        if (dropValue % 2 == 0) { entriesOwner.remove(dropValue); }
+        dropValue = dropValue + 1;
     }
-    s_entries[3] = 303;
-    s_entries[0] = 900;
-    s_entries[2] = 902;
-    int64 v_new = 12;
-    while (v_new < 18) {
-        s_entries[v_new] = v_new * 10;
-        v_new = v_new + 1;
+    entriesOwner[3] = 303;
+    entriesOwner[0] = 900;
+    entriesOwner[2] = 902;
+    int64 newValue = 12;
+    while (newValue < 18) {
+        entriesOwner[newValue] = newValue * 10;
+        newValue = newValue + 1;
     }
-    List<int64> s_order = new List<int64>();
-    for (int64 v_key, int64 v_value in s_entries) {
-        s_order.add(v_key);
-        if (v_key == 0 || v_key == 2 || v_key == 3) {
-            print(v_value == (s_entries[v_key] ?? -1));
+    own List<int64> orderOwner = new List<int64>();
+    for (int64 keyValue, int64 valueData in entriesOwner) {
+        orderOwner.add(keyValue);
+        if (keyValue == 0 || keyValue == 2 || keyValue == 3) {
+            print(valueData == (entriesOwner[keyValue] ?? -1));
         }
     }
-    int64 v_pos = 0;
-    while (v_pos < 6) {
-        print(s_order[v_pos] == v_pos * 2 + 1);
-        print(s_order[v_pos + 8] == v_pos + 12);
-        v_pos = v_pos + 1;
+    int64 pos = 0;
+    while (pos < 6) {
+        print(orderOwner[pos] == pos * 2 + 1);
+        print(orderOwner[pos + 8] == pos + 12);
+        pos = pos + 1;
     }
-    print(s_order[6] == 0 && s_order[7] == 2 && s_order.count() == 14);
-    print((s_entries[3] ?? 0) == 303 && s_entries[4] == null);
-    s_entries.clear();
-    print(s_entries.isEmpty() && s_order.count() == 14);
+    print(orderOwner[6] == 0 && orderOwner[7] == 2 && orderOwner.count() == 14);
+    print((entriesOwner[3] ?? 0) == 303 && entriesOwner[4] == null);
+    entriesOwner.clear();
+    print(entriesOwner.isEmpty() && orderOwner.count() == 14);
 }

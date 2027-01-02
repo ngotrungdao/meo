@@ -3,131 +3,157 @@ import std.text;
 
 // API accepts one root. A key is required in objects and forbidden elsewhere.
 public class Writer {
-    final int64 _v_limit;
-    List<string> _e_parts;
-    int64 _v_size;
-    int64 _v_nodes;
-    bool _v_first;
-    List<bool> _e_objects;
+    final int64 _limit;
+    embed List<string> _parts;
+    int64 _size;
+    int64 _nodesValue;
+    bool _first;
+    embed List<bool> _objects;
 
-    constructor(int64 v_limit) {
-        if (v_limit < 1) { throw JsonError("output limit", 0); }
-        this._v_limit = v_limit;
-        this._e_parts = new List<string>();
-        this._v_size = 0;
-        this._v_nodes = 0;
-        this._v_first = true;
-        this._e_objects = new List<bool>();
+    constructor(int64 limitValue) {
+        if (limitValue < 1) { throw JsonError("output limit", 0); }
+        this._limit = limitValue;
+        this._parts = new List<string>();
+        this._size = 0;
+        this._nodesValue = 0;
+        this._first = true;
+        this._objects = new List<bool>();
     }
 
-    void _push(string? v_key, string v_value, string v_open) {
-        int64 v_size = this?._v_size ?? 0;
-        int64 v_left = (this?._v_limit ?? 0) - v_size;
-        if (v_value.byteLength() > v_left) { throw JsonError("output limit", v_size); }
-        List<bool> w_stack = this?._e_objects;
-        int64 v_depth = w_stack?.count() ?? 0;
-        if ((v_depth > 0 && w_stack?.[v_depth - 1] == true) != (v_key != null) || (v_depth == 0 && v_size != 0)) {
-            throw JsonError("unexpected key or root", v_size);
+    void _push(bool named, string keyValue, string valueData, string openValue) {
+        int64 sizeValue = this?._size ?? 0;
+        int64 leftValue = (this?._limit ?? 0) - sizeValue;
+        if (valueData.byteLength() > leftValue) { throw JsonError("output limit", sizeValue); }
+        weak List<bool> stackView = this?._objects;
+        int64 depthValue = stackView?.count() ?? 0;
+        if ((depthValue > 0 && (stackView?.[depthValue - 1] ?? false) == true) != (named) || (depthValue == 0 && sizeValue != 0)) {
+            throw JsonError("unexpected key or root", sizeValue);
         }
-        if (v_open != "" && v_depth >= 100) { throw JsonError("depth", v_size); }
-        string v_prefix = "";
-        if (this?._v_first == false) { v_prefix = ","; }
-        if (v_key != null) { v_prefix = v_prefix + quote(v_key ?? "", v_left) + ":"; }
-        if (v_prefix.byteLength() > v_left - v_value.byteLength()) { throw JsonError("output limit", v_size); }
+        if (openValue != "" && depthValue >= 100) { throw JsonError("depth", sizeValue); }
+        string prefixValue = "";
+        if ((this?._first ?? true) == false) { prefixValue = ","; }
+        if (named) { prefixValue = prefixValue + quote(keyValue, leftValue) + ":"; }
+        if (prefixValue.byteLength() > leftValue - valueData.byteLength()) { throw JsonError("output limit", sizeValue); }
         // Reserve before publishing a fragment so stack growth cannot fail after it.
-        if (v_open != "") { w_stack?.reserve(v_depth + 1); }
-        this?._e_parts?.add(v_prefix + v_value);
-        this?._v_size = v_size + v_prefix.byteLength() + v_value.byteLength();
-        this?._v_nodes = (this?._v_nodes ?? 0) + 1;
-        this?._v_first = v_open != "";
-        if (v_open != "") { w_stack?.add(v_open == "{"); }
+        if (openValue != "") { stackView?.reserve(depthValue + 1); }
+        this?._parts?.add(prefixValue + valueData);
+        this?._size = sizeValue + prefixValue.byteLength() + valueData.byteLength();
+        this?._nodesValue = (this?._nodesValue ?? 0) + 1;
+        this?._first = openValue != "";
+        if (openValue != "") { stackView?.add(openValue == "{"); }
     }
 
-    void beginObject(string? v_key) { this?._push(v_key, "{", "{"); }
-    void beginArray(string? v_key) { this?._push(v_key, "[", "["); }
+    void beginObject() { this?._push(false, "", "{", "{"); }
+    void beginObject(string keyValue) { this?._push(true, keyValue, "{", "{"); }
+    void beginArray() { this?._push(false, "", "[", "["); }
+    void beginArray(string keyValue) { this?._push(true, keyValue, "[", "["); }
     void end() {
-        List<bool> w_stack = this?._e_objects;
-        int64 v_depth = w_stack?.count() ?? 0;
-        int64 v_size = this?._v_size ?? 0;
-        if (v_depth == 0 || v_size >= (this?._v_limit ?? 0)) { throw JsonError("cannot close", v_size); }
-        string v_close = "]";
-        if (w_stack?.[v_depth - 1] == true) { v_close = "}"; }
-        this?._e_parts?.add(v_close);
-        this?._v_size = v_size + 1;
-        this?._v_first = false;
-        w_stack?.removeAt(v_depth - 1);
+        weak List<bool> stackView = this?._objects;
+        int64 depthValue = stackView?.count() ?? 0;
+        int64 sizeValue = this?._size ?? 0;
+        if (depthValue == 0 || sizeValue >= (this?._limit ?? 0)) { throw JsonError("cannot close", sizeValue); }
+        string closeValue = "]";
+        if ((stackView?.[depthValue - 1] ?? false) == true) { closeValue = "}"; }
+        this?._parts?.add(closeValue);
+        this?._size = sizeValue + 1;
+        this?._first = false;
+        stackView?.removeAt(depthValue - 1);
     }
-    void writeString(string? v_key, string v_value) {
-        this?._push(v_key, quote(v_value, this?._v_limit ?? 0), "");
+    void writeString(string valueData) {
+        this?._push(false, "", quote(valueData, this?._limit ?? 0), "");
     }
-    void writeInteger(string? v_key, int64 v_value) { this?._push(v_key, v_value.toString(), ""); }
-    void writeFloat(string? v_key, float64 v_value) {
-        string v_raw = v_value.toString();
-        if (v_raw.tryParseFloat64() == null) { throw JsonError("invalid float", 0); }
-        this?._push(v_key, v_raw, "");
+    void writeString(string keyValue, string valueData) {
+        this?._push(true, keyValue, quote(valueData, this?._limit ?? 0), "");
     }
-    void writeBool(string? v_key, bool v_value) {
-        if (v_value) { this?._push(v_key, "true", ""); }
-        else { this?._push(v_key, "false", ""); }
+    void writeInteger(int64 valueData) { this?._push(false, "", valueData.toString(), ""); }
+    void writeInteger(string keyValue, int64 valueData) { this?._push(true, keyValue, valueData.toString(), ""); }
+    void writeFloat(float64 valueData) {
+        string raw = valueData.toString();
+        try { raw.parseFloat64(); } catch (ConversionError invalid) { throw JsonError("invalid float", 0); }
+        this?._push(false, "", raw, "");
     }
-    void writeNull(string? v_key) { this?._push(v_key, "null", ""); }
+    void writeFloat(string keyValue, float64 valueData) {
+        string raw = valueData.toString();
+        try { raw.parseFloat64(); } catch (ConversionError invalid) { throw JsonError("invalid float", 0); }
+        this?._push(true, keyValue, raw, "");
+    }
+    void writeBool(bool valueData) {
+        if (valueData) { this?._push(false, "", "true", ""); }
+        else { this?._push(false, "", "false", ""); }
+    }
+    void writeBool(string keyValue, bool valueData) {
+        if (valueData) { this?._push(true, keyValue, "true", ""); }
+        else { this?._push(true, keyValue, "false", ""); }
+    }
+    void writeNull() { this?._push(false, "", "null", ""); }
+    void writeNull(string keyValue) { this?._push(true, keyValue, "null", ""); }
     string snapshot() {
-        int64 v_size = this?._v_size ?? 0;
-        if (this?._e_objects?.count() != 0) { throw JsonError("incomplete", v_size); }
-        string v_data = this?._e_parts?.join("") ?? "";
+        int64 sizeValue = this?._size ?? 0;
+        if ((this?._objects?.count() ?? throw JsonError("expired", 0)) != 0) { throw JsonError("incomplete", sizeValue); }
+        string dataValue = this?._parts?.join("") ?? "";
         // Use the document parser with exactly sized scratch. No node escapes.
-        NativeBuffer s_data = new NativeBuffer(v_size);
-        NativeBuffer w_data = s_data;
-        NativeBuffer s_tmp = new NativeBuffer(v_size);
-        NativeBuffer w_tmp = s_tmp;
-        text.encodeUtf8(v_data, w_data, 0);
-        List<embed Node> s_nodes = new List<embed Node>();
-        List<embed Node> w_nodes = s_nodes;
-        s_nodes.reserve(this?._v_nodes ?? 0);
-        int64 v_at = _parse(w_data, w_tmp, w_nodes, null, _space(w_data, 0), 100, v_size);
-        if (_space(w_data, v_at) != v_size) { throw JsonError("trailing data", v_at); }
-        return v_data;
+        own NativeBuffer dataOwner = new NativeBuffer(sizeValue);
+        weak NativeBuffer dataView = dataOwner;
+        own NativeBuffer tmpOwner = new NativeBuffer(sizeValue);
+        weak NativeBuffer tmp = tmpOwner;
+        text.encodeUtf8(dataValue, dataView, 0);
+        own List<embed Node> nodes = new List<embed Node>();
+        weak List<embed Node> nodesView = &nodes;
+        nodes.reserve(this?._nodesValue ?? 0);
+        int64 atValue = _parse(dataView, tmp, nodesView, null, _space(dataView, 0), 100, sizeValue);
+        if (_space(dataView, atValue) != sizeValue) { throw JsonError("trailing data", atValue); }
+        return dataValue;
     }
 }
 
 // Supply bytes individually so a UTF-8 scalar may straddle any input chunk.
 // A failed record must be discarded by dropping the reader.
 public class Lines {
-    List<uint8> _e_bytes;
-    final int64 _v_limit;
-    final int64 _v_nodes;
+    string _line;
+    bool _hasLine;
+    string line() {
+        if (!(this?._hasLine ?? false)) { throw JsonError("no complete line", 0); }
+        return this?._line ?? throw JsonError("expired", 0);
+    }
+    embed List<uint8> _bytes;
+    final int64 _limit;
+    final int64 _nodesValue;
 
-    constructor(int64 v_limit, int64 v_nodes) {
-        if (v_limit < 1 || v_nodes < 1) { throw JsonError("limit", 0); }
-        this._v_limit = v_limit;
-        this._v_nodes = v_nodes;
-        this._e_bytes = new List<uint8>();
+    constructor(int64 limitValue, int64 nodesValue) {
+        if (limitValue < 1 || nodesValue < 1) { throw JsonError("limit", 0); }
+        this._limit = limitValue;
+        this._nodesValue = nodesValue;
+        this._bytes = new List<uint8>();
     }
 
-    string? feed(int64 v_byte) {
-        if (v_byte == 10) { return this?.finish(); }
-        List<uint8> w_bytes = this?._e_bytes;
-        if (v_byte < 0 || v_byte > 255 || w_bytes?.count() == this?._v_limit) {
-            throw JsonError("line limit or invalid byte", w_bytes?.count() ?? 0);
+    bool feed(int64 byteValue) {
+        this?._hasLine = false;
+        if (byteValue == 10) { return this?.finish() ?? false; }
+        weak List<uint8> bytesView = this?._bytes;
+        if (byteValue < 0 || byteValue > 255 || (bytesView?.count() ?? throw JsonError("expired", 0)) == (this?._limit ?? throw JsonError("expired", 0))) {
+            throw JsonError("line limit or invalid byte", bytesView?.count() ?? 0);
         }
-        w_bytes?.add(v_byte.toUInt8());
-        return null;
+        bytesView?.add(byteValue.toUInt8());
+        return false;
     }
 
-    string? finish() {
-        List<uint8> w_bytes = this?._e_bytes;
-        int64 v_n = w_bytes?.count() ?? 0;
-        if (v_n == 0) { return null; }
-        NativeBuffer s_bytes = new NativeBuffer(v_n);
-        NativeBuffer w_ref_bytes = s_bytes;
-        int64 v_i = 0;
-        while (v_i < v_n) {
-            s_bytes[v_i] = (w_bytes?.[v_i] ?? throw JsonError("expired", v_i)).toInt64();
-            v_i = v_i + 1;
+    bool finish() {
+        this?._hasLine = false;
+        weak List<uint8> bytesView = this?._bytes;
+        int64 nValue = bytesView?.count() ?? 0;
+        if (nValue == 0) { return false; }
+        own NativeBuffer bytesOwner = new NativeBuffer(nValue);
+        weak NativeBuffer ref_bytes = bytesOwner;
+        int64 iValue = 0;
+        while (iValue < nValue) {
+            bytesOwner[iValue] = (bytesView?.[iValue] ?? throw JsonError("expired", iValue)).toInt64();
+            iValue = iValue + 1;
         }
-        string v_line = text.decodeUtf8(w_ref_bytes, 0, v_n);
-        Document s_check = new Document(v_line, v_n, this?._v_nodes ?? 0, 100);
-        this?._e_bytes?.clear();
-        return v_line;
+        string lineValue = text.decodeUtf8(ref_bytes, 0, nValue);
+        own Document check = new Document(lineValue, nValue, this?._nodesValue ?? 0, 100);
+        this?._line = lineValue;
+        this?._bytes?.clear();
+        this?._hasLine = true;
+        return true;
     }
 }

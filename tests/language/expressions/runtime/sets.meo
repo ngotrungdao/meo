@@ -1,46 +1,49 @@
 import std.console { print };
-string key(int64 v_number, bool v_flag) { return `${v_number}:${v_flag}`; }
-class Box { Set<string> e_names; }
+string key(int64 numberValue, bool flagValue) { return `${numberValue}:${flagValue}`; }
+class Box { embed Set<string> names = new Set<string>(); }
 
 void main() {
-    Set<string> s_left = new Set<string>();
-    Set<string> w_left = s_left;
-    Set<string> s_right = new Set<string>();
-    Set<string> w_right = s_right;
-    print(s_left.isEmpty() && s_left.count() == 0);
-    print(s_left.add("dynamic:" + "key"));
-    print(s_left.add("dynamic:" + "key") == false && s_left.count() == 1);
-    s_left.add("shared");
-    s_right.add("shared");
-    s_right.add("right:" + "key");
+    own Set<string> leftOwner = new Set<string>();
+    weak Set<string> leftView = &leftOwner;
+    own Set<string> rightOwner = new Set<string>();
+    weak Set<string> rightView = &rightOwner;
+    print(leftOwner.isEmpty() && leftOwner.count() == 0);
+    print(leftOwner.add("dynamic:" + "key"));
+    print(leftOwner.add("dynamic:" + "key") == false && leftOwner.count() == 1);
+    leftOwner.add("shared");
+    rightOwner.add("shared");
+    rightOwner.add("right:" + "key");
 
-    Set<string> w_destination = s_left;
-    s_left.union(w_right, w_left);
-    string v_merged = "";
-    for (string v_name in w_destination) {
-        v_merged = v_merged + "|" + v_name;
-        print(s_left.add(v_name) == false);
+    weak Set<string> destinationView = &leftOwner;
+    leftOwner.union(rightView, leftView);
+    string merged = "";
+    for (string nameValue in destinationView) {
+        merged = merged + "|" + nameValue;
+        print(leftOwner.add(nameValue) == false);
     }
-    print(v_merged == "|dynamic:key|shared|right:key");
-    s_left.intersection(w_right, w_right);
-    print(s_right.count() == 2 && s_right.contains("right:key"));
-    s_left.difference(w_right, w_right);
-    print(s_right.count() == 1 && s_right.contains("dynamic:key"));
+    print(merged == "|dynamic:key|shared|right:key");
+    leftOwner.intersection(rightView, rightView);
+    print(rightOwner.count() == 2 && rightOwner.contains("right:key"));
+    leftOwner.difference(rightView, rightView);
+    print(rightOwner.count() == 1 && rightOwner.contains("dynamic:key"));
 
-    print(s_left.remove("shared") && s_left.remove("missing") == false);
-    s_left.add("shared");
-    string v_reordered = "";
-    for (string v_again in s_left) { v_reordered = v_reordered + "|" + v_again; }
-    print(v_reordered == "|dynamic:key|right:key|shared");
+    print(leftOwner.remove("shared") && leftOwner.remove("missing") == false);
+    leftOwner.add("shared");
+    string reordered = "";
+    for (string again in leftOwner) { reordered = reordered + "|" + again; }
+    print(reordered == "|dynamic:key|right:key|shared");
 
-    Set<string> s_keys = new Set<string>();
-    print(s_keys.add(key(2, true)) && s_keys.contains(key(2, true)));
-    print(s_keys.add(key(2, true)) == false && s_keys.contains(key(2, false)) == false);
-    s_left.clear();
-    print((w_destination?.isEmpty() ?? false) && s_right.count() == 1);
+    own Set<string> keysOwner = new Set<string>();
+    print(keysOwner.add(key(2, true)) && keysOwner.contains(key(2, true)));
+    print(keysOwner.add(key(2, true)) == false && keysOwner.contains(key(2, false)) == false);
+    leftOwner.clear();
+    print((destinationView?.isEmpty() ?? false) && rightOwner.count() == 1);
 
-    Box s_box = new Box();
-    print(s_box.e_names?.add("skip") == null);
-    s_box.e_names = new Set<string>();
-    print((s_box.e_names?.add("field") ?? false) && (s_box.e_names?.contains("field") ?? false));
+    own Box boxOwner = new Box();
+    weak Set<string> absent;
+    print(!(absent?.add("skip") ?? false));
+    boxOwner.names = new Set<string>();
+    print((boxOwner.names?.add("field") ?? false) && (boxOwner.names?.contains("field") ?? false));
 }
+
+exception MissingResult {}

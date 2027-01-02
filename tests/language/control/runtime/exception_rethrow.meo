@@ -1,11 +1,11 @@
 import std.console { print }; exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 void relay() {
     try {
         throw Failure(12);
-    } catch (Failure v_error) {
+    } catch (Failure errorValue) {
         rethrow;
     }
 }
@@ -13,8 +13,8 @@ void relay() {
 void main() {
     try {
         relay();
-    } catch (Failure v_error) {
-        print(v_error.v_code);
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue);
     } catch {
         print("unexpected");
     }

@@ -1,5 +1,5 @@
-import std.console { print }; class Box { T get<T : value>(T v_value) { return v_value; } }
+import std.console { print }; class Box { T get<T : value>(T valueData) { return valueData; } }
 void main() {
-    Box s_box = new Box();
-    print(s_box.get<bool>(1));
+    own Box boxOwner = new Box();
+    print(boxOwner.get<bool>(1));
 }

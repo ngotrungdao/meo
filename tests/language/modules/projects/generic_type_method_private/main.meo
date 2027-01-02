@@ -1,6 +1,6 @@
 module generic_type_method_private; import std.console { print };
 import generic_method_lib as lib;
 void main() {
-    lib.GenericHolder<lib.Item> s_holder = new lib.GenericHolder<lib.Item>();
-    print(s_holder._private(1));
+    own lib.GenericHolder<lib.Item> holder = new lib.GenericHolder<lib.Item>();
+    print(holder._private(1));
 }

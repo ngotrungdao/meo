@@ -1,57 +1,57 @@
-import std.console { print }; class Note { int64 v_value; }
+import std.console { print }; class Note { int64 valueData; }
 class Child extends Note {}
-class Other { int64 v_value; }
-class Box { Note e_note; }
+class Other { int64 valueData; }
+class Box { embed Note noteChild = new Note(); }
 
-int64 read<T : object>(T w_item) {
-    return w_item?.v_value ?? -1;
+int64 read<T : object>(weak T itemView) {
+    return itemView?.valueData ?? -1;
 }
 
-int64 forward<T : object>(T w_item) {
-    return read<T>(w_item);
+int64 forward<T : object>(weak T itemView) {
+    return read<T>(itemView);
 }
 
-bool absent<T : object>(T w_item, {T _w_other}) {
-    return w_item == null && _w_other == null;
+bool absent<T : object>(weak T itemView, {weak T _other}) {
+    return itemView == null && _other == null;
 }
 
-string describe<T : object, U : value>(T w_item, U v_label) {
-    return `${v_label}:${read(w_item)}`;
+string describe<T : object, U : value>(weak T itemView, U labelValue) {
+    return `${labelValue}:${read(itemView)}`;
 }
 
 void main() {
-    Note s_note = new Note();
-    s_note.v_value = 7;
-    Note w_note = s_note;
-    print(read(w_note) == 7);
-    print(forward(w_note) == 7);
+    own Note noteOwner = new Note();
+    noteOwner.valueData = 7;
+    weak Note noteView = &noteOwner;
+    print(read(noteView) == 7);
+    print(forward(noteView) == 7);
     print(read<Note>(null) == -1);
 
-    Child s_child = new Child();
-    Child w_child = s_child;
-    s_child.v_value = 9;
-    print(read<Note>(w_child) == 9);
-    print(read(w_child) == 9);
-    Other s_other = new Other();
-    Other w_other = s_other;
-    s_other.v_value = 17;
-    print(read(w_other) == 17);
+    own Child childOwner = new Child();
+    weak Child childView = &childOwner;
+    childOwner.valueData = 9;
+    print(read<Note>(childView) == 9);
+    print(read(childView) == 9);
+    own Other otherOwner = new Other();
+    weak Other otherView = &otherOwner;
+    otherOwner.valueData = 17;
+    print(read(otherView) == 17);
 
-    Box s_box = new Box();
-    s_box.e_note = new Note();
-    s_box.e_note?.v_value = 23;
-    Note w_view_note = s_box.e_note;
-    print(read(w_view_note) == 23);
+    own Box boxOwner = new Box();
+    boxOwner.noteChild = new Note();
+    boxOwner.noteChild?.valueData = 23;
+    weak Note view_note = &boxOwner.noteChild;
+    print(read(view_note) == 23);
 
-    Note w_expired;
+    weak Note expiredView;
     {
-        Note s_ephemeral = new Note();
-        s_ephemeral.v_value = 13;
-        w_expired = s_ephemeral;
-        print(read(w_expired) == 13);
+        own Note ephemeral = new Note();
+        ephemeral.valueData = 13;
+        expiredView = &ephemeral;
+        print(read(expiredView) == 13);
     }
-    print(read(w_expired) == -1);
-    print(forward(w_expired) == -1);
-    print(absent(null, _w_other = w_expired));
-    print(describe(w_expired, "expired") == "expired:-1");
+    print(read(expiredView) == -1);
+    print(forward(expiredView) == -1);
+    print(absent(null, _other = expiredView));
+    print(describe(expiredView, "expired") == "expired:-1");
 }

@@ -1,133 +1,135 @@
-import std.console { print }; exception Failure { int64 v_code; }
+import std.console { print }; exception Failure { int64 codeValue; }
 class Item {
-    string v_name;
-    constructor() { this.v_name = "owned:" + "item"; }
+    string nameValue;
+    constructor() { this.nameValue = "owned:" + "item"; }
 }
 class Other { constructor() {} }
 class Box<T : object> { constructor() {} }
 class Fragile {
-    string v_name;
+    string nameValue;
     constructor() {
-        this.v_name = "allocated:" + "before failure";
+        this.nameValue = "allocated:" + "before failure";
         throw Failure(7);
     }
 }
 
 class Registry<T : object> {
-    static List<weak T> s_weakList = new List<weak T>();
-    static List<embed T> s_ownedList = new List<embed T>();
-    static Set<weak T> s_weakSet = new Set<weak T>();
-    static Set<embed T> s_ownedSet = new Set<embed T>();
-    static Map<string, weak T> s_weakValues = new Map<string, weak T>();
-    static Map<string, embed T> s_ownedValues = new Map<string, embed T>();
-    static Map<weak T, string?> s_weakKeys = new Map<weak T, string?>();
-    static Map<embed T, string?> s_ownedKeys = new Map<embed T, string?>();
-    static Map<weak T, weak T> s_weakPairs = new Map<weak T, weak T>();
-    static Map<weak T, embed T> s_weakOwned = new Map<weak T, embed T>();
-    static Map<embed T, weak T> s_ownedWeak = new Map<embed T, weak T>();
-    static Map<embed T, embed T> s_ownedPairs = new Map<embed T, embed T>();
+    static own List<weak T> weakList = new List<weak T>();
+    static own List<embed T> ownedList = new List<embed T>();
+    static own Set<weak T> weakSet = new Set<weak T>();
+    static own Set<embed T> ownedSet = new Set<embed T>();
+    static own Map<string, weak T> weakValues = new Map<string, weak T>();
+    static own Map<string, embed T> ownedValues = new Map<string, embed T>();
+    static own Map<weak T, string> weakKeys = new Map<weak T, string>();
+    static own Map<embed T, string> ownedKeys = new Map<embed T, string>();
+    static own Map<weak T, weak T> weakPairs = new Map<weak T, weak T>();
+    static own Map<weak T, embed T> weakOwned = new Map<weak T, embed T>();
+    static own Map<embed T, weak T> ownedWeak = new Map<embed T, weak T>();
+    static own Map<embed T, embed T> ownedPairs = new Map<embed T, embed T>();
 
-    static void populate(T w_item) {
-        Registry<T>.s_weakList.add(w_item);
-        Registry<T>.s_ownedList.add(new T());
-        Registry<T>.s_weakSet.add(w_item);
-        Registry<T>.s_ownedSet.add(new T());
-        Registry<T>.s_weakValues.insert("weak", w_item);
-        Registry<T>.s_ownedValues.insert("owned", new T());
-        Registry<T>.s_weakKeys.insert(w_item, null);
-        Registry<T>.s_ownedKeys.insert(new T(), null);
-        Registry<T>.s_weakPairs.insert(w_item, w_item);
-        Registry<T>.s_weakOwned.insert(w_item, new T());
-        Registry<T>.s_ownedWeak.insert(new T(), w_item);
-        Registry<T>.s_ownedPairs.insert(new T(), new T());
+    static void populate(weak T itemView) {
+        Registry<T>.weakList.add(itemView);
+        Registry<T>.ownedList.add(new T());
+        Registry<T>.weakSet.add(itemView);
+        Registry<T>.ownedSet.add(new T());
+        Registry<T>.weakValues.insert("weak", itemView);
+        Registry<T>.ownedValues.insert("owned", new T());
+        Registry<T>.weakKeys.insert(itemView, "");
+        Registry<T>.ownedKeys.insert(new T(), "");
+        Registry<T>.weakPairs.insert(itemView, itemView);
+        Registry<T>.weakOwned.insert(itemView, new T());
+        Registry<T>.ownedWeak.insert(new T(), itemView);
+        Registry<T>.ownedPairs.insert(new T(), new T());
     }
 }
 
 class Vault<T : object> {
-    List<weak T> e_weak;
-    List<embed T> e_owned;
-    Map<embed T, weak T> e_map;
-    Set<embed T> e_set;
-    constructor(T w_item) {
-        this.e_weak = new List<weak T>();
-        this.e_owned = new List<embed T>();
-        this.e_map = new Map<embed T, weak T>();
-        this.e_set = new Set<embed T>();
-        this.e_weak?.add(w_item);
-        this.e_owned?.add(new T());
-        this.e_map?.insert(new T(), w_item);
-        this.e_set?.add(new T());
+    embed List<weak T> weakChild;
+    embed List<embed T> ownedChild;
+    embed Map<embed T, weak T> mapChild;
+    embed Set<embed T> set;
+    constructor(weak T itemView) {
+        this.weakChild = new List<weak T>();
+        this.ownedChild = new List<embed T>();
+        this.mapChild = new Map<embed T, weak T>();
+        this.set = new Set<embed T>();
+        this.weakChild?.add(itemView);
+        this.ownedChild?.add(new T());
+        this.mapChild?.insert(new T(), itemView);
+        this.set?.add(new T());
     }
 }
 
 class PairRegistry<K : object, V : object> {
-    static Map<weak K, embed V> s_entries = new Map<weak K, embed V>();
-    static Map<embed K, weak V> s_reverse = new Map<embed K, weak V>();
+    static own Map<weak K, embed V> entriesOwner = new Map<weak K, embed V>();
+    static own Map<embed K, weak V> reverseOwner = new Map<embed K, weak V>();
 }
 
-bool localCollections<T : object>(T w_item) {
-    List<weak T> s_weak = new List<weak T>();
-    List<embed T> s_owned = new List<embed T>();
-    Map<embed T, weak T> s_map = new Map<embed T, weak T>();
-    Set<embed T> s_set = new Set<embed T>();
-    s_weak.add(w_item);
-    return s_weak.contains(w_item) && s_owned.isEmpty() && s_map.isEmpty() && s_set.isEmpty();
+bool localCollections<T : object>(weak T itemView) {
+    own List<weak T> weakOwner = new List<weak T>();
+    own List<embed T> ownedOwner = new List<embed T>();
+    own Map<embed T, weak T> map = new Map<embed T, weak T>();
+    own Set<embed T> setOwner = new Set<embed T>();
+    weakOwner.add(itemView);
+    return weakOwner.contains(itemView) && ownedOwner.isEmpty() && map.isEmpty() && setOwner.isEmpty();
 }
 
 void main() {
-    Item s_item = new Item();
-    Item w_ref_item = s_item;
-    print(localCollections(w_ref_item));
-    Registry<Item>.populate(w_ref_item);
-    print(Registry<Item>.s_weakList.count() == 1 && Registry<Item>.s_weakSet.contains(w_ref_item));
-    print(Registry<Item>.s_ownedList.count() == 1 && Registry<Item>.s_ownedSet.count() == 1);
-    print((Registry<Item>.s_weakValues["weak"]?.v_name ?? "") == "owned:item" &&
-          Registry<Item>.s_ownedValues["owned"] != null);
-    print(Registry<Item>.s_weakKeys.containsKey(w_ref_item) && Registry<Item>.s_weakKeys[s_item] == null);
-    print(Registry<Item>.s_ownedKeys.count() == 1 && Registry<Item>.s_ownedPairs.count() == 1);
-    print((Registry<Item>.s_weakPairs[s_item]?.v_name ?? "") == "owned:item" &&
-          Registry<Item>.s_weakOwned[s_item] != null);
+    own Item itemOwner = new Item();
+    weak Item ref_item = &itemOwner;
+    print(localCollections(ref_item));
+    Registry<Item>.populate(ref_item);
+    print(Registry<Item>.weakList.count() == 1 && Registry<Item>.weakSet.contains(ref_item));
+    print(Registry<Item>.ownedList.count() == 1 && Registry<Item>.ownedSet.count() == 1);
+    print((Registry<Item>.weakValues["weak"]?.nameValue ?? "") == "owned:item" &&
+          Registry<Item>.ownedValues["owned"] != null);
+    print(Registry<Item>.weakKeys.containsKey(ref_item) && (Registry<Item>.weakKeys[&itemOwner] ?? throw MissingResult()) == "");
+    print(Registry<Item>.ownedKeys.count() == 1 && Registry<Item>.ownedPairs.count() == 1);
+    print((Registry<Item>.weakPairs[&itemOwner]?.nameValue ?? "") == "owned:item" &&
+          Registry<Item>.weakOwned[&itemOwner] != null);
 
-    Item w_list = Registry<Item>.s_ownedList[0];
-    Item w_map = Registry<Item>.s_ownedValues["owned"];
-    Registry<Item>.s_ownedList.clear();
-    Registry<Item>.s_ownedValues.clear();
-    print(w_list == null && w_map == null);
-    Other s_other = new Other();
-    Other w_other = s_other;
-    Registry<Other>.populate(w_other);
-    print(Registry<Other>.s_ownedList.count() == 1 && Registry<Item>.s_ownedList.isEmpty());
-    Box<Item> s_box = new Box<Item>();
-    Box<Item> w_box = s_box;
-    Registry<Box<Item>>.populate(w_box);
-    print(Registry<Box<Item>>.s_weakList.contains(w_box) && Registry<Box<Item>>.s_ownedPairs.count() == 1);
-    Vault<Item> s_vault = new Vault<Item>(w_ref_item);
-    print((s_vault.e_weak?.count() ?? 0) == 1 && (s_vault.e_owned?.count() ?? 0) == 1 &&
-          (s_vault.e_map?.count() ?? 0) == 1 && (s_vault.e_set?.count() ?? 0) == 1);
-    PairRegistry<Item, Other>.s_entries.insert(w_ref_item, new Other());
-    PairRegistry<Item, Other>.s_reverse.insert(new Item(), w_other);
-    print(PairRegistry<Item, Other>.s_entries.count() == 1 &&
-          PairRegistry<Item, Other>.s_reverse.count() == 1 &&
-          PairRegistry<Other, Item>.s_entries.isEmpty());
-    Item w_expired;
+    weak Item listView = &Registry<Item>.ownedList[0];
+    weak Item mapView = &Registry<Item>.ownedValues["owned"];
+    Registry<Item>.ownedList.clear();
+    Registry<Item>.ownedValues.clear();
+    print(listView == null && mapView == null);
+    own Other otherOwner = new Other();
+    weak Other otherView = &otherOwner;
+    Registry<Other>.populate(otherView);
+    print(Registry<Other>.ownedList.count() == 1 && Registry<Item>.ownedList.isEmpty());
+    own Box<Item> boxOwner = new Box<Item>();
+    weak Box<Item> boxView = &boxOwner;
+    Registry<Box<Item>>.populate(boxView);
+    print(Registry<Box<Item>>.weakList.contains(boxView) && Registry<Box<Item>>.ownedPairs.count() == 1);
+    own Vault<Item> vault = new Vault<Item>(ref_item);
+    print((vault.weakChild?.count() ?? 0) == 1 && (vault.ownedChild?.count() ?? 0) == 1 &&
+          (vault.mapChild?.count() ?? 0) == 1 && (vault.set?.count() ?? 0) == 1);
+    PairRegistry<Item, Other>.entriesOwner.insert(ref_item, new Other());
+    PairRegistry<Item, Other>.reverseOwner.insert(new Item(), otherView);
+    print(PairRegistry<Item, Other>.entriesOwner.count() == 1 &&
+          PairRegistry<Item, Other>.reverseOwner.count() == 1 &&
+          PairRegistry<Other, Item>.entriesOwner.isEmpty());
+    weak Item expiredView;
     {
-        Item s_short = new Item();
-        Item w_short = s_short;
-        Registry<Item>.s_weakList.add(w_short);
-        Registry<Item>.s_weakSet.add(w_short);
-        Registry<Item>.s_weakKeys.insert(w_short, null);
-        Registry<Item>.s_weakOwned.insert(w_short, new Item());
-        w_expired = Registry<Item>.s_weakOwned[s_short];
+        own Item shortOwner = new Item();
+        weak Item shortView = &shortOwner;
+        Registry<Item>.weakList.add(shortView);
+        Registry<Item>.weakSet.add(shortView);
+        Registry<Item>.weakKeys.insert(shortView, "");
+        Registry<Item>.weakOwned.insert(shortView, new Item());
+        expiredView = &Registry<Item>.weakOwned[&shortOwner];
     }
-    print(w_expired == null && Registry<Item>.s_weakList.count() == 1 &&
-          Registry<Item>.s_weakSet.count() == 1 && Registry<Item>.s_weakKeys.count() == 1 &&
-          Registry<Item>.s_weakOwned.count() == 1);
-    try { Registry<Fragile>.s_ownedList.add(new Fragile()); }
-    catch (Failure v_listError) { print(v_listError.v_code == 7 && Registry<Fragile>.s_ownedList.isEmpty()); }
-    try { Registry<Fragile>.s_ownedSet.add(new Fragile()); }
-    catch (Failure v_setError) { print(v_setError.v_code == 7 && Registry<Fragile>.s_ownedSet.isEmpty()); }
-    try { Registry<Fragile>.s_ownedValues.insert("failure", new Fragile()); }
-    catch (Failure v_valueError) { print(v_valueError.v_code == 7 && Registry<Fragile>.s_ownedValues.isEmpty()); }
-    try { Registry<Fragile>.s_ownedKeys.insert(new Fragile(), null); }
-    catch (Failure v_keyError) { print(v_keyError.v_code == 7 && Registry<Fragile>.s_ownedKeys.isEmpty()); }
+    print(expiredView == null && Registry<Item>.weakList.count() == 1 &&
+          Registry<Item>.weakSet.count() == 1 && Registry<Item>.weakKeys.count() == 1 &&
+          Registry<Item>.weakOwned.count() == 1);
+    try { Registry<Fragile>.ownedList.add(new Fragile()); }
+    catch (Failure listError) { print(listError.codeValue == 7 && Registry<Fragile>.ownedList.isEmpty()); }
+    try { Registry<Fragile>.ownedSet.add(new Fragile()); }
+    catch (Failure setError) { print(setError.codeValue == 7 && Registry<Fragile>.ownedSet.isEmpty()); }
+    try { Registry<Fragile>.ownedValues.insert("failure", new Fragile()); }
+    catch (Failure valueError) { print(valueError.codeValue == 7 && Registry<Fragile>.ownedValues.isEmpty()); }
+    try { Registry<Fragile>.ownedKeys.insert(new Fragile(), ""); }
+    catch (Failure keyError) { print(keyError.codeValue == 7 && Registry<Fragile>.ownedKeys.isEmpty()); }
 }
+
+exception MissingResult {}

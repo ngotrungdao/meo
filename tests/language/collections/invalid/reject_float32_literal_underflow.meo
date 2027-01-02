@@ -1,1 +1,1 @@
-void main() { float32 v_value = 1.0e-50; }
+void main() { float32 valueData = 1.0e-50; }

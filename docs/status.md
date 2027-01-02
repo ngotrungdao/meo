@@ -2,6 +2,11 @@
 
 > **Status:** current · **Authority:** implementation status · **Owner:** project
 
+[Phase 48](../plans/phase-48.md#qualification-progress) has a three-host
+development pin with stdlib 73. The Windows and Linux pins passed the
+offline runtime and debugger suites. The installed editor was checked on
+Windows. macOS arm64 has targeted development coverage.
+
 Meo is an experimental systems language. Windows x64 is the primary
 verified host. WSL Linux x64 is tested separately. See the
 [platform matrix](internals/platforms.md#current-platform-matrix) for
@@ -13,12 +18,12 @@ not establish support on another.
 | Area | Current behavior | Boundary |
 | --- | --- | --- |
 | [Projects](getting-started/projects.md) | CLI, source-package and native-library projects, local packages and standard imports | The [shared package tool](tooling/dependencies.md#git-source-packages) explicitly acquires Git source packages; builds and analysis only consume prepared local inputs. |
-| [Ownership](memory/ownership.md) | Deterministic single-owner trees and weak views | A weak view cannot become an owner. |
+| [Ownership](memory/ownership.md) | Deterministic single-owner trees and weak views. Guarded reads observe embedded children. Direct observations use `&box.child` or `&items[i]`. | A weak view cannot become an owner. |
 | [Classes](language/classes.md) | Inheritance, interfaces, construction and explicit copying | Ordinary struct declarations are rejected. Use [records](language/records.md) at eligible boundaries. |
 | [Values](language/nullable.md) | Nullable storage, flow-sensitive reads and checked conversions | A presence proof can be invalidated. |
 | [Generics](language/generics.md) | Concrete specialization, bounds and inference | Bodies are checked as specializations are used. |
 | [Collections](language/collections.md) | Lists, maps, sets, nested storage and identity lookup | Storing literal null in weak entries is rejected. Dynamic expiry still needs runtime checks. |
-| [Concurrency](concurrency/README.md) | Cooperative tasks, isolates and typed channels | Isolate state is independent. Messages must meet the channel contract. |
+| [Concurrency](concurrency/README.md) | Cooperative tasks, isolates and typed channels | Isolate state is independent. [Receive payloads](concurrency/channels.md) require a successful status check on the same local. |
 | [Interop](interop/README.md) | C imports, exports and native packages | Native code remains an explicit trust boundary. |
 | [Tooling](tooling/README.md) | Project checks, tests, formatting, language server and debugger | Debugging requires host tools and a matching editor setup. |
 

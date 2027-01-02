@@ -1,9 +1,9 @@
 class Item {}
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    s_items.add(new Item());
-    for (Item w_item in s_items) {
-        s_items.removeAll(w_item);
+    own List<embed Item> items = new List<embed Item>();
+    items.add(new Item());
+    for (weak Item itemView in items) {
+        items.removeAll(itemView);
     }
 }

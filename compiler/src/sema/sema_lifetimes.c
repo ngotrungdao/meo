@@ -180,7 +180,7 @@ static LifetimeValue evaluate(Frame *f, Expression *e) {
     /* A literal's environment is created in this frame. The callable target
        and its owner origin are independent facts, including through joins. */
     if (e->kind == LAMBDA) return (LifetimeValue){origin(0, NULL), e->lambda};
-    if (e->kind == CAST) return evaluate(f, e->left);
+    if (e->kind == CAST || e->kind == PROJECT_WEAK) return evaluate(f, e->left);
     if (e->kind == FIELD) {
         LifetimeValue base = evaluate(f, e->left);
         if (e->callable_target)

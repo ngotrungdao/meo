@@ -10,40 +10,40 @@ string query() {
 // The native visitor must answer before sqlite3_exec returns.
 public int64 snapshot() {
     unsafe {
-        NativeResource s_db = new NativeResource(null, sqlite3_close_v2);
-        if (sqlite3_open(":memory:", s_db) != 0) { throw DatabaseError(); }
-        int64 v_out = -1;
-        if (visit_rows(s_db, query(), 0, v_out) != 0 || v_out != 4) { return -1; }
-        v_out = 91;
+        own NativeResource db = new NativeResource(null, sqlite3_close_v2);
+        if (sqlite3_open(":memory:", db) != 0) { throw DatabaseError(); }
+        int64 outValue = -1;
+        if (visit_rows(db, query(), 0, outValue) != 0 || outValue != 4) { return -1; }
+        outValue = 91;
         // SQLite reports SQLITE_ABORT for a visitor stop. No prefix may escape.
-        if (visit_rows(s_db, query(), 1, v_out) != 4 || v_out != 91) { return -2; }
-        if (visit_rows(s_db, "VALUES(1),(2),(3),(4),(5)", 2, v_out) != 4 || v_out != 91) { return -3; }
-        if (visit_rows(s_db, "VALUES(1),(NULL)", 2, v_out) != 4 || v_out != 91) { return -4; }
-        if (visit_rows(s_db, query(), 2, v_out) != 0) { return -5; }
-        return v_out;
+        if (visit_rows(db, query(), 1, outValue) != 4 || outValue != 91) { return -2; }
+        if (visit_rows(db, "VALUES(1),(2),(3),(4),(5)", 2, outValue) != 4 || outValue != 91) { return -3; }
+        if (visit_rows(db, "VALUES(1),(NULL)", 2, outValue) != 4 || outValue != 91) { return -4; }
+        if (visit_rows(db, query(), 2, outValue) != 0) { return -5; }
+        return outValue;
     }
 }
 
 // Only copied integers reach the predicate. Both owners stay in this
 // scope and unwind statement first, including on early return or throw.
-public int64 scan(Predicate v_stop) {
-    NativeResource s_db = new NativeResource(null, sqlite3_close_v2);
-    NativeResource s_stmt = new NativeResource(null, sqlite3_finalize);
+public int64 scan(Predicate stopValue) {
+    own NativeResource db = new NativeResource(null, sqlite3_close_v2);
+    own NativeResource stmt = new NativeResource(null, sqlite3_finalize);
     unsafe {
-        if (sqlite3_open(":memory:", s_db) != 0 || prepare(s_db, query(), s_stmt) != 0) {
+        if (sqlite3_open(":memory:", db) != 0 || prepare(db, query(), stmt) != 0) {
             throw DatabaseError();
         }
     }
-    int64 v_result = 0;
+    int64 resultValue = 0;
     while (true) {
-        int64 v_digit = 0;
+        int64 digitValue = 0;
         unsafe {
-            int64 v_status = sqlite3_step(s_stmt);
-            if (v_status == 101) { return v_result; }
-            if (v_status != 100) { throw DatabaseError(); }
-            v_digit = sqlite3_column_int(s_stmt, 0);
+            int64 statusValue = sqlite3_step(stmt);
+            if (statusValue == 101) { return resultValue; }
+            if (statusValue != 100) { throw DatabaseError(); }
+            digitValue = sqlite3_column_int(stmt, 0);
         }
-        v_result = v_result * 10 + v_digit;
-        if (v_stop(v_digit) ?? throw DatabaseError()) { return v_result; }
+        resultValue = resultValue * 10 + digitValue;
+        if (stopValue(digitValue) ?? throw DatabaseError()) { return resultValue; }
     }
 }

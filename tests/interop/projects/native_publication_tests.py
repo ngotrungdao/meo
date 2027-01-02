@@ -140,12 +140,12 @@ def application(module):
         from tests.interop.providers import native_nuklear_tests as nk
         main = nk.source("main.meo").split("module consumer;\n", 1)[1]
         test = ("import canvas as ui;\npublic bool test_sample() {\n"
-                "    ui.Panel s_panel = new ui.Panel();\n"
-                '    return s_panel.frame(5, 5, false, 0, 0) == 0 && s_panel.text() == "";\n}\n')
+                "    own ui.Panel panelOwner = new ui.Panel();\n"
+                '    return panelOwner.frame(5, 5, false, 0, 0) == 0 && panelOwner.text() == "";\n}\n')
     else:
         from tests.interop.providers import native_lvgl_tests as lv
         main = lv.source("main.meo").split("module consumer;\n", 1)[1]
-        test = ("import widgets as ui;\nint64 increment(int64 v_count) { return v_count + 1; }\n"
+        test = ("import widgets as ui;\nint64 increment(int64 countValue) { return countValue + 1; }\n"
                 "public bool test_sample() { return ui.counter(increment, false) == 1; }\n")
     return "module consumer;\n" + main, "module consumer_test;\n" + test
 

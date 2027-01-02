@@ -1,4 +1,5 @@
-void check(int64? v_x, bool v_test) {
-    int64 v_n = 0; v_n ??= 1;
+class Cell { int64 valueData; }
+void check(weak Cell xValue, bool test) {
+    int64 nValue = 0; nValue ??= 1;
 }
 void main() { check(null, false); }

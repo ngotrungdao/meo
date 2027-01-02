@@ -6,136 +6,136 @@ import std.paths;
 import std.process;
 import std.filesystem;
 
-void packagePointer(string v_dest,string v_module) {
-    string v_pointer = v_dest+"/current.json";
-    if (!filesystem.exists(v_pointer)) { return; }
-    final string v_path = checkedFile(v_dest,"current.json");
-    json.Document s_old = new json.Document(filesystem.readText(v_path,v_documentLimit),v_documentLimit,v_documentLimit,100);
-    json.Document w_old = s_old;
-    obligation(property(w_old,s_old.root(),"format") == "meo-c-bindings-1" && property(w_old,s_old.root(),"module") == v_module,"unrelated publication pointer");
+void packagePointer(string dest,string moduleValue) {
+    string pointerValue = dest+"/current.json";
+    if (!filesystem.exists(pointerValue)) { return; }
+    final string pathValue = checkedFile(dest,"current.json");
+    own json.Document old = new json.Document(filesystem.readText(pathValue,documentLimit),documentLimit,documentLimit,100);
+    weak json.Document oldView = &old;
+    obligation(property(oldView,old.root(),"format") == "meo-c-bindings-1" && property(oldView,old.root(),"module") == moduleValue,"unrelated publication pointer");
 }
 
-void validatePackage(json.Document w_config,json.Node w_native,json.Document w_doc,json.Node w_top,string v_header,bool v_delivery) {
-    string v_extra = "defines include_dirs libraries linked_symbols";
-    if (v_delivery) { v_extra = v_extra+" platform"; }
-    policyFields(w_config,w_native,"source headers units",v_extra);
-    json.Node w_cfg = requiredNode(w_config?.root(), "missing manifest");
-    List<string> s_units = new List<string>();
-    List<string> w_units = s_units;
-    appendLines(w_config,w_native,"units",w_units);
-    string v_headers = part(w_config,w_native,"headers");
-    bool v_both = v_headers == "["+quoted(v_header)+",\"bindings.h\"]";
-    obligation((v_delivery || w_config?.child(w_cfg,"dependencies") == null || part(w_config,w_cfg,"dependencies") == "{}") &&
-        textField(w_config,w_native,"source") == "bindings.h" && (v_both || v_headers == "[\"bindings.h\"]") &&
-        s_units.contains("bindings.c"),"expected a self-contained library with source bindings.h and units including bindings.c");
-    if (!v_both) {
-        json.Node w_contracts = field(w_doc,w_top,"contracts");
-        List<string> s_names = new List<string>();
-        List<string> w_names = s_names;
-        keyList(w_doc,w_contracts,w_names);
-        for (string v_name in s_names) {
-            json.Node w_row = field(w_doc,w_contracts,v_name);
-            if (w_doc?.child(w_row,"result") == null) { continue; }
-            List<weak json.Node> s_slots = new List<weak json.Node>();
-            List<weak json.Node> w_slots = s_slots;
-            s_slots.add(field(w_doc,w_row,"result"));
-            itemsOf(w_doc,field(w_doc,w_row,"parameters"),w_slots);
-            for (json.Node w_slot in s_slots) {
-                obligation(property(w_doc,field(w_doc,w_slot,"decision"),"kind") != "record",
-                    "include the reviewed record definitions with headers=["+quoted(v_header)+", \"bindings.h\"]");
+void validatePackage(weak json.Document config,weak json.Node nativeView,weak json.Document doc,weak json.Node topView,string headerValue,bool deliveryValue) {
+    string extraValue = "defines include_dirs libraries linked_symbols";
+    if (deliveryValue) { extraValue = extraValue+" platform"; }
+    policyFields(config,nativeView,"source headers units",extraValue);
+    weak json.Node cfgView = requiredNode(config?.root(), "missing manifest");
+    own List<string> unitsOwner = new List<string>();
+    weak List<string> unitsView = &unitsOwner;
+    appendLines(config,nativeView,"units",unitsView);
+    string headersValue = part(config,nativeView,"headers");
+    bool both = headersValue == "["+quoted(headerValue)+",\"bindings.h\"]";
+    obligation((deliveryValue || config?.child(cfgView,"dependencies") == null || part(config,cfgView,"dependencies") == "{}") &&
+        textField(config,nativeView,"source") == "bindings.h" && (both || headersValue == "[\"bindings.h\"]") &&
+        unitsOwner.contains("bindings.c"),"expected a self-contained library with source bindings.h and units including bindings.c");
+    if (!both) {
+        weak json.Node contractsView = field(doc,topView,"contracts");
+        own List<string> namesOwner = new List<string>();
+        weak List<string> namesView = &namesOwner;
+        keyList(doc,contractsView,namesView);
+        for (string nameValue in namesOwner) {
+            weak json.Node row = field(doc,contractsView,nameValue);
+            if (doc?.child(row,"result") == null) { continue; }
+            own List<weak json.Node> slots = new List<weak json.Node>();
+            weak List<weak json.Node> slotsView = &slots;
+            slots.add(field(doc,row,"result"));
+            itemsOf(doc,field(doc,row,"parameters"),slotsView);
+            for (weak json.Node slotView in slots) {
+                obligation(property(doc,field(doc,slotView,"decision"),"kind") != "record",
+                    "include the reviewed record definitions with headers=["+quoted(headerValue)+", \"bindings.h\"]");
             }
         }
     }
 }
 
-void generatePackage(Command w_cmd,string v_root,string v_header,string v_folder,json.Document w_doc,json.Node w_top) {
-    Toolchain s_tool = new Toolchain(v_root,w_cmd?.v_compiler ?? "");
-    Toolchain w_tool = s_tool;
-    string v_entry = inRoot(s_tool.v_root,s_tool.v_root,v_header);
-    string v_dir = headerFolder(s_tool.v_root,v_entry);
-    string v_relative = paths.relative(v_dir,v_entry);
-    int64 v_i = 0;
-    while (v_i < v_relative.codePointCount()) {
-        obligation("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./ -".contains(v_relative.slice(v_i,v_i+1)),"unsupported entry header path");
-        v_i = v_i+1;
+void generatePackage(weak Command cmd,string rootValue,string headerValue,string folder,weak json.Document doc,weak json.Node topView) {
+    own Toolchain toolOwner = new Toolchain(rootValue,cmd?.compilerValue ?? "");
+    weak Toolchain toolView = &toolOwner;
+    string entryValue = inRoot(toolOwner.rootValue,toolOwner.rootValue,headerValue);
+    string dir = headerFolder(toolOwner.rootValue,entryValue);
+    string relativeValue = paths.relative(dir,entryValue);
+    int64 iValue = 0;
+    while (iValue < relativeValue.codePointCount()) {
+        obligation("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./ -".contains(relativeValue.slice(iValue,iValue+1)),"unsupported entry header path");
+        iValue = iValue+1;
     }
-    json.Node w_report = field(w_doc,w_top,"report");
-    bool v_delivery = w_doc?.child(w_report,"delivery") != null;
-    string v_manifest = filesystem.readText(v_dir+"/meo.toml",1048576);
-    json.Document s_cfg = new json.Document(manifestJson(v_manifest,v_documentLimit),v_documentLimit,v_documentLimit,100);
-    json.Document w_ref_cfg = s_cfg;
-    json.Node w_package = field(w_ref_cfg,s_cfg.root(),"package");
-    string v_module = textField(w_ref_cfg,w_package,"name");
-    obligation(identifier(v_module) && textField(w_ref_cfg,w_package,"kind") == "library","expected a named library package");
-    json.Node w_native = field(w_ref_cfg,s_cfg.root(),"native");
-    validatePackage(w_ref_cfg,w_native,w_doc,w_top,v_relative,v_delivery);
-    string v_src = "src/"+v_module+"/bindings.meo";
-    List<string> s_outputs = new List<string>();
-    s_outputs.add(v_src); s_outputs.add("bindings.h"); s_outputs.add("bindings.c");
-    for (string v_output in s_outputs) {
-        obligation(!filesystem.exists(v_dir+"/"+v_output),v_output+": would shadow an author file");
+    weak json.Node reportView = field(doc,topView,"report");
+    bool deliveryValue = doc?.child(reportView,"delivery") != null;
+    string manifestValue = filesystem.readText(dir+"/meo.toml",1048576);
+    own json.Document cfg = new json.Document(manifestJson(manifestValue,documentLimit),documentLimit,documentLimit,100);
+    weak json.Document ref_cfg = &cfg;
+    weak json.Node packageView = field(ref_cfg,cfg.root(),"package");
+    string moduleValue = textField(ref_cfg,packageView,"name");
+    obligation(identifier(moduleValue) && textField(ref_cfg,packageView,"kind") == "library","expected a named library package");
+    weak json.Node nativeView = field(ref_cfg,cfg.root(),"native");
+    validatePackage(ref_cfg,nativeView,doc,topView,relativeValue,deliveryValue);
+    string srcValue = "src/"+moduleValue+"/bindings.meo";
+    own List<string> outputs = new List<string>();
+    outputs.add(srcValue); outputs.add("bindings.h"); outputs.add("bindings.c");
+    for (string outputValue in outputs) {
+        obligation(!filesystem.exists(dir+"/"+outputValue),outputValue+": would shadow an author file");
     }
-    BindingImage s_files = new BindingImage();
-    BindingImage w_files = s_files;
-    bindingPlan(w_doc,w_top,v_module,v_relative, w_files);
-    string v_dest = v_folder;
-    bool v_new = !filesystem.exists(v_folder);
-    if (v_new) {
-        string v_absolute = v_folder.replaceAll("\\","/");
-        if (!v_absolute.contains("/")) { v_absolute = paths.join(paths.workingDirectory(),v_absolute); }
-        v_dest = paths.join(paths.canonical(paths.parent(v_absolute)),paths.name(v_absolute));
-    } else { v_dest = paths.canonical(v_folder); }
-    obligation(!belowRoot(v_dir,v_dest),"publish outside the author package");
-    string v_project = "";
-    if (v_delivery) {
-        json.Node w_plan = field(w_doc,w_report,"delivery");
-        v_project = textField(w_doc,w_plan,"project");
-        List<string> s_packages = new List<string>();
-        List<string> w_packages = s_packages;
-        keyList(w_doc,field(w_doc,w_plan,"packages"),w_packages);
-        for (string v_dep in s_packages) { obligation(!belowRoot(s_tool.v_root+"/"+v_dep,v_dest),"publish outside the delivered packages"); }
+    own BindingImage filesOwner = new BindingImage();
+    weak BindingImage filesView = &filesOwner;
+    bindingPlan(doc,topView,moduleValue,relativeValue, filesView);
+    string dest = folder;
+    bool newValue = !filesystem.exists(folder);
+    if (newValue) {
+        string absolute = folder.replaceAll("\\","/");
+        if (!absolute.contains("/")) { absolute = paths.join(paths.workingDirectory(),absolute); }
+        dest = paths.join(paths.canonical(paths.parent(absolute)),paths.name(absolute));
+    } else { dest = paths.canonical(folder); }
+    obligation(!belowRoot(dir,dest),"publish outside the author package");
+    string projectValue = "";
+    if (deliveryValue) {
+        weak json.Node planView = field(doc,reportView,"delivery");
+        projectValue = textField(doc,planView,"project");
+        own List<string> packagesOwner = new List<string>();
+        weak List<string> packagesView = &packagesOwner;
+        keyList(doc,field(doc,planView,"packages"),packagesView);
+        for (string dep in packagesOwner) { obligation(!belowRoot(toolOwner.rootValue+"/"+dep,dest),"publish outside the delivered packages"); }
     }
-    if (v_new) { filesystem.createDirectory(v_dest); }
-    packagePointer(v_dest,v_module);
-    paths.Workspace s_work = new paths.Workspace(v_dest);
-    paths.Workspace w_work = s_work;
-    Map<string,int64> s_dirs = new Map<string,int64>();
-    Map<string,int64> w_dirs = s_dirs;
-    List<embed ImageFile> s_originals = new List<embed ImageFile>();
-    List<embed ImageFile> w_originals = s_originals;
-    string v_base = "";
-    if (v_delivery) { v_base = "workspace/"; }
-    string v_target = v_base+v_module+"/";
-    copyPackageInputs(w_work,w_dirs,w_doc,w_report,s_tool.v_root,v_dir,v_module,w_originals);
-    if (!v_delivery) {
-        List<string> s_includes = new List<string>();
-        List<string> w_includes = s_includes;
-        appendLines(w_ref_cfg,w_native,"include_dirs",w_includes);
-        for (string v_include in s_includes) {
-            final int64 v_inc = stageDirectory(w_work,w_dirs,v_target+paths.relative(v_dir,inRoot(v_dir,v_dir,v_include)));
+    if (newValue) { filesystem.createDirectory(dest); }
+    packagePointer(dest,moduleValue);
+    own paths.Workspace workOwner = new paths.Workspace(dest);
+    weak paths.Workspace workView = &workOwner;
+    own Map<string,int64> dirsOwner = new Map<string,int64>();
+    weak Map<string,int64> dirs = &dirsOwner;
+    own List<embed ImageFile> originalsOwner = new List<embed ImageFile>();
+    weak List<embed ImageFile> originals = &originalsOwner;
+    string baseValue = "";
+    if (deliveryValue) { baseValue = "workspace/"; }
+    string targetValue = baseValue+moduleValue+"/";
+    copyPackageInputs(workView,dirs,doc,reportView,toolOwner.rootValue,dir,moduleValue,originals);
+    if (!deliveryValue) {
+        own List<string> includes = new List<string>();
+        weak List<string> includesView = &includes;
+        appendLines(ref_cfg,nativeView,"include_dirs",includesView);
+        for (string includeValue in includes) {
+            final int64 inc = stageDirectory(workView,dirs,targetValue+paths.relative(dir,inRoot(dir,dir,includeValue)));
         }
     }
-    obligation(s_dirs.containsKey(v_target+"src/"+v_module),"missing author module");
-    stageText(w_work,w_dirs,v_target+v_src,s_files.v_meo);
-    stageText(w_work,w_dirs,v_target+"bindings.h",s_files.v_header);
-    stageText(w_work,w_dirs,v_target+"bindings.c",s_files.v_unit);
+    obligation(dirsOwner.containsKey(targetValue+"src/"+moduleValue),"missing author module");
+    stageText(workView,dirs,targetValue+srcValue,filesOwner.meoValue);
+    stageText(workView,dirs,targetValue+"bindings.h",filesOwner.headerValue);
+    stageText(workView,dirs,targetValue+"bindings.c",filesOwner.unitValue);
     obligation(!publicationHook("MEO_BIND_FAIL_ALLOCATION"),"allocation failed");
-    stageText(w_work,w_dirs,v_base+"bindings.json",authorJson(s_files.v_rows,true,v_documentLimit));
-    string v_release = "release-"+paths.name(s_work.v_path).trimPrefix(".stage-");
-    string v_image = v_release;
-    string v_extra = "";
-    if (v_delivery) {
-        probeBindings(s_tool.v_compiler,s_work.v_path+"/workspace",v_module,s_files.v_rows,v_project);
-        v_extra = ","+sealDelivery(w_work,s_dirs["workspace"] ?? throw ReviewError("missing workspace"),w_tool,w_doc,w_top)+
-            ",\"archive\":"+quoted(v_release+"/bundle.zip");
-        v_image = v_release+"/workspace";
-    } else { probeBindings(s_tool.v_compiler,s_work.v_path,v_module,s_files.v_rows,""); }
-    for (ImageFile w_item in s_originals) {
-        obligation(paths.identity((w_item?.v_source ?? throw ReviewError("expired ImageFile"))) == (w_item?.v_identity ?? throw ReviewError("expired ImageFile")) && hash.fileDigest((w_item?.v_source ?? throw ReviewError("expired ImageFile")),v_documentLimit) == (w_item?.v_digest ?? throw ReviewError("expired ImageFile")) &&
-            paths.identity((w_item?.v_source ?? throw ReviewError("expired ImageFile"))) == (w_item?.v_identity ?? throw ReviewError("expired ImageFile")),(w_item?.v_source ?? throw ReviewError("expired ImageFile"))+": changed during validation");
+    stageText(workView,dirs,baseValue+"bindings.json",authorJson(filesOwner.rowsValue,true,documentLimit));
+    string releaseValue = "release-"+paths.name(workOwner.pathValue).trimPrefix(".stage-");
+    string imageValue = releaseValue;
+    string extraValue = "";
+    if (deliveryValue) {
+        probeBindings(toolOwner.compilerValue,workOwner.pathValue+"/workspace",moduleValue,filesOwner.rowsValue,projectValue);
+        extraValue = ","+sealDelivery(workView,dirsOwner["workspace"] ?? throw ReviewError("missing workspace"),toolView,doc,topView)+
+            ",\"archive\":"+quoted(releaseValue+"/bundle.zip");
+        imageValue = releaseValue+"/workspace";
+    } else { probeBindings(toolOwner.compilerValue,workOwner.pathValue,moduleValue,filesOwner.rowsValue,""); }
+    for (weak ImageFile itemView in originalsOwner) {
+        obligation(paths.identity((itemView?.sourceValue ?? throw ReviewError("expired ImageFile"))) == (itemView?.identityValue ?? throw ReviewError("expired ImageFile")) && hash.fileDigest((itemView?.sourceValue ?? throw ReviewError("expired ImageFile")),documentLimit) == (itemView?.digestValue ?? throw ReviewError("expired ImageFile")) &&
+            paths.identity((itemView?.sourceValue ?? throw ReviewError("expired ImageFile"))) == (itemView?.identityValue ?? throw ReviewError("expired ImageFile")),(itemView?.sourceValue ?? throw ReviewError("expired ImageFile"))+": changed during validation");
     }
-    string v_next = authorJson("{\"format\":\"meo-c-bindings-1\",\"module\":"+quoted(v_module)+",\"image\":"+quoted(v_image)+
-        ",\"review\":"+part(w_doc,w_top,"review_id")+v_extra+"}",true,v_documentLimit);
-    packagePointer(v_dest,v_module);
-    publishImage(w_work,v_dest,v_release,v_next);
+    string nextValue = authorJson("{\"format\":\"meo-c-bindings-1\",\"module\":"+quoted(moduleValue)+",\"image\":"+quoted(imageValue)+
+        ",\"review\":"+part(doc,topView,"review_id")+extraValue+"}",true,documentLimit);
+    packagePointer(dest,moduleValue);
+    publishImage(workView,dest,releaseValue,nextValue);
 }

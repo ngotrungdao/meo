@@ -1,98 +1,114 @@
 module sqlite;
 import std.text;
 
-public exception SqlError { string v_operation; int64 v_code; }
-extern "C" struct DbInt { int64 v_code as "code"; int64 v_value as "value"; }
+public exception SqlError { string operationValue; int64 codeValue; }
+extern "C" struct DbInt { int64 codeValue as "code"; int64 valueData as "value"; }
 extern "C" c_owned uint8 db_new();
-extern "C" void db_drop(c_inout uint8 v_owner);
-extern "C" int64 db_open(nativeresource v_owner, cstring v_path);
-extern "C" int64 db_prepare(nativeresource v_owner, cstring v_sql);
-extern "C" int64 db_bind(nativeresource v_owner, int64 v_index, int64 v_kind, int64 v_value, cstring v_text);
-extern "C" int64 db_step(nativeresource v_owner);
-extern "C" int64 db_finish(nativeresource v_owner);
-extern "C" int64 db_reset(nativeresource v_owner);
-extern "C" DbInt db_integer(nativeresource v_owner, int64 v_index);
-extern "C" int64 db_string(nativeresource v_owner, int64 v_index, nativebuffer v_buffer, int64 v_capacity);
+extern "C" void db_drop(c_inout uint8 ownerValue);
+extern "C" int64 db_open(nativeresource ownerValue, cstring pathValue);
+extern "C" int64 db_prepare(nativeresource ownerValue, cstring sql);
+extern "C" int64 db_bind(nativeresource ownerValue, int64 indexValue, int64 kindValue, int64 valueData, cstring textValue2);
+extern "C" int64 db_step(nativeresource ownerValue);
+extern "C" int64 db_finish(nativeresource ownerValue);
+extern "C" int64 db_reset(nativeresource ownerValue);
+extern "C" DbInt db_integer(nativeresource ownerValue, int64 indexValue);
+extern "C" int64 db_string(nativeresource ownerValue, int64 indexValue, nativebuffer bufferValue, int64 capacityValue);
 
-void _check(string v_op, int64 v_code) {
-    if (v_code != 0) { throw SqlError(v_op, v_code); }
+void _check(string opValue, int64 codeValue) {
+    if (codeValue != 0) { throw SqlError(opValue, codeValue); }
 }
 
 public class Database {
-    NativeResource<db_drop> _e_db;
-    constructor(string v_path) {
+    embed NativeResource<db_drop> _db;
+    constructor(string pathValue) {
         unsafe {
-            NativeResource s_db = new NativeResource(db_new(), db_drop);
-            if (!s_db.isOpen()) { throw SqlError("allocate", 7); }
-            _check("open", db_open(s_db, v_path));
-            this._e_db = transfer s_db;
+            own NativeResource db = new NativeResource(db_new(), db_drop);
+            if (!db.isOpen()) { throw SqlError("allocate", 7); }
+            _check("open", db_open(db, pathValue));
+            this._db = transfer db;
         }
     }
     void _require() {
-        if (!this?._e_db.isOpen()) { throw SqlError("closed", 21); }
+        if (!this?._db.isOpen()) { throw SqlError("closed", 21); }
     }
-    void close() { this?._e_db.close(); }
-    void prepare(string v_sql) {
+    void close() { this?._db.close(); }
+    void prepare(string sql) {
         this?._require();
-        unsafe { _check("prepare", db_prepare(this?._e_db, v_sql)); }
+        unsafe { _check("prepare", db_prepare(this?._db, sql)); }
     }
-    void bindNull(int64 v_index) {
+    void bindNull(int64 indexValue) {
         this?._require();
-        unsafe { _check("bindNull", db_bind(this?._e_db, v_index, 0, 0, "")); }
+        unsafe { _check("bindNull", db_bind(this?._db, indexValue, 0, 0, "")); }
     }
-    void bindInt(int64 v_index, int64 v_value) {
+    void bindInt(int64 indexValue, int64 valueData) {
         this?._require();
-        unsafe { _check("bindInt", db_bind(this?._e_db, v_index, 1, v_value, "")); }
+        unsafe { _check("bindInt", db_bind(this?._db, indexValue, 1, valueData, "")); }
     }
-    void bindText(int64 v_index, string v_value) {
+    void bindText(int64 indexValue, string valueData) {
         this?._require();
-        unsafe { _check("bindText", db_bind(this?._e_db, v_index, 2, 0, v_value)); }
+        unsafe { _check("bindText", db_bind(this?._db, indexValue, 2, 0, valueData)); }
     }
     bool step() {
         this?._require();
         unsafe {
-            int64 v_code = db_step(this?._e_db);
-            if (v_code == 100) { return true; }
-            if (v_code == 101) { return false; }
-            throw SqlError("step", v_code);
+            int64 codeValue = db_step(this?._db);
+            if (codeValue == 100) { return true; }
+            if (codeValue == 101) { return false; }
+            throw SqlError("step", codeValue);
         }
     }
     void reset() {
         this?._require();
-        unsafe { _check("reset", db_reset(this?._e_db)); }
+        unsafe { _check("reset", db_reset(this?._db)); }
     }
     void finish() {
         this?._require();
         // step reports its own error. Finalize must not replace it during unwind.
-        unsafe { db_finish(this?._e_db); }
+        unsafe { db_finish(this?._db); }
     }
-    int64? integer(int64 v_column) {
+    int64 integer(int64 columnValue) {
         this?._require();
         unsafe {
-            DbInt v_row = db_integer(this?._e_db, v_column);
-            if (v_row.v_code == -1) { return null; }
-            _check("integer", v_row.v_code);
-            return v_row.v_value;
+            DbInt rowValue = db_integer(this?._db, columnValue);
+            if (rowValue.codeValue == -1) { throw SqlNull(columnValue); }
+            _check("integer", rowValue.codeValue);
+            return rowValue.valueData;
         }
     }
-    string? stringAt(int64 v_column, int64 v_limit) {
+    string stringAt(int64 columnValue, int64 limitValue) {
         this?._require();
-        if (v_limit < 1 || v_limit > 1048576) { throw SqlError("limit", 18); }
-        NativeBuffer s_bytes = new NativeBuffer(v_limit);
-        NativeBuffer w_bytes = s_bytes;
-        int64 v_n = 0;
-        unsafe { v_n = db_string(this?._e_db, v_column, s_bytes, v_limit); }
-        if (v_n == -1) { return null; }
-        if (v_n < 0) { throw SqlError("stringAt", -v_n); }
-        return text.decodeUtf8(w_bytes, 0, v_n);
+        if (limitValue < 1 || limitValue > 1048576) { throw SqlError("limit", 18); }
+        own NativeBuffer bytesOwner = new NativeBuffer(limitValue);
+        weak NativeBuffer bytesView = bytesOwner;
+        int64 nValue = 0;
+        unsafe { nValue = db_string(this?._db, columnValue, bytesOwner, limitValue); }
+        if (nValue == -1) { throw SqlNull(columnValue); }
+        if (nValue < 0) { throw SqlError("stringAt", -nValue); }
+        return text.decodeUtf8(bytesView, 0, nValue);
     }
-    void execute(string v_sql) {
-        this?.prepare(v_sql);
+    void execute(string sql) {
+        this?.prepare(sql);
         try {
-            if (this?.step() == true) { throw SqlError("unexpected row", 21); }
+            if ((this?.step() ?? false) == true) { throw SqlError("unexpected row", 21); }
         } finally { this?.finish(); }
     }
     void begin() { this?.execute("BEGIN IMMEDIATE"); }
     void commit() { this?.execute("COMMIT"); }
     void rollback() { this?.execute("ROLLBACK"); }
+}
+
+public exception SqlNull { int64 columnValue; }
+public record IntegerResult { bool present; int64 value; }
+public record StringResult { bool present; string value; }
+
+public IntegerResult readInteger(weak Database dbView, int64 columnValue) {
+    try {
+        return IntegerResult(true, dbView?.integer(columnValue) ?? throw SqlError("expired", 21));
+    } catch (SqlNull missing) { return IntegerResult(false, 0); }
+}
+
+public StringResult readString(weak Database dbView, int64 columnValue, int64 limitValue) {
+    try {
+        return StringResult(true, dbView?.stringAt(columnValue, limitValue) ?? throw SqlError("expired", 21));
+    } catch (SqlNull missing) { return StringResult(false, ""); }
 }

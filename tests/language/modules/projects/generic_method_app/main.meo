@@ -2,16 +2,16 @@ module generic_method_app; import std.console { print };
 import generic_method_lib as lib;
 
 void main() {
-    lib.Helper s_helper = new lib.Helper();
-    print(s_helper.identity("module"));
+    own lib.Helper helperOwner = new lib.Helper();
+    print(helperOwner.identity("module"));
     print(lib.Helper.echo<int64>(7));
-    string v_wrapper = "wrapper";
-    print(lib.wrapperValue(v_wrapper, `item:${8}`));
-    lib.Item s_item = new lib.Item();
-    lib.Item w_item = s_item;
-    lib.GenericHolder<lib.Item> s_holder = new lib.GenericHolder<lib.Item>();
-    print(s_holder.value(w_item, "generic"));
+    string wrapperValue2 = "wrapper";
+    print(lib.wrapperValue(wrapperValue2, `item:${8}`));
+    own lib.Item itemOwner = new lib.Item();
+    weak lib.Item itemView = &itemOwner;
+    own lib.GenericHolder<lib.Item> holder = new lib.GenericHolder<lib.Item>();
+    print(holder.value(itemView, "generic"));
     print(lib.GenericHolder<lib.Item>.echo<int64>(9));
-    int64 v_generic = 10;
-    print(lib.genericValue(v_generic, 10, "struct"));
+    int64 genericValue2 = 10;
+    print(lib.genericValue(genericValue2, 10, "struct"));
 }

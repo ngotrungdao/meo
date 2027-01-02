@@ -1,3 +1,3 @@
-class Left { static int64 v_a = Right.v_b; }
-class Right { static int64 v_b = Left.v_a; }
+class Left { static int64 aValue = Right.bValue; }
+class Right { static int64 bValue = Left.aValue; }
 void main() {}

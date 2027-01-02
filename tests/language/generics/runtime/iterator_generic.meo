@@ -1,19 +1,19 @@
-import std.console { print }; void show<T : value, S : iterable<T>>(S w_source) {
-    for (T v_item in w_source) { print(v_item); }
+import std.console { print }; void show<T : value, S : iterable<T>>(weak S sourceView) {
+    for (T itemValue in sourceView) { print(itemValue); }
 }
 void main() {
-    List<string> s_words = new List<string>();
-    List<string> w_words = s_words;
-    s_words.add("word");
-    show(w_words);
-    show<string, List<string>>(w_words);
-    Map<string, int64> s_counts = new Map<string, int64>();
-    Map<string, int64> w_counts = s_counts;
-    s_counts.insert("key", 3);
-    show(w_counts);
-    show<string, Map<string, int64>>(w_counts);
-    Set<string> s_set = new Set<string>();
-    Set<string> w_set = s_set;
-    s_set.add("set");
-    show(w_set);
+    own List<string> wordsOwner = new List<string>();
+    weak List<string> words = &wordsOwner;
+    wordsOwner.add("word");
+    show(words);
+    show<string, List<string>>(words);
+    own Map<string, int64> countsOwner = new Map<string, int64>();
+    weak Map<string, int64> counts = &countsOwner;
+    countsOwner.insert("key", 3);
+    show(counts);
+    show<string, Map<string, int64>>(counts);
+    own Set<string> setOwner = new Set<string>();
+    weak Set<string> setView = &setOwner;
+    setOwner.add("set");
+    show(setView);
 }

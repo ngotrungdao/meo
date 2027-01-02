@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
-    List<int64> s_items = new List<int64>();
-    print(s_items.indexOf("wrong type"));
+    own List<int64> items = new List<int64>();
+    print(items.indexOf("wrong type"));
 }

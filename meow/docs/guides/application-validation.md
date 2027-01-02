@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** usage guide · **Owner:** applications
 
+Follow the [Phase 48 adoption checks](../../plans/phase-48-adoption.md) for optional flags, empty requests, SQL NULL, initialized resources and original-source debugging.
+
 The [search CLI](../../../examples/regex_search/README.md) and
 [REST client](../../../examples/rest_client/README.md) exercise traversal,
 cancellation and network transfers. The next five projects use ordinary

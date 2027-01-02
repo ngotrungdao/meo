@@ -1,47 +1,47 @@
-import std.console { print }; class Item { string v_name; }
-T copy<T : value>(T v_input) { return v_input; }
-void values<T : value>(List<T> w_list) {
-    for (T v_item in w_list) { print(copy(v_item)); }
+import std.console { print }; class Item { string nameValue; }
+T copy<T : value>(T inputValue) { return inputValue; }
+void values<T : value>(weak List<T> listView) {
+    for (T itemValue in listView) { print(copy(itemValue)); }
 }
-void pairs<K : hashable, V : value>(Map<K, V> w_map) {
-    for (K v_key, V v_value in w_map) {
-        print(copy(v_key));
-        print(copy(v_value));
+void pairs<K : hashable, V : value>(weak Map<K, V> mapView) {
+    for (K keyValue, V valueData in mapView) {
+        print(copy(keyValue));
+        print(copy(valueData));
     }
 }
-void objects<T : object>(List<weak T> w_items) {
-    for (T w_item in w_items) { print(w_item != null); }
+void objects<T : object>(weak List<weak T> itemsView) {
+    for (weak T itemView in itemsView) { print(itemView != null); }
 }
-void entries<K : hashable, T : object>(Map<K, embed T> w_map) {
-    for (K v_key, T w_item in w_map) {
-        print(copy(v_key));
-        print(w_item != null);
+void entries<K : hashable, T : object>(weak Map<K, embed T> mapView) {
+    for (K keyValue, weak T itemView in mapView) {
+        print(copy(keyValue));
+        print(itemView != null);
     }
 }
 void main() {
-    List<string> s_words = new List<string>();
-    List<string> w_words = s_words;
-    s_words.add("word");
-    values(w_words);
-    values<string>(w_words);
-    List<int64> s_numbers = new List<int64>();
-    List<int64> w_numbers = s_numbers;
-    s_numbers.add(42);
-    values(w_numbers);
-    Map<string, int64> s_counts = new Map<string, int64>();
-    Map<string, int64> w_counts = s_counts;
-    s_counts.insert("count", 3);
-    pairs(w_counts);
-    pairs<string, int64>(w_counts);
-    Item s_item = new Item();
-    Item w_ref_item = s_item;
-    List<weak Item> s_items = new List<weak Item>();
-    List<weak Item> w_ref_items = s_items;
-    s_items.add(w_ref_item);
-    objects(w_ref_items);
-    Map<string, embed Item> s_entries = new Map<string, embed Item>();
-    Map<string, embed Item> w_entries = s_entries;
-    s_entries.insert("entry", new Item());
-    entries(w_entries);
-    entries<string, Item>(w_entries);
+    own List<string> wordsOwner = new List<string>();
+    weak List<string> words = &wordsOwner;
+    wordsOwner.add("word");
+    values(words);
+    values<string>(words);
+    own List<int64> numbers = new List<int64>();
+    weak List<int64> numbersView = &numbers;
+    numbers.add(42);
+    values(numbersView);
+    own Map<string, int64> countsOwner = new Map<string, int64>();
+    weak Map<string, int64> counts = &countsOwner;
+    countsOwner.insert("count", 3);
+    pairs(counts);
+    pairs<string, int64>(counts);
+    own Item itemOwner = new Item();
+    weak Item ref_item = &itemOwner;
+    own List<weak Item> items = new List<weak Item>();
+    weak List<weak Item> ref_items = &items;
+    items.add(ref_item);
+    objects(ref_items);
+    own Map<string, embed Item> entriesOwner = new Map<string, embed Item>();
+    weak Map<string, embed Item> entriesView = &entriesOwner;
+    entriesOwner.insert("entry", new Item());
+    entries(entriesView);
+    entries<string, Item>(entriesView);
 }

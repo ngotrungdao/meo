@@ -1,15 +1,15 @@
 import std.console { print }; class Item {}
-weak T view<T : object>(T w_item) { return w_item; }
-void waitFor<T : object>(T w_item) {
+weak T view<T : object>(weak T itemView) { return itemView; }
+void waitFor<T : object>(weak T itemView) {
     try { yield(); }
-    finally { print(view(w_item) != null); }
+    finally { print(view(itemView) != null); }
 }
 void main() {
-    Item s_item = new Item();
+    own Item itemOwner = new Item();
     {
-        Task<void> s_cancel = async { waitFor(s_item); };
+        own Task<void> cancel = async { waitFor(itemOwner); };
         yield();
     }
     yield();
-    print(view(s_item) != null);
+    print(view(itemOwner) != null);
 }

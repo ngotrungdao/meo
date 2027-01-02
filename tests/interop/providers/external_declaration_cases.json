@@ -1,103 +1,103 @@
 [
     {
         "Name": "async_unsafe_scope",
-        "Source": "extern \"C\" void notify(); void main() { unsafe { Task<void> s_task = async { notify(); }; await s_task; } }",
+        "Source": "extern \"C\" void notify(); void main() { unsafe { own Task<void> task = async { notify(); }; await task; } }",
         "Error": "call to external function 'notify' requires an unsafe block"
     },
     {
         "Name": "isolate_unsafe_scope",
-        "Source": "extern \"C\" void notify(); void main() { unsafe { Isolate<void> s_worker = isolate { notify(); }; await s_worker; } }",
+        "Source": "extern \"C\" void notify(); void main() { unsafe { own Isolate<void> workerOwner = isolate { notify(); }; await workerOwner; } }",
         "Error": "call to external function 'notify' requires an unsafe block"
     },
     {
         "Name": "factory_unsafe_scope",
-        "Source": "extern \"C\" NativePtr acquire(int64 v_n); extern \"C\" void release(NativePtr v_p); void main() { NativeResource s_owner = new NativeResource(acquire(1), release); }",
+        "Source": "extern \"C\" NativePtr acquire(int64 nValue); extern \"C\" void release(NativePtr p); void main() { own NativeResource ownerData = new NativeResource(acquire(1), release); }",
         "Error": "call to external function 'acquire' requires an unsafe block"
     },
     {
         "Name": "factory_named",
-        "Source": "extern \"C\" NativePtr acquire(int64 v_n); extern \"C\" void release(NativePtr v_p); void main() { unsafe { NativeResource s_owner = new NativeResource(acquire(v_n = 1), release); } }",
+        "Source": "extern \"C\" NativePtr acquire(int64 nValue); extern \"C\" void release(NativePtr p); void main() { unsafe { own NativeResource ownerData = new NativeResource(acquire(nValue = 1), release); } }",
         "Error": "external function 'acquire' does not accept named arguments"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "valid",
-        "Source":  "import std.console { print }; extern \"C\" void notify(); extern \"C\" float32 f32(float32 v_x); extern \"C\" float64 f64(float64 v_x); extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { notify(); print(f32(1.0)); print(f64(1.0)); print(add(1, 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" void notify(); extern \"C\" float32 f32(float32 xValue); extern \"C\" float64 f64(float64 xValue); extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { unsafe { notify(); print(f32(1.0)); print(f64(1.0)); print(add(1, 2)); } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "unused",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); void main() {}"
+        "Source":  "extern \"C\" int64 add(int64 aValue, int64 bValue); void main() {}"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "outside",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { print(add(1, 2)); }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { print(add(1, 2)); }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "after_block",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe {} print(add(1, 2)); }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { unsafe {} print(add(1, 2)); }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "closure",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); alias Reader = int64 Function(); void main() { unsafe { Reader s_reader = () { return add(1, 2); }; } }"
+        "Source":  "extern \"C\" int64 add(int64 aValue, int64 bValue); alias Reader = int64 Function(); void main() { unsafe { own Reader readerOwner = () { return add(1, 2); }; } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "closure_explicit",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); alias Reader = int64 Function(); void main() { Reader s_reader = () { unsafe { return add(1, 2); } }; }"
+        "Source":  "extern \"C\" int64 add(int64 aValue, int64 bValue); alias Reader = int64 Function(); void main() { own Reader readerOwner = () { unsafe { return add(1, 2); } }; }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "finally_outside",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { try { unsafe { return; } } finally { print(add(1, 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { try { unsafe { return; } } finally { print(add(1, 2)); } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "finally_inside",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { try { return; } finally { print(add(1, 2)); } } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { unsafe { try { return; } finally { print(add(1, 2)); } } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "interpolation",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(`${add(1, 2)}`); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { unsafe { print(`${add(1, 2)}`); } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "generic_inside",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); T test<T : value>(T v_x) { unsafe { print(add(1, 2)); } return v_x; } void main() { print(test(1)); }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); T test<T : value>(T xValue) { unsafe { print(add(1, 2)); } return xValue; } void main() { print(test(1)); }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "generic_outside",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); T test<T : value>(T v_x) { print(add(1, 2)); return v_x; } void main() { unsafe { print(test(1)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); T test<T : value>(T xValue) { print(add(1, 2)); return xValue; } void main() { unsafe { print(test(1)); } }"
     },
     {
         "Error":  "call to external function \u0027add\u0027 requires an unsafe block",
         "Name":  "static_initializer",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); class Registry { static int64 v_value = add(1, 2); } void main() {}"
+        "Source":  "extern \"C\" int64 add(int64 aValue, int64 bValue); class Registry { static int64 valueData = add(1, 2); } void main() {}"
     },
     {
         "Error":  "expected int64, got string",
         "Name":  "wrong_type",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(\"bad\", 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { unsafe { print(add(\"bad\", 2)); } }"
     },
     {
         "Error":  "expected uint64, got string",
         "Name":  "abi_wrong_type",
-        "Source":  "import std.console { print }; extern \"C\" c_int native(c_size_t v_n); void main() { unsafe { print(native(\"bad\")); } }"
+        "Source":  "import std.console { print }; extern \"C\" c_int native(c_size_t nValue); void main() { unsafe { print(native(\"bad\")); } }"
     },
     {
         "Error":  "call to external function \u0027native\u0027 requires an unsafe block",
         "Name":  "abi_unsafe",
-        "Source":  "import std.console { print }; extern \"C\" c_int native(c_size_t v_n); void main() { print(native(1)); }"
+        "Source":  "import std.console { print }; extern \"C\" c_int native(c_size_t nValue); void main() { print(native(1)); }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "abi_local",
-        "Source":  "void main() { c_int v_n; }"
+        "Source":  "void main() { c_int nValue; }"
     },
     {
         "Error":  "expected an identifier",
@@ -107,27 +107,27 @@
     {
         "Error":  "too few arguments to \u0027add\u0027",
         "Name":  "wrong_count",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { unsafe { print(add(1)); } }"
     },
     {
         "Error":  "does not accept named arguments",
         "Name":  "named",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(v_a = 1, v_b = 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { unsafe { print(add(aValue = 1, bValue = 2)); } }"
     },
     {
         "Error":  "must be called directly",
         "Name":  "optional_call",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add?.(1, 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { unsafe { print(add?.(1, 2)); } }"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "division",
-        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 v_a, int64 v_b); void main() { int64 v_a = 4; unsafe { print(add(v_a, 2)); } }"
+        "Source":  "import std.console { print }; extern \"C\" int64 add(int64 aValue, int64 bValue); void main() { int64 aValue = 4; unsafe { print(add(aValue, 2)); } }"
     },
     {
         "Error":  "cannot be used as a callable value",
         "Name":  "callable",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); alias Binary = int64 Function(int64, int64); void main() { Binary v_f = add; }"
+        "Source":  "extern \"C\" int64 add(int64 aValue, int64 bValue); alias Binary = int64 Function(int64, int64); void main() { Binary f = add; }"
     },
     {
         "Error":  "external char4 types cannot be nullable",
@@ -137,17 +137,17 @@
     {
         "Error":  "external char4 types cannot be nullable",
         "Name":  "nullable_char4_argument",
-        "Source":  "extern \"C\" void test(char4? v_value); void main() {}"
+        "Source":  "extern \"C\" void test(char4? valueData); void main() {}"
     },
     {
         "Error":  "external parameter type must be",
         "Name":  "argument_type",
-        "Source":  "extern \"C\" void test(string v_text); void main() {}"
+        "Source":  "extern \"C\" void test(string textValue2); void main() {}"
     },
     {
         "Error":  "external parameter type must be",
         "Name":  "void_argument",
-        "Source":  "extern \"C\" void test(void v_x); void main() {}"
+        "Source":  "extern \"C\" void test(void xValue); void main() {}"
     },
     {
         "Error":  "must be a portable C identifier",
@@ -170,19 +170,19 @@
         "Source":  "extern \"C++\" void test(); void main() {}"
     },
     {
-        "Error":  "duplicate parameter \u0027v_x\u0027",
+        "Error":  "duplicate parameter 'xValue'",
         "Name":  "duplicate_parameter",
-        "Source":  "extern \"C\" int64 test(int64 v_x, int64 v_x); void main() {}"
+        "Source":  "extern \"C\" int64 test(int64 xValue, int64 xValue); void main() {}"
     },
     {
         "Error":  "cannot be overloaded or redeclared",
         "Name":  "overload",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); int64 add(int64 v_x) { return v_x; } void main() {}"
+        "Source":  "extern \"C\" int64 add(int64 aValue, int64 bValue); int64 add(int64 xValue) { return xValue; } void main() {}"
     },
     {
         "Error":  "cannot be overloaded",
         "Name":  "generic_overload",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); T add\u003cT : value\u003e(T v_x) { return v_x; } void main() {}"
+        "Source":  "extern \"C\" int64 add(int64 aValue, int64 bValue); T add\u003cT : value\u003e(T xValue) { return xValue; } void main() {}"
     },
     {
         "Error":  "entry point \u0027main\u0027 cannot be external",
@@ -192,17 +192,17 @@
     {
         "Error":  "cannot be overloaded or redeclared",
         "Name":  "redeclared",
-        "Source":  "extern \"C\" int64 add(int64 v_a, int64 v_b); extern \"C\" int64 add(int64 v_a, int64 v_b); void main() {}"
+        "Source":  "extern \"C\" int64 add(int64 aValue, int64 bValue); extern \"C\" int64 add(int64 aValue, int64 bValue); void main() {}"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_long_local",
-        "Source":  "void main() { c_long v_value; }"
+        "Source":  "void main() { c_long valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_unsigned_long_field",
-        "Source":  "class NotC { c_unsigned_long v_value; } void main() {}"
+        "Source":  "class NotC { c_unsigned_long valueData; } void main() {}"
     },
     {
         "Error":  "expected an identifier",
@@ -212,62 +212,62 @@
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "c_intptr_t_native_field",
-        "Source":  "extern \"C\" struct Native { c_intptr_t v_value as \"value\"; } void main() {}"
+        "Source":  "extern \"C\" struct Native { c_intptr_t valueData as \"value\"; } void main() {}"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_uintptr_t_local",
-        "Source":  "void main() { c_uintptr_t v_value; }"
+        "Source":  "void main() { c_uintptr_t valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_char_local",
-        "Source":  "void main() { c_char v_value; }"
+        "Source":  "void main() { c_char valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_signed_char_local",
-        "Source":  "void main() { c_signed_char v_value; }"
+        "Source":  "void main() { c_signed_char valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_unsigned_char_local",
-        "Source":  "void main() { c_unsigned_char v_value; }"
+        "Source":  "void main() { c_unsigned_char valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_short_local",
-        "Source":  "void main() { c_short v_value; }"
+        "Source":  "void main() { c_short valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_unsigned_short_local",
-        "Source":  "void main() { c_unsigned_short v_value; }"
+        "Source":  "void main() { c_unsigned_short valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_unsigned_int_local",
-        "Source":  "void main() { c_unsigned_int v_value; }"
+        "Source":  "void main() { c_unsigned_int valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_long_long_local",
-        "Source":  "void main() { c_long_long v_value; }"
+        "Source":  "void main() { c_long_long valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_unsigned_long_long_local",
-        "Source":  "void main() { c_unsigned_long_long v_value; }"
+        "Source":  "void main() { c_unsigned_long_long valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_unsigned_char_struct_field",
-        "Source":  "class NotC { c_unsigned_char v_value; } void main() {}"
+        "Source":  "class NotC { c_unsigned_char valueData; } void main() {}"
     },
     {
         "Error":  "external functions require at least one --c-header",
         "Name":  "c_char_native_struct_field",
-        "Source":  "extern \"C\" struct Native { c_char v_value as \"value\"; } void main() {}"
+        "Source":  "extern \"C\" struct Native { c_char valueData as \"value\"; } void main() {}"
     },
     {
         "Error":  "expected an identifier",
@@ -277,17 +277,17 @@
     {
         "Error":  "expected an identifier",
         "Name":  "c_intmax_t_local",
-        "Source":  "void main() { c_intmax_t v_value; }"
+        "Source":  "void main() { c_intmax_t valueData; }"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_uintmax_t_field",
-        "Source":  "class NotC { c_uintmax_t v_value; } void main() {}"
+        "Source":  "class NotC { c_uintmax_t valueData; } void main() {}"
     },
     {
         "Error":  "expected an identifier",
         "Name":  "c_intmax_t_field",
-        "Source":  "class NotC { c_intmax_t v_value; } void main() {}"
+        "Source":  "class NotC { c_intmax_t valueData; } void main() {}"
     },
     {
         "Error":  "expected an identifier",
@@ -302,6 +302,6 @@
     {
         "Error":  "expected an identifier",
         "Name":  "c_uintmax_t_local",
-        "Source":  "void main() { c_uintmax_t v_value; }"
+        "Source":  "void main() { c_uintmax_t valueData; }"
     }
 ]

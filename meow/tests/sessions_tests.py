@@ -42,6 +42,7 @@ def main():
         shutil.copytree(ROOT/'meow/templates',home/'templates')
         (home/'bootstrap/compiler-pin.json').write_text(json.dumps({'schema':1,'hosts':{host:record(compiler.parent,host)}}),encoding='utf-8')
         env['MEOW_HOME']=str(home);env['MEOW_CACHE']=str(work/'cache')
+        env['MEOW_PIN']=str(home/'bootstrap/compiler-pin.json')
         def run(exe,args,cwd=work,ok=True,input=None):
             options={}
             if os.name!='nt' and list(args[:2])==['bootstrap','install']:
@@ -59,7 +60,7 @@ def main():
         assert b'Hello, world!' in run(meow,['run'],work/'legacy').stdout
         run(meow,['create','cli','owned'])
         project=work/'owned';source=project/'src/owned/main.meo'
-        source.write_text('module owned; import std.console; void main() { console.writeExact("ready>"); console.writeExact(console.readLine() ?? ""); console.writeError("stderr"); }',encoding='utf-8')
+        source.write_text('module owned; import std.console; void main() { console.writeExact("ready>"); console.LineResult input = console.readLine(); if (input.available) { console.writeExact(input.value); } console.writeError("stderr"); }',encoding='utf-8')
         run(meow,['build'],project)
         child=subprocess.Popen([meow,'run'],cwd=project,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         ready=queue.Queue()
@@ -275,7 +276,7 @@ def main():
         assert 'MEOW_FIXTURE' not in os.environ
         print('PASS SDK bundle uses Meo build, isolated child environment, atomic publication and failed-build preservation',flush=True)
 
-        source.write_text('module owned;\nimport std.console;\nimport std.filesystem;\nvoid main() {\n    int64 v_value = 42;\n    console.print(v_value);\n    console.print(filesystem.readText("marker.txt"));\n}\n',encoding='utf-8')
+        source.write_text('module owned;\nimport std.console;\nimport std.filesystem;\nvoid main() {\n    int64 answer = 42;\n    console.print(answer);\n    console.print(filesystem.readText("marker.txt"));\n}\n',encoding='utf-8')
         (project/'marker.txt').write_text('debug cwd',encoding='utf-8')
         info=json.loads(run(meow,['project','--json'],project).stdout)
         assert not (project/'meo.toml').exists()
@@ -338,7 +339,7 @@ def main():
             stopped=dap.event('stopped',timeout=60);thread=stopped['body']['threadId']
             stack=reply(dap.send('stackTrace',{'threadId':thread}))['stackFrames']
             assert Path(stack[0]['source']['path']).resolve()==source.resolve(),stack
-            value=reply(dap.send('evaluate',{'frameId':stack[0]['id'],'expression':'v_value','context':'watch'}))
+            value=reply(dap.send('evaluate',{'frameId':stack[0]['id'],'expression':'answer','context':'watch'}))
             assert '42' in value['result'],value
             reply(dap.send('continue',{'threadId':thread}));dap.event('terminated',timeout=60)
             reply(dap.send('disconnect',{'terminateDebuggee':True}))

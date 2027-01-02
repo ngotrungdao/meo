@@ -24,18 +24,18 @@ import std.process as process;
 import std.filesystem as fs;
 import helpers { doubleValue };
 void main() {
-    string v_arg = process.argumentAt(0) ?? "missing";
-    NativeBuffer s_bytes = new NativeBuffer(4); NativeBuffer w_bytes = s_bytes;
+    string argValue = process.argumentOr(0, "missing");
+    own NativeBuffer bytesOwner = new NativeBuffer(4); weak NativeBuffer bytesView = bytesOwner;
     try {
-        int64 v_count = fs.readAt("launch_marker.txt", w_bytes, 0);
-        if (process.argumentCount() == 2 && v_arg == "alpha beta" && v_count == doubleValue(2)) {
+        int64 countValue = fs.readAt("launch_marker.txt", bytesView, 0);
+        if (process.argumentCount() == 2 && argValue == "alpha beta" && countValue == doubleValue(2)) {
             process.setExitCode(7);
         } else {
             process.setExitCode(11);
         }
-    } catch (fs.FileError v_error) {
+    } catch (fs.FileError errorValue) {
         process.setExitCode(13);
-    } catch (process.ProcessError v_process_error) {
+    } catch (process.ProcessError process_error) {
         process.setExitCode(14);
     }
 }

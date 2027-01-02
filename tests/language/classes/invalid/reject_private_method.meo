@@ -3,6 +3,6 @@ class Node {
 }
 
 void main() {
-    Node s_node = new Node();
-    s_node._update();
+    own Node nodeOwner = new Node();
+    nodeOwner._update();
 }

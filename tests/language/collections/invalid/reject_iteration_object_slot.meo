@@ -1,8 +1,8 @@
 class Item {}
-void read<T : object>(List<weak T> w_list) {
-    for (T v_item in w_list) {}
+void read<T : object>(weak List<weak T> listView) {
+    for (T itemValue in listView) {}
 }
 void main() {
-    List<weak Item> s_items = new List<weak Item>();
-    read(s_items);
+    own List<weak Item> items = new List<weak Item>();
+    read(items);
 }

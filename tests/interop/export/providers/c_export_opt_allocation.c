@@ -24,7 +24,7 @@ static int sweep(int flat) {
                                      release_batch(ctx, &snapshot))) return 3;
         if (meo_p3_opt_context_destroy(ctx) || live) return 4;
         if (!failed_at) {
-            printf("PASS nullable %s: %zu injected failures\n", flat ? "lists" : "batch", n - 1);
+            printf("PASS explicit presence %s: %zu injected failures\n", flat ? "lists" : "batch", n - 1);
             return n == 1;
         }
     }

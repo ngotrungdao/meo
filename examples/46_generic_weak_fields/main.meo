@@ -1,17 +1,17 @@
 import std.console { print };
-class Note { int64 v_value; }
+class Note { int64 value; }
 
 class Observer<T : object> {
-    T w_item;
+    weak T item;
 }
 
 void main() {
-    Observer<Note> s_observer = new Observer<Note>();
+    own Observer<Note> observer = new Observer<Note>();
     {
-        Note s_note = new Note();
-        s_note.v_value = 42;
-        s_observer.w_item = s_note;
-        print(s_observer.w_item?.v_value ?? -1);
+        own Note note = new Note();
+        note.value = 42;
+        observer.item = &note;
+        print(observer.item?.value ?? -1);
     }
-    print(s_observer.w_item == null);
+    print(observer.item == null);
 }

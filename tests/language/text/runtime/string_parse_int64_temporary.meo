@@ -1,10 +1,11 @@
-import std.console { print }; T? identity<T : value>(T? v_value) { return v_value; }
+import std.text as parsing;
+import std.console { print }; T identity<T : value>(T valueData) { return valueData; }
 
 void main() {
-    string v_text = "  " + "123";
-    print((v_text.trim().tryParseInt64() ?? 0) == 123);
-    print((("1" + "2").tryParseInt64() ?? 0) == 12);
-    print((identity(("4" + "2").tryParseInt64()) ?? 0) == 42);
-    int64? v_invalid = ("x" + "1").tryParseInt64();
-    print(v_invalid == null);
+    string textValue2 = "  " + "123";
+    print((parsing.tryParseInt64(textValue2.trim()).value) == 123);
+    print((parsing.tryParseInt64(("1" + "2")).value) == 12);
+    print((identity(parsing.tryParseInt64("4" + "2").value)) == 42);
+    parsing.ParseInt64Result invalidValue = parsing.tryParseInt64("x" + "1");
+    print(!invalidValue.success);
 }

@@ -1,8 +1,8 @@
 class Item {}
 class Other {}
 void main() {
-    Set<weak Item> s_items = new Set<weak Item>();
-    Other s_other = new Other();
-    Other w_other = s_other;
-    s_items.add(w_other);
+    own Set<weak Item> items = new Set<weak Item>();
+    own Other otherOwner = new Other();
+    weak Other otherView = &otherOwner;
+    items.add(otherView);
 }

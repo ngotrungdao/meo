@@ -1,34 +1,35 @@
 exception CheckFailed {}
-void check(bool v_ok) {
-    if (!v_ok) { throw CheckFailed(); }
+void check(bool okValue) {
+    if (!okValue) { throw CheckFailed(); }
 }
 
 class Point {
-    int64 v_x;
-    int64? v_y;
+    int64 xValue;
+    int64 yValue;
+    bool hasY;
 }
 
 class Segment {
-    Point e_start;
-    constructor(int64 v_x) {
-        this.e_start = new Point();
-        this.e_start?.v_x = v_x;
+    embed Point startChild;
+    constructor(int64 xValue) {
+        this.startChild = new Point();
+        this.startChild?.xValue = xValue;
     }
-    void move(int64 v_delta) {
-        this?.e_start?.v_x = (this?.e_start?.v_x ?? 0) + v_delta;
+    void move(int64 deltaValue) {
+        this?.startChild?.xValue = (this?.startChild?.xValue ?? 0) + deltaValue;
     }
 }
 
 void main() {
-    Point s_default = new Point();
-    check(s_default.v_x == 0);
-    Segment s_original = new Segment(10);
-    Segment w_copySource_original = s_original;
-    Segment s_copy = new Segment.copy(w_copySource_original) ?? new Segment(10);
-    s_copy.move(2);
-    check(s_original.e_start?.v_x == 10);
-    check(s_copy.e_start?.v_x == 12);
-    check(s_copy.e_start?.v_y == null);
-    s_copy.e_start = null;
-    check(s_original.e_start != null);
+    own Point defaultOwner = new Point();
+    check(defaultOwner.xValue == 0);
+    own Segment originalOwner = new Segment(10);
+    weak Segment copySource_original = &originalOwner;
+    own Segment copyOwner = new Segment.copy(copySource_original) ?? new Segment(10);
+    copyOwner.move(2);
+    check((originalOwner.startChild?.xValue ?? 0) == 10);
+    check((copyOwner.startChild?.xValue ?? 0) == 12);
+    check(!(copyOwner.startChild?.hasY ?? true));
+    copyOwner.startChild = new Point();
+    check(originalOwner.startChild != null);
 }

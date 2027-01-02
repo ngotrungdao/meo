@@ -1,6 +1,6 @@
 enum Record { Number }
 class Dog {}
 void main() {
-    Dog s_dog = new Dog();
-    Dog w_dog = s_dog as? Record;
+    own Dog dogOwner = new Dog();
+    weak Dog dogView = dogOwner as? Record;
 }

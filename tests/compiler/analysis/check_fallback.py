@@ -21,7 +21,7 @@ def main():
         compiler = root / args.compiler.name
         shutil.copy2(args.compiler.resolve(), compiler)
         source, output = root / "main.meo", root / "main.c"
-        source.write_text('void main() { int64 v_bytes = "é猫".byteLength(); }', encoding="utf-8")
+        source.write_text('void main() { int64 bytesValue = "é猫".byteLength(); }', encoding="utf-8")
         result = emit(compiler, source, output)
         assert result.returncode == 0, result.stderr
         assert b"meo_string_byte_length(" in output.read_bytes()

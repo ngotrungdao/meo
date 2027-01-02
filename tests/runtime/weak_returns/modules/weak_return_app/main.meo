@@ -1,20 +1,20 @@
 module weak_return_app; import std.console { print };
 import weak_return_lib as lib;
 
-weak lib.Item select(lib.Item w_item) { return lib.select(w_item); }
+weak lib.Item select(weak lib.Item itemView) { return lib.select(itemView); }
 
 void main() {
-    lib.Item w_expired;
+    weak lib.Item expiredView;
     {
-        lib.Item s_item = new lib.Item(`module ${42}`);
-        lib.Item w_ref_item = s_item;
-        lib.Item w_selected = lib.select(w_ref_item);
-        lib.Item w_generic = lib.keep(w_ref_item);
-        lib.Selector<lib.Item> v_select = select;
-        print(w_selected?.v_name == "module 42");
-        print(w_generic?.v_name == "module 42");
-        print(v_select(w_ref_item)?.v_name == "module 42");
-        w_expired = w_selected;
+        own lib.Item itemOwner = new lib.Item(`module ${42}`);
+        weak lib.Item ref_item = &itemOwner;
+        weak lib.Item selectedView = lib.select(ref_item);
+        weak lib.Item generic = lib.keep(ref_item);
+        lib.Selector<lib.Item> selectValue = select;
+        print((selectedView?.nameValue ?? "") == "module 42");
+        print((generic?.nameValue ?? "") == "module 42");
+        print((selectValue(ref_item)?.nameValue ?? "") == "module 42");
+        expiredView = selectedView;
     }
-    print(w_expired == null);
+    print(expiredView == null);
 }

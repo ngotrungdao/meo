@@ -3,21 +3,21 @@ exception Other {}
 
 void fail() { throw Failure(); }
 
-void relay(Task<void> w_source) {
-    try { await w_source; }
-    catch (Failure v_error) {
-        try { throw Other(); } catch (Other v_local) {}
+void relay(weak Task<void> sourceView) {
+    try { await sourceView; }
+    catch (Failure errorValue) {
+        try { throw Other(); } catch (Other localValue) {}
         rethrow;
     } finally {
-        try { throw Other(); } catch (Other v_cleanup) {}
+        try { throw Other(); } catch (Other cleanupValue) {}
     }
 }
 
 void main() {
-    Task<void> s_source = async { fail(); };
-    Task<void> w_source = s_source;
-    Task<void> s_proxy = async { relay(w_source); };
-    try { await s_source; } catch (Failure v_first) {}
-    try { await s_proxy; } catch (Failure v_second) {}
-    await s_proxy;
+    own Task<void> sourceOwner = async { fail(); };
+    weak Task<void> sourceView = &sourceOwner;
+    own Task<void> proxy = async { relay(sourceView); };
+    try { await sourceOwner; } catch (Failure firstValue) {}
+    try { await proxy; } catch (Failure secondValue) {}
+    await proxy;
 }

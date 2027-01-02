@@ -57,7 +57,7 @@ def check(root, compiler, cc, sanitize, leaks=False):
             print("PASS", name, "leaks", flush=True)
         prefix = "module app;\nimport std.signal as sig;\nvoid main() {\n    "
         call = 'sig.waitFor(42, true, "abc", 5000)'
-        init = ("sig.Signal s_a = " if name == "ready_signal" else "int64 v_a = ") + call + ";"
+        init = ("own sig.Signal aOwner = " if name == "ready_signal" else "int64 aValue = ") + call + ";"
         invalid = [
             (init.replace("true", "42"), "expected bool, got int64"),
             ("atomic { " + init + " }", "not allowed in atomic blocks"),
@@ -65,8 +65,8 @@ def check(root, compiler, cc, sanitize, leaks=False):
         if name == "ready_signal":
             invalid.extend([
                 (call + ";", "requires a strong Signal local initializer"),
-                ("sig.Signal s_a = sig.empty(); sig.Signal s_b = s_a;", "requires a direct factory initializer"),
-                ("sig.Signal w_a = sig.empty();", "supported only as a strong local"),
+                ("own sig.Signal aOwner = sig.empty(); own sig.Signal bOwner = aOwner;", "requires a direct factory initializer"),
+                ("weak sig.Signal aView = sig.empty();", "supported only as a strong local"),
                 (init.replace("5000", "false"), "expected int64, got bool"),
             ])
         else:

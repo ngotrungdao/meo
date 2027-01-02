@@ -7,18 +7,18 @@ alias Read = string Function(string);
 alias BoundedRead = string Function(string, int64);
 
 void main() {
-    Read v_read = readText;
-    BoundedRead v_bounded = fs.readText;
+    Read readValue = readText;
+    BoundedRead bounded = fs.readText;
     try { fs.readText("data.txt"); }
-    catch (FileError v_a) {
-        print(`${v_a.v_operation}:${v_a.v_code}:${v_a.v_closeFailed}:${v_a.v_closeCode}`);
+    catch (FileError aValue) {
+        print(`${aValue.operationValue}:${aValue.codeValue}:${aValue.closeFailed}:${aValue.closeCode}`);
     }
-    try { v_read("data.txt"); }
-    catch (fs.FileError v_b) {
-        print(`${v_b.v_operation}:${v_b.v_code}:${v_b.v_closeFailed}:${v_b.v_closeCode}`);
+    try { readValue("data.txt"); }
+    catch (fs.FileError bValue) {
+        print(`${bValue.operationValue}:${bValue.codeValue}:${bValue.closeFailed}:${bValue.closeCode}`);
     }
-    try { v_bounded("data.txt", 5); }
-    catch (FileError v_c) {
-        print(`${v_c.v_operation}:${v_c.v_code}:${v_c.v_closeFailed}:${v_c.v_closeCode}`);
+    try { bounded("data.txt", 5); }
+    catch (FileError cValue) {
+        print(`${cValue.operationValue}:${cValue.codeValue}:${cValue.closeFailed}:${cValue.closeCode}`);
     }
 }

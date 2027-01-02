@@ -1,14 +1,14 @@
-string shrink(List<string> w_words) {
-    w_words?.removeAll("tail");
-    w_words?.reserve(32);
+string shrink(weak List<string> words) {
+    words?.removeAll("tail");
+    words?.reserve(32);
     return "now:" + "invalid";
 }
 
 void main() {
-    List<string> s_words = new List<string>();
-    List<string> w_ref_words = s_words;
-    s_words.add("keep:" + "word");
-    s_words.add("tail");
-    s_words.add("tail");
-    s_words.replaceAt(2, shrink(w_ref_words));
+    own List<string> wordsOwner = new List<string>();
+    weak List<string> ref_words = &wordsOwner;
+    wordsOwner.add("keep:" + "word");
+    wordsOwner.add("tail");
+    wordsOwner.add("tail");
+    wordsOwner.replaceAt(2, shrink(ref_words));
 }

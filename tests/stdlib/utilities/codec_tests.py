@@ -24,7 +24,7 @@ SOURCE = HERE / "stdlib/utilities/codec" / "wave.meo"
 
 def vectors():
     # Exercise all byte values, both padding lengths and an empty buffer.
-    code = ["void oracle() {", "NativeBuffer s_out = new NativeBuffer(256);"]
+    code = ["void oracle() {", "own NativeBuffer outOwner = new NativeBuffer(256);"]
     for n in (0, 1, 2, 3, 254, 255, 256):
         raw = bytes(range(n))
         rows = [(raw.hex().upper(), "hex", "decodeHex", ""),
@@ -32,9 +32,9 @@ def vectors():
                 (base64.b64encode(raw).decode(), "base64", "decodeBase64", "false, "),
                 (base64.urlsafe_b64encode(raw).decode().rstrip("="), "base64", "decodeBase64", "true, ")]
         for text, enc, dec, flag in rows:
-            code.append(f'if (encoding.{dec}("{text}", {flag}s_out) != {n} || '
-                        f'encoding.{enc}(s_out, {n}, {flag}{len(text)}) != "{text}" || '
-                        f'encoding.hex(s_out, {n}, {2*n}) != "{raw.hex().upper()}") '
+            code.append(f'if (encoding.{dec}("{text}", {flag}outOwner) != {n} || '
+                        f'encoding.{enc}(outOwner, {n}, {flag}{len(text)}) != "{text}" || '
+                        f'encoding.hex(outOwner, {n}, {2*n}) != "{raw.hex().upper()}") '
                         f'{{ throw Failed("{enc} {n}"); }}')
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     for i, iso in enumerate(("0001-01-01T00:00:00.000Z", "1582-10-15T12:13:14.500-03:30",
@@ -43,8 +43,8 @@ def vectors():
         dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
         ms = (dt - epoch) // timedelta(milliseconds=1)
         offset = dt.utcoffset() // timedelta(minutes=1)
-        code.append(f'int64 v_t{i} = time.parseIso("{iso}");')
-        code.append(f'if (v_t{i} != {ms} || time.formatIso(v_t{i}, {offset}) '
+        code.append(f'int64 tValue{i} = time.parseIso("{iso}");')
+        code.append(f'if (tValue{i} != {ms} || time.formatIso(tValue{i}, {offset}) '
                     f'!= "{iso}") {{ throw Failed("date {i}"); }}')
     return "\n".join(code + ["}"])
 

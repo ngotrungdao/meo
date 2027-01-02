@@ -3,12 +3,12 @@ import std.console { print };
 import std.filesystem as fs;
 
 void main() {
-    fs.FileInfo s_info = new fs.FileInfo();
-    fs.FileInfo w_info = s_info;
-    fs.info("demo", w_info);
-    print(s_info.v_kind == fs.PathKind.Directory);
-    List<string> s_names = new List<string>();
-    List<string> w_names = s_names;
-    fs.listDirectory("demo", w_names, 32, 4096);
-    print(s_names.contains("main.meo"));
+    own fs.FileInfo infoOwner = new fs.FileInfo();
+    weak fs.FileInfo infoView = &infoOwner;
+    fs.info("demo", infoView);
+    print(infoOwner.kindValue == fs.PathKind.Directory);
+    own List<string> namesOwner = new List<string>();
+    weak List<string> namesView = &namesOwner;
+    fs.listDirectory("demo", namesView, 32, 4096);
+    print(namesOwner.contains("main.meo"));
 }

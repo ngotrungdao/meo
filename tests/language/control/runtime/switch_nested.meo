@@ -1,36 +1,38 @@
 import std.console { print };
 class Label {
-    string v_text;
-    int64 v_number;
-    constructor(string v_text, int64 v_number) {
-        this.v_text = v_text;
-        this.v_number = v_number;
+    string textValue2;
+    int64 numberValue;
+    constructor(string textValue2, int64 numberValue) {
+        this.textValue2 = textValue2;
+        this.numberValue = numberValue;
     }
 }
 
 class Parcel {
-    Label e_label;
-    string v_destination;
+    embed Label label = new Label("", 0);
+    string destinationValue;
 }
 
 void main() {
-    Parcel s_parcel = new Parcel();
-    s_parcel.e_label = new Label(`order:${42}`, 42);
-    s_parcel.v_destination = "home";
-    string v_result = switch (s_parcel.e_label) {
-        case is Label w_label => w_label?.v_text ?? "missing",
+    own Parcel parcel = new Parcel();
+    parcel.label = new Label(`order:${42}`, 42);
+    parcel.destinationValue = "home";
+    string resultValue = switch (parcel.label) {
+        case is weak Label labelView => labelView?.textValue2 ?? "missing",
         default => "missing"
     };
-    s_parcel.e_label?.v_text = "changed";
-    print(v_result);
-    Parcel w_parcel = s_parcel;
-    switch (w_parcel) {
-        case is Parcel w_live:
-            switch (w_live?.e_label) {
-                case is Label w_current: print(w_current?.v_text);
+    parcel.label?.textValue2 = "changed";
+    print(resultValue);
+    weak Parcel parcelView = &parcel;
+    switch (parcelView) {
+        case is weak Parcel liveView:
+            switch (liveView?.label) {
+                case is weak Label currentView: print((currentView?.textValue2) ?? throw MissingResult());
                 default: print("missing");
             }
-            print(w_live?.v_destination);
+            print((liveView?.destinationValue) ?? throw MissingResult());
         default: print("missing");
     }
 }
+
+exception MissingResult {}

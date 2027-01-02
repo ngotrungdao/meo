@@ -19,63 +19,63 @@ void pause() { yield(); }
 enum Mode {
     Ready
     void waitHere() { yield(); }
-    void run(Action v_fn) { v_fn(); }
+    void run(Action fnValue) { fnValue(); }
 }
 int64 argument() { yield(); return 1; }
 class Base { constructor() {} }
-class Implicit extends Base { constructor(int64 v_n) {} }
-class Explicit extends Base { constructor(int64 v_n) { super(); } }
+class Implicit extends Base { constructor(int64 nValue) {} }
+class Explicit extends Base { constructor(int64 nValue) { super(); } }
 class Plain extends Base {}
 interface Work { void execute(); }
 class Slow implements Work { void execute() { yield(); } }
 class Worker { virtual void finish() {} }
 class Delayed extends Worker { override void finish() { yield(); } }
 class Box {
-    Action v_job;
-    void install() { this?.v_job = pause; }
+    Action jobValue;
+    void install() { this?.jobValue = pause; }
 }
-void generic<T : value>(T v_x) { yield(); }
+void generic<T : value>(T xValue) { yield(); }
 """
 VALID = DECL + """
 void main() {
-    Channel<string> s_q = new Channel<string>(1, 128);
-    Sender<string> v_tx = s_q.sender();
-    Receiver<string> v_rx = s_q.receiver();
-    Mode v_mode = Mode.Ready;
-    Worker s_worker = new Worker();
-    Action v_bound = s_worker.finish;
-    Task<void> s_peer = async { yield(); };
+    own Channel<string> q = new Channel<string>(1, 128);
+    Sender<string> tx = q.sender();
+    Receiver<string> rx = q.receiver();
+    Mode modeValue = Mode.Ready;
+    own Worker workerOwner = new Worker();
+    Action boundValue = workerOwner.finish;
+    own Task<void> peerOwner = async { yield(); };
     atomic {
-        Plain s_plain = new Plain();
-        v_bound();
-        v_mode.run(safe);
-        v_tx.trySend("copied" + " message");
+        own Plain plainOwner = new Plain();
+        boundValue();
+        modeValue.run(safe);
+        tx.trySend("copied" + " message");
     }
     try {
-        v_mode.waitHere();
-        Implicit s_ok = new Implicit(argument());
-        Explicit s_other = new Explicit(argument());
+        modeValue.waitHere();
+        own Implicit ok = new Implicit(argument());
+        own Explicit otherOwner = new Explicit(argument());
     } finally {
-        ReceiveResult<string> v_msg = v_rx.tryReceive();
-        if (v_msg.status == ChannelStatus.Received) { print(v_msg.value); }
-        v_mode.run(safe);
-        v_bound();
+        ReceiveResult<string> msgValue = rx.tryReceive();
+        if (msgValue.status == ChannelStatus.Received) { print(msgValue.value); }
+        modeValue.run(safe);
+        boundValue();
     }
-    await s_peer;
+    await peerOwner;
 }
 """
 CASES = [
     ("", "yield();"),
-    ("Mode v_mode = Mode.Ready;", "v_mode.waitHere();"),
-    ("Mode v_mode = Mode.Ready;", "v_mode.run(pause);"),
-    ("", "Implicit s_box = new Implicit(argument());"),
-    ("", "Explicit s_box = new Explicit(argument());"),
-    ("Implicit w_empty;", "Implicit s_box = new Implicit.copy(w_empty) ?? new Implicit(argument());"),
-    ("Slow s_slow = new Slow(); Work w_view = s_slow;", "w_view?.execute();"),
+    ("Mode modeValue = Mode.Ready;", "modeValue.waitHere();"),
+    ("Mode modeValue = Mode.Ready;", "modeValue.run(pause);"),
+    ("", "own Implicit boxOwner = new Implicit(argument());"),
+    ("", "own Explicit boxOwner = new Explicit(argument());"),
+    ("weak Implicit emptyView;", "own Implicit boxOwner = new Implicit.copy(emptyView) ?? new Implicit(argument());"),
+    ("own Slow slowOwner = new Slow(); weak Work viewData = &slowOwner;", "viewData?.execute();"),
     ("", "generic<int64>(7);"),
-    ("Worker s_worker = new Delayed(); Action v_bound = s_worker.finish;", "v_bound();"),
-    ("Box s_box = new Box(); s_box.v_job = safe; s_box.install(); Action v_copy = s_box.v_job;", "v_copy();"),
-    ("Box s_box = new Box(); s_box.v_job = safe; Action v_set = s_box.install; v_set(); Action v_copy = s_box.v_job;", "v_copy();"),
+    ("own Worker workerOwner = new Delayed(); Action boundValue = workerOwner.finish;", "boundValue();"),
+    ("own Box boxOwner = new Box(); boxOwner.jobValue = safe; boxOwner.install(); Action copyValue = boxOwner.jobValue;", "copyValue();"),
+    ("own Box boxOwner = new Box(); boxOwner.jobValue = safe; Action setValue = boxOwner.install; setValue(); Action copyValue = boxOwner.jobValue;", "copyValue();"),
 ]
 
 
@@ -83,11 +83,11 @@ def invalid():
     for setup, call in CASES:
         for region in ("atomic", "finally"):
             start = "atomic" if region == "atomic" else "try {} finally"
-            for peer in ("", "Task<void> s_peer = async { yield(); };"):
+            for peer in ("", "own Task<void> peerOwner = async { yield(); };"):
                 yield DECL + f"void main() {{\n    {peer}\n    {setup}\n    {start} {{\n        {call}\n    }}\n}}\n", region
-    yield DECL + """void use(NativeBuffer w_output) {
-    Mode v_mode = Mode.Ready;
-    v_mode.waitHere();
+    yield DECL + """void use(weak NativeBuffer outputView) {
+    Mode modeValue = Mode.Ready;
+    modeValue.waitHere();
 }
 void main() {}
 """, "borrow"

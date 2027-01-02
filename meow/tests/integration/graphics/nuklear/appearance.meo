@@ -2,228 +2,228 @@ module panel;
 import std.console { print };
 import nuklear as ui;
 
-exception Broken { int64 v_step; }
-void check(bool v_ok, int64 v_step) {
-    if (!v_ok) { print(v_step); throw Broken(v_step); }
+exception Broken { int64 stepValue; }
+void check(bool okValue, int64 stepValue) {
+    if (!okValue) { print(stepValue); throw Broken(stepValue); }
 }
 
-void exercise(ui.StorageMode v_mode) {
-    ui.Context s_ctx = new ui.Context(v_mode);
-    int64 v_ink = s_ctx.packColor(18, 171, 52, 255);
-    int64 v_white = 4294967295;
-    check(s_ctx.parseColor("#12ab34") == v_ink, 1);
-    check(s_ctx.colorHex(v_ink, false) == "12AB34", 2);
-    check(s_ctx.parseColor("12AB34FF") == v_ink, 3);
-    ui.Rgba s_rgba = new ui.Rgba();
-    ui.Rgba w_rgba = s_rgba;
-    s_ctx.toRgba(v_ink, w_rgba);
-    check(s_ctx.fromRgba(w_rgba) == v_ink, 4);
-    ui.Hsva s_hsva = new ui.Hsva();
-    ui.Hsva w_hsva = s_hsva;
-    s_ctx.toHsva(v_ink, w_hsva);
-    check(s_ctx.fromHsva(w_hsva) == v_ink, 5);
-    check(s_ctx.scaleColor(v_ink, 1.0) == v_ink, 6);
-    check(s_ctx.styleColorName(0) == "NK_COLOR_TEXT", 7);
-    try { s_ctx.parseColor("#12Xb34"); throw Broken(8); }
-    catch (ui.UiError v_hex) { check(v_hex.v_code == -2, 9); }
-    ui.Rgba s_invalid = new ui.Rgba();
-    ui.Rgba w_invalid = s_invalid;
+void exercise(ui.StorageMode modeValue) {
+    own ui.Context ctx = new ui.Context(modeValue);
+    int64 ink = ctx.packColor(18, 171, 52, 255);
+    int64 white = 4294967295;
+    check(ctx.parseColor("#12ab34") == ink, 1);
+    check(ctx.colorHex(ink, false) == "12AB34", 2);
+    check(ctx.parseColor("12AB34FF") == ink, 3);
+    own ui.Rgba rgba = new ui.Rgba();
+    weak ui.Rgba rgbaView = &rgba;
+    ctx.toRgba(ink, rgbaView);
+    check(ctx.fromRgba(rgbaView) == ink, 4);
+    own ui.Hsva hsva = new ui.Hsva();
+    weak ui.Hsva hsvaView = &hsva;
+    ctx.toHsva(ink, hsvaView);
+    check(ctx.fromHsva(hsvaView) == ink, 5);
+    check(ctx.scaleColor(ink, 1.0) == ink, 6);
+    check(ctx.styleColorName(0) == "NK_COLOR_TEXT", 7);
+    try { ctx.parseColor("#12Xb34"); throw Broken(8); }
+    catch (ui.UiError hex) { check(hex.codeValue == -2, 9); }
+    own ui.Rgba invalidOwner = new ui.Rgba();
+    weak ui.Rgba invalid = &invalidOwner;
     try {
-        s_invalid.assign(1.1, 0.0, 0.0, 0.5);
-        s_ctx.fromRgba(w_invalid);
+        invalidOwner.assign(1.1, 0.0, 0.0, 0.5);
+        ctx.fromRgba(invalid);
         throw Broken(10);
     }
-    catch (ui.UiError v_bad) { check(v_bad.v_code == -2, 11); }
-    NativeBuffer s_colors = new NativeBuffer(128);
-    NativeBuffer w_colors = s_colors;
-    s_ctx.palette(w_colors);
-    s_ctx.defaultStyle();
+    catch (ui.UiError badValue) { check(badValue.codeValue == -2, 11); }
+    own NativeBuffer colorsOwner = new NativeBuffer(128);
+    weak NativeBuffer colors = colorsOwner;
+    ctx.palette(colors);
+    ctx.defaultStyle();
 
-    int64 v_sheet = s_ctx.registerTexture(32, 16);
-    int64 v_tile = s_ctx.subImage(v_sheet, 16, 0, 16, 16);
-    ui.Insets s_edges = new ui.Insets();
-    ui.Insets w_edges = s_edges;
-    s_edges.assign(2, 3, 4, 5);
-    try { s_ctx.subImage(v_sheet, 17, 0, 16, 16); throw Broken(12); }
-    catch (ui.UiError v_past) { check(v_past.v_code == -2, 13); }
-    try { s_ctx.removeSubImage(v_sheet); throw Broken(14); }
-    catch (ui.UiError v_root) { check(v_root.v_code == -2, 15); }
-    s_ctx.loadCursor(ui.Cursor.Arrow, v_tile, 1, 1);
-    s_ctx.showCursor(false);
-    s_ctx.beginInput();
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Look", 640, 760), 16);
-    s_ctx.setCursor(ui.Cursor.Arrow);
-    s_ctx.showCursor(true);
-    s_ctx.row(32, 0, 3);
-    ui.LinkStyle s_link = new ui.LinkStyle();
-    ui.LinkStyle w_link = s_link;
-    s_link.assign(ui.Underline.Hover, v_ink, v_white, v_ink);
-    check(!s_ctx.link("Site", ui.Alignment.Center, w_link), 17);
-    check(!s_ctx.repeatButton("Add", true), 18);
-    check(!s_ctx.colorButton(v_ink), 19);
-    check(s_ctx.alignedCheckbox("Show", true, ui.Alignment.Right, ui.Alignment.Left), 20);
-    check(!s_ctx.alignedRadio("Option", false, ui.Alignment.Left, ui.Alignment.Right), 21);
-    check(s_ctx.symbolSelectable(ui.Symbol.Plus, "More", ui.Alignment.Left, true), 22);
-    check(!s_ctx.imageSelectable(v_tile, "Tile", ui.Alignment.Left, false), 23);
-    check(!s_ctx.beginSymbolPopup(ui.Scope.Menu, "Go", ui.Symbol.Right, true, 120, 100), 24);
-    check(!s_ctx.beginImagePopup(ui.Scope.Combo, "Pick", v_tile, false, 120, 100), 25);
-    check(!s_ctx.beginColorCombo(v_ink, 120, 100), 26);
-    s_ctx.pushButtonLayout(ui.Alignment.Right, 3, 3);
-    s_ctx.pushImageSkin(v_tile);
-    s_ctx.button("int64", true);
-    s_ctx.end(ui.Scope.ButtonSkin);
-    s_ctx.pushNineSliceSkin(v_tile, w_edges);
-    s_ctx.button("Slice", true);
-    s_ctx.end(ui.Scope.ButtonSkin);
-    s_ctx.pushHiddenSkin();
-    s_ctx.button("Plain", true);
-    s_ctx.end(ui.Scope.ButtonSkin);
-    s_ctx.end(ui.Scope.ButtonLayout);
-    s_ctx.row(80, 80, 2);
-    check(s_ctx.intKnob(-4, 0, 4, 2, ui.Heading.Up, 90, true) == 0, 27);
-    check(s_ctx.floatKnob(0.0, 0.5, 1.0, 0.25, ui.Heading.Down, 60, false) == 0.5, 28);
-    s_ctx.row(24, 0, 1);
-    s_ctx.divider(v_ink, true);
-    s_ctx.row(100, 0, 1);
-    check(s_ctx.beginChart(2, false, v_white, v_ink), 29);
-    check(s_ctx.addChartSeries(2, true, v_ink, v_white) == 1, 30);
-    ui.ChartHit s_hit = new ui.ChartHit();
-    ui.ChartHit w_hit = s_hit;
-    s_ctx.chartPoint(0, 20, w_hit);
-    check(!s_hit.v_clicked && !s_hit.v_hovered, 31);
-    s_ctx.chartPoint(0, 100, w_hit);
+    int64 sheet = ctx.registerTexture(32, 16);
+    int64 tile = ctx.subImage(sheet, 16, 0, 16, 16);
+    own ui.Insets edgesOwner = new ui.Insets();
+    weak ui.Insets edges = &edgesOwner;
+    edgesOwner.assign(2, 3, 4, 5);
+    try { ctx.subImage(sheet, 17, 0, 16, 16); throw Broken(12); }
+    catch (ui.UiError past) { check(past.codeValue == -2, 13); }
+    try { ctx.removeSubImage(sheet); throw Broken(14); }
+    catch (ui.UiError rootValue) { check(rootValue.codeValue == -2, 15); }
+    ctx.loadCursor(ui.Cursor.Arrow, tile, 1, 1);
+    ctx.showCursor(false);
+    ctx.beginInput();
+    ctx.endInput();
+    check(ctx.beginWindow("Look", 640, 760), 16);
+    ctx.setCursor(ui.Cursor.Arrow);
+    ctx.showCursor(true);
+    ctx.row(32, 0, 3);
+    own ui.LinkStyle linkOwner = new ui.LinkStyle();
+    weak ui.LinkStyle linkView = &linkOwner;
+    linkOwner.assign(ui.Underline.Hover, ink, white, ink);
+    check(!ctx.link("Site", ui.Alignment.Center, linkView), 17);
+    check(!ctx.repeatButton("Add", true), 18);
+    check(!ctx.colorButton(ink), 19);
+    check(ctx.alignedCheckbox("Show", true, ui.Alignment.Right, ui.Alignment.Left), 20);
+    check(!ctx.alignedRadio("Option", false, ui.Alignment.Left, ui.Alignment.Right), 21);
+    check(ctx.symbolSelectable(ui.Symbol.Plus, "More", ui.Alignment.Left, true), 22);
+    check(!ctx.imageSelectable(tile, "Tile", ui.Alignment.Left, false), 23);
+    check(!ctx.beginSymbolPopup(ui.Scope.Menu, "Go", ui.Symbol.Right, true, 120, 100), 24);
+    check(!ctx.beginImagePopup(ui.Scope.Combo, "Pick", tile, false, 120, 100), 25);
+    check(!ctx.beginColorCombo(ink, 120, 100), 26);
+    ctx.pushButtonLayout(ui.Alignment.Right, 3, 3);
+    ctx.pushImageSkin(tile);
+    ctx.button("int64", true);
+    ctx.end(ui.Scope.ButtonSkin);
+    ctx.pushNineSliceSkin(tile, edges);
+    ctx.button("Slice", true);
+    ctx.end(ui.Scope.ButtonSkin);
+    ctx.pushHiddenSkin();
+    ctx.button("Plain", true);
+    ctx.end(ui.Scope.ButtonSkin);
+    ctx.end(ui.Scope.ButtonLayout);
+    ctx.row(80, 80, 2);
+    check(ctx.intKnob(-4, 0, 4, 2, ui.Heading.Up, 90, true) == 0, 27);
+    check(ctx.floatKnob(0.0, 0.5, 1.0, 0.25, ui.Heading.Down, 60, false) == 0.5, 28);
+    ctx.row(24, 0, 1);
+    ctx.divider(ink, true);
+    ctx.row(100, 0, 1);
+    check(ctx.beginChart(2, false, white, ink), 29);
+    check(ctx.addChartSeries(2, true, ink, white) == 1, 30);
+    own ui.ChartHit hit = new ui.ChartHit();
+    weak ui.ChartHit hitView = &hit;
+    ctx.chartPoint(0, 20, hitView);
+    check(!hit.clicked && !hit.hovered, 31);
+    ctx.chartPoint(0, 100, hitView);
     try {
-        s_ctx.chartPoint(0, 90, w_hit);
+        ctx.chartPoint(0, 90, hitView);
         throw Broken(32);
     }
-    catch (ui.UiError v_limit) { check(v_limit.v_code == -2, 33); }
-    s_ctx.chartPoint(1, 0, w_hit);
-    s_ctx.chartPoint(1, 255, w_hit);
-    s_ctx.end(ui.Scope.Chart);
+    catch (ui.UiError limitValue) { check(limitValue.codeValue == -2, 33); }
+    ctx.chartPoint(1, 0, hitView);
+    ctx.chartPoint(1, 255, hitView);
+    ctx.end(ui.Scope.Chart);
 
-    s_ctx.row(120, 0, 1);
-    check(s_ctx.beginCanvas(), 34);
-    ui.Bounds s_box = new ui.Bounds();
-    ui.Bounds w_box = s_box;
-    s_box.assign(1.0, 1.0, 64.0, 64.0);
-    s_ctx.drawGradient(w_box, v_ink, v_white, v_ink, v_white);
-    s_ctx.drawRoundedRect(w_box, 6, 2, v_white);
-    s_ctx.drawNineSlice(w_box, v_tile, w_edges, v_white);
-    ui.Point s_a = new ui.Point();
-    ui.Point w_a = s_a;
-    s_a.assign(30.0, 30.0);
-    ui.Point s_b = new ui.Point();
-    ui.Point w_b = s_b;
-    s_b.assign(40.0, 10.0);
-    ui.Point s_c = new ui.Point();
-    ui.Point w_c = s_c;
-    s_c.assign(60.0, 30.0);
-    s_ctx.drawArc(w_a, 15, 10.0, 180.0, 2, v_ink);
-    s_ctx.drawTriangle(w_a, w_b, w_c, 0, v_ink);
-    ui.Point s_d = new ui.Point();
-    ui.Point w_d = s_d;
-    s_d.assign(80.0, 50.0);
-    s_ctx.drawCurve(w_a, w_b, w_c, w_d, 2, v_white);
-    NativeBuffer s_points = new NativeBuffer(12);
-    NativeBuffer w_points = s_points;
-    s_points[4] = 20;
-    try { s_ctx.fillPolygon(w_points, v_ink); throw Broken(35); }
-    catch (ui.UiError v_flat) { check(v_flat.v_code == -2, 36); }
-    s_points[10] = 20;
-    s_ctx.fillPolygon(w_points, v_white);
-    s_ctx.end(ui.Scope.Canvas);
-    ui.Hover s_hover = new ui.Hover();
-    ui.Hover w_hover = s_hover;
-    s_hover.assign(50, false, false);
-    s_ctx.delayedTooltip("Wait", w_hover, ui.Anchor.Center, 2, 3);
-    check(s_ctx.beginTooltip(144, ui.Anchor.TopLeft, 12, 14), 37);
-    s_ctx.row(22, 0, 1);
-    s_ctx.label("Tip");
-    s_ctx.end(ui.Scope.Tooltip);
-    s_ctx.end(ui.Scope.Window);
-    ui.Frame s_frame = new ui.Frame();
-    ui.Frame w_frame = s_frame;
-    s_ctx.convert(1703936, w_frame);
-    bool v_seen = false;
-    int64 v_i = 0;
-    ui.Batch s_batch = new ui.Batch();
-    ui.Batch w_batch = s_batch;
-    while (v_i < s_frame.v_batches) {
-        s_ctx.batch(w_frame, v_i, w_batch);
-        check(s_batch.v_image != v_tile, 38);
-        if (s_batch.v_image == v_sheet) { v_seen = true; }
-        v_i = v_i + 1;
+    ctx.row(120, 0, 1);
+    check(ctx.beginCanvas(), 34);
+    own ui.Bounds boxOwner = new ui.Bounds();
+    weak ui.Bounds boxView = &boxOwner;
+    boxOwner.assign(1.0, 1.0, 64.0, 64.0);
+    ctx.drawGradient(boxView, ink, white, ink, white);
+    ctx.drawRoundedRect(boxView, 6, 2, white);
+    ctx.drawNineSlice(boxView, tile, edges, white);
+    own ui.Point aOwner = new ui.Point();
+    weak ui.Point aView = &aOwner;
+    aOwner.assign(30.0, 30.0);
+    own ui.Point bOwner = new ui.Point();
+    weak ui.Point bView = &bOwner;
+    bOwner.assign(40.0, 10.0);
+    own ui.Point cOwner = new ui.Point();
+    weak ui.Point c = &cOwner;
+    cOwner.assign(60.0, 30.0);
+    ctx.drawArc(aView, 15, 10.0, 180.0, 2, ink);
+    ctx.drawTriangle(aView, bView, c, 0, ink);
+    own ui.Point dOwner = new ui.Point();
+    weak ui.Point d = &dOwner;
+    dOwner.assign(80.0, 50.0);
+    ctx.drawCurve(aView, bView, c, d, 2, white);
+    own NativeBuffer points = new NativeBuffer(12);
+    weak NativeBuffer pointsView = points;
+    points[4] = 20;
+    try { ctx.fillPolygon(pointsView, ink); throw Broken(35); }
+    catch (ui.UiError flatValue) { check(flatValue.codeValue == -2, 36); }
+    points[10] = 20;
+    ctx.fillPolygon(pointsView, white);
+    ctx.end(ui.Scope.Canvas);
+    own ui.Hover hoverOwner = new ui.Hover();
+    weak ui.Hover hoverView = &hoverOwner;
+    hoverOwner.assign(50, false, false);
+    ctx.delayedTooltip("Wait", hoverView, ui.Anchor.Center, 2, 3);
+    check(ctx.beginTooltip(144, ui.Anchor.TopLeft, 12, 14), 37);
+    ctx.row(22, 0, 1);
+    ctx.label("Tip");
+    ctx.end(ui.Scope.Tooltip);
+    ctx.end(ui.Scope.Window);
+    own ui.Frame frameOwner = new ui.Frame();
+    weak ui.Frame frameView = &frameOwner;
+    ctx.convert(1703936, frameView);
+    bool seen = false;
+    int64 iValue = 0;
+    own ui.Batch batchOwner = new ui.Batch();
+    weak ui.Batch batchView = &batchOwner;
+    while (iValue < frameOwner.batchesValue) {
+        ctx.batch(frameView, iValue, batchView);
+        check(batchOwner.imageValue != tile, 38);
+        if (batchOwner.imageValue == sheet) { seen = true; }
+        iValue = iValue + 1;
     }
-    check(v_seen, 39);
-    s_ctx.clear();
-    s_ctx.beginInput();
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Tree", 640, 460), 50);
-    s_ctx.row(32, 0, 1);
-    check(s_ctx.beginStateTree("State", true), 51);
-    s_ctx.row(26, 0, 1);
-    check(!s_ctx.beginImageStateTree(v_tile, "Leaf", false), 52);
-    s_ctx.end(ui.Scope.Tree);
-    check(s_ctx.beginImageTree(v_tile, "int64 branch", 1, true), 53);
-    s_ctx.row(32, 0, 1);
-    s_ctx.tintedImage(v_tile, v_ink);
-    s_ctx.end(ui.Scope.Tree);
-    ui.TreeResult s_folder = new ui.TreeResult();
-    ui.TreeResult w_folder = s_folder;
-    s_ctx.beginSelectableTree("Folder", 2, true, false, w_folder);
-    check(s_folder.v_open && !s_folder.v_selected, 54);
-    s_ctx.row(32, 0, 1);
-    ui.TreeResult s_leaf = new ui.TreeResult();
-    ui.TreeResult w_leaf = s_leaf;
-    s_ctx.beginSelectableImageTree(v_tile, "Picture", 3, false, true, w_leaf);
-    check(!s_leaf.v_open && s_leaf.v_selected, 55);
-    s_ctx.end(ui.Scope.Tree);
-    s_hover.assign(500, false, true);
-    s_ctx.delayedTooltip("Ready", w_hover, ui.Anchor.BottomRight, 8, 8);
-    s_ctx.end(ui.Scope.Window);
-    s_ctx.convert(1703936, w_frame);
-    s_ctx.clear();
-    s_ctx.unregisterImage(v_sheet);
-    try { s_ctx.removeSubImage(v_tile); throw Broken(40); }
-    catch (ui.UiError v_stale) { check(v_stale.v_code == -4, 41); }
+    check(seen, 39);
+    ctx.clear();
+    ctx.beginInput();
+    ctx.endInput();
+    check(ctx.beginWindow("Tree", 640, 460), 50);
+    ctx.row(32, 0, 1);
+    check(ctx.beginStateTree("State", true), 51);
+    ctx.row(26, 0, 1);
+    check(!ctx.beginImageStateTree(tile, "Leaf", false), 52);
+    ctx.end(ui.Scope.Tree);
+    check(ctx.beginImageTree(tile, "int64 branch", 1, true), 53);
+    ctx.row(32, 0, 1);
+    ctx.tintedImage(tile, ink);
+    ctx.end(ui.Scope.Tree);
+    own ui.TreeResult folderOwner = new ui.TreeResult();
+    weak ui.TreeResult folderView = &folderOwner;
+    ctx.beginSelectableTree("Folder", 2, true, false, folderView);
+    check(folderOwner.openValue && !folderOwner.selectedValue, 54);
+    ctx.row(32, 0, 1);
+    own ui.TreeResult leafOwner = new ui.TreeResult();
+    weak ui.TreeResult leafView = &leafOwner;
+    ctx.beginSelectableImageTree(tile, "Picture", 3, false, true, leafView);
+    check(!leafOwner.openValue && leafOwner.selectedValue, 55);
+    ctx.end(ui.Scope.Tree);
+    hoverOwner.assign(500, false, true);
+    ctx.delayedTooltip("Ready", hoverView, ui.Anchor.BottomRight, 8, 8);
+    ctx.end(ui.Scope.Window);
+    ctx.convert(1703936, frameView);
+    ctx.clear();
+    ctx.unregisterImage(sheet);
+    try { ctx.removeSubImage(tile); throw Broken(40); }
+    catch (ui.UiError stale) { check(stale.codeValue == -4, 41); }
 
-    s_ctx.beginInput();
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Options", 400, 300), 42);
-    try { s_ctx.setCursor(ui.Cursor.Arrow); throw Broken(43); }
-    catch (ui.UiError v_gone) { check(v_gone.v_code == -4, 44); }
-    s_ctx.row(24, 0, 1);
-    ui.Bounds s_dialog = new ui.Bounds();
-    ui.Bounds w_dialog = s_dialog;
-    s_dialog.assign(20.0, 20.0, 220.0, 160.0);
-    check(s_ctx.beginDialog("Choose", w_dialog), 45);
-    s_ctx.scrollPopupTo(0, 4);
-    ui.Scroll s_scroll = new ui.Scroll();
-    ui.Scroll w_scroll = s_scroll;
-    s_ctx.popupScroll(w_scroll);
-    check(s_scroll.v_y == 4, 46);
-    s_ctx.row(32, 0, 1);
-    check(!s_ctx.symbolMenuItem(ui.Symbol.Plus, "Add", ui.Alignment.Left, true), 47);
-    check(!s_ctx.menuItem("Open", false), 51);
-    try { s_ctx.imageMenuItem(v_tile, "Old", ui.Alignment.Left, false); throw Broken(48); }
-    catch (ui.UiError v_old) { check(v_old.v_code == -4, 49); }
-    s_ctx.dismiss();
-    s_ctx.end(ui.Scope.Dialog);
-    s_ctx.end(ui.Scope.Window);
-    s_ctx.convert(1703936, w_frame);
-    s_ctx.clear();
-    s_ctx.close();
+    ctx.beginInput();
+    ctx.endInput();
+    check(ctx.beginWindow("Options", 400, 300), 42);
+    try { ctx.setCursor(ui.Cursor.Arrow); throw Broken(43); }
+    catch (ui.UiError gone) { check(gone.codeValue == -4, 44); }
+    ctx.row(24, 0, 1);
+    own ui.Bounds dialog = new ui.Bounds();
+    weak ui.Bounds dialogView = &dialog;
+    dialog.assign(20.0, 20.0, 220.0, 160.0);
+    check(ctx.beginDialog("Choose", dialogView), 45);
+    ctx.scrollPopupTo(0, 4);
+    own ui.Scroll scroll = new ui.Scroll();
+    weak ui.Scroll scrollView = &scroll;
+    ctx.popupScroll(scrollView);
+    check(scroll.yValue == 4, 46);
+    ctx.row(32, 0, 1);
+    check(!ctx.symbolMenuItem(ui.Symbol.Plus, "Add", ui.Alignment.Left, true), 47);
+    check(!ctx.menuItem("Open", false), 51);
+    try { ctx.imageMenuItem(tile, "Old", ui.Alignment.Left, false); throw Broken(48); }
+    catch (ui.UiError oldValue) { check(oldValue.codeValue == -4, 49); }
+    ctx.dismiss();
+    ctx.end(ui.Scope.Dialog);
+    ctx.end(ui.Scope.Window);
+    ctx.convert(1703936, frameView);
+    ctx.clear();
+    ctx.close();
 }
 
 void main() {
     try {
         exercise(ui.StorageMode.Fixed);
         exercise(ui.StorageMode.Dynamic);
-    } catch (ui.UiError v_failure) {
-        print(v_failure.v_operation);
-        print(v_failure.v_code);
-        throw v_failure;
+    } catch (ui.UiError failureValue) {
+        print(failureValue.operationValue);
+        print(failureValue.codeValue);
+        throw failureValue;
     }
     print("appearance OK");
 }

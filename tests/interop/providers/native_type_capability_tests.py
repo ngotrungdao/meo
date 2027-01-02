@@ -22,18 +22,18 @@ struct Wrapper { struct Nested inner; };
 struct Envelope { struct Plain data; };
 """
 DECL = "import std.console { print }; " + """
-extern "C" struct Plain { int64 v_number as "number"; }
-extern "C" struct Address { NativePtr v_ptr as "ptr"; }
-extern "C" struct ReadOnly { NativeConstPtr v_ptr as "ptr"; }
-extern "C" struct Words { cstring v_ptr as "ptr"; }
-extern "C" struct Nested { Address v_address as "address"; }
-extern "C" struct Wrapper { Nested v_inner as "inner"; }
-extern "C" struct Envelope { Plain v_data as "data"; }
+extern "C" struct Plain { int64 numberValue as "number"; }
+extern "C" struct Address { NativePtr ptr as "ptr"; }
+extern "C" struct ReadOnly { NativeConstPtr ptr as "ptr"; }
+extern "C" struct Words { cstring ptr as "ptr"; }
+extern "C" struct Nested { Address addressValue as "address"; }
+extern "C" struct Wrapper { Nested innerValue as "inner"; }
+extern "C" struct Envelope { Plain dataValue as "data"; }
 void check<T : message>() {}
-T identity<T : value>(T v_arg) { return v_arg; }
-T plain<T : unmanaged>(T v_arg) { return v_arg; }
-class Slot<T : unmanaged> { T v_data; }
-class Box<T : value> { T v_data; }
+T identity<T : value>(T argValue) { return argValue; }
+T plain<T : unmanaged>(T argValue) { return argValue; }
+class Slot<T : unmanaged> { T dataValue; }
+class Box<T : value> { T dataValue; }
 """
 
 
@@ -57,18 +57,18 @@ def main():
 
         pointers = "native pointers cannot be used as generic type arguments"
         for record in ("Address", "ReadOnly", "Words", "Nested", "Wrapper", "Wrapper?"):
-            reject(f"{record} v_x; identity<{record}>(v_x);", pointers)
-            reject(f"{record} v_x; plain(v_x);", pointers)
-            reject(f"Slot<{record}> s_slot = new Slot<{record}>();", pointers)
-            reject(f"Box<{record}> s_box = new Box<{record}>();", pointers)
+            reject(f"{record} xValue; identity<{record}>(xValue);", pointers)
+            reject(f"{record} xValue; plain(xValue);", pointers)
+            reject(f"Slot<{record}> slotOwner = new Slot<{record}>();", pointers)
+            reject(f"Box<{record}> boxOwner = new Box<{record}>();", pointers)
         for record in ("Plain", "Envelope", "Envelope?"):
             reject(f"check<{record}>();", "channel messages require values")
         for record in ("Plain", "Envelope", "Envelope?", "Address"):
-            reject(f"Isolate<{record}> s_i = isolate {{ {record} v_x; return v_x; }};",
+            reject(f"Isolate<{record}> i = isolate {{ {record} xValue; return xValue; }};",
                    "isolate result must be a plain value or string")
-            reject(f"{record} v_x; Isolate<void> s_i = isolate {{ {record} v_copy = v_x; }};",
-                   "isolate capture 'v_x' must be a plain value or string")
-            reject(f"Channel<{record}> s_c = new Channel<{record}>(1, 64);",
+            reject(f"{record} xValue; Isolate<void> i = isolate {{ {record} copyValue = xValue; }};",
+                   "isolate capture 'xValue' must be a plain value or string")
+            reject(f"Channel<{record}> cOwner = new Channel<{record}>(1, 64);",
                    "channel messages require values without references, handles or endpoints")
 
         # Pointer-free C records remain ordinary local values, including
@@ -76,22 +76,22 @@ def main():
         source.write_text(DECL + """
 alias Read = int64 Function();
 void main() {
-    Address v_address;
-    Address v_copy = v_address;
-    print(v_copy.v_ptr == null);
-    Plain v_x;
-    v_x.v_number = 42;
-    Slot<Plain> s_slot = new Slot<Plain>();
-    Box<Envelope> s_box = new Box<Envelope>();
-    s_box.v_data = Envelope(identity<Plain>(v_x));
-    s_slot.v_data = s_box.v_data.v_data;
-    Envelope v_env = Envelope(v_x);
-    Read s_read = () { return v_env.v_data.v_number; };
-    Task<Plain> s_task = async { return plain(v_env.v_data); };
-    print(s_read());
-    Plain v_y = await s_task;
-    print(v_y.v_number);
-    print(s_slot.v_data.v_number);
+    Address addressValue;
+    Address copyValue = addressValue;
+    print(copyValue.ptr == null);
+    Plain xValue;
+    xValue.numberValue = 42;
+    own Slot<Plain> slotOwner = new Slot<Plain>();
+    own Box<Envelope> boxOwner = new Box<Envelope>();
+    boxOwner.dataValue = Envelope(identity<Plain>(xValue));
+    slotOwner.dataValue = boxOwner.dataValue.dataValue;
+    Envelope envValue = Envelope(xValue);
+    own Read readOwner = () { return envValue.dataValue.numberValue; };
+    own Task<Plain> task = async { return plain(envValue.dataValue); };
+    print(readOwner());
+    Plain yValue = await task;
+    print(yValue.numberValue);
+    print(slotOwner.dataValue.numberValue);
 }
 """)
         status, text = run_command(command, root)

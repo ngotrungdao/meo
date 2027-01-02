@@ -1,7 +1,7 @@
 import std.console { print }; void main() {
-    Task<string> s_completed = async { return "retained" + " result"; };
-    await s_completed;
-    Task<void> s_peer = async {
+    own Task<string> completed = async { return "retained" + " result"; };
+    await completed;
+    own Task<void> peerOwner = async {
         try {
             yield();
         } finally {
@@ -9,9 +9,9 @@ import std.console { print }; void main() {
         }
     };
     yield();
-    print(await s_completed);
+    print(await completed);
     try {
-        Task<void> s_excess = async { print("unexpected launch"); };
+        own Task<void> excess = async { print("unexpected launch"); };
     } finally {
         print("root cleanup");
     }

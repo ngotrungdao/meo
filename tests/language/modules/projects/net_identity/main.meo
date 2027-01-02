@@ -4,30 +4,30 @@ import std.net { TcpListener, listen, NetworkError };
 import builtin.net as legacy;
 
 void main() {
-    TcpListener s_listener = listen("127.0.0.1", 0);
-    int64 v_port = s_listener.localPort();
-    print(v_port > 0);
+    own TcpListener listener = listen("127.0.0.1", 0);
+    int64 portValue = listener.localPort();
+    print(portValue > 0);
     try {
-        legacy.TcpListener s_duplicate = legacy.listen("127.0.0.1", v_port);
-    } catch (NetworkError v_bind) {
-        print(v_bind.v_operation);
-        print(v_bind.v_code);
+        own legacy.TcpListener duplicate = legacy.listen("127.0.0.1", portValue);
+    } catch (NetworkError bind) {
+        print(bind.operationValue);
+        print(bind.codeValue);
     }
-    legacy.TcpStream s_client = legacy.connectAsync("127.0.0.1", v_port, 5000);
-    legacy.TcpStream s_peer = s_listener.acceptAsync(5000);
-    s_listener.close();
+    own legacy.TcpStream client = legacy.connectAsync("127.0.0.1", portValue, 5000);
+    own legacy.TcpStream peerOwner = listener.acceptAsync(5000);
+    listener.close();
     try {
-        print(s_listener.localPort());
-    } catch (legacy.NetworkError v_closed) {
-        print(v_closed.v_operation);
-        print(v_closed.v_code);
+        print(listener.localPort());
+    } catch (legacy.NetworkError closedValue) {
+        print(closedValue.operationValue);
+        print(closedValue.codeValue);
     }
-    NativeBuffer s_data = new NativeBuffer(2);
-    NativeBuffer w_data = s_data;
-    s_data[0] = 71;
-    print(s_client.writeAsync(w_data, 0, 1, 5000));
-    print(s_peer.readAsync(w_data, 0, 2, 5000));
-    print(s_data[0]);
-    s_client.close();
-    print(s_peer.readAsync(w_data, 0, 1, 5000));
+    own NativeBuffer dataOwner = new NativeBuffer(2);
+    weak NativeBuffer dataView = dataOwner;
+    dataOwner[0] = 71;
+    print(client.writeAsync(dataView, 0, 1, 5000));
+    print(peerOwner.readAsync(dataView, 0, 2, 5000));
+    print(dataOwner[0]);
+    client.close();
+    print(peerOwner.readAsync(dataView, 0, 1, 5000));
 }

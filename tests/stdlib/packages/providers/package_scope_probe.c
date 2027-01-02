@@ -9,11 +9,11 @@ static const MeoSource entry[] = {
      "import builtin.console as terminal; import builtin.net; import builtin.native; "
      "import builtin.filesystem; import builtin.process; "
      "void main() { process.setExitCode(1); "
-     "filesystem.FileInfo s_info = new filesystem.FileInfo(); "
-     "filesystem.info(\".\", s_info); "
-     "if (s_info.v_kind != filesystem.PathKind.Directory) { return; } "
-     "try { filesystem.readText(\"\"); return; } catch (filesystem.FileError v_fileError) {} "
-     "try { process.setExitCode(-1); } catch (process.ProcessError v_error) { "
+     "own filesystem.FileInfo infoOwner = new filesystem.FileInfo(); "
+     "filesystem.info(\".\", &infoOwner); "
+     "if (infoOwner.kindValue != filesystem.PathKind.Directory) { return; } "
+     "try { filesystem.readText(\"\"); return; } catch (filesystem.FileError fileError) {} "
+     "try { process.setExitCode(-1); } catch (process.ProcessError errorValue) { "
      "if (process.argumentAt(-1) == null) { process.setExitCode(0); } } "
      "terminal.print(a.value() + b.value() + std.zero() + console.zero() + process.argumentCount()); }"}
 };
@@ -30,14 +30,14 @@ static const MeoSource b[] = {
     {"b\\main.meo", "module b; import helpers; public int64 value() { return helpers.number(); }"}
 };
 static const MeoSource helpers_a[] = {
-    {"helpers\\first.meo", "module helpers; class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } } enum Status { Ready } "
-     "public int64 number() { Point s_point = new Point(40); Status? v_status = Status.Ready; "
-     "if (v_status == Status.Ready) { return s_point.v_x; } return 0; }"}
+    {"helpers\\first.meo", "module helpers; class Point { int64 xValue; constructor(int64 xValue) { this.xValue = xValue; } } enum Status { Ready } "
+     "public int64 number() { own Point pointOwner = new Point(40); Status? statusValue = Status.Ready; "
+     "if (statusValue == Status.Ready) { return pointOwner.xValue; } return 0; }"}
 };
 static const MeoSource helpers_b[] = {
-    {"helpers\\second.meo", "module helpers; class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } } enum Status { Ready } "
-     "public int64 number() { Point s_point = new Point(2); Status? v_status = Status.Ready; "
-     "if (v_status == Status.Ready) { return s_point.v_x; } return 0; }"}
+    {"helpers\\second.meo", "module helpers; class Point { int64 xValue; constructor(int64 xValue) { this.xValue = xValue; } } enum Status { Ready } "
+     "public int64 number() { own Point pointOwner = new Point(2); Status? statusValue = Status.Ready; "
+     "if (statusValue == Status.Ready) { return pointOwner.xValue; } return 0; }"}
 };
 
 static const void *resolve(void *context, const void *requester, const char *name) {

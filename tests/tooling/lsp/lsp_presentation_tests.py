@@ -21,15 +21,15 @@ void main() {
     // Unicode ☃ and { in comments
     /* comment
        } keep indentation */
-    int64 v_café = 42;
-    string v_text = `first
+    int64 café = 42;
+    string textValue2 = `first
    second {x}`;
-    print(`🌍 ${v_café}`);
-    /* \U0001f30d */ if (v_café == 42) {
-        print(v_text);
+    print(`🌍 ${café}`);
+    /* \U0001f30d */ if (café == 42) {
+        print(textValue2);
     }
 }""".replace("\n", "\r\n")
-MESSY = SOURCE.replace("    int64", "\tint64").replace("        print(v_text);", "print(v_text);   ")
+MESSY = SOURCE.replace("    int64", "\tint64").replace("        print(textValue2);", "print(textValue2);   ")
 
 
 def probe(cc, root, flags):
@@ -128,8 +128,8 @@ def exercise(exe, root):
         assert request("formatting", options={})["result"] == []
         spans, resolved = tokens(SOURCE)
         assert resolved == original
-        at = position(SOURCE, "if (v_café", 4)
-        assert (at["line"], at["character"], 6, "variable", 0) in spans, spans
+        at = position(SOURCE, "if (café", 4)
+        assert (at["line"], at["character"], len("café"), "variable", 0) in spans, spans
         whole = {"start": {"line": 0, "character": 0}, "end": {"line": len(SOURCE.splitlines())-1, "character": 1}}
         hints = request("inlayHint", range=whole)["result"]
         assert any(item["label"] == ": int64" for item in hints), hints

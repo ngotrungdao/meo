@@ -1,7 +1,7 @@
 import std.console as io;
 
-void print(int64 v_value) {
-    io.print(v_value + 1);
+void print(int64 valueData) {
+    io.print(valueData + 1);
 }
 
 void main() {

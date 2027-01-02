@@ -16,10 +16,10 @@ from tests.support.test_support import build_windows_executable, run_command, sw
 
 
 API = """
-extern "C" atomic_safe c_out string sampleBuild(c_in string v_input, int64 v_mode);
+extern "C" atomic_safe c_out string sampleBuild(c_in string inputValue, int64 modeValue);
 extern "C" c_out string sampleEmpty();
-public string build(string v_input, int64 v_mode) {
-    unsafe { return sampleBuild(v_input, v_mode); }
+public string build(string inputValue, int64 modeValue) {
+    unsafe { return sampleBuild(inputValue, modeValue); }
 }
 public string empty() { unsafe { return sampleEmpty(); } }
 """
@@ -54,9 +54,9 @@ void sampleBuild(const struct meo_string_sink *s, struct meo_utf8_view input, in
 """
 CLIENT = '''exception Wrong {}
 void main() {
-    string v_text = p.build("猫", 0);
-    if (p.empty() != "" || v_text != "猫é" ||
-        p.build(v_text, 0) != "猫éé" || p.build("", 6).byteLength() != 4) { throw Wrong(); }
+    string textValue2 = p.build("猫", 0);
+    if (p.empty() != "" || textValue2 != "猫é" ||
+        p.build(textValue2, 0) != "猫éé" || p.build("", 6).byteLength() != 4) { throw Wrong(); }
 }'''
 
 
@@ -110,22 +110,22 @@ void main() { if (p.version() != 7) { throw Wrong(); } }""", ["writer"], "applic
 exception Failed {}
 int64 later() { throw Failed(); }
 void main() {
-    string v_old = build("saved", 0);
-    int64 v_mode = 1;
-    while (v_mode <= 5) {
-        if (v_mode != 3 && v_mode != 4) {
-            try { v_old = build("prefix", v_mode); throw Wrong(); }
-            catch (OutOfMemoryException v_error) {
-                if (v_old != "savedé") { throw Wrong(); }
+    string oldValue = build("saved", 0);
+    int64 modeValue = 1;
+    while (modeValue <= 5) {
+        if (modeValue != 3 && modeValue != 4) {
+            try { oldValue = build("prefix", modeValue); throw Wrong(); }
+            catch (OutOfMemoryException errorValue) {
+                if (oldValue != "savedé") { throw Wrong(); }
             }
         }
-        v_mode = v_mode + 1;
+        modeValue = modeValue + 1;
     }
     // Reuse the previous heap result as the input to its own replacement.
-    v_old = build(v_old, 0);
-    try { unsafe { v_old = sampleBuild(build("abc", 0), later()); } }
-    catch (Failed v_later) {
-        if (v_old != "savedéé" || build("ok", 0) != "oké") { throw Wrong(); }
+    oldValue = build(oldValue, 0);
+    try { unsafe { oldValue = sampleBuild(build("abc", 0), later()); } }
+    catch (Failed laterValue) {
+        if (oldValue != "savedéé" || build("ok", 0) != "oké") { throw Wrong(); }
         return;
     }
     throw Wrong();
@@ -138,7 +138,7 @@ void main() {
     source.write_text(API.replace('public ', '') + 'void main() {}')
     run(root, *emit)
     assert "meo_sink_open" not in output.read_text()
-    source.write_text('extern "C" c_out string bad(c_inout int64 v_x); void main() {}')
+    source.write_text('extern "C" c_out string bad(c_inout int64 xValue); void main() {}')
     run(root, *emit, error="c_out string requires scalar")
     source.write_text(API.replace("public ", "") + "void main() { sampleEmpty(); }")
     run(root, *emit, error="requires an unsafe block")

@@ -1,46 +1,47 @@
-import std.console { print }; class Node { string v_text; Node e_child; }
+import std.console { print }; class Node { string textValue2; }
+class Root extends Node { embed Node childData = new Node(); }
 
-string rename(Node w_node) {
-    w_node?.v_text = `new:${7}`;
-    return w_node?.v_text ?? "missing";
+string rename(weak Node nodeView) {
+    nodeView?.textValue2 = `new:${7}`;
+    return nodeView?.textValue2 ?? "missing";
 }
 
-string combine(string v_left, string v_right) {
-    v_left = `${v_left}|${v_right}`;
-    return v_left;
+string combine(string leftValue, string rightValue) {
+    leftValue = `${leftValue}|${rightValue}`;
+    return leftValue;
 }
 
-string remove_child(Node w_parent) {
-    w_parent?.e_child = null;
+string remove_child(weak Root parentView) {
+    parentView?.childData = new Node();
     return `discard ${123}`;
 }
 
 void main() {
-    string v_empty;
-    print(v_empty == "");
-    Node s_root = new Node();
-    Node w_root = s_root;
-    s_root.v_text = `old:${5}`;
-    string v_copy = s_root.v_text;
-    print(combine(s_root.v_text, rename(w_root)));
-    v_copy = v_copy;
-    print(v_copy);
-    if (v_copy == "old:5" && combine("a", "b") == "a|b") {
-        print(s_root.v_text);
+    string emptyValue;
+    print(emptyValue == "");
+    own Root rootOwner = new Root();
+    weak Root rootView = &rootOwner;
+    rootOwner.textValue2 = `old:${5}`;
+    string copyValue = rootOwner.textValue2;
+    print(combine(rootOwner.textValue2, rename(rootView)));
+    copyValue = copyValue;
+    print(copyValue);
+    if (copyValue == "old:5" && combine("a", "b") == "a|b") {
+        print(rootOwner.textValue2);
     }
-    s_root.e_child = new Node();
-    Node w_child = s_root.e_child;
-    w_child?.v_text = `child:${7}`;
-    w_child?.v_text = remove_child(w_root);
-    print(w_child?.v_text ?? "gone");
-    string v_long = `1234567890123456789012345678901${v_copy}${true}`;
-    print(v_long);
+    rootOwner.childData = new Node();
+    weak Node childView = &rootOwner.childData;
+    childView?.textValue2 = `child:${7}`;
+    childView?.textValue2 = remove_child(rootView);
+    print(childView?.textValue2 ?? "gone");
+    string longValue = `1234567890123456789012345678901${copyValue}${true}`;
+    print(longValue);
     print("ế" == "ế");
-    int64 v_index;
-    while (v_index < 3) {
-        v_index = v_index + 1;
-        string v_iteration = `iteration:${v_index}`;
-        if (v_index == 1) { continue; }
-        if (v_index == 2) { break; }
+    int64 indexValue;
+    while (indexValue < 3) {
+        indexValue = indexValue + 1;
+        string iterationValue = `iteration:${indexValue}`;
+        if (indexValue == 1) { continue; }
+        if (indexValue == 2) { break; }
     }
 }

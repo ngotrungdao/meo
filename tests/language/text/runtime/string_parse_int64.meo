@@ -1,26 +1,28 @@
+import std.text as parsing;
 exception CheckFailed {}
-void check(bool v_ok) {
-    if (!v_ok) { throw CheckFailed(); }
+void check(bool okValue) {
+    if (!okValue) { throw CheckFailed(); }
 }
 
 void main() {
-    check(("0".tryParseInt64() ?? 1) == 0);
-    check(("-0".tryParseInt64() ?? 1) == 0);
-    check(("+00042".tryParseInt64() ?? 0) == 42);
-    check(("-123".tryParseInt64() ?? 0) == -123);
-    check(("9223372036854775807".tryParseInt64() ?? 0) == 9223372036854775807);
-    check(("-9223372036854775808".tryParseInt64() ?? 0) == (-9223372036854775807 - 1));
-    check(("0009223372036854775807".tryParseInt64() ?? 0) == 9223372036854775807);
-    check("9223372036854775808".tryParseInt64() == null);
-    check("-9223372036854775809".tryParseInt64() == null);
-    check("999999999999999999999999999999".tryParseInt64() == null);
-    check("".tryParseInt64() == null);
-    check("+".tryParseInt64() == null && "-".tryParseInt64() == null);
-    check(" 12".tryParseInt64() == null && "12 ".tryParseInt64() == null);
-    check("1 2".tryParseInt64() == null && "--1".tryParseInt64() == null);
-    check("12x".tryParseInt64() == null && "1.0".tryParseInt64() == null);
-    check("0x10".tryParseInt64() == null && "1_0".tryParseInt64() == null);
-    check("１２".tryParseInt64() == null);
-    int64? v_result = "42".tryParseInt64();
-    check(v_result != null && (v_result ?? 0) == 42);
+    parsing.ParseInt64Result zero = parsing.tryParseInt64("0");
+    check(zero.success && zero.value == 0);
+    check((parsing.tryParseInt64("-0").value) == 0);
+    check((parsing.tryParseInt64("+00042").value) == 42);
+    check((parsing.tryParseInt64("-123").value) == -123);
+    check((parsing.tryParseInt64("9223372036854775807").value) == 9223372036854775807);
+    check((parsing.tryParseInt64("-9223372036854775808").value) == (-9223372036854775807 - 1));
+    check((parsing.tryParseInt64("0009223372036854775807").value) == 9223372036854775807);
+    check(!parsing.tryParseInt64("9223372036854775808").success);
+    check(!parsing.tryParseInt64("-9223372036854775809").success);
+    check(!parsing.tryParseInt64("999999999999999999999999999999").success);
+    check(!parsing.tryParseInt64("").success);
+    check(!parsing.tryParseInt64("+").success && !parsing.tryParseInt64("-").success);
+    check(!parsing.tryParseInt64(" 12").success && !parsing.tryParseInt64("12 ").success);
+    check(!parsing.tryParseInt64("1 2").success && !parsing.tryParseInt64("--1").success);
+    check(!parsing.tryParseInt64("12x").success && !parsing.tryParseInt64("1.0").success);
+    check(!parsing.tryParseInt64("0x10").success && !parsing.tryParseInt64("1_0").success);
+    check(!parsing.tryParseInt64("１２").success);
+    parsing.ParseInt64Result resultValue = parsing.tryParseInt64("42");
+    check(resultValue.success && resultValue.value == 42);
 }

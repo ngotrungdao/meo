@@ -8,46 +8,46 @@ exception Failed {}
 
 void main() {
     // A caller can reuse a destination without retaining the previous operation.
-    NativeBuffer s_input = new NativeBuffer(7);
-    NativeBuffer w_input = s_input;
-    text.encodeUtf8("one two", w_input, 0);
-    text.Token s_word = new text.Token();
-    text.Token w_word = s_word;
-    if (!text.scanWord(w_input, 0, 3, w_word) || s_word.v_text != "one" || s_word.v_next != 3) {
+    own NativeBuffer inputOwner = new NativeBuffer(7);
+    weak NativeBuffer inputView = inputOwner;
+    text.encodeUtf8("one two", inputView, 0);
+    own text.Token wordOwner = new text.Token();
+    weak text.Token word = &wordOwner;
+    if (!text.scanWord(inputView, 0, 3, word) || wordOwner.textValue2 != "one" || wordOwner.nextValue != 3) {
         throw Failed();
     }
-    if (!text.scanWord(w_input, s_word.v_next, 3, w_word) || s_word.v_text != "two") { throw Failed(); }
-    if (text.scanWord(w_input, s_word.v_next, 3, w_word) || s_word.v_next != 7) { throw Failed(); }
-    try { text.scanWord(w_input, 0, 1, w_word); throw Failed(); }
-    catch (text.TextError v_limit) { if (s_word.v_text != "two" || s_word.v_next != 7) { throw Failed(); } }
+    if (!text.scanWord(inputView, wordOwner.nextValue, 3, word) || wordOwner.textValue2 != "two") { throw Failed(); }
+    if (text.scanWord(inputView, wordOwner.nextValue, 3, word) || wordOwner.nextValue != 7) { throw Failed(); }
+    try { text.scanWord(inputView, 0, 1, word); throw Failed(); }
+    catch (text.TextError limitValue) { if (wordOwner.textValue2 != "two" || wordOwner.nextValue != 7) { throw Failed(); } }
 
-    builder.Line s_line = new builder.Line();
-    builder.Line w_line = s_line;
-    if (!builder.scanLine(w_input, 0, 3, true, w_line)) { throw Failed(); }
-    if (builder.scanLine(w_input, 4, 7, false, w_line) || s_line.v_text != "one") { throw Failed(); }
+    own builder.Line line = new builder.Line();
+    weak builder.Line lineView = &line;
+    if (!builder.scanLine(inputView, 0, 3, true, lineView)) { throw Failed(); }
+    if (builder.scanLine(inputView, 4, 7, false, lineView) || line.textValue2 != "one") { throw Failed(); }
 
-    filesystem.FileInfo s_info = new filesystem.FileInfo();
-    filesystem.FileInfo w_info = s_info;
-    filesystem.info(".", w_info);
-    if (s_info.v_kind != filesystem.PathKind.Directory) { throw Failed(); }
-    filesystem.info("absent", w_info);
-    if (s_info.v_exists || s_info.v_kind != filesystem.PathKind.Missing || s_info.v_size != -1) { throw Failed(); }
-    filesystem.FileInfo w_expired = null;
+    own filesystem.FileInfo infoOwner = new filesystem.FileInfo();
+    weak filesystem.FileInfo infoView = &infoOwner;
+    filesystem.info(".", infoView);
+    if (infoOwner.kindValue != filesystem.PathKind.Directory) { throw Failed(); }
+    filesystem.info("absent", infoView);
+    if (infoOwner.existsValue || infoOwner.kindValue != filesystem.PathKind.Missing || infoOwner.sizeValue != -1) { throw Failed(); }
+    weak filesystem.FileInfo expiredView = null;
     {
-        filesystem.FileInfo s_temp = new filesystem.FileInfo();
-        w_expired = s_temp;
+        own filesystem.FileInfo temp = new filesystem.FileInfo();
+        expiredView = &temp;
     }
-    try { filesystem.info(".", w_expired); throw Failed(); }
-    catch (filesystem.FileError v_error) { if (v_error.v_operation != "destination") { throw Failed(); } }
+    try { filesystem.info(".", expiredView); throw Failed(); }
+    catch (filesystem.FileError errorValue) { if (errorValue.operationValue != "destination") { throw Failed(); } }
 
     // Read the complete source date before updating a shared destination.
-    time.DateTime s_when = new time.DateTime(1969, 12, 31, 23, 59, 59, 999, 0);
-    time.DateTime w_when = s_when;
-    if (time.timestamp(w_when) != -1) { throw Failed(); }
-    time.atOffset(-1, 330, w_when);
-    if (s_when.v_day != 1 || s_when.v_hour != 5 || s_when.v_minute != 29 ||
-        s_when.v_offsetMinutes != 330 || time.timestamp(w_when) != -1) { throw Failed(); }
-    time.addDays(w_when, -1, w_when);
-    if (s_when.v_year != 1969 || s_when.v_month != 12 || s_when.v_day != 31) { throw Failed(); }
+    own time.DateTime when = new time.DateTime(1969, 12, 31, 23, 59, 59, 999, 0);
+    weak time.DateTime whenView = &when;
+    if (time.timestamp(whenView) != -1) { throw Failed(); }
+    time.atOffset(-1, 330, whenView);
+    if (when.dayValue != 1 || when.hour != 5 || when.minuteValue != 29 ||
+        when.offsetMinutes != 330 || time.timestamp(whenView) != -1) { throw Failed(); }
+    time.addDays(whenView, -1, whenView);
+    if (when.yearValue != 1969 || when.month != 12 || when.dayValue != 31) { throw Failed(); }
     print(42);
 }

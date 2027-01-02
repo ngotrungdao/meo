@@ -1,12 +1,12 @@
 alias Action = void Function();
 class Parent { virtual void work() {} }
 class Child extends Parent { override void work() { yield(); } }
-void invoke(Parent w_item) {
-    Action v_run = w_item?.work;
-    try {} finally { v_run(); }
+void invoke(weak Parent itemView) {
+    Action run = itemView?.work;
+    try {} finally { run(); }
 }
 void main() {
-    Child s_item = new Child();
-    Child w_ref_item = s_item;
-    invoke(w_ref_item);
+    own Child itemOwner = new Child();
+    weak Child ref_item = &itemOwner;
+    invoke(ref_item);
 }

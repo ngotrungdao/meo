@@ -1,51 +1,51 @@
 import std.console { print }; class Registry {
-    static bool v_reenter = false;
-    static int64 v_marker = Registry.s_root.v_value;
-    static Node s_root = new Node();
+    static bool reenter = false;
+    static int64 markerValue = Registry.rootOwner.valueData;
+    static own Node rootOwner = new Node();
 }
 
 class Node {
-    int64 v_value;
+    int64 valueData;
 
     constructor() {
-        if (Registry.v_reenter) {
-            Registry.v_marker = Registry.v_marker + 1;
+        if (Registry.reenter) {
+            Registry.markerValue = Registry.markerValue + 1;
         }
     }
 }
 
 class Fallback {
-    static int64 v_value = initialize();
+    static int64 valueData = initialize();
 }
 
 int64 initialize() {
     try {
-        return Fallback.v_value;
-    } catch (CircularInitializationException v_error) {
+        return Fallback.valueData;
+    } catch (CircularInitializationException errorValue) {
         print("fallback");
         return 42;
     }
 }
 
 void main() {
-    Registry.v_reenter = true;
+    Registry.reenter = true;
     try {
-        print(Registry.s_root.v_value);
-    } catch (CircularInitializationException v_cycle) {
+        print(Registry.rootOwner.valueData);
+    } catch (CircularInitializationException cycleValue) {
         print("cycle");
     } finally {
         print("cleanup");
     }
     try {
-        print(Registry.v_marker);
-    } catch (InitializationException v_failed) {
+        print(Registry.markerValue);
+    } catch (InitializationException failedValue) {
         print("marker failed");
     }
     try {
-        print(Registry.s_root.v_value);
-    } catch (InitializationException v_root) {
+        print(Registry.rootOwner.valueData);
+    } catch (InitializationException rootValue) {
         print("root failed");
     }
-    print(Fallback.v_value);
-    print(Fallback.v_value);
+    print(Fallback.valueData);
+    print(Fallback.valueData);
 }

@@ -1,17 +1,20 @@
-import std.console { print }; class Note {}
+extern "C" void probeTrue();
+extern "C" void probeFalse();
+void observe(bool ok) { unsafe { if (ok) { probeTrue(); } else { probeFalse(); } } }
+ class Note {}
 class Owner<T : object> {
-    T e_note;
-    constructor() { this.e_note = new T(); }
+    embed T noteChild;
+    constructor() { this.noteChild = new T(); }
 }
 
 void main() {
     {
-        Note w_note;
+        weak Note noteView;
         {
-            Owner<Note> s_owner = new Owner<Note>();
-            w_note = s_owner.e_note;
+            own Owner<Note> ownerData = new Owner<Note>();
+            noteView = &ownerData.noteChild;
         }
-        print(w_note == null);
+        observe(noteView == null);
     }
-    Note s_next = new Note();
+    own Note next = new Note();
 }

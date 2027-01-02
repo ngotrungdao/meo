@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** concurrency rules · **Owner:** concurrency
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Resolve a potentially absent non-void weak await. Propagate cancellation and errors independently. Do not retain a weak receiver while waiting. The earlier examples below describe the Phase 47 baseline.
+
 ## Choose a pattern
 
 * [Pipeline](../../examples/concurrency/README.md). A producer task sends

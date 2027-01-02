@@ -2,26 +2,33 @@ module opt;
 
 enum Mode : int8 { Slow = -1, Fast = 2 }
 flags Rights : uint8 { Read, Write }
+record MaybeInt32 { bool present; int32 value; }
+record MaybeString { bool present; string value; }
+record MaybeRow { bool present; Row value; }
+record MaybeMode { bool present; Mode value; }
+record MaybeRights { bool present; Rights value; }
+record MaybeChar4 { bool present; char4 value; }
+
 record Row {
-    string v_name;
-    List<int32?> e_marks;
+    string nameValue;
+    embed List<MaybeInt32> marks;
 }
 record Batch {
-    Map<string?, Row?> e_rows;
-    Set<string?> e_tags;
-    List<Mode?> e_modes;
-    List<Rights?> e_rights;
-    List<char4?> e_letters;
+    embed Map<MaybeString, MaybeRow> rows;
+    embed Set<MaybeString> tagsChild;
+    embed List<MaybeMode> modes;
+    embed List<MaybeRights> rights;
+    embed List<MaybeChar4> lettersChild;
 }
 
-export "C" Batch snapshot(c_in Batch v_input) { return v_input; }
+export "C" Batch snapshot(c_in Batch inputValue) { return inputValue; }
 
-export "C" void copy(c_array List<Row?> w_rows, c_array List<string?> w_names,
-                     c_array_out List<Row?> w_rowsOut, c_array_out List<string?> w_namesOut) {
-    for (Row? v_row in w_rows) {
-        w_rowsOut?.add(v_row);
+export "C" void copy(c_array weak List<MaybeRow> rowsView, c_array weak List<MaybeString> namesView,
+                     c_array_out weak List<MaybeRow> rowsOut, c_array_out weak List<MaybeString> namesOut) {
+    for (MaybeRow rowValue in rowsView) {
+        rowsOut?.add(rowValue);
     }
-    for (string? v_name in w_names) {
-        w_namesOut?.add(v_name);
+    for (MaybeString nameValue in namesView) {
+        namesOut?.add(nameValue);
     }
 }

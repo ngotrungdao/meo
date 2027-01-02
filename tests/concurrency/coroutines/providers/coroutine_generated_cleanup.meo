@@ -1,46 +1,46 @@
 import std.console { print }; exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
-extern "C" int64 meo_probe_checked(int64 v_stage);
+extern "C" int64 meo_probe_checked(int64 stage);
 extern "C" int64 meo_probe_secondary();
-extern "C" void meo_probe_event(int64 v_event);
+extern "C" void meo_probe_event(int64 eventValue);
 
 int64 nested_cleanup() {
-    int64 v_status = 0;
-    int64 v_cleanup_status = 0;
-    int64 v_secondary = 0;
+    int64 statusValue = 0;
+    int64 cleanup_status = 0;
+    int64 secondary = 0;
     try {
         try {
             unsafe {
-                v_status = meo_probe_checked(0);
+                statusValue = meo_probe_checked(0);
             }
-            if (v_status != 0) {
-                return v_status;
+            if (statusValue != 0) {
+                return statusValue;
             }
             throw Failure(42);
         } finally {
             unsafe {
                 meo_probe_event(1);
-                v_cleanup_status = meo_probe_checked(1);
+                cleanup_status = meo_probe_checked(1);
             }
-            if (v_cleanup_status != 0) {
-                v_status = v_cleanup_status;
+            if (cleanup_status != 0) {
+                statusValue = cleanup_status;
             }
             unsafe {
-                v_secondary = meo_probe_secondary();
+                secondary = meo_probe_secondary();
             }
-            if (v_secondary != 0 && v_status == 0) {
+            if (secondary != 0 && statusValue == 0) {
                 throw Failure(77);
             }
         }
-    } catch (Failure v_error) {
+    } catch (Failure errorValue) {
         unsafe {
             meo_probe_event(3);
         }
-        if (v_status == 0) {
+        if (statusValue == 0) {
             unsafe {
-                meo_probe_event(v_error.v_code);
+                meo_probe_event(errorValue.codeValue);
             }
         }
     } finally {
@@ -48,19 +48,19 @@ int64 nested_cleanup() {
             meo_probe_event(2);
         }
     }
-    return v_status;
+    return statusValue;
 }
 
 string managed_return() {
-    int64 v_secondary = 0;
+    int64 secondary = 0;
     try {
         return "allocated" + " value";
     } finally {
         unsafe {
             meo_probe_event(4);
-            v_secondary = meo_probe_secondary();
+            secondary = meo_probe_secondary();
         }
-        if (v_secondary != 0) {
+        if (secondary != 0) {
             throw Failure(77);
         }
     }
@@ -70,7 +70,7 @@ void main() {
     print(nested_cleanup());
     try {
         print(managed_return());
-    } catch (Failure v_error) {
-        print(v_error.v_code);
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue);
     }
 }

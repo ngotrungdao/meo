@@ -1,37 +1,37 @@
 import std.console { print }; class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
-class Box { Dog e_item; }
-string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }
-string describe(Animal w_pet) {
-    switch (w_pet) {
-        case is Dog w_match: break;
+class Box { embed Dog itemChild = new Dog(); }
+string read<T : Dog>(weak T petView) { return petView?.name() ?? "expired"; }
+string describe(weak Animal petView) {
+    switch (petView) {
+        case is weak Dog matchView: break;
         default: return "other";
     }
-    return read(w_pet);
+    return read(petView);
 }
-string choose(Animal w_pet) {
-    return switch (w_pet) {
-        case is Dog w_dog => read(w_pet) + read(w_dog),
+string choose(weak Animal petView) {
+    return switch (petView) {
+        case is weak Dog dogView => read(petView) + read(dogView),
         default => "other"
     };
 }
 void main() {
-    Box s_box = new Box();
-    s_box.e_item = new Dog();
-    Animal w_pet = s_box.e_item;
-    print(describe(w_pet));
-    print(choose(w_pet));
-    switch (w_pet is Dog) {
+    own Box boxOwner = new Box();
+    boxOwner.itemChild = new Dog();
+    weak Animal petView = &boxOwner.itemChild;
+    print(describe(petView));
+    print(choose(petView));
+    switch (petView is Dog) {
         case false: return;
-        default: print(read(w_pet));
+        default: print(read(petView));
     }
-    switch (w_pet) {
-        case is Dog w_saved:
-            s_box.e_item = null;
-            print(read(w_saved));
-            print(read(w_pet));
+    switch (petView) {
+        case is weak Dog saved:
+            boxOwner.itemChild = new Dog();
+            print(read(saved));
+            print(read(petView));
         default: return;
     }
-    print(describe(w_pet));
-    print(choose(w_pet));
+    print(describe(petView));
+    print(choose(petView));
 }

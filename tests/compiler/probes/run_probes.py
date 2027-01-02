@@ -31,29 +31,30 @@ def check_flow_depth(compiler, scratch):
     with tempfile.TemporaryDirectory(dir=scratch) as root:
         source = Path(root) / "deep.meo"
         command = [compiler, "--emit-c", source, "deep.c"]
-        guard = 'if (v_x == null) { return "empty"; }'
+        guard = 'if (xValue == null) { return "empty"; }'
         body = guard
         for _ in range(70):
-            body = f"if (v_choose) {{ {body} }} else {{ {guard} }}"
-        source.write_text("import std.console { print }; T copy<T : value>(T v_input) { return v_input; } "
-                          "string check(string? v_x, bool v_choose) { " + body +
-                          " return copy(v_x); } void main() { print(check(null, false)); }")
+            body = f"if (choose) {{ {body} }} else {{ {guard} }}"
+        source.write_text("import std.console { print }; T copy<T : value>(T inputValue) { return inputValue; } "
+                          "class Text { string valueData; } string check(weak Text xValue, bool choose) { " + body +
+                          " return copy(xValue?.valueData ?? \"empty\"); } void main() { print(check(null, false)); }")
         status, text = run_command(command, root)
         if status:
             raise RuntimeError(f"Nested guard inference failed: {text}")
 
         # Reverse order propagates only one lost proof per loop iteration.
         for count in (8, 32, 64):
-            lines = ["void main() {"]
+            lines = ["class Base {} class Child extends Base { int64 valueData; }",
+                     "void main() { own Child owner = new Child();"]
             for i in range(count):
-                lines.append(f"int64? v_x{i} = 1; if (v_x{i} == null) {{ return; }}")
-            lines.append(f"while (true) {{ int64 v_copy = v_x{count - 1};")
+                lines.append(f"weak Base xValue{i} = &owner; if (!(xValue{i} is Child)) {{ return; }}")
+            lines.append(f"while (true) {{ int64 copyValue = xValue{count - 1}?.valueData ?? 0;")
             for i in reversed(range(1, count)):
-                lines.append(f"if (v_x{i - 1} == null) {{ v_x{i} = null; }}")
-            lines.append("v_x0 = null; } }")
+                lines.append(f"if (xValue{i - 1} == null) {{ xValue{i} = null; }}")
+            lines.append("xValue0 = null; } }")
             source.write_text("\n".join(lines))
             status, text = run_command(command, root)
-            if not status or "expected non-null int64" not in text:
+            if not status or "valueData" not in text or "field" not in text:
                 raise RuntimeError(f"Loop lost an invalidation at depth {count}: {text}")
     print("PASS nested guard inference and loop convergence", flush=True)
 

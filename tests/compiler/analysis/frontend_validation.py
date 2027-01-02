@@ -5,58 +5,58 @@ import subprocess
 
 CASES = {
     "assignment": [
-        ("v_missing = 1;", "unknown variable"),
-        ("int64 v_x = 2;\nv_x ??= 3;\nmissing();", "conditional assignment requires"),
-        ("int64? v_n = null;\nv_n ??= 1;", None),
-        ("int64 v_n = 0;\nv_n ??= 1;", "conditional assignment requires"),
-        ("List<int64> s_a = new List<int64>();\ns_a[0] ??= 1;", "conditional assignment requires"),
+        ("missingValue = 1;", "unknown variable"),
+        ("int64 xValue = 2;\nxValue ??= 3;\nmissing();", "conditional assignment requires"),
+        ("own Map<int64,int64> items = new Map<int64,int64>();\nint64 nValue = items[1] ?? 1;", None),
+        ("int64 nValue = 0;\nnValue ??= 1;", "conditional assignment requires"),
+        ("own List<int64> aOwner = new List<int64>();\naOwner[0] ??= 1;", "conditional assignment requires"),
     ],
     "expression": [
-        ("int64 v_x = v_missing;", "unknown variable"),
-        ("int64? v_x = null;\nint64 v_y = v_x;", "expected non-null"),
-        ("int64? v_x = null;\nint64? v_y = v_x;", None),
-        ('int8 v_x = 1;\nint8 v_y = v_x;', None),
-        ('string v_x = "x";\nint64 v_y = v_x;', "expected"),
-        ('int64 v_x = "x";\nmissing();', "expected"),
-        ('int64 bad() { return "x"; }@int64 v_x = bad();', "expected"),
+        ("int64 xValue = missingValue;", "unknown variable"),
+        ("own Map<int64,int64> items = new Map<int64,int64>();\nint64 yValue = items[0];", "expected non-null"),
+        ("own Map<int64,int64> items = new Map<int64,int64>();\nint64 yValue = items[0] ?? 0;", None),
+        ('int8 xValue = 1;\nint8 yValue = xValue;', None),
+        ('string xValue = "x";\nint64 yValue = xValue;', "expected"),
+        ('int64 xValue = "x";\nmissing();', "expected"),
+        ('int64 bad() { return "x"; }@int64 xValue = bad();', "expected"),
     ],
     "conversion": [
-        ("int64 v_x = 1;\nint8 v_y = v_x.toInt8();", None),
-        ("int64 v_x = 1;\nint8 v_y = v_x.toInt8(1);", "numeric conversion"),
+        ("int64 xValue = 1;\nint8 yValue = xValue.toInt8();", None),
+        ("int64 xValue = 1;\nint8 yValue = xValue.toInt8(1);", "numeric conversion"),
     ],
     "constructor": [
-        ("class Pair { int64 v_n; constructor(int64 v_n) { this.v_n = v_n; } }@Pair s_p = new Pair(1);", None),
-        ("class Pair { int64 v_n; constructor(int64 v_n) { this.v_n = v_n; } }@Pair s_p = new Pair();", "argument"),
-        ("class Pair { int64 v_n; constructor(int64 v_n) { this.v_n = v_n; } }@Pair s_p = new Pair(1, 2);", "argument"),
-        ("class Box { int64 v_n; }@Box s_b = new Box(1);", "expects no arguments"),
+        ("class Pair { int64 nValue; constructor(int64 nValue) { this.nValue = nValue; } }@own Pair pOwner = new Pair(1);", None),
+        ("class Pair { int64 nValue; constructor(int64 nValue) { this.nValue = nValue; } }@own Pair pOwner = new Pair();", "argument"),
+        ("class Pair { int64 nValue; constructor(int64 nValue) { this.nValue = nValue; } }@own Pair pOwner = new Pair(1, 2);", "argument"),
+        ("class Box { int64 nValue; }@own Box bOwner = new Box(1);", "expects no arguments"),
     ],
     "field": [
-        ("class Box { int64 v_n; }@Box s_b = new Box();\ns_b.v_n = 2;", None),
-        ("class Box { int64 v_n; }@Box s_b = new Box();\ns_b.v_missing = 2;", "field"),
-        ('class Box { int64 v_n; }@Box s_b = new Box();\ns_b.v_n = "x";', "expected"),
+        ("class Box { int64 nValue; }@own Box bOwner = new Box();\nbOwner.nValue = 2;", None),
+        ("class Box { int64 nValue; }@own Box bOwner = new Box();\nbOwner.missingValue = 2;", "field"),
+        ('class Box { int64 nValue; }@own Box bOwner = new Box();\nbOwner.nValue = "x";', "expected"),
     ],
     "call": [
         ("void f() {}@f();", None),
         ("missing();", "unknown callable"),
-        ("int64 v_n = 1;\nv_n();", "not callable"),
+        ("int64 nValue = 1;\nnValue();", "not callable"),
     ],
     "parameter": [
-        ("alias Apply = int64 Function(int64); int64 f(int64 v_x) { return v_x; }@"
-         "Apply v_f = f;\nv_f(1);", None),
-        ("alias Apply = int64 Function(int64); int64 f(int64 v_x) { return v_x; }@"
-         "Apply v_f = f;\nv_f();", "callable argument count"),
-        ("alias Apply = int64 Function(int64); int64 f(int64 v_x) { return v_x; }@"
-         "Apply v_f = f;\nv_f(v_x = 1);", "do not have names"),
-        ("int64 f(int64 v_x) { return v_x; }@int64 v_n = f(2);", None),
-        ('int64 f(int64 v_x) { return v_x; }@int64 v_n = f("x");', "expected"),
-        ("int64 f(int64 v_x) { return v_x; }@int64 v_n = f();", "argument"),
+        ("alias Apply = int64 Function(int64); int64 f(int64 xValue) { return xValue; }@"
+         "Apply callback = f;\ncallback(1);", None),
+        ("alias Apply = int64 Function(int64); int64 f(int64 xValue) { return xValue; }@"
+         "Apply callback = f;\ncallback();", "callable argument count"),
+        ("alias Apply = int64 Function(int64); int64 f(int64 xValue) { return xValue; }@"
+         "Apply callback = f;\ncallback(xValue = 1);", "do not have names"),
+        ("int64 f(int64 xValue) { return xValue; }@int64 nValue = f(2);", None),
+        ('int64 f(int64 xValue) { return xValue; }@int64 nValue = f("x");', "expected"),
+        ("int64 f(int64 xValue) { return xValue; }@int64 nValue = f();", "argument"),
     ],
     "collection": [
-        ("List<int64> s_a = new List<int64>();\ns_a.add(2);", None),
-        ("List<int64> s_a = new List<int64>();\ns_a.reserve();", "reserve expects"),
-        ("List<int64> s_a = new List<int64>();\ns_a.count(1);", "expects no arguments"),
-        ("List<int64> s_a = new List<int64>();\ns_a.add();", "expects one argument"),
-        ('Map<string,int64> s_m = new Map<string,int64>();\ns_m.insert("a");', "expects 2"),
+        ("own List<int64> aOwner = new List<int64>();\naOwner.add(2);", None),
+        ("own List<int64> aOwner = new List<int64>();\naOwner.reserve();", "reserve expects"),
+        ("own List<int64> aOwner = new List<int64>();\naOwner.count(1);", "expects no arguments"),
+        ("own List<int64> aOwner = new List<int64>();\naOwner.add();", "expects one argument"),
+        ('own Map<string,int64> m = new Map<string,int64>();\nm.insert("a");', "expects 2"),
     ],
 }
 

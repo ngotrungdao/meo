@@ -1,21 +1,24 @@
-import std.console { print }; class Leaf {}
-class Root { Leaf e_leaf; }
+extern "C" void probeTrue();
+extern "C" void probeFalse();
+extern "C" void probeCaught();
+extern "C" void probeDone();
+class Leaf {}
+class Root { embed Leaf leafChild = new Leaf(); }
 
 void main() {
-    Leaf w_observer;
+    weak Leaf observerView;
     try {
         try {
-            Root s_root = new Root();
-            s_root.e_leaf = new Leaf();
-            w_observer = s_root.e_leaf;
-            print(w_observer != null);
-            Leaf s_failed = new Leaf();
+            own Root rootOwner = new Root();
+            observerView = &rootOwner.leafChild;
+            if (observerView != null) { unsafe { probeTrue(); } } else { unsafe { probeFalse(); } }
+            own Leaf failedOwner = new Leaf();
         } finally {
-            print(w_observer == null);
+            if (observerView == null) { unsafe { probeTrue(); } } else { unsafe { probeFalse(); } }
         }
-    } catch (OutOfMemoryException v_error) {
-        print("caught");
+    } catch (OutOfMemoryException errorValue) {
+        unsafe { probeCaught(); }
     } finally {
-        print("done");
+        unsafe { probeDone(); }
     }
 }

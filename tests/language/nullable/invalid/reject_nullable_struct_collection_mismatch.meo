@@ -1,6 +1,6 @@
-void inspect<T : unmanaged>(List<T?> w_items) {}
+void inspect<T : unmanaged>(weak List<T?> itemsView) {}
 void main() {
-    List<int64> s_items = new List<int64>();
-    List<int64> w_ref_items = s_items;
-    inspect<int64>(w_ref_items);
+    own List<int64> items = new List<int64>();
+    weak List<int64> ref_items = &items;
+    inspect<int64>(ref_items);
 }

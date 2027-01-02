@@ -114,9 +114,9 @@ def main():
                 raise RuntimeError(f"Expected pointer rejection '{case['Error']}': {text}")
 
         for program, header_text, message in (
-            ('extern "C" int64 native_bytes(cstring v_text); void main() { unsafe { native_bytes("x"); } }',
+            ('extern "C" int64 native_bytes(cstring textValue2); void main() { unsafe { native_bytes("x"); } }',
              "#include <stdint.h>\nint64_t native_bytes(char *);", "Mutable C-string header was not rejected"),
-            ('extern "C" int64 native_check(NativePtr v_pointer); void main() { unsafe { native_check(null); } }',
+            ('extern "C" int64 native_check(NativePtr pointerValue); void main() { unsafe { native_check(null); } }',
              "#include <stdint.h>\nint64_t native_check(int64_t);", "Native pointer header mismatch was not rejected"),
         ):
             source.write_text(program, encoding="utf-8")

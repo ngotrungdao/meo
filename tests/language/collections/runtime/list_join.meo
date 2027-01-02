@@ -1,56 +1,56 @@
-import std.console { print }; class Box { List<string> e_words; }
+import std.console { print }; class Box { embed List<string> wordsChild = new List<string>(); }
 
-string replace_list(Box w_box) {
-    w_box?.e_words = new List<string>();
-    w_box?.e_words?.add("new");
+string replace_list(weak Box boxView) {
+    boxView?.wordsChild = new List<string>();
+    boxView?.wordsChild?.add("new");
     return "discarded" + " separator";
 }
 
-string clear_list(Box w_box) {
-    w_box?.e_words = null;
+string clear_list(weak Box boxView) {
+    boxView?.wordsChild = new List<string>();
     return "unexpected" + " separator";
 }
 
 string build_message() {
-    List<string> s_words = new List<string>();
-    s_words.add("prefix:" + "Bình");
-    s_words.add("Đào");
-    return s_words.join(" · ");
+    own List<string> wordsOwner = new List<string>();
+    wordsOwner.add("prefix:" + "Bình");
+    wordsOwner.add("Đào");
+    return wordsOwner.join(" · ");
 }
 
 void main() {
-    List<string> s_words = new List<string>();
-    print(s_words.join(", ") == "");
-    s_words.add("Bình");
-    print(s_words.join(", ") == "Bình");
-    s_words.add("");
-    s_words.add("An");
-    s_words.add("");
-    print(s_words.join(" · ") == "Bình ·  · An · ");
-    print(s_words.join("") == "BìnhAn");
-    print(s_words.join("😀").codePointCount() == 9);
+    own List<string> wordsOwner = new List<string>();
+    print(wordsOwner.join(", ") == "");
+    wordsOwner.add("Bình");
+    print(wordsOwner.join(", ") == "Bình");
+    wordsOwner.add("");
+    wordsOwner.add("An");
+    wordsOwner.add("");
+    print(wordsOwner.join(" · ") == "Bình ·  · An · ");
+    print(wordsOwner.join("") == "BìnhAn");
+    print(wordsOwner.join("😀").codePointCount() == 9);
 
-    string v_message = build_message();
-    print(v_message == "prefix:Bình · Đào");
-    v_message = s_words.join("|") + v_message;
-    print(v_message.startsWith("Bình||An|"));
+    string messageValue = build_message();
+    print(messageValue == "prefix:Bình · Đào");
+    messageValue = wordsOwner.join("|") + messageValue;
+    print(messageValue.startsWith("Bình||An|"));
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    print(s_box.e_words?.join(clear_list(w_ref_box)) == null);
-    s_box.e_words = new List<string>();
-    print((s_box.e_words?.join(", ") ?? "missing") == "");
-    s_box.e_words?.add("old");
-    List<string> w_words = s_box.e_words;
-    print((w_words?.join(", ") ?? "missing") == "old");
-    print(w_words?.join(replace_list(w_ref_box)) == null);
-    print((s_box.e_words?.join(", ") ?? "missing") == "new");
-    print(w_words?.join(clear_list(w_ref_box)) == null);
-    print((s_box.e_words?.join(", ") ?? "missing") == "new");
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    print((boxOwner.wordsChild?.join(clear_list(ref_box)) ?? "skipped") == "skipped");
+    boxOwner.wordsChild = new List<string>();
+    print((boxOwner.wordsChild?.join(", ") ?? "missing") == "");
+    boxOwner.wordsChild?.add("old");
+    weak List<string> words = &boxOwner.wordsChild;
+    print((words?.join(", ") ?? "missing") == "old");
+    print((words?.join(replace_list(ref_box)) ?? "skipped") == "skipped");
+    print((boxOwner.wordsChild?.join(", ") ?? "missing") == "new");
+    print((words?.join(clear_list(ref_box)) ?? "skipped") == "skipped");
+    print((boxOwner.wordsChild?.join(", ") ?? "missing") == "new");
 
-    List<string> s_long = new List<string>();
-    s_long.add("a".repeat(31));
-    s_long.add("b".repeat(64));
-    s_long.add("c".repeat(128));
-    print(s_long.join("--").byteLength() == 227);
+    own List<string> long = new List<string>();
+    long.add("a".repeat(31));
+    long.add("b".repeat(64));
+    long.add("c".repeat(128));
+    print(long.join("--").byteLength() == 227);
 }

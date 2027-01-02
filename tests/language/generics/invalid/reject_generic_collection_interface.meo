@@ -1,5 +1,5 @@
-interface Reader { int64 count<T : object>(List<weak T> w_items); }
+interface Reader { int64 count<T : object>(weak List<weak T> itemsView); }
 class Wrong implements Reader {
-    int64 count<T : object>(List<embed T> w_items) { return 0; }
+    int64 count<T : object>(weak List<embed T> itemsView) { return 0; }
 }
 void main() {}

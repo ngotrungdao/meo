@@ -1,5 +1,5 @@
 class Base {}
 class Child extends Base {}
-interface Reader { void read<T : Base>(T w_item); }
-class Bad implements Reader { void read<T : Child>(T w_item) {} }
+interface Reader { void read<T : Base>(weak T itemView); }
+class Bad implements Reader { void read<T : Child>(weak T itemView) {} }
 void main() {}

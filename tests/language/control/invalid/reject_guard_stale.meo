@@ -1,12 +1,12 @@
 import std.console { print }; class Base {}
 class Left extends Base { int64 onlyLeft() { return 7; } }
 class Right extends Base {}
-void check(Base w_item, Base w_other, bool v_change) {
-    if (!(w_item is Left)) { return; }
-    if (v_change) {
-        w_item = w_other;
-        if (!(w_item is Right)) { return; }
+void check(weak Base itemView, weak Base otherView, bool change) {
+    if (!(itemView is Left)) { return; }
+    if (change) {
+        itemView = otherView;
+        if (!(itemView is Right)) { return; }
     }
-    print(w_item?.onlyLeft());
+    print(itemView?.onlyLeft());
 }
 void main() {}

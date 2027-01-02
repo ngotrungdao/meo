@@ -1,13 +1,13 @@
 class Registry {
-    static int64 v_marker = Registry.s_root.v_value;
-    static Node s_root = new Node();
+    static int64 markerValue = Registry.rootOwner.valueData;
+    static own Node rootOwner = new Node();
 }
 
 class Node {
-    int64 v_value;
+    int64 valueData;
 
     constructor() {
-        Registry.v_marker = Registry.v_marker + 1;
+        Registry.markerValue = Registry.markerValue + 1;
     }
 }
 

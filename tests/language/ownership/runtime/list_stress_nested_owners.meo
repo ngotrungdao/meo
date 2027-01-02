@@ -1,44 +1,44 @@
 import std.console { print }; class Leaf {
-    string v_label;
-    constructor(string v_label) { this.v_label = v_label + ":leaf"; }
+    string labelValue;
+    constructor(string labelValue) { this.labelValue = labelValue + ":leaf"; }
 }
 
 class Branch {
-    List<embed Leaf> e_leaves;
-    constructor(string v_label) {
-        this.e_leaves = new List<embed Leaf>();
-        this.e_leaves?.reserve(10);
-        this.e_leaves?.add(new Leaf(v_label));
-        this.e_leaves?.insertAt(0, new Leaf("first"));
+    embed List<embed Leaf> leaves;
+    constructor(string labelValue) {
+        this.leaves = new List<embed Leaf>();
+        this.leaves?.reserve(10);
+        this.leaves?.add(new Leaf(labelValue));
+        this.leaves?.insertAt(0, new Leaf("first"));
     }
 }
 
 void main() {
-    List<embed Branch> s_tree = new List<embed Branch>();
-    List<weak Leaf> s_watch = new List<weak Leaf>();
-    s_tree.add(new Branch("A"));
-    s_tree.add(new Branch("B"));
-    Branch w_a = s_tree[0];
-    Branch w_b = s_tree[1];
-    List<embed Leaf> w_old_leaves = w_a?.e_leaves;
-    Leaf w_a_leaf = w_old_leaves?.[1];
-    Leaf w_b_leaf = w_b?.e_leaves?.[1];
-    s_watch.add(w_a_leaf);
-    s_watch.add(w_b_leaf);
-    s_watch.add(w_a_leaf);
-    s_watch.reserve(40);
-    s_tree.reserve(30);
-    s_tree.replaceAt(0, new Branch("C"));
-    print(w_a == null && w_old_leaves == null && w_a_leaf == null);
-    print(w_b != null && (w_b_leaf?.v_label ?? "") == "B:leaf");
-    print(s_watch.count() == 1 && s_watch.lastIndexOf(null) == -1);
+    own List<embed Branch> tree = new List<embed Branch>();
+    own List<weak Leaf> watchOwner = new List<weak Leaf>();
+    tree.add(new Branch("A"));
+    tree.add(new Branch("B"));
+    weak Branch aView = &tree[0];
+    weak Branch bView = &tree[1];
+    weak List<embed Leaf> old_leaves = aView?.leaves;
+    weak Leaf a_leaf = old_leaves?.[1];
+    weak Leaf b_leaf = bView?.leaves?.[1];
+    watchOwner.add(a_leaf);
+    watchOwner.add(b_leaf);
+    watchOwner.add(a_leaf);
+    watchOwner.reserve(40);
+    tree.reserve(30);
+    tree.replaceAt(0, new Branch("C"));
+    print(aView == null && old_leaves == null && a_leaf == null);
+    print(bView != null && (b_leaf?.labelValue ?? "") == "B:leaf");
+    print(watchOwner.count() == 1 && watchOwner.lastIndexOf(null) == -1);
 
-    Branch w_new = s_tree[0];
-    Leaf w_new_leaf = w_new?.e_leaves?.[1];
-    s_watch.insertAt(0, w_new_leaf);
-    print(s_watch.removeAll(null) == 0 && s_watch.count() == 2);
-    print(s_watch.indexOf(w_new_leaf) == 0 && s_watch.indexOf(w_b_leaf) == 1);
-    s_tree.clear();
-    print(w_new == null && w_new_leaf == null && w_b_leaf == null);
-    print(s_watch.count() == 0 && s_watch.removeExpired() == 0 && s_watch.isEmpty());
+    weak Branch newView = &tree[0];
+    weak Leaf new_leaf = newView?.leaves?.[1];
+    watchOwner.insertAt(0, new_leaf);
+    print(watchOwner.removeAll(null) == 0 && watchOwner.count() == 2);
+    print(watchOwner.indexOf(new_leaf) == 0 && watchOwner.indexOf(b_leaf) == 1);
+    tree.clear();
+    print(newView == null && new_leaf == null && b_leaf == null);
+    print(watchOwner.count() == 0 && watchOwner.removeExpired() == 0 && watchOwner.isEmpty());
 }

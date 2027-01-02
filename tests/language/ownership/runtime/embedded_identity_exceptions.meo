@@ -1,71 +1,73 @@
-import std.console { print }; exception Failure { int64 v_code; }
+import std.console { print }; exception Failure { int64 codeValue; }
 class Key {
-    string v_name;
-    constructor(bool v_fail) {
-        this.v_name = "key:" + "staged";
-        if (v_fail) { throw Failure(1); }
+    string nameValue;
+    constructor(bool failValue) {
+        this.nameValue = "key:" + "staged";
+        if (failValue) { throw Failure(1); }
     }
 }
 class Value {
-    string v_name;
-    constructor(bool v_fail) {
-        this.v_name = "value:" + "staged";
-        if (v_fail) { throw Failure(2); }
+    string nameValue;
+    constructor(bool failValue) {
+        this.nameValue = "value:" + "staged";
+        if (failValue) { throw Failure(2); }
     }
 }
 class EndingKey {
-    constructor(EndingHolder w_holder) { w_holder?.e_set = null; }
+    constructor(weak EndingHolder holderView) { holderView?.set = new Set<embed EndingKey>(); }
 }
-class EndingHolder { Set<embed EndingKey> e_set; }
+class EndingHolder { embed Set<embed EndingKey> set = new Set<embed EndingKey>(); }
 class EndingMapKey {}
 class EndingValue {
-    constructor(EndingMapHolder w_holder) { w_holder?.e_map = null; }
+    constructor(weak EndingMapHolder holderView) { holderView?.mapChild = new Map<embed EndingMapKey, embed EndingValue>(); }
 }
-class EndingMapHolder { Map<embed EndingMapKey, embed EndingValue> e_map; }
+class EndingMapHolder { embed Map<embed EndingMapKey, embed EndingValue> mapChild = new Map<embed EndingMapKey, embed EndingValue>(); }
 
 void main() {
-    Map<embed Key, embed Value> s_map = new Map<embed Key, embed Value>();
-    try { s_map.insert(new Key(true), new Value(false)); }
-    catch (Failure v_key_error) { print(v_key_error.v_code == 1 && s_map.isEmpty()); }
-    try { s_map.insert(new Key(false), new Value(true)); }
-    catch (Failure v_value_error) { print(v_value_error.v_code == 2 && s_map.isEmpty()); }
-    s_map.insert(new Key(false), new Value(false));
-    Key w_key = null;
-    Value w_value = null;
-    for (Key w_item_key, Value w_item_value in s_map) {
-        w_key = w_item_key;
-        w_value = w_item_value;
+    own Map<embed Key, embed Value> map = new Map<embed Key, embed Value>();
+    try { map.insert(new Key(true), new Value(false)); }
+    catch (Failure key_error) { print(key_error.codeValue == 1 && map.isEmpty()); }
+    try { map.insert(new Key(false), new Value(true)); }
+    catch (Failure value_error) { print(value_error.codeValue == 2 && map.isEmpty()); }
+    map.insert(new Key(false), new Value(false));
+    weak Key keyView = null;
+    weak Value valueView = null;
+    for (weak Key item_key, weak Value item_value in map) {
+        keyView = item_key;
+        valueView = item_value;
     }
-    try { s_map.replace(w_key, new Value(true)); }
-    catch (Failure v_replace_error) {
-        print(v_replace_error.v_code == 2 && w_key != null && w_value != null && s_map.count() == 1);
+    try { map.replace(keyView, new Value(true)); }
+    catch (Failure replace_error) {
+        print(replace_error.codeValue == 2 && keyView != null && valueView != null && map.count() == 1);
     }
-    s_map.replace(w_key, new Value(false));
-    print(w_value == null && w_key != null && s_map.count() == 1);
+    map.replace(keyView, new Value(false));
+    print(valueView == null && keyView != null && map.count() == 1);
 
-    Set<embed Key> s_set = new Set<embed Key>();
-    try { s_set.add(new Key(true)); }
-    catch (Failure v_set_error) { print(v_set_error.v_code == 1 && s_set.isEmpty()); }
-    print(s_set.add(new Key(false)) && s_set.count() == 1);
-    EndingHolder s_holder = new EndingHolder();
-    EndingHolder w_ref_holder = s_holder;
-    s_holder.e_set = new Set<embed EndingKey>();
-    Set<embed EndingKey> w_set = s_holder.e_set;
-    w_set?.add(new EndingKey(w_ref_holder));
-    print(w_set == null);
+    own Set<embed Key> setOwner = new Set<embed Key>();
+    try { setOwner.add(new Key(true)); }
+    catch (Failure set_error) { print(set_error.codeValue == 1 && setOwner.isEmpty()); }
+    print(setOwner.add(new Key(false)) && setOwner.count() == 1);
+    own EndingHolder holder = new EndingHolder();
+    weak EndingHolder ref_holder = &holder;
+    holder.set = new Set<embed EndingKey>();
+    weak Set<embed EndingKey> setView = &holder.set;
+    setView?.add(new EndingKey(ref_holder));
+    print(setView == null);
 
-    EndingMapHolder s_map_holder = new EndingMapHolder();
-    EndingMapHolder w_map_holder = s_map_holder;
-    s_map_holder.e_map = new Map<embed EndingMapKey, embed EndingValue>();
-    Map<embed EndingMapKey, embed EndingValue> w_ending_map = s_map_holder.e_map;
-    w_ending_map?.insert(new EndingMapKey(), new EndingValue(w_map_holder));
-    print(w_ending_map == null);
+    own EndingMapHolder map_holder = new EndingMapHolder();
+    weak EndingMapHolder map_holderView = &map_holder;
+    map_holder.mapChild = new Map<embed EndingMapKey, embed EndingValue>();
+    weak Map<embed EndingMapKey, embed EndingValue> ending_map = &map_holder.mapChild;
+    ending_map?.insert(new EndingMapKey(), new EndingValue(map_holderView));
+    print(ending_map == null);
 
-    Map<embed Key, string> s_strings = new Map<embed Key, string>();
-    s_strings.insert(new Key(false), "first" + ":value");
-    Key w_string_key = null;
-    for (Key w_string_item in s_strings) { w_string_key = w_string_item; }
-    print(s_strings[w_string_key] == "first:value");
-    s_strings[w_string_key] = "second" + ":value";
-    print(s_strings[w_string_key] == "second:value");
+    own Map<embed Key, string> stringsOwner = new Map<embed Key, string>();
+    stringsOwner.insert(new Key(false), "first" + ":value");
+    weak Key string_key = null;
+    for (weak Key string_item in stringsOwner) { string_key = string_item; }
+    print((stringsOwner[string_key] ?? throw MissingResult()) == "first:value");
+    stringsOwner[string_key] = "second" + ":value";
+    print((stringsOwner[string_key] ?? throw MissingResult()) == "second:value");
 }
+
+exception MissingResult {}

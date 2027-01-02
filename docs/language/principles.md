@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Prefer fewer rules over fewer keystrokes. Distinguish data, non-owning observation and operation outcomes. Never invent a default or an owner. The earlier examples below describe the Phase 47 baseline.
+
 ## Which rule governs?
 
 1. Start with the foundational decisions below and later explicit approvals.

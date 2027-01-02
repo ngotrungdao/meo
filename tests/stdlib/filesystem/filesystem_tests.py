@@ -95,7 +95,7 @@ def main():
         user_module.mkdir()
         user_builtin.mkdir()
         (user_module / "main.meo").write_text(
-            "module filesystem; import std.filesystem as built; public exception FileError { int64 v_value; } public int64 value() { return 42; }",
+            "module filesystem; import std.filesystem as built; public exception FileError { int64 valueData; } public int64 value() { return 42; }",
             encoding="utf-8"
         )
         (user_builtin / "main.meo").write_text(
@@ -135,11 +135,11 @@ def main():
         execute(package / "build" / "app.exe", data["expected"])
         output, probe = build(data["selections"])
         execute(probe, "1\nopen")
-        output, probe = build('module app; import std.console { print }; import std.filesystem; void main() { NativeBuffer s_buffer = new NativeBuffer(1); print(filesystem.readAt("data.txt", s_buffer, 0)); }')
+        output, probe = build('module app; import std.console { print }; import std.filesystem; void main() { own NativeBuffer buffer = new NativeBuffer(1); print(filesystem.readAt("data.txt", buffer, 0)); }')
         execute(probe, "1")
         for case in data["rejections"]:
             source.write_text(
-                "module app; import std.filesystem as fs; void main() { NativeBuffer s_buffer = new NativeBuffer(1); "
+                "module app; import std.filesystem as fs; void main() { own NativeBuffer buffer = new NativeBuffer(1); "
                 + case["Call"] + "; }", encoding="utf-8"
             )
             status, text = run_command([compiler, "--emit-c", source, output], root, env)

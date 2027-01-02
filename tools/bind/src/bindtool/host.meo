@@ -6,108 +6,108 @@ import std.paths;
 import std.process;
 import std.text;
 
-final int64 v_outputLimit = 100663296;
+final int64 outputLimit = 100663296;
 
-string installedClang(string v_compiler) {
-    string v_driver = paths.canonical(v_compiler);
-    return paths.canonical(paths.parent(v_driver) + "/llvm/bin/clang" + paths.extension(v_driver));
+string installedClang(string compilerValue) {
+    string driverValue = paths.canonical(compilerValue);
+    return paths.canonical(paths.parent(driverValue) + "/llvm/bin/clang" + paths.extension(driverValue));
 }
 
-void childEnvironment(List<string> w_result, bool v_archive) {
-    List<string> s_parent = new List<string>();
-    List<string> w_parent = s_parent;
-    process.environment(w_parent, 2147483647);
-    bool v_windows = paths.extension(paths.executable()) == ".exe";
-    for (string v_pair in s_parent) {
-        int64 v_equal = v_pair.indexOf("=");
-        if (v_equal < 1) { throw ReviewError("invalid environment entry"); }
-        string v_key = v_pair.slice(0, v_equal);
-        if (v_windows) { v_key = v_key.toUpper(); }
-        if (v_key == "MEO_CLANG") { throw ReviewError("unset MEO_CLANG for installed toolchain review"); }
-        if (v_key != "CPATH" && v_key != "C_INCLUDE_PATH" && v_key != "CPLUS_INCLUDE_PATH" &&
-            v_key != "LIBRARY_PATH" && (v_windows || v_key != "LC_ALL") &&
-            (!v_archive || v_key != "ZERO_AR_DATE")) {
-            w_result?.add(v_pair);
+void childEnvironment(weak List<string> resultView, bool archiveValue) {
+    own List<string> parentOwner = new List<string>();
+    weak List<string> parentView = &parentOwner;
+    process.environment(parentView, 2147483647);
+    bool windows = paths.extension(paths.executable()) == ".exe";
+    for (string pairValue in parentOwner) {
+        int64 equal = pairValue.indexOf("=");
+        if (equal < 1) { throw ReviewError("invalid environment entry"); }
+        string keyValue = pairValue.slice(0, equal);
+        if (windows) { keyValue = keyValue.toUpper(); }
+        if (keyValue == "MEO_CLANG") { throw ReviewError("unset MEO_CLANG for installed toolchain review"); }
+        if (keyValue != "CPATH" && keyValue != "C_INCLUDE_PATH" && keyValue != "CPLUS_INCLUDE_PATH" &&
+            keyValue != "LIBRARY_PATH" && (windows || keyValue != "LC_ALL") &&
+            (!archiveValue || keyValue != "ZERO_AR_DATE")) {
+            resultView?.add(pairValue);
         }
     }
-    if (!v_windows) { w_result?.add("LC_ALL=C"); }
-    if (v_archive) { w_result?.add("ZERO_AR_DATE=1"); }
+    if (!windows) { resultView?.add("LC_ALL=C"); }
+    if (archiveValue) { resultView?.add("ZERO_AR_DATE=1"); }
 }
 
 // Caller owns all three buffers. Capacities may be smaller for a known
 // response. Keep the byte counts separate until a command requests text.
-void runHost(string v_tool, List<string> w_args, string v_cwd,
-                        const NativeBuffer w_input, NativeBuffer w_out, NativeBuffer w_err,
-                        int64 v_timeout, bool v_archive, process.Capture w_result) {
+void runHost(string toolValue, weak List<string> argsView, string cwd,
+                        const weak NativeBuffer inputView, weak NativeBuffer outView, weak NativeBuffer err,
+                        int64 timeoutValue, bool archiveValue, weak process.Capture resultView) {
     process.checkpoint();
-    if (w_out.count() > v_outputLimit || w_err.count() > v_outputLimit) {
+    if (outView.count() > outputLimit || err.count() > outputLimit) {
         throw ReviewError("child output limit exceeded");
     }
-    List<string> s_env = new List<string>();
-    List<string> w_env = s_env;
-    childEnvironment(w_env, v_archive);
-    process.capture(v_tool, w_args, v_cwd, w_env, w_input, w_out, w_err, v_timeout, w_result);
+    own List<string> envOwner = new List<string>();
+    weak List<string> env = &envOwner;
+    childEnvironment(env, archiveValue);
+    process.capture(toolValue, argsView, cwd, env, inputView, outView, err, timeoutValue, resultView);
 }
 
-string checkedFile(string v_root, string v_name) {
-    string v_file = paths.join(v_root, v_name);
-    if (paths.linkCount(v_file) != 1 || filesystem.kind(v_file) != filesystem.PathKind.File ||
-        paths.relative(v_root, v_file) != v_name) { throw ReviewError("expected a package-local regular file"); }
-    return v_file;
+string checkedFile(string rootValue, string nameValue) {
+    string fileValue = paths.join(rootValue, nameValue);
+    if (paths.linkCount(fileValue) != 1 || filesystem.kind(fileValue) != filesystem.PathKind.File ||
+        paths.relative(rootValue, fileValue) != nameValue) { throw ReviewError("expected a package-local regular file"); }
+    return fileValue;
 }
 
 // Retain metadata only. Keep the authenticated bytes local to publication.
 // Publication accepts only a leaf beneath the same canonical directory.
 class VerifiedFile {
-    final string v_root;
-    final string v_directoryId;
-    final string v_source;
-    final string v_id;
-    final string v_digest;
-    final int64 v_size;
+    final string rootValue;
+    final string directoryId;
+    final string sourceValue;
+    final string idValue;
+    final string digestValue;
+    final int64 sizeValue;
 
-    constructor(string v_parent, string v_name, string v_expected, int64 v_limit) {
-        string v_dir = paths.canonical(v_parent);
-        if (paths.identity(v_parent) != paths.identity(v_dir)) { throw ReviewError("changed directory"); }
-        this.v_root = v_dir;
-        this.v_directoryId = paths.identity(v_dir);
-        string v_file = checkedFile(v_dir, v_name);
-        this.v_source = v_name;
-        this.v_id = paths.identity(v_file);
-        int64 v_n = filesystem.size(v_file);
-        if (v_n < 0 || v_n > v_limit) { throw ReviewError("input exceeds size limit"); }
-        this.v_size = v_n;
-        if (hash.fileDigest(v_file, v_n) != v_expected) { throw ReviewError("digest mismatch"); }
-        this.v_digest = v_expected;
+    constructor(string parentValue, string nameValue, string expectedValue, int64 limitValue) {
+        string dir = paths.canonical(parentValue);
+        if (paths.identity(parentValue) != paths.identity(dir)) { throw ReviewError("changed directory"); }
+        this.rootValue = dir;
+        this.directoryId = paths.identity(dir);
+        string fileValue = checkedFile(dir, nameValue);
+        this.sourceValue = nameValue;
+        this.idValue = paths.identity(fileValue);
+        int64 nValue = filesystem.size(fileValue);
+        if (nValue < 0 || nValue > limitValue) { throw ReviewError("input exceeds size limit"); }
+        this.sizeValue = nValue;
+        if (hash.fileDigest(fileValue, nValue) != expectedValue) { throw ReviewError("digest mismatch"); }
+        this.digestValue = expectedValue;
     }
 
-    void publish(string v_name, bool v_replace) {
-        string v_dir = this?.v_root ?? throw ReviewError("expired snapshot");
-        string v_sourceName = this?.v_source ?? throw ReviewError("expired snapshot");
-        string v_file = checkedFile(v_dir, v_sourceName);
-        string v_target = paths.join(v_dir, v_name);
-        int64 v_n = this?.v_size ?? throw ReviewError("expired snapshot");
+    void publish(string nameValue, bool replaceValue) {
+        string dir = this?.rootValue ?? throw ReviewError("expired snapshot");
+        string sourceName = this?.sourceValue ?? throw ReviewError("expired snapshot");
+        string fileValue = checkedFile(dir, sourceName);
+        string targetValue = paths.join(dir, nameValue);
+        int64 nValue = this?.sizeValue ?? throw ReviewError("expired snapshot");
         process.checkpoint();
-        NativeBuffer s_data = new NativeBuffer(v_n);
-        NativeBuffer w_data = s_data;
-        if (filesystem.readBytes(v_file, w_data) != v_n) { throw ReviewError("source changed"); }
-        hash.Sha256 s_hash = new hash.Sha256();
-        s_hash.update(w_data, 0, v_n);
-        if (s_hash.finish() != this?.v_digest) { throw ReviewError("source changed"); }
-        if (paths.identity(v_dir) != this?.v_directoryId || paths.identity(v_file) != this?.v_id ||
-            hash.fileDigest(v_file, v_n) != this?.v_digest || paths.identity(v_file) != this?.v_id) {
+        own NativeBuffer dataOwner = new NativeBuffer(nValue);
+        weak NativeBuffer dataView = dataOwner;
+        if (filesystem.readBytes(fileValue, dataView) != nValue) { throw ReviewError("source changed"); }
+        own hash.Sha256 hashOwner = new hash.Sha256();
+        hashOwner.update(dataView, 0, nValue);
+        if (hashOwner.finish() != (this?.digestValue ?? throw ReviewError("expired input"))) { throw ReviewError("source changed"); }
+        if (paths.identity(dir) != (this?.directoryId ?? throw ReviewError("expired input")) || paths.identity(fileValue) != (this?.idValue ?? throw ReviewError("expired input")) ||
+            hash.fileDigest(fileValue, nValue) != (this?.digestValue ?? throw ReviewError("expired input")) || paths.identity(fileValue) != (this?.idValue ?? throw ReviewError("expired input"))) {
             throw ReviewError("source changed");
         }
         try {
-            if (paths.linkCount(v_target) != 1 || paths.identity(v_target) == this?.v_id ||
-                filesystem.kind(v_target) != filesystem.PathKind.File) {
+            if (paths.linkCount(targetValue) != 1 || paths.identity(targetValue) == (this?.idValue ?? throw ReviewError("expired input")) ||
+                filesystem.kind(targetValue) != filesystem.PathKind.File) {
                 throw ReviewError("invalid output");
             }
-        } catch (paths.PathError v_error) {
-            if (v_error.v_code != 2) { throw v_error; }
+        } catch (paths.PathError errorValue) {
+            if (errorValue.codeValue != 2) { throw errorValue; }
         }
         process.checkpoint();
-        if (v_replace) { filesystem.saveBytes(v_target, w_data, v_n); }
-        else { filesystem.publishNew(v_target, w_data, v_n); }
+        if (replaceValue) { filesystem.saveBytes(targetValue, dataView, nValue); }
+        else { filesystem.publishNew(targetValue, dataView, nValue); }
     }
 }

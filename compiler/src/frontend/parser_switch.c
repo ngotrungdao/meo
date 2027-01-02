@@ -7,13 +7,14 @@ static SwitchPattern *parse_switch_pattern(Parser *p) {
         pattern->kind = SWITCH_NULL;
     } else if (take(p, "is")) {
         pattern->kind = SWITCH_TYPE;
+        char role = parser_role(p);
+        if (role && role != 'w') fail("object pattern requires a weak binding");
         pattern->type_name = parser_named_type(p);
         if (!equal(p->token.text, ":") && !equal(p->token.text, "=>")) {
-            pattern->binding = parser_name(p, 0);
-            if (strncmp(pattern->binding.text, "w_", 2) ||
-                !pattern->binding.text[2]) {
+            pattern->binding = parser_symbol(p);
+            if (role != 'w') {
                 locate(pattern->binding);
-                fail("object pattern binding '%s' requires a w_ name",
+                fail("object pattern binding '%s' requires 'weak'",
                      pattern->binding.text);
             }
         }

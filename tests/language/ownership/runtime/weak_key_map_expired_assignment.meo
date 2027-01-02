@@ -1,7 +1,7 @@
 class Item {}
 void main() {
-    Map<weak Item, string> s_map = new Map<weak Item, string>();
-    Item w_item;
-    { Item s_item = new Item(); w_item = s_item; }
-    s_map[w_item] = "value";
+    own Map<weak Item, string> map = new Map<weak Item, string>();
+    weak Item itemView;
+    { own Item itemOwner = new Item(); itemView = &itemOwner; }
+    map[itemView] = "value";
 }

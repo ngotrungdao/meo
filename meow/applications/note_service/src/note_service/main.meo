@@ -9,208 +9,209 @@ import std.console { print };
 import sqlite;
 import notes;
 
-record Job { int64 v_slot; bool v_save; string v_body; }
-record Result { int64 v_slot; int64 v_count; }
+record Job { bool complete; int64 slotValue; bool save; string bodyValue; }
+record Result { int64 slotValue; int64 countValue; }
 
-void database(string v_path, Receiver<Job> v_jobs, Sender<Result> v_results) {
-    sqlite.Database s_db = new sqlite.Database(v_path);
-    sqlite.Database w_db = s_db;
-    notes.initialize(w_db);
+void database(string pathValue, Receiver<Job> jobs, Sender<Result> resultsValue) {
+    own sqlite.Database db = new sqlite.Database(pathValue);
+    weak sqlite.Database dbView = &db;
+    notes.initialize(dbView);
     while (true) {
-        ReceiveResult<Job> v_incoming = v_jobs.receive();
-        if (v_incoming.status != ChannelStatus.Received) { break; }
-        final Job v_job = v_incoming.value;
-        if (v_job.v_save) { notes.append(w_db, v_job.v_body, true); }
-        if (v_results.send(Result(v_job.v_slot, notes.count(w_db))) != ChannelStatus.Sent) {
+        ReceiveResult<Job> incoming = jobs.receive();
+        if (incoming.status != ChannelStatus.Received) { break; }
+        final Job jobValue = incoming.value;
+        if (jobValue.save) { notes.append(dbView, jobValue.bodyValue, true); }
+        if (resultsValue.send(Result(jobValue.slotValue, notes.count(dbView))) != ChannelStatus.Sent) {
             throw notes.NoteError("result queue");
         }
     }
-    s_db.close();
+    db.close();
 }
 
 // Single owner for each parser. No socket is shared with a database operation.
 class Request {
-    io.Buffer _e_bytes;
-    http.Request _e_head;
-    bool _v_ready;
-    bool v_save;
+    embed io.Buffer _bytes;
+    embed http.Request _headChild;
+    bool _ready;
+    bool save;
 
     constructor() {
-        this._e_bytes = new io.Buffer(49152);
-        this._e_head = new http.Request();
+        this._bytes = new io.Buffer(49152);
+        this._headChild = new http.Request();
     }
 
-    // An empty body is complete. Only null asks the caller for more bytes.
-    string? feed(NativeBuffer w_chunk, int64 v_n) {
-        if (v_n == 0) { throw http.HttpError("incomplete", -1); }
-        this?._e_bytes?.writeAll(w_chunk, 0, v_n);
-        if (this?._v_ready != true) {
-            string? v_raw = this?._e_bytes?.readUntil("\r\n\r\n", false);
-            if (v_raw == null) {
-                if ((this?._e_bytes?.count() ?? 0) > 32771) { throw http.HttpError("head", -1); }
-                return null;
+    string body;
+
+    // A complete request can have an empty body.
+    bool feed(weak NativeBuffer chunk, int64 nValue) {
+        if (nValue == 0) { throw http.HttpError("incomplete", -1); }
+        this?._bytes?.writeAll(chunk, 0, nValue);
+        if ((this?._ready ?? false) != true) {
+            bool ready = this?._bytes?.readUntil("\r\n\r\n", false) ?? false;
+            if (!ready) {
+                if ((this?._bytes?.count() ?? 0) > 32771) { throw http.HttpError("head", -1); }
+                return false;
             }
-            http.Request w_view_head = this?._e_head;
-            http.parseHead(v_raw ?? "", 256, w_view_head);
-            this?._v_ready = true;
+            weak http.Request view_head = this?._headChild;
+            http.parseHead(this?._bytes?.readText() ?? throw http.HttpError("head", -1), 256, view_head);
+            this?._ready = true;
         }
-        http.Request w_head = this?._e_head;
-        int64 v_length = w_head?.v_length ?? throw http.HttpError("head", -1);
-        if ((this?._e_bytes?.count() ?? 0) < v_length) { return null; }
-        if (this?._e_bytes?.count() != v_length) { throw http.HttpError("trailing", -1); }
-        this?.v_save = w_head?.v_target == "/notes" && w_head?.v_method == "POST";
-        if (this?.v_save == true) {
-            NativeBuffer s_body = new NativeBuffer(256);
-            NativeBuffer w_body = s_body;
-            this?._e_bytes?.readExact(w_body, 0, v_length);
-            string v_value = text.decodeUtf8(w_body, 0, v_length);
+        weak http.Request headView = this?._headChild;
+        int64 lengthValue = headView?.lengthValue ?? throw http.HttpError("head", -1);
+        if ((this?._bytes?.count() ?? 0) < lengthValue) { return false; }
+        if ((this?._bytes?.count() ?? throw notes.NoteError("expired request")) != lengthValue) { throw http.HttpError("trailing", -1); }
+        this?.save = (headView?.targetValue ?? throw notes.NoteError("expired request")) == "/notes" && (headView?.method ?? throw notes.NoteError("expired request")) == "POST";
+        if ((this?.save ?? false) == true) {
+            own NativeBuffer bodyOwner = new NativeBuffer(256);
+            weak NativeBuffer bodyView = bodyOwner;
+            this?._bytes?.readExact(bodyView, 0, lengthValue);
+            string valueData = text.decodeUtf8(bodyView, 0, lengthValue);
             process.checkpoint();
-            return v_value;
+            this?.body = valueData;
         }
-        return "";
+        return true;
     }
 
-    string reply(int64 v_count) {
-        if (this?._v_ready != true) { throw http.HttpError("head", -1); }
-        string v_result = "{\"count\":" + v_count.toString() + "}";
-        http.Request w_view_head = this?._e_head;
-        return http.route(w_view_head, "/notes", v_result, 256);
+    string reply(int64 countValue) {
+        if (!(this?._ready ?? false)) { throw http.HttpError("head", -1); }
+        string resultValue = "{\"count\":" + countValue.toString() + "}";
+        weak http.Request view_head = this?._headChild;
+        return http.route(view_head, "/notes", resultValue, 256);
     }
 }
 
-Job? readJob(Request w_request, NativeBuffer w_chunk, int64 v_n, int64 v_slot) {
-    string? v_body = w_request?.feed(w_chunk, v_n);
-    if (v_body == null) { return null; }
-    return Job(v_slot, w_request?.v_save == true, v_body ?? throw notes.NoteError("job"));
+Job readJob(weak Request requestView, weak NativeBuffer chunk, int64 nValue, int64 slotValue) {
+    if (!(requestView?.feed(chunk, nValue) ?? throw notes.NoteError("job"))) { return Job(false, slotValue, false, ""); }
+    return Job(true, slotValue, requestView?.save ?? false, requestView?.body ?? throw notes.NoteError("job"));
 }
 
-void logEvent(string v_kind, int64 v_slot) {
-    print("{\"event\":\"" + v_kind + "\",\"slot\":" + v_slot.toString() + "}");
+void logEvent(string kindValue, int64 slotValue) {
+    print("{\"event\":\"" + kindValue + "\",\"slot\":" + slotValue.toString() + "}");
 }
 
 void main() {
-    string v_path = process.argumentAt(0) ?? ":memory:";
-    int64 v_port = (process.argumentAt(1) ?? "8080").tryParseInt64() ?? 0;
-    if (v_port < 1 || v_port > 65535) { throw http.HttpError("port", -1); }
-    process.InterruptScope s_interrupt = new process.InterruptScope();
-    Channel<Job> s_jobs = new Channel<Job>(2, 2048);
-    Channel<Result> s_results = new Channel<Result>(2, 256);
-    Sender<Job> v_push = s_jobs.sender();
-    Receiver<Job> v_jobs = s_jobs.receiver();
-    Sender<Result> v_results = s_results.sender();
-    Receiver<Result> v_pop = s_results.receiver();
-    Isolate<void> s_database = isolate { database(v_path, v_jobs, v_results); };
-    net.TcpListener s_server = net.listen("127.0.0.1", v_port);
+    string pathValue = process.argumentOr(0, ":memory:");
+    int64 portValue = process.argumentOr(1, "8080").parseInt64();
+    if (portValue < 1 || portValue > 65535) { throw http.HttpError("port", -1); }
+    own process.InterruptScope interruptOwner = new process.InterruptScope();
+    own Channel<Job> jobsOwner = new Channel<Job>(2, 2048);
+    own Channel<Result> results = new Channel<Result>(2, 256);
+    Sender<Job> push = jobsOwner.sender();
+    Receiver<Job> jobs = jobsOwner.receiver();
+    Sender<Result> resultsValue = results.sender();
+    Receiver<Result> pop = results.receiver();
+    own Isolate<void> databaseOwner = isolate { database(pathValue, jobs, resultsValue); };
+    own net.TcpListener server = net.listen("127.0.0.1", portValue);
     logEvent("listening", 0);
-    net.TcpStream s_first = s_server.acceptAsync(5000);
-    Request s_a = new Request();
-    Request w_a = s_a;
-    Request s_b = new Request();
-    Request w_b = s_b;
-    NativeBuffer s_io = new NativeBuffer(2048);
-    NativeBuffer w_io = s_io;
-    bool v_a = true;
-    bool v_b = true;
-    bool v_waitA = false;
-    bool v_waitB = false;
-    Result v_result = Result(0, 0);
+    own net.TcpStream firstOwner = server.acceptAsync(5000);
+    own Request aOwner = new Request();
+    weak Request aView = &aOwner;
+    own Request bOwner = new Request();
+    weak Request bView = &bOwner;
+    own NativeBuffer ioOwner = new NativeBuffer(2048);
+    weak NativeBuffer ioView = ioOwner;
+    bool aValue = true;
+    bool bValue = true;
+    bool waitA = false;
+    bool waitB = false;
+    Result resultValue = Result(0, 0);
     try {
-        net.TcpStream s_second = s_server.acceptAsync(250);
-        s_server.close();
+        own net.TcpStream secondOwner = server.acceptAsync(250);
+        server.close();
         logEvent("draining", 2);
-        int64 v_start = time.monotonic();
-        int64 v_slot = 2;
-        while ((v_a || v_b) && time.remainingMillis(v_start, 1200) > 0) {
+        int64 startValue = time.monotonic();
+        int64 slotValue = 2;
+        while ((aValue || bValue) && time.remainingMillis(startValue, 1200) > 0) {
             process.checkpoint();
-            ReceiveResult<Result> v_response = v_pop.tryReceive();
-            if (v_response.status == ChannelStatus.Received) { v_result = v_response.value; }
-            bool v_ready = v_response.status == ChannelStatus.Received;
-            if (v_ready) { v_slot = v_result.v_slot; }
+            ReceiveResult<Result> responseValue = pop.tryReceive();
+            if (responseValue.status == ChannelStatus.Received) { resultValue = responseValue.value; }
+            bool readyValue = responseValue.status == ChannelStatus.Received;
+            if (readyValue) { slotValue = resultValue.slotValue; }
             else {
-                v_slot = 3 - v_slot;
-                if ((!v_a || v_waitA) && (!v_b || v_waitB)) { yield(1); continue; }
-                if ((v_slot == 1 && (!v_a || v_waitA)) || (v_slot == 2 && (!v_b || v_waitB))) { continue; }
+                slotValue = 3 - slotValue;
+                if ((!aValue || waitA) && (!bValue || waitB)) { yield(1); continue; }
+                if ((slotValue == 1 && (!aValue || waitA)) || (slotValue == 2 && (!bValue || waitB))) { continue; }
             }
             try {
-                if (!v_ready) {
-                    int64 v_n = 0;
+                if (!readyValue) {
+                    int64 nValue = 0;
                     try {
-                        if (v_slot == 1) { v_n = s_first.readAsync(w_io, 0, 2048, 15); }
-                        else { v_n = s_second.readAsync(w_io, 0, 2048, 15); }
-                    } catch (net.NetworkError v_wait) {
-                        if (v_wait.v_operation == "timeout") { continue; }
+                        if (slotValue == 1) { nValue = firstOwner.readAsync(ioView, 0, 2048, 15); }
+                        else { nValue = secondOwner.readAsync(ioView, 0, 2048, 15); }
+                    } catch (net.NetworkError waitValue) {
+                        if (waitValue.operationValue == "timeout") { continue; }
                         rethrow;
                     }
-                    Job? v_job = null;
-                    if (v_slot == 1) { v_job = readJob(w_a, w_io, v_n, 1); }
-                    else { v_job = readJob(w_b, w_io, v_n, 2); }
-                    if (v_job != null) {
-                        if (v_push.trySend(v_job ?? throw notes.NoteError("job")) != ChannelStatus.Sent) {
+                    Job jobValue;
+                    if (slotValue == 1) { jobValue = readJob(aView, ioView, nValue, 1); }
+                    else { jobValue = readJob(bView, ioView, nValue, 2); }
+                    if (jobValue.complete) {
+                        if (push.trySend(jobValue) != ChannelStatus.Sent) {
                             throw notes.NoteError("queue");
                         }
-                        if (v_slot == 1) { v_waitA = true; } else { v_waitB = true; }
+                        if (slotValue == 1) { waitA = true; } else { waitB = true; }
                     }
                     continue;
                 }
-                string v_reply = "";
-                if (v_slot == 1) { v_reply = s_a.reply(v_result.v_count); }
-                else { v_reply = s_b.reply(v_result.v_count); }
-                int64 v_size = text.encodeUtf8(v_reply, w_io, 0);
-                int64 v_left = time.remainingMillis(v_start, 1200);
-                if (v_left > 200) { v_left = 200; }
-                if (v_slot == 1) { s_first.writeAsync(w_io, 0, v_size, v_left); }
-                else { s_second.writeAsync(w_io, 0, v_size, v_left); }
-                logEvent("served", v_slot);
-            } catch (http.HttpError v_bad) { logEvent("rejected", v_slot); }
-            catch (net.NetworkError v_io) { logEvent("disconnected", v_slot); }
-            catch (io.StreamError v_overflow) { logEvent("rejected", v_slot); }
-            catch (text.TextError v_utf) { logEvent("invalid_text", v_slot); }
-            if (v_slot == 1) { s_first.close(); v_a = false; }
-            else { s_second.close(); v_b = false; }
+                string replyValue = "";
+                if (slotValue == 1) { replyValue = aOwner.reply(resultValue.countValue); }
+                else { replyValue = bOwner.reply(resultValue.countValue); }
+                int64 sizeValue = text.encodeUtf8(replyValue, ioView, 0);
+                int64 leftValue = time.remainingMillis(startValue, 1200);
+                if (leftValue > 200) { leftValue = 200; }
+                if (slotValue == 1) { firstOwner.writeAsync(ioView, 0, sizeValue, leftValue); }
+                else { secondOwner.writeAsync(ioView, 0, sizeValue, leftValue); }
+                logEvent("served", slotValue);
+            } catch (http.HttpError badValue) { logEvent("rejected", slotValue); }
+            catch (net.NetworkError ioValue) { logEvent("disconnected", slotValue); }
+            catch (io.StreamError overflowValue) { logEvent("rejected", slotValue); }
+            catch (text.TextError utf) { logEvent("invalid_text", slotValue); }
+            if (slotValue == 1) { firstOwner.close(); aValue = false; }
+            else { secondOwner.close(); bValue = false; }
         }
-        if (v_a) { logEvent("cancelled", 1); s_first.close(); }
-        if (v_b) { logEvent("cancelled", 2); s_second.close(); }
-    } catch (net.NetworkError v_accept) {
-        if (v_accept.v_operation != "timeout") { rethrow; }
-        s_server.close();
+        if (aValue) { logEvent("cancelled", 1); firstOwner.close(); }
+        if (bValue) { logEvent("cancelled", 2); secondOwner.close(); }
+    } catch (net.NetworkError acceptValue) {
+        if (acceptValue.operationValue != "timeout") { rethrow; }
+        server.close();
         logEvent("draining", 1);
-        int64 v_single = time.monotonic();
+        int64 single = time.monotonic();
         try {
-            while (time.remainingMillis(v_single, 1200) > 0) {
+            while (time.remainingMillis(single, 1200) > 0) {
                 process.checkpoint();
-                int64 v_remaining = time.remainingMillis(v_single, 1200);
-                if (!v_waitA) {
-                    int64 v_read = s_first.readAsync(w_io, 0, 2048, v_remaining);
-                    Job? v_one = readJob(w_a, w_io, v_read, 1);
-                    if (v_one == null) { continue; }
-                    if (v_push.trySend(v_one ?? throw notes.NoteError("job")) != ChannelStatus.Sent) {
+                int64 remaining = time.remainingMillis(single, 1200);
+                if (!waitA) {
+                    int64 readValue = firstOwner.readAsync(ioView, 0, 2048, remaining);
+                    Job oneValue = readJob(aView, ioView, readValue, 1);
+                    if (!oneValue.complete) { continue; }
+                    if (push.trySend(oneValue) != ChannelStatus.Sent) {
                         throw notes.NoteError("queue");
                     }
-                    v_waitA = true;
+                    waitA = true;
                 }
-                ReceiveResult<Result> v_pendingReply = v_pop.tryReceive();
-                if (v_pendingReply.status != ChannelStatus.Received) { yield(1); continue; }
-                v_result = v_pendingReply.value;
-                int64 v_total = text.encodeUtf8(s_a.reply(v_result.v_count), w_io, 0);
-                if (v_remaining > 200) { v_remaining = 200; }
-                s_first.writeAsync(w_io, 0, v_total, v_remaining);
+                ReceiveResult<Result> pendingReply = pop.tryReceive();
+                if (pendingReply.status != ChannelStatus.Received) { yield(1); continue; }
+                resultValue = pendingReply.value;
+                int64 total = text.encodeUtf8(aOwner.reply(resultValue.countValue), ioView, 0);
+                if (remaining > 200) { remaining = 200; }
+                firstOwner.writeAsync(ioView, 0, total, remaining);
                 logEvent("served", 1);
-                v_a = false;
+                aValue = false;
                 break;
             }
-            if (v_a) { logEvent("cancelled", 1); }
-        } catch (net.NetworkError v_timeout) { logEvent("cancelled", 1); }
-        catch (http.HttpError v_invalid) { logEvent("rejected", 1); }
-        catch (io.StreamError v_oversize) { logEvent("rejected", 1); }
-        catch (text.TextError v_singleUtf) { logEvent("invalid_text", 1); }
-        s_first.close();
-    } catch (process.ProcessError v_stop) {
-        if (v_stop.v_operation != "interrupted") { rethrow; }
-        s_server.close();
-        s_first.close();
+            if (aValue) { logEvent("cancelled", 1); }
+        } catch (net.NetworkError timeoutValue) { logEvent("cancelled", 1); }
+        catch (http.HttpError invalidValue) { logEvent("rejected", 1); }
+        catch (io.StreamError oversize) { logEvent("rejected", 1); }
+        catch (text.TextError singleUtf) { logEvent("invalid_text", 1); }
+        firstOwner.close();
+    } catch (process.ProcessError stopValue) {
+        if (stopValue.operationValue != "interrupted") { rethrow; }
+        server.close();
+        firstOwner.close();
         logEvent("interrupted", 0);
     }
-    s_jobs.close();
-    await s_database;
+    jobsOwner.close();
+    await databaseOwner;
     logEvent("stopped", 0);
 }

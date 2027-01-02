@@ -1,71 +1,71 @@
-int64 replaceDuringTimeout(Box w_box) {
-    w_box?.close();
-    w_box?.open(44);
+int64 replaceDuringTimeout(weak Box boxView) {
+    boxView?.close();
+    boxView?.open(44);
     return 5000;
 }
 
 void revalidate() {
-    Box s_box = new Box(41);
-    Box w_ref_box = s_box;
-    NativeBuffer s_bytes = new NativeBuffer(1);
-    s_bytes[0] = 17;
+    own Box boxOwner = new Box(41);
+    weak Box ref_box = &boxOwner;
+    own NativeBuffer bytesOwner = new NativeBuffer(1);
+    bytesOwner[0] = 17;
     unsafe {
-        int64 v_status = s_bytes.runAsync(field_work, s_box.e_item, replaceDuringTimeout(w_ref_box));
-        verify(v_status == -3 && s_bytes[0] == 17, 6);
+        int64 statusValue = bytesOwner.runAsync(field_work, boxOwner.itemChild, replaceDuringTimeout(ref_box));
+        verify(statusValue == -3 && bytesOwner[0] == 17, 6);
     }
-    verify(s_box.read() == 44, 7);
-    Parent s_parent = new Parent();
-    Parent w_parent = s_parent;
-    s_parent.e_box = new Box(45);
+    verify(boxOwner.read() == 44, 7);
+    own Parent parentOwner = new Parent();
+    weak Parent parentView = &parentOwner;
+    parentOwner.box = new Box(45);
     unsafe {
-        int64 v_gone = s_bytes.runAsync(field_work, s_parent.e_box?.e_item, discard(w_parent));
-        verify(v_gone == -3 && s_bytes[0] == 17, 8);
+        int64 gone = bytesOwner.runAsync(field_work, parentOwner.box?.itemChild, discard(parentView));
+        verify(gone == -3 && bytesOwner[0] == 17, 8);
     }
 }
 
-void waitReleased(int64 v_n) {
+void waitReleased(int64 nValue) {
     unsafe {
-        int64 v_tries = 0;
-        while (field_drops() < v_n && v_tries < 1000) {
+        int64 tries = 0;
+        while (field_drops() < nValue && tries < 1000) {
             yield(1);
-            v_tries = v_tries + 1;
+            tries = tries + 1;
         }
-        verify(field_drops() == v_n, 10);
+        verify(field_drops() == nValue, 10);
     }
 }
 
-void retire(bool v_reopen, int64 v_ticket) {
-    Parent s_parent = new Parent();
-    s_parent.e_box = new Box(99);
-    Box w_box = s_parent.e_box;
-    Task<int64> s_wait = async {
-        NativeBuffer s_bytes = new NativeBuffer(1);
-        s_bytes[0] = 17;
+void retire(bool reopen, int64 ticketValue) {
+    own Parent parentOwner = new Parent();
+    parentOwner.box = new Box(99);
+    weak Box boxView = &parentOwner.box;
+    own Task<int64> wait = async {
+        own NativeBuffer bytesOwner = new NativeBuffer(1);
+        bytesOwner[0] = 17;
         unsafe {
-            int64 v_code = s_bytes.runAsync(field_work, w_box?.e_item, -1);
-            verify(s_bytes[0] == 17, 11);
-            return v_code;
+            int64 codeValue = bytesOwner.runAsync(field_work, boxView?.itemChild, -1);
+            verify(bytesOwner[0] == 17, 11);
+            return codeValue;
         }
     };
-    waitStarted(v_ticket);
-    verify(w_box?.read() == -1, 12);
-    if (v_reopen) {
-        w_box?.close();
-        verify(!w_box?.e_item.isOpen(), 16);
-        w_box?.open(46);
+    waitStarted(ticketValue);
+    verify((boxView?.read() ?? throw Failed()) == -1, 12);
+    if (reopen) {
+        boxView?.close();
+        verify(!boxView?.itemChild.isOpen(), 16);
+        boxView?.open(46);
     } else {
-        s_parent.e_box = null;
-        verify(w_box == null, 13);
+        parentOwner.box = new Box(0);
+        verify(boxView == null, 13);
     }
     unsafe { field_resume(); }
-    int64 v_retired = await s_wait;
-    verify(v_retired == -3, 14);
-    if (v_reopen) { verify(w_box?.read() == 46, 15); }
+    int64 retired = await wait;
+    verify(retired == -3, 14);
+    if (reopen) { verify((boxView?.read() ?? throw Failed()) == 46, 15); }
 }
 
 class Cancellation {
-    Box w_borrowed;
-    bool v_cleanup;
+    weak Box borrowed;
+    bool cleanupValue;
 }
 
 void main() {
@@ -76,28 +76,28 @@ void main() {
     waitReleased(8);
     retire(false, 2);
     waitReleased(9);
-    Cancellation s_state = new Cancellation();
-    Cancellation w_state = s_state;
+    own Cancellation state = new Cancellation();
+    weak Cancellation stateView = &state;
     {
-        Task<void> s_job = async {
-            Box s_temp = new Box(99);
-            Box w_temp = s_temp;
-            w_state?.w_borrowed = w_temp;
+        own Task<void> job = async {
+            own Box temp = new Box(99);
+            weak Box tempView = &temp;
+            stateView?.borrowed = tempView;
             try {
-                s_temp.read();
+                temp.read();
                 print("unexpected delivery");
             } finally {
-                w_state?.v_cleanup = true;
+                stateView?.cleanupValue = true;
             }
         };
         waitStarted(3);
-        verify(s_state.w_borrowed != null, 17);
+        verify(state.borrowed != null, 17);
     }
     // Owner cleanup must finish even if the user finally had no budget.
     yield();
-    verify(s_state.w_borrowed == null, 18);
+    verify(state.borrowed == null, 18);
     unsafe { verify(field_drops() == 9, 19); }
-    if (!s_state.v_cleanup) { print("skipped user cleanup"); }
+    if (!state.cleanupValue) { print("skipped user cleanup"); }
     unsafe { field_resume(); }
     waitReleased(10);
     unsafe { print(field_opens()); print(field_drops()); }

@@ -3,125 +3,125 @@ extern "C" int64 mn_inject();
 extern "C" void mn_retry();
 exception Interrupted {}
 
-void scoped(StorageMode v_mode) {
-    Context s_ctx = new Context(v_mode);
-    s_ctx.beginInput();
-    s_ctx.focusField(2);
-    s_ctx.mouse(6.0, 10.0, 0, false);
-    s_ctx.insertText("abc");
-    s_ctx.endInput();
-    if (s_ctx.beginWindow("Panel", 320, 240)) {
-        s_ctx.scrollGroupTo("Items", 0, 0);
-        s_ctx.row(140, 0, 1);
-        VisibleRows s_rows = new VisibleRows();
-        VisibleRows w_rows = s_rows;
-        s_ctx.beginList("Items", 24, 10000, w_rows);
-        if (!s_rows.v_open) { throw UiError("list", -1); }
-        List<int64> s_widths = new List<int64>();
-        List<int64> w_widths = s_widths;
-        s_widths.add(0);
-        try { s_ctx.columns(25, w_widths); throw UiError("accepted mismatched height", -5); }
-        catch (UiError v_height) {
-            if (v_height.v_operation != "columns" || v_height.v_code != -2) { throw v_height; }
+void scoped(StorageMode modeValue) {
+    own Context ctx = new Context(modeValue);
+    ctx.beginInput();
+    ctx.focusField(2);
+    ctx.mouse(6.0, 10.0, 0, false);
+    ctx.insertText("abc");
+    ctx.endInput();
+    if (ctx.beginWindow("Panel", 320, 240)) {
+        ctx.scrollGroupTo("Items", 0, 0);
+        ctx.row(140, 0, 1);
+        own VisibleRows rowsOwner = new VisibleRows();
+        weak VisibleRows rowsView = &rowsOwner;
+        ctx.beginList("Items", 24, 10000, rowsView);
+        if (!rowsOwner.openValue) { throw UiError("list", -1); }
+        own List<int64> widths = new List<int64>();
+        weak List<int64> widthsView = &widths;
+        widths.add(0);
+        try { ctx.columns(25, widthsView); throw UiError("accepted mismatched height", -5); }
+        catch (UiError heightValue) {
+            if (heightValue.operationValue != "columns" || heightValue.codeValue != -2) { throw heightValue; }
         }
-        s_widths.add(64);
-        s_ctx.columns(24, w_widths);
-        s_ctx.selectable("Hello", Alignment.Left, true);
-        s_ctx.alignedLabel("1", Alignment.Right);
-        s_ctx.end(Scope.ListView);
-        s_ctx.row(26, 0, 2);
-        NativeBuffer s_first = new NativeBuffer(2);
-        NativeBuffer w_first = s_first;
-        NativeBuffer s_second = new NativeBuffer(8);
-        NativeBuffer w_second = s_second;
-        EditResult s_result = new EditResult();
-        EditResult w_result = s_result;
-        s_ctx.field(1, w_first, 0, FieldMode.ReadOnly, InputFilter.Text, w_result);
+        widths.add(64);
+        ctx.columns(24, widthsView);
+        ctx.selectable("Hello", Alignment.Left, true);
+        ctx.alignedLabel("1", Alignment.Right);
+        ctx.end(Scope.ListView);
+        ctx.row(26, 0, 2);
+        own NativeBuffer firstOwner = new NativeBuffer(2);
+        weak NativeBuffer firstView = firstOwner;
+        own NativeBuffer secondOwner = new NativeBuffer(8);
+        weak NativeBuffer secondView = secondOwner;
+        own EditResult resultOwner = new EditResult();
+        weak EditResult resultView = &resultOwner;
+        ctx.field(1, firstView, 0, FieldMode.ReadOnly, InputFilter.Text, resultView);
         try {
-            s_ctx.field(2, w_first, 0, FieldMode.SingleLine, InputFilter.Text, w_result);
+            ctx.field(2, firstView, 0, FieldMode.SingleLine, InputFilter.Text, resultView);
             throw Interrupted();
         }
-        catch (UiError v_full) {
-            if (v_full.v_operation != "field" || v_full.v_code != -3) { throw v_full; }
+        catch (UiError full) {
+            if (full.operationValue != "field" || full.codeValue != -3) { throw full; }
         }
-        s_ctx.field(2, w_second, 0, FieldMode.Multiline, InputFilter.Text, w_result);
-        if (s_result.v_length != 3 || !s_result.v_active) { throw UiError("focus", -5); }
-        s_ctx.intProperty("Level", -10, -1, 10, 1, true);
-        s_ctx.floatProperty("Gain", -1.0, 0.25, 1.0, 0.01, true);
-        s_ctx.intSlider(-8, -4, 8, 2, true);
-        s_ctx.floatSlider(-1.0, 0.5, 1.0, 0.1, true);
-        s_ctx.colorPicker(255, true);
-        s_ctx.end(Scope.Window);
+        ctx.field(2, secondView, 0, FieldMode.Multiline, InputFilter.Text, resultView);
+        if (resultOwner.lengthValue != 3 || !resultOwner.active) { throw UiError("focus", -5); }
+        ctx.intProperty("Level", -10, -1, 10, 1, true);
+        ctx.floatProperty("Gain", -1.0, 0.25, 1.0, 0.01, true);
+        ctx.intSlider(-8, -4, 8, 2, true);
+        ctx.floatSlider(-1.0, 0.5, 1.0, 0.1, true);
+        ctx.colorPicker(255, true);
+        ctx.end(Scope.Window);
     }
-    Frame s_frame = new Frame();
-    Frame w_frame = s_frame;
-    s_ctx.convert(1703936, w_frame);
-    NativeBuffer s_bytes = new NativeBuffer(s_frame.v_vertices * 20);
-    NativeBuffer w_bytes = s_bytes;
-    if (s_ctx.copyVertices(w_frame, w_bytes) != s_bytes.count()) { throw UiError("copy", -5); }
-    s_ctx.clear();
-    NativeBuffer s_strokes = new NativeBuffer(5);
-    NativeBuffer w_strokes = s_strokes;
-    s_strokes[0] = 1;
-    s_strokes[3] = 255;
-    s_strokes[4] = 255;
-    int64 v_font = s_ctx.bakeStrokes(w_strokes, 65, 1, 65, 16);
-    NativeBuffer s_pixels = new NativeBuffer(16384);
-    NativeBuffer w_pixels = s_pixels;
-    if (s_ctx.copyAtlas(v_font, w_pixels) != 16384) { throw UiError("atlas", -5); }
-    s_ctx.commitFont(v_font, true);
-    int64 v_grid = s_ctx.bakeGrid(w_pixels, 65, 1, 65, 16);
-    s_ctx.commitFont(v_grid, false);
-    int64 v_sheet = s_ctx.registerTexture(24, 24);
-    int64 v_tile = s_ctx.subImage(v_sheet, 4, 4, 16, 16);
-    s_ctx.loadCursor(Cursor.Arrow, v_tile, 1, 1);
-    if (s_ctx.colorHex(4294967295, true) != "FFFFFFFF") { throw UiError("hex", -5); }
-    s_ctx.beginInput();
-    s_ctx.endInput();
-    if (s_ctx.beginWindow("Panel", 320, 240)) {
-        s_ctx.row(80, 0, 1);
-        if (s_ctx.beginGroup("Nested", "")) {
-            s_ctx.row(48, 0, 1);
-            VisibleRows s_inner = new VisibleRows();
-            VisibleRows w_inner = s_inner;
-            s_ctx.beginList("Interrupted", 20, 5, w_inner);
-            if (!s_inner.v_open) { throw UiError("nested list", -1); }
-            s_ctx.beginDisabled();
-            s_ctx.pushStyle(255, 20);
-            Insets s_border = new Insets();
-            Insets w_border = s_border;
-            s_border.assign(2, 2, 2, 2);
-            s_ctx.pushNineSliceSkin(v_tile, w_border);
-            s_ctx.row(20, 0, 1);
-            if (s_ctx.beginCanvas()) { s_ctx.drawLine(0.0, 0.0, 12.0, 12.0, 1, 255); }
+    own Frame frameOwner = new Frame();
+    weak Frame frameView = &frameOwner;
+    ctx.convert(1703936, frameView);
+    own NativeBuffer bytesOwner = new NativeBuffer(frameOwner.vertices * 20);
+    weak NativeBuffer bytesView = bytesOwner;
+    if (ctx.copyVertices(frameView, bytesView) != bytesOwner.count()) { throw UiError("copy", -5); }
+    ctx.clear();
+    own NativeBuffer strokes = new NativeBuffer(5);
+    weak NativeBuffer strokesView = strokes;
+    strokes[0] = 1;
+    strokes[3] = 255;
+    strokes[4] = 255;
+    int64 fontValue = ctx.bakeStrokes(strokesView, 65, 1, 65, 16);
+    own NativeBuffer pixels = new NativeBuffer(16384);
+    weak NativeBuffer pixelsView = pixels;
+    if (ctx.copyAtlas(fontValue, pixelsView) != 16384) { throw UiError("atlas", -5); }
+    ctx.commitFont(fontValue, true);
+    int64 grid = ctx.bakeGrid(pixelsView, 65, 1, 65, 16);
+    ctx.commitFont(grid, false);
+    int64 sheet = ctx.registerTexture(24, 24);
+    int64 tile = ctx.subImage(sheet, 4, 4, 16, 16);
+    ctx.loadCursor(Cursor.Arrow, tile, 1, 1);
+    if (ctx.colorHex(4294967295, true) != "FFFFFFFF") { throw UiError("hex", -5); }
+    ctx.beginInput();
+    ctx.endInput();
+    if (ctx.beginWindow("Panel", 320, 240)) {
+        ctx.row(80, 0, 1);
+        if (ctx.beginGroup("Nested", "")) {
+            ctx.row(48, 0, 1);
+            own VisibleRows innerOwner = new VisibleRows();
+            weak VisibleRows innerView = &innerOwner;
+            ctx.beginList("Interrupted", 20, 5, innerView);
+            if (!innerOwner.openValue) { throw UiError("nested list", -1); }
+            ctx.beginDisabled();
+            ctx.pushStyle(255, 20);
+            own Insets border = new Insets();
+            weak Insets borderView = &border;
+            border.assign(2, 2, 2, 2);
+            ctx.pushNineSliceSkin(tile, borderView);
+            ctx.row(20, 0, 1);
+            if (ctx.beginCanvas()) { ctx.drawLine(0.0, 0.0, 12.0, 12.0, 1, 255); }
             throw Interrupted();
         }
     }
     throw UiError("scope", -1);
 }
-void reject(StorageMode v_mode, string v_expected) {
-    try { scoped(v_mode); }
-    catch (UiError v_error) {
-        if (v_error.v_operation != v_expected || v_error.v_code != -3) { throw v_error; }
+void reject(StorageMode modeValue, string expectedValue) {
+    try { scoped(modeValue); }
+    catch (UiError errorValue) {
+        if (errorValue.operationValue != expectedValue || errorValue.codeValue != -3) { throw errorValue; }
         unsafe { mn_retry(); }
         return;
     }
     throw UiError("missing rejection", -1);
 }
 void exercise() {
-    int64 v_site = 0;
-    unsafe { v_site = mn_inject(); }
-    if (v_site == 1) { reject(StorageMode.Fixed, "storage"); }
-    if (v_site == 2) { reject(StorageMode.Fixed, "open"); }
-    if (v_site == 3) { reject(StorageMode.Dynamic, "storage"); }
-    if (v_site == 4 || v_site == 5) { reject(StorageMode.Dynamic, "open"); }
-    if (v_site == 6) { reject(StorageMode.Dynamic, "convert"); }
-    if (v_site == 7) { reject(StorageMode.Fixed, "bakeStrokes"); }
-    if (v_site == 8) { reject(StorageMode.Dynamic, "bakeStrokes"); }
-    if (v_site == 9) { reject(StorageMode.Fixed, "bakeGrid"); }
-    if (v_site == 10) { reject(StorageMode.Dynamic, "bakeGrid"); }
-    try { scoped(StorageMode.Fixed); } catch (Interrupted v_first) {}
-    try { scoped(StorageMode.Dynamic); } catch (Interrupted v_second) {}
+    int64 site = 0;
+    unsafe { site = mn_inject(); }
+    if (site == 1) { reject(StorageMode.Fixed, "storage"); }
+    if (site == 2) { reject(StorageMode.Fixed, "open"); }
+    if (site == 3) { reject(StorageMode.Dynamic, "storage"); }
+    if (site == 4 || site == 5) { reject(StorageMode.Dynamic, "open"); }
+    if (site == 6) { reject(StorageMode.Dynamic, "convert"); }
+    if (site == 7) { reject(StorageMode.Fixed, "bakeStrokes"); }
+    if (site == 8) { reject(StorageMode.Dynamic, "bakeStrokes"); }
+    if (site == 9) { reject(StorageMode.Fixed, "bakeGrid"); }
+    if (site == 10) { reject(StorageMode.Dynamic, "bakeGrid"); }
+    try { scoped(StorageMode.Fixed); } catch (Interrupted firstValue) {}
+    try { scoped(StorageMode.Dynamic); } catch (Interrupted secondValue) {}
 }
 void main() {
     unsafe { mn_track(); }

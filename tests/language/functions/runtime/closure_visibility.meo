@@ -3,48 +3,48 @@ alias Reader = int64 Function();
 enum State : uint8 {
     Ready = 5, Done
     int64 read() {
-        Reader s_read = () { return this.toInt64(); };
-        return s_read();
+        own Reader readOwner = () { return this.toInt64(); };
+        return readOwner();
     }
 }
 class Base {
     protected int64 value() { return 2; }
 }
 class Counter extends Base {
-    static int64 _v_offset = 3;
-    int64 _v_count;
-    constructor() { this._v_count = 7; }
-    int64 _read() { return this?._v_count ?? 0; }
+    static int64 _offset = 3;
+    int64 _count;
+    constructor() { this._count = 7; }
+    int64 _read() { return this?._count ?? 0; }
     int64 read() {
-        Counter w_self = this;
-        Reader s_outer = () {
-            Reader s_inner = () {
-                return (w_self?._read() ?? 0) + (w_self?.value() ?? 0) + Counter._v_offset;
+        weak Counter self = this;
+        own Reader outerOwner = () {
+            own Reader innerOwner = () {
+                return (self?._read() ?? 0) + (self?.value() ?? 0) + Counter._offset;
             };
-            return s_inner();
+            return innerOwner();
         };
-        return s_outer();
+        return outerOwner();
     }
 }
 class Record {
-    int64 v_id;
-    constructor(int64 v_id) {
-        this.v_id = v_id;
+    int64 idValue;
+    constructor(int64 idValue) {
+        this.idValue = idValue;
     }
 }
-int64 readRecord(Record w_data, Record w_other) {
-    int64 v_snapshot = w_data?.v_id ?? 0;
-    Reader s_read = () { return v_snapshot + (w_other?.v_id ?? 0); };
-    return s_read();
+int64 readRecord(weak Record dataView, weak Record otherView) {
+    int64 snapshotValue = dataView?.idValue ?? 0;
+    own Reader readOwner = () { return snapshotValue + (otherView?.idValue ?? 0); };
+    return readOwner();
 }
 void main() {
-    Counter s_counter = new Counter();
-    print(s_counter.read());
-    Record s_data = new Record(9);
-    Record w_ref_data = s_data;
-    Record s_other = new Record(4);
-    Record w_ref_other = s_other;
-    print(readRecord(w_ref_data, w_ref_other));
-    State v_state = State.Ready;
-    print(v_state.read());
+    own Counter counterOwner = new Counter();
+    print(counterOwner.read());
+    own Record dataOwner = new Record(9);
+    weak Record ref_data = &dataOwner;
+    own Record otherOwner = new Record(4);
+    weak Record ref_other = &otherOwner;
+    print(readRecord(ref_data, ref_other));
+    State stateValue = State.Ready;
+    print(stateValue.read());
 }

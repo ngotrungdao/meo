@@ -1,5 +1,5 @@
 enum Point { Origin }
 
 void main() {
-    Point w_point;
+    weak Point pointView;
 }

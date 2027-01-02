@@ -3,6 +3,6 @@ class Special extends Note {}
 class Box<T : object> {}
 class SpecialBox extends Box<Special> {}
 void main() {
-    SpecialBox s_box = new SpecialBox();
-    Box<Note> w_box = s_box;
+    own SpecialBox boxOwner = new SpecialBox();
+    weak Box<Note> boxView = &boxOwner;
 }

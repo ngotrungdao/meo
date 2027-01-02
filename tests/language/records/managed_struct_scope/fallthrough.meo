@@ -1,9 +1,9 @@
 void main() {
     {
-        string v_flat = `flat:${1}`;
-        string v_inner = `inner:${2}`;
-        string? v_note = `note:${3}`;
+        string flatValue = `flat:${1}`;
+        string innerValue = `inner:${2}`;
+        string noteValue = `note:${3}`;
     }
     // All three buffers must be gone before this allocation.
-    Checkpoint s_checkpoint = new Checkpoint();
+    own Checkpoint checkpoint = new Checkpoint();
 }

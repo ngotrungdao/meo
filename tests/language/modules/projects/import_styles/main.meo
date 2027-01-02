@@ -3,14 +3,14 @@ import geometry as geo;
 import geometry { Point, Counter, rectangle, scale, };
 
 void main() {
-    Point s_point = new Point(9);
-    Point w_point = s_point;
-    geo.Point s_other = new geo.Point(10);
-    geo.Point w_other = s_other;
-    print(geo.sum(w_point) + geo.sum(w_other));
-    Counter s_counter = new Counter();
-    print(s_counter.read());
-    print(rectangle(6, v_height = 7));
+    own Point pointOwner = new Point(9);
+    weak Point pointView = &pointOwner;
+    own geo.Point otherOwner = new geo.Point(10);
+    weak geo.Point otherView = &otherOwner;
+    print(geo.sum(pointView) + geo.sum(otherView));
+    own Counter counterOwner = new Counter();
+    print(counterOwner.read());
+    print(rectangle(6, heightValue = 7));
     print(geo.scale(4));
     print(`value:${scale(5)}`);
     print(scale(5, 6));

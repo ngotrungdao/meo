@@ -6,22 +6,22 @@ void main() {
     try {
         while (true) {
             console.write("Enter an integer: ");
-            string? v_line = console.readLine();
-            if (v_line == null) {
+            console.LineResult lineValue = console.readLine();
+            if (!lineValue.available) {
                 print("End of input.");
                 return;
             }
 
-            string v_text = v_line ?? "";
-            int64? v_number = v_text.trim().tryParseInt64();
-            if (v_number == null) {
-                print("Please enter a valid int64.");
-            } else {
-                print(`You entered: ${v_number}`);
+            string textValue2 = lineValue.value;
+            try {
+                int64 numberValue = textValue2.trim().parseInt64();
+                print(`You entered: ${numberValue}`);
                 return;
+            } catch (ConversionError invalid) {
+                print("Please enter a valid int64.");
             }
         }
-    } catch (console.ConsoleError v_error) {
-        print(`Console error: ${v_error.v_operation} (code ${v_error.v_code})`);
+    } catch (console.ConsoleError errorValue) {
+        print(`Console error: ${errorValue.operationValue} (code ${errorValue.codeValue})`);
     }
 }

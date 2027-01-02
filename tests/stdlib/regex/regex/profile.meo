@@ -2,21 +2,21 @@ import std.console { print };
 import std.regex;
 
 void main() {
-    regex.Pattern s_search = new regex.Pattern("green");
-    regex.Pattern s_sep = new regex.Pattern(",");
-    regex.Pattern w_sep = s_sep;
-    regex.Pattern s_id = new regex.Pattern("[a-z]+[0-9]+");
-    string v_input = "red,green,blue";
-    int64 v_total = 0;
-    regex.Span s_hit = new regex.Span();
-    regex.Span w_hit = s_hit;
-    int64 v_i = 0;
-    while (v_i < 32) {
-        if (!s_search.find(v_input, w_hit)) { throw regex.PatternError("missing", 0); }
-        regex.Parts s_parts = new regex.Parts(w_sep, v_input, 3);
-        v_total = v_total + s_hit.v_start + s_parts.count() + s_parts.at(1).byteLength();
-        if (s_id.matches("alpha42") && !s_id.matches("a42x")) { v_total = v_total + 1; }
-        v_i = v_i + 1;
+    own regex.Pattern searchOwner = new regex.Pattern("green");
+    own regex.Pattern sepOwner = new regex.Pattern(",");
+    weak regex.Pattern sepView = &sepOwner;
+    own regex.Pattern id = new regex.Pattern("[a-z]+[0-9]+");
+    string inputValue = "red,green,blue";
+    int64 total = 0;
+    own regex.Span hit = new regex.Span();
+    weak regex.Span hitView = &hit;
+    int64 iValue = 0;
+    while (iValue < 32) {
+        if (!searchOwner.find(inputValue, hitView)) { throw regex.PatternError("missing", 0); }
+        own regex.Parts parts = new regex.Parts(sepView, inputValue, 3);
+        total = total + hit.startValue + parts.count() + parts.at(1).byteLength();
+        if (id.matches("alpha42") && !id.matches("a42x")) { total = total + 1; }
+        iValue = iValue + 1;
     }
-    print(v_total);
+    print(total);
 }

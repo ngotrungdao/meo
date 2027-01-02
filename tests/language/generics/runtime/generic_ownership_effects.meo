@@ -1,25 +1,25 @@
-import std.console { print }; class Item { string v_text; }
+import std.console { print }; class Item { string textValue2; }
 class Box<T : object> {
-    T e_item;
-    constructor() { this.e_item = new T(); }
+    embed T itemChild;
+    constructor() { this.itemChild = new T(); }
 }
-weak T view<T : object>(T w_item) { return w_item; }
-T pass<T : value>(T v_input) { return v_input; }
+weak T view<T : object>(weak T itemView) { return itemView; }
+T pass<T : value>(T inputValue) { return inputValue; }
 exception Stop {}
-void interrupt<T : object>(T w_input) {
+void interrupt<T : object>(weak T inputView) {
     try { throw Stop(); }
-    finally { print(view(w_input) != null); }
+    finally { print(view(inputView) != null); }
 }
 void main() {
-    Item w_saved;
+    weak Item saved;
     {
-        Box<Item> s_box = new Box<Item>();
-        s_box.e_item?.v_text = "kept";
-        Item w_view_item = s_box.e_item;
-        w_saved = view(w_view_item);
-        atomic { print(pass(w_saved?.v_text ?? "missing")); }
-        try { interrupt<Item>(w_saved); }
-        catch (Stop v_stop) { print(w_saved != null); }
+        own Box<Item> boxOwner = new Box<Item>();
+        boxOwner.itemChild?.textValue2 = "kept";
+        weak Item view_item = &boxOwner.itemChild;
+        saved = view(view_item);
+        atomic { print(pass(saved?.textValue2 ?? "missing")); }
+        try { interrupt<Item>(saved); }
+        catch (Stop stopValue) { print(saved != null); }
     }
-    print(w_saved == null);
+    print(saved == null);
 }

@@ -2,30 +2,30 @@ import std.console { print };
 import std.console as io;
 
 class Counter {
-    static int64 v_count = 0;
+    static int64 countValue = 0;
     static int64 next() {
-        Counter.v_count = Counter.v_count + 1;
-        return Counter.v_count;
+        Counter.countValue = Counter.countValue + 1;
+        return Counter.countValue;
     }
 }
 
 void main() {
-    float32 v_small = 0.1;
-    float64 v_large = 0.1;
-    uint64 v_max = 18446744073709551615;
-    string? v_missing = null;
-    int64? v_number = 42;
+    float32 small = 0.1;
+    float64 largeValue = 0.1;
+    uint64 max = 18446744073709551615;
+    own Map<int64,string> values = new Map<int64,string>();
+    int64 numberValue = 42;
     io.print(Counter.next());
     print(`${Counter.next()}:${Counter.next()}`);
-    print(Counter.v_count);
-    print(v_small);
-    print(v_large);
-    print(v_max);
+    print(Counter.countValue);
+    print(small);
+    print(largeValue);
+    print(max);
     print('é');
     print(true);
-    print(v_missing);
-    print(v_number);
-    print<string>(null);
+    print(values[0] ?? "null");
+    print(numberValue);
+    print<string>(values[1] ?? "null");
     print("");
     print("done");
 }

@@ -2,7 +2,7 @@
 
 > **Status:** current · **Authority:** navigation · **Owner:** ownership
 
-- [Ownership roles and prefixes](ownership.md)
+- [Ownership roles](ownership.md)
 - [Construction, destruction and weak lifetime](lifetime.md)
 - [Class copies and field ownership](copying.md)
 - [Cleanup and exceptional exits](cleanup.md)

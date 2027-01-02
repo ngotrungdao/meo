@@ -1,7 +1,7 @@
 module nuklear;
 import std.text;
 
-public exception UiError { string v_operation; int64 v_code; }
+public exception UiError { string operationValue; int64 codeValue; }
 public enum StorageMode { Fixed = 0, Dynamic = 1 }
 public enum Key { SelectAll = 0, Delete = 1, Backspace = 2, Left = 3, Right = 4, Enter = 5,
                   Shift = 6, Home = 7, End = 8, Up = 9, Down = 10,
@@ -14,114 +14,114 @@ public enum Key { SelectAll = 0, Delete = 1, Backspace = 2, Left = 3, Right = 4,
                   F7 = 40, F8 = 41, F9 = 42, F10 = 43, F11 = 44, F12 = 45 }
 public enum MouseButton { Left = 1, Middle = 2, Right = 3, DoubleLeft = 4, Back = 5, Forward = 6 }
 public class KeyState {
-    bool v_down;
-    bool v_pressed;
-    bool v_released;
+    bool down;
+    bool pressed;
+    bool released;
 
-    void assign(bool v_down, bool v_pressed, bool v_released) {
-        this?.v_down = v_down;
-        this?.v_pressed = v_pressed;
-        this?.v_released = v_released;
+    void assign(bool down, bool pressed, bool released) {
+        this?.down = down;
+        this?.pressed = pressed;
+        this?.released = released;
     }
 }
 public class Point {
-    float64 v_x;
-    float64 v_y;
+    float64 xValue;
+    float64 yValue;
 
-    void assign(float64 v_x, float64 v_y) {
-        this?.v_x = v_x;
-        this?.v_y = v_y;
+    void assign(float64 xValue, float64 yValue) {
+        this?.xValue = xValue;
+        this?.yValue = yValue;
     }
 }
 public class Scroll {
-    int64 v_x;
-    int64 v_y;
+    int64 xValue;
+    int64 yValue;
 
-    void assign(int64 v_x, int64 v_y) {
-        this?.v_x = v_x;
-        this?.v_y = v_y;
+    void assign(int64 xValue, int64 yValue) {
+        this?.xValue = xValue;
+        this?.yValue = yValue;
     }
 }
 public class Hover {
-    int64 v_ms;
-    bool v_blocked;
-    bool v_ready;
+    int64 msValue;
+    bool blockedValue;
+    bool readyValue;
 
-    void assign(int64 v_ms, bool v_blocked, bool v_ready) {
-        this?.v_ms = v_ms;
-        this?.v_blocked = v_blocked;
-        this?.v_ready = v_ready;
+    void assign(int64 msValue, bool blockedValue, bool readyValue) {
+        this?.msValue = msValue;
+        this?.blockedValue = blockedValue;
+        this?.readyValue = readyValue;
     }
 }
 public class PointerState {
-    bool v_down;
-    bool v_pressed;
-    bool v_released;
-    float64 v_positionX;
-    float64 v_positionY;
-    float64 v_previousX;
-    float64 v_previousY;
-    float64 v_pressX;
-    float64 v_pressY;
-    float64 v_releaseX;
-    float64 v_releaseY;
-    float64 v_wheelX;
-    float64 v_wheelY;
-    bool v_moved;
-    bool v_cancelled;
+    bool down;
+    bool pressed;
+    bool released;
+    float64 positionX;
+    float64 positionY;
+    float64 previousX;
+    float64 previousY;
+    float64 pressX;
+    float64 pressY;
+    float64 releaseX;
+    float64 releaseY;
+    float64 wheelX;
+    float64 wheelY;
+    bool movedValue;
+    bool cancelledValue;
 
-    void assign(bool v_down, bool v_pressed, bool v_released, float64 v_positionX,
-                float64 v_positionY, float64 v_previousX, float64 v_previousY, float64 v_pressX,
-                float64 v_pressY, float64 v_releaseX, float64 v_releaseY, float64 v_wheelX,
-                float64 v_wheelY, bool v_moved, bool v_cancelled) {
-        this?.v_down = v_down;
-        this?.v_pressed = v_pressed;
-        this?.v_released = v_released;
-        this?.v_positionX = v_positionX;
-        this?.v_positionY = v_positionY;
-        this?.v_previousX = v_previousX;
-        this?.v_previousY = v_previousY;
-        this?.v_pressX = v_pressX;
-        this?.v_pressY = v_pressY;
-        this?.v_releaseX = v_releaseX;
-        this?.v_releaseY = v_releaseY;
-        this?.v_wheelX = v_wheelX;
-        this?.v_wheelY = v_wheelY;
-        this?.v_moved = v_moved;
-        this?.v_cancelled = v_cancelled;
+    void assign(bool down, bool pressed, bool released, float64 positionX,
+                float64 positionY, float64 previousX, float64 previousY, float64 pressX,
+                float64 pressY, float64 releaseX, float64 releaseY, float64 wheelX,
+                float64 wheelY, bool movedValue, bool cancelledValue) {
+        this?.down = down;
+        this?.pressed = pressed;
+        this?.released = released;
+        this?.positionX = positionX;
+        this?.positionY = positionY;
+        this?.previousX = previousX;
+        this?.previousY = previousY;
+        this?.pressX = pressX;
+        this?.pressY = pressY;
+        this?.releaseX = releaseX;
+        this?.releaseY = releaseY;
+        this?.wheelX = wheelX;
+        this?.wheelY = wheelY;
+        this?.movedValue = movedValue;
+        this?.cancelledValue = cancelledValue;
     }
 }
 public class Hit {
-    bool v_hovered;
-    bool v_previous;
-    bool v_pressed;
-    bool v_released;
-    bool v_held;
-    bool v_anyRelease;
+    bool hovered;
+    bool previous;
+    bool pressed;
+    bool released;
+    bool held;
+    bool anyRelease;
 
-    void assign(bool v_hovered, bool v_previous, bool v_pressed, bool v_released,
-                bool v_held, bool v_anyRelease) {
-        this?.v_hovered = v_hovered;
-        this?.v_previous = v_previous;
-        this?.v_pressed = v_pressed;
-        this?.v_released = v_released;
-        this?.v_held = v_held;
-        this?.v_anyRelease = v_anyRelease;
+    void assign(bool hovered, bool previous, bool pressed, bool released,
+                bool held, bool anyRelease) {
+        this?.hovered = hovered;
+        this?.previous = previous;
+        this?.pressed = pressed;
+        this?.released = released;
+        this?.held = held;
+        this?.anyRelease = anyRelease;
     }
 }
 public enum FieldMode { SingleLine = 0, Multiline = 1, ReadOnly = 2, ReadOnlyMultiline = 3, Disabled = 4 }
 public enum InputFilter { Text = 0, Integer = 1, Decimal = 2, Hex = 3, Ascii = 4, Binary = 5, Octal = 6 }
 public class EditResult {
-    int64 v_length;
-    bool v_active;
-    bool v_committed;
-    bool v_cancelled;
+    int64 lengthValue;
+    bool active;
+    bool committed;
+    bool cancelledValue;
 
-    void assign(int64 v_length, bool v_active, bool v_committed, bool v_cancelled) {
-        this?.v_length = v_length;
-        this?.v_active = v_active;
-        this?.v_committed = v_committed;
-        this?.v_cancelled = v_cancelled;
+    void assign(int64 lengthValue, bool active, bool committed, bool cancelledValue) {
+        this?.lengthValue = lengthValue;
+        this?.active = active;
+        this?.committed = committed;
+        this?.cancelledValue = cancelledValue;
     }
 }
 public enum Scope { Window = 1, Group = 2, Tree = 3, Combo = 4, Menu = 5, Dialog = 6, Style = 7, ListView = 8,
@@ -134,73 +134,73 @@ public enum Anchor { TopLeft = 0, TopCenter = 1, TopRight = 2, MiddleLeft = 3, C
 public enum Cursor { Arrow = 0, Text = 1, Move = 2, Vertical = 3, Horizontal = 4,
                      TopLeftBottomRight = 5, TopRightBottomLeft = 6 }
 public class Insets {
-    int64 v_left;
-    int64 v_top;
-    int64 v_right;
-    int64 v_bottom;
+    int64 leftValue;
+    int64 topValue;
+    int64 rightValue;
+    int64 bottomValue;
 
-    void assign(int64 v_left, int64 v_top, int64 v_right, int64 v_bottom) {
-        this?.v_left = v_left;
-        this?.v_top = v_top;
-        this?.v_right = v_right;
-        this?.v_bottom = v_bottom;
+    void assign(int64 leftValue, int64 topValue, int64 rightValue, int64 bottomValue) {
+        this?.leftValue = leftValue;
+        this?.topValue = topValue;
+        this?.rightValue = rightValue;
+        this?.bottomValue = bottomValue;
     }
 }
 public class LinkStyle {
-    Underline v_line;
-    int64 v_normal;
-    int64 v_hover;
-    int64 v_active;
+    Underline lineValue;
+    int64 normal;
+    int64 hover;
+    int64 active;
 
-    void assign(Underline v_line, int64 v_normal, int64 v_hover, int64 v_active) {
-        this?.v_line = v_line;
-        this?.v_normal = v_normal;
-        this?.v_hover = v_hover;
-        this?.v_active = v_active;
+    void assign(Underline lineValue, int64 normal, int64 hover, int64 active) {
+        this?.lineValue = lineValue;
+        this?.normal = normal;
+        this?.hover = hover;
+        this?.active = active;
     }
 }
 public class TreeResult {
-    bool v_open;
-    bool v_selected;
+    bool openValue;
+    bool selectedValue;
 
-    void assign(bool v_open, bool v_selected) {
-        this?.v_open = v_open;
-        this?.v_selected = v_selected;
+    void assign(bool openValue, bool selectedValue) {
+        this?.openValue = openValue;
+        this?.selectedValue = selectedValue;
     }
 }
 public class ChartHit {
-    bool v_hovered;
-    bool v_clicked;
+    bool hovered;
+    bool clicked;
 
-    void assign(bool v_hovered, bool v_clicked) {
-        this?.v_hovered = v_hovered;
-        this?.v_clicked = v_clicked;
+    void assign(bool hovered, bool clicked) {
+        this?.hovered = hovered;
+        this?.clicked = clicked;
     }
 }
 public class Rgba {
-    float64 v_red;
-    float64 v_green;
-    float64 v_blue;
-    float64 v_alpha;
+    float64 red;
+    float64 green;
+    float64 blue;
+    float64 alpha;
 
-    void assign(float64 v_red, float64 v_green, float64 v_blue, float64 v_alpha) {
-        this?.v_red = v_red;
-        this?.v_green = v_green;
-        this?.v_blue = v_blue;
-        this?.v_alpha = v_alpha;
+    void assign(float64 red, float64 green, float64 blue, float64 alpha) {
+        this?.red = red;
+        this?.green = green;
+        this?.blue = blue;
+        this?.alpha = alpha;
     }
 }
 public class Hsva {
-    float64 v_hue;
-    float64 v_saturation;
-    float64 v_value;
-    float64 v_alpha;
+    float64 hue;
+    float64 saturation;
+    float64 valueData;
+    float64 alpha;
 
-    void assign(float64 v_hue, float64 v_saturation, float64 v_value, float64 v_alpha) {
-        this?.v_hue = v_hue;
-        this?.v_saturation = v_saturation;
-        this?.v_value = v_value;
-        this?.v_alpha = v_alpha;
+    void assign(float64 hue, float64 saturation, float64 valueData, float64 alpha) {
+        this?.hue = hue;
+        this?.saturation = saturation;
+        this?.valueData = valueData;
+        this?.alpha = alpha;
     }
 }
 public enum Symbol { Cross = 1, Underline = 2, Dot = 3, Circle = 4, Square = 5, Box = 6,
@@ -208,1228 +208,1228 @@ public enum Symbol { Cross = 1, Underline = 2, Dot = 3, Circle = 4, Square = 5, 
 public enum Alignment { Left = 0, Center = 1, Right = 2 }
 
 public class VisibleRows {
-    bool v_open;
-    int64 v_first;
-    int64 v_end;
+    bool openValue;
+    int64 firstValue;
+    int64 endValue;
 
-    void assign(bool v_open, int64 v_first, int64 v_end) {
-        this?.v_open = v_open;
-        this?.v_first = v_first;
-        this?.v_end = v_end;
+    void assign(bool openValue, int64 firstValue, int64 endValue) {
+        this?.openValue = openValue;
+        this?.firstValue = firstValue;
+        this?.endValue = endValue;
     }
 }
 
 public class Bounds {
-    float64 v_x;
-    float64 v_y;
-    float64 v_width;
-    float64 v_height;
+    float64 xValue;
+    float64 yValue;
+    float64 widthValue;
+    float64 heightValue;
 
-    void assign(float64 v_x, float64 v_y, float64 v_width, float64 v_height) {
-        this?.v_x = v_x;
-        this?.v_y = v_y;
-        this?.v_width = v_width;
-        this?.v_height = v_height;
+    void assign(float64 xValue, float64 yValue, float64 widthValue, float64 heightValue) {
+        this?.xValue = xValue;
+        this?.yValue = yValue;
+        this?.widthValue = widthValue;
+        this?.heightValue = heightValue;
     }
 }
 public class Frame {
-    int64 v_id;
-    int64 v_batches;
-    int64 v_vertices;
-    int64 v_indices;
+    int64 idValue;
+    int64 batchesValue;
+    int64 vertices;
+    int64 indices;
 
-    void assign(int64 v_id, int64 v_batches, int64 v_vertices, int64 v_indices) {
-        this?.v_id = v_id;
-        this?.v_batches = v_batches;
-        this?.v_vertices = v_vertices;
-        this?.v_indices = v_indices;
+    void assign(int64 idValue, int64 batchesValue, int64 vertices, int64 indices) {
+        this?.idValue = idValue;
+        this?.batchesValue = batchesValue;
+        this?.vertices = vertices;
+        this?.indices = indices;
     }
 }
 public class Batch {
-    int64 v_image;
-    int64 v_first;
-    int64 v_count;
-    float64 v_clipX;
-    float64 v_clipY;
-    float64 v_clipWidth;
-    float64 v_clipHeight;
+    int64 imageValue;
+    int64 firstValue;
+    int64 countValue;
+    float64 clipX;
+    float64 clipY;
+    float64 clipWidth;
+    float64 clipHeight;
 
-    void assign(int64 v_image, int64 v_first, int64 v_count, float64 v_clipX,
-                float64 v_clipY, float64 v_clipWidth, float64 v_clipHeight) {
-        this?.v_image = v_image;
-        this?.v_first = v_first;
-        this?.v_count = v_count;
-        this?.v_clipX = v_clipX;
-        this?.v_clipY = v_clipY;
-        this?.v_clipWidth = v_clipWidth;
-        this?.v_clipHeight = v_clipHeight;
+    void assign(int64 imageValue, int64 firstValue, int64 countValue, float64 clipX,
+                float64 clipY, float64 clipWidth, float64 clipHeight) {
+        this?.imageValue = imageValue;
+        this?.firstValue = firstValue;
+        this?.countValue = countValue;
+        this?.clipX = clipX;
+        this?.clipY = clipY;
+        this?.clipWidth = clipWidth;
+        this?.clipHeight = clipHeight;
     }
 }
 
-int64 _flag(bool v_on) {
-    if (v_on) { return 1; }
+int64 _flag(bool on) {
+    if (on) { return 1; }
     return 0;
 }
-void _check(string v_operation, int64 v_code) {
-    if (v_code < 0) { throw UiError(v_operation, v_code); }
+void _check(string operationValue, int64 codeValue) {
+    if (codeValue < 0) { throw UiError(operationValue, codeValue); }
 }
-int64 _ok(string v_operation, int64 v_code) {
-    _check(v_operation, v_code);
-    return v_code;
+int64 _ok(string operationValue, int64 codeValue) {
+    _check(operationValue, codeValue);
+    return codeValue;
 }
 
 public class Context {
-    NativeResource<mn_release> _e_storage;
-    NativeResource<mn_drop> _e_ctx dependsOn _e_storage;
+    embed NativeResource<mn_release> _storage;
+    embed NativeResource<mn_drop> _ctx dependsOn _storage;
 
-    constructor(StorageMode v_mode) {
+    constructor(StorageMode modeValue) {
         unsafe {
-            NativeResource s_storage = new NativeResource(mn_storage(v_mode.toInt64()), mn_release);
-            if (!s_storage.isOpen()) { throw UiError("storage", -3); }
-            this._e_storage = transfer s_storage;
-            NativeResource s_ctx = new NativeResource(mn_open(this._e_storage), mn_drop);
-            if (!s_ctx.isOpen()) { throw UiError("open", -3); }
-            this._e_ctx = transfer s_ctx;
+            own NativeResource storageOwner = new NativeResource(mn_storage(modeValue.toInt64()), mn_release);
+            if (!storageOwner.isOpen()) { throw UiError("storage", -3); }
+            this._storage = transfer storageOwner;
+            own NativeResource ctx = new NativeResource(mn_open(this._storage), mn_drop);
+            if (!ctx.isOpen()) { throw UiError("open", -3); }
+            this._ctx = transfer ctx;
         }
     }
 
     void close() {
-        this?._e_ctx.close();
-        this?._e_storage.close();
+        this?._ctx.close();
+        this?._storage.close();
     }
     void _require() {
-        if (!this?._e_ctx.isOpen()) { throw UiError("closed", -1); }
+        if (!this?._ctx.isOpen()) { throw UiError("closed", -1); }
     }
     void clear() {
         this?._require();
-        unsafe { _check("clear", mn_clear(this?._e_ctx)); }
+        unsafe { _check("clear", mn_clear(this?._ctx)); }
     }
     void beginInput() {
         this?._require();
-        unsafe { _check("beginInput", mn_input(this?._e_ctx)); }
+        unsafe { _check("beginInput", mn_input(this?._ctx)); }
     }
-    void pointer(int64 v_x, int64 v_y, bool v_down) {
+    void pointer(int64 xValue, int64 yValue, bool down) {
         this?._require();
-        unsafe { _check("pointer", mn_pointer(this?._e_ctx, v_x, v_y, _flag(v_down))); }
+        unsafe { _check("pointer", mn_pointer(this?._ctx, xValue, yValue, _flag(down))); }
     }
-    void scroll(int64 v_delta) {
+    void scroll(int64 deltaValue) {
         this?._require();
-        unsafe { _check("scroll", mn_scroll(this?._e_ctx, v_delta)); }
+        unsafe { _check("scroll", mn_scroll(this?._ctx, deltaValue)); }
     }
-    void mouse(float64 v_x, float64 v_y, int64 v_button, bool v_down) {
+    void mouse(float64 xValue, float64 yValue, int64 buttonValue, bool down) {
         this?._require();
-        unsafe { _check("mouse", mn_mouse(this?._e_ctx, v_x, v_y, v_button, _flag(v_down))); }
+        unsafe { _check("mouse", mn_mouse(this?._ctx, xValue, yValue, buttonValue, _flag(down))); }
     }
-    void wheel(float64 v_dx, float64 v_dy) {
+    void wheel(float64 dxValue, float64 dyValue) {
         this?._require();
-        unsafe { _check("wheel", mn_wheel(this?._e_ctx, v_dx, v_dy)); }
+        unsafe { _check("wheel", mn_wheel(this?._ctx, dxValue, dyValue)); }
     }
     void cancelInput() {
         this?._require();
-        unsafe { _check("cancelInput", mn_cancel(this?._e_ctx)); }
+        unsafe { _check("cancelInput", mn_cancel(this?._ctx)); }
     }
-    void insertText(string v_text) {
+    void insertText(string textValue2) {
         this?._require();
-        unsafe { _check("insertText", mn_insert(this?._e_ctx, v_text)); }
+        unsafe { _check("insertText", mn_insert(this?._ctx, textValue2)); }
     }
-    int64 copySelection(NativeBuffer w_bytes) {
+    int64 copySelection(weak NativeBuffer bytesView) {
         this?._require();
-        unsafe { return _ok("copySelection", mn_selection(this?._e_ctx, w_bytes, w_bytes.count())); }
+        unsafe { return _ok("copySelection", mn_selection(this?._ctx, bytesView, bytesView.count())); }
     }
-    void key(Key v_key, bool v_down) {
+    void key(Key keyValue, bool down) {
         this?._require();
-        unsafe { _check("key", mn_key(this?._e_ctx, v_key.toInt64(), _flag(v_down))); }
+        unsafe { _check("key", mn_key(this?._ctx, keyValue.toInt64(), _flag(down))); }
     }
-    void unicode(int64 v_rune) {
+    void unicode(int64 rune) {
         this?._require();
-        unsafe { _check("unicode", mn_unicode(this?._e_ctx, v_rune)); }
+        unsafe { _check("unicode", mn_unicode(this?._ctx, rune)); }
     }
     void endInput() {
         this?._require();
-        unsafe { _check("endInput", mn_layout(this?._e_ctx)); }
+        unsafe { _check("endInput", mn_layout(this?._ctx)); }
     }
-    bool keyState(Key v_key, KeyState w_result) {
-        if (w_result == null) { return false; }
+    bool keyState(Key keyValue, weak KeyState resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnKeys v_k = mn_keys(this?._e_ctx, v_key.toInt64());
-            _check("keyState", v_k.v_down);
-            w_result?.assign(v_k.v_down != 0, v_k.v_pressed != 0, v_k.v_released != 0);
+            MnKeys k = mn_keys(this?._ctx, keyValue.toInt64());
+            _check("keyState", k.down);
+            resultView?.assign(k.down != 0, k.pressed != 0, k.released != 0);
             return true;
         }
     }
-    bool pointerState(MouseButton v_button, PointerState w_result) {
-        if (w_result == null) { return false; }
+    bool pointerState(MouseButton buttonValue, weak PointerState resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnPointer v_p = mn_pointer_state(this?._e_ctx, v_button.toInt64());
-            _check("pointerState", v_p.v_down);
-            w_result?.assign(v_p.v_down != 0, v_p.v_pressed != 0, v_p.v_released != 0,
-                v_p.v_x, v_p.v_y, v_p.v_previous_x, v_p.v_previous_y,
-                v_p.v_press_x, v_p.v_press_y, v_p.v_release_x, v_p.v_release_y,
-                v_p.v_wheel_x, v_p.v_wheel_y,
-                v_p.v_x != v_p.v_previous_x || v_p.v_y != v_p.v_previous_y, v_p.v_cancelled != 0);
+            MnPointer p = mn_pointer_state(this?._ctx, buttonValue.toInt64());
+            _check("pointerState", p.down);
+            resultView?.assign(p.down != 0, p.pressed != 0, p.released != 0,
+                p.xValue, p.yValue, p.previous_x, p.previous_y,
+                p.press_x, p.press_y, p.release_x, p.release_y,
+                p.wheel_x, p.wheel_y,
+                p.xValue != p.previous_x || p.yValue != p.previous_y, p.cancelledValue != 0);
             return true;
         }
     }
-    bool _hit(string v_op, MouseButton v_button, bool v_widget, Bounds w_box, Hit w_result) {
-        if (w_result == null) { return false; }
+    bool _hit(string opValue, MouseButton buttonValue, bool widget, weak Bounds boxView, weak Hit resultView) {
+        if (resultView == null) { return false; }
         this?._require();
-        if (!v_widget && w_box == null) { throw UiError("expired input", -1); }
+        if (!widget && boxView == null) { throw UiError("expired input", -1); }
         unsafe {
-            MnHit v_h = mn_hit(this?._e_ctx, v_button.toInt64(), _flag(v_widget),
-                               w_box?.v_x ?? 0.0, w_box?.v_y ?? 0.0,
-                               w_box?.v_width ?? 0.0, w_box?.v_height ?? 0.0);
-            _check(v_op, v_h.v_hovered);
-            w_result?.assign(v_h.v_hovered != 0, v_h.v_previous != 0, v_h.v_pressed != 0,
-                       v_h.v_released != 0, v_h.v_held != 0, v_h.v_any_release != 0);
+            MnHit hValue = mn_hit(this?._ctx, buttonValue.toInt64(), _flag(widget),
+                               boxView?.xValue ?? 0.0, boxView?.yValue ?? 0.0,
+                               boxView?.widthValue ?? 0.0, boxView?.heightValue ?? 0.0);
+            _check(opValue, hValue.hovered);
+            resultView?.assign(hValue.hovered != 0, hValue.previous != 0, hValue.pressed != 0,
+                       hValue.released != 0, hValue.held != 0, hValue.any_release != 0);
             return true;
         }
     }
-    bool hitTest(Bounds w_box, MouseButton v_button, Hit w_result) {
-        if (w_result == null) { return false; }
-        return this?._hit("hitTest", v_button, false, w_box, w_result) ?? throw UiError("hitTest", -1);
+    bool hitTest(weak Bounds boxView, MouseButton buttonValue, weak Hit resultView) {
+        if (resultView == null) { return false; }
+        return this?._hit("hitTest", buttonValue, false, boxView, resultView) ?? throw UiError("hitTest", -1);
     }
-    bool widgetHit(MouseButton v_button, Hit w_result) {
-        if (w_result == null) { return false; }
-        return this?._hit("widgetHit", v_button, true, null, w_result)
+    bool widgetHit(MouseButton buttonValue, weak Hit resultView) {
+        if (resultView == null) { return false; }
+        return this?._hit("widgetHit", buttonValue, true, null, resultView)
             ?? throw UiError("widgetHit", -1);
     }
     // The caller owns one timer per target. Advance it once per frame.
-    bool hoverDelay(Hit w_hit, Hover w_old, int64 v_elapsed, int64 v_delay,
-                     bool v_still, bool v_untilClick, Hover w_result) {
-        if (w_result == null) { return false; }
-        PointerState s_p = new PointerState();
-        PointerState w_p = s_p;
-        if (this?.pointerState(MouseButton.Left, w_p) != true) { throw UiError("hoverDelay", -1); }
-        int64 v_previous = w_old?.v_ms ?? throw UiError("expired input", -1);
-        if (v_elapsed < 0 || v_delay < 0 || v_previous < 0) { throw UiError("hoverDelay", -2); }
-        if (s_p.v_cancelled || !(w_hit?.v_hovered ?? throw UiError("expired input", -1))) {
-            w_result?.assign(0, false, false);
+    bool hoverDelay(weak Hit hitView, weak Hover oldView, int64 elapsedValue, int64 delay,
+                     bool still, bool untilClick, weak Hover resultView) {
+        if (resultView == null) { return false; }
+        own PointerState pOwner = new PointerState();
+        weak PointerState pView = &pOwner;
+        if (!(this?.pointerState(MouseButton.Left, pView) ?? false)) { throw UiError("hoverDelay", -1); }
+        int64 previous = oldView?.msValue ?? throw UiError("expired input", -1);
+        if (elapsedValue < 0 || delay < 0 || previous < 0) { throw UiError("hoverDelay", -2); }
+        if (pOwner.cancelledValue || !(hitView?.hovered ?? throw UiError("expired input", -1))) {
+            resultView?.assign(0, false, false);
             return true;
         }
-        if (v_untilClick && ((w_old?.v_blocked ?? throw UiError("expired input", -1)) ||
-            (w_hit?.v_pressed ?? throw UiError("expired input", -1)) || (w_hit?.v_released ?? throw UiError("expired input", -1)))) {
-            w_result?.assign(0, true, false);
+        if (untilClick && ((oldView?.blockedValue ?? throw UiError("expired input", -1)) ||
+            (hitView?.pressed ?? throw UiError("expired input", -1)) || (hitView?.released ?? throw UiError("expired input", -1)))) {
+            resultView?.assign(0, true, false);
             return true;
         }
-        if (v_still && s_p.v_moved) { w_result?.assign(0, false, false); return true; }
-        int64 v_time = 0;
-        if ((w_hit?.v_previous ?? throw UiError("expired input", -1))) {
-            v_time = v_delay;
-            if (v_previous < v_delay && v_elapsed < v_delay - v_previous) {
-                v_time = v_previous + v_elapsed;
+        if (still && pOwner.movedValue) { resultView?.assign(0, false, false); return true; }
+        int64 timeValue = 0;
+        if ((hitView?.previous ?? throw UiError("expired input", -1))) {
+            timeValue = delay;
+            if (previous < delay && elapsedValue < delay - previous) {
+                timeValue = previous + elapsedValue;
             }
         }
-        w_result?.assign(v_time, false, v_time >= v_delay);
+        resultView?.assign(timeValue, false, timeValue >= delay);
         return true;
     }
     void beginDisabled() {
         this?._require();
-        unsafe { _check("beginDisabled", mn_disabled(this?._e_ctx)); }
+        unsafe { _check("beginDisabled", mn_disabled(this?._ctx)); }
     }
     int64 focusId() {
         this?._require();
-        unsafe { return _ok("focusId", mn_focus_id(this?._e_ctx)); }
+        unsafe { return _ok("focusId", mn_focus_id(this?._ctx)); }
     }
-    bool focusStop(int64 v_id, bool v_enabled) {
+    bool focusStop(int64 idValue, bool enabled) {
         this?._require();
-        unsafe { return _ok("focusStop", mn_stop(this?._e_ctx, v_id, _flag(v_enabled))) != 0; }
+        unsafe { return _ok("focusStop", mn_stop(this?._ctx, idValue, _flag(enabled))) != 0; }
     }
-    bool focusButton(int64 v_id, string v_label, bool v_enabled) {
+    bool focusButton(int64 idValue, string labelValue, bool enabled) {
         this?._require();
         unsafe {
-            return _ok("focusButton", mn_focus_button(this?._e_ctx, v_id, v_label, _flag(v_enabled))) != 0;
+            return _ok("focusButton", mn_focus_button(this?._ctx, idValue, labelValue, _flag(enabled))) != 0;
         }
     }
-    bool beginWindow(string v_title, int64 v_width, int64 v_height) {
+    bool beginWindow(string title, int64 widthValue, int64 heightValue) {
         this?._require();
-        unsafe { return _ok("beginWindow", mn_window(this?._e_ctx, v_title, v_width, v_height)) != 0; }
+        unsafe { return _ok("beginWindow", mn_window(this?._ctx, title, widthValue, heightValue)) != 0; }
     }
-    void collapse(string v_title, bool v_collapsed) {
+    void collapse(string title, bool collapsed) {
         this?._require();
-        unsafe { _check("collapse", mn_collapse(this?._e_ctx, v_title, _flag(v_collapsed))); }
+        unsafe { _check("collapse", mn_collapse(this?._ctx, title, _flag(collapsed))); }
     }
-    void minimumRow(int64 v_height, int64 v_columns) {
+    void minimumRow(int64 heightValue, int64 columnsValue) {
         this?._require();
-        unsafe { _check("minimumRow", mn_min_row(this?._e_ctx, v_height, v_columns)); }
+        unsafe { _check("minimumRow", mn_min_row(this?._ctx, heightValue, columnsValue)); }
     }
-    float64 pixelRatio(int64 v_width) {
-        Bounds s_b = new Bounds();
-        Bounds w_ref_b = s_b;
-        if (this?.contentBounds(w_ref_b) != true) { throw UiError("pixelRatio", -1); }
-        if (v_width < 0 || s_b.v_width <= 0.0) { throw UiError("pixelRatio", -2); }
-        if (v_width.toFloat64() >= s_b.v_width) { return 1.0; }
-        return v_width.toFloat64() / s_b.v_width;
+    float64 pixelRatio(int64 widthValue) {
+        own Bounds bOwner = new Bounds();
+        weak Bounds ref_b = &bOwner;
+        if (!(this?.contentBounds(ref_b) ?? false)) { throw UiError("pixelRatio", -1); }
+        if (widthValue < 0 || bOwner.widthValue <= 0.0) { throw UiError("pixelRatio", -2); }
+        if (widthValue.toFloat64() >= bOwner.widthValue) { return 1.0; }
+        return widthValue.toFloat64() / bOwner.widthValue;
     }
-    void row(int64 v_height, int64 v_width, int64 v_columns) {
+    void row(int64 heightValue, int64 widthValue, int64 columnsValue) {
         this?._require();
-        unsafe { _check("row", mn_row(this?._e_ctx, v_height, v_width, v_columns)); }
+        unsafe { _check("row", mn_row(this?._ctx, heightValue, widthValue, columnsValue)); }
     }
-    void columns(int64 v_height, List<int64> w_widths) {
-        this?._widths(v_height, w_widths, 0);
+    void columns(int64 heightValue, weak List<int64> widthsView) {
+        this?._widths(heightValue, widthsView, 0);
     }
-    void ratios(int64 v_height, List<int64> w_weights) {
-        this?._widths(v_height, w_weights, 1);
+    void ratios(int64 heightValue, weak List<int64> weightsView) {
+        this?._widths(heightValue, weightsView, 1);
     }
-    void minimumColumns(int64 v_height, List<int64> w_widths) {
-        this?._widths(v_height, w_widths, 2);
+    void minimumColumns(int64 heightValue, weak List<int64> widthsView) {
+        this?._widths(heightValue, widthsView, 2);
     }
-    void _widths(int64 v_height, List<int64> w_widths, int64 v_mode) {
+    void _widths(int64 heightValue, weak List<int64> widthsView, int64 modeValue) {
         this?._require();
-        int64 v_n = w_widths?.count() ?? throw UiError("columns", -1);
-        if (v_n < 1 || v_n > 16) { throw UiError("columns", -2); }
+        int64 nValue = widthsView?.count() ?? throw UiError("columns", -1);
+        if (nValue < 1 || nValue > 16) { throw UiError("columns", -2); }
         // Snapshot each width as a little-endian pair for this call only.
-        NativeBuffer s_widths = new NativeBuffer(v_n * 2);
-        NativeBuffer w_ref_widths = s_widths;
-        int64 v_i = 0;
-        while (v_i < v_n) {
-            int64 v_width = w_widths?.[v_i] ?? throw UiError("columns", -1);
-            if (v_width < 0 || v_width > 8192) { throw UiError("columns", -2); }
-            s_widths[2 * v_i] = v_width % 256;
-            s_widths[2 * v_i + 1] = v_width / 256;
-            v_i = v_i + 1;
+        own NativeBuffer widths = new NativeBuffer(nValue * 2);
+        weak NativeBuffer ref_widths = widths;
+        int64 iValue = 0;
+        while (iValue < nValue) {
+            int64 widthValue = widthsView?.[iValue] ?? throw UiError("columns", -1);
+            if (widthValue < 0 || widthValue > 8192) { throw UiError("columns", -2); }
+            widths[2 * iValue] = widthValue % 256;
+            widths[2 * iValue + 1] = widthValue / 256;
+            iValue = iValue + 1;
         }
-        unsafe { _check("columns", mn_widths(this?._e_ctx, v_height, w_ref_widths, s_widths.count(), v_mode)); }
+        unsafe { _check("columns", mn_widths(this?._ctx, heightValue, ref_widths, widths.count(), modeValue)); }
     }
-    bool beginList(string v_title, int64 v_height, int64 v_count, VisibleRows w_result) {
-        if (w_result == null) { return false; }
+    bool beginList(string title, int64 heightValue, int64 countValue, weak VisibleRows resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnRows v_rows = mn_list(this?._e_ctx, v_title, v_height, v_count);
-            _check("beginList", v_rows.v_open);
-            w_result?.assign(v_rows.v_open != 0, v_rows.v_first, v_rows.v_end);
+            MnRows rowsValue = mn_list(this?._ctx, title, heightValue, countValue);
+            _check("beginList", rowsValue.openValue);
+            resultView?.assign(rowsValue.openValue != 0, rowsValue.firstValue, rowsValue.endValue);
             return true;
         }
     }
-    void spacing(int64 v_count) {
+    void spacing(int64 countValue) {
         this?._require();
-        unsafe { _check("spacing", mn_space(this?._e_ctx, v_count)); }
+        unsafe { _check("spacing", mn_space(this?._ctx, countValue)); }
     }
     int64 scrollOffset() {
         this?._require();
-        unsafe { return _ok("scrollOffset", mn_offset(this?._e_ctx)); }
+        unsafe { return _ok("scrollOffset", mn_offset(this?._ctx)); }
     }
-    bool begin(Scope v_kind, string v_title) {
+    bool begin(Scope kindValue, string title) {
         this?._require();
-        unsafe { return _ok("begin", mn_begin(this?._e_ctx, v_kind.toInt64(), v_title)) != 0; }
+        unsafe { return _ok("begin", mn_begin(this?._ctx, kindValue.toInt64(), title)) != 0; }
     }
-    void end(Scope v_kind) {
+    void end(Scope kindValue) {
         this?._require();
-        unsafe { _check("end", mn_end(this?._e_ctx, v_kind.toInt64())); }
+        unsafe { _check("end", mn_end(this?._ctx, kindValue.toInt64())); }
     }
     void dismiss() {
         this?._require();
-        unsafe { _check("dismiss", mn_dismiss(this?._e_ctx)); }
+        unsafe { _check("dismiss", mn_dismiss(this?._ctx)); }
     }
-    void label(string v_text) {
+    void label(string textValue2) {
         this?._require();
-        unsafe { _check("label", mn_label(this?._e_ctx, v_text)); }
+        unsafe { _check("label", mn_label(this?._ctx, textValue2)); }
     }
-    void alignedLabel(string v_text, Alignment v_align) {
+    void alignedLabel(string textValue2, Alignment align) {
         this?._require();
-        unsafe { _check("alignedLabel", mn_aligned(this?._e_ctx, v_text, v_align.toInt64())); }
+        unsafe { _check("alignedLabel", mn_aligned(this?._ctx, textValue2, align.toInt64())); }
     }
-    bool selectable(string v_text, Alignment v_align, bool v_selected) {
+    bool selectable(string textValue2, Alignment align, bool selectedValue) {
         this?._require();
         unsafe {
-            return _ok("selectable", mn_selectable(this?._e_ctx, v_text, v_align.toInt64(), _flag(v_selected))) != 0;
+            return _ok("selectable", mn_selectable(this?._ctx, textValue2, align.toInt64(), _flag(selectedValue))) != 0;
         }
     }
-    bool link(string v_label, Alignment v_align, LinkStyle w_style) {
+    bool link(string labelValue, Alignment align, weak LinkStyle style) {
         this?._require();
         unsafe {
-            return _ok("link", mn_link(this?._e_ctx, v_label, v_align.toInt64(),
-                (w_style?.v_line ?? throw UiError("expired input", -1)).toInt64(),
-                (w_style?.v_normal ?? throw UiError("expired input", -1)),
-                (w_style?.v_hover ?? throw UiError("expired input", -1)),
-                (w_style?.v_active ?? throw UiError("expired input", -1)))) != 0;
+            return _ok("link", mn_link(this?._ctx, labelValue, align.toInt64(),
+                (style?.lineValue ?? throw UiError("expired input", -1)).toInt64(),
+                (style?.normal ?? throw UiError("expired input", -1)),
+                (style?.hover ?? throw UiError("expired input", -1)),
+                (style?.active ?? throw UiError("expired input", -1)))) != 0;
         }
     }
-    bool repeatButton(string v_label, bool v_enabled) {
+    bool repeatButton(string labelValue, bool enabled) {
         this?._require();
-        unsafe { return _ok("repeatButton", mn_repeat(this?._e_ctx, v_label, _flag(v_enabled))) != 0; }
+        unsafe { return _ok("repeatButton", mn_repeat(this?._ctx, labelValue, _flag(enabled))) != 0; }
     }
-    bool colorButton(int64 v_color) {
+    bool colorButton(int64 color) {
         this?._require();
-        unsafe { return _ok("colorButton", mn_swatch(this?._e_ctx, v_color)) != 0; }
+        unsafe { return _ok("colorButton", mn_swatch(this?._ctx, color)) != 0; }
     }
-    bool alignedCheckbox(string v_label, bool v_value, Alignment v_side, Alignment v_text) {
+    bool alignedCheckbox(string labelValue, bool valueData, Alignment side, Alignment textValue2) {
         this?._require();
         unsafe {
-            return _ok("alignedCheckbox", mn_toggle(this?._e_ctx, v_label, _flag(v_value),
-                v_side.toInt64(), v_text.toInt64(), 0)) != 0;
+            return _ok("alignedCheckbox", mn_toggle(this?._ctx, labelValue, _flag(valueData),
+                side.toInt64(), textValue2.toInt64(), 0)) != 0;
         }
     }
-    bool alignedRadio(string v_label, bool v_value, Alignment v_side, Alignment v_text) {
+    bool alignedRadio(string labelValue, bool valueData, Alignment side, Alignment textValue2) {
         this?._require();
         unsafe {
-            return _ok("alignedRadio", mn_toggle(this?._e_ctx, v_label, _flag(v_value),
-                v_side.toInt64(), v_text.toInt64(), 1)) != 0;
+            return _ok("alignedRadio", mn_toggle(this?._ctx, labelValue, _flag(valueData),
+                side.toInt64(), textValue2.toInt64(), 1)) != 0;
         }
     }
-    bool symbolSelectable(Symbol v_symbol, string v_label, Alignment v_align, bool v_selected) {
+    bool symbolSelectable(Symbol symbolValue, string labelValue, Alignment align, bool selectedValue) {
         this?._require();
         unsafe {
-            return _ok("symbolSelectable", mn_choice(this?._e_ctx, v_label, v_symbol.toInt64(), 0,
-                v_align.toInt64(), _flag(v_selected), 0)) != 0;
+            return _ok("symbolSelectable", mn_choice(this?._ctx, labelValue, symbolValue.toInt64(), 0,
+                align.toInt64(), _flag(selectedValue), 0)) != 0;
         }
     }
-    bool imageSelectable(int64 v_image, string v_label, Alignment v_align, bool v_selected) {
+    bool imageSelectable(int64 imageValue, string labelValue, Alignment align, bool selectedValue) {
         this?._require();
         unsafe {
-            return _ok("imageSelectable", mn_choice(this?._e_ctx, v_label, 0, v_image,
-                v_align.toInt64(), _flag(v_selected), 0)) != 0;
+            return _ok("imageSelectable", mn_choice(this?._ctx, labelValue, 0, imageValue,
+                align.toInt64(), _flag(selectedValue), 0)) != 0;
         }
     }
-    bool symbolMenuItem(Symbol v_symbol, string v_label, Alignment v_align, bool v_selected) {
+    bool symbolMenuItem(Symbol symbolValue, string labelValue, Alignment align, bool selectedValue) {
         this?._require();
         unsafe {
-            return _ok("symbolMenuItem", mn_choice(this?._e_ctx, v_label, v_symbol.toInt64(), 0,
-                v_align.toInt64(), _flag(v_selected), 1)) != 0;
+            return _ok("symbolMenuItem", mn_choice(this?._ctx, labelValue, symbolValue.toInt64(), 0,
+                align.toInt64(), _flag(selectedValue), 1)) != 0;
         }
     }
-    bool imageMenuItem(int64 v_image, string v_label, Alignment v_align, bool v_selected) {
+    bool imageMenuItem(int64 imageValue, string labelValue, Alignment align, bool selectedValue) {
         this?._require();
         unsafe {
-            return _ok("imageMenuItem", mn_choice(this?._e_ctx, v_label, 0, v_image,
-                v_align.toInt64(), _flag(v_selected), 1)) != 0;
+            return _ok("imageMenuItem", mn_choice(this?._ctx, labelValue, 0, imageValue,
+                align.toInt64(), _flag(selectedValue), 1)) != 0;
         }
     }
-    bool beginSymbolPopup(Scope v_kind, string v_label, Symbol v_symbol, bool v_iconOnly,
-                          int64 v_width, int64 v_height) {
+    bool beginSymbolPopup(Scope kindValue, string labelValue, Symbol symbolValue, bool iconOnly,
+                          int64 widthValue, int64 heightValue) {
         this?._require();
         unsafe {
-            return _ok("beginSymbolPopup", mn_trigger(this?._e_ctx, v_kind.toInt64(), v_label,
-                v_symbol.toInt64(), 0, -1, _flag(v_iconOnly), v_width, v_height)) != 0;
+            return _ok("beginSymbolPopup", mn_trigger(this?._ctx, kindValue.toInt64(), labelValue,
+                symbolValue.toInt64(), 0, -1, _flag(iconOnly), widthValue, heightValue)) != 0;
         }
     }
-    bool beginImagePopup(Scope v_kind, string v_label, int64 v_image, bool v_iconOnly,
-                          int64 v_width, int64 v_height) {
+    bool beginImagePopup(Scope kindValue, string labelValue, int64 imageValue, bool iconOnly,
+                          int64 widthValue, int64 heightValue) {
         this?._require();
         unsafe {
-            return _ok("beginImagePopup", mn_trigger(this?._e_ctx, v_kind.toInt64(), v_label,
-                0, v_image, -1, _flag(v_iconOnly), v_width, v_height)) != 0;
+            return _ok("beginImagePopup", mn_trigger(this?._ctx, kindValue.toInt64(), labelValue,
+                0, imageValue, -1, _flag(iconOnly), widthValue, heightValue)) != 0;
         }
     }
-    bool beginColorCombo(int64 v_color, int64 v_width, int64 v_height) {
+    bool beginColorCombo(int64 color, int64 widthValue, int64 heightValue) {
         this?._require();
         unsafe {
-            return _ok("beginColorCombo", mn_trigger(this?._e_ctx, Scope.Combo.toInt64(), "",
-                0, 0, v_color, 1, v_width, v_height)) != 0;
+            return _ok("beginColorCombo", mn_trigger(this?._ctx, Scope.Combo.toInt64(), "",
+                0, 0, color, 1, widthValue, heightValue)) != 0;
         }
     }
-    bool popupScroll(Scroll w_result) {
-        if (w_result == null) { return false; }
+    bool popupScroll(weak Scroll resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnScroll v_s = mn_popup_offsets(this?._e_ctx, 0, 0, 0);
-            w_result?.assign(_ok("popupScroll", v_s.v_x), v_s.v_y);
+            MnScroll s = mn_popup_offsets(this?._ctx, 0, 0, 0);
+            resultView?.assign(_ok("popupScroll", s.xValue), s.yValue);
             return true;
         }
     }
-    void scrollPopupTo(int64 v_x, int64 v_y) {
+    void scrollPopupTo(int64 xValue, int64 yValue) {
         this?._require();
         unsafe {
-            MnScroll v_s = mn_popup_offsets(this?._e_ctx, 1, v_x, v_y);
-            _check("scrollPopupTo", v_s.v_x);
+            MnScroll s = mn_popup_offsets(this?._ctx, 1, xValue, yValue);
+            _check("scrollPopupTo", s.xValue);
         }
     }
-    void delayedTooltip(string v_label, Hover w_timer, Anchor v_anchor, int64 v_x, int64 v_y) {
+    void delayedTooltip(string labelValue, weak Hover timerView, Anchor anchorValue, int64 xValue, int64 yValue) {
         this?._require();
-        if (!(w_timer?.v_ready ?? throw UiError("expired input", -1)) || (w_timer?.v_blocked ?? throw UiError("expired input", -1))) { return; }
-        unsafe { _check("delayedTooltip", mn_tip(this?._e_ctx, v_label, 0, v_anchor.toInt64(), v_x, v_y)); }
+        if (!(timerView?.readyValue ?? throw UiError("expired input", -1)) || (timerView?.blockedValue ?? throw UiError("expired input", -1))) { return; }
+        unsafe { _check("delayedTooltip", mn_tip(this?._ctx, labelValue, 0, anchorValue.toInt64(), xValue, yValue)); }
     }
-    bool beginTooltip(int64 v_width, Anchor v_anchor, int64 v_x, int64 v_y) {
+    bool beginTooltip(int64 widthValue, Anchor anchorValue, int64 xValue, int64 yValue) {
         this?._require();
         unsafe {
-            return _ok("beginTooltip", mn_tip(this?._e_ctx, "", v_width, v_anchor.toInt64(), v_x, v_y)) != 0;
+            return _ok("beginTooltip", mn_tip(this?._ctx, "", widthValue, anchorValue.toInt64(), xValue, yValue)) != 0;
         }
     }
-    int64 intKnob(int64 v_low, int64 v_value, int64 v_high, int64 v_step,
-                  Heading v_heading, int64 v_deadDegrees, bool v_enabled) {
+    int64 intKnob(int64 lowValue, int64 valueData, int64 high, int64 stepValue,
+                  Heading heading, int64 deadDegrees, bool enabled) {
         this?._require();
         unsafe {
-            MnNumber v_n = mn_knob(this?._e_ctx, v_low.toFloat64(), v_value.toFloat64(),
-                v_high.toFloat64(), v_step.toFloat64(), v_heading.toInt64(), v_deadDegrees, _flag(v_enabled));
-            _check("intKnob", v_n.v_status);
-            return v_n.v_value.toInt64();
+            MnNumber nValue = mn_knob(this?._ctx, lowValue.toFloat64(), valueData.toFloat64(),
+                high.toFloat64(), stepValue.toFloat64(), heading.toInt64(), deadDegrees, _flag(enabled));
+            _check("intKnob", nValue.statusValue);
+            return nValue.valueData.toInt64();
         }
     }
-    float64 floatKnob(float64 v_low, float64 v_value, float64 v_high, float64 v_step,
-                      Heading v_heading, int64 v_deadDegrees, bool v_enabled) {
+    float64 floatKnob(float64 lowValue, float64 valueData, float64 high, float64 stepValue,
+                      Heading heading, int64 deadDegrees, bool enabled) {
         this?._require();
         unsafe {
-            MnNumber v_n = mn_knob(this?._e_ctx, v_low, v_value, v_high, v_step,
-                v_heading.toInt64(), v_deadDegrees, _flag(v_enabled));
-            _check("floatKnob", v_n.v_status);
-            return v_n.v_value;
+            MnNumber nValue = mn_knob(this?._ctx, lowValue, valueData, high, stepValue,
+                heading.toInt64(), deadDegrees, _flag(enabled));
+            _check("floatKnob", nValue.statusValue);
+            return nValue.valueData;
         }
     }
-    bool button(string v_text, bool v_enabled) {
+    bool button(string textValue2, bool enabled) {
         this?._require();
-        unsafe { return _ok("button", mn_button(this?._e_ctx, v_text, _flag(v_enabled))) != 0; }
+        unsafe { return _ok("button", mn_button(this?._ctx, textValue2, _flag(enabled))) != 0; }
     }
-    bool checkbox(string v_text, bool v_value) {
+    bool checkbox(string textValue2, bool valueData) {
         this?._require();
-        unsafe { return _ok("checkbox", mn_check(this?._e_ctx, v_text, _flag(v_value))) != 0; }
+        unsafe { return _ok("checkbox", mn_check(this?._ctx, textValue2, _flag(valueData))) != 0; }
     }
-    bool radio(string v_text, bool v_selected) {
+    bool radio(string textValue2, bool selectedValue) {
         this?._require();
-        unsafe { return _ok("radio", mn_radio(this?._e_ctx, v_text, _flag(v_selected))) != 0; }
+        unsafe { return _ok("radio", mn_radio(this?._ctx, textValue2, _flag(selectedValue))) != 0; }
     }
-    int64 slider(int64 v_low, int64 v_value, int64 v_high, int64 v_step) {
+    int64 slider(int64 lowValue, int64 valueData, int64 high, int64 stepValue) {
         this?._require();
-        unsafe { return _ok("slider", mn_slider(this?._e_ctx, v_low, v_value, v_high, v_step)); }
+        unsafe { return _ok("slider", mn_slider(this?._ctx, lowValue, valueData, high, stepValue)); }
     }
-    int64 progress(int64 v_value, int64 v_maximum) {
+    int64 progress(int64 valueData, int64 maximum) {
         this?._require();
-        unsafe { return _ok("progress", mn_progress(this?._e_ctx, v_value, v_maximum)); }
+        unsafe { return _ok("progress", mn_progress(this?._ctx, valueData, maximum)); }
     }
-    int64 edit(NativeBuffer w_bytes, int64 v_length, bool v_focus) {
+    int64 edit(weak NativeBuffer bytesView, int64 lengthValue, bool focusValue) {
         this?._require();
-        unsafe { return _ok("edit", mn_edit(this?._e_ctx, w_bytes, w_bytes.count(), v_length, _flag(v_focus))); }
+        unsafe { return _ok("edit", mn_edit(this?._ctx, bytesView, bytesView.count(), lengthValue, _flag(focusValue))); }
     }
-    void focusField(int64 v_id) {
+    void focusField(int64 idValue) {
         this?._require();
-        unsafe { _check("focusField", mn_focus(this?._e_ctx, v_id)); }
+        unsafe { _check("focusField", mn_focus(this?._ctx, idValue)); }
     }
-    bool field(int64 v_id, NativeBuffer w_bytes, int64 v_length, FieldMode v_mode, InputFilter v_filter, EditResult w_result) {
-        if (w_result == null) { return false; }
+    bool field(int64 idValue, weak NativeBuffer bytesView, int64 lengthValue, FieldMode modeValue, InputFilter filter, weak EditResult resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnField v_result = mn_field(this?._e_ctx, v_id, w_bytes, w_bytes.count(), v_length,
-                                        v_mode.toInt64(), v_filter.toInt64());
-            _check("field", v_result.v_length);
-            w_result?.assign(v_result.v_length, v_result.v_active != 0,
-                              v_result.v_committed != 0, v_result.v_cancelled != 0);
+            MnField resultValue = mn_field(this?._ctx, idValue, bytesView, bytesView.count(), lengthValue,
+                                        modeValue.toInt64(), filter.toInt64());
+            _check("field", resultValue.lengthValue);
+            resultView?.assign(resultValue.lengthValue, resultValue.active != 0,
+                              resultValue.committed != 0, resultValue.cancelledValue != 0);
             return true;
         }
     }
-    int64 intProperty(string v_label, int64 v_low, int64 v_value, int64 v_high, int64 v_step, bool v_enabled) {
+    int64 intProperty(string labelValue, int64 lowValue, int64 valueData, int64 high, int64 stepValue, bool enabled) {
         this?._require();
         unsafe {
-            MnNumber v_n = mn_property_int(this?._e_ctx, v_label, v_low, v_value, v_high, v_step, _flag(v_enabled));
-            _check("intProperty", v_n.v_status);
-            return v_n.v_value.toInt64();
+            MnNumber nValue = mn_property_int(this?._ctx, labelValue, lowValue, valueData, high, stepValue, _flag(enabled));
+            _check("intProperty", nValue.statusValue);
+            return nValue.valueData.toInt64();
         }
     }
-    float64 floatProperty(string v_label, float64 v_low, float64 v_value, float64 v_high, float64 v_step, bool v_enabled) {
+    float64 floatProperty(string labelValue, float64 lowValue, float64 valueData, float64 high, float64 stepValue, bool enabled) {
         this?._require();
         unsafe {
-            MnNumber v_n = mn_property_float(this?._e_ctx, v_label, v_low, v_value, v_high, v_step, _flag(v_enabled));
-            _check("floatProperty", v_n.v_status);
-            return v_n.v_value;
+            MnNumber nValue = mn_property_float(this?._ctx, labelValue, lowValue, valueData, high, stepValue, _flag(enabled));
+            _check("floatProperty", nValue.statusValue);
+            return nValue.valueData;
         }
     }
-    int64 intSlider(int64 v_low, int64 v_value, int64 v_high, int64 v_step, bool v_enabled) {
+    int64 intSlider(int64 lowValue, int64 valueData, int64 high, int64 stepValue, bool enabled) {
         this?._require();
         unsafe {
-            MnNumber v_n = mn_slider_int(this?._e_ctx, v_low, v_value, v_high, v_step, _flag(v_enabled));
-            _check("intSlider", v_n.v_status);
-            return v_n.v_value.toInt64();
+            MnNumber nValue = mn_slider_int(this?._ctx, lowValue, valueData, high, stepValue, _flag(enabled));
+            _check("intSlider", nValue.statusValue);
+            return nValue.valueData.toInt64();
         }
     }
-    float64 floatSlider(float64 v_low, float64 v_value, float64 v_high, float64 v_step, bool v_enabled) {
+    float64 floatSlider(float64 lowValue, float64 valueData, float64 high, float64 stepValue, bool enabled) {
         this?._require();
         unsafe {
-            MnNumber v_n = mn_slider_float(this?._e_ctx, v_low, v_value, v_high, v_step, _flag(v_enabled));
-            _check("floatSlider", v_n.v_status);
-            return v_n.v_value;
+            MnNumber nValue = mn_slider_float(this?._ctx, lowValue, valueData, high, stepValue, _flag(enabled));
+            _check("floatSlider", nValue.statusValue);
+            return nValue.valueData;
         }
     }
-    int64 colorPicker(int64 v_rgba, bool v_enabled) {
+    int64 colorPicker(int64 rgbaValue, bool enabled) {
         this?._require();
-        unsafe { return _ok("colorPicker", mn_color(this?._e_ctx, v_rgba, _flag(v_enabled))); }
+        unsafe { return _ok("colorPicker", mn_color(this?._ctx, rgbaValue, _flag(enabled))); }
     }
-    void chart(NativeBuffer w_bytes, int64 v_count) {
+    void chart(weak NativeBuffer bytesView, int64 countValue) {
         this?._require();
-        unsafe { _check("chart", mn_plot(this?._e_ctx, w_bytes, w_bytes.count(), v_count)); }
+        unsafe { _check("chart", mn_plot(this?._ctx, bytesView, bytesView.count(), countValue)); }
     }
     // The packed layout is RRGGBBAA in both storage modes.
-    int64 packColor(int64 v_red, int64 v_green, int64 v_blue, int64 v_alpha) {
+    int64 packColor(int64 red, int64 green, int64 blue, int64 alpha) {
         this?._require();
-        if (v_red < 0 || v_red > 255 || v_green < 0 || v_green > 255 ||
-            v_blue < 0 || v_blue > 255 || v_alpha < 0 || v_alpha > 255) {
+        if (red < 0 || red > 255 || green < 0 || green > 255 ||
+            blue < 0 || blue > 255 || alpha < 0 || alpha > 255) {
             throw UiError("packColor", -2);
         }
-        return ((v_red * 256 + v_green) * 256 + v_blue) * 256 + v_alpha;
+        return ((red * 256 + green) * 256 + blue) * 256 + alpha;
     }
-    int64 fromRgba(Rgba w_c) {
+    int64 fromRgba(weak Rgba c) {
         this?._require();
         unsafe {
-            return _ok("fromRgba", mn_pack( (w_c?.v_red ?? throw UiError("expired input", -1)),
-                (w_c?.v_green ?? throw UiError("expired input", -1)),
-                (w_c?.v_blue ?? throw UiError("expired input", -1)),
-                (w_c?.v_alpha ?? throw UiError("expired input", -1)), 0));
+            return _ok("fromRgba", mn_pack( (c?.red ?? throw UiError("expired input", -1)),
+                (c?.green ?? throw UiError("expired input", -1)),
+                (c?.blue ?? throw UiError("expired input", -1)),
+                (c?.alpha ?? throw UiError("expired input", -1)), 0));
         }
     }
-    int64 fromHsva(Hsva w_c) {
+    int64 fromHsva(weak Hsva c) {
         this?._require();
         unsafe {
-            return _ok("fromHsva", mn_pack( (w_c?.v_hue ?? throw UiError("expired input", -1)),
-                (w_c?.v_saturation ?? throw UiError("expired input", -1)),
-                (w_c?.v_value ?? throw UiError("expired input", -1)),
-                (w_c?.v_alpha ?? throw UiError("expired input", -1)), 1));
+            return _ok("fromHsva", mn_pack( (c?.hue ?? throw UiError("expired input", -1)),
+                (c?.saturation ?? throw UiError("expired input", -1)),
+                (c?.valueData ?? throw UiError("expired input", -1)),
+                (c?.alpha ?? throw UiError("expired input", -1)), 1));
         }
     }
-    bool toRgba(int64 v_color, Rgba w_result) {
-        if (w_result == null) { return false; }
+    bool toRgba(int64 color, weak Rgba resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnChannels v_c = mn_unpack(v_color, 0);
-            _check("toRgba", v_c.v_status);
-            w_result?.assign(v_c.v_x, v_c.v_y, v_c.v_z, v_c.v_alpha);
+            MnChannels cValue = mn_unpack(color, 0);
+            _check("toRgba", cValue.statusValue);
+            resultView?.assign(cValue.xValue, cValue.yValue, cValue.z, cValue.alpha);
             return true;
         }
     }
-    bool toHsva(int64 v_color, Hsva w_result) {
-        if (w_result == null) { return false; }
+    bool toHsva(int64 color, weak Hsva resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnChannels v_c = mn_unpack(v_color, 1);
-            _check("toHsva", v_c.v_status);
-            w_result?.assign(v_c.v_x, v_c.v_y, v_c.v_z, v_c.v_alpha);
+            MnChannels cValue = mn_unpack(color, 1);
+            _check("toHsva", cValue.statusValue);
+            resultView?.assign(cValue.xValue, cValue.yValue, cValue.z, cValue.alpha);
             return true;
         }
     }
-    int64 scaleColor(int64 v_color, float64 v_factor) {
+    int64 scaleColor(int64 color, float64 factor) {
         this?._require();
-        unsafe { return _ok("scaleColor", mn_scale(v_color, v_factor)); }
+        unsafe { return _ok("scaleColor", mn_scale(color, factor)); }
     }
-    int64 parseColor(string v_hex) {
+    int64 parseColor(string hex) {
         this?._require();
-        unsafe { return _ok("parseColor", mn_hex(v_hex)); }
+        unsafe { return _ok("parseColor", mn_hex(hex)); }
     }
-    string _colorText(string v_name, int64 v_value, int64 v_mode) {
+    string _colorText(string nameValue, int64 valueData, int64 modeValue) {
         this?._require();
-        NativeBuffer s_bytes = new NativeBuffer(48);
-        NativeBuffer w_ref_bytes = s_bytes;
-        int64 v_length = 0;
-        unsafe { v_length = _ok(v_name, mn_color_text(v_value, v_mode, w_ref_bytes, s_bytes.count())); }
-        return text.decodeUtf8(w_ref_bytes, 0, v_length);
+        own NativeBuffer bytesOwner = new NativeBuffer(48);
+        weak NativeBuffer ref_bytes = bytesOwner;
+        int64 lengthValue = 0;
+        unsafe { lengthValue = _ok(nameValue, mn_color_text(valueData, modeValue, ref_bytes, bytesOwner.count())); }
+        return text.decodeUtf8(ref_bytes, 0, lengthValue);
     }
-    string colorHex(int64 v_color, bool v_alpha) {
-        return this?._colorText("colorHex", v_color, _flag(v_alpha)) ?? throw UiError("colorHex", -1);
+    string colorHex(int64 color, bool alpha) {
+        return this?._colorText("colorHex", color, _flag(alpha)) ?? throw UiError("colorHex", -1);
     }
-    string styleColorName(int64 v_index) {
-        return this?._colorText("styleColorName", v_index, 2) ?? throw UiError("styleColorName", -1);
+    string styleColorName(int64 indexValue) {
+        return this?._colorText("styleColorName", indexValue, 2) ?? throw UiError("styleColorName", -1);
     }
-    void palette(NativeBuffer w_colors) {
+    void palette(weak NativeBuffer colors) {
         this?._require();
-        unsafe { _check("palette", mn_palette(this?._e_ctx, w_colors, w_colors.count())); }
+        unsafe { _check("palette", mn_palette(this?._ctx, colors, colors.count())); }
     }
     void defaultStyle() {
         this?._require();
-        unsafe { _check("defaultStyle", mn_default_style(this?._e_ctx)); }
+        unsafe { _check("defaultStyle", mn_default_style(this?._ctx)); }
     }
-    int64 registerTexture(int64 v_width, int64 v_height) {
+    int64 registerTexture(int64 widthValue, int64 heightValue) {
         this?._require();
-        unsafe { return _ok("registerTexture", mn_texture(this?._e_ctx, v_width, v_height)); }
+        unsafe { return _ok("registerTexture", mn_texture(this?._ctx, widthValue, heightValue)); }
     }
-    int64 subImage(int64 v_source, int64 v_x, int64 v_y, int64 v_width, int64 v_height) {
+    int64 subImage(int64 sourceValue, int64 xValue, int64 yValue, int64 widthValue, int64 heightValue) {
         this?._require();
         unsafe {
-            return _ok("subImage", mn_subimage(this?._e_ctx, v_source,
-                                                     v_x, v_y, v_width, v_height));
+            return _ok("subImage", mn_subimage(this?._ctx, sourceValue,
+                                                     xValue, yValue, widthValue, heightValue));
         }
     }
-    void removeSubImage(int64 v_image) {
+    void removeSubImage(int64 imageValue) {
         this?._require();
-        unsafe { _check("removeSubImage", mn_remove_view(this?._e_ctx, v_image)); }
+        unsafe { _check("removeSubImage", mn_remove_view(this?._ctx, imageValue)); }
     }
-    void loadCursor(Cursor v_kind, int64 v_image, int64 v_hotX, int64 v_hotY) {
+    void loadCursor(Cursor kindValue, int64 imageValue, int64 hotX, int64 hotY) {
         this?._require();
         unsafe {
-            _check("loadCursor", mn_cursor(this?._e_ctx, v_kind.toInt64(), v_image, v_hotX, v_hotY));
+            _check("loadCursor", mn_cursor(this?._ctx, kindValue.toInt64(), imageValue, hotX, hotY));
         }
     }
-    void setCursor(Cursor v_kind) {
+    void setCursor(Cursor kindValue) {
         this?._require();
-        unsafe { _check("setCursor", mn_cursor_select(this?._e_ctx, v_kind.toInt64())); }
+        unsafe { _check("setCursor", mn_cursor_select(this?._ctx, kindValue.toInt64())); }
     }
-    void showCursor(bool v_show) {
+    void showCursor(bool showValue) {
         this?._require();
-        unsafe { _check("showCursor", mn_cursor_visible(this?._e_ctx, _flag(v_show))); }
+        unsafe { _check("showCursor", mn_cursor_visible(this?._ctx, _flag(showValue))); }
     }
-    void pushImageSkin(int64 v_image) {
+    void pushImageSkin(int64 imageValue) {
         this?._require();
-        unsafe { _check("pushImageSkin", mn_skin(this?._e_ctx, 1, v_image, 0, 0, 0, 0)); }
+        unsafe { _check("pushImageSkin", mn_skin(this?._ctx, 1, imageValue, 0, 0, 0, 0)); }
     }
-    void pushNineSliceSkin(int64 v_image, Insets w_insets) {
+    void pushNineSliceSkin(int64 imageValue, weak Insets insets) {
         this?._require();
         unsafe {
-            _check("pushNineSliceSkin", mn_skin(this?._e_ctx, 2, v_image,
-                (w_insets?.v_left ?? throw UiError("expired input", -1)),
-                (w_insets?.v_top ?? throw UiError("expired input", -1)),
-                (w_insets?.v_right ?? throw UiError("expired input", -1)),
-                (w_insets?.v_bottom ?? throw UiError("expired input", -1))));
+            _check("pushNineSliceSkin", mn_skin(this?._ctx, 2, imageValue,
+                (insets?.leftValue ?? throw UiError("expired input", -1)),
+                (insets?.topValue ?? throw UiError("expired input", -1)),
+                (insets?.rightValue ?? throw UiError("expired input", -1)),
+                (insets?.bottomValue ?? throw UiError("expired input", -1))));
         }
     }
     void pushHiddenSkin() {
         this?._require();
-        unsafe { _check("pushHiddenSkin", mn_skin(this?._e_ctx, 0, 0, 0, 0, 0, 0)); }
+        unsafe { _check("pushHiddenSkin", mn_skin(this?._ctx, 0, 0, 0, 0, 0, 0)); }
     }
-    void pushButtonLayout(Alignment v_align, int64 v_padX, int64 v_padY) {
+    void pushButtonLayout(Alignment align, int64 padX, int64 padY) {
         this?._require();
         unsafe {
-            _check("pushButtonLayout", mn_button_layout(this?._e_ctx, v_align.toInt64(), v_padX, v_padY));
+            _check("pushButtonLayout", mn_button_layout(this?._ctx, align.toInt64(), padX, padY));
         }
     }
     int64 registerImage() {
         this?._require();
-        unsafe { return _ok("registerImage", mn_register(this?._e_ctx)); }
+        unsafe { return _ok("registerImage", mn_register(this?._ctx)); }
     }
-    void unregisterImage(int64 v_image) {
+    void unregisterImage(int64 imageValue) {
         this?._require();
-        unsafe { _check("unregisterImage", mn_unregister(this?._e_ctx, v_image)); }
+        unsafe { _check("unregisterImage", mn_unregister(this?._ctx, imageValue)); }
     }
-    void tintedImage(int64 v_image, int64 v_color) {
+    void tintedImage(int64 imageValue, int64 color) {
         this?._require();
-        unsafe { _check("tintedImage", mn_tinted(this?._e_ctx, v_image, v_color)); }
+        unsafe { _check("tintedImage", mn_tinted(this?._ctx, imageValue, color)); }
     }
-    void image(int64 v_image) {
+    void image(int64 imageValue) {
         this?._require();
-        unsafe { _check("image", mn_image(this?._e_ctx, v_image)); }
+        unsafe { _check("image", mn_image(this?._ctx, imageValue)); }
     }
-    void tooltip(string v_text) {
+    void tooltip(string textValue2) {
         this?._require();
-        unsafe { _check("tooltip", mn_tooltip(this?._e_ctx, v_text)); }
+        unsafe { _check("tooltip", mn_tooltip(this?._ctx, textValue2)); }
     }
-    void theme(bool v_light) {
+    void theme(bool light) {
         this?._require();
-        unsafe { _check("theme", mn_theme(this?._e_ctx, _flag(v_light))); }
+        unsafe { _check("theme", mn_theme(this?._ctx, _flag(light))); }
     }
-    void pushStyle(int64 v_rgb, int64 v_height) {
+    void pushStyle(int64 rgb, int64 heightValue) {
         this?._require();
-        unsafe { _check("pushStyle", mn_style(this?._e_ctx, v_rgb, v_height)); }
+        unsafe { _check("pushStyle", mn_style(this?._ctx, rgb, heightValue)); }
     }
     int64 font() {
         this?._require();
-        unsafe { return _ok("font", mn_font(this?._e_ctx)); }
+        unsafe { return _ok("font", mn_font(this?._ctx)); }
     }
-    int64 bake(NativeBuffer w_bytes, int64 v_height) {
+    int64 bake(weak NativeBuffer bytesView, int64 heightValue) {
         this?._require();
-        unsafe { return _ok("bake", mn_bake(this?._e_ctx, w_bytes, w_bytes.count(), v_height)); }
+        unsafe { return _ok("bake", mn_bake(this?._ctx, bytesView, bytesView.count(), heightValue)); }
     }
-    int64 copyAtlas(int64 v_image, NativeBuffer w_bytes) {
+    int64 copyAtlas(int64 imageValue, weak NativeBuffer bytesView) {
         this?._require();
-        unsafe { return _ok("copyAtlas", mn_atlas(this?._e_ctx, v_image, w_bytes, w_bytes.count())); }
+        unsafe { return _ok("copyAtlas", mn_atlas(this?._ctx, imageValue, bytesView, bytesView.count())); }
     }
-    void commitFont(int64 v_image, bool v_uploaded) {
+    void commitFont(int64 imageValue, bool uploaded) {
         this?._require();
-        unsafe { _check("commitFont", mn_commit(this?._e_ctx, v_image, _flag(v_uploaded))); }
+        unsafe { _check("commitFont", mn_commit(this?._ctx, imageValue, _flag(uploaded))); }
     }
-    int64 measure(string v_text) {
+    int64 measure(string textValue2) {
         this?._require();
-        unsafe { return _ok("measure", mn_measure(this?._e_ctx, v_text)); }
+        unsafe { return _ok("measure", mn_measure(this?._ctx, textValue2)); }
     }
-    bool hasGlyph(int64 v_rune) {
+    bool hasGlyph(int64 rune) {
         this?._require();
-        unsafe { return _ok("hasGlyph", mn_has(this?._e_ctx, v_rune)) != 0; }
+        unsafe { return _ok("hasGlyph", mn_has(this?._ctx, rune)) != 0; }
     }
-    int64 copyVertices(Frame w_frame, NativeBuffer w_bytes) {
+    int64 copyVertices(weak Frame frameView, weak NativeBuffer bytesView) {
         this?._require();
-        unsafe { return _ok("copyVertices", mn_copy(this?._e_ctx,
-                (w_frame?.v_id ?? throw UiError("expired input", -1)), 0, w_bytes, w_bytes.count())); }
+        unsafe { return _ok("copyVertices", mn_copy(this?._ctx,
+                (frameView?.idValue ?? throw UiError("expired input", -1)), 0, bytesView, bytesView.count())); }
     }
-    int64 copyIndices(Frame w_frame, NativeBuffer w_bytes) {
+    int64 copyIndices(weak Frame frameView, weak NativeBuffer bytesView) {
         this?._require();
-        unsafe { return _ok("copyIndices", mn_copy(this?._e_ctx,
-                (w_frame?.v_id ?? throw UiError("expired input", -1)), 1, w_bytes, w_bytes.count())); }
+        unsafe { return _ok("copyIndices", mn_copy(this?._ctx,
+                (frameView?.idValue ?? throw UiError("expired input", -1)), 1, bytesView, bytesView.count())); }
     }
-    bool bounds(Bounds w_result) {
-        if (w_result == null) { return false; }
+    bool bounds(weak Bounds resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnRect v_r = mn_bounds(this?._e_ctx);
-            if (v_r.v_w < 0.0) { throw UiError("bounds", -1); }
-            w_result?.assign(v_r.v_x, v_r.v_y, v_r.v_w, v_r.v_h);
+            MnRect rValue = mn_bounds(this?._ctx);
+            if (rValue.w < 0.0) { throw UiError("bounds", -1); }
+            resultView?.assign(rValue.xValue, rValue.yValue, rValue.w, rValue.hValue);
             return true;
         }
     }
-    bool beginPanel(string v_title, Bounds w_box) {
+    bool beginPanel(string title, weak Bounds boxView) {
         this?._require();
         unsafe {
-            return _ok("beginPanel", mn_panel(this?._e_ctx,
-                v_title, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)))) != 0;
+            return _ok("beginPanel", mn_panel(this?._ctx,
+                title, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)))) != 0;
         }
     }
-    bool isClosed(string v_title) {
+    bool isClosed(string title) {
         this?._require();
         unsafe {
-            return _ok("isClosed", mn_window_action(this?._e_ctx, v_title, 0, 0.0, 0.0, 0.0, 0.0)) != 0;
+            return _ok("isClosed", mn_window_action(this?._ctx, title, 0, 0.0, 0.0, 0.0, 0.0)) != 0;
         }
     }
-    bool isHidden(string v_title) {
+    bool isHidden(string title) {
         this?._require();
         unsafe {
-            return _ok("isHidden", mn_window_action(this?._e_ctx, v_title, 6, 0.0, 0.0, 0.0, 0.0)) != 0;
+            return _ok("isHidden", mn_window_action(this?._ctx, title, 6, 0.0, 0.0, 0.0, 0.0)) != 0;
         }
     }
-    void showWindow(string v_title, bool v_show) {
+    void showWindow(string title, bool showValue) {
         this?._require();
         unsafe {
-            _check("showWindow", mn_window_action(this?._e_ctx, v_title, 8 - _flag(v_show), 0.0, 0.0, 0.0, 0.0));
+            _check("showWindow", mn_window_action(this?._ctx, title, 8 - _flag(showValue), 0.0, 0.0, 0.0, 0.0));
         }
     }
     bool anyWindowHovered() {
         this?._require();
-        unsafe { return _ok("anyWindowHovered", mn_window_query(this?._e_ctx, 0)) != 0; }
+        unsafe { return _ok("anyWindowHovered", mn_window_query(this?._ctx, 0)) != 0; }
     }
     bool anyItemActive() {
         this?._require();
-        unsafe { return _ok("anyItemActive", mn_window_query(this?._e_ctx, 1)) != 0; }
+        unsafe { return _ok("anyItemActive", mn_window_query(this?._ctx, 1)) != 0; }
     }
     bool hasFocus() {
         this?._require();
-        unsafe { return _ok("hasFocus", mn_window_query(this?._e_ctx, 2)) != 0; }
+        unsafe { return _ok("hasFocus", mn_window_query(this?._ctx, 2)) != 0; }
     }
     bool windowHovered() {
         this?._require();
-        unsafe { return _ok("windowHovered", mn_window_query(this?._e_ctx, 3)) != 0; }
+        unsafe { return _ok("windowHovered", mn_window_query(this?._ctx, 3)) != 0; }
     }
-    bool _region(string v_name, int64 v_op, Bounds w_b, Bounds w_result) {
-        if (w_result == null) { return false; }
+    bool _region(string nameValue, int64 opValue, weak Bounds bView, weak Bounds resultView) {
+        if (resultView == null) { return false; }
         this?._require();
-        if (v_op >= 2 && w_b == null) { throw UiError("expired input", -1); }
+        if (opValue >= 2 && bView == null) { throw UiError("expired input", -1); }
         unsafe {
-            MnRect v_r = mn_region(this?._e_ctx, v_op,
-                w_b?.v_x ?? 0.0, w_b?.v_y ?? 0.0,
-                w_b?.v_width ?? 0.0, w_b?.v_height ?? 0.0);
-            if (v_r.v_w < 0.0) { throw UiError(v_name, v_r.v_w.toInt64()); }
-            w_result?.assign(v_r.v_x, v_r.v_y, v_r.v_w, v_r.v_h);
+            MnRect rValue = mn_region(this?._ctx, opValue,
+                bView?.xValue ?? 0.0, bView?.yValue ?? 0.0,
+                bView?.widthValue ?? 0.0, bView?.heightValue ?? 0.0);
+            if (rValue.w < 0.0) { throw UiError(nameValue, rValue.w.toInt64()); }
+            resultView?.assign(rValue.xValue, rValue.yValue, rValue.w, rValue.hValue);
             return true;
         }
     }
-    bool contentBounds(Bounds w_result) {
-        if (w_result == null) { return false; }
-        return this?._region("contentBounds", 0, null, w_result)
+    bool contentBounds(weak Bounds resultView) {
+        if (resultView == null) { return false; }
+        return this?._region("contentBounds", 0, null, resultView)
             ?? throw UiError("contentBounds", -1);
     }
-    bool freeBounds(Bounds w_result) {
-        if (w_result == null) { return false; }
-        return this?._region("freeBounds", 1, null, w_result)
+    bool freeBounds(weak Bounds resultView) {
+        if (resultView == null) { return false; }
+        return this?._region("freeBounds", 1, null, resultView)
             ?? throw UiError("freeBounds", -1);
     }
-    bool toScreen(Bounds w_box, Bounds w_result) {
-        if (w_result == null) { return false; }
-        return this?._region("toScreen", 2, w_box, w_result) ?? throw UiError("toScreen", -1);
+    bool toScreen(weak Bounds boxView, weak Bounds resultView) {
+        if (resultView == null) { return false; }
+        return this?._region("toScreen", 2, boxView, resultView) ?? throw UiError("toScreen", -1);
     }
-    bool toLocal(Bounds w_box, Bounds w_result) {
-        if (w_result == null) { return false; }
-        return this?._region("toLocal", 3, w_box, w_result) ?? throw UiError("toLocal", -1);
+    bool toLocal(weak Bounds boxView, weak Bounds resultView) {
+        if (resultView == null) { return false; }
+        return this?._region("toLocal", 3, boxView, resultView) ?? throw UiError("toLocal", -1);
     }
-    bool beginGroup(string v_id, string v_title) {
+    bool beginGroup(string idValue, string title) {
         this?._require();
-        unsafe { return _ok("beginGroup", mn_group(this?._e_ctx, v_id, v_title)) != 0; }
+        unsafe { return _ok("beginGroup", mn_group(this?._ctx, idValue, title)) != 0; }
     }
-    bool windowScroll(Scroll w_result) {
-        if (w_result == null) { return false; }
+    bool windowScroll(weak Scroll resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnScroll v_s = mn_offsets(this?._e_ctx, "", 0, 0, 0);
-            w_result?.assign(_ok("windowScroll", v_s.v_x), v_s.v_y);
+            MnScroll s = mn_offsets(this?._ctx, "", 0, 0, 0);
+            resultView?.assign(_ok("windowScroll", s.xValue), s.yValue);
             return true;
         }
     }
-    bool groupScroll(string v_id, Scroll w_result) {
-        if (w_result == null) { return false; }
+    bool groupScroll(string idValue, weak Scroll resultView) {
+        if (resultView == null) { return false; }
         this?._require();
-        if (v_id == "") { throw UiError("groupScroll", -2); }
+        if (idValue == "") { throw UiError("groupScroll", -2); }
         unsafe {
-            MnScroll v_s = mn_offsets(this?._e_ctx, v_id, 0, 0, 0);
-            w_result?.assign(_ok("groupScroll", v_s.v_x), v_s.v_y);
+            MnScroll s = mn_offsets(this?._ctx, idValue, 0, 0, 0);
+            resultView?.assign(_ok("groupScroll", s.xValue), s.yValue);
             return true;
         }
     }
-    void scrollGroupTo(string v_id, int64 v_x, int64 v_y) {
+    void scrollGroupTo(string idValue, int64 xValue, int64 yValue) {
         this?._require();
-        if (v_id == "") { throw UiError("scrollGroupTo", -2); }
+        if (idValue == "") { throw UiError("scrollGroupTo", -2); }
         unsafe {
-            MnScroll v_s = mn_offsets(this?._e_ctx, v_id, 1, v_x, v_y);
-            _check("scrollGroupTo", v_s.v_x);
+            MnScroll s = mn_offsets(this?._ctx, idValue, 1, xValue, yValue);
+            _check("scrollGroupTo", s.xValue);
         }
     }
-    bool isFocused(string v_title) {
+    bool isFocused(string title) {
         this?._require();
         unsafe {
-            return _ok("isFocused", mn_window_action(this?._e_ctx, v_title, 1, 0.0, 0.0, 0.0, 0.0)) != 0;
+            return _ok("isFocused", mn_window_action(this?._ctx, title, 1, 0.0, 0.0, 0.0, 0.0)) != 0;
         }
     }
-    bool isCollapsed(string v_title) {
+    bool isCollapsed(string title) {
         this?._require();
         unsafe {
-            return _ok("isCollapsed", mn_window_action(this?._e_ctx, v_title, 2, 0.0, 0.0, 0.0, 0.0)) != 0;
+            return _ok("isCollapsed", mn_window_action(this?._ctx, title, 2, 0.0, 0.0, 0.0, 0.0)) != 0;
         }
     }
-    void focusWindow(string v_title) {
+    void focusWindow(string title) {
         this?._require();
         unsafe {
-            _check("focusWindow", mn_window_action(this?._e_ctx, v_title, 3, 0.0, 0.0, 0.0, 0.0));
+            _check("focusWindow", mn_window_action(this?._ctx, title, 3, 0.0, 0.0, 0.0, 0.0));
         }
     }
-    void closeWindow(string v_title) {
+    void closeWindow(string title) {
         this?._require();
         unsafe {
-            _check("closeWindow", mn_window_action(this?._e_ctx, v_title, 4, 0.0, 0.0, 0.0, 0.0));
+            _check("closeWindow", mn_window_action(this?._ctx, title, 4, 0.0, 0.0, 0.0, 0.0));
         }
     }
-    void setWindowBounds(string v_title, Bounds w_box) {
+    void setWindowBounds(string title, weak Bounds boxView) {
         this?._require();
         unsafe {
-            _check("setWindowBounds", mn_window_action(this?._e_ctx,
-                v_title, 5, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1))));
+            _check("setWindowBounds", mn_window_action(this?._ctx,
+                title, 5, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1))));
         }
     }
-    void scrollTo(int64 v_x, int64 v_y) {
+    void scrollTo(int64 xValue, int64 yValue) {
         this?._require();
         unsafe {
-            _check("scrollTo", mn_scroll_to(this?._e_ctx, v_x, v_y));
+            _check("scrollTo", mn_scroll_to(this?._ctx, xValue, yValue));
         }
     }
-    void beginFree(int64 v_height, int64 v_count) {
+    void beginFree(int64 heightValue, int64 countValue) {
         this?._require();
         unsafe {
-            _check("beginFree", mn_free_layout(this?._e_ctx, v_height, v_count));
+            _check("beginFree", mn_free_layout(this?._ctx, heightValue, countValue));
         }
     }
-    void place(Bounds w_box) {
+    void place(weak Bounds boxView) {
         this?._require();
         unsafe {
-            _check("place", mn_place(this?._e_ctx, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1))));
+            _check("place", mn_place(this?._ctx, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1))));
         }
     }
     void beginMenuBar() {
         this?._require();
         unsafe {
-            _check("beginMenuBar", mn_bar(this?._e_ctx));
+            _check("beginMenuBar", mn_bar(this?._ctx));
         }
     }
-    bool beginImageTree(int64 v_icon, string v_label, int64 v_id, bool v_expanded) {
+    bool beginImageTree(int64 icon, string labelValue, int64 idValue, bool expanded) {
         this?._require();
         unsafe {
-            return _ok("beginImageTree", mn_tree_row(this?._e_ctx, v_label, v_id,
-                       _flag(v_expanded), -1, 1, v_icon, 0)) != 0;
+            return _ok("beginImageTree", mn_tree_row(this?._ctx, labelValue, idValue,
+                       _flag(expanded), -1, 1, icon, 0)) != 0;
         }
     }
-    bool beginStateTree(string v_label, bool v_expanded) {
+    bool beginStateTree(string labelValue, bool expanded) {
         this?._require();
         unsafe {
-            return _ok("beginStateTree", mn_tree_row(this?._e_ctx, v_label, 0,
-                       _flag(v_expanded), -1, 0, 0, 1)) != 0;
+            return _ok("beginStateTree", mn_tree_row(this?._ctx, labelValue, 0,
+                       _flag(expanded), -1, 0, 0, 1)) != 0;
         }
     }
-    bool beginImageStateTree(int64 v_icon, string v_label, bool v_expanded) {
+    bool beginImageStateTree(int64 icon, string labelValue, bool expanded) {
         this?._require();
         unsafe {
-            return _ok("beginImageStateTree", mn_tree_row(this?._e_ctx, v_label, 0,
-                       _flag(v_expanded), -1, 1, v_icon, 1)) != 0;
+            return _ok("beginImageStateTree", mn_tree_row(this?._ctx, labelValue, 0,
+                       _flag(expanded), -1, 1, icon, 1)) != 0;
         }
     }
-    bool beginSelectableTree(string v_label, int64 v_id, bool v_expanded, bool v_selected, TreeResult w_result) {
-        if (w_result == null) { return false; }
+    bool beginSelectableTree(string labelValue, int64 idValue, bool expanded, bool selectedValue, weak TreeResult resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            int64 v_result = _ok("beginSelectableTree", mn_tree_row(this?._e_ctx, v_label,
-                v_id, _flag(v_expanded), _flag(v_selected), 0, 0, 0));
-            w_result?.assign(v_result % 2 != 0, v_result >= 2);
+            int64 resultValue = _ok("beginSelectableTree", mn_tree_row(this?._ctx, labelValue,
+                idValue, _flag(expanded), _flag(selectedValue), 0, 0, 0));
+            resultView?.assign(resultValue % 2 != 0, resultValue >= 2);
             return true;
         }
     }
-    bool beginSelectableImageTree(int64 v_icon, string v_label, int64 v_id, bool v_expanded, bool v_selected, TreeResult w_result) {
-        if (w_result == null) { return false; }
+    bool beginSelectableImageTree(int64 icon, string labelValue, int64 idValue, bool expanded, bool selectedValue, weak TreeResult resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            int64 v_result = _ok("beginSelectableImageTree", mn_tree_row(this?._e_ctx, v_label,
-                v_id, _flag(v_expanded), _flag(v_selected), 1, v_icon, 0));
-            w_result?.assign(v_result % 2 != 0, v_result >= 2);
+            int64 resultValue = _ok("beginSelectableImageTree", mn_tree_row(this?._ctx, labelValue,
+                idValue, _flag(expanded), _flag(selectedValue), 1, icon, 0));
+            resultView?.assign(resultValue % 2 != 0, resultValue >= 2);
             return true;
         }
     }
-    bool beginTree(string v_label, int64 v_id, bool v_expanded) {
+    bool beginTree(string labelValue, int64 idValue, bool expanded) {
         this?._require();
         unsafe {
-            return _ok("beginTree", mn_tree(this?._e_ctx, v_label, v_id, _flag(v_expanded))) != 0;
+            return _ok("beginTree", mn_tree(this?._ctx, labelValue, idValue, _flag(expanded))) != 0;
         }
     }
-    bool beginDialog(string v_title, Bounds w_box) {
+    bool beginDialog(string title, weak Bounds boxView) {
         this?._require();
-        if (v_title == "") { throw UiError("beginDialog", -2); }
+        if (title == "") { throw UiError("beginDialog", -2); }
         unsafe {
-            return _ok("beginDialog", mn_popup_at(this?._e_ctx,
-                v_title, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), 0.0, 0.0)) != 0;
+            return _ok("beginDialog", mn_popup_at(this?._ctx,
+                title, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), 0.0, 0.0)) != 0;
         }
     }
-    bool beginContextMenu(Bounds w_box, float64 v_width, float64 v_height) {
+    bool beginContextMenu(weak Bounds boxView, float64 widthValue, float64 heightValue) {
         this?._require();
         unsafe {
-            return _ok("beginContextMenu", mn_popup_at(this?._e_ctx,
-                "", (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), v_width, v_height)) != 0;
+            return _ok("beginContextMenu", mn_popup_at(this?._ctx,
+                "", (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), widthValue, heightValue)) != 0;
         }
     }
-    int64 navigate(int64 v_index, int64 v_count) {
+    int64 navigate(int64 indexValue, int64 countValue) {
         this?._require();
         unsafe {
-            return _ok("navigate", mn_navigate(this?._e_ctx, v_index, v_count));
+            return _ok("navigate", mn_navigate(this?._ctx, indexValue, countValue));
         }
     }
-    bool menuItem(string v_label, bool v_highlighted) {
+    bool menuItem(string labelValue, bool highlighted) {
         this?._require();
         unsafe {
-            return _ok("menuItem", mn_item(this?._e_ctx, v_label, _flag(v_highlighted))) != 0;
+            return _ok("menuItem", mn_item(this?._ctx, labelValue, _flag(highlighted))) != 0;
         }
     }
-    void pushButtonStyle(int64 v_background, int64 v_ink, int64 v_rounding) {
+    void pushButtonStyle(int64 background, int64 ink, int64 rounding) {
         this?._require();
         unsafe {
-            _check("pushButtonStyle", mn_button_style(this?._e_ctx, v_background, v_ink, v_rounding));
+            _check("pushButtonStyle", mn_button_style(this?._ctx, background, ink, rounding));
         }
     }
-    void wrappedLabel(string v_text) {
+    void wrappedLabel(string textValue2) {
         this?._require();
         unsafe {
-            _check("wrappedLabel", mn_wrapped(this?._e_ctx, v_text));
+            _check("wrappedLabel", mn_wrapped(this?._ctx, textValue2));
         }
     }
-    bool symbolButton(Symbol v_symbol, string v_text, bool v_enabled) {
+    bool symbolButton(Symbol symbolValue, string textValue2, bool enabled) {
         this?._require();
         unsafe {
-            return _ok("symbolButton", mn_icon_button(this?._e_ctx,
-                v_symbol.toInt64(), 0, v_text, _flag(v_enabled))) != 0;
+            return _ok("symbolButton", mn_icon_button(this?._ctx,
+                symbolValue.toInt64(), 0, textValue2, _flag(enabled))) != 0;
         }
     }
-    bool imageButton(int64 v_image, string v_text, bool v_enabled) {
+    bool imageButton(int64 imageValue, string textValue2, bool enabled) {
         this?._require();
         unsafe {
-            return _ok("imageButton", mn_icon_button(this?._e_ctx, 0, v_image, v_text, _flag(v_enabled))) != 0;
+            return _ok("imageButton", mn_icon_button(this?._ctx, 0, imageValue, textValue2, _flag(enabled))) != 0;
         }
     }
-    void chartSeries(NativeBuffer w_values, int64 v_count, int64 v_series, bool v_bars) {
+    void chartSeries(weak NativeBuffer values, int64 countValue, int64 series, bool bars) {
         this?._require();
         unsafe {
-            _check("chartSeries", mn_series(this?._e_ctx,
-                w_values, w_values.count(), v_count, v_series, _flag(v_bars)));
+            _check("chartSeries", mn_series(this?._ctx,
+                values, values.count(), countValue, series, _flag(bars)));
         }
     }
-    bool beginChart(int64 v_count, bool v_bars, int64 v_color, int64 v_highlight) {
+    bool beginChart(int64 countValue, bool bars, int64 color, int64 highlight) {
         this?._require();
         unsafe {
-            return _ok("beginChart", mn_chart_slot(this?._e_ctx, 0, v_count,
-                       _flag(v_bars), v_color, v_highlight)) != 0;
+            return _ok("beginChart", mn_chart_slot(this?._ctx, 0, countValue,
+                       _flag(bars), color, highlight)) != 0;
         }
     }
-    int64 addChartSeries(int64 v_count, bool v_bars, int64 v_color, int64 v_highlight) {
+    int64 addChartSeries(int64 countValue, bool bars, int64 color, int64 highlight) {
         this?._require();
         unsafe {
-            return _ok("addChartSeries", mn_chart_slot(this?._e_ctx, 1, v_count,
-                       _flag(v_bars), v_color, v_highlight));
+            return _ok("addChartSeries", mn_chart_slot(this?._ctx, 1, countValue,
+                       _flag(bars), color, highlight));
         }
     }
-    bool chartPoint(int64 v_series, int64 v_value, ChartHit w_result) {
-        if (w_result == null) { return false; }
+    bool chartPoint(int64 series, int64 valueData, weak ChartHit resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            int64 v_flags = _ok("chartPoint", mn_chart_point(this?._e_ctx, v_series, v_value));
-            w_result?.assign(v_flags % 2 != 0, v_flags >= 2);
+            int64 flagsValue = _ok("chartPoint", mn_chart_point(this?._ctx, series, valueData));
+            resultView?.assign(flagsValue % 2 != 0, flagsValue >= 2);
             return true;
         }
     }
-    void divider(int64 v_color, bool v_rounded) {
+    void divider(int64 color, bool rounded) {
         this?._require();
-        unsafe { _check("divider", mn_divider(this?._e_ctx, v_color, _flag(v_rounded))); }
+        unsafe { _check("divider", mn_divider(this?._ctx, color, _flag(rounded))); }
     }
-    void drawNineSlice(Bounds w_box, int64 v_image, Insets w_edges, int64 v_color) {
+    void drawNineSlice(weak Bounds boxView, int64 imageValue, weak Insets edges, int64 color) {
         this?._require();
         unsafe {
-            _check("drawNineSlice", mn_nine(this?._e_ctx, v_image,
-                (w_edges?.v_left ?? throw UiError("expired input", -1)),
-                (w_edges?.v_top ?? throw UiError("expired input", -1)),
-                (w_edges?.v_right ?? throw UiError("expired input", -1)),
-                (w_edges?.v_bottom ?? throw UiError("expired input", -1)),
-                (w_box?.v_x ?? throw UiError("expired input", -1)), (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), v_color));
+            _check("drawNineSlice", mn_nine(this?._ctx, imageValue,
+                (edges?.leftValue ?? throw UiError("expired input", -1)),
+                (edges?.topValue ?? throw UiError("expired input", -1)),
+                (edges?.rightValue ?? throw UiError("expired input", -1)),
+                (edges?.bottomValue ?? throw UiError("expired input", -1)),
+                (boxView?.xValue ?? throw UiError("expired input", -1)), (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), color));
         }
     }
-    void drawGradient(Bounds w_box, int64 v_topLeft, int64 v_topRight, int64 v_bottomRight, int64 v_bottomLeft) {
+    void drawGradient(weak Bounds boxView, int64 topLeft, int64 topRight, int64 bottomRight, int64 bottomLeft) {
         this?._require();
         unsafe {
-            _check("drawGradient", mn_gradient(this?._e_ctx, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), v_topLeft, v_topRight, v_bottomRight, v_bottomLeft));
+            _check("drawGradient", mn_gradient(this?._ctx, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), topLeft, topRight, bottomRight, bottomLeft));
         }
     }
-    void drawRoundedRect(Bounds w_box, int64 v_radius, int64 v_width, int64 v_color) {
+    void drawRoundedRect(weak Bounds boxView, int64 radius, int64 widthValue, int64 color) {
         this?._require();
         unsafe {
-            _check("drawRoundedRect", mn_rounded(this?._e_ctx, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), v_radius, v_width, v_color));
+            _check("drawRoundedRect", mn_rounded(this?._ctx, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), radius, widthValue, color));
         }
     }
-    void drawArc(Point w_center, int64 v_radius, float64 v_start, float64 v_end, int64 v_width, int64 v_color) {
+    void drawArc(weak Point center, int64 radius, float64 startValue, float64 endValue, int64 widthValue, int64 color) {
         this?._require();
         unsafe {
-            _check("drawArc", mn_arc(this?._e_ctx, (w_center?.v_x ?? throw UiError("expired input", -1)),
-                (w_center?.v_y ?? throw UiError("expired input", -1)), v_radius,
-                v_start, v_end, v_width, v_color));
+            _check("drawArc", mn_arc(this?._ctx, (center?.xValue ?? throw UiError("expired input", -1)),
+                (center?.yValue ?? throw UiError("expired input", -1)), radius,
+                startValue, endValue, widthValue, color));
         }
     }
-    void drawCurve(Point w_a, Point w_b, Point w_c, Point w_d, int64 v_width, int64 v_color) {
+    void drawCurve(weak Point aView, weak Point bView, weak Point c, weak Point d, int64 widthValue, int64 color) {
         this?._require();
         unsafe {
-            _check("drawCurve", mn_shape(this?._e_ctx, 1, (w_a?.v_x ?? throw UiError("expired input", -1)),
-                (w_a?.v_y ?? throw UiError("expired input", -1)), (w_b?.v_x ?? throw UiError("expired input", -1)),
-                (w_b?.v_y ?? throw UiError("expired input", -1)),
-                (w_c?.v_x ?? throw UiError("expired input", -1)), (w_c?.v_y ?? throw UiError("expired input", -1)),
-                (w_d?.v_x ?? throw UiError("expired input", -1)),
-                (w_d?.v_y ?? throw UiError("expired input", -1)), v_width, v_color));
+            _check("drawCurve", mn_shape(this?._ctx, 1, (aView?.xValue ?? throw UiError("expired input", -1)),
+                (aView?.yValue ?? throw UiError("expired input", -1)), (bView?.xValue ?? throw UiError("expired input", -1)),
+                (bView?.yValue ?? throw UiError("expired input", -1)),
+                (c?.xValue ?? throw UiError("expired input", -1)), (c?.yValue ?? throw UiError("expired input", -1)),
+                (d?.xValue ?? throw UiError("expired input", -1)),
+                (d?.yValue ?? throw UiError("expired input", -1)), widthValue, color));
         }
     }
-    void drawTriangle(Point w_a, Point w_b, Point w_c, int64 v_width, int64 v_color) {
+    void drawTriangle(weak Point aView, weak Point bView, weak Point c, int64 widthValue, int64 color) {
         this?._require();
         unsafe {
-            _check("drawTriangle", mn_shape(this?._e_ctx, 0, (w_a?.v_x ?? throw UiError("expired input", -1)),
-                (w_a?.v_y ?? throw UiError("expired input", -1)), (w_b?.v_x ?? throw UiError("expired input", -1)),
-                (w_b?.v_y ?? throw UiError("expired input", -1)),
-                (w_c?.v_x ?? throw UiError("expired input", -1)),
-                (w_c?.v_y ?? throw UiError("expired input", -1)), 0.0, 0.0, v_width, v_color));
+            _check("drawTriangle", mn_shape(this?._ctx, 0, (aView?.xValue ?? throw UiError("expired input", -1)),
+                (aView?.yValue ?? throw UiError("expired input", -1)), (bView?.xValue ?? throw UiError("expired input", -1)),
+                (bView?.yValue ?? throw UiError("expired input", -1)),
+                (c?.xValue ?? throw UiError("expired input", -1)),
+                (c?.yValue ?? throw UiError("expired input", -1)), 0.0, 0.0, widthValue, color));
         }
     }
-    void fillPolygon(NativeBuffer w_points, int64 v_color) {
+    void fillPolygon(weak NativeBuffer pointsView, int64 color) {
         this?._require();
-        unsafe { _check("fillPolygon", mn_polygon(this?._e_ctx, w_points, w_points.count(), v_color)); }
+        unsafe { _check("fillPolygon", mn_polygon(this?._ctx, pointsView, pointsView.count(), color)); }
     }
     bool beginCanvas() {
         this?._require();
         unsafe {
-            return _ok("beginCanvas", mn_canvas(this?._e_ctx)) != 0;
+            return _ok("beginCanvas", mn_canvas(this?._ctx)) != 0;
         }
     }
-    void drawLine(float64 v_x, float64 v_y, float64 v_toX, float64 v_toY, int64 v_width, int64 v_rgba) {
+    void drawLine(float64 xValue, float64 yValue, float64 toX, float64 toY, int64 widthValue, int64 rgbaValue) {
         this?._require();
         unsafe {
-            _check("drawLine", mn_draw(this?._e_ctx, 0, v_x, v_y, v_toX, v_toY, v_width, v_rgba, "", 0));
+            _check("drawLine", mn_draw(this?._ctx, 0, xValue, yValue, toX, toY, widthValue, rgbaValue, "", 0));
         }
     }
-    void drawRect(Bounds w_box, int64 v_width, int64 v_rgba) {
+    void drawRect(weak Bounds boxView, int64 widthValue, int64 rgbaValue) {
         this?._require();
         unsafe {
-            _check("drawRect", mn_draw(this?._e_ctx,
-                1, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), v_width, v_rgba, "", 0));
+            _check("drawRect", mn_draw(this?._ctx,
+                1, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), widthValue, rgbaValue, "", 0));
         }
     }
-    void drawEllipse(Bounds w_box, int64 v_width, int64 v_rgba) {
+    void drawEllipse(weak Bounds boxView, int64 widthValue, int64 rgbaValue) {
         this?._require();
         unsafe {
-            _check("drawEllipse", mn_draw(this?._e_ctx,
-                2, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), v_width, v_rgba, "", 0));
+            _check("drawEllipse", mn_draw(this?._ctx,
+                2, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), widthValue, rgbaValue, "", 0));
         }
     }
-    void drawText(Bounds w_box, string v_text, int64 v_rgba) {
+    void drawText(weak Bounds boxView, string textValue2, int64 rgbaValue) {
         this?._require();
         unsafe {
-            _check("drawText", mn_draw(this?._e_ctx,
-                3, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), 0, v_rgba, v_text, 0));
+            _check("drawText", mn_draw(this?._ctx,
+                3, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), 0, rgbaValue, textValue2, 0));
         }
     }
-    void drawImage(Bounds w_box, int64 v_image, int64 v_tint) {
+    void drawImage(weak Bounds boxView, int64 imageValue, int64 tint) {
         this?._require();
         unsafe {
-            _check("drawImage", mn_draw(this?._e_ctx,
-                4, (w_box?.v_x ?? throw UiError("expired input", -1)),
-                (w_box?.v_y ?? throw UiError("expired input", -1)),
-                (w_box?.v_width ?? throw UiError("expired input", -1)),
-                (w_box?.v_height ?? throw UiError("expired input", -1)), 0, v_tint, "", v_image));
+            _check("drawImage", mn_draw(this?._ctx,
+                4, (boxView?.xValue ?? throw UiError("expired input", -1)),
+                (boxView?.yValue ?? throw UiError("expired input", -1)),
+                (boxView?.widthValue ?? throw UiError("expired input", -1)),
+                (boxView?.heightValue ?? throw UiError("expired input", -1)), 0, tint, "", imageValue));
         }
     }
-    void drawPath(NativeBuffer w_points, int64 v_width, int64 v_rgba, bool v_closed) {
+    void drawPath(weak NativeBuffer pointsView, int64 widthValue, int64 rgbaValue, bool closedValue) {
         this?._require();
         unsafe {
-            _check("drawPath", mn_path(this?._e_ctx, w_points, w_points.count(), v_width, v_rgba, _flag(v_closed)));
+            _check("drawPath", mn_path(this?._ctx, pointsView, pointsView.count(), widthValue, rgbaValue, _flag(closedValue)));
         }
     }
-    int64 bakeGrid(NativeBuffer w_pixels, int64 v_first, int64 v_count, int64 v_fallback, int64 v_height) {
+    int64 bakeGrid(weak NativeBuffer pixelsView, int64 firstValue, int64 countValue, int64 fallback, int64 heightValue) {
         this?._require();
         unsafe {
-            return _ok("bakeGrid", mn_grid(this?._e_ctx,
-                w_pixels, w_pixels.count(), v_first, v_count, v_fallback, v_height));
+            return _ok("bakeGrid", mn_grid(this?._ctx,
+                pixelsView, pixelsView.count(), firstValue, countValue, fallback, heightValue));
         }
     }
-    int64 bakeStrokes(NativeBuffer w_data, int64 v_first, int64 v_count, int64 v_fallback, int64 v_height) {
+    int64 bakeStrokes(weak NativeBuffer dataView, int64 firstValue, int64 countValue, int64 fallback, int64 heightValue) {
         this?._require();
         unsafe {
-            return _ok("bakeStrokes", mn_strokes(this?._e_ctx,
-                w_data, w_data.count(), v_first, v_count, v_fallback, v_height));
+            return _ok("bakeStrokes", mn_strokes(this?._ctx,
+                dataView, dataView.count(), firstValue, countValue, fallback, heightValue));
         }
     }
-    int64 atlasWidth(int64 v_image) {
+    int64 atlasWidth(int64 imageValue) {
         this?._require();
         unsafe {
-            return _ok("atlasWidth", mn_atlas_size(this?._e_ctx, v_image, 0));
+            return _ok("atlasWidth", mn_atlas_size(this?._ctx, imageValue, 0));
         }
     }
-    int64 atlasHeight(int64 v_image) {
+    int64 atlasHeight(int64 imageValue) {
         this?._require();
         unsafe {
-            return _ok("atlasHeight", mn_atlas_size(this?._e_ctx, v_image, 1));
+            return _ok("atlasHeight", mn_atlas_size(this?._ctx, imageValue, 1));
         }
     }
-    bool windowBounds(Bounds w_result) {
-        if (w_result == null) { return false; }
+    bool windowBounds(weak Bounds resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnRect v_r = mn_window_rect(this?._e_ctx);
-            if (v_r.v_w < 0.0) { throw UiError("windowBounds", -1); }
-            w_result?.assign(v_r.v_x, v_r.v_y, v_r.v_w, v_r.v_h);
+            MnRect rValue = mn_window_rect(this?._ctx);
+            if (rValue.w < 0.0) { throw UiError("windowBounds", -1); }
+            resultView?.assign(rValue.xValue, rValue.yValue, rValue.w, rValue.hValue);
             return true;
         }
     }
-    bool convert(int64 v_limit, Frame w_result) {
-        if (w_result == null) { return false; }
+    bool convert(int64 limitValue, weak Frame resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnFrame v_f = mn_convert(this?._e_ctx, v_limit);
-            _check("convert", v_f.v_id);
-            w_result?.assign(v_f.v_id, v_f.v_batches, v_f.v_vertices, v_f.v_indices);
+            MnFrame f = mn_convert(this?._ctx, limitValue);
+            _check("convert", f.idValue);
+            resultView?.assign(f.idValue, f.batchesValue, f.vertices, f.indices);
             return true;
         }
     }
-    bool batch(Frame w_frame, int64 v_index, Batch w_result) {
-        if (w_result == null) { return false; }
+    bool batch(weak Frame frameView, int64 indexValue, weak Batch resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MnBatch v_b = mn_batch(this?._e_ctx, (w_frame?.v_id ?? throw UiError("expired input", -1)), v_index);
-            _check("batch", v_b.v_image);
-            w_result?.assign(v_b.v_image, v_b.v_first, v_b.v_count,
-                         v_b.v_x, v_b.v_y, v_b.v_w, v_b.v_h);
+            MnBatch bValue = mn_batch(this?._ctx, (frameView?.idValue ?? throw UiError("expired input", -1)), indexValue);
+            _check("batch", bValue.imageValue);
+            resultView?.assign(bValue.imageValue, bValue.firstValue, bValue.countValue,
+                         bValue.xValue, bValue.yValue, bValue.w, bValue.hValue);
             return true;
         }
     }

@@ -1,2 +1,2 @@
-struct Recursive { Recursive? v_next; }
+struct Recursive { Recursive? nextValue; }
 void main() {}

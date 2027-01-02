@@ -1,2 +1,2 @@
-T copy<T : hashable>(T v_value) { return v_value; }
+T copy<T : hashable>(T valueData) { return valueData; }
 void main() { copy<float64>(1.0); }

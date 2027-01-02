@@ -1,4 +1,4 @@
 void main() {
-    int64 v_value = 1;
-    v_value.toFloat64(1);
+    int64 valueData = 1;
+    valueData.toFloat64(1);
 }

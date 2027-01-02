@@ -4,13 +4,13 @@ import std.console { print }; enum Status : uint8 {
 }
 
 exception StatusFailure {
-    Status v_status;
+    Status statusValue;
 }
 
 void main() {
     try {
         throw StatusFailure(Status.Busy);
-    } catch (StatusFailure v_error) {
-        print(v_error.v_status == Status.Busy);
+    } catch (StatusFailure errorValue) {
+        print(errorValue.statusValue == Status.Busy);
     }
 }

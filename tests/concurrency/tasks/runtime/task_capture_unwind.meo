@@ -2,34 +2,34 @@ import std.console { print };
 exception Failure {}
 
 void main() {
-    int64 v_count = 1;
-    string v_text = "original";
-    Task<void> s_work = async {
-        int64 v_workCount = v_count;
-        string v_workText = v_text;
+    int64 countValue = 1;
+    string textValue2 = "original";
+    own Task<void> workOwner = async {
+        int64 workCount = countValue;
+        string workText = textValue2;
         try {
-            v_workCount = v_workCount + 41;
-            v_workText = v_workText + " updated";
+            workCount = workCount + 41;
+            workText = workText + " updated";
             throw Failure();
         } catch {
-            print(v_workCount);
-            print(v_workText);
+            print(workCount);
+            print(workText);
         }
     };
-    await s_work;
+    await workOwner;
     {
-        Task<void> s_cancel = async {
-            int64 v_pending = v_count;
+        own Task<void> cancel = async {
+            int64 pendingValue = countValue;
             try {
-                v_pending = v_pending + 98;
+                pendingValue = pendingValue + 98;
                 while (true) { yield(); }
             } finally {
-                print(v_pending);
+                print(pendingValue);
             }
         };
         yield();
     }
     yield();
-    print(v_count);
-    print(v_text);
+    print(countValue);
+    print(textValue2);
 }

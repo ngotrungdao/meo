@@ -1,12 +1,12 @@
 import std.console { print }; class Worker {
-    U copy<U : unmanaged, V : unmanaged>(U v_pair, V v_flag, {U v_other}) {
-        return v_pair;
+    U copy<U : unmanaged, V : unmanaged>(U pairValue, V flagValue, {U otherValue}) {
+        return pairValue;
     }
 }
 
 void main() {
-    Worker s_worker = new Worker();
-    int64 v_pair = 1;
-    int64 v_result = s_worker.copy<int64, bool>(v_pair, true, v_other = 2);
-    print(v_result == 1);
+    own Worker workerOwner = new Worker();
+    int64 pairValue = 1;
+    int64 resultValue = workerOwner.copy<int64, bool>(pairValue, true, otherValue = 2);
+    print(resultValue == 1);
 }

@@ -385,10 +385,10 @@ def client_migration(compiler, root):
 import std.http;
 import std.console { print };
 void main() {
-    http.Client s_client = new http.Client();
-    s_client.stop();
-    s_client.stop();
-    print(s_client.host("https://[::1]:443/") + s_client.query("http://localhost/?ok"));
+    own http.Client client = new http.Client();
+    client.stop();
+    client.stop();
+    print(client.host("https://[::1]:443/") + client.query("http://localhost/?ok"));
 }
 '''
     main.write_text(source)
@@ -431,22 +431,22 @@ def offline(compiler, root, sanitize, baseline):
     require(command(app, app / "build/debug" / ("vectors" + compiler.suffix)) == b"vectors-ok", "debug")
     raw = app / "masking.meo"
     # Exercise maximum size once under instrumentation. Repeat only in the timed build.
-    raw.write_text(matched.replace("v_pass < 16", "v_pass < 1"))
+    raw.write_text(matched.replace("pass < 16", "pass < 1"))
     audit(compiler, app, raw, sanitize, b"vectors-ok", deny=(1, 5, 12))
     if not baseline:
         costs = []
         for length in (16, 2048):
             probe = app / "cost.meo"
-            probe.write_text((FIX / "mask_cost.meo").read_text().replace("s_in, 16,", f"s_in, {length},"))
+            probe.write_text((FIX / "mask_cost.meo").read_text().replace("inOwner, 16,", f"inOwner, {length},"))
             costs.append(audit(compiler, app, probe, sanitize, b"ok"))
         require(costs[0] == costs[1], ("mask allocations grew with frame length", costs))
         extra = app / "checks.meo"
-        extra.write_text(source.replace("v_pass < 16", "v_pass < 1"))
+        extra.write_text(source.replace("pass < 16", "pass < 1"))
         audit(compiler, app, extra, sanitize, b"vectors-ok")
         audit(compiler, app, FIX / "unavailable.meo", sanitize, b"unavailable",
               flags=["-DMEO_TEST_LEGACY_DIGEST_FAILURE"])
-    timed = matched.replace("int64 v_pass = 0;", "int64 v_start = time.monotonic(); int64 v_pass = 0;")
-    timed = timed.replace("check(s_message[0] == 0", "print(time.elapsed(v_start)); check(s_message[0] == 0")
+    timed = matched.replace("int64 pass = 0;", "int64 startValue = time.monotonic(); int64 pass = 0;")
+    timed = timed.replace("check(message[0] == 0", "print(time.elapsed(startValue)); check(message[0] == 0")
     main.write_text("module vectors;\n" + timed)
     command(app, compiler, "build")
     exe = app / "build" / ("vectors" + compiler.suffix)
@@ -502,10 +502,10 @@ def standalone(compiler, root, cert, plain, secure):
         app = root / name
         source = f"module {name};\nimport std.tls;\nimport std.process;\n" + common
         if name == "frames":
-            source += frames + 'void main() { clientFrames(process.argumentAt(0) ?? "", "local.pem");'
+            source += frames + 'void main() { clientFrames(process.argumentOr(0, ""), "local.pem");'
         else:
-            source += fetch + 'void main() { http.Client s_client = new http.Client();'
-            source += f' fetch(s_client, process.argumentAt(0) ?? "", "{ca}", 2, 2, 3000);'
+            source += fetch + 'void main() { own http.Client client = new http.Client();'
+            source += f' fetch(client, process.argumentOr(0, ""), "{ca}", 2, 2, 3000);'
         (app / f"src/{name}/main.meo").write_text(source + ' print("ok"); }\n')
         if ca:
             shutil.copyfile(cert, app / ca)

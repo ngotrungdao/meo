@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
-    string? v_text = null;
-    print(v_text.byteLength());
+    string? textValue2 = null;
+    print(textValue2.byteLength());
 }

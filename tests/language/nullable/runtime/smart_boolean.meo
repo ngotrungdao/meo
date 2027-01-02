@@ -6,43 +6,42 @@ class Dog extends Animal implements Named {
 }
 class Puppy extends Dog {}
 class Cat extends Animal implements Named { string name() { return "cat"; } }
-class Box { Dog e_dog; }
-bool clear(Box w_box) { w_box?.e_dog = null; return true; }
-bool mark(bool v_result) { print("called"); return v_result; }
-bool accepts<T : Dog>(T w_dog) { return w_dog?.ok() ?? false; }
-void check(Animal w_pet) {
-    print(w_pet is Dog && accepts(w_pet));
-    print(!(w_pet is Dog) || accepts(w_pet));
-    if (!(!(w_pet is Dog) || false)) { print(w_pet?.name() ?? "gone"); }
-    if (!(w_pet is Dog)) { print("other"); }
-    else { print(w_pet?.ok() ?? false); }
-    if ((w_pet is Dog) == false || !accepts(w_pet)) { print("skip"); }
-    else { print(w_pet?.name() ?? "gone"); }
-    if (false != (w_pet is Dog) && (w_pet is Dog)) { print(accepts(w_pet)); }
-    if ((w_pet is Cat) || (w_pet is Puppy)) { print(w_pet?.name() ?? "gone"); }
-    if ((w_pet is Puppy) || (w_pet is Dog)) { print(w_pet?.ok() ?? false); }
-    if ((w_pet is Dog && w_pet is Cat) || w_pet is Puppy) { print(accepts(w_pet)); }
+class Box { embed Dog dogChild = new Dog(); }
+bool clear(weak Box boxView) { boxView?.dogChild = new Dog(); return true; }
+bool mark(bool resultValue) { print("called"); return resultValue; }
+bool accepts<T : Dog>(weak T dogView) { return dogView?.ok() ?? false; }
+void check(weak Animal petView) {
+    print(petView is Dog && accepts(petView));
+    print(!(petView is Dog) || accepts(petView));
+    if (!(!(petView is Dog) || false)) { print(petView?.name() ?? "gone"); }
+    if (!(petView is Dog)) { print("other"); }
+    else { print(petView?.ok() ?? false); }
+    if ((petView is Dog) == false || !accepts(petView)) { print("skip"); }
+    else { print(petView?.name() ?? "gone"); }
+    if (false != (petView is Dog) && (petView is Dog)) { print(accepts(petView)); }
+    if ((petView is Cat) || (petView is Puppy)) { print(petView?.name() ?? "gone"); }
+    if ((petView is Puppy) || (petView is Dog)) { print(petView?.ok() ?? false); }
+    if ((petView is Dog && petView is Cat) || petView is Puppy) { print(accepts(petView)); }
 }
 void main() {
-    bool v_flag = true;
-    print(!v_flag);
-    print(!!v_flag);
-    print(!v_flag != v_flag);
+    bool flagValue = true;
+    print(!flagValue);
+    print(!!flagValue);
+    print(!flagValue != flagValue);
     print(!mark(false));
     print(false && mark(true));
     print(true || mark(false));
-    Puppy s_pup = new Puppy();
-    Puppy w_pup = s_pup;
-    Cat s_cat = new Cat();
-    Cat w_cat = s_cat;
-    check(w_pup);
-    check(w_cat);
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_dog = new Dog();
-    Animal w_child = s_box.e_dog;
-    if (w_child is Dog && clear(w_ref_box)) {
-        print(w_child?.name() ?? "expired");
-        print(!(w_child is Dog));
+    own Puppy pupOwner = new Puppy();
+    weak Puppy pupView = &pupOwner;
+    own Cat catOwner = new Cat();
+    weak Cat catView = &catOwner;
+    check(pupView);
+    check(catView);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    weak Animal childView = &boxOwner.dogChild;
+    if (childView is Dog && clear(ref_box)) {
+        print(childView?.name() ?? "expired");
+        print(!(childView is Dog));
     }
 }

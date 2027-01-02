@@ -1,8 +1,10 @@
-import std.console { print }; int64 check(int64? v_input, string v_text) {
-    if (v_input == null) { return 0; }
-    string v_copy = "old";
-    try { v_copy = v_text; }
-    catch (OutOfMemoryException v_error) { v_input = null; }
-    return v_input;
+import std.console { print };
+class Cell { int64 valueData; }
+int64 check(weak Cell inputValue, string textValue2) {
+    if (inputValue == null) { return 0; }
+    string copyValue = "old";
+    try { copyValue = textValue2; }
+    catch (OutOfMemoryException errorValue) { inputValue = null; }
+    return inputValue?.valueData;
 }
-void main() { print(check(8, "new" + " value")); }
+void main() { print(check(null, "new" + " value")); }

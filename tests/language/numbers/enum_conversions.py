@@ -20,16 +20,16 @@ EXPECTED = "range\nnegative\nbits\nmember\ndone"
 
 def invalid():
     for statement, error in (
-        ("List<weak Item> s_items = new List<weak Item>(); s_items[0] = null;", "removeAt(index)"),
-        ("List<weak Item> s_items = new List<weak Item>(); s_items.replaceAt(0, null);", "removeAt(index)"),
-        ('Map<string, weak Item> s_map = new Map<string, weak Item>(); s_map["key"] = null;', "remove(key)"),
-        ("Map<weak Item, weak Item> s_map = new Map<weak Item, weak Item>(); "
-         "Item s_key = new Item(); s_map[s_key] = null;", "remove(key)"),
-        ("Bits v_n = Bits.fromUInt64();", "one positional uint64"),
-        ("Bits v_n = Bits.fromUInt64(1, 2);", "one positional uint64"),
-        ("int64 v_n = 1; Bits v_bad = Bits.fromUInt64(v_n);", "expected uint64"),
-        ("uint64 v_n = Bits.A.toUInt64(1);", "takes no arguments"),
-        ("int64 v_n = Bits.A.tryToInt64();", "expected non-null"),
+        ("own List<weak Item> items = new List<weak Item>(); items[0] = null;", "removeAt(index)"),
+        ("own List<weak Item> items = new List<weak Item>(); items.replaceAt(0, null);", "removeAt(index)"),
+        ('own Map<string, weak Item> map = new Map<string, weak Item>(); map["key"] = null;', "remove(key)"),
+        ("own Map<weak Item, weak Item> map = new Map<weak Item, weak Item>(); "
+         "own Item keyOwner = new Item(); map[&keyOwner] = null;", "remove(key)"),
+        ("Bits nValue = Bits.fromUInt64();", "one positional uint64"),
+        ("Bits nValue = Bits.fromUInt64(1, 2);", "one positional uint64"),
+        ("int64 nValue = 1; Bits badValue = Bits.fromUInt64(nValue);", "expected uint64"),
+        ("uint64 nValue = Bits.A.toUInt64(1);", "takes no arguments"),
+        ("int64 nValue = Bits.A.tryToInt64();", "expected non-null"),
     ):
         yield "class Item {} flags Bits : uint64 { A }\nvoid main() { " + statement + " }", error
     yield "enum E { A uint64 toUInt64() { return 1; } } void main() {}", "conflicts with a built-in"

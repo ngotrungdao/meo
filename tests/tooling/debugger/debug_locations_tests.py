@@ -23,14 +23,14 @@ from tests.tooling.debugger.debug_engine_probe import Dap
 ROOT = TESTS.parent
 SOURCE = """module m3_probe;
 
-int64 add(int64 v_a, int64 v_b) {
-    int64 v_sum = v_a + v_b;
-    return v_sum;
+int64 add(int64 aValue, int64 bValue) {
+    int64 sumValue = aValue + bValue;
+    return sumValue;
 }
 
 void main() {
-    int64 v_value = add(1, 2);
-    if (v_value == 999) {
+    int64 valueData = add(1, 2);
+    if (valueData == 999) {
         return;
     }
 }
@@ -139,12 +139,12 @@ def main():
             raise RuntimeError("sidecar is missing project statement records")
         locals_by_name = {item["name"]: item for item in data["locals"]
                           if item["source_id"] == source_id}
-        v_sum = locals_by_name.get("v_sum")
-        if (not v_sum or v_sum["c_name"] != "meo_v_765f73756d" or
-                v_sum["type"] != "int64" or v_sum["ownership"] != "value" or
-                v_sum["parameter"] or not v_sum["scope"] or
-                not locals_by_name.get("v_a", {}).get("parameter") or
-                not locals_by_name.get("v_b", {}).get("parameter")):
+        sumValue = locals_by_name.get("sumValue")
+        if (not sumValue or sumValue["c_name"] != "meo_v_" + b"sumValue".hex() or
+                sumValue["type"] != "int64" or sumValue["ownership"] != "value" or
+                sumValue["parameter"] or not sumValue["scope"] or
+                not locals_by_name.get("aValue", {}).get("parameter") or
+                not locals_by_name.get("bValue", {}).get("parameter")):
             raise RuntimeError("sidecar is missing local/parameter metadata")
         tool = objdump_path(compiler)
         if tool:
@@ -246,9 +246,9 @@ def main():
             if statement["generated"]:
                 matrix_generated.add(line)
         needed = [
-            "this.v_value = v_start;", "T v_copy = v_input;", "v_result = 10;",
-            "throw Bad(v_n);", "v_total = v_error.v_code;", "v_total = v_total + 1;",
-            "v_total = v_total + v_i;", "return v_arg + 1;",
+            "this.valueData = startValue;", "T copyValue = inputValue;", "resultValue = 10;",
+            "throw Bad(nValue);", "total = errorValue.codeValue;", "total = total + 1;",
+            "total = total + iValue;", "return argValue + 1;",
         ]
         target_lines = {matrix_bytes[:matrix_bytes.index(text.encode())].count(b"\n") + 1:
                         text for text in needed}

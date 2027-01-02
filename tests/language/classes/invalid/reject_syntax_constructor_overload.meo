@@ -1,2 +1,2 @@
-class Foo { constructor(int64 v_n) {} constructor(bool v_n) {} }
+class Foo { constructor(int64 nValue) {} constructor(bool nValue) {} }
 void main() {}

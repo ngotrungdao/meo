@@ -1,43 +1,43 @@
 import std.console { print };
-extern "C" NativePtr handle_open(c_int v_value);
-extern "C" void handle_close(NativePtr v_handle);
-extern "C" c_int handle_value(nativeresource v_handle);
+extern "C" NativePtr handle_open(c_int valueData);
+extern "C" void handle_close(NativePtr handleValue);
+extern "C" c_int handle_value(nativeresource handleValue);
 extern "C" c_int handle_active();
 extern "C" c_int handle_closed();
 
 exception OpenError {
-    string v_message;
+    string message;
 }
 
 void demonstrate() {
     unsafe {
-        NativeResource s_missing = new NativeResource(handle_open(0), handle_close);
-        print(s_missing.isOpen());
-        NativeResource s_first = new NativeResource(handle_open(7), handle_close);
-        if (s_first.isOpen() == false) {
+        own NativeResource missingOwner = new NativeResource(handle_open(0), handle_close);
+        print(missingOwner.isOpen());
+        own NativeResource firstOwner = new NativeResource(handle_open(7), handle_close);
+        if (firstOwner.isOpen() == false) {
             throw OpenError("Unable to open handle");
         }
-        print(handle_value(s_first));
+        print(handle_value(firstOwner));
         print(handle_active());
         {
-            NativeResource s_second = new NativeResource(handle_open(8), handle_close);
-            if (s_second.isOpen() == false) {
+            own NativeResource secondOwner = new NativeResource(handle_open(8), handle_close);
+            if (secondOwner.isOpen() == false) {
                 throw OpenError("Unable to open handle");
             }
-            print(handle_value(s_second));
+            print(handle_value(secondOwner));
             print(handle_active());
         }
         print(handle_active());
-        s_first.close();
-        s_first.close();
+        firstOwner.close();
+        firstOwner.close();
     }
 }
 
 void main() {
     try {
         demonstrate();
-    } catch (OpenError v_error) {
-        print(v_error.v_message);
+    } catch (OpenError errorValue) {
+        print(errorValue.message);
     }
     unsafe {
         print(handle_active());

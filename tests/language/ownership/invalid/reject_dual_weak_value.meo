@@ -2,8 +2,8 @@ class Key {}
 class Value {}
 class Other {}
 void main() {
-    Map<weak Key, weak Value> s_map = new Map<weak Key, weak Value>();
-    Key s_key = new Key();
-    Other s_value = new Other();
-    s_map[s_key] = s_value;
+    own Map<weak Key, weak Value> map = new Map<weak Key, weak Value>();
+    own Key keyOwner = new Key();
+    own Other valueOwner = new Other();
+    map[&keyOwner] = &valueOwner;
 }

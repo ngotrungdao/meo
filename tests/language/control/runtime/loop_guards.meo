@@ -1,34 +1,34 @@
 import std.console { print }; class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
-class Box { Dog e_pet; }
-string read<T : Dog>(T w_pet) { return w_pet?.name() ?? "expired"; }
-string guard(Animal w_pet) {
-    while (!(w_pet is Dog)) { return "other"; }
-    return read(w_pet);
+class Box { embed Dog pet = new Dog(); }
+string read<T : Dog>(weak T petView) { return petView?.name() ?? "expired"; }
+string guard(weak Animal petView) {
+    while (!(petView is Dog)) { return "other"; }
+    return read(petView);
 }
-int64 count(int64? v_n) {
-    while (v_n == null) { v_n = 3; }
-    int64 v_result = v_n;
-    while (v_n != null && v_n > 0) {
-        int64 v_step = v_n;
-        v_n = v_step - 1;
+int64 count(bool hasNValue, int64 nValue) {
+    while (!hasNValue) { nValue = 3; hasNValue = true; }
+    int64 resultValue = nValue;
+    while (hasNValue && nValue > 0) {
+        int64 stepValue = nValue;
+        nValue = stepValue - 1;
     }
-    return v_result;
+    return resultValue;
 }
 void main() {
-    Box s_box = new Box();
-    s_box.e_pet = new Dog();
-    Animal w_item = s_box.e_pet;
-    print(guard(w_item));
-    Animal s_other = new Animal();
-    Animal w_other = s_other;
-    print(guard(w_other));
-    while (w_item is Dog && read(w_item) == "dog") {
-        print(read(w_item));
-        s_box.e_pet = null;
-        print(read(w_item));
-        w_item = s_other;
+    own Box boxOwner = new Box();
+    boxOwner.pet = new Dog();
+    weak Animal itemView = &boxOwner.pet;
+    print(guard(itemView));
+    own Animal otherOwner = new Animal();
+    weak Animal otherView = &otherOwner;
+    print(guard(otherView));
+    while (itemView is Dog && read(itemView) == "dog") {
+        print(read(itemView));
+        boxOwner.pet = new Dog();
+        print(read(itemView));
+        itemView = &otherOwner;
     }
-    print(count(null));
-    print(count(2));
+    print(count(false, 0));
+    print(count(true, 2));
 }

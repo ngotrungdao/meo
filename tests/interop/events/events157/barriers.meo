@@ -1,6 +1,6 @@
-void receive(int64 v_turn, int64 v_slot, int64 v_generation, int64 v_code, int64 v_value) {
+void receive(int64 turn, int64 slotValue, int64 generation, int64 codeValue, int64 valueData) {
     unsafe {
-        if (v_slot != 7 || v_generation != 2 || v_code != 3 || v_value != 30 ||
+        if (slotValue != 7 || generation != 2 || codeValue != 3 || valueData != 30 ||
             FeedPending() != -1) { command(-1); }
         command(4);
     }
@@ -9,24 +9,24 @@ void receive(int64 v_turn, int64 v_slot, int64 v_generation, int64 v_code, int64
 void main() {
     unsafe {
         command(0);
-        NativeCallback s_oom = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-        if (s_oom.isOpen()) { command(-1); }
+        own NativeCallback oomOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (oomOwner.isOpen()) { command(-1); }
         command(1);
-        NativeCallback s_reject = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-        if (s_reject.isOpen()) { command(-1); }
+        own NativeCallback rejectOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (rejectOwner.isOpen()) { command(-1); }
         command(2);
-        NativeCallback s_late = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-        if (!s_late.isOpen() || FeedPending() != 0) { command(-1); }
+        own NativeCallback late = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (!late.isOpen() || FeedPending() != 0) { command(-1); }
         command(3);
         if (FeedOverflow() != 2 || FeedPending() != 0) { command(-1); }
-        if (!s_late.dispatchAsync()) { command(-1); }
+        if (!late.dispatchAsync()) { command(-1); }
         command(5);
         if (FeedPending() != 0) { command(-1); }
-        s_late.close();
-        s_late.close();
-        if (s_late.dispatchAsync()) { command(-1); }
-        NativeCallback s_blocked = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-        if (s_blocked.isOpen()) { command(-1); }
+        late.close();
+        late.close();
+        if (late.dispatchAsync()) { command(-1); }
+        own NativeCallback blocked = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+        if (blocked.isOpen()) { command(-1); }
         command(6);
     }
 }

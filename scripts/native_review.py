@@ -67,7 +67,7 @@ def signature(node):
         return None
     if result != "void" and result not in SCALAR:
         return None
-    args = ", ".join(f"{SCALAR[t]} v_arg{i}" for i, t in enumerate(types))
+    args = ", ".join(f"{SCALAR[t]} argValue{i}" for i, t in enumerate(types))
     return SCALAR.get(result, "void"), args
 
 

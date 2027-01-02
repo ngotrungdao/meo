@@ -4,14 +4,14 @@ extern "C" void meo_probe_io_retiring_child();
 extern "C" void meo_probe_io_backend();
 extern "C" void meo_probe_io_race();
 extern "C" void meo_probe_io_park();
-extern "C" void meo_probe_io_delay(int64 v_ms);
+extern "C" void meo_probe_io_delay(int64 msValue);
 extern "C" void meo_probe_io_timeout();
 extern "C" void meo_probe_io_wait();
 extern "C" void meo_probe_io_complete();
 
 void checkScheduler() {
     {
-        Task<void> s_cancel = async {
+        own Task<void> cancel = async {
             unsafe { meo_probe_io_delay(60000); }
             print("unexpected deadline");
         };
@@ -19,7 +19,7 @@ void checkScheduler() {
     }
     yield();
     {
-        Task<void> s_cancelReady = async {
+        own Task<void> cancelReady = async {
             unsafe { meo_probe_io_wait(); }
             print("unexpected delivery");
         };
@@ -27,36 +27,36 @@ void checkScheduler() {
         unsafe { meo_probe_io_complete(); }
     }
     yield();
-    Task<void> s_nested = async {
-        Task<void> s_inner = async {
+    own Task<void> nestedOwner = async {
+        own Task<void> innerOwner = async {
             unsafe { meo_probe_scheduler(); }
         };
-        await s_inner;
+        await innerOwner;
     };
     yield();
-    await s_nested;
-    Task<void> s_read = async {
+    await nestedOwner;
+    own Task<void> readOwner = async {
         unsafe { meo_probe_io_wait(); }
     };
     yield();
     unsafe { meo_probe_io_delay(5); }
     unsafe { meo_probe_io_complete(); }
-    await s_read;
+    await readOwner;
     unsafe { meo_probe_io_timeout(); }
 }
 
 void main() {
     unsafe { meo_probe_io_cases(); }
     checkScheduler();
-    Isolate<void> s_clock = isolate {
+    own Isolate<void> clock = isolate {
         unsafe { meo_probe_scheduler(); meo_probe_io_delay(5); meo_probe_io_retiring_child(); }
     };
-    await s_clock;
-    Isolate<void> s_backend = isolate {
+    await clock;
+    own Isolate<void> backend = isolate {
         unsafe { meo_probe_io_backend(); }
     };
     unsafe { meo_probe_io_race(); }
-    Task<void> s_pending = async {
+    own Task<void> pending = async {
         try {
             unsafe { meo_probe_io_park(); }
             print("unexpected resume");

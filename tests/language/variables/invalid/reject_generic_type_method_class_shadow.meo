@@ -1,5 +1,5 @@
 class Note {}
 class Box<T : object> {
-    U method<U : value, T : value>(U v_value, T v_other) { return v_value; }
+    U method<U : value, T : value>(U valueData, T otherValue) { return valueData; }
 }
-void main() { Box<Note> s_box = new Box<Note>(); }
+void main() { own Box<Note> boxOwner = new Box<Note>(); }

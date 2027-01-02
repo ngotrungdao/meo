@@ -1,32 +1,32 @@
 module box;
 
-record Label { string v_text; char4 v_mark; }
+record Label { string textValue2; char4 mark; }
 record Box {
-    int64 v_id;
-    Label v_label;
-    List<string> e_names;
-    Map<string, embed Set<int64>> e_map;
+    int64 idValue;
+    Label labelValue;
+    embed List<string> names;
+    embed Map<string, embed Set<int64>> mapChild;
 }
-exception Failure { int32 v_code; }
+exception Failure { int32 codeValue; }
 
-export "C" Box update(c_in Box v_item, c_array_out List<int32> w_counts) {
-    v_item.v_id = v_item.v_id + 1;
-    v_item.e_names?.add("new");
-    v_item.e_map?.["key"]?.add(42);
-    w_counts?.add(7);
-    return v_item;
-}
-
-export "C" Box echo(Box v_item) { return v_item; }
-export "C" Label label(Label v_item) { return v_item; }
-export "C" Box broken(Box v_item) {
-    v_item.e_names?.add("discard");
-    if (v_item.v_id != 0) { throw Failure(1); }
-    return v_item;
+export "C" Box update(c_in Box itemValue, c_array_out weak List<int32> counts) {
+    itemValue.idValue = itemValue.idValue + 1;
+    itemValue.names?.add("new");
+    itemValue.mapChild?.["key"]?.add(42);
+    counts?.add(7);
+    return itemValue;
 }
 
-export "C" Box fatal(Box v_item) {
-    v_item.e_names?.add("discard");
-    int32 v_fault = 1 / 0;
-    return v_item;
+export "C" Box echo(Box itemValue) { return itemValue; }
+export "C" Label label(Label itemValue) { return itemValue; }
+export "C" Box broken(Box itemValue) {
+    itemValue.names?.add("discard");
+    if (itemValue.idValue != 0) { throw Failure(1); }
+    return itemValue;
+}
+
+export "C" Box fatal(Box itemValue) {
+    itemValue.names?.add("discard");
+    int32 fault = 1 / 0;
+    return itemValue;
 }

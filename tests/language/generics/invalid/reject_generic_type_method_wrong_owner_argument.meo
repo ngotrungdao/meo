@@ -1,11 +1,11 @@
 import std.console { print }; class Note {}
 class Other {}
 class Box<T : object> {
-    U method<U : value>(T w_item, U v_value) { return v_value; }
+    U method<U : value>(weak T itemView, U valueData) { return valueData; }
 }
 void main() {
-    Box<Note> s_box = new Box<Note>();
-    Other s_other = new Other();
-    Other w_other = s_other;
-    print(s_box.method(w_other, 1));
+    own Box<Note> boxOwner = new Box<Note>();
+    own Other otherOwner = new Other();
+    weak Other otherView = &otherOwner;
+    print(boxOwner.method(otherView, 1));
 }

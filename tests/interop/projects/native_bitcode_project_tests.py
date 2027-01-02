@@ -38,23 +38,23 @@ TARGET, TRIPLE = {"darwin": ("macos-arm64", "arm64-apple-macos11"),
 FLAGS = ("--no-default-config", "-target", TRIPLE, "-std=c17", "-O0", "-ffp-contract=off", "-c")
 
 ADDER = """
-extern "C" c_int bc_step(c_int v_value);
-extern "C" float64 bc_chain(float64 v_x, float64 v_y, float64 v_z);
-public int64 checked(int64 v_base) {
-    int64 v_delta = 0;
-    unsafe { v_delta = bc_step(8); }
-    return v_base + v_delta;
+extern "C" c_int bc_step(c_int valueData);
+extern "C" float64 bc_chain(float64 xValue, float64 yValue, float64 z);
+public int64 checked(int64 baseValue) {
+    int64 deltaValue = 0;
+    unsafe { deltaValue = bc_step(8); }
+    return baseValue + deltaValue;
 }
-public float64 sample(float64 v_x, float64 v_y, float64 v_z) {
-    unsafe { return bc_chain(v_x, v_y, v_z); }
+public float64 sample(float64 xValue, float64 yValue, float64 z) {
+    unsafe { return bc_chain(xValue, yValue, z); }
 }
 """
 
 BRIDGE = """
 import adder;
-export "C" int64 checked(int64 v_base) { return adder.checked(v_base); }
-export "C" float64 sample(float64 v_x, float64 v_y, float64 v_z) {
-    return adder.sample(v_x, v_y, v_z);
+export "C" int64 checked(int64 baseValue) { return adder.checked(baseValue); }
+export "C" float64 sample(float64 xValue, float64 yValue, float64 z) {
+    return adder.sample(xValue, yValue, z);
 }
 """
 

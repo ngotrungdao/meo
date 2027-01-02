@@ -1,23 +1,25 @@
 import std.console { print };
 class Record {
-    int64 _v_first;
-    int64 v_second;
-    constructor(int64 v_first, int64 v_second) { this._v_first = v_first; this.v_second = v_second; }
-    int64 first() { return this?._v_first; }
+    int64 _first;
+    int64 secondValue;
+    constructor(int64 firstValue, int64 secondValue) { this._first = firstValue; this.secondValue = secondValue; }
+    int64 first() { return this?._first; }
 }
 
-int64 readFirst(Record w_other) {
-    return switch (w_other) {
-        case is Record w_record => w_record?.first() ?? 0,
+int64 readFirst(weak Record otherView) {
+    return switch (otherView) {
+        case is weak Record recordView => recordView?.first() ?? 0,
         default => 0
     };
 }
 
 void main() {
-    Record s_record = new Record(41, 42);
-    Record w_record = s_record;
-    print(readFirst(w_record));
-    switch (w_record) {
-        case is Record w_visible: print(w_visible?.v_second);
+    own Record recordOwner = new Record(41, 42);
+    weak Record recordView = &recordOwner;
+    print(readFirst(recordView));
+    switch (recordView) {
+        case is weak Record visible: print((visible?.secondValue) ?? throw MissingResult());
     }
 }
+
+exception MissingResult {}

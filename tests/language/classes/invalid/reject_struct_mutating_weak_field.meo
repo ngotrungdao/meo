@@ -1,10 +1,10 @@
 class Point {
-    int64 v_x;
-    void bump() { this?.v_x = 2; }
+    int64 xValue;
+    void bump() { this?.xValue = 2; }
 }
-class Holder { Point e_point; }
+class Holder { embed Point pointChild = new Point(); }
 
 void main() {
-    Holder w_holder;
-    w_holder?.e_point.bump();
+    weak Holder holderView;
+    holderView?.pointChild.bump();
 }

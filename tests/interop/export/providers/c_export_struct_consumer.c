@@ -17,13 +17,13 @@ _Static_assert(sizeof(ExpectedMixed) == sizeof(meo_p13_structexports_struct_Mixe
 _Static_assert(_Alignof(ExpectedMixed) == _Alignof(meo_p13_structexports_struct_Mixed),
                "Mixed alignment mismatch");
 _Static_assert(offsetof(ExpectedMixed, fraction) ==
-               offsetof(meo_p13_structexports_struct_Mixed, v_fraction), "fraction offset");
+               offsetof(meo_p13_structexports_struct_Mixed, fraction), "fraction offset");
 _Static_assert(offsetof(ExpectedMixed, count) ==
-               offsetof(meo_p13_structexports_struct_Mixed, v_count), "count offset");
+               offsetof(meo_p13_structexports_struct_Mixed, countValue), "count offset");
 _Static_assert(offsetof(ExpectedMixed, total) ==
-               offsetof(meo_p13_structexports_struct_Mixed, v_total), "total offset");
+               offsetof(meo_p13_structexports_struct_Mixed, total), "total offset");
 _Static_assert(offsetof(ExpectedMixed, enabled) ==
-               offsetof(meo_p13_structexports_struct_Mixed, v_enabled), "enabled offset");
+               offsetof(meo_p13_structexports_struct_Mixed, enabled), "enabled offset");
 
 int main(void) {
     if (array_context_checks()) return 60;
@@ -35,52 +35,52 @@ int main(void) {
     if (meo_p13_structexports_context_create(&context) != MEO_OK)
         return 1;
     if (meo_p13_structexports_transform(context, input, &result) != MEO_OK ||
-        result.v_fraction != 2.75f || result.v_count != 16 ||
-        result.v_total != 17.0 || result.v_enabled != 0)
+        result.fraction != 2.75f || result.countValue != 16 ||
+        result.total != 17.0 || result.enabled != 0)
         return 2;
     if (meo_p13_structexports_transform_nested(context, nested, &nested_result) != MEO_OK ||
-        nested_result.v_value.v_fraction != 4.0f ||
-        nested_result.v_value.v_count != 1 ||
-        nested_result.v_value.v_total != 5.0 ||
-        nested_result.v_value.v_enabled != 1 ||
-        nested_result.v_marker != UINT32_C(0x1f642))
+        nested_result.valueData.fraction != 4.0f ||
+        nested_result.valueData.countValue != 1 ||
+        nested_result.valueData.total != 5.0 ||
+        nested_result.valueData.enabled != 1 ||
+        nested_result.markerValue != UINT32_C(0x1f642))
         return 3;
     if (meo_p13_structexports_copy_pointer(context, &nested, &nested) != MEO_OK ||
-        nested.v_value.v_count != -4 || nested.v_marker != UINT32_C(0x1f642) ||
+        nested.valueData.countValue != -4 || nested.markerValue != UINT32_C(0x1f642) ||
         meo_p13_structexports_copy_pointer(context, NULL, &nested_result) != MEO_INVALID_ARGUMENT ||
-        nested_result.v_value.v_count != 1)
+        nested_result.valueData.countValue != 1)
         return 5;
     if (meo_p13_structexports_fail_pointer(context, &nested, &nested_result) != MEO_EXCEPTION ||
-        nested_result.v_value.v_count != 1 ||
+        nested_result.valueData.countValue != 1 ||
         meo_p13_structexports_call_pointer(context, nested, &nested_result) != MEO_OK ||
-        nested_result.v_value.v_count != -4)
+        nested_result.valueData.countValue != -4)
         return 6;
     int32_t updated = 0;
     if (meo_p13_structexports_update(context, &nested, &updated) != MEO_OK ||
-        updated != 6 || nested.v_value.v_count != 7 ||
+        updated != 6 || nested.valueData.countValue != 7 ||
         meo_p13_structexports_update_fail(context, &nested) != MEO_EXCEPTION ||
-        nested.v_value.v_count != 7 ||
+        nested.valueData.countValue != 7 ||
         meo_p13_structexports_update(context, NULL, &updated) != MEO_INVALID_ARGUMENT ||
         updated != 6 ||
         meo_p13_structexports_update_two(context, &nested, &nested) != MEO_INVALID_ARGUMENT ||
-        nested.v_value.v_count != 7 ||
-        meo_p13_structexports_update(context, &nested, &nested.v_value.v_count) != MEO_INVALID_ARGUMENT ||
-        nested.v_value.v_count != 7 ||
+        nested.valueData.countValue != 7 ||
+        meo_p13_structexports_update(context, &nested, &nested.valueData.countValue) != MEO_INVALID_ARGUMENT ||
+        nested.valueData.countValue != 7 ||
         meo_p13_structexports_call_update(context, nested, &updated) != MEO_OK ||
-        updated != 17 || nested.v_value.v_count != 7)
+        updated != 17 || nested.valueData.countValue != 7)
         return 7;
     nested_result = nested;
     if (meo_p13_structexports_update_two(context, &nested, &nested_result) != MEO_OK ||
-        nested.v_value.v_count != 8 || nested_result.v_value.v_count != 9)
+        nested.valueData.countValue != 8 || nested_result.valueData.countValue != 9)
         return 8;
     if (meo_p13_structexports_update_buffer(context, &nested, NULL, 0,
             (meo_buffer *)(void *)&nested) != MEO_INVALID_ARGUMENT ||
-        nested.v_value.v_count != 8)
+        nested.valueData.countValue != 8)
         return 9;
     meo_buffer buffer = {0};
     unsigned char byte = 3;
     if (meo_p13_structexports_update_buffer(context, &nested, &byte, 1, &buffer) != MEO_OK ||
-        nested.v_value.v_count != 55 || byte != 3 || buffer.length != 1 ||
+        nested.valueData.countValue != 55 || byte != 3 || buffer.length != 1 ||
         buffer.data[0] != 9 || meo_p13_structexports_buffer_release(&buffer) != MEO_OK)
         return 10;
     /* A byte input may partially overlap a mutable struct output. It is
@@ -136,7 +136,7 @@ int main(void) {
     array_status = meo_p13_structexports_update_array_and_struct(context,
         (int32_t *)&nested, 3, &nested, &array_result);
     if (array_status != MEO_INVALID_ARGUMENT) return 40 + array_status;
-    if (nested.v_value.v_count != 55) return 50;
+    if (nested.valueData.countValue != 55) return 50;
     int32_t before_array_buffer_overlap[] = {values[0], values[1], values[2]};
     array_status = meo_p13_structexports_update_array_and_buffer(context, values, 3,
         NULL, 0, (meo_buffer *)(void *)values, &array_result);
@@ -153,23 +153,23 @@ int main(void) {
             MEO_INVALID_ARGUMENT || total != 11 ||
         meo_p13_structexports_bump_nested_array(context, nested_values, 2,
             &array_result) != MEO_OK || array_result != 14 ||
-        nested_values[0].v_value.v_count != 14 ||
+        nested_values[0].valueData.countValue != 14 ||
         meo_p13_structexports_catch_array(context, values, 3, &array_result) != MEO_OK ||
         array_result != 25 || values[0] != 25)
         return 13;
-    nested_values[0].v_marker = UINT32_C(0x110000);
+    nested_values[0].markerValue = UINT32_C(0x110000);
     if (meo_p13_structexports_sum_nested_array(context, nested_values, 2, &total) !=
             MEO_INVALID_ARGUMENT || total != 11)
         return 15;
-    nested.v_marker = UINT32_C(0x110000);
-    nested_result.v_value.v_count = 73;
+    nested.markerValue = UINT32_C(0x110000);
+    nested_result.valueData.countValue = 73;
     if (meo_p13_structexports_transform_nested(context, nested, &nested_result) !=
             MEO_INVALID_ARGUMENT ||
         meo_p13_structexports_copy_pointer(context, &nested, &nested_result) !=
             MEO_INVALID_ARGUMENT ||
         meo_p13_structexports_update(context, &nested, &updated) !=
             MEO_INVALID_ARGUMENT || updated != 17 ||
-        nested_result.v_value.v_count != 73 ||
+        nested_result.valueData.countValue != 73 ||
         meo_p13_structexports_context_destroy(context) != MEO_OK)
         return 4;
 
@@ -204,9 +204,9 @@ int main(void) {
         a_u32.data[0] != 32000 || a_u64.data[0] != 64000 ||
         a_f32.data[0] != 1.25f || a_f64.data[0] != 2.5 ||
         !a_bool.data[0] || a_char4.data[0] != UINT32_C(0x1f642) ||
-        a_nested.length != 1 || a_nested.data[0].v_value.v_count != 42 ||
-        a_nested.data[0].v_value.v_fraction != 3.5f ||
-        a_nested.data[0].v_marker != UINT32_C(0x7a) ||
+        a_nested.length != 1 || a_nested.data[0].valueData.countValue != 42 ||
+        a_nested.data[0].valueData.fraction != 3.5f ||
+        a_nested.data[0].markerValue != UINT32_C(0x7a) ||
         a_nested.element_size != sizeof(*a_nested.data) ||
         meo_p13_structexports_context_destroy(context) != MEO_BUSY)
         return 21;

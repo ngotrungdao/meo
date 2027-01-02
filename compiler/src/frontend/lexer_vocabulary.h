@@ -21,7 +21,7 @@
 
 #define MEO_VOCABULARY_MODIFIER(X) \
     X("atomic") X("atomic_safe") X("const") X("protected") X("public") \
-    X("required")
+    X("own") X("required")
 
 #define MEO_VOCABULARY_LITERALS(X) \
     X("false") X("none") X("null") X("true")

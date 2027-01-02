@@ -1,5 +1,5 @@
-void inspect<T : object>(T w_item) {}
+void inspect<T : object>(weak T itemView) {}
 void main() {
-    Task<void> s_item = async {};
-    inspect(s_item);
+    own Task<void> itemOwner = async {};
+    inspect(itemOwner);
 }

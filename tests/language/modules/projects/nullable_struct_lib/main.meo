@@ -1,4 +1,4 @@
 module nullable_struct_lib;
 
-public class Label { string v_text; constructor(string v_text) { this.v_text = v_text; } }
-public weak Label identity(Label w_item) { return w_item; }
+public class Label { string textValue2; constructor(string textValue2) { this.textValue2 = textValue2; } }
+public weak Label identity(weak Label itemView) { return itemView; }

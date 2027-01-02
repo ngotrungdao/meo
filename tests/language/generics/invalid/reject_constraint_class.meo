@@ -1,2 +1,2 @@
 class Box<T : unmanaged> {}
-void main() { Box<string> s_box = new Box<string>(); }
+void main() { own Box<string> boxOwner = new Box<string>(); }

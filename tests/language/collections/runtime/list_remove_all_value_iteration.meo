@@ -1,8 +1,8 @@
 void main() {
-    List<string> s_items = new List<string>();
-    s_items.add("keep:" + "value");
-    s_items.add("drop:" + "value");
-    for (string v_item in s_items) {
-        s_items.removeAll("drop:" + "value");
+    own List<string> items = new List<string>();
+    items.add("keep:" + "value");
+    items.add("drop:" + "value");
+    for (string itemValue in items) {
+        items.removeAll("drop:" + "value");
     }
 }

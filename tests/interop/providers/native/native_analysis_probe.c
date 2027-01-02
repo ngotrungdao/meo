@@ -33,9 +33,9 @@ static void *analysis_realloc(void *old, size_t size) {
 static const MeoSource app = {
     "app/main.meo", "module app; import helpers; void main() { helpers.add(); }"
 };
-#define ALIASES "extern \"C\" struct Point as \"VendorPoint\" { c_int v_x as \"x\"; }\n" \
-                "extern \"C\" c_int readPoint(Point v_p) as \"vendor_read\";\n"
-#define PROVIDER "module helpers;\nextern \"C\" c_int simple_add(c_int v_a, c_int v_b);\n"
+#define ALIASES "extern \"C\" struct Point as \"VendorPoint\" { c_int xValue as \"x\"; }\n" \
+                "extern \"C\" c_int readPoint(Point p) as \"vendor_read\";\n"
+#define PROVIDER "module helpers;\nextern \"C\" c_int simple_add(c_int aValue, c_int bValue);\n"
 static const MeoSource valid = {
     "helpers/add.meo", PROVIDER ALIASES "public void add() { unsafe { simple_add(4, 5); readPoint(Point(2)); } }"
 };
@@ -45,17 +45,17 @@ static const MeoSource invalid = {
 
 /* Reuse the same context across a verified helper graph, a cycle and a
    subsequent successful reply. No declaration or verification state survives. */
-#define REPLY PROVIDER "extern \"C\" int64 query(int64 v_seed, c_reply_int64 v_policy);\n" \
+#define REPLY PROVIDER "extern \"C\" int64 query(int64 seedValue, c_reply_int64 policyValue);\n" \
     "public void add() { unsafe { query(2, policy); } }\n" \
-    "int64 policy(int64 v_x) { return helper(v_x); }\n"
+    "int64 policy(int64 xValue) { return helper(xValue); }\n"
 static const MeoSource valid_reply = {
-    "helpers/add.meo", REPLY "int64 helper(int64 v_x) { return v_x + 1; }\n"
-    "extern \"C\" bool checkLetter(char4 v_seed, c_reply<char4, bool> v_policy);\n"
-    "bool matches(char4 v_x) { return v_x == 'A'; }\n"
+    "helpers/add.meo", REPLY "int64 helper(int64 xValue) { return xValue + 1; }\n"
+    "extern \"C\" bool checkLetter(char4 seedValue, c_reply<char4, bool> policyValue);\n"
+    "bool matches(char4 xValue) { return xValue == 'A'; }\n"
     "bool selected() { unsafe { return checkLetter('A', matches); } }"
 };
 static const MeoSource invalid_reply = {
-    "helpers/add.meo", REPLY "int64 helper(int64 v_x) { return policy(v_x); }"
+    "helpers/add.meo", REPLY "int64 helper(int64 xValue) { return policy(xValue); }"
 };
 
 typedef struct {

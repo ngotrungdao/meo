@@ -1,2 +1,2 @@
-bool accept<T : object & hashable>(T w_value) { return w_value == null; }
+bool accept<T : object & hashable>(weak T valueView) { return valueView == null; }
 void main() {}

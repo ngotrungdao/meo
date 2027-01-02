@@ -1,5 +1,7 @@
-import std.console { print }; int64 check(int64? v_n, bool v_flag) {
-    if (v_n == null) { return 0; }
-    while (true) { while (true) { v_n = null; break; } break; } return v_n;
+import std.console { print };
+class Cell { int64 valueData; }
+int64 check(weak Cell nValue, bool flagValue) {
+    if (nValue == null) { return 0; }
+    while (true) { while (true) { nValue = null; break; } break; } return nValue?.valueData;
 }
-void main() { print(check(1, true)); }
+void main() { print(check(null, true)); }

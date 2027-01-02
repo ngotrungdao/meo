@@ -1,31 +1,23 @@
 module text;
 
-extern "C" atomic_safe uint8 meo_text_try_parse_bool(c_in string v_receiver, c_inout uint8 v_present);
+extern "C" atomic_safe uint8 meo_text_try_parse_bool(c_in string receiverValue, c_inout uint8 presentValue);
 
-public bool parseBool(string v_receiver) {
-    return tryParseBool(v_receiver) ?? throw ConversionError();
-}
-
-public bool? tryParseBool(string v_receiver) {
-    uint8 v_present = 0;
+public bool parseBool(string receiverValue) {
+    uint8 presentValue = 0;
     unsafe {
-        uint8 v_value = meo_text_try_parse_bool(v_receiver, v_present);
-        if (v_present == 0) { return null; }
-        return v_value != 0;
+        uint8 valueData = meo_text_try_parse_bool(receiverValue, presentValue);
+        if (presentValue == 0) { throw ConversionError(); }
+        return valueData != 0;
     }
 }
 
-extern "C" atomic_safe char4 meo_text_try_parse_char4(c_in string v_receiver, c_inout uint8 v_present);
+extern "C" atomic_safe char4 meo_text_try_parse_char4(c_in string receiverValue, c_inout uint8 presentValue);
 
-public char4 parseChar4(string v_receiver) {
-    return tryParseChar4(v_receiver) ?? throw ConversionError();
-}
-
-public char4? tryParseChar4(string v_receiver) {
-    uint8 v_present = 0;
+public char4 parseChar4(string receiverValue) {
+    uint8 presentValue = 0;
     unsafe {
-        char4 v_value = meo_text_try_parse_char4(v_receiver, v_present);
-        if (v_present == 0) { return null; }
-        return v_value;
+        char4 valueData = meo_text_try_parse_char4(receiverValue, presentValue);
+        if (presentValue == 0) { throw ConversionError(); }
+        return valueData;
     }
 }

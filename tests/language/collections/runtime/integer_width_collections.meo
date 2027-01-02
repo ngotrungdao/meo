@@ -1,26 +1,26 @@
 import std.console { print };
-string key(uint64 v_key, int8? v_tag) {
-    return `${v_key}:${v_tag}`;
+string key(uint64 keyValue, int8 tagValue) {
+    return `${keyValue}:${tagValue}`;
 }
-bool seen<T : integer & hashable>(T v_key) {
-    Set<T> s_values = new Set<T>();
-    s_values.add(v_key);
-    return s_values.contains(v_key);
+bool seen<T : integer & hashable>(T keyValue) {
+    own Set<T> valuesOwner = new Set<T>();
+    valuesOwner.add(keyValue);
+    return valuesOwner.contains(keyValue);
 }
 void main() {
-    uint64 v_max = 18446744073709551615;
-    List<uint64?> s_list = new List<uint64?>();
-    s_list.add(v_max);
-    s_list.add(null);
-    print((s_list[0] ?? 0) == v_max);
-    print(s_list[1] == null);
-    Map<uint64?, int8> s_map = new Map<uint64?, int8>();
-    s_map[v_max] = -128;
-    s_map[null] = 127;
-    print((s_map[v_max] ?? 0) == -128);
-    print((s_map[null] ?? 0) == 127);
-    Map<string, uint64> s_numbers = new Map<string, uint64>();
-    s_numbers[key(v_max, null)] = v_max;
-    print((s_numbers[key(v_max, null)] ?? 0) == v_max);
-    print(seen<uint64>(v_max));
+    uint64 max = 18446744073709551615;
+    own List<uint64> listOwner = new List<uint64>();
+    listOwner.add(max);
+    listOwner.add(0);
+    print(listOwner[0] == max);
+    print(listOwner[1] == 0);
+    own Map<uint64, int8> map = new Map<uint64, int8>();
+    map[max] = -128;
+    map[0] = 127;
+    print((map[max] ?? 0) == -128);
+    print((map[0] ?? 0) == 127);
+    own Map<string, uint64> numbers = new Map<string, uint64>();
+    numbers[key(max, -128)] = max;
+    print((numbers[key(max, -128)] ?? 0) == max);
+    print(seen<uint64>(max));
 }

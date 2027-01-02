@@ -1,17 +1,17 @@
 import std.console { print }; class Number {}
 class Text {}
 class Box<T : object> {}
-class Cache<K : object, V : object> { Map<weak K, weak V> e_map; }
+class Cache<K : object, V : object> { embed Map<weak K, weak V> mapChild = new Map<weak K, weak V>(); }
 void main() {
-    Box<Number> s_number = new Box<Number>();
-    Box<Text> s_text = new Box<Text>();
-    Map<weak Box<Number>, weak Box<Text>> s_forward = new Map<weak Box<Number>, weak Box<Text>>();
-    Map<weak Box<Text>, weak Box<Number>> s_reverse = new Map<weak Box<Text>, weak Box<Number>>();
-    s_forward[s_number] = s_text;
-    s_reverse[s_text] = s_number;
-    Cache<Box<Number>, Box<Text>> s_cache = new Cache<Box<Number>, Box<Text>>();
-    s_cache.e_map = new Map<weak Box<Number>, weak Box<Text>>();
-    Map<weak Box<Number>, weak Box<Text>> w_cache = s_cache.e_map;
-    w_cache?.[s_number] = s_text;
-    print(s_forward[s_number] != null && s_reverse[s_text] != null && w_cache?.[s_number] != null);
+    own Box<Number> number = new Box<Number>();
+    own Box<Text> textOwner = new Box<Text>();
+    own Map<weak Box<Number>, weak Box<Text>> forward = new Map<weak Box<Number>, weak Box<Text>>();
+    own Map<weak Box<Text>, weak Box<Number>> reverseOwner = new Map<weak Box<Text>, weak Box<Number>>();
+    forward[&number] = &textOwner;
+    reverseOwner[&textOwner] = &number;
+    own Cache<Box<Number>, Box<Text>> cache = new Cache<Box<Number>, Box<Text>>();
+    cache.mapChild = new Map<weak Box<Number>, weak Box<Text>>();
+    weak Map<weak Box<Number>, weak Box<Text>> cacheView = &cache.mapChild;
+    cacheView?.[&number] = &textOwner;
+    print(forward[&number] != null && reverseOwner[&textOwner] != null && cacheView?.[&number] != null);
 }

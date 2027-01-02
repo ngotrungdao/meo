@@ -89,7 +89,7 @@ def main():
             raise RuntimeError("same-name packages: generated C differs")
         count = 0
         for call, _ in invalid_calls():
-            source.write_text("void main() {\n    string? v_text;\n    " + call + ";\n}",
+            source.write_text("void main() {\n    string textValue2 = \"\"; own Map<int64,string> inputs = new Map<int64,string>();\n    " + call + ";\n}",
                               encoding="utf-8")
             install(reference)
             before = emit(shared, source, old)

@@ -1,46 +1,46 @@
 import std.console { print };
-class Item { int32 v_id; }
+class Item { int32 idValue; }
 class Record {
-    Item w_item;
-    Map<string, string> e_values;
-    constructor(Item w_item, string v_name) {
-        this.w_item = w_item;
-        this.e_values = new Map<string, string>();
-        this.e_values?.insert("name", v_name);
+    weak Item itemView;
+    embed Map<string, string> valuesChild;
+    constructor(weak Item itemView, string nameValue) {
+        this.itemView = itemView;
+        this.valuesChild = new Map<string, string>();
+        this.valuesChild?.insert("name", nameValue);
     }
 }
 class Batch {
-    List<embed Record> e_rows;
-    Map<int32, embed Record> e_index;
+    embed List<embed Record> rows;
+    embed Map<int32, embed Record> index;
     constructor() {
-        this.e_rows = new List<embed Record>();
-        this.e_index = new Map<int32, embed Record>();
+        this.rows = new List<embed Record>();
+        this.index = new Map<int32, embed Record>();
     }
 }
-class Store { Batch e_batch; }
-exception Cancel { int32 v_code; }
+class Store { embed Batch batchChild = new Batch(); }
+exception Cancel { int32 codeValue; }
 
 void main() {
-    Store s_store = new Store();
-    s_store.e_batch = new Batch();
+    own Store store = new Store();
+    store.batchChild = new Batch();
     try {
-        Item s_item = new Item();
-        Item w_ref_item = s_item;
-        s_item.v_id = 7;
-        string v_name = "o" + "ne";
-        s_store.e_batch?.e_rows?.add(new Record(w_ref_item, v_name));
-        s_store.e_batch?.e_index?.insert(1, new Record(w_ref_item, v_name));
-        v_name = "changed";
-        for (Record w_row in s_store.e_batch?.e_rows) {
-            print(w_row?.w_item?.v_id ?? 0);
-            print(w_row?.e_values?.["name"] ?? "");
-            w_row?.e_values?.clear();
+        own Item itemOwner = new Item();
+        weak Item ref_item = &itemOwner;
+        itemOwner.idValue = 7;
+        string nameValue = "o" + "ne";
+        store.batchChild?.rows?.add(new Record(ref_item, nameValue));
+        store.batchChild?.index?.insert(1, new Record(ref_item, nameValue));
+        nameValue = "changed";
+        for (weak Record row in store.batchChild?.rows) {
+            print(row?.itemView?.idValue ?? 0);
+            print(row?.valuesChild?.["name"] ?? "");
+            row?.valuesChild?.clear();
         }
         throw Cancel(2);
-    } catch (Cancel v_error) {
-        print(v_error.v_code);
+    } catch (Cancel errorValue) {
+        print(errorValue.codeValue);
     }
-    Record w_result = s_store.e_batch?.e_index?.[1];
-    print(w_result?.w_item == null);
-    print(w_result?.e_values?.["name"] ?? "");
+    weak Record resultView = store.batchChild?.index?.[1];
+    print(resultView?.itemView == null);
+    print(resultView?.valuesChild?.["name"] ?? "");
 }

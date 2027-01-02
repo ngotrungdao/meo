@@ -1,32 +1,32 @@
 import std.console { print }; class Nút {
-    int64 v_giá_trị;
-    Nút w_kế;
+    int64 giá_trị;
+    weak Nút kế;
 }
 
-int64 đặt_lại(Nút w_nút) {
-    w_nút = null;
-    return w_nút?.v_giá_trị ?? 99;
+int64 đặt_lại(weak Nút nút) {
+    nút = null;
+    return nút?.giá_trị ?? 99;
 }
 
 void main() {
-    Nút w_hết_hạn;
-    Nút s_ngoài = new Nút();
-    s_ngoài.v_giá_trị = 10;
-    s_ngoài.w_kế = s_ngoài;
-    print(s_ngoài.w_kế?.v_giá_trị);
+    weak Nút hết_hạn;
+    own Nút ngoài = new Nút();
+    ngoài.giá_trị = 10;
+    ngoài.kế = &ngoài;
+    print(ngoài.kế?.giá_trị ?? -1);
     {
-        Nút s_trong = new Nút();
-        s_trong.v_giá_trị = 20;
-        s_ngoài.w_kế = s_trong;
-        s_trong.w_kế = s_ngoài;
-        w_hết_hạn = s_trong;
-        s_ngoài.w_kế = s_ngoài.w_kế;
-        print(s_ngoài.w_kế?.w_kế?.v_giá_trị);
+        own Nút trong = new Nút();
+        trong.giá_trị = 20;
+        ngoài.kế = &trong;
+        trong.kế = &ngoài;
+        hết_hạn = &trong;
+        ngoài.kế = ngoài.kế;
+        print(ngoài.kế?.kế?.giá_trị ?? -1);
     }
-    print(s_ngoài.w_kế?.w_kế?.v_giá_trị);
-    print(w_hết_hạn == null);
-    w_hết_hạn = s_ngoài;
-    print(đặt_lại(w_hết_hạn));
-    print(w_hết_hạn?.v_giá_trị);
+    if (ngoài.kế == null) { print("null"); } else { print(ngoài.kế?.kế?.giá_trị ?? -1); }
+    print(hết_hạn == null);
+    hết_hạn = &ngoài;
+    print(đặt_lại(hết_hạn));
+    print(hết_hạn?.giá_trị ?? -1);
     // Both local weak handles and any remaining field handles are released automatically.
 }

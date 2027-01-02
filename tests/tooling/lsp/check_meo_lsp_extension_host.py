@@ -23,16 +23,16 @@ ROOT = TESTS.parent
 MAIN = """module lsp_editor;
 
 void main() {
-    int64 v_total = add(2);
-    if (v_total == 999) {
+    int64 total = add(2);
+    if (total == 999) {
         return;
     }
 }
 """
 HELPER = """module lsp_editor;
 
-int64 add(int64 v_a) {
-    return v_a + 1;
+int64 add(int64 aValue) {
+    return aValue + 1;
 }
 """
 MAIN2 = """module lsp_editor;
@@ -43,8 +43,8 @@ void main() {
         while (true) { break outer; }
     }
     outer: while (false) { continue outer; }
-    int64 v_second = add(5);
-    if (v_second == 999) {
+    int64 secondValue = add(5);
+    if (secondValue == 999) {
         io.print(0);
         return;
     }
@@ -52,8 +52,8 @@ void main() {
 """
 HELPER2 = """module lsp_editor;
 
-int64 add(int64 v_a) {
-    return v_a * 2;
+int64 add(int64 aValue) {
+    return aValue * 2;
 }
 """
 
@@ -98,7 +98,7 @@ def main():
         dependency = work / "numbers"
         subprocess.run([compiler, "create", "package", "numbers"], cwd=work, check=True)
         (dependency / "src" / "numbers" / "numbers.meo").write_text(
-            "module numbers;\npublic int64 plus(int64 v_n) { return v_n + 1; }\n",
+            "module numbers;\npublic int64 plus(int64 nValue) { return nValue + 1; }\n",
             encoding="utf-8")
         with (project / "meo.toml").open("a", encoding="utf-8") as manifest:
             manifest.write('\n[dependencies]\nnumbers = { path = "../numbers" }\n')

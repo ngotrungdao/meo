@@ -1,4 +1,4 @@
 alias Transform<T : value> = T Function(T);
-T copy<T : value>(T v_x) { return v_x; }
-void test<T : value>(Transform<T> v_f) {}
+T copy<T : value>(T xValue) { return xValue; }
+void test<T : value>(Transform<T> f) {}
 void main() { test(copy); }

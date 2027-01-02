@@ -21,17 +21,17 @@ from tests.tooling.lsp.lsp_client import LspClient
 HELPER = """module lsp_features;
 
 class Point {
-    int64 v_x;
-    int64 v_y;
-    constructor(int64 v_left, int64 v_right) {
-        this.v_x = v_left;
-        this.v_y = v_right;
+    int64 xValue;
+    int64 yValue;
+    constructor(int64 leftValue, int64 rightValue) {
+        this.xValue = leftValue;
+        this.yValue = rightValue;
     }
 }
 
-int64 add(int64 v_a, int64 v_b) {
-    int64 v_sum = v_a + v_b;
-    return v_sum;
+int64 add(int64 aValue, int64 bValue) {
+    int64 sumValue = aValue + bValue;
+    return sumValue;
 }
 """
 
@@ -40,17 +40,17 @@ MAIN = (
     "\r\n"
     "import std.console { print };\r\n"
     "\r\n"
-    "int64 local_demo(Point w_point) {\r\n"
-    "    int64 v_tổng = (w_point?.v_x ?? 0) + (w_point?.v_y ?? 0);\r\n"
-    "    return v_tổng;\r\n"
+    "int64 local_demo(weak Point pointView) {\r\n"
+    "    int64 tổng = (pointView?.xValue ?? 0) + (pointView?.yValue ?? 0);\r\n"
+    "    return tổng;\r\n"
     "}\r\n"
     "\r\n"
     "void main() {\r\n"
-    "    Point s_point = new Point(4, 5); Point w_point = s_point;\r\n"
-    "    int64 v_tổng = local_demo(w_point);\r\n"
-    "    int64 v_added = add(1, 2);\r\n"
-    "    int64 v_giá_trị = v_tổng + v_added;\r\n"
-    "    print(v_giá_trị);\r\n"
+    "    own Point pointOwner = new Point(4, 5); weak Point pointView = &pointOwner;\r\n"
+    "    int64 tổng = local_demo(pointView);\r\n"
+    "    int64 addedValue = add(1, 2);\r\n"
+    "    int64 giá_trị = tổng + addedValue;\r\n"
+    "    print(giá_trị);\r\n"
     "}\r\n"
 )
 
@@ -118,7 +118,7 @@ def main():
         if opened.get("params", {}).get("diagnostics"):
             raise RuntimeError(f"navigation fixture did not compile cleanly: {opened!r}")
 
-        local_pos = position(MAIN, "return v_tổng;", len("return "))
+        local_pos = position(MAIN, "return tổng;", len("return "))
         definition = client.request("textDocument/definition", {
             "textDocument": {"uri": main_uri}, "position": local_pos,
         })
@@ -128,7 +128,7 @@ def main():
                     "/lsp_features/src/lsp_features/main.meo"):
             raise RuntimeError(f"local definition did not return main.meo: {definition!r}")
         target_line = position(
-            MAIN, "int64 v_tổng = (w_point?.v_x", len("int64 "))
+            MAIN, "int64 tổng = (pointView?.xValue", len("int64 "))
         if location.get("range", {}).get("start") != target_line:
             raise RuntimeError(
                 f"local definition targeted {location.get('range')!r}, expected {target_line!r}")
@@ -137,10 +137,10 @@ def main():
             "textDocument": {"uri": main_uri}, "position": local_pos,
         })
         value = hover.get("result", {}).get("contents", {}).get("value", "")
-        if not all(part in value for part in ("int64", "v_tổng", "local", "local_demo")):
+        if not all(part in value for part in ("int64", "tổng", "local", "local_demo")):
             raise RuntimeError(f"local hover lacks type/kind/owner: {hover!r}")
 
-        member_pos = position(MAIN, "w_point?.v_x", len("w_point?."))
+        member_pos = position(MAIN, "pointView?.xValue", len("pointView?."))
         member = client.request("textDocument/definition", {
             "textDocument": {"uri": main_uri}, "position": member_pos,
         })
@@ -155,11 +155,11 @@ def main():
             "textDocument": {"uri": main_uri}, "position": member_pos,
         })
         member_value = member_hover.get("result", {}).get("contents", {}).get("value", "")
-        if not all(part in member_value for part in ("int64", "v_x", "field", "Point")):
+        if not all(part in member_value for part in ("int64", "xValue", "field", "Point")):
             raise RuntimeError(f"member hover lacks type/kind/owner: {member_hover!r}")
 
-        call_pos = position(MAIN, "int64 v_added = add(1, 2);",
-                            len("int64 v_added = "))
+        call_pos = position(MAIN, "int64 addedValue = add(1, 2);",
+                            len("int64 addedValue = "))
         call_definition = client.request("textDocument/definition", {
             "textDocument": {"uri": main_uri}, "position": call_pos,
         })
@@ -179,7 +179,7 @@ def main():
             "textDocument": {"uri": main_uri},
         }).get("result", [])
         names = {item.get("name") for item in symbols}
-        if not {"main", "local_demo", "s_point", "v_tổng"} <= names:
+        if not {"main", "local_demo", "pointOwner", "tổng"} <= names:
             raise RuntimeError(f"main.meo document symbols are incomplete: {names!r}")
         if any(item.get("location", {}).get("uri") != main_uri for item in symbols):
             raise RuntimeError("document symbols leaked another file's locations")
@@ -198,7 +198,7 @@ def main():
             "textDocument": {"uri": helper_uri},
         }).get("result", [])
         helper_names = {item.get("name") for item in helper_symbols}
-        if not {"Point", "add", "v_x", "v_y", "v_sum"} <= helper_names:
+        if not {"Point", "add", "xValue", "yValue", "sumValue"} <= helper_names:
             raise RuntimeError(f"helper.meo document symbols are incomplete: {helper_names!r}")
 
         def search(query):
@@ -216,19 +216,19 @@ def main():
         matches = search("add")
         assert [i["name"] for i in matches] == ["add", "add"], matches
         assert "closed/lib.meo" in matches[0]["location"]["uri"], matches
-        assert not search("v_sum")
+        assert not search("sumValue")
         refs = references(main_uri, MAIN, "add(1")
         assert [r["uri"] for r in refs] == [helper_uri, main_uri], refs
         assert references(helper_uri, HELPER, "add(", False) == refs[1:]
         assert len(highlights(main_uri, MAIN, "add(1")) == 1
-        assert len(highlights(helper_uri, HELPER, "v_a")) == 2
-        local = highlights(main_uri, MAIN, "v_tổng")
+        assert len(highlights(helper_uri, HELPER, "aValue")) == 2
+        local = highlights(main_uri, MAIN, "tổng")
         assert len(local) == 2 and local[0]["range"] == {
-            "start": position(MAIN, "v_tổng"), "end": position(MAIN, "v_tổng", 6)}, local
-        field_refs = references(helper_uri, HELPER, "v_x")
+            "start": position(MAIN, "tổng"), "end": position(MAIN, "tổng", len("tổng"))}, local
+        field_refs = references(helper_uri, HELPER, "xValue")
         assert [(item["uri"], item["range"]["start"]) for item in field_refs] == [
-            (helper_uri, position(HELPER, "v_x;")),
-            (helper_uri, position(HELPER, "v_x =")),
+            (helper_uri, position(HELPER, "xValue;")),
+            (helper_uri, position(HELPER, "xValue =")),
             (main_uri, member_pos),
         ], field_refs
 
@@ -258,7 +258,7 @@ def main():
         after = client.request("textDocument/hover", {
             "textDocument": {"uri": main_uri}, "position": local_pos,
         })
-        if "v_tổng" not in after.get("result", {}).get("contents", {}).get("value", ""):
+        if "tổng" not in after.get("result", {}).get("contents", {}).get("value", ""):
             raise RuntimeError(f"hover stopped working after restored edit: {after!r}")
 
         def update(uri, version, text):
@@ -377,18 +377,18 @@ def main():
         batch()
         example = standalone + """
 alias Compute = int64 Function(int64);
-exception LookupError { int64 v_code; }
-record Ticket { int64 v_id; }
-void queued() { Channel<Ticket> s_queue = new Channel<Ticket>(1, 64); }
-class Left { int64 v_x; }
-class Right { int64 v_x; }
-class A { int64 read(int64 v_x) { return v_x; } }
-class B { int64 read(int64 v_x) { return v_x; } }
-T identity<T : value>(T v_item) { return v_item; }
-int64 use(Left w_a, Right w_b) {
-    A s_a = new A();
-    B s_b = new B();
-    return identity(w_a?.v_x ?? 0) + identity(w_b?.v_x ?? 0) + s_a.read(1) + s_b.read(2);
+exception LookupError { int64 codeValue; }
+record Ticket { int64 idValue; }
+void queued() { own Channel<Ticket> queue = new Channel<Ticket>(1, 64); }
+class Left { int64 xValue; }
+class Right { int64 xValue; }
+class A { int64 read(int64 xValue) { return xValue; } }
+class B { int64 read(int64 xValue) { return xValue; } }
+T identity<T : value>(T itemValue) { return itemValue; }
+int64 use(weak Left aView, weak Right bView) {
+    own A aOwner = new A();
+    own B bOwner = new B();
+    return identity(aView?.xValue ?? 0) + identity(bView?.xValue ?? 0) + aOwner.read(1) + bOwner.read(2);
 }
 """
         update(unused_uri, 2, example)
@@ -400,9 +400,9 @@ int64 use(Left w_a, Right w_b) {
             })
             detail = hover.get("result", {}).get("contents", {}).get("value", "")
             assert f"kind: {kind}" in detail and "kind: struct" not in detail, hover
-        fields = references(unused_uri, example, "v_x")
-        assert len(fields) == 2 and fields[1]["range"]["start"] == position(example, "w_a?.v_x", 5), fields
-        assert len(references(unused_uri, example, "v_x)")) == 2
+        fields = references(unused_uri, example, "xValue")
+        assert len(fields) == 2 and fields[1]["range"]["start"] == position(example, "aView?.xValue", len("aView?.")), fields
+        assert len(references(unused_uri, example, "xValue)")) == 2
         methods = references(unused_uri, example, "read(")
         assert len(methods) == 2 and methods[1]["range"]["start"] == position(example, "read(1"), methods
         generic = references(unused_uri, example, "identity(")

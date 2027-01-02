@@ -4,22 +4,22 @@ import std.filesystem { FileError, readTextAsync };
 extern "C" void meo_probe_file_started();
 extern "C" void meo_probe_file_release();
 
-void expectBusy(string v_path) {
+void expectBusy(string pathValue) {
     try {
-        print(readTextAsync(v_path));
-    } catch (FileError v_error) {
-        print(v_error.v_operation);
+        print(readTextAsync(pathValue));
+    } catch (FileError errorValue) {
+        print(errorValue.operationValue);
     }
 }
 
 void main() {
-    Task<string> s_first = async {
+    own Task<string> firstOwner = async {
         return readTextAsync("async-input.txt", 16777216);
     };
     yield();
     unsafe { meo_probe_file_started(); }
     {
-        Task<string> s_queued = async {
+        own Task<string> queued = async {
             return readTextAsync("async-input.txt", 8);
         };
         yield();
@@ -29,19 +29,19 @@ void main() {
         expectBusy("async-input.txt");
     }
     yield();
-    Task<string> s_next = async {
+    own Task<string> next = async {
         return readTextAsync("async-input.txt");
     };
     yield();
     unsafe { meo_probe_file_release(); }
-    print(await s_first);
-    print(await s_next);
+    print(await firstOwner);
+    print(await next);
     expectBusy("async-large.txt");
-    Isolate<string> s_child = isolate {
+    own Isolate<string> childOwner = isolate {
         return readTextAsync("async-input.txt", 8);
     };
-    print(await s_child);
-    Task<void> s_blocked = async {
+    print(await childOwner);
+    own Task<void> blocked = async {
         try {
             print(readTextAsync("async-input.txt"));
         } finally {

@@ -1,56 +1,56 @@
 import std.console { print };
-extern "C" c_size_t sample_length(cstring v_text);
-extern "C" void sample_fill(nativebuffer v_data, c_size_t v_length);
-extern "C" c_size_t sample_sum(const nativebuffer v_data, c_size_t v_length);
+extern "C" c_size_t sample_length(cstring textValue2);
+extern "C" void sample_fill(nativebuffer dataValue, c_size_t lengthValue);
+extern "C" c_size_t sample_sum(const nativebuffer dataValue, c_size_t lengthValue);
 extern "C" NativePtr sample_no_handle();
 extern "C" NativePtr sample_borrowed();
-extern "C" c_int sample_inspect(NativePtr v_pointer);
-extern "C" NativePtr sample_open(c_int v_value);
-extern "C" void sample_close(NativePtr v_handle);
-extern "C" c_int sample_read(nativeresource v_handle);
+extern "C" c_int sample_inspect(NativePtr pointerValue);
+extern "C" NativePtr sample_open(c_int valueData);
+extern "C" void sample_close(NativePtr handleValue);
+extern "C" c_int sample_read(nativeresource handleValue);
 extern "C" c_int sample_active();
 
 exception ExampleError {
-    int64 v_code;
+    int64 codeValue;
 }
 
 void useResource() {
     unsafe {
-        NativeResource s_handle = new NativeResource(sample_open(42), sample_close);
-        if (s_handle.isOpen() == false) {
+        own NativeResource handle = new NativeResource(sample_open(42), sample_close);
+        if (handle.isOpen() == false) {
             print("Native allocation failed");
             return;
         }
-        print(sample_read(s_handle));
+        print(sample_read(handle));
         throw ExampleError(7);
     }
 }
 
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(3);
+    own NativeBuffer bytesOwner = new NativeBuffer(3);
     unsafe {
         print(sample_length("hello"));
-        sample_fill(s_bytes, s_bytes.count());
-        print(sample_sum(s_bytes, s_bytes.count()));
+        sample_fill(bytesOwner, bytesOwner.count());
+        print(sample_sum(bytesOwner, bytesOwner.count()));
         print(sample_no_handle() == null);
-        NativePtr v_borrowed = sample_borrowed();
-        if (v_borrowed != null) {
-            print(sample_inspect(v_borrowed));
+        NativePtr borrowedValue = sample_borrowed();
+        if (borrowedValue != null) {
+            print(sample_inspect(borrowedValue));
         }
     }
-    print(s_bytes[0]);
+    print(bytesOwner[0]);
 
     try {
         useResource();
-    } catch (ExampleError v_error) {
-        print(v_error.v_code);
+    } catch (ExampleError errorValue) {
+        print(errorValue.codeValue);
     }
     unsafe {
         print(sample_active());
-        NativeResource s_handle = new NativeResource(sample_open(1), sample_close);
-        s_handle.close();
-        s_handle.close();
-        print(s_handle.isOpen());
+        own NativeResource handle = new NativeResource(sample_open(1), sample_close);
+        handle.close();
+        handle.close();
+        print(handle.isOpen());
         print(sample_active());
     }
 }

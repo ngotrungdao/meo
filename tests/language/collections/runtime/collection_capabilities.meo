@@ -1,17 +1,17 @@
-import std.console { print }; T identity<T : value>(T v_input) { return v_input; }
+import std.console { print }; T identity<T : value>(T inputValue) { return inputValue; }
 void main() {
-    List<string> s_list = new List<string>();
-    s_list.add("first");
-    s_list[0] = "second";
-    print(identity(s_list.join(",")));
-    Map<int64, string> s_map = new Map<int64, string>();
-    s_map.insert(1, "first");
-    s_map[1] = "second";
-    print(identity(s_map.containsKey(1)));
-    Set<string> s_set = new Set<string>();
-    print(identity(s_set.add("second")));
-    print(identity(s_set.add("second")));
-    for (string v_item in s_set) { print(identity(s_list.contains(v_item))); }
-    print(identity(s_map.remove(1)));
-    print(identity(s_list.indexOf("second")));
+    own List<string> listOwner = new List<string>();
+    listOwner.add("first");
+    listOwner[0] = "second";
+    print(identity(listOwner.join(",")));
+    own Map<int64, string> map = new Map<int64, string>();
+    map.insert(1, "first");
+    map[1] = "second";
+    print(identity(map.containsKey(1)));
+    own Set<string> setOwner = new Set<string>();
+    print(identity(setOwner.add("second")));
+    print(identity(setOwner.add("second")));
+    for (string itemValue in setOwner) { print(identity(listOwner.contains(itemValue))); }
+    print(identity(map.remove(1)));
+    print(identity(listOwner.indexOf("second")));
 }

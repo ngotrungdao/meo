@@ -1,13 +1,13 @@
-class Box { Node e_node; }
+class Box { embed Node nodeChild = new Node(); }
 
 class Node {
-    string v_name;
+    string nameValue;
 
-    string name(Box w_box, bool v_clear) {
-        if (v_clear) {
-            w_box?.e_node = null;
+    string name(weak Box boxView, bool clear) {
+        if (clear) {
+            boxView?.nodeChild = new Node();
         }
-        return this?.v_name;
+        return this?.nameValue;
     }
 }
 

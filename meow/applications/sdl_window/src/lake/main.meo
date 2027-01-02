@@ -6,60 +6,60 @@ import std.console { print };
 
 void main() {
     try {
-        sdl.Window s_view = new sdl.Window("Méo  /  Evening lake    •    Space or click for moonlight    •    Esc to close", 800, 448, false);
-        sdl.Window w_view = s_view;
-        int64 v_id = s_view.id();
-        NativeBuffer s_text = new NativeBuffer(4096);
-        NativeBuffer w_text = s_text;
-        bool v_night = false;
-        NativeBuffer s_star = new NativeBuffer(7 * 7 * 4);
-        NativeBuffer w_star = s_star;
-        starPixels(w_star, v_night);
-        int64 v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, w_star, 28);
-        sdl.Display s_size = new sdl.Display();
-        sdl.Display w_size = s_size;
-        sdl.Event s_event = new sdl.Event();
-        sdl.Event w_event = s_event;
-        bool v_redraw = true;
-        int64 v_start = time.monotonic();
-        while (time.elapsed(v_start) < 8000) {
-            if (v_redraw) {
-                s_view.display(w_size);
-                if (!s_size.v_minimized && s_size.v_pixelWidth > 0 && s_size.v_pixelHeight > 0) {
-                    s_view.renderScale(math.maxInt(4, s_size.v_pixelWidth).toFloat64() / 800.0,
-                                       math.maxInt(2, s_size.v_pixelHeight).toFloat64() / 448.0);
-                    scene(w_view, v_night, v_sprite);
-                    s_view.present();
+        own sdl.Window viewOwner = new sdl.Window("Méo  /  Evening lake    •    Space or click for moonlight    •    Esc to close", 800, 448, false);
+        weak sdl.Window viewData = &viewOwner;
+        int64 idValue = viewOwner.id();
+        own NativeBuffer textOwner = new NativeBuffer(4096);
+        weak NativeBuffer textView = textOwner;
+        bool night = false;
+        own NativeBuffer starOwner = new NativeBuffer(7 * 7 * 4);
+        weak NativeBuffer star = starOwner;
+        starPixels(star, night);
+        int64 spriteValue = viewOwner.createTexture(sdl.TextureFormat.Rgba8, 7, 7, star, 28);
+        own sdl.Display size = new sdl.Display();
+        weak sdl.Display sizeView = &size;
+        own sdl.Event eventOwner = new sdl.Event();
+        weak sdl.Event eventView = &eventOwner;
+        bool redraw = true;
+        int64 startValue = time.monotonic();
+        while (time.elapsed(startValue) < 8000) {
+            if (redraw) {
+                viewOwner.display(sizeView);
+                if (!size.minimizedValue && size.pixelWidth > 0 && size.pixelHeight > 0) {
+                    viewOwner.renderScale(math.maxInt(4, size.pixelWidth).toFloat64() / 800.0,
+                                       math.maxInt(2, size.pixelHeight).toFloat64() / 448.0);
+                    scene(viewData, night, spriteValue);
+                    viewOwner.present();
                 }
-                v_redraw = false;
+                redraw = false;
             }
-            s_view.nextEvent(50, w_text, w_event);
-            sdl.EventKind v_kind = s_event.v_kind;
-            if (v_kind == sdl.EventKind.Quit) { break; }
-            if (s_event.v_windowId != v_id) { continue; }
-            bool v_key = v_kind == sdl.EventKind.KeyDown && !s_event.v_repeat;
-            if (v_kind == sdl.EventKind.Close || (v_key && s_event.v_key == 27)) { break; }
-            if (v_kind == sdl.EventKind.RenderLost || v_kind == sdl.EventKind.RenderReset) {
-                s_view.recreateRenderer();
-                v_sprite = s_view.createTexture(sdl.TextureFormat.Rgba8, 7, 7, w_star, 28);
-                v_redraw = true;
+            viewOwner.nextEvent(50, textView, eventView);
+            sdl.EventKind kindValue = eventOwner.kindValue;
+            if (kindValue == sdl.EventKind.Quit) { break; }
+            if (eventOwner.windowId != idValue) { continue; }
+            bool keyValue = kindValue == sdl.EventKind.KeyDown && !eventOwner.repeatValue;
+            if (kindValue == sdl.EventKind.Close || (keyValue && eventOwner.keyValue == 27)) { break; }
+            if (kindValue == sdl.EventKind.RenderLost || kindValue == sdl.EventKind.RenderReset) {
+                viewOwner.recreateRenderer();
+                spriteValue = viewOwner.createTexture(sdl.TextureFormat.Rgba8, 7, 7, star, 28);
+                redraw = true;
             }
-            if ((v_key && s_event.v_key == 32) ||
-                (!s_event.v_synthetic && (v_kind == sdl.EventKind.TouchDown ||
-                 (v_kind == sdl.EventKind.ButtonDown && s_event.v_button == 1)))) {
-                v_night = !v_night;
-                starPixels(w_star, v_night);
-                s_view.updateTexture(v_sprite, w_star, 28);
-                v_redraw = true;
+            if ((keyValue && eventOwner.keyValue == 32) ||
+                (!eventOwner.syntheticValue && (kindValue == sdl.EventKind.TouchDown ||
+                 (kindValue == sdl.EventKind.ButtonDown && eventOwner.buttonValue == 1)))) {
+                night = !night;
+                starPixels(star, night);
+                viewOwner.updateTexture(spriteValue, star, 28);
+                redraw = true;
             }
-            if (v_kind == sdl.EventKind.Resize || v_kind == sdl.EventKind.PixelSize ||
-                v_kind == sdl.EventKind.Scale || v_kind == sdl.EventKind.Restore ||
-                v_kind == sdl.EventKind.Expose) { v_redraw = true; }
+            if (kindValue == sdl.EventKind.Resize || kindValue == sdl.EventKind.PixelSize ||
+                kindValue == sdl.EventKind.Scale || kindValue == sdl.EventKind.Restore ||
+                kindValue == sdl.EventKind.Expose) { redraw = true; }
         }
-        s_view.close();
+        viewOwner.close();
         print("lake closed");
-    } catch (sdl.SdlError v_error) {
-        print(v_error.v_operation + " " + v_error.v_detail);
-        throw v_error;
+    } catch (sdl.SdlError errorValue) {
+        print(errorValue.operationValue + " " + errorValue.detail);
+        throw errorValue;
     }
 }

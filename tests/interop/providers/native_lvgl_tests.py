@@ -80,10 +80,10 @@ def exercise(compiler, root, vendor, objects):
 
 ALLOCATION = """int64 initialize() {
     unsafe {
-        NativeCallback s_owner = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
-        if (!s_owner.isOpen()) { return -1; }
-        int64 v_key = treeBuild();
-        if (v_key < 1 || treeLabel(v_key, "0") != 1 || settle() < 1) { return -2; }
+        own NativeCallback ownerData = new NativeCallback(ClicksStart, ClicksStop, ClicksDispatch);
+        if (!ownerData.isOpen()) { return -1; }
+        int64 keyValue = treeBuild();
+        if (keyValue < 1 || treeLabel(keyValue, "0") != 1 || settle() < 1) { return -2; }
         return 1;
     }
 }
@@ -119,11 +119,11 @@ def probes(p, image, vendor, objects, pixels, sanitize):
     declarations = (src / "bindings.meo").read_text().split("\n", 1)[1]
     api = (src / "api.meo").read_text().split("import std.console { readLine };", 1)[1].replace("public ", "")
     demo = source("main.meo").split("import widgets as ui;", 1)[1].replace("ui.", "")
-    demo = demo.replace('argumentAt(0) == "desktop"', "false")
+    demo = demo.replace('argumentOr(0, "") == "desktop"', "false")
     for name, test in (("consumer", demo), ("interrupt", source("interrupt.meo")), ("allocation", ALLOCATION)):
         body = api
         if name == "interrupt":
-            marker = "Delivery.v_generation = v_generation;"
+            marker = "Delivery.generation = generation;"
             require(body.count(marker) == 1, "missing receiver")
             body = body.replace(marker, "checkpoint();\n    " + marker)
         put(root / "sample.meo", "import std.console { print, readLine };\n" + declarations + body + "\n" + test)

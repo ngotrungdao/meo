@@ -1,14 +1,14 @@
 class Key {}
 class Value {
-    constructor(Map<weak Key, embed Value> w_map) {
-        if (w_map != null) { w_map?.clear(); }
+    constructor(weak Map<weak Key, embed Value> mapView) {
+        if (mapView != null) { mapView?.clear(); }
     }
 }
 void main() {
-    Key s_key = new Key();
-    Key w_key = s_key;
-    Map<weak Key, embed Value> s_map = new Map<weak Key, embed Value>();
-    Map<weak Key, embed Value> w_ref_map = s_map;
-    s_map.insert(w_key, new Value(null));
-    s_map.replace(w_key, new Value(w_ref_map));
+    own Key keyOwner = new Key();
+    weak Key keyView = &keyOwner;
+    own Map<weak Key, embed Value> map = new Map<weak Key, embed Value>();
+    weak Map<weak Key, embed Value> ref_map = &map;
+    map.insert(keyView, new Value(null));
+    map.replace(keyView, new Value(ref_map));
 }

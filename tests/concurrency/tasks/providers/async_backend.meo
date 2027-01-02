@@ -3,12 +3,12 @@ extern "C" void meo_probe_backend_cases();
 extern "C" void meo_probe_backend_park();
 
 void main() {
-    Isolate<void> s_child = isolate {
+    own Isolate<void> childOwner = isolate {
         unsafe { meo_probe_backend_register(); }
     };
-    await s_child;
+    await childOwner;
     {
-        Task<void> s_lost = async {
+        own Task<void> lost = async {
             unsafe { meo_probe_backend_park(); }
             print("unexpected delivery");
         };

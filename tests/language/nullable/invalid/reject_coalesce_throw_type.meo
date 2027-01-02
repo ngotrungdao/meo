@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
-    int64? v_input;
-    print(v_input ?? throw 42);
+    own Map<int64,int64> inputs = new Map<int64,int64>();
+    print(inputs[1] ?? throw 42);
 }

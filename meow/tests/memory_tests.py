@@ -54,6 +54,7 @@ def main():
         pin=record(compiler.parent,host)
         (home/'bootstrap/compiler-pin.json').write_text(json.dumps({'schema':1,'hosts':{host:pin}}),encoding='utf-8')
         env=os.environ.copy();env['MEOW_HOME']=str(home);env['MEOW_CACHE']=str(root/'cache')
+        env['MEOW_PIN']=str(home/'bootstrap/compiler-pin.json')
         env['MEO_TOOLCHAIN_ROOT']=str(compiler.parent)
         env['MEO_CLANG']=os.environ.get('MEO_CLANG') or shutil.which('clang') or '/usr/bin/clang'
         sdk=Path(sys.executable).resolve();adapter=root/'sdk.toml'

@@ -1,15 +1,15 @@
 import std.console { print };
 void main() {
-    int64 v_items = 42;
-    float64 v_asFloat = v_items.toFloat64();
-    print(v_asFloat);
+    int64 items = 42;
+    float64 asFloat = items.toFloat64();
+    print(asFloat);
 
-    float64 v_measurement = 23.75;
-    int64? v_whole = v_measurement.tryToInt64();
-    print(v_whole ?? 0);
+    float64 measurement = 23.75;
+    int64 whole = measurement.tryToInt64() ?? 0;
+    print(whole);
 
-    float64 v_large = 9223372036854775808.0;
-    if (v_large.tryToInt64() == null) {
+    float64 large = 9223372036854775808.0;
+    try { large.toInt64(); } catch (ConversionError invalid) {
         print("Out of range");
     }
 }

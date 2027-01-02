@@ -1,6 +1,6 @@
 class Item {}
-void inspect<T : object>(List<weak T> w_items) {}
+void inspect<T : object>(weak List<weak T> itemsView) {}
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    inspect(s_items);
+    own List<embed Item> items = new List<embed Item>();
+    inspect(items);
 }

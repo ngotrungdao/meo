@@ -1,8 +1,8 @@
 class Parent { virtual void work() {} }
 class Child extends Parent { override void work() { yield(); } }
-void run(Parent w_parent) { w_parent?.work(); }
+void run(weak Parent parentView) { parentView?.work(); }
 void main() {
-    Child s_child = new Child();
-    Child w_child = s_child;
-    try {} finally { run(w_child); }
+    own Child childOwner = new Child();
+    weak Child childView = &childOwner;
+    try {} finally { run(childView); }
 }

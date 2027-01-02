@@ -148,7 +148,7 @@ def run(tool, cc, saved, text=False):
         signal.mkdir()
         signal_tool, _, _ = stage_signal(signal, tool)
         tcp = (FIXTURES / "language/modules/projects/tcp_flow/main.meo").read_text().replace("module tcp_flow;", "module app;")
-        tcp = tcp.replace("    print(await s_send);", "    print(await s_send);\n    s_peer.close(); s_server.close();")
+        tcp = tcp.replace("    print(await sendOwner);", "    print(await sendOwner);\n    peerOwner.close(); server.close();")
         unicode = ('exception Wrong {} void main() { if ("abc".toUpper() != "ABC" || '
                    '!"Hello".equalFold("HELLO") || "I".toLowerLocale("tr").byteLength() != 2 || '
                    '"e\u0301".normalizeNFC() != "\u00e9") { throw Wrong(); } }')
@@ -157,7 +157,7 @@ def run(tool, cc, saved, text=False):
         tables = ["meo_text_to_upper(", "meo_text_equal_fold(", "meo_text_lower_locale(", "meo_text_nfc("]
         cases = [
             ("empty", "void main() {}", "", []),
-            ("storage", 'void main() { string v_s = "abc"; int64 v_n = v_s.byteLength(); }', "", ["meo_string_byte_length("]),
+            ("storage", 'void main() { string s = "abc"; int64 nValue = s.byteLength(); }', "", ["meo_string_byte_length("]),
             ("console", 'import std.console { print }; void main() { print("ABC"); }', "ABC", ["meoConsoleWrite"]),
             ("unicode", unicode, "", tables),
             ("tcp", tcp, "cancelled\n8388608\n117\n8388608", network),
@@ -200,7 +200,7 @@ def run(tool, cc, saved, text=False):
             bad = {"repeat": 'void main() { "abc".repeat(); }',
                    "count": 'void main() { "abc".count(); }',
                    "text": 'void main() { "abc".repeat(2).count(); }',
-                   "tcp": 'import std.net; void main() { net.TcpListener s_a = net.listen("::1", 0); net.TcpListener s_b = s_a; }',
+                   "tcp": 'import std.net; void main() { own net.TcpListener aOwner = net.listen("::1", 0); own net.TcpListener bOwner = aOwner; }',
                    "signal": 'import std.signal as sig; void main() { sig.waitFor(42, true, "abc", 5000); }',
                    "unicode": 'void main() { "a".normalizeNFC(1); }',
                    "console": 'import std.console; void main() { console.write(false); }',

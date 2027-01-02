@@ -1,12 +1,12 @@
 import std.console { print }; class Note {}
-class Box<T : object> { T w_item; }
-weak Note project<T : value>(Note w_note, T v_input) { return w_note; }
-bool empty<T : object>(Box<T> w_box) { return w_box?.w_item == null; }
+class Box<T : object> { weak T itemView; }
+weak Note project<T : value>(weak Note noteView, T inputValue) { return noteView; }
+bool empty<T : object>(weak Box<T> boxView) { return boxView?.itemView == null; }
 void main() {
-    Box<Note> s_box = new Box<Note>();
-    Box<Note> w_ref_box = s_box;
-    Note s_note = new Note();
-    Note w_ref_note = s_note;
-    s_box.w_item = project(w_ref_note, 1);
-    print(empty<Note>(w_ref_box));
+    own Box<Note> boxOwner = new Box<Note>();
+    weak Box<Note> ref_box = &boxOwner;
+    own Note noteOwner = new Note();
+    weak Note ref_note = &noteOwner;
+    boxOwner.itemView = project(ref_note, 1);
+    print(empty<Note>(ref_box));
 }

@@ -1,5 +1,5 @@
-struct Point { int64 v_x; }
+struct Point { int64 xValue; }
 
 void main() {
-    Point(1).v_x = 2;
+    Point(1).xValue = 2;
 }

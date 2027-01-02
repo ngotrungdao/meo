@@ -1,9 +1,9 @@
 import std.console { print }; interface Label { string label(); }
 interface Score<T : value> { T score(); }
 class Base {}
-void check(Base w_base) {
-    if (w_base is Score<int64>) {
-        if (w_base is Label) { print(w_base.score()); }
+void check(weak Base baseView) {
+    if (baseView is Score<int64>) {
+        if (baseView is Label) { print(baseView.score()); }
     }
 }
 void main() { check(null); }

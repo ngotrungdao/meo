@@ -1,52 +1,52 @@
 import std.console { print }; void main() {
-    Map<embed Set<string>, embed Map<string, int32>> s_index =
+    own Map<embed Set<string>, embed Map<string, int32>> indexOwner =
         new Map<embed Set<string>, embed Map<string, int32>>();
-    s_index.insert(new Set<string>(), new Map<string, int32>());
-    Set<string> w_key;
-    Map<string, int32> w_value;
-    for (Set<string> w_k, Map<string, int32> w_v in s_index) {
-        w_key = w_k;
-        w_value = w_v;
-        w_k?.add("key");
-        w_v?.insert("value", 42);
+    indexOwner.insert(new Set<string>(), new Map<string, int32>());
+    weak Set<string> keyView;
+    weak Map<string, int32> valueView;
+    for (weak Set<string> kView, weak Map<string, int32> vView in indexOwner) {
+        keyView = kView;
+        valueView = vView;
+        kView?.add("key");
+        vView?.insert("value", 42);
     }
-    print(s_index.containsKey(w_key));
-    print(s_index[w_key]?.["value"] ?? 0);
-    s_index.replace(w_key, new Map<string, int32>());
-    print(w_value == null && w_key != null);
-    w_value = s_index[w_key];
-    print(s_index.remove(w_key));
-    print(w_key == null && w_value == null);
+    print(indexOwner.containsKey(keyView));
+    print(indexOwner[keyView]?.["value"] ?? 0);
+    indexOwner.replace(keyView, new Map<string, int32>());
+    print(valueView == null && keyView != null);
+    valueView = &indexOwner[keyView];
+    print(indexOwner.remove(keyView));
+    print(keyView == null && valueView == null);
 
-    Set<embed Map<int32, string>> s_maps = new Set<embed Map<int32, string>>();
-    Set<embed Map<int32, string>> w_maps = s_maps;
-    s_maps.add(new Map<int32, string>());
-    s_maps.add(new Map<int32, string>());
-    Set<weak Map<int32, string>> s_seen = new Set<weak Map<int32, string>>();
-    Set<weak Map<int32, string>> w_seen = s_seen;
-    s_maps.union(w_maps, w_seen);
-    print(s_seen.count());
-    Map<int32, string> w_map;
-    for (Map<int32, string> w_m in s_maps) {
-        w_m?.insert(1, "same");
-        w_map = w_m;
+    own Set<embed Map<int32, string>> maps = new Set<embed Map<int32, string>>();
+    weak Set<embed Map<int32, string>> mapsView = &maps;
+    maps.add(new Map<int32, string>());
+    maps.add(new Map<int32, string>());
+    own Set<weak Map<int32, string>> seenOwner = new Set<weak Map<int32, string>>();
+    weak Set<weak Map<int32, string>> seenView = &seenOwner;
+    maps.union(mapsView, seenView);
+    print(seenOwner.count());
+    weak Map<int32, string> mapView;
+    for (weak Map<int32, string> mView in maps) {
+        mView?.insert(1, "same");
+        mapView = mView;
     }
-    print(s_seen.contains(w_map) && s_maps.remove(w_map));
-    print(w_map == null && s_seen.count() == 1);
-    s_maps.clear();
-    print(s_seen.isEmpty());
+    print(seenOwner.contains(mapView) && maps.remove(mapView));
+    print(mapView == null && seenOwner.count() == 1);
+    maps.clear();
+    print(seenOwner.isEmpty());
 
-    Set<embed Set<embed List<int32>>> s_tree = new Set<embed Set<embed List<int32>>>();
-    s_tree.add(new Set<embed List<int32>>());
-    List<int32> w_leaf;
-    for (Set<embed List<int32>> w_set in s_tree) {
-        w_set?.add(new List<int32>());
-        for (List<int32> w_list in w_set) {
-            w_leaf = w_list;
-            w_leaf?.add(8);
+    own Set<embed Set<embed List<int32>>> tree = new Set<embed Set<embed List<int32>>>();
+    tree.add(new Set<embed List<int32>>());
+    weak List<int32> leafView;
+    for (weak Set<embed List<int32>> setView in tree) {
+        setView?.add(new List<int32>());
+        for (weak List<int32> listView in setView) {
+            leafView = listView;
+            leafView?.add(8);
         }
     }
-    print(w_leaf?.[0] ?? 0);
-    s_tree.clear();
-    print(w_leaf == null);
+    print(leafView?.[0] ?? 0);
+    tree.clear();
+    print(leafView == null);
 }

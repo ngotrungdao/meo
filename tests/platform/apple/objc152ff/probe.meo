@@ -1,57 +1,57 @@
-extern "C" c_int bf_count(c_int v_key);
+extern "C" c_int bf_count(c_int keyValue);
 extern "C" c_int bf_affine();
 extern "C" c_int bf_run();
-extern "C" void bf_mode(c_int v_mode);
-extern "C" c_int bf_late(c_int v_fire);
-class Holder { Task<void> e_job; }
-void checkedHandler(int64 v_n) {
+extern "C" void bf_mode(c_int modeValue);
+extern "C" c_int bf_late(c_int fire);
+class Holder { embed Task<void> jobChild; }
+void checkedHandler(int64 nValue) {
     unsafe { if (bf_affine() != 1) { throw NoticeError(98); } }
-    if (v_n != -7) { throw NoticeError(99); }
+    if (nValue != -7) { throw NoticeError(99); }
     print("entered");
     yield();
     print("unexpected");
 }
-void rejected(int64 v_n) { unsafe {
-    bf_mode(v_n);
-    NativeCallback s_bad = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, receiveValue);
-    if (s_bad.isOpen() || s_bad.dispatchAsync()) { throw NoticeError(88); }
+void rejected(int64 nValue) { unsafe {
+    bf_mode(nValue);
+    own NativeCallback badOwner = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, receiveValue);
+    if (badOwner.isOpen() || badOwner.dispatchAsync()) { throw NoticeError(88); }
 } }
 void main() { unsafe {
-    int64 v_mode = bf_run();
-    if (v_mode == 0) {
+    int64 modeValue = bf_run();
+    if (modeValue == 0) {
         rejected(1); rejected(2); rejected(3); rejected(7);
         bf_mode(0);
         if (listen() != 42) { throw NoticeError(87); }
         return;
     }
-    if (v_mode == 1) {
-        Isolate<void> s_child = isolate { unsafe {
-            NativeCallback s_wrong = new NativeCallback(mb_Feed_c_newOnce_, mb_Feed_c_newOnce__stop, receiveValue);
-            if (s_wrong.isOpen() || bf_affine() != 0) { throw NoticeError(86); }
+    if (modeValue == 1) {
+        own Isolate<void> childOwner = isolate { unsafe {
+            own NativeCallback wrong = new NativeCallback(mb_Feed_c_newOnce_, mb_Feed_c_newOnce__stop, receiveValue);
+            if (wrong.isOpen() || bf_affine() != 0) { throw NoticeError(86); }
         } };
-        await s_child;
+        await childOwner;
         bf_mode(6);
-        NativeCallback s_late = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, receiveValue);
-        s_late.close();
+        own NativeCallback late = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, receiveValue);
+        late.close();
         if (bf_count(6) != 0 || bf_late(1) != 2 || bf_count(6) != 1) { throw NoticeError(85); }
         return;
     }
-    if (v_mode == 2 || v_mode == 3) {
-        Holder s_host = new Holder();
-        s_host.e_job = async { unsafe {
-            NativeCallback s_full = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, checkedHandler);
-            if (bf_run() == 2) { s_full.dispatchAsync(); }
+    if (modeValue == 2 || modeValue == 3) {
+        own Holder host = new Holder();
+        host.jobChild = async { unsafe {
+            own NativeCallback fullOwner = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, checkedHandler);
+            if (bf_run() == 2) { fullOwner.dispatchAsync(); }
             else { yield(); }
             print("unexpected");
         } };
         yield();
-        s_host.e_job = null;
+        host.jobChild = null;
         yield();
         return;
     }
-    NativeCallback s_shutdown = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, receiveValue);
-    if (v_mode == 4) {
-        NativeBuffer s_buffer = new NativeBuffer(1);
-        print(s_buffer[2]);
+    own NativeCallback shutdownOwner = new NativeCallback(mb_Feed_c_newFeed_, mb_Feed_c_newFeed__stop, receiveValue);
+    if (modeValue == 4) {
+        own NativeBuffer buffer = new NativeBuffer(1);
+        print(buffer[2]);
     }
 } }

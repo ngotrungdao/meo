@@ -4,8 +4,8 @@ string message() {
     try {
         return "hello" + " world";
     } finally {
-        int64 v_zero = 0;
-        print(10 / v_zero);
+        int64 zeroValue = 0;
+        print(10 / zeroValue);
     }
 }
 

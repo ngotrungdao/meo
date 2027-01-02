@@ -1,31 +1,27 @@
 import std.console { print };
 class Nút {
-    int64 v_giá_trị;
-    Nút e_con;
+    int64 giá_trị;
+    embed List<embed Nút> con = new List<embed Nút>();
 }
 
 void main() {
-    Nút w_con;
-    Nút w_cháu;
+    weak Nút conView;
+    weak Nút cháu;
     {
-        Nút s_gốc = new Nút();
-        print(s_gốc.e_con == null);
-        s_gốc.e_con = new Nút();
-        s_gốc.e_con?.v_giá_trị = 10;
-        s_gốc.e_con?.e_con = new Nút();
-        s_gốc.e_con?.e_con?.v_giá_trị = 20;
-        w_con = s_gốc.e_con;
-        w_cháu = w_con?.e_con;
-        print(`Con: ${w_con?.v_giá_trị}, cháu: ${w_cháu?.v_giá_trị}`);
-
-        s_gốc.e_con = new Nút();
-        print(`Sau khi thay con: ${w_con?.v_giá_trị}, ${w_cháu?.v_giá_trị}`);
-        w_con = s_gốc.e_con;
-        s_gốc.e_con = null;
-        print(`Sau khi xóa con: ${w_con == null}`);
-
-        s_gốc.e_con = new Nút();
-        w_con = s_gốc.e_con;
+        own Nút gốc = new Nút();
+        print(gốc.con?.isEmpty() ?? false);
+        gốc.con?.add(new Nút());
+        conView = gốc.con?.[0];
+        conView?.giá_trị = 10;
+        conView?.con?.add(new Nút());
+        cháu = conView?.con?.[0];
+        cháu?.giá_trị = 20;
+        print(conView?.giá_trị ?? 0);
+        print(cháu?.giá_trị ?? 0);
+        gốc.con?.removeAt(0);
+        print(conView == null && cháu == null);
+        gốc.con?.add(new Nút());
+        conView = gốc.con?.[0];
     }
-    print(`Sau khi gốc hết phạm vi: ${w_con == null}`);
+    print(conView == null);
 }

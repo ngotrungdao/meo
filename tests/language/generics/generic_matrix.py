@@ -27,7 +27,7 @@ PRELUDE = """
 enum Mode : int8 { Low = 0, High = 1 }
 flags Bits : uint8 { First, Second }
 alias Action = void Function();
-exception Failure { int64 v_code; }
+exception Failure { int64 codeValue; }
 interface Face {}
 interface Tagged<X : value> {}
 class TagText implements Tagged<string> {}
@@ -40,8 +40,8 @@ class Box<X : value> {}
 # substitution independent of the C toolchain.
 NATIVE_PRELUDE = """
 extern "C" struct Opaque;
-extern "C" struct Record { int64 v_number as "number"; }
-extern "C" struct Address { NativePtr v_ptr as "ptr"; }
+extern "C" struct Record { int64 numberValue as "number"; }
+extern "C" struct Address { NativePtr ptr as "ptr"; }
 """
 HEADER = """#include <stdint.h>
 struct Opaque;
@@ -53,9 +53,9 @@ struct Address { void *ptr; };
 SITES = {
     "function": ("void check<T : B>() {}", "check<A>();"),
     "method": ("class Host { static void check<T : B>() {} }", "Host.check<A>();"),
-    "alias": ("alias Check<T : B> = void Function();", "Check<A> v_fn;"),
-    "class": ("class Check<T : B> {}", "Check<A> w_item;"),
-    "interface": ("interface Check<T : B> {}", "Check<A> w_item;"),
+    "alias": ("alias Check<T : B> = void Function();", "Check<A> fnValue;"),
+    "class": ("class Check<T : B> {}", "weak Check<A> itemView;"),
+    "interface": ("interface Check<T : B> {}", "weak Check<A> itemView;"),
 }
 
 
@@ -63,7 +63,7 @@ def cases(site):
     for bound in BOUNDS:
         for allowed, types in ROWS.items():
             for argument in types.split():
-                yield bound, argument, bound in allowed.split()
+                yield bound, argument, not argument.endswith("?") and bound in allowed.split()
     for bound, yes, no in [
         ("numeric & hashable", "int64", "float64 string"),
         ("hashable & message", "string", "Receiver<int64> float64"),
@@ -86,8 +86,8 @@ def programs(site):
     if site == "nesting":
         for depth in (64, 128, 129):
             nested = "Layer<" * depth + "Leaf" + ">" * depth
-            program = ("class Leaf {}\nclass Layer<T : object> { T w_next; }\n"
-                       f"void main() {{ {nested} w_first; {nested} w_second; }}\n")
+            program = ("class Leaf {}\nclass Layer<T : object> { weak T nextView; }\n"
+                       f"void main() {{ weak {nested} firstView; weak {nested} secondView; }}\n")
             diagnostic = "generic type nesting limit exceeded" if depth > 128 else None
             yield f"nesting {depth}", program, depth <= 128, diagnostic
         return
@@ -125,6 +125,8 @@ def programs(site):
             program = imports + program
         name = argument.partition("<")[0].split(".")[-1]
         diagnostic = f"owner type '{name}' cannot be used as a generic type argument" if name in OWNERS else None
+        if argument.endswith("?"):
+            diagnostic = "nullable value types were removed"
         yield f"{site}<{argument}> : {bound}", program, expected, diagnostic
 
 

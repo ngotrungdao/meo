@@ -23,11 +23,11 @@ def profile(compiler, root, sanitize=False):
         stages[name] = utility.split(marker)[0] + "}\n"
     stages["queue"] = """import std.io;
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(4096);
-    NativeBuffer w_bytes = s_bytes;
-    io.Buffer s_queue = new io.Buffer(4096);
-    s_queue.writeAll(w_bytes, 0, 4096);
-    s_queue.readExact(w_bytes, 0, 4096);
+    own NativeBuffer bytesOwner = new NativeBuffer(4096);
+    weak NativeBuffer bytesView = bytesOwner;
+    own io.Buffer queue = new io.Buffer(4096);
+    queue.writeAll(bytesView, 0, 4096);
+    queue.readExact(bytesView, 0, 4096);
 }
 """
     results = {}

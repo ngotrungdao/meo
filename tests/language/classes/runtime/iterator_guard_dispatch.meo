@@ -1,17 +1,17 @@
-class Source iterates Cursor { int64 v_count; }
+class Source iterates Cursor { int64 countValue; }
 interface Read { int64 value(); }
 class Safe implements Read { int64 value() { return 1; } }
-class Live implements Read { int64 v_count; int64 value() { return this?.v_count; } }
+class Live implements Read { int64 countValue; int64 value() { return this?.countValue; } }
 class Cursor {
-    Read w_reader;
-    constructor(Source w_source) {}
+    weak Read reader;
+    constructor(weak Source sourceView) {}
     bool moveNext() { return true; }
-    int64 current() { return this?.w_reader?.value() ?? 0; }
+    int64 current() { return this?.reader?.value() ?? 0; }
 }
 void main() {
-    Source s_source = new Source();
-    for (int64 v_item in s_source) {
-        s_source.v_count = 1;
+    own Source sourceOwner = new Source();
+    for (int64 itemValue in sourceOwner) {
+        sourceOwner.countValue = 1;
         break;
     }
 }

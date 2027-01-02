@@ -30,19 +30,19 @@ public int64 verify() {
 }
 """
 ZLIB = """module zipprobe;
-extern "C" c_long system_zlib(c_in uint8[] v_input, c_unsigned_long v_length,
-    c_inout uint8[] v_output, c_unsigned_long v_capacity);
+extern "C" c_long system_zlib(c_in uint8[] inputValue, c_unsigned_long lengthValue,
+    c_inout uint8[] outputValue, c_unsigned_long capacityValue);
 public int64 verify() {
-    NativeBuffer s_input = new NativeBuffer(3);
-    s_input[0] = 97;
-    s_input[1] = 98;
-    s_input[2] = 99;
-    NativeBuffer s_output = new NativeBuffer(3);
-    int64 v_crc = 0;
-    unsafe { v_crc = system_zlib(s_input, 3, s_output, 3); }
-    if (v_crc < 0) { return v_crc; }
-    if (s_output.readUtf8(0, 3) != "abc") { return -8; }
-    return v_crc;
+    own NativeBuffer inputOwner = new NativeBuffer(3);
+    inputOwner[0] = 97;
+    inputOwner[1] = 98;
+    inputOwner[2] = 99;
+    own NativeBuffer output = new NativeBuffer(3);
+    int64 crc = 0;
+    unsafe { crc = system_zlib(inputOwner, 3, output, 3); }
+    if (crc < 0) { return crc; }
+    if (output.readUtf8(0, 3) != "abc") { return -8; }
+    return crc;
 }
 """
 

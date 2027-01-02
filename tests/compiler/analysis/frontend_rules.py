@@ -55,24 +55,24 @@ LEXICAL = {
     "combining": ("void a\u0301() {} void main() {}", True),
     "reserved": ("void atomic() {} void main() {}", False),
     "context": ("void readiness() {} void main() { readiness(); }", True),
-    "operators": (r"/* hi */ void main() { char4 v_c = '\n'; int64 v_i = 6 * 2 / 3; } // end", True),
+    "operators": (r"/* hi */ void main() { char4 cValue = '\n'; int64 iValue = 6 * 2 / 3; } // end", True),
     "comment": ("void main() {} /*", False),
-    "narrow": ("void main() { int64 v_a = 300; int8 v_b = v_a; }", False),
-    "mixed": ("void main() { int8 v_a = 1; int16 v_b = 2; int16 v_c = v_a + v_b; }", False),
+    "narrow": ("void main() { int64 aValue = 300; int8 bValue = aValue; }", False),
+    "mixed": ("void main() { int8 aValue = 1; int16 bValue = 2; int16 cValue = aValue + bValue; }", False),
 }
 
 
 EXTRA = ["retained_callback", "transfer", "reject_atomic_transfer", "zero_divisor"]
 TRANSFER = """import std.console { print };
 extern "C" struct Item;
-extern "C" c_owned Item acquire(c_int v_mode);
-extern "C" void release(c_inout Item v_p);
-extern "C" bool queue_take(c_take_if_true Item v_p);
+extern "C" c_owned Item acquire(c_int modeValue);
+extern "C" void release(c_inout Item p);
+extern "C" bool queue_take(c_take_if_true Item p);
 extern "C" c_int releases();
-void test(int64 v_mode) { unsafe {
-    NativeResource s_item = new NativeResource(acquire(v_mode), release);
-    print(queue_take(transfer s_item));
-    print(s_item.isOpen());
+void test(int64 modeValue) { unsafe {
+    own NativeResource itemOwner = new NativeResource(acquire(modeValue), release);
+    print(queue_take(transfer itemOwner));
+    print(itemOwner.isOpen());
 } }
 void main() { test(0); test(1); unsafe { print(releases()); } }
 """
@@ -181,7 +181,7 @@ def main():
             native = [folder / "item.c"]
         if key == "zero_divisor":
             source = folder / "main.meo"
-            source.write_text('import std.console { print }; void main() { int64 v_d = 0; print(1 / v_d); }')
+            source.write_text('import std.console { print }; void main() { int64 dValue = 0; print(1 / dValue); }')
         if key in LEXICAL:
             body, ok = LEXICAL[key]
             if digit_fix and key == "unicode_digit":

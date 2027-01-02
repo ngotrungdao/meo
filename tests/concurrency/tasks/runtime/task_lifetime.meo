@@ -1,62 +1,64 @@
 import std.console { print };
 class Owner {
-    Task<string> e_child;
+    embed Task<string> childData;
+    constructor() { this.childData = async { return ""; }; }
 }
 
 void main() {
-    Owner s_parent = new Owner();
-    s_parent.e_child = async {
+    own Owner parentOwner = new Owner();
+    parentOwner.childData = async {
         yield();
         return "committed" + " value";
     };
-    Task<string> w_child = s_parent.e_child;
-    Task<void> s_read = async {
-        print(await w_child);
+    weak Task<string> childView = &parentOwner.childData;
+    own Task<void> readOwner = async {
+        print((await childView) ?? "expired");
     };
     yield();
     yield();
-    s_parent.e_child = null;
-    print(w_child == null);
-    await s_read;
-    Task<int64> s_counter = async {
-        int64 v_i = 0;
-        while (v_i < 10000) {
-            v_i = v_i + 1;
+    parentOwner.childData = async { return ""; };
+    print(childView == null);
+    await readOwner;
+    own Task<int64> counterOwner = async {
+        int64 iValue = 0;
+        while (iValue < 10000) {
+            iValue = iValue + 1;
         }
         print("counter done");
-        return v_i;
+        return iValue;
     };
-    Task<int64> w_counter = s_counter;
+    weak Task<int64> counterView = &counterOwner;
     {
-        Task<void> s_wait = async {
+        own Task<void> wait = async {
             try {
-                print(await w_counter);
+                print((await counterView) ?? -1);
             } finally {
                 print("waiter cleanup");
             }
         };
         yield();
     }
-    print(await s_counter);
-    Task<string> s_answer = async {
+    print(await counterOwner);
+    own Task<string> answerOwner = async {
         return "the" + " answer";
     };
-    string v_first = await s_answer;
-    v_first = "changed";
-    string v_second = await s_answer;
-    print(v_second);
-    Task<int64> s_code = async { return 42; };
-    print(await s_code);
-    Owner w_parent = s_parent;
-    s_parent.e_child = async {
+    string firstValue = await answerOwner;
+    firstValue = "changed";
+    string secondValue = await answerOwner;
+    print(secondValue);
+    own Task<int64> codeOwner = async { return 42; };
+    print(await codeOwner);
+    weak Owner parentView = &parentOwner;
+    parentOwner.childData = async {
         try {
-            w_parent?.e_child = null;
+            parentView?.childData = async { return ""; };
             print("should not continue");
             return "wrong";
         } finally {
             print("self cleanup");
         }
     };
+    weak Task<string> prior = &parentOwner.childData;
     yield();
-    print(s_parent.e_child == null);
+    print(prior == null);
 }

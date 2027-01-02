@@ -1,7 +1,7 @@
 import std.console { print }; interface Reader<T : value> { T read(); }
-interface Formatter<T : object> { string format(T w_item); }
-interface Mapper<T : value, U : value> { U map(T v_value); }
-interface LateFormatter<T : object> { string format(T w_item); }
+interface Formatter<T : object> { string format(weak T itemView); }
+interface Mapper<T : value, U : value> { U map(T valueData); }
+interface LateFormatter<T : object> { string format(weak T itemView); }
 class NumberReader implements Reader<int64> {
     int64 read() { return 42; }
 }
@@ -9,79 +9,81 @@ class TextReader implements Reader<string> {
     string read() { return `item:${7}`; }
 }
 class InheritedReader extends TextReader {}
-class Note { string v_name; }
+class Note { string nameValue; }
 class NoteFormatter implements Formatter<Note> {
-    string format(Note w_item) { return w_item?.v_name ?? "expired"; }
+    string format(weak Note itemView) { return itemView?.nameValue ?? "expired"; }
 }
 class GenericFormatter<T : object> implements Formatter<T> {
-    string format(T w_item) { return w_item?.v_name ?? "expired"; }
+    string format(weak T itemView) { return itemView?.nameValue ?? "expired"; }
 }
 class NumberMapper implements Mapper<int64, string> {
-    string map(int64 v_value) { return `mapped:${v_value}`; }
+    string map(int64 valueData) { return `mapped:${valueData}`; }
 }
 class LabelReader implements Reader<string> {
     string read() { return (`label:${5}`); }
 }
 class LateHolder<T : object> implements LateFormatter<T> {
-    string format(T w_item) { return w_item?.v_name ?? "expired"; }
+    string format(weak T itemView) { return itemView?.nameValue ?? "expired"; }
 }
 class Holder<T : object> implements Reader<string> {
-    T w_item;
-    constructor(T w_item) { this.w_item = w_item; }
-    string read() { return this?.w_item?.v_name ?? "expired"; }
+    weak T itemView;
+    constructor(weak T itemView) { this.itemView = itemView; }
+    string read() { return this?.itemView?.nameValue ?? "expired"; }
 }
 
-string late<U : value>(U v_unused) {
-    Note s_note = new Note();
-    Note w_note = s_note;
-    s_note.v_name = `late:${9}`;
-    LateHolder<Note> s_holder = new LateHolder<Note>();
-    LateFormatter<Note> w_formatter = s_holder;
-    return w_formatter?.format(w_note) ?? "expired";
+string late<U : value>(U unusedValue) {
+    own Note noteOwner = new Note();
+    weak Note noteView = &noteOwner;
+    noteOwner.nameValue = `late:${9}`;
+    own LateHolder<Note> holder = new LateHolder<Note>();
+    weak LateFormatter<Note> formatterView = &holder;
+    return formatterView?.format(noteView) ?? "expired";
 }
 
 void main() {
-    NumberReader s_number = new NumberReader();
-    TextReader s_text = new TextReader();
-    TextReader w_ref_text = s_text;
-    Reader<int64> w_number = s_number;
-    Reader<string> w_text = s_text;
-    InheritedReader s_inherited = new InheritedReader();
-    Reader<string> w_inherited = s_inherited;
-    print(w_number?.read());
-    print(w_text?.read());
-    print(w_inherited?.read());
-    Note s_note = new Note();
-    Note w_note = s_note;
-    s_note.v_name = `note:${8}`;
-    NoteFormatter s_formatter = new NoteFormatter();
-    Formatter<Note> w_formatter = s_formatter;
-    print(w_formatter?.format(w_note));
-    Holder<Note> s_holder = new Holder<Note>(w_note);
-    Reader<string> w_holder = s_holder;
-    print(w_holder?.read());
-    GenericFormatter<Note> s_generic = new GenericFormatter<Note>();
-    Formatter<Note> w_generic = s_generic;
-    print(w_generic?.format(w_note));
-    NumberMapper s_mapper = new NumberMapper();
-    Mapper<int64, string> w_mapper = s_mapper;
-    print(w_mapper?.map(12));
-    LabelReader s_label = new LabelReader();
-    Reader<string> w_label = s_label;
-    string v_label = w_label?.read() ?? ("missing");
-    print(v_label);
-    List<weak Reader<string>> s_readers = new List<weak Reader<string>>();
-    Map<string, weak Reader<string>> s_lookup = new Map<string, weak Reader<string>>();
-    s_readers.add(w_ref_text);
-    s_lookup.insert("reader", w_ref_text);
-    print(s_readers[0]?.read());
-    print(s_lookup["reader"]?.read());
-    Reader<string> w_expired;
+    own NumberReader number = new NumberReader();
+    own TextReader textOwner = new TextReader();
+    weak TextReader ref_text = &textOwner;
+    weak Reader<int64> numberView = &number;
+    weak Reader<string> textView = &textOwner;
+    own InheritedReader inherited = new InheritedReader();
+    weak Reader<string> inheritedView = &inherited;
+    print((numberView?.read()) ?? throw MissingResult());
+    print((textView?.read()) ?? throw MissingResult());
+    print((inheritedView?.read()) ?? throw MissingResult());
+    own Note noteOwner = new Note();
+    weak Note noteView = &noteOwner;
+    noteOwner.nameValue = `note:${8}`;
+    own NoteFormatter formatter = new NoteFormatter();
+    weak Formatter<Note> formatterView = &formatter;
+    print((formatterView?.format(noteView)) ?? throw MissingResult());
+    own Holder<Note> holder = new Holder<Note>(noteView);
+    weak Reader<string> holderView = &holder;
+    print((holderView?.read()) ?? throw MissingResult());
+    own GenericFormatter<Note> genericOwner = new GenericFormatter<Note>();
+    weak Formatter<Note> generic = &genericOwner;
+    print((generic?.format(noteView)) ?? throw MissingResult());
+    own NumberMapper mapperOwner = new NumberMapper();
+    weak Mapper<int64, string> mapper = &mapperOwner;
+    print((mapper?.map(12)) ?? throw MissingResult());
+    own LabelReader labelOwner = new LabelReader();
+    weak Reader<string> labelView = &labelOwner;
+    string labelValue = labelView?.read() ?? ("missing");
+    print(labelValue);
+    own List<weak Reader<string>> readersOwner = new List<weak Reader<string>>();
+    own Map<string, weak Reader<string>> lookupOwner = new Map<string, weak Reader<string>>();
+    readersOwner.add(ref_text);
+    lookupOwner.insert("reader", ref_text);
+    print((readersOwner[0]?.read()) ?? throw MissingResult());
+    print((lookupOwner["reader"]?.read()) ?? throw MissingResult());
+    weak Reader<string> expiredView;
     {
-        TextReader s_temporary = new TextReader();
-        w_expired = s_temporary;
+        own TextReader temporary = new TextReader();
+        expiredView = &temporary;
     }
-    print(w_expired == null);
-    print(w_expired?.read() ?? "expired");
+    print(expiredView == null);
+    print(expiredView?.read() ?? "expired");
     print(late(1));
 }
+
+exception MissingResult {}

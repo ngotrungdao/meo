@@ -1,7 +1,9 @@
-import std.console { print }; exception Missing {}
+import std.console { print };
+class Cell { int64 valueData; }
+exception Missing {}
 exception Other {}
 void indirect() { throw Missing(); }
-int64 check(int64? v_n) {
-    try { try { throw Missing(); } catch (Missing v_inner) { v_n = null; rethrow; } } catch (Missing v_e) { return v_n; }
+int64 check(weak Cell nValue) {
+    try { try { throw Missing(); } catch (Missing innerValue) { nValue = null; rethrow; } } catch (Missing e) { return nValue?.valueData; }
 }
 void main() { print(check(null)); }

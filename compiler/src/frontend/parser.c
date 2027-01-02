@@ -63,7 +63,7 @@ void parser_declarations(Parser *p) {
                index. Only value reads can reference this zero-argument body. */
             Function *f = *tail = allocate(sizeof(*f));
             f->type = parser_type(p);
-            f->name = parser_name(p, 1);
+            f->name = parser_symbol(p);
             f->exported = exported;
             f->module_final = final_site;
             f->name.final_decl = 1;
@@ -146,7 +146,7 @@ void parser_declarations(Parser *p) {
         }
         if (abstract_class || equal(p->token.text, "class")) {
             require(p, "class");
-            Token name = parser_name(p, 0);
+            Token name = parser_symbol(p);
             require_visible(name, exported);
             if (equal(p->token.text, "<")) {
                 parser_generic_class(p, name, exported, 0, abstract_class, noncopyable);
@@ -167,7 +167,7 @@ void parser_declarations(Parser *p) {
             continue;
         }
         if (take(p, "interface")) {
-            Token name = parser_name(p, 0);
+            Token name = parser_symbol(p);
             require_visible(name, exported);
             if (equal(p->token.text, "<")) {
                 parser_generic_class(p, name, exported, 1, 0, 0);

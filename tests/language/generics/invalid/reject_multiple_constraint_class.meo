@@ -1,5 +1,5 @@
 interface Reader { int64 read(); }
 interface Named { string name(); }
 class Item implements Reader { int64 read() { return 1; } }
-class Holder<T : Reader & Named> { T w_item; }
-void main() { Holder<Item> s_holder = new Holder<Item>(); }
+class Holder<T : Reader & Named> { weak T itemView; }
+void main() { own Holder<Item> holder = new Holder<Item>(); }

@@ -1,51 +1,51 @@
 // Use the phase28d field provider. Each isolate opens exactly one slot.
 class Roots {
-    static Box s_native = new Box(0);
-    static List<string> s_names = new List<string>();
+    static own Box nativeOwner = new Box(0);
+    static own List<string> namesOwner = new List<string>();
 }
 
-void startRoot(int64 v_slot, string v_name) {
-    verify(Roots.s_names.count() == 0, 100);
-    Roots.s_names.add(v_name);
-    Roots.s_native.open(v_slot);
-    verify(Roots.s_native.read() == v_slot, 101);
+void startRoot(int64 slotValue, string nameValue) {
+    verify(Roots.namesOwner.count() == 0, 100);
+    Roots.namesOwner.add(nameValue);
+    Roots.nativeOwner.open(slotValue);
+    verify(Roots.nativeOwner.read() == slotValue, 101);
 }
 
-void parentAlive(int64 v_released) {
-    verify(Roots.s_names.count() == 1 && Roots.s_names[0] == "parent", 102);
-    verify(Roots.s_native.read() == 10, 103);
-    unsafe { verify(field_drops() == v_released, 104); }
+void parentAlive(int64 released) {
+    verify(Roots.namesOwner.count() == 1 && Roots.namesOwner[0] == "parent", 102);
+    verify(Roots.nativeOwner.read() == 10, 103);
+    unsafe { verify(field_drops() == released, 104); }
 }
 
 void roots() {
     startRoot(10, "parent");
-    Isolate<string> s_ok = isolate {
+    own Isolate<string> ok = isolate {
         startRoot(11, "child");
-        return Roots.s_names[0];
+        return Roots.namesOwner[0];
     };
-    verify(await s_ok == "child", 105);
+    verify(await ok == "child", 105);
     parentAlive(1);
 
-    Isolate<void> s_failed = isolate {
+    own Isolate<void> failedOwner = isolate {
         startRoot(12, "failure");
         throw Failed();
     };
-    bool v_observed = false;
-    try { await s_failed; }
-    catch (IsolateException v_error) { v_observed = true; }
-    verify(v_observed, 106);
+    bool observedValue = false;
+    try { await failedOwner; }
+    catch (IsolateException errorValue) { observedValue = true; }
+    verify(observedValue, 106);
     parentAlive(2);
 
-    Isolate<void> w_tree;
+    weak Isolate<void> treeView;
     {
-        Isolate<void> s_tree = isolate {
+        own Isolate<void> tree = isolate {
             startRoot(13, "branch");
-            Isolate<void> s_leaf = isolate {
-                Channel<Parcel> s_mail = new Channel<Parcel>(1, 65536);
-                Sender<Parcel> v_out = s_mail.sender();
-                post(v_out, 60);
-                Task<void> s_blocked = async {
-                    v_out.send(parcel(61));
+            own Isolate<void> leafOwner = isolate {
+                own Channel<Parcel> mail = new Channel<Parcel>(1, 65536);
+                Sender<Parcel> outValue = mail.sender();
+                post(outValue, 60);
+                own Task<void> blocked = async {
+                    outValue.send(parcel(61));
                     print("unexpected leaf send");
                 };
                 yield();
@@ -55,13 +55,13 @@ void roots() {
                 startRoot(99, "leaf");
                 print("unexpected leaf delivery");
             };
-            await s_leaf;
+            await leafOwner;
         };
-        w_tree = s_tree;
+        treeView = &tree;
         waitStarted(1);
         unsafe { verify(field_opens() == 5 && field_drops() == 2, 107); }
     }
-    verify(w_tree == null, 108);
+    verify(treeView == null, 108);
     unsafe {
         field_resume();
         while (field_drops() < 4) { yield(1); }

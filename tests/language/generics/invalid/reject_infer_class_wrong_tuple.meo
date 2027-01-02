@@ -1,2 +1,2 @@
 class Box<T : value> {}
-void main() { Box<string> s_box = new Box<int64>(); }
+void main() { own Box<string> boxOwner = new Box<int64>(); }

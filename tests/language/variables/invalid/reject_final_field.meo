@@ -1,7 +1,7 @@
 class Entry {
-    final string v_name;
-    constructor(bool v_set) {
-        if (v_set) { this.v_name = "entry"; }
+    final string nameValue;
+    constructor(bool setValue) {
+        if (setValue) { this.nameValue = "entry"; }
     }
 }
-void main() { Entry s_item = new Entry(false); }
+void main() { own Entry itemOwner = new Entry(false); }

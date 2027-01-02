@@ -1,0 +1,13 @@
+import std.text;
+
+exception UnexpectedSuccess {}
+
+void main() {
+    text.ParseInt64Result parsed = text.tryParseInt64("42");
+    if (!parsed.success || parsed.value != 42) { throw UnexpectedSuccess(); }
+    // Falling through this handler must release the exception frame and locals.
+    try {
+        "128".parseInt8();
+        throw UnexpectedSuccess();
+    } catch (ConversionError errorValue) {}
+}

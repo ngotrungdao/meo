@@ -1,3 +1,3 @@
-final int64 v_left = v_right;
-final int64 v_right = v_left;
+final int64 leftValue = rightValue;
+final int64 rightValue = leftValue;
 void main() {}

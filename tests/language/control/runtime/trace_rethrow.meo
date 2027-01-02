@@ -1,4 +1,4 @@
-exception Failure { string v_message; }
+exception Failure { string message; }
 exception Other {}
 
 class Worker {
@@ -9,8 +9,8 @@ class Worker {
 
 void relay() {
     try { Worker.fail(); }
-    catch (Failure v_error) {
-        try { throw Other(); } catch (Other v_nested) {}
+    catch (Failure errorValue) {
+        try { throw Other(); } catch (Other nestedValue) {}
         rethrow;
     }
 }

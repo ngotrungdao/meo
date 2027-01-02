@@ -1,17 +1,17 @@
 class Key {}
-class Value { constructor(int64 v_arg) {} }
+class Value { constructor(int64 argValue) {} }
 
-int64 replace_key(Map<embed Key, embed Value> w_map) {
-    w_map?.clear();
-    w_map?.insert(new Key(), new Value(1));
+int64 replace_key(weak Map<embed Key, embed Value> mapView) {
+    mapView?.clear();
+    mapView?.insert(new Key(), new Value(1));
     return 2;
 }
 
 void main() {
-    Map<embed Key, embed Value> s_map = new Map<embed Key, embed Value>();
-    Map<embed Key, embed Value> w_ref_map = s_map;
-    s_map.insert(new Key(), new Value(0));
-    Key w_key = null;
-    for (Key w_item in s_map) { w_key = w_item; }
-    s_map.replace(w_key, new Value(replace_key(w_ref_map)));
+    own Map<embed Key, embed Value> map = new Map<embed Key, embed Value>();
+    weak Map<embed Key, embed Value> ref_map = &map;
+    map.insert(new Key(), new Value(0));
+    weak Key keyView = null;
+    for (weak Key itemView in map) { keyView = itemView; }
+    map.replace(keyView, new Value(replace_key(ref_map)));
 }

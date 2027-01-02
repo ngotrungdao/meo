@@ -1,9 +1,9 @@
 class Key {}
 class Value {}
 void main() {
-    Key s_key = new Key();
-    Key w_key = s_key;
-    Map<weak Key, embed Value> s_map = new Map<weak Key, embed Value>();
-    s_map.insert(w_key, new Value());
-    s_map.insert(w_key, new Value());
+    own Key keyOwner = new Key();
+    weak Key keyView = &keyOwner;
+    own Map<weak Key, embed Value> map = new Map<weak Key, embed Value>();
+    map.insert(keyView, new Value());
+    map.insert(keyView, new Value());
 }

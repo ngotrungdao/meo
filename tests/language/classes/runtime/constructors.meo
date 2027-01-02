@@ -1,39 +1,44 @@
-import std.console { print }; class House { Dog e_dog; }
-class Village { House e_house; }
+import std.console { print }; class House { embed Dog dogChild = new Dog("initial", 0, null); }
+class Village { embed House house = new House(); }
 
+class Pup {
+    string nameValue;
+    constructor(string name) { this.nameValue = "dog:" + name; }
+}
 class Dog {
-    string v_name;
-    Dog e_child;
+    string nameValue;
+    embed Pup childData = new Pup("initial");
 
-    constructor(string v_name, int64 v_depth, Village w_village) {
-        this.v_name = `dog:${v_name}`;
-        if (v_depth == 0) { return; }
-        this.e_child = new Dog("child", 0, null);
-        if (w_village != null) {
-            w_village?.e_house = null;
+    constructor(string nameValue, int64 depthValue, weak Village villageView) {
+        this.nameValue = `dog:${nameValue}`;
+        if (depthValue == 0) { return; }
+        this.childData = new Pup("child");
+        if (villageView != null) {
+            villageView?.house = new House();
         }
     }
 }
 
 void main() {
-    Dog s_root = new Dog("root", 1, null);
-    print(s_root.v_name);
-    print(s_root.e_child?.v_name);
+    own Dog rootOwner = new Dog("root", 1, null);
+    print(rootOwner.nameValue);
+    print(rootOwner.childData?.nameValue ?? "missing");
 
-    Village s_village = new Village();
-    Village w_ref_village = s_village;
-    s_village.e_house = new House();
-    s_village.e_house?.e_dog = new Dog("old", 0, null);
-    Dog w_old = s_village.e_house?.e_dog;
-    s_village.e_house?.e_dog = new Dog("new", 0, null);
-    print(w_old == null);
-    print(s_village.e_house?.e_dog?.v_name);
+    own Village village = new Village();
+    weak Village ref_village = &village;
+    village.house = new House();
+    village.house?.dogChild = new Dog("old", 0, null);
+    weak Dog oldView = village.house?.dogChild;
+    village.house?.dogChild = new Dog("new", 0, null);
+    print(oldView == null);
+    print(village.house?.dogChild?.nameValue ?? "missing");
 
     // The receiver can expire while a staged child constructor runs.
-    s_village.e_house?.e_dog = new Dog("discard", 1, w_ref_village);
-    print(s_village.e_house == null);
+    weak House previous = &village.house;
+    village.house?.dogChild = new Dog("discard", 1, ref_village);
+    print(previous == null);
 
-    List<embed Dog> s_dogs = new List<embed Dog>();
-    s_dogs.add(new Dog("list", 1, null));
-    print(s_dogs[0]?.e_child?.v_name);
+    own List<embed Dog> dogs = new List<embed Dog>();
+    dogs.add(new Dog("list", 1, null));
+    print(dogs[0]?.childData?.nameValue ?? "missing");
 }

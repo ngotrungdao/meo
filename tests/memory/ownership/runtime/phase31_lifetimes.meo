@@ -2,100 +2,102 @@ import std.console { print };
 alias Read = int64 Function();
 alias Pick = weak Item Function(weak Item);
 class Item {
-    int64 v_tag;
+    int64 tagValue;
     int64 number() { return 42; }
     weak Item self() { return this; }
 }
-class State { static Item s_item = new Item(); }
-weak Item stable() { return State.s_item; }
-weak Item identity(Item w_item) { return w_item; }
-weak T echo<T : object>(T w_item) { return w_item; }
-weak Item forward(Item w_item) { return identity(echo(w_item)); }
-weak Item choose(Item w_item, bool v_outer) {
-    Item s_other = new Item();
-    Item w_result = s_other;
-    if (v_outer) { w_result = w_item; }
-    return forward(w_result);
+class State { static own Item itemOwner = new Item(); }
+weak Item stable() { return &State.itemOwner; }
+weak Item identity(weak Item itemView) { return itemView; }
+weak T echo<T : object>(weak T itemView) { return itemView; }
+weak Item forward(weak Item itemView) { return identity(echo(itemView)); }
+weak Item choose(weak Item itemView, bool outerValue) {
+    own Item otherOwner = new Item();
+    weak Item resultView = &otherOwner;
+    if (outerValue) { resultView = itemView; }
+    return forward(resultView);
 }
-weak Item recurse(Item w_item, bool v_more) {
-    if (v_more) { return recurse(w_item, false); }
-    return w_item;
+weak Item recurse(weak Item itemView, bool more) {
+    if (more) { return recurse(itemView, false); }
+    return itemView;
 }
-class Base { virtual weak Item get(Item w_item) { return w_item; } }
-class Child extends Base { override weak Item get(Item w_item) { return stable(); } }
-weak Item dispatch(Base w_receiver) {
-    Item s_item = new Item();
-    Item w_local = s_item;
-    return w_receiver?.get(w_local);
+class Base { virtual weak Item get(weak Item itemView) { return itemView; } }
+class Child extends Base { override weak Item get(weak Item itemView) { return stable(); } }
+weak Item dispatch(weak Base receiver) {
+    own Item itemOwner = new Item();
+    weak Item localView = &itemOwner;
+    return receiver?.get(localView);
 }
-weak Item indirect(Pick v_fn) {
-    Item s_item = new Item();
-    Item w_local = s_item;
-    return v_fn(w_local);
+weak Item indirect(Pick fnValue) {
+    own Item itemOwner = new Item();
+    weak Item localView = &itemOwner;
+    return fnValue(localView);
 }
-weak Item outside(Item w_item) { return stable(); }
-weak Item afterBreak(Item w_other, bool v_flag) {
-    Item s_local = new Item();
-    Item w_local = s_local;
-    Item w_result = identity(w_local);
-    switch (v_flag) {
-        case true: if (w_other != null) { w_result = w_other; break; }
+weak Item outside(weak Item itemView) { return stable(); }
+weak Item afterBreak(weak Item otherView, bool flagValue) {
+    own Item local = new Item();
+    weak Item localView = &local;
+    weak Item resultView = identity(localView);
+    switch (flagValue) {
+        case true: if (otherView != null) { resultView = otherView; break; }
         default: break;
     }
-    return w_result;
+    return resultView;
 }
-void replace(List<weak Item> w_list, Item w_item) { w_list?.[0] = w_item; }
-weak Item fromList(Item w_item, int64 v_mode) {
-    Item s_local = new Item();
-    Item w_local = s_local;
-    List<weak Item> s_items = new List<weak Item>();
-    s_items.add(w_local);
-    if (v_mode == 0) {
-        s_items[0] = w_item;
-    } else if (v_mode == 1) {
-        s_items.removeAt(0);
-        s_items.add(w_item);
+void replace(weak List<weak Item> listView, weak Item itemView) { listView?.[0] = itemView; }
+weak Item fromList(weak Item itemView, int64 modeValue) {
+    own Item local = new Item();
+    weak Item localView = &local;
+    own List<weak Item> items = new List<weak Item>();
+    items.add(localView);
+    if (modeValue == 0) {
+        items[0] = itemView;
+    } else if (modeValue == 1) {
+        items.removeAt(0);
+        items.add(itemView);
     } else {
-        List<weak Item> w_alias = s_items;
-        replace(w_alias, w_item);
+        weak List<weak Item> aliasView = &items;
+        replace(aliasView, itemView);
     }
-    return s_items[0];
+    return items[0];
 }
-weak Item caller(Item w_item) {
-    List<weak Item> s_items = new List<weak Item>();
-    s_items.add(w_item);
-    return s_items[0];
+weak Item caller(weak Item itemView) {
+    own List<weak Item> items = new List<weak Item>();
+    items.add(itemView);
+    return items[0];
 }
-weak Item fromMap(Item w_item) {
-    Item s_local = new Item();
-    Item w_local = s_local;
-    Map<weak Item, weak Item> s_map = new Map<weak Item, weak Item>();
-    s_map.insert(w_local, w_local);
-    s_map[w_local] = w_item;
-    return s_map[w_local];
+weak Item fromMap(weak Item itemView) {
+    own Item local = new Item();
+    weak Item localView = &local;
+    own Map<weak Item, weak Item> map = new Map<weak Item, weak Item>();
+    map.insert(localView, localView);
+    map[localView] = itemView;
+    return map[localView];
 }
-weak Item mixed(Item w_item, int64 v_index) {
-    Item s_local = new Item();
-    Item w_local = s_local;
-    List<weak Item> s_items = new List<weak Item>();
-    s_items.add(w_local);
-    s_items.add(w_item);
-    return s_items[v_index];
+weak Item mixed(weak Item itemView, int64 indexValue) {
+    own Item local = new Item();
+    weak Item localView = &local;
+    own List<weak Item> items = new List<weak Item>();
+    items.add(localView);
+    items.add(itemView);
+    return items[indexValue];
 }
-Read bind(Item w_item) { return w_item?.number; }
+Read bind(weak Item itemView) { return itemView?.number; }
 void main() {
-    Item s_item = new Item();
-    s_item.v_tag = 7;
-    State.s_item.v_tag = 9;
-    Item w_item = s_item;
-    Child s_child = new Child();
-    Base w_base = s_child;
-    Read v_read = bind(w_item);
-    print(v_read());
-    print(forward(w_item)?.v_tag == 7 && choose(w_item, true)?.v_tag == 7);
-    print(recurse(w_item, true)?.v_tag == 7 && stable() != null && afterBreak(w_item, true)?.v_tag == 7);
-    print(dispatch(w_base)?.v_tag == 9 && indirect(outside)?.v_tag == 9);
-    print(fromList(w_item, 0)?.v_tag == 7 && fromList(w_item, 1)?.v_tag == 7 && fromList(w_item, 2)?.v_tag == 7);
-    print(caller(w_item)?.v_tag == 7 && fromMap(w_item)?.v_tag == 7);
-    print(mixed(w_item, 1)?.v_tag == 7 && mixed(w_item, 0) == null);
+    own Item itemOwner = new Item();
+    itemOwner.tagValue = 7;
+    State.itemOwner.tagValue = 9;
+    weak Item itemView = &itemOwner;
+    own Child childOwner = new Child();
+    weak Base baseView = &childOwner;
+    Read readValue = bind(itemView);
+    print((readValue()) ?? throw MissingResult());
+    print((forward(itemView)?.tagValue ?? 0) == 7 && (choose(itemView, true)?.tagValue ?? 0) == 7);
+    print((recurse(itemView, true)?.tagValue ?? 0) == 7 && stable() != null && (afterBreak(itemView, true)?.tagValue ?? 0) == 7);
+    print((dispatch(baseView)?.tagValue ?? 0) == 9 && (indirect(outside)?.tagValue ?? 0) == 9);
+    print((fromList(itemView, 0)?.tagValue ?? 0) == 7 && (fromList(itemView, 1)?.tagValue ?? 0) == 7 && (fromList(itemView, 2)?.tagValue ?? 0) == 7);
+    print((caller(itemView)?.tagValue ?? 0) == 7 && (fromMap(itemView)?.tagValue ?? 0) == 7);
+    print((mixed(itemView, 1)?.tagValue ?? 0) == 7 && mixed(itemView, 0) == null);
 }
+
+exception MissingResult {}

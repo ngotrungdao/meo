@@ -1,6 +1,6 @@
-void waitFor(Task<void> w_task) { await w_task; }
+void waitFor(weak Task<void> taskView) { await taskView; }
 void main() {
-    Task<void> s_task = async {};
-    Task<void> w_ref_task = s_task;
-    try {} finally { waitFor(w_ref_task); }
+    own Task<void> task = async {};
+    weak Task<void> ref_task = &task;
+    try {} finally { waitFor(ref_task); }
 }

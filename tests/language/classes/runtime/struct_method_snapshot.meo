@@ -1,24 +1,26 @@
 import std.console { print };
 class Point {
-    int64 v_x;
-    constructor(int64 v_x) {
-        this.v_x = v_x;
+    int64 xValue;
+    constructor(int64 xValue) {
+        this.xValue = xValue;
     }
 }
-int64 read(int64 v_x, int64 v_unused) { return v_x; }
+int64 read(int64 xValue, int64 unusedValue) { return xValue; }
 
-class Holder { Point e_point; }
+class Holder { embed Point pointChild = new Point(50); }
 
-int64 replace_point(Holder w_holder) {
-    w_holder?.e_point = new Point(50);
+int64 replace_point(weak Holder holderView) {
+    holderView?.pointChild = new Point(50);
     return 0;
 }
 
 void main() {
-    Holder s_holder = new Holder();
-    Holder w_ref_holder = s_holder;
-    s_holder.e_point = new Point(6);
-    print(read(s_holder.e_point?.v_x ?? 0, replace_point(w_ref_holder)));
-    s_holder.e_point?.v_x = (s_holder.e_point?.v_x ?? 0) + 2;
-    print(s_holder.e_point?.v_x);
+    own Holder holder = new Holder();
+    weak Holder ref_holder = &holder;
+    holder.pointChild = new Point(6);
+    print(read(holder.pointChild?.xValue ?? 0, replace_point(ref_holder)));
+    holder.pointChild?.xValue = (holder.pointChild?.xValue ?? 0) + 2;
+    print((holder.pointChild?.xValue) ?? throw MissingResult());
 }
+
+exception MissingResult {}

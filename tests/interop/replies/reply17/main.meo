@@ -1,109 +1,109 @@
 module replies;
 import std.console { print };
 extern "C" struct Bound_Point as "struct Point" {
-    int64 v_x as "x";
-    int64 v_y as "y";
+    int64 xValue as "x";
+    int64 yValue as "y";
 }
 extern "C" struct Bound_Box as "struct Box" {
-    Bound_Point v_origin as "origin";
-    c_int[3] v_slots as "slots";
-    uint8[48] v_bytes as "bytes";
+    Bound_Point originValue as "origin";
+    c_int[3] slotsValue as "slots";
+    uint8[48] bytesValue as "bytes";
 }
-extern "C" int64 decide(int64 v_a, c_reply<(int64, int64), bool> v_policy);
-extern "C" int64 mixed(int64 v_a, int64 v_b, int64 v_c, int64 v_d, c_reply<(int64, bool, float64, char4), int64> v_policy);
-extern "C" int64 moveBox(c_reply<(Bound_Box, int64), Bound_Box> v_policy);
-extern "C" int64 point(c_reply<(Bound_Point), Bound_Point> v_policy);
-extern "C" int64 label(int64 v_mode, c_reply<(copy string, copy string), copy string> v_policy);
-extern "C" int64 acceptLabel(c_reply<(copy string), bool> v_policy);
-extern "C" int64 sample(int64 v_mode, c_reply<(copy List<int64>, copy Map<int64, int64>, copy Set<int64>), int64> v_policy);
-extern "C" int64 consult(weak Item w_item, weak Other w_other, int64 v_mode, weak Item w_alias, c_reply<(weak Item), int64> v_policy);
+extern "C" int64 decide(int64 aValue, c_reply<(int64, int64), bool> policyValue);
+extern "C" int64 mixed(int64 aValue, int64 bValue, int64 cValue, int64 dValue, c_reply<(int64, bool, float64, char4), int64> policyValue);
+extern "C" int64 moveBox(c_reply<(Bound_Box, int64), Bound_Box> policyValue);
+extern "C" int64 point(c_reply<(Bound_Point), Bound_Point> policyValue);
+extern "C" int64 label(int64 modeValue, c_reply<(copy string, copy string), copy string> policyValue);
+extern "C" int64 acceptLabel(c_reply<(copy string), bool> policyValue);
+extern "C" int64 sample(int64 modeValue, c_reply<(copy List<int64>, copy Map<int64, int64>, copy Set<int64>), int64> policyValue);
+extern "C" int64 consult(weak Item itemView, weak Other otherView, int64 modeValue, weak Item aliasView, c_reply<(weak Item), int64> policyValue);
 extern "C" int64 settled();
 exception Stop {}
-class Item { int64 v_number; }
-class Other { int64 v_number; }
-class Parent { Item e_item; }
-bool less(int64 v_a, int64 v_b) {
-    if (v_b == 13) { throw Stop(); }
-    return v_a < v_b;
+class Item { int64 numberValue; }
+class Other { int64 numberValue; }
+class Parent { embed Item itemChild; }
+bool less(int64 aValue, int64 bValue) {
+    if (bValue == 13) { throw Stop(); }
+    return aValue < bValue;
 }
-int64 combine(int64 v_n, bool v_yes, float64 v_f, char4 v_rune) {
-    if (v_yes && v_f == 1.25 && v_rune == '😺') { return v_n + 1; }
+int64 combine(int64 nValue, bool yes, float64 f, char4 rune) {
+    if (yes && f == 1.25 && rune == '😺') { return nValue + 1; }
     return 0;
 }
-Bound_Point shift(Bound_Point v_p) {
-    Bound_Point v_result = v_p;
-    v_result.v_x = v_p.v_y;
-    v_result.v_y = v_p.v_x;
-    return v_result;
+Bound_Point shift(Bound_Point p) {
+    Bound_Point resultValue = p;
+    resultValue.xValue = p.yValue;
+    resultValue.yValue = p.xValue;
+    return resultValue;
 }
-bool inside(Bound_Box v_box, Bound_Point v_p) {
-    return v_p.v_x >= v_box.v_origin.v_x && v_p.v_y >= v_box.v_origin.v_y &&
-           v_p.v_x < v_box.v_origin.v_x + v_box.v_slots[1] &&
-           v_p.v_y < v_box.v_origin.v_y + v_box.v_slots[1];
+bool inside(Bound_Box boxValue, Bound_Point p) {
+    return p.xValue >= boxValue.originValue.xValue && p.yValue >= boxValue.originValue.yValue &&
+           p.xValue < boxValue.originValue.xValue + boxValue.slotsValue[1] &&
+           p.yValue < boxValue.originValue.yValue + boxValue.slotsValue[1];
 }
-Bound_Box change(Bound_Box v_box, int64 v_delta) {
-    if (v_delta == 0 && inside(v_box, v_box.v_origin)) { return v_box; }
-    Bound_Box v_next = v_box;
-    v_next.v_origin = shift(v_box.v_origin);
-    v_next.v_slots[2] = v_box.v_slots[1] + v_delta;
-    v_next.v_bytes[47] = 42;
-    if (v_delta == 13) { throw Stop(); }
-    return v_next;
+Bound_Box change(Bound_Box boxValue, int64 deltaValue) {
+    if (deltaValue == 0 && inside(boxValue, boxValue.originValue)) { return boxValue; }
+    Bound_Box nextValue = boxValue;
+    nextValue.originValue = shift(boxValue.originValue);
+    nextValue.slotsValue[2] = boxValue.slotsValue[1] + deltaValue;
+    nextValue.bytesValue[47] = 42;
+    if (deltaValue == 13) { throw Stop(); }
+    return nextValue;
 }
-string replace(string v_text, string v_other) {
-    if (v_other == "stop") { throw Stop(); }
-    if (v_text == "cat") { return "😺"; }
-    string v_copy = v_text;
-    return v_copy;
+string replace(string textValue2, string otherValue) {
+    if (otherValue == "stop") { throw Stop(); }
+    if (textValue2 == "cat") { return "😺"; }
+    string copyValue = textValue2;
+    return copyValue;
 }
-bool filter(string v_text) { return v_text == "😺"; }
-int64 inspect(List<int64> w_list, Map<int64, int64> w_map, Set<int64> w_set) {
-    if ((w_list?.count() ?? -1) == 0) { return 17; }
-    if (!(w_set?.contains(3) ?? false)) { return -1; }
-    return (w_list?.[0] ?? 0) + (w_map?.[3] ?? 0);
+bool filter(string textValue2) { return textValue2 == "😺"; }
+int64 inspect(weak List<int64> listView, weak Map<int64, int64> mapView, weak Set<int64> setView) {
+    if ((listView?.count() ?? -1) == 0) { return 17; }
+    if (!(setView?.contains(3) ?? false)) { return -1; }
+    return (listView?.[0] ?? 0) + (mapView?.[3] ?? 0);
 }
-int64 readItem(Item w_item) { return w_item?.v_number ?? -1; }
-class Calls { static int64 v_order = 0; }
-int64 step(int64 v_x) {
-    Calls.v_order = Calls.v_order * 100 + v_x;
-    if (v_x == 13) { throw Stop(); }
-    return v_x;
+int64 readItem(weak Item itemView) { return itemView?.numberValue ?? -1; }
+class Calls { static int64 order = 0; }
+int64 step(int64 xValue) {
+    Calls.order = Calls.order * 100 + xValue;
+    if (xValue == 13) { throw Stop(); }
+    return xValue;
 }
 int64 verify() {
-    Item s_item = new Item();
-    Other s_other = new Other();
-    s_item.v_number = 42;
+    own Item itemOwner = new Item();
+    own Other otherOwner = new Other();
+    itemOwner.numberValue = 42;
     unsafe {
         if (decide(2, less) != 42) { return -1; }
-        try { decide(13, less); return -2; } catch (Stop v_first) {}
-        try { mixed(step(1), step(2), step(3), step(13), combine); return -3; } catch (Stop v_last) {}
-        if (Calls.v_order != 1020313) { return -22; }
-        Calls.v_order = 0;
+        try { decide(13, less); return -2; } catch (Stop firstValue) {}
+        try { mixed(step(1), step(2), step(3), step(13), combine); return -3; } catch (Stop lastValue) {}
+        if (Calls.order != 1020313) { return -22; }
+        Calls.order = 0;
         if (mixed(step(1), step(2), step(3), step(4), combine) != 42) { return -4; }
-        if (Calls.v_order != 1020304) { return -23; }
+        if (Calls.order != 1020304) { return -23; }
         if (point(shift) != 42 || moveBox(change) != 42) { return -5; }
         if (point(shift) != 42) { return -17; }
-        try { moveBox(change); return -18; } catch (Stop v_boxFailure) {}
+        try { moveBox(change); return -18; } catch (Stop boxFailure) {}
         if (acceptLabel(filter) != 42 || label(0, replace) != 42) { return -6; }
         if (label(1, replace) != 42 || label(2, replace) != 42 || label(3, replace) != 42) { return -7; }
-        try { label(4, replace); return -8; } catch (Stop v_failure) {}
+        try { label(4, replace); return -8; } catch (Stop failureValue) {}
         if (label(5, replace) != 42 || label(6, replace) != 42 || label(7, replace) != 42) { return -14; }
         if (label(8, replace) != 42 || label(9, replace) != 42 || label(10, replace) != 42) { return -24; }
         if (sample(0, inspect) != 42 || sample(1, inspect) != 42 || sample(2, inspect) != 42) { return -9; }
         if (sample(3, inspect) != 42 || sample(4, inspect) != 42 || sample(5, inspect) != 42) { return -10; }
         if (sample(6, inspect) != 42 || sample(7, inspect) != 42 || sample(8, inspect) != 42) { return -15; }
         if (sample(9, inspect) != 42 || sample(10, inspect) != 42) { return -19; }
-        try { consult(s_item, s_other, step(13), s_item, readItem); return -20; } catch (Stop v_dead) {}
-        if (consult(s_item, s_other, 0, s_item, readItem) != 42 || consult(s_item, s_other, 1, s_item, readItem) != 42) { return -11; }
-        if (consult(s_item, s_other, 2, s_item, readItem) != 42 || consult(s_item, s_other, 3, s_item, readItem) != 42) { return -12; }
-        if (consult(s_item, s_other, 5, s_item, readItem) != 42 || consult(s_item, s_other, 6, s_item, readItem) != 42) { return -16; }
-        Parent s_parent = new Parent();
-        s_parent.e_item = new Item();
-        Item w_saved = s_parent.e_item;
-        s_parent.e_item = new Item();
-        if (consult(w_saved, s_other, 4, s_item, readItem) != 42) { return -13; }
-        Item w_again = s_item;
-        if (consult(w_again, s_other, 0, s_item, readItem) != 42) { return -21; }
+        try { consult(itemOwner, otherOwner, step(13), itemOwner, readItem); return -20; } catch (Stop deadValue) {}
+        if (consult(itemOwner, otherOwner, 0, itemOwner, readItem) != 42 || consult(itemOwner, otherOwner, 1, itemOwner, readItem) != 42) { return -11; }
+        if (consult(itemOwner, otherOwner, 2, itemOwner, readItem) != 42 || consult(itemOwner, otherOwner, 3, itemOwner, readItem) != 42) { return -12; }
+        if (consult(itemOwner, otherOwner, 5, itemOwner, readItem) != 42 || consult(itemOwner, otherOwner, 6, itemOwner, readItem) != 42) { return -16; }
+        own Parent parentOwner = new Parent();
+        parentOwner.itemChild = new Item();
+        weak Item saved = &parentOwner.itemChild;
+        parentOwner.itemChild = new Item();
+        if (consult(saved, otherOwner, 4, itemOwner, readItem) != 42) { return -13; }
+        weak Item againView = &itemOwner;
+        if (consult(againView, otherOwner, 0, itemOwner, readItem) != 42) { return -21; }
         return settled();
     }
 }

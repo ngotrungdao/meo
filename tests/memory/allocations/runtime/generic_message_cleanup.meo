@@ -1,2 +1,2 @@
 void check<T : message>() {}
-void main() { int64 v_pair; check<int64>(); }
+void main() { int64 pairValue; check<int64>(); }

@@ -1,11 +1,11 @@
-import std.console { print }; string? message() { return `value:${42}`; }
+import std.console { print }; string message() { return `value:${42}`; }
 
-void consume(string? v_value, int64 v_number) {
-    print(v_value ?? "missing");
+void consume(string valueData, int64 numberValue) {
+    print(valueData);
 }
 
 void main() {
-    string? v_current = message();
-    int64 v_zero;
-    consume(message(), 1 / v_zero);
+    string current = message();
+    int64 zeroValue;
+    consume(message(), 1 / zeroValue);
 }

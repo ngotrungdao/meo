@@ -33,13 +33,13 @@ def main():
                 raise RuntimeError(f"Unexpected compiler result {status}: {text}")
 
         fixtures = {
-            "sets.meo": "class Item {} void main() { Set<weak Item> s_items = new Set<weak Item>(); }",
-            "maps.meo": "class Item {} void main() { Map<weak Item, int64> s_items = new Map<weak Item, int64>(); }",
-            "embedded.meo": "class Item {} void main() { Map<weak Item, embed Item> s_items = new Map<weak Item, embed Item>(); }",
-            "generic.meo": "class Item {} class Unused<T : object> { Set<weak Item> e_items; } void main() {}",
-            "genericmap.meo": "class Item {} void unused<T : value>() { Map<weak Item, int64> s_items = new Map<weak Item, int64>(); } void main() {}",
-            "genericsignatureset.meo": "void unused<T : object>(Set<weak T> w_items) {} void main() {}",
-            "genericsignaturemap.meo": "void unused<T : object>(Map<weak T, int64> w_items) {} void main() {}",
+            "sets.meo": "class Item {} void main() { own Set<weak Item> items = new Set<weak Item>(); }",
+            "maps.meo": "class Item {} void main() { own Map<weak Item, int64> items = new Map<weak Item, int64>(); }",
+            "embedded.meo": "class Item {} void main() { own Map<weak Item, embed Item> items = new Map<weak Item, embed Item>(); }",
+            "generic.meo": "class Item {} class Unused<T : object> { embed Set<weak Item> itemsChild; } void main() {}",
+            "genericmap.meo": "class Item {} void unused<T : value>() { own Map<weak Item, int64> items = new Map<weak Item, int64>(); } void main() {}",
+            "genericsignatureset.meo": "void unused<T : object>(weak Set<weak T> itemsView) {} void main() {}",
+            "genericsignaturemap.meo": "void unused<T : object>(weak Map<weak T, int64> itemsView) {} void main() {}",
         }
         for name, text in fixtures.items():
             write_fixture(Path("direct") / name, text)
@@ -64,7 +64,7 @@ def main():
         write_fixture(Path("project") / "app" / "main.meo",
                       "module app; import std.console { print }; import lib; void main() { print(lib.value()); }")
         write_fixture(Path("project") / "lib" / "main.meo",
-                      "module lib; class Item {} class Unused<T : object> { Set<weak Item> e_items; } public int64 value() { return 1; }")
+                      "module lib; class Item {} class Unused<T : object> { embed Set<weak Item> itemsChild; } public int64 value() { return 1; }")
         app_source = Path("app") / "main.meo"
         expect("project", ["--emit-c", app_source, "out.c"], True)
         expect("project", ["--emit-c", "--no-weak-sets", app_source, "out.c"], False, set_error)
@@ -75,7 +75,7 @@ def main():
                       "module app; import std.console { print }; import lib; void main() { print(lib.value()); }")
         write_fixture(Path("lib") / "meo.toml", "[package]\nname = 'lib'\nkind = 'library'\n")
         write_fixture(Path("lib") / "src" / "lib" / "main.meo",
-                      "module lib; class Item {} class Unused<T : object> { Map<weak Item, int64> e_items; } public int64 value() { return 1; }")
+                      "module lib; class Item {} class Unused<T : object> { embed Map<weak Item, int64> itemsChild; } public int64 value() { return 1; }")
         expect("app", ["build"], True)
         expect("app", ["build", "--no-weak-sets"], True)
         expect("app", ["build", "--no-weak-map-keys"], False, map_error)
@@ -84,13 +84,13 @@ def main():
         app = root / 'toggle'
         source = app / 'src/toggle/main.meo'
         for declaration, flag, error in (
-                ('class Item {} void main(){Set<weak Item> s_items=new Set<weak Item>();print(1);}',
+                ('class Item {} void main(){own Set<weak Item> items=new Set<weak Item>();print(1);}',
                  '--no-weak-sets', set_error),
-                ('class Item {} void main(){Map<weak Item,int64> s_items=new Map<weak Item,int64>();print(1);}',
+                ('class Item {} void main(){own Map<weak Item,int64> items=new Map<weak Item,int64>();print(1);}',
                  '--no-weak-map-keys', map_error),
-                ('void unused<T : object>(Set<weak T> w_items){} void main(){print(1);}',
+                ('void unused<T : object>(weak Set<weak T> itemsView){} void main(){print(1);}',
                  '--no-weak-sets', set_error),
-                ('void unused<T : object>(Map<weak T,int64> w_items){} void main(){print(1);}',
+                ('void unused<T : object>(weak Map<weak T,int64> itemsView){} void main(){print(1);}',
                  '--no-weak-map-keys', map_error)):
             program = 'module toggle; import std.console {print}; ' + declaration
             source.write_text(program, encoding='utf8')

@@ -1,8 +1,8 @@
-import std.console { print }; int64 choose(bool v_flag) {
-    switch (v_flag) {
+import std.console { print }; int64 choose(bool flagValue) {
+    switch (flagValue) {
         case true:
-            bool v_local = false;
-            switch (v_local) { case true: return 1; }
+            bool localValue = false;
+            switch (localValue) { case true: return 1; }
         case false: return 2;
     }
 }

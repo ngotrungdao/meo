@@ -1,10 +1,10 @@
 import std.console { print };
 void main() {
-    List<string> s_names = new List<string>();
-    print(s_names.isEmpty());
-    s_names.add("Bình");
-    s_names.add("Đào");
-    print(s_names.count());
-    s_names.clear();
-    print(s_names.isEmpty());
+    own List<string> names = new List<string>();
+    print(names.isEmpty());
+    names.add("Bình");
+    names.add("Đào");
+    print(names.count());
+    names.clear();
+    print(names.isEmpty());
 }

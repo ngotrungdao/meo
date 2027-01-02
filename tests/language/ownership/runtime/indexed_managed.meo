@@ -1,31 +1,31 @@
 import std.console { print };
 
-interface Readable indexed { string get(int64 v_key); }
+interface Readable indexed { string get(int64 keyValue); }
 class Shelf implements Readable iterates Cursor indexed {
-    string v_entry;
-    string get(int64 v_key) { return this?.v_entry ?? "empty"; }
-    void set(int64 v_key, string v_input) { this?.v_entry = v_input; }
+    string entryValue;
+    string get(int64 keyValue) { return this?.entryValue ?? "empty"; }
+    void set(int64 keyValue, string inputValue) { this?.entryValue = inputValue; }
 }
 class Cursor {
-    Shelf w_source;
-    bool v_sent;
-    constructor(Shelf w_source) { this.w_source = w_source; }
+    weak Shelf sourceView;
+    bool sent;
+    constructor(weak Shelf sourceView) { this.sourceView = sourceView; }
     bool moveNext() {
-        if (this?.v_sent) { return false; }
-        this?.v_sent = true;
+        if (this?.sent) { return false; }
+        this?.sent = true;
         return true;
     }
-    string current() { return this?.w_source?.[0] ?? "absent"; }
+    string current() { return this?.sourceView?.[0] ?? "absent"; }
 }
 void main() {
-    Shelf s_shelf = new Shelf();
-    Readable w_view = s_shelf;
+    own Shelf shelf = new Shelf();
+    weak Readable viewData = &shelf;
     atomic {
-        s_shelf[0] = "owned" + " copy";
-        s_shelf[0] = s_shelf[0];
+        shelf[0] = "owned" + " copy";
+        shelf[0] = shelf[0];
     }
-    string v_copy = w_view?.[0] ?? "absent";
-    s_shelf[0] = "new" + " item";
-    print(v_copy);
-    for (string v_item in s_shelf) { print(v_item); }
+    string copyValue = viewData?.[0] ?? "absent";
+    shelf[0] = "new" + " item";
+    print(copyValue);
+    for (string itemValue in shelf) { print(itemValue); }
 }

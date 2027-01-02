@@ -5,9 +5,9 @@ import badge;
 void main() {
     print(badge.snapshot("Meo", 7));
     print(badge.checkCleanup());
-    int64 v_i = 0;
-    while (v_i < 8) {
-        print(badge.audit(v_i));
-        v_i = v_i + 1;
+    int64 iValue = 0;
+    while (iValue < 8) {
+        print(badge.audit(iValue));
+        iValue = iValue + 1;
     }
 }

@@ -1,42 +1,44 @@
 import std.console { print }; class Note {}
-class Box { List<embed Note> e_notes; }
+class Box { embed List<embed Note> notesChild = new List<embed Note>(); }
 
 void main() {
-    List<string?> s_labels = new List<string?>();
-    print(s_labels.isEmpty() && s_labels.count() == 0);
-    s_labels.add("retained:" + "label");
-    s_labels.add(null);
-    string v_label = s_labels[0] ?? "";
-    print(s_labels.count() == 2 && s_labels.isEmpty() == false);
-    s_labels.clear();
-    print(s_labels.isEmpty() && s_labels.count() == 0 && v_label == "retained:label");
-    s_labels.clear();
-    s_labels.add("fresh:" + "label");
-    print(s_labels.count() == 1 && s_labels[0] == "fresh:label");
+    own List<string> labels = new List<string>();
+    print(labels.isEmpty() && labels.count() == 0);
+    labels.add("retained:" + "label");
+    labels.add("distinct");
+    string labelValue = labels[0];
+    print(labels.count() == 2 && labels.isEmpty() == false);
+    labels.clear();
+    print(labels.isEmpty() && labels.count() == 0 && labelValue == "retained:label");
+    labels.clear();
+    labels.add("fresh:" + "label");
+    print(labels.count() == 1 && labels[0] == "fresh:label");
 
-    Note s_target = new Note();
-    Note w_target = s_target;
-    List<weak Note> s_weak = new List<weak Note>();
-    s_weak.add(w_target);
-    s_weak.add(w_target);
-    print(s_weak.count() == 2 && s_weak.isEmpty() == false);
-    List<weak Note> w_alias = s_weak;
-    w_alias?.clear();
-    print((w_alias?.isEmpty() ?? false) && (w_alias?.count() ?? -1) == 0);
-    s_weak.add(w_target);
-    print(s_weak[0] != null && s_weak.count() == 1);
-    s_weak.clear();
+    own Note targetOwner = new Note();
+    weak Note target = &targetOwner;
+    own List<weak Note> weakOwner = new List<weak Note>();
+    weakOwner.add(target);
+    weakOwner.add(target);
+    print(weakOwner.count() == 2 && weakOwner.isEmpty() == false);
+    weak List<weak Note> aliasView = &weakOwner;
+    aliasView?.clear();
+    print((aliasView?.isEmpty() ?? false) && (aliasView?.count() ?? -1) == 0);
+    weakOwner.add(target);
+    print(weakOwner[0] != null && weakOwner.count() == 1);
+    weakOwner.clear();
 
-    Box s_box = new Box();
-    print(s_box.e_notes?.count() == null && s_box.e_notes?.isEmpty() == null);
-    s_box.e_notes?.clear();
-    s_box.e_notes = new List<embed Note>();
-    s_box.e_notes?.add(new Note());
-    s_box.e_notes?.add(new Note());
-    Note w_child = s_box.e_notes?.[0];
-    print((s_box.e_notes?.count() ?? -1) == 2 && (s_box.e_notes?.isEmpty() ?? true) == false);
-    s_box.e_notes?.clear();
-    print(w_child == null && (s_box.e_notes?.isEmpty() ?? false));
-    s_box.e_notes?.add(new Note());
-    print((s_box.e_notes?.count() ?? -1) == 1 && s_box.e_notes?.[0] != null);
+    own Box boxOwner = new Box();
+    print((boxOwner.notesChild?.count() ?? -1) == 0 && (boxOwner.notesChild?.isEmpty() ?? false));
+    boxOwner.notesChild?.clear();
+    boxOwner.notesChild = new List<embed Note>();
+    boxOwner.notesChild?.add(new Note());
+    boxOwner.notesChild?.add(new Note());
+    weak Note childView = boxOwner.notesChild?.[0];
+    print((boxOwner.notesChild?.count() ?? -1) == 2 && (boxOwner.notesChild?.isEmpty() ?? true) == false);
+    boxOwner.notesChild?.clear();
+    print(childView == null && (boxOwner.notesChild?.isEmpty() ?? false));
+    boxOwner.notesChild?.add(new Note());
+    print((boxOwner.notesChild?.count() ?? -1) == 1 && boxOwner.notesChild?.[0] != null);
 }
+
+exception MissingResult {}

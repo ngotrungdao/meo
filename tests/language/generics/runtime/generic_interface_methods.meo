@@ -1,53 +1,53 @@
 import std.console { print }; interface Numeric {
-    T identity<T : integer>(T v_value);
+    T identity<T : integer>(T valueData);
 }
 
 class First implements Numeric {
-    T identity<T : numeric>(T v_value) { return v_value; }
+    T identity<T : numeric>(T valueData) { return valueData; }
 }
 
 class Second implements Numeric {
-    T identity<T : integer>(T v_value) { return v_value + v_value; }
+    T identity<T : integer>(T valueData) { return valueData + valueData; }
 }
 
 class Inherited extends First {}
-class FirstOwner { First e_item; }
-int64 destroy(FirstOwner w_owner) {
-    w_owner?.e_item = null;
+class FirstOwner { embed First itemChild = new First(); }
+int64 destroy(weak FirstOwner ownerView) {
+    ownerView?.itemChild = new First();
     return 7;
 }
 
-class Note { int64 v_number; }
-class LateNote { int64 v_number; }
+class Note { int64 numberValue; }
+class LateNote { int64 numberValue; }
 
 interface MessagePort<P : value> {
-    T send<T : value>(P v_outer, T v_value, {int64 v_extra});
-    int64 read<U : object>(U w_item);
+    T send<T : value>(P outerValue, T valueData, {int64 extraValue});
+    int64 read<U : object>(weak U itemView);
 }
 
 class GenericChannel<X : object> implements MessagePort<string> {
-    T send<T : value>(string v_outer, T v_value, {int64 v_extra}) { return v_value; }
-    int64 read<U : object>(U w_item) { return w_item?.v_number ?? -1; }
+    T send<T : value>(string outerValue, T valueData, {int64 extraValue}) { return valueData; }
+    int64 read<U : object>(weak U itemView) { return itemView?.numberValue ?? -1; }
 }
 
-interface CollectionOps { int64 count<T : value>(List<T> w_items); }
+interface CollectionOps { int64 count<T : value>(weak List<T> itemsView); }
 class CounterOps implements CollectionOps {
-    int64 count<U : value>(List<U> w_items) { return w_items?.count() ?? 0; }
+    int64 count<U : value>(weak List<U> itemsView) { return itemsView?.count() ?? 0; }
 }
 
 class GenericBase<X : object> {}
 class GenericChild<X : object> extends GenericBase<X> {}
 interface GenericCheck<X : object> {
-    int64 check<T : GenericChild<X>>(T w_item);
+    int64 check<T : GenericChild<X>>(weak T itemView);
 }
 class Checker implements GenericCheck<Note> {
-    int64 check<T : GenericBase<Note>>(T w_item) { return 11; }
+    int64 check<T : GenericBase<Note>>(weak T itemView) { return 11; }
 }
 interface DependentCheck {
-    int64 check<T : GenericChild<U>, U : object>(T w_item, U w_other);
+    int64 check<T : GenericChild<U>, U : object>(weak T itemView, weak U otherView);
 }
 class DependentChecker implements DependentCheck {
-    int64 check<T : GenericBase<U>, U : object>(T w_item, U w_other) { return 13; }
+    int64 check<T : GenericBase<U>, U : object>(weak T itemView, weak U otherView) { return 13; }
 }
 
 class Animal {}
@@ -55,126 +55,129 @@ class Pet extends Animal {}
 class Restricted<X : Animal> {}
 class RestrictedChild<X : object> extends Restricted<X> {}
 interface ImpliedCheck {
-    int64 check<T : RestrictedChild<U>, U : object>(T w_item, U w_other);
+    int64 check<T : RestrictedChild<U>, U : object>(weak T itemView, weak U otherView);
 }
 class ImpliedChecker implements ImpliedCheck {
-    int64 check<T : Restricted<U>, U : Animal>(T w_item, U w_other) { return 15; }
+    int64 check<T : Restricted<U>, U : Animal>(weak T itemView, weak U otherView) { return 15; }
 }
 
 interface Readable { int64 get(); }
 class Base {}
 class ReadableItem extends Base implements Readable { int64 get() { return 14; } }
-interface MultipleCheck { int64 get<T : Base & Readable>(T w_item); }
+interface MultipleCheck { int64 get<T : Base & Readable>(weak T itemView); }
 class MultipleChecker implements MultipleCheck {
-    int64 get<U : Readable>(U w_item) { return w_item?.get() ?? -1; }
+    int64 get<U : Readable>(weak U itemView) { return itemView?.get() ?? -1; }
 }
 
-interface Boxer { T wrap<T : unmanaged>(T v_value); }
+interface Boxer { T wrap<T : unmanaged>(T valueData); }
 class BoxerImpl implements Boxer {
-    U wrap<U : unmanaged>(U v_value) { return (v_value); }
+    U wrap<U : unmanaged>(U valueData) { return (valueData); }
 }
 
-interface Recurse { int64 countdown<T : integer>(T v_count); }
+interface Recurse { int64 countdown<T : integer>(T countValue); }
 class Recursive implements Recurse {
-    int64 countdown<T : integer>(T v_count) {
-        if (v_count == 0) { return 0; }
-        Recurse w_self = this;
-        return (w_self?.countdown<T>(v_count - 1) ?? 0) + 1;
+    int64 countdown<T : integer>(T countValue) {
+        if (countValue == 0) { return 0; }
+        weak Recurse self = this;
+        return (self?.countdown<T>(countValue - 1) ?? 0) + 1;
     }
 }
 
-interface Hasher { T echo<T : hashable>(T v_value); }
-class HashEcho implements Hasher { T echo<T : value>(T v_value) { return v_value; } }
-interface Optional { T? echo<T : unmanaged>(T? v_value); }
-class OptionalEcho implements Optional { U? echo<U : unmanaged>(U? v_value) { return v_value; } }
+interface Hasher { T echo<T : hashable>(T valueData); }
+class HashEcho implements Hasher { T echo<T : value>(T valueData) { return valueData; } }
+interface Optional { T echo<T : unmanaged>(T valueData); }
+class OptionalEcho implements Optional { U echo<U : unmanaged>(U valueData) { return valueData; } }
 
-class Counter { int64 v_count; }
-int64 bump(Counter w_counter) {
-    w_counter?.v_count = (w_counter?.v_count ?? 0) + 1;
+class Counter { int64 countValue; }
+int64 bump(weak Counter counterView) {
+    counterView?.countValue = (counterView?.countValue ?? 0) + 1;
     return 7;
 }
 
-string late<U : value>(U v_unused) {
-    GenericChannel<LateNote> s_channel = new GenericChannel<LateNote>();
-    MessagePort<string> w_channel = s_channel;
-    return w_channel?.send("late", `late:${9}`, v_extra = 1) ?? "missing";
+string late<U : value>(U unusedValue) {
+    own GenericChannel<LateNote> channelOwner = new GenericChannel<LateNote>();
+    weak MessagePort<string> channel = &channelOwner;
+    return channel?.send("late", `late:${9}`, extraValue = 1) ?? "missing";
 }
 
 void main() {
-    First s_first = new First();
-    Second s_second = new Second();
-    Inherited s_inherited = new Inherited();
-    Numeric w_first = s_first;
-    Numeric w_second = s_second;
-    Numeric w_inherited = s_inherited;
-    print(w_first?.identity(3));
-    print(w_second?.identity<int64>(4));
-    print(w_inherited?.identity(5));
-    Note s_note = new Note();
-    Note w_note = s_note;
-    s_note.v_number = 12;
-    GenericChannel<Note> s_channel = new GenericChannel<Note>();
-    MessagePort<string> w_channel = s_channel;
-    print(w_channel?.send("x", `item:${6}`, v_extra = 1));
-    string v_label = w_channel?.send<string>("x", (`label:${5}`), v_extra = 1) ?? ("missing");
-    print(v_label);
-    print(w_channel?.read(w_note));
-    List<string> s_items = new List<string>();
-    List<string> w_ref_items = s_items;
-    s_items.add("item");
-    CounterOps s_ops = new CounterOps();
-    CollectionOps w_ops = s_ops;
-    print(w_ops?.count<string>(w_ref_items));
-    GenericChild<Note> s_child = new GenericChild<Note>();
-    GenericChild<Note> w_child = s_child;
-    Checker s_checker = new Checker();
-    GenericCheck<Note> w_checker = s_checker;
-    print(w_checker?.check(w_child));
-    DependentChecker s_dependent = new DependentChecker();
-    DependentCheck w_dependent = s_dependent;
-    print(w_dependent?.check(w_child, w_note));
-    Pet s_pet = new Pet();
-    Pet w_pet = s_pet;
-    RestrictedChild<Pet> s_restricted = new RestrictedChild<Pet>();
-    RestrictedChild<Pet> w_restricted = s_restricted;
-    ImpliedChecker s_implied = new ImpliedChecker();
-    ImpliedCheck w_implied = s_implied;
-    print(w_implied?.check(w_restricted, w_pet));
-    ReadableItem s_item = new ReadableItem();
-    ReadableItem w_ref_item = s_item;
-    MultipleChecker s_multiple = new MultipleChecker();
-    MultipleCheck w_multiple = s_multiple;
-    print(w_multiple?.get(w_ref_item));
-    BoxerImpl s_boxer = new BoxerImpl();
-    Boxer w_boxer = s_boxer;
-    int64 v_box = w_boxer?.wrap(17) ?? (0);
-    print(v_box);
-    Recursive s_recursive = new Recursive();
-    Recurse w_recursive = s_recursive;
-    print(w_recursive?.countdown(3));
-    HashEcho s_hash = new HashEcho();
-    Hasher w_hash = s_hash;
-    print(w_hash?.echo("hash") == "hash");
-    OptionalEcho s_optional = new OptionalEcho();
-    Optional w_optional = s_optional;
-    int64? v_missing = w_optional?.echo<int64>(null);
-    print(v_missing == null);
-    int64? v_present = w_optional?.echo(21);
-    print(v_present ?? 0);
+    own First firstOwner = new First();
+    own Second secondOwner = new Second();
+    own Inherited inherited = new Inherited();
+    weak Numeric firstView = &firstOwner;
+    weak Numeric secondView = &secondOwner;
+    weak Numeric inheritedView = &inherited;
+    print(firstView?.identity(3) ?? throw Absent());
+    print(secondView?.identity<int64>(4) ?? throw Absent());
+    print(inheritedView?.identity(5) ?? throw Absent());
+    own Note noteOwner = new Note();
+    weak Note noteView = &noteOwner;
+    noteOwner.numberValue = 12;
+    own GenericChannel<Note> channelOwner = new GenericChannel<Note>();
+    weak MessagePort<string> channel = &channelOwner;
+    print(channel?.send("x", `item:${6}`, extraValue = 1) ?? throw Absent());
+    string labelValue = channel?.send<string>("x", (`label:${5}`), extraValue = 1) ?? ("missing");
+    print(labelValue);
+    print(channel?.read(noteView) ?? throw Absent());
+    own List<string> items = new List<string>();
+    weak List<string> ref_items = &items;
+    items.add("item");
+    own CounterOps ops = new CounterOps();
+    weak CollectionOps opsView = &ops;
+    print(opsView?.count<string>(ref_items) ?? throw Absent());
+    own GenericChild<Note> childOwner = new GenericChild<Note>();
+    weak GenericChild<Note> childView = &childOwner;
+    own Checker checker = new Checker();
+    weak GenericCheck<Note> checkerView = &checker;
+    print(checkerView?.check(childView) ?? throw Absent());
+    own DependentChecker dependentOwner = new DependentChecker();
+    weak DependentCheck dependent = &dependentOwner;
+    print(dependent?.check(childView, noteView) ?? throw Absent());
+    own Pet petOwner = new Pet();
+    weak Pet petView = &petOwner;
+    own RestrictedChild<Pet> restricted = new RestrictedChild<Pet>();
+    weak RestrictedChild<Pet> restrictedView = &restricted;
+    own ImpliedChecker implied = new ImpliedChecker();
+    weak ImpliedCheck impliedView = &implied;
+    print(impliedView?.check(restrictedView, petView) ?? throw Absent());
+    own ReadableItem itemOwner = new ReadableItem();
+    weak ReadableItem ref_item = &itemOwner;
+    own MultipleChecker multiple = new MultipleChecker();
+    weak MultipleCheck multipleView = &multiple;
+    print(multipleView?.get(ref_item) ?? throw Absent());
+    own BoxerImpl boxer = new BoxerImpl();
+    weak Boxer boxerView = &boxer;
+    int64 boxValue = boxerView?.wrap(17) ?? (0);
+    print(boxValue);
+    own Recursive recursiveOwner = new Recursive();
+    weak Recurse recursive = &recursiveOwner;
+    print(recursive?.countdown(3) ?? throw Absent());
+    own HashEcho hashOwner = new HashEcho();
+    weak Hasher hashView = &hashOwner;
+    print((hashView?.echo("hash") ?? "") == "hash");
+    own OptionalEcho optional = new OptionalEcho();
+    weak Optional optionalView = &optional;
+    weak Optional absent;
+    int64 missingValue = absent?.echo<int64>(7) ?? -1;
+    print(missingValue == -1);
+    int64 presentValue = optionalView?.echo(21) ?? 0;
+    print(presentValue);
     print(late(0));
-    Numeric w_expired;
+    weak Numeric expiredView;
     {
-        First s_temporary = new First();
-        w_expired = s_temporary;
+        own First temporary = new First();
+        expiredView = &temporary;
     }
-    Counter s_counter = new Counter();
-    Counter w_ref_counter = s_counter;
-    print(w_expired?.identity(bump(w_ref_counter)) ?? -1);
-    print(s_counter.v_count);
-    FirstOwner s_owner = new FirstOwner();
-    FirstOwner w_ref_owner = s_owner;
-    s_owner.e_item = new First();
-    Numeric w_revalidated = s_owner.e_item;
-    print(w_revalidated?.identity(destroy(w_ref_owner)) ?? -1);
-    print(w_revalidated == null);
+    own Counter counterOwner = new Counter();
+    weak Counter ref_counter = &counterOwner;
+    print(expiredView?.identity(bump(ref_counter)) ?? -1);
+    print(counterOwner.countValue);
+    own FirstOwner ownerData = new FirstOwner();
+    weak FirstOwner ref_owner = &ownerData;
+    ownerData.itemChild = new First();
+    weak Numeric revalidated = &ownerData.itemChild;
+    print(revalidated?.identity(destroy(ref_owner)) ?? -1);
+    print(revalidated == null);
 }
+
+exception Absent {}

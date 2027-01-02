@@ -1,18 +1,18 @@
 import std.console { print }; class Nút {
-    int64 v_giá_trị;
-    Nút w_kế;
+    int64 giá_trị;
+    weak Nút kế;
 }
 
-int64 lỗi(Nút w_đầu, Nút w_sau, int64 v_số_chia) {
-    return w_đầu?.v_giá_trị ?? (1 / v_số_chia);
+int64 lỗi(weak Nút đầuView, weak Nút sauView, int64 số_chia) {
+    return đầuView?.giá_trị ?? (1 / số_chia);
 }
 
 void main() {
-    Nút s_đầu = new Nút();
-    Nút s_sau = new Nút();
-    Nút w_ref_sau = s_sau;
-    s_đầu.w_kế = s_sau;
-    s_sau.w_kế = s_đầu;
+    own Nút đầu = new Nút();
+    own Nút sau = new Nút();
+    weak Nút ref_sau = &sau;
+    đầu.kế = &sau;
+    sau.kế = &đầu;
     // Retained weak arguments must be released when a later argument faults.
-    print(lỗi(null, w_ref_sau, 1 / s_sau.v_giá_trị));
+    print(lỗi(null, ref_sau, 1 / sau.giá_trị));
 }

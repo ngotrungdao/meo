@@ -1,7 +1,7 @@
 alias Action = void Function();
 void pause() { yield(); }
 void safe() {}
-void invoke({Action v_run, Action v_unused}) { v_run(); }
+void invoke({Action run, Action unusedValue}) { run(); }
 void main() {
-    atomic { invoke(v_unused = safe, v_run = pause); }
+    atomic { invoke(unusedValue = safe, run = pause); }
 }

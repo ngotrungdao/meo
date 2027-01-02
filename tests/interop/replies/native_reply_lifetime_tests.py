@@ -26,11 +26,11 @@ def verify(compiler, root, baseline, sanitize):
     path = app / "src/lifetime/main.meo"
     source = (HERE / "main.meo").read_text()
     if baseline:
-        for statement in ("w_item?.v_number", "w_item?.read()", "w_item?.increment(v_n)"):
+        for statement in ("itemView?.numberValue", "itemView?.read()", "itemView?.increment(nValue)"):
             body = source[source.index("class Item"):source.index("class Parent")]
             code = source.splitlines()[7] + "\n" + body
-            code += "int64 handler(Item w_item, int64 v_n) { return " + statement + " ?? -1; }\n"
-            code += "void main() { Item s_item = new Item(); unsafe { change(s_item, 0, handler); } }\n"
+            code += "int64 handler(weak Item itemView, int64 nValue) { return " + statement + " ?? -1; }\n"
+            code += "void main() { own Item itemOwner = new Item(); unsafe { change(itemOwner, 0, handler); } }\n"
             put(path, "module lifetime;\n" + code)
             p = invoke(compiler, app, "check")
             if statement.endswith(")"):

@@ -20,14 +20,14 @@ import time
 
 SPIKE_SOURCE = """module m0_probe;
 
-int64 add(int64 v_a, int64 v_b) {
-    int64 v_sum = v_a + v_b;
-    return v_sum;
+int64 add(int64 aValue, int64 bValue) {
+    int64 sumValue = aValue + bValue;
+    return sumValue;
 }
 
 void main() {
-    int64 v_value = add(1, 2);
-    if (v_value == 999) {
+    int64 valueData = add(1, 2);
+    if (valueData == 999) {
         return;
     }
 }
@@ -259,7 +259,7 @@ def main():
         locals_reply = dap.response(dap.send("variables", {
             "variablesReference": local_scope["variablesReference"]}))
         variables = locals_reply["body"]["variables"]
-        expected_name = "meo_v_" + "v_sum".encode("utf-8").hex()
+        expected_name = "meo_v_" + "sumValue".encode("utf-8").hex()
         local = next((variable for variable in variables if variable.get("name") == expected_name), None)
         if not local or local.get("value") != "3":
             raise RuntimeError(f"expected {expected_name}=3 in locals; got {variables}")

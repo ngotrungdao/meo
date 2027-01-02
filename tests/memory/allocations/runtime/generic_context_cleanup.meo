@@ -1,8 +1,8 @@
-class Store<T : value> { T v_item; }
-T copy<T : value>(T v_input) { return v_input; }
-T blank<T : value>() { T v_x; return v_x; }
+class Store<T : value> { T itemValue; }
+T copy<T : value>(T inputValue) { return inputValue; }
+T blank<T : value>() { T xValue; return xValue; }
 void main() {
-    Store<string> s_store = new Store();
-    string v_cell = (copy(blank()));
-    s_store.v_item = copy(v_cell);
+    own Store<string> store = new Store();
+    string cellValue = (copy(blank()));
+    store.itemValue = copy(cellValue);
 }

@@ -59,11 +59,11 @@ def main():
         *["// " + line if line else "//" for line in license_text.splitlines()],
         "",
         "// ASCII shorthand codes, L for letters and N for decimal digits.",
-        "string _rangeData(int64 v_kind) {",
+        "string _rangeData(int64 kindValue) {",
     ]
     for name, ranges in tables.items():
         code = ord(name[0])
-        lines.append(f'    if (v_kind == {code}) {{ return "{encode(ranges)}"; }}')
+        lines.append(f'    if (kindValue == {code}) {{ return "{encode(ranges)}"; }}')
     lines.extend(['    throw PatternError("unknown property", 0);', "}", ""])
     result = "\n".join(lines)
     if args.check:

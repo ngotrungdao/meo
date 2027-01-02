@@ -4,255 +4,256 @@ import std.json;
 import std.paths;
 import std.text;
 
-void aliasTags(json.Document w_doc, json.Node w_nodes, Map<string,string> w_aliases) {
-    json.Node w_it = w_doc?.first(w_nodes);
-    while (w_it != null) {
-        json.Node w_node = w_it;
-        if (property(w_doc,w_node,"kind") == "TypedefDecl") {
-            json.Node w_inner = w_node;
+void aliasTags(weak json.Document doc, weak json.Node nodesView, weak Map<string,string> aliases) {
+    weak json.Node itView = doc?.first(nodesView);
+    while (itView != null) {
+        weak json.Node nodeView = itView;
+        if (property(doc,nodeView,"kind") == "TypedefDecl") {
+            weak json.Node innerView = nodeView;
             while (true) {
-                List<weak json.Node> s_children = new List<weak json.Node>();
-                List<weak json.Node> w_children = s_children;
-                clangChildren(w_doc,w_inner,"*Type",w_children);
-                if (s_children.count() == 0) { break; }
-                w_inner = s_children[0];
-                string v_kind = property(w_doc,w_inner,"kind");
-                if (v_kind == "ElaboratedType") { continue; }
-                if (v_kind == "RecordType" || v_kind == "EnumType") {
-                    json.Node w_decl = field(w_doc,w_inner,"decl");
-                    if (property(w_doc,w_decl,"name") == "") {
-                        w_aliases?.insert(property(w_doc,w_decl,"id"),property(w_doc,w_node,"name"));
+                own List<weak json.Node> childrenOwner = new List<weak json.Node>();
+                weak List<weak json.Node> children = &childrenOwner;
+                clangChildren(doc,innerView,"*Type",children);
+                if (childrenOwner.count() == 0) { break; }
+                innerView = childrenOwner[0];
+                string kindValue = property(doc,innerView,"kind");
+                if (kindValue == "ElaboratedType") { continue; }
+                if (kindValue == "RecordType" || kindValue == "EnumType") {
+                    weak json.Node declView = field(doc,innerView,"decl");
+                    if (property(doc,declView,"name") == "") {
+                        aliases?.insert(property(doc,declView,"id"),property(doc,nodeView,"name"));
                     }
                 }
                 break;
             }
         }
-        w_it = w_doc?.next(w_nodes,w_node);
+        itView = doc?.next(nodesView,nodeView);
     }
 }
 
-string cTag(json.Document w_doc, json.Node w_node, Map<string,string> w_aliases) {
-    string v_name = property(w_doc,w_node,"name");
-    if (v_name == "") { return w_aliases?.[property(w_doc,w_node,"id")] ?? ""; }
-    string v_prefix = property(w_doc,w_node,"tagUsed");
-    if (v_prefix == "") { v_prefix = "enum"; }
-    return v_prefix + " " + v_name;
+string cTag(weak json.Document doc, weak json.Node nodeView, weak Map<string,string> aliases) {
+    string nameValue = property(doc,nodeView,"name");
+    if (nameValue == "") { return aliases?.[property(doc,nodeView,"id")] ?? ""; }
+    string prefixValue = property(doc,nodeView,"tagUsed");
+    if (prefixValue == "") { prefixValue = "enum"; }
+    return prefixValue + " " + nameValue;
 }
 
-void integerRanks(List<string> w_out) {
-    w_out?.add("_Bool"); w_out?.add("char"); w_out?.add("signed char"); w_out?.add("unsigned char");
-    w_out?.add("short"); w_out?.add("unsigned short"); w_out?.add("int"); w_out?.add("unsigned int");
-    w_out?.add("long"); w_out?.add("unsigned long"); w_out?.add("long long"); w_out?.add("unsigned long long");
+void integerRanks(weak List<string> outView) {
+    outView?.add("_Bool"); outView?.add("char"); outView?.add("signed char"); outView?.add("unsigned char");
+    outView?.add("short"); outView?.add("unsigned short"); outView?.add("int"); outView?.add("unsigned int");
+    outView?.add("long"); outView?.add("unsigned long"); outView?.add("long long"); outView?.add("unsigned long long");
 }
 
-string representation(json.Document w_doc, json.Node w_node) {
-    json.Node w_type = field(w_doc,w_node,"type");
-    if (w_doc?.child(w_type,"desugaredQualType") != null) { return property(w_doc,w_type,"desugaredQualType"); }
-    return property(w_doc,w_type,"qualType");
+string representation(weak json.Document doc, weak json.Node nodeView) {
+    weak json.Node typeView = field(doc,nodeView,"type");
+    if (doc?.child(typeView,"desugaredQualType") != null) { return property(doc,typeView,"desugaredQualType"); }
+    return property(doc,typeView,"qualType");
 }
 
-void recordProbes(json.Document w_doc, json.Node w_node, string v_tag, List<embed Option> w_probes) {
-    if (v_tag == "") { return; }
-    List<string> s_ranks = new List<string>();
-    List<string> w_ranks = s_ranks;
-    integerRanks(w_ranks);
-    List<weak json.Node> s_items = new List<weak json.Node>();
-    List<weak json.Node> w_items = s_items;
-    if (property(w_doc,w_node,"kind") == "EnumDecl") {
-        clangChildren(w_doc,w_node,"EnumConstantDecl",w_items);
-        if (s_items.count() == 0) { return; }
-        List<string> s_tests = new List<string>();
-        for (string v_rank in s_ranks) {
-            s_tests.add((s_tests.count()+1).toString() + " * __builtin_types_compatible_p(" + v_tag + ", " + v_rank + ")");
+void recordProbes(weak json.Document doc, weak json.Node nodeView, string tagValue, weak List<embed Option> probesView) {
+    if (tagValue == "") { return; }
+    own List<string> ranks = new List<string>();
+    weak List<string> ranksView = &ranks;
+    integerRanks(ranksView);
+    own List<weak json.Node> items = new List<weak json.Node>();
+    weak List<weak json.Node> itemsView = &items;
+    if (property(doc,nodeView,"kind") == "EnumDecl") {
+        clangChildren(doc,nodeView,"EnumConstantDecl",itemsView);
+        if (items.count() == 0) { return; }
+        own List<string> tests = new List<string>();
+        for (string rankValue in ranks) {
+            tests.add((tests.count()+1).toString() + " * __builtin_types_compatible_p(" + tagValue + ", " + rankValue + ")");
         }
-        w_probes?.add(new Option(v_tag+":rank","[1 + (" + s_tests.join(" + ") + ")]"));
-        w_probes?.add(new Option(v_tag+":size","[1 + sizeof(" + v_tag + ")]"));
-        w_probes?.add(new Option(v_tag+":alignment","[1 + __alignof__(" + v_tag + ")]"));
+        probesView?.add(new Option(tagValue+":rank","[1 + (" + tests.join(" + ") + ")]"));
+        probesView?.add(new Option(tagValue+":size","[1 + sizeof(" + tagValue + ")]"));
+        probesView?.add(new Option(tagValue+":alignment","[1 + __alignof__(" + tagValue + ")]"));
         return;
     }
-    clangChildren(w_doc,w_node,"FieldDecl",w_items);
-    for (json.Node w_field in s_items) {
-        string v_name = property(w_doc,w_field,"name");
-        if (v_name == "" || !identifier("x" + v_name)) { continue; }
-        if (part(w_doc,w_field,"isBitfield") == "true") {
-            string v_c = representation(w_doc,w_field);
-            if (s_ranks.contains(v_c)) { w_probes?.add(new Option(v_tag+"."+v_name,"[1 + sizeof(" + v_c + ") * __CHAR_BIT__]")); }
-        } else { w_probes?.add(new Option(v_tag+"."+v_name,"__typeof__(((" + v_tag + " *)0)->" + v_name + ")")); }
+    clangChildren(doc,nodeView,"FieldDecl",itemsView);
+    for (weak json.Node fieldView in items) {
+        string nameValue = property(doc,fieldView,"name");
+        if (nameValue == "" || !identifier("x" + nameValue)) { continue; }
+        if (part(doc,fieldView,"isBitfield") == "true") {
+            string cValue = representation(doc,fieldView);
+            if (ranks.contains(cValue)) { probesView?.add(new Option(tagValue+"."+nameValue,"[1 + sizeof(" + cValue + ") * __CHAR_BIT__]")); }
+        } else { probesView?.add(new Option(tagValue+"."+nameValue,"__typeof__(((" + tagValue + " *)0)->" + nameValue + ")")); }
     }
 }
 
-void recordLayouts(NativeBuffer w_stdout, NativeBuffer w_stderr,
-    Toolchain w_tool, List<string> w_base, Map<string,string> w_layouts) {
-    List<string> s_flags = new List<string>();
-    List<string> w_flags = s_flags;
-    for (string v_option in w_base) { s_flags.add(v_option); }
-    s_flags.add("-fsyntax-only"); s_flags.add("-Xclang"); s_flags.add("-fdump-record-layouts-complete");
-    s_flags.add("-Xclang"); s_flags.add("-fdump-record-layouts-simple"); s_flags.add("-");
-    string v_root = w_tool?.v_root ?? throw ReviewError("expired toolchain");
-    List<string> s_rows = new List<string>();
-    List<string> w_rows = s_rows;
-    splitRows(cToolUsing(w_stdout, w_stderr, w_tool?.v_compiler ?? "",v_root,w_flags,""),w_rows);
-    string v_name = "";
-    string v_size = "";
-    string v_align = "";
-    for (string v_row in s_rows) {
-        if (v_row.startsWith("Type: ")) {
-            v_name = v_row.trimPrefix("Type: ");
-            v_size = "";
-            v_align = "";
-            if ((v_name.contains("(unnamed at ") || v_name.contains("(anonymous at ")) && v_name.endsWith(")")) {
-                string v_where = betweenTags(v_name," at ",")");
-                int64 v_end = v_where.lastIndexOf(":");
-                if (v_end < 0) { throw ReviewError("missing record column"); }
-                int64 v_begin = v_where.slice(0,v_end).lastIndexOf(":");
-                if (v_begin < 0) { throw ReviewError("missing record line"); }
-                string v_path = paths.canonical(v_where.slice(0,v_begin));
-                if (belowRoot(v_root,v_path)) {
-                    v_name = paths.relative(v_root,v_path) + v_where.slice(v_begin,v_where.codePointCount());
+void recordLayouts(weak NativeBuffer stdout, weak NativeBuffer stderr,
+    weak Toolchain toolView, weak List<string> baseView, weak Map<string,string> layoutsView) {
+    own List<string> flagsOwner = new List<string>();
+    weak List<string> flagsView = &flagsOwner;
+    for (string option in baseView) { flagsOwner.add(option); }
+    flagsOwner.add("-fsyntax-only"); flagsOwner.add("-Xclang"); flagsOwner.add("-fdump-record-layouts-complete");
+    flagsOwner.add("-Xclang"); flagsOwner.add("-fdump-record-layouts-simple"); flagsOwner.add("-");
+    string rootValue = toolView?.rootValue ?? throw ReviewError("expired toolchain");
+    own List<string> rowsOwner = new List<string>();
+    weak List<string> rowsView = &rowsOwner;
+    splitRows(cToolUsing(stdout, stderr, toolView?.compilerValue ?? "",rootValue,flagsView,""),rowsView);
+    string nameValue = "";
+    string sizeValue = "";
+    string align = "";
+    for (string rowValue in rowsOwner) {
+        if (rowValue.startsWith("Type: ")) {
+            nameValue = rowValue.trimPrefix("Type: ");
+            sizeValue = "";
+            align = "";
+            if ((nameValue.contains("(unnamed at ") || nameValue.contains("(anonymous at ")) && nameValue.endsWith(")")) {
+                string where = betweenTags(nameValue," at ",")");
+                int64 endValue = where.lastIndexOf(":");
+                if (endValue < 0) { throw ReviewError("missing record column"); }
+                int64 begin = where.slice(0,endValue).lastIndexOf(":");
+                if (begin < 0) { throw ReviewError("missing record line"); }
+                string pathValue = paths.canonical(where.slice(0,begin));
+                if (belowRoot(rootValue,pathValue)) {
+                    nameValue = paths.relative(rootValue,pathValue) + where.slice(begin,where.codePointCount());
                 }
             }
-        } else if (v_row.startsWith("Size:")) { v_size = v_row.trimPrefix("Size:").trim(); }
-        else if (v_row.startsWith("Alignment:")) { v_align = v_row.trimPrefix("Alignment:").trim(); }
-        else if (v_row.startsWith("FieldOffsets:") && v_name != "") {
-            string v_offsets = betweenTags(v_row,"[","]");
-            if (!onlyCharacters(v_size,"0123456789") || !onlyCharacters(v_align,"0123456789") ||
-                (v_offsets != "" && !onlyCharacters(v_offsets,"0123456789, "))) { throw ReviewError("invalid target layout"); }
-            string v_data = "{\"size_bits\":" + v_size + ",\"alignment_bits\":" + v_align + ",\"offsets_bits\":[" + v_offsets + "]}";
-            if (w_layouts?.containsKey(v_name) == true) { v_data = ""; }
-            w_layouts?.insert(v_name,v_data);
-            v_name = "";
+        } else if (rowValue.startsWith("Size:")) { sizeValue = rowValue.trimPrefix("Size:").trim(); }
+        else if (rowValue.startsWith("Alignment:")) { align = rowValue.trimPrefix("Alignment:").trim(); }
+        else if (rowValue.startsWith("FieldOffsets:") && nameValue != "") {
+            string offsetsValue = betweenTags(rowValue,"[","]");
+            if (!onlyCharacters(sizeValue,"0123456789") || !onlyCharacters(align,"0123456789") ||
+                (offsetsValue != "" && !onlyCharacters(offsetsValue,"0123456789, "))) { throw ReviewError("invalid target layout"); }
+            string dataValue = "{\"size_bits\":" + sizeValue + ",\"alignment_bits\":" + align + ",\"offsets_bits\":[" + offsetsValue + "]}";
+            if ((layoutsView?.containsKey(nameValue) ?? false) == true) { dataValue = ""; }
+            layoutsView?.insert(nameValue,dataValue);
+            nameValue = "";
         }
     }
 }
 
-string fieldMetadata(string v_path,json.Document w_doc, json.Node w_node, string v_file, List<int64> w_lines, string v_tag,
-                     string v_layout, Map<string,string> w_facts) {
-    json.Document s_layout = new json.Document(v_layout,v_documentLimit,v_documentLimit,100);
-    json.Document w_layout = s_layout;
-    json.Node w_offsets = field(w_layout,s_layout.root(),"offsets_bits");
-    List<weak json.Node> s_fields = new List<weak json.Node>();
-    List<weak json.Node> w_fields = s_fields;
-    clangChildren(w_doc,w_node,"FieldDecl",w_fields);
-    List<string> s_result = new List<string>();
-    json.Node w_offset = s_layout.first(w_offsets);
-    for (json.Node w_field in s_fields) {
-        json.Node w_bit = requiredNode(w_offset, "inconsistent record field count");
-        string v_label = property(w_doc,w_field,"name");
-        string v_info = "{\"name\":" + part(w_doc,w_field,"name") + ",\"spelling\":" + quoted(typeSpelling(w_doc,w_field)) +
-            ",\"site\":" + sourceSite(w_doc,w_field,v_file,w_lines,v_path) + ",\"offset_bits\":" + fragment(w_layout,w_bit) + fieldAttrs(w_doc,w_field);
-        string? v_fact = w_facts?.[v_tag+"."+v_label];
-        if (part(w_doc,w_field,"isBitfield") == "true") {
-            List<weak json.Node> s_width = new List<weak json.Node>();
-            List<weak json.Node> w_width = s_width;
-            clangChildren(w_doc,w_field,"ConstantExpr",w_width);
-            if (s_width.count() != 1) { throw ReviewError("unmeasured bitfield width"); }
-            v_info = v_info + ",\"width_bits\":" + archiveDecimal(property(w_doc,s_width[0],"value")).toString();
-            if (v_fact != null) { v_info = v_info + ",\"storage_bits\":" + (v_fact ?? "") + ",\"representation\":" + quoted(representation(w_doc,w_field)); }
-        } else if (v_fact != null) { v_info = v_info + ",\"type\":" + enumTypeFact(v_fact ?? "",w_facts); }
-        s_result.add(v_info + "}");
-        w_offset = s_layout.next(w_offsets,w_bit);
+string fieldMetadata(string pathValue,weak json.Document doc, weak json.Node nodeView, string fileValue, weak List<int64> linesView, string tagValue,
+                     string layoutValue, weak Map<string,string> factsView) {
+    own json.Document layoutOwner = new json.Document(layoutValue,documentLimit,documentLimit,100);
+    weak json.Document layoutView = &layoutOwner;
+    weak json.Node offsetsView = field(layoutView,layoutOwner.root(),"offsets_bits");
+    own List<weak json.Node> fieldsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> fieldsView = &fieldsOwner;
+    clangChildren(doc,nodeView,"FieldDecl",fieldsView);
+    own List<string> resultOwner = new List<string>();
+    weak json.Node offset = layoutOwner.first(offsetsView);
+    for (weak json.Node fieldView in fieldsOwner) {
+        weak json.Node bit = requiredNode(offset, "inconsistent record field count");
+        string labelValue = property(doc,fieldView,"name");
+        string infoValue = "{\"name\":" + part(doc,fieldView,"name") + ",\"spelling\":" + quoted(typeSpelling(doc,fieldView)) +
+            ",\"site\":" + sourceSite(doc,fieldView,fileValue,linesView,pathValue) + ",\"offset_bits\":" + fragment(layoutView,bit) + fieldAttrs(doc,fieldView);
+        bool knownFact = factsView?.containsKey(tagValue+"."+labelValue) ?? false;
+        string fact = factsView?.[tagValue+"."+labelValue] ?? "";
+        if (part(doc,fieldView,"isBitfield") == "true") {
+            own List<weak json.Node> widthOwner = new List<weak json.Node>();
+            weak List<weak json.Node> widthView = &widthOwner;
+            clangChildren(doc,fieldView,"ConstantExpr",widthView);
+            if (widthOwner.count() != 1) { throw ReviewError("unmeasured bitfield width"); }
+            infoValue = infoValue + ",\"width_bits\":" + archiveDecimal(property(doc,widthOwner[0],"value")).toString();
+            if (knownFact) { infoValue = infoValue + ",\"storage_bits\":" + (fact) + ",\"representation\":" + quoted(representation(doc,fieldView)); }
+        } else if (knownFact) { infoValue = infoValue + ",\"type\":" + enumTypeFact(fact,factsView); }
+        resultOwner.add(infoValue + "}");
+        offset = layoutOwner.next(offsetsView,bit);
     }
-    if (w_offset != null) { throw ReviewError("inconsistent record field count"); }
-    return "[" + s_result.join(",") + "]";
+    if (offset != null) { throw ReviewError("inconsistent record field count"); }
+    return "[" + resultOwner.join(",") + "]";
 }
 
-string enumTypeFact(string v_text,Map<string,string> w_facts) {
-    if (!v_text.contains("\"EnumType\"")) { return v_text; }
-    json.Document s_doc = new json.Document(v_text,v_documentLimit,v_documentLimit,100);
-    json.Document w_ref_doc = s_doc;
-    json.Node w_type = s_doc.root();
-    if (property(w_ref_doc,w_type,"tag_kind") != "EnumType") { return v_text; }
-    string v_name = property(w_ref_doc,w_type,"tag");
-    if (w_facts?.containsKey(v_name+":rank") != true) { return v_text; }
-    return extendedObject(v_text,"\"enum_abi\":{" + enumRepresentation(v_name,w_facts) + "}");
+string enumTypeFact(string textValue2,weak Map<string,string> factsView) {
+    if (!textValue2.contains("\"EnumType\"")) { return textValue2; }
+    own json.Document docOwner = new json.Document(textValue2,documentLimit,documentLimit,100);
+    weak json.Document ref_doc = &docOwner;
+    weak json.Node typeView = docOwner.root();
+    if (property(ref_doc,typeView,"tag_kind") != "EnumType") { return textValue2; }
+    string nameValue = property(ref_doc,typeView,"tag");
+    if ((factsView?.containsKey(nameValue+":rank") ?? false) != true) { return textValue2; }
+    return extendedObject(textValue2,"\"enum_abi\":{" + enumRepresentation(nameValue,factsView) + "}");
 }
 
-string enumMetadata(json.Document w_doc,json.Node w_node,string v_name,string v_tag,string v_file,List<int64> w_lines,
-                    Map<string,string> w_facts,List<embed Option> w_api) {
-    List<weak json.Node> s_items = new List<weak json.Node>();
-    List<weak json.Node> w_items = s_items;
-    clangChildren(w_doc,w_node,"EnumConstantDecl",w_items);
-    List<string> s_members = new List<string>();
-    int64 v_value = -1;
-    for (json.Node w_item in s_items) {
-        json.Node w_expr = w_item;
-        bool v_measured = false;
-        while (w_doc?.child(w_expr,"inner") != null) {
-            json.Node w_child = w_doc?.first(field(w_doc,w_expr,"inner"));
-            if (w_child == null) { break; }
-            w_expr = w_child;
-            if (property(w_doc,w_expr,"kind") == "ConstantExpr") {
-                v_value = property(w_doc,w_expr,"value").tryParseInt64() ?? throw ReviewError("enum value outside measured range");
-                v_measured = true;
+string enumMetadata(weak json.Document doc,weak json.Node nodeView,string nameValue,string tagValue,string fileValue,weak List<int64> linesView,
+                    weak Map<string,string> factsView,weak List<embed Option> apiView) {
+    own List<weak json.Node> items = new List<weak json.Node>();
+    weak List<weak json.Node> itemsView = &items;
+    clangChildren(doc,nodeView,"EnumConstantDecl",itemsView);
+    own List<string> membersOwner = new List<string>();
+    int64 valueData = -1;
+    for (weak json.Node itemView in items) {
+        weak json.Node exprView = itemView;
+        bool measuredValue = false;
+        while (doc?.child(exprView,"inner") != null) {
+            weak json.Node childView = doc?.first(field(doc,exprView,"inner"));
+            if (childView == null) { break; }
+            exprView = childView;
+            if (property(doc,exprView,"kind") == "ConstantExpr") {
+                valueData = requiredNumber(property(doc,exprView,"value"), "enum value outside measured range");
+                measuredValue = true;
                 break;
             }
         }
-        if (!v_measured) { v_value = v_value + 1; }
-        string v_key = property(w_doc,w_item,"name");
-        SourcePoint s_at = new SourcePoint();
-        SourcePoint w_at = s_at;
-        sourcePoint(w_doc,field(w_doc,w_item,"loc"),v_file,w_lines,false, w_at);
-        string v_properties = "\"name\":" + quoted(v_key) + ",\"value\":" + v_value.toString() + ",\"location\":" + s_at.v_json;
-        s_members.add("{" + v_properties + "}");
-        w_api?.add(new Option(v_key,"{\"kind\":\"EnumConstantDecl\",\"classification\":\"enumerator\",\"enum\":" + quoted(v_name) + "," + v_properties + "}"));
+        if (!measuredValue) { valueData = valueData + 1; }
+        string keyValue = property(doc,itemView,"name");
+        own SourcePoint atOwner = new SourcePoint();
+        weak SourcePoint atView = &atOwner;
+        sourcePoint(doc,field(doc,itemView,"loc"),fileValue,linesView,false, atView);
+        string properties = "\"name\":" + quoted(keyValue) + ",\"value\":" + valueData.toString() + ",\"location\":" + atOwner.jsonValue;
+        membersOwner.add("{" + properties + "}");
+        apiView?.add(new Option(keyValue,"{\"kind\":\"EnumConstantDecl\",\"classification\":\"enumerator\",\"enum\":" + quoted(nameValue) + "," + properties + "}"));
     }
-    string v_details = ",\"members\":[" + s_members.join(",") + "]";
-    if (v_tag == "") { return v_details + ",\"tag\":null"; }
-    return v_details + ",\"tag\":" + quoted(v_tag) + "," + enumRepresentation(v_tag,w_facts);
+    string details = ",\"members\":[" + membersOwner.join(",") + "]";
+    if (tagValue == "") { return details + ",\"tag\":null"; }
+    return details + ",\"tag\":" + quoted(tagValue) + "," + enumRepresentation(tagValue,factsView);
 }
 
-string enumRepresentation(string v_tag,Map<string,string> w_facts) {
-    List<string> s_ranks = new List<string>();
-    List<string> w_ranks = s_ranks;
-    integerRanks(w_ranks);
-    int64 v_rank = (w_facts?.[v_tag+":rank"] ?? "0").parseInt64();
-    if (v_rank < 1 || v_rank > s_ranks.count()) { throw ReviewError("ambiguous enum representation"); }
-    return "\"representation\":" + quoted(s_ranks[v_rank-1]) +
-        ",\"bytes\":" + (w_facts?.[v_tag+":size"] ?? throw ReviewError("missing enum size")) +
-        ",\"alignment\":" + (w_facts?.[v_tag+":alignment"] ?? throw ReviewError("missing enum alignment"));
+string enumRepresentation(string tagValue,weak Map<string,string> factsView) {
+    own List<string> ranks = new List<string>();
+    weak List<string> ranksView = &ranks;
+    integerRanks(ranksView);
+    int64 rankValue = (factsView?.[tagValue+":rank"] ?? "0").parseInt64();
+    if (rankValue < 1 || rankValue > ranks.count()) { throw ReviewError("ambiguous enum representation"); }
+    return "\"representation\":" + quoted(ranks[rankValue-1]) +
+        ",\"bytes\":" + (factsView?.[tagValue+":size"] ?? throw ReviewError("missing enum size")) +
+        ",\"alignment\":" + (factsView?.[tagValue+":alignment"] ?? throw ReviewError("missing enum alignment"));
 }
 
-void declarationMetadata(json.Document w_doc,json.Node w_node,string v_file,List<int64> w_lines,
-                                   Map<string,string> w_aliases, Map<string,string> w_facts, Map<string,string> w_layouts,List<embed Option> w_api,DeclarationGroup w_group, DirectFunction w_output) {
-    string v_kind = property(w_doc,w_node,"kind");
-    string v_name = property(w_doc,w_node,"name");
-    SourcePoint s_at = new SourcePoint();
-    SourcePoint w_at = s_at;
-    sourcePoint(w_doc,field(w_doc,w_node,"loc"),v_file,w_lines,false, w_at);
-    string v_details = "";
-    string v_class = "type";
-    string v_reason = "";
-    if (v_kind == "TypedefDecl") {
-        List<weak json.Node> s_types = new List<weak json.Node>();
-        List<weak json.Node> w_types = s_types;
-        clangChildren(w_doc,w_node,"*Type",w_types);
-        if (s_types.count() == 0) { throw ReviewError("missing typedef facts"); }
-        v_details = ",\"spelling\":" + quoted(typeSpelling(w_doc,w_node)) + ",\"type\":" + enumTypeFact(clangType(w_doc,s_types[0],0),w_facts);
-    } else if (v_kind == "RecordDecl" || v_kind == "EnumDecl") {
-        string v_tag = cTag(w_doc,w_node,w_aliases);
-        string v_prefix = property(w_doc,w_node,"tagUsed");
-        if (v_prefix == "") { v_prefix = "enum"; }
-        string v_layoutKey = v_tag;
-        if (v_name == "") { v_name = s_at.v_where; v_layoutKey = v_name; }
-        v_name = v_prefix + " " + v_name;
-        if (v_kind == "RecordDecl" && part(w_doc,w_node,"completeDefinition") == "true") {
-            string v_layout = w_layouts?.[v_layoutKey] ?? "";
-            if (v_layout == "") { throw ReviewError("missing or ambiguous record layout"); }
-            string v_tagValue = "null";
-            if (v_tag != "") { v_tagValue = quoted(v_tag); }
-            v_details = ",\"tag\":" + v_tagValue + ",\"layout\":" + v_layout + ",\"fields\":" +
-                fieldMetadata((w_group?.w_chosen?.v_path ?? throw ReviewError("expired DeclarationGroup")),w_doc,w_node,v_file,w_lines,v_tag,v_layout,w_facts);
-        } else if (v_kind == "EnumDecl" && w_doc?.child(w_node,"inner") != null) {
-            v_details = enumMetadata(w_doc,w_node,v_name,v_tag,v_file,w_lines,w_facts,w_api);
-            if (v_tag == "") { v_reason = "anonymous enum without a type name, review enumerators individually"; }
-        } else { v_class = "opaque"; v_reason = "forward declaration only"; }
-    } else if (v_kind == "VarDecl") {
-        v_class = "unsupported";
-        v_reason = "VarDecl has no direct function binding";
-        v_details = ",\"spelling\":" + quoted(typeSpelling(w_doc,w_node));
-    } else { throw ReviewError("unsupported public declaration " + v_kind); }
-    if (v_reason != "") { v_details = v_details + ",\"reason\":" + quoted(v_reason); }
-    string v_api = "{\"kind\":" + quoted(v_kind) + ",\"sites\":[" + (w_group?.v_sites ?? throw ReviewError("expired DeclarationGroup")) +
-        "],\"classification\":" + quoted(v_class) + (w_group?.v_attributes ?? throw ReviewError("expired DeclarationGroup")) + v_details + "}";
-    w_output?.assign(v_name,v_api,(w_group?.w_origin?.v_json ?? throw ReviewError("expired DeclarationGroup")),"",v_reason,v_class);
+void declarationMetadata(weak json.Document doc,weak json.Node nodeView,string fileValue,weak List<int64> linesView,
+                                   weak Map<string,string> aliases, weak Map<string,string> factsView, weak Map<string,string> layoutsView,weak List<embed Option> apiView,weak DeclarationGroup groupView, weak DirectFunction outputView) {
+    string kindValue = property(doc,nodeView,"kind");
+    string nameValue = property(doc,nodeView,"name");
+    own SourcePoint atOwner = new SourcePoint();
+    weak SourcePoint atView = &atOwner;
+    sourcePoint(doc,field(doc,nodeView,"loc"),fileValue,linesView,false, atView);
+    string details = "";
+    string classValue = "type";
+    string reasonValue = "";
+    if (kindValue == "TypedefDecl") {
+        own List<weak json.Node> types = new List<weak json.Node>();
+        weak List<weak json.Node> typesView = &types;
+        clangChildren(doc,nodeView,"*Type",typesView);
+        if (types.count() == 0) { throw ReviewError("missing typedef facts"); }
+        details = ",\"spelling\":" + quoted(typeSpelling(doc,nodeView)) + ",\"type\":" + enumTypeFact(clangType(doc,types[0],0),factsView);
+    } else if (kindValue == "RecordDecl" || kindValue == "EnumDecl") {
+        string tagValue = cTag(doc,nodeView,aliases);
+        string prefixValue = property(doc,nodeView,"tagUsed");
+        if (prefixValue == "") { prefixValue = "enum"; }
+        string layoutKey = tagValue;
+        if (nameValue == "") { nameValue = atOwner.where; layoutKey = nameValue; }
+        nameValue = prefixValue + " " + nameValue;
+        if (kindValue == "RecordDecl" && part(doc,nodeView,"completeDefinition") == "true") {
+            string layoutValue = layoutsView?.[layoutKey] ?? "";
+            if (layoutValue == "") { throw ReviewError("missing or ambiguous record layout"); }
+            string tagValueValue = "null";
+            if (tagValue != "") { tagValueValue = quoted(tagValue); }
+            details = ",\"tag\":" + tagValueValue + ",\"layout\":" + layoutValue + ",\"fields\":" +
+                fieldMetadata((groupView?.chosen?.pathValue ?? throw ReviewError("expired DeclarationGroup")),doc,nodeView,fileValue,linesView,tagValue,layoutValue,factsView);
+        } else if (kindValue == "EnumDecl" && doc?.child(nodeView,"inner") != null) {
+            details = enumMetadata(doc,nodeView,nameValue,tagValue,fileValue,linesView,factsView,apiView);
+            if (tagValue == "") { reasonValue = "anonymous enum without a type name, review enumerators individually"; }
+        } else { classValue = "opaque"; reasonValue = "forward declaration only"; }
+    } else if (kindValue == "VarDecl") {
+        classValue = "unsupported";
+        reasonValue = "VarDecl has no direct function binding";
+        details = ",\"spelling\":" + quoted(typeSpelling(doc,nodeView));
+    } else { throw ReviewError("unsupported public declaration " + kindValue); }
+    if (reasonValue != "") { details = details + ",\"reason\":" + quoted(reasonValue); }
+    string apiValue = "{\"kind\":" + quoted(kindValue) + ",\"sites\":[" + (groupView?.sitesValue ?? throw ReviewError("expired DeclarationGroup")) +
+        "],\"classification\":" + quoted(classValue) + (groupView?.attributesValue ?? throw ReviewError("expired DeclarationGroup")) + details + "}";
+    outputView?.assign(nameValue,apiValue,(groupView?.origin?.jsonValue ?? throw ReviewError("expired DeclarationGroup")),"",reasonValue,classValue);
 }

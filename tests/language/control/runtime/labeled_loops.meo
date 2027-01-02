@@ -1,93 +1,94 @@
 module labeled_loops;
 import std.console { print };
 
-class Cell { int64 v_id; }
+class Cell { int64 idValue; }
 exception Stop {}
 exception Wrong {}
 class Source iterates Cursor {}
 class Cursor {
-    int64 v_pos;
-    constructor(Source w_source) {}
+    int64 pos;
+    constructor(weak Source sourceView) {}
     bool moveNext() {
-        this?.v_pos = (this?.v_pos ?? 0) + 1;
-        return (this?.v_pos ?? 0) <= 3;
+        this?.pos = (this?.pos ?? 0) + 1;
+        return (this?.pos ?? 0) <= 3;
     }
-    int64 current() { return this?.v_pos ?? 0; }
+    int64 current() { return this?.pos ?? 0; }
 }
 
-int64 proven(int64? v_value) {
+int64 proven() {
+    own Map<int64,int64> slots = new Map<int64,int64>();
     outer: while (true) {
         while (true) {
-            if (v_value != null) { break outer; }
-            v_value = 9;
+            if (slots.containsKey(0)) { break outer; }
+            slots[0] = 9;
             continue outer;
         }
     }
-    return v_value;
+    return slots[0] ?? throw Wrong();
 }
 
-T choose<T : value>(T v_input) {
+T choose<T : value>(T inputValue) {
     outer: while (true) {
         while (true) { break outer; }
     }
-    return v_input;
+    return inputValue;
 }
 
 void main() {
-    if (proven(null) != 9 || choose<int64>(3) != 3) { throw Wrong(); }
-    Cell w_outer = null;
-    Cell w_inner = null;
-    int64 v_round = 0;
-    int64 v_trace = 0;
-    outer: while (v_round < 3) {
-        if (w_outer != null) { throw Wrong(); }
-        v_round = v_round + 1;
-        Cell s_outer = new Cell();
-        w_outer = s_outer;
+    if (proven() != 9 || choose<int64>(3) != 3) { throw Wrong(); }
+    weak Cell outerView = null;
+    weak Cell innerView = null;
+    int64 roundValue = 0;
+    int64 traceValue = 0;
+    outer: while (roundValue < 3) {
+        if (outerView != null) { throw Wrong(); }
+        roundValue = roundValue + 1;
+        own Cell outerOwner = new Cell();
+        outerView = &outerOwner;
         try {
             while (true) {
                 try {
-                    Cell s_inner = new Cell();
-                    w_inner = s_inner;
-                    switch (v_round) {
+                    own Cell innerOwner = new Cell();
+                    innerView = &innerOwner;
+                    switch (roundValue) {
                         case 1: continue outer;
                         default: break outer;
                     }
                 } finally {
-                    if (w_inner != null || w_outer == null) { throw Wrong(); }
-                    v_trace = v_trace * 10 + 1;
+                    if (innerView != null || outerView == null) { throw Wrong(); }
+                    traceValue = traceValue * 10 + 1;
                 }
             }
         } finally {
-            v_trace = v_trace * 10 + 2;
+            traceValue = traceValue * 10 + 2;
         }
         throw Wrong();
     }
-    if (w_outer != null || w_inner != null || v_round != 2) { throw Wrong(); }
-    print(v_trace);
+    if (outerView != null || innerView != null || roundValue != 2) { throw Wrong(); }
+    print(traceValue);
 
-    List<string> s_names = new List<string>();
-    s_names.add("first");
-    s_names.add("second");
-    s_names.add("never");
-    outer: for (string v_name in s_names) {
-        for (string v_other in s_names) {
-            print(v_name);
-            if (v_name == "first") { continue outer; }
+    own List<string> namesOwner = new List<string>();
+    namesOwner.add("first");
+    namesOwner.add("second");
+    namesOwner.add("never");
+    outer: for (string nameValue in namesOwner) {
+        for (string otherValue in namesOwner) {
+            print(nameValue);
+            if (nameValue == "first") { continue outer; }
             break outer;
         }
     }
-    s_names.add("after");
-    Source s_source = new Source();
-    int64 v_sum = 0;
-    cursor: for (int64 v_item in s_source) {
+    namesOwner.add("after");
+    own Source sourceOwner = new Source();
+    int64 sumValue = 0;
+    cursor: for (int64 itemValue in sourceOwner) {
         while (true) {
-            v_sum = v_sum + v_item;
-            if (v_item == 1) { continue cursor; }
+            sumValue = sumValue + itemValue;
+            if (itemValue == 1) { continue cursor; }
             break cursor;
         }
     }
-    print(v_sum);
+    print(sumValue);
 
     try {
         leave: while (true) {
@@ -95,12 +96,12 @@ void main() {
             finally { throw Stop(); }
         }
         throw Wrong();
-    } catch (Stop v_stop) {
+    } catch (Stop stopValue) {
         print(4);
     }
     exitLoop: while (true) {
         try { throw Stop(); }
-        catch (Stop v_error) { break exitLoop; }
+        catch (Stop errorValue) { break exitLoop; }
         finally {
             local: while (true) { break local; }
             print(5);

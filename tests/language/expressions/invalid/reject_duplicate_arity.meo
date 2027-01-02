@@ -1,3 +1,3 @@
-int64 choose(int64 v_number) { return v_number; }
-bool choose(bool v_flag) { return v_flag; }
+int64 choose(int64 numberValue) { return numberValue; }
+bool choose(bool flagValue) { return flagValue; }
 void main() {}

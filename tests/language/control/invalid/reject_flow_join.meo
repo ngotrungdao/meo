@@ -1,12 +1,12 @@
 int64 pause() { yield(); return 1; }
 class Reader {
-    int64 v_number;
-    int64 choose(bool v_pause) {
-        int64 v_result = switch (v_pause) {
+    int64 numberValue;
+    int64 choose(bool pauseValue) {
+        int64 resultValue = switch (pauseValue) {
             case true => pause(),
             default => 0
         };
-        return this?.v_number;
+        return this?.numberValue;
     }
 }
 void main() {}

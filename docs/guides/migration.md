@@ -2,6 +2,28 @@
 
 > **Status:** current · **Authority:** usage guide · **Owner:** applications
 
+## Phase 48 migration
+
+Read the [target rules](../language/nullable.md#phase-48-contract) before
+upgrading a project. The following are migration examples for the upcoming
+compiler. Keep the compiler and installed library on a matching revision.
+
+| Earlier usage | Migration |
+| --- | --- |
+| `int64? n = sets[0]?.count();` | `int64 n = sets[0]?.count() ?? 0;` when zero is the intended default |
+| `if (p?.ready != false)` | `if (p?.ready ?? true)` preserves acceptance on absence. Choose false or throw if a live receiver is required. |
+| `string? name` | Use a value plus an explicit presence flag when missing differs from empty. |
+| `List<int64?>` | Keep an explicit entry for each position, for example a domain record at an eligible data boundary. Weak lists compact on expiry. |
+| `Channel<string?>` | Send a concrete message record with an explicit status and text. Still check delivery first. |
+| `embed Child child;` with later assignment | Initialize before construction completes. Replace with a fresh child. Remove entries from a collection for variable cardinality. |
+| `child = null` on owned storage | Never leave a declared child empty. A weak observation of a replaced child expires. |
+| Optional operation result | Use an ordinary result record where records are permitted, or a documented throwing API for required results. |
+
+Do not convert a missing value into a default without checking the contract.
+Keep independent presence and validity checks for native calls and external data.
+For user-defined indexers, specify missing-key behavior in the getter API.
+See the [package migration](../stdlib/README.md#phase-48-package-contracts).
+
 Ordinary Meo `struct` declarations have been removed. Use a class for
 application data with several fields. Keep a single value as its existing
 type when that expresses the result, such as an integer count or a string.
@@ -9,6 +31,19 @@ Use `record` for a [channel message](../concurrency/channels.md#using-channels),
 a C library export layout or an ordered reply text row. Use
 `extern "C" struct` for header-backed [native types](../interop/README.md)
 and opaque C tags.
+
+## Upgrade ownership declarations
+
+Declare owners with `own`, embedded fields with `embed`, and observers
+with `weak`. Values need no modifier. Pass `&person` to observe an owner
+and pass an existing observer directly. Keep a leading underscore for
+private members. When two names would become identical, choose distinct
+names such as `person` and `observer` and update their uses together.
+
+Check the [stdlib field rename table](../../plans/phase-45-stdlib-fields.json)
+before updating callers. For example, `filesystem.FileInfo` now exposes
+`existsValue`, `kindValue` and `sizeValue`. Rebuild dependencies before
+checking named arguments, debugger watches and generated bindings.
 
 ## Choose who owns the result
 
@@ -24,29 +59,29 @@ Here a caller builds a bag, fills it and makes an independent copy.
 import std.console { print };
 
 class Bag {
-    List<int64> e_items;
+    embed List<int64> itemsChild;
 
     constructor() {
-        this.e_items = new List<int64>();
+        this.itemsChild = new List<int64>();
     }
 
-    void add(int64 v_item) {
-        this?.e_items?.add(v_item);
+    void add(int64 itemValue) {
+        this?.itemsChild?.add(itemValue);
     }
 }
 
-void fill(Bag w_result) {
-    w_result?.add(1);
+void fill(weak Bag resultView) {
+    resultView?.add(1);
 }
 
 void main() {
-    Bag s_original = new Bag();
-    Bag w_original = s_original;
-    fill(w_original);
-    Bag s_copy = new Bag.copy(w_original) ?? new Bag();
-    s_copy.add(2);
-    print(s_original.e_items?.count() ?? 0);
-    print(s_copy.e_items?.count() ?? 0);
+    own Bag originalOwner = new Bag();
+    weak Bag originalView = &originalOwner;
+    fill(originalView);
+    own Bag copyOwner = new Bag.copy(originalView) ?? new Bag();
+    copyOwner.add(2);
+    print(originalOwner.itemsChild?.count() ?? 0);
+    print(copyOwner.itemsChild?.count() ?? 0);
 }
 ```
 
@@ -64,9 +99,9 @@ existing object, update fields or call a method.
 | Previous use | Migration |
 | --- | --- |
 | Positional construction | Declare a constructor and call `new T(...)` in an owner slot. Initialize final value fields in every constructor. |
-| By-value parameter or return | Keep a value result when possible. For multiple outputs pass a caller-owned class as a `w_` parameter. A Boolean can report whether a result is available. |
-| Optional aggregate | Observe an existing object through `T w_item`. Test for null and access it with `?.`. The target can expire. |
-| Nested aggregate | Use an `e_` child for ownership or a `w_` field for an observation. A `v_` field holds a value such as a string, number or enum. |
+| By-value parameter or return | Keep a value result when possible. For multiple outputs pass a caller-owned class as a `weak` parameter. A Boolean can report whether a result is available. |
+| Optional aggregate | Observe an existing object through `T itemView`. Test for null and access it with `?.`. The target can expire. |
+| Nested aggregate | Use an `embed` child for ownership or a `weak` field for an observation. A value field holds a value such as a string, number or enum. |
 | Collection of records | `List<embed T>` owns entries added with `new T(...)`. `List<weak T>` observes existing objects. Read any needed fields before removing an owned entry. |
 | Fieldwise equality or map key | Compare the relevant values explicitly. Use a stable value key for data equality or a managed identity key for object identity. |
 | Positional switch pattern | Access named fields. Use a class type pattern where a runtime type test is needed. |
@@ -76,23 +111,23 @@ existing object, update fields or call a method.
 ## Updating class methods and static calls
 
 - Use `Calc.get()` for static calls. Remove `?? 0` when the declared result
-  is already non-null. Keep it for nullable results.
+  is already non-null. Keep it for a potentially skipped value call.
 - Assign each final field before every successful switch exit, including
   a conditional `break`. Move a read in a copy fallback after initialization.
 - Move record receives out of methods, including status-only reads. A
   method may still pass its endpoint to this top-level helper.
 
 ```meo
-record Row { int64 v_id; }
+record Row { int64 idValue; }
 
-int64 read(Receiver<Row> v_rx) {
-    ReceiveResult<Row> v_read = v_rx.tryReceive();
-    if (v_read.status == ChannelStatus.Received) { return v_read.value.v_id; }
+int64 read(Receiver<Row> rx) {
+    ReceiveResult<Row> readValue = rx.tryReceive();
+    if (readValue.status == ChannelStatus.Received) { return readValue.value.idValue; }
     return 0;
 }
 ```
 
-Here zero is the application's fallback. Use a nullable result if zero is
+Here zero is the application's fallback. Use an explicit status record if zero is
 a valid ID that callers must distinguish from an empty channel. See the
 [project cases](../../tests/language/semantic_rules.json) for complete callers.
 
@@ -104,8 +139,8 @@ return is permitted for a record with such a use. A helper signature
 alone does not qualify. Use `public record` when callers in other modules
 need the type.
 
-Records have public value fields (`v_`) and eligible embedded collections
-(`e_`). There are no object references, even inside nested collections.
+Records have public value fields (value) and eligible embedded collections
+(`embed`). There are no object references, even inside nested collections.
 Records have no methods, custom constructors or generic parameters.
 Put behavior in functions. The boundary further limits the legal fields.
 For example, an [ordered reply text row](../interop/callbacks.md#ordered-reply-abi)
@@ -118,19 +153,19 @@ for each received row. Later edits to either side stay local.
 
 ```meo
 class Entry {
-    int64 v_id;
-    constructor(int64 v_id) { this.v_id = v_id; }
+    int64 idValue;
+    constructor(int64 idValue) { this.idValue = idValue; }
 }
 class Cache {
-    List<embed Entry> e_entries;
-    constructor() { this.e_entries = new List<embed Entry>(); }
+    embed List<embed Entry> entries;
+    constructor() { this.entries = new List<embed Entry>(); }
 }
-record Row { int64 v_id; }
+record Row { int64 idValue; }
 
-void apply(Cache w_cache, Row v_row) {
-    w_cache?.e_entries?.add(new Entry(v_row.v_id));
+void apply(weak Cache cacheView, Row rowValue) {
+    cacheView?.entries?.add(new Entry(rowValue.idValue));
 }
-Row read(Entry w_entry) { return Row(w_entry?.v_id ?? 0); }
+Row read(weak Entry entryView) { return Row(entryView?.idValue ?? 0); }
 ```
 
 The [complete CLI example](../../tests/language/records/struct_data_tests.py)
@@ -167,20 +202,20 @@ record assignment recursively copies its owned contents.
 ## Standard package migration map
 
 Rebuild callers with the matching compiler and standard packages. In the
-table, each `s_` result is an existing strong local created with `new`.
+table, each `own` result is an existing strong local created with `new`.
 Pass it last and read the fields after success. Keep it alive for the
 whole operation, including any suspension.
 
 | Package | Updated call and result |
 | --- | --- |
-| [filesystem](../../stdlib/filesystem/src/filesystem/api.meo) | `filesystem.info(path, s_info)` fills a `filesystem.FileInfo`. For one value use `exists(path)`, `kind(path)` or `size(path)`. |
-| [address](../../stdlib/address/src/address/api.meo) | `parse(name, s_ip)` and `resolveAsync(name, family, ms, s_ip)` fill an `Ip`. `endpoint(name, port, s_endpoint)` fills an `Endpoint`. Read `v_text` and `v_family` directly alongside `v_port`. |
-| [builder](../../stdlib/builder/src/builder/api.meo) and [text](../../stdlib/text/src/text/tokens.meo) | `scanLine(buffer, at, end, last, s_line)` and `scanWord(buffer, at, limit, s_token)` return a Boolean. On true, read `v_text` and `v_next` from `builder.Line` or `text.Token`. |
-| [process](../../stdlib/process/src/process/api.meo) | Append a `Capture` to `capture` or a `TextCapture` to `captureText` after its byte limits. Both expose `v_status`, `v_stdoutBytes` and `v_stderrBytes` directly. `TextCapture` adds `v_text`. |
-| [time](../stdlib/utilities.md#time) | Ticks, durations and Unix timestamps are `int64` milliseconds. Offsets are `int64` minutes. `addDays(s_date, days, s_result)` fills a `Date`. `atOffset(stamp, minutes, s_local)` fills a `DateTime` with direct date, clock and `v_offsetMinutes` fields. Use `timestamp(s_local)` to convert back. |
-| [TOML](../../stdlib/toml/src/toml/api.meo) | `s_doc.calendarAt(path, s_calendar)` fills a `toml.Calendar`. |
-| [HTTP](../stdlib/networking.md) | Append a `Url` to `parseUrl`, a `Request` to `parseHead` and a `Response` to `parseResponse`. `RequestReader.head(eof, s_request)` returns a Boolean. Pass the request weakly to `route` and `upgrade`. `Frames.receive` writes into the `http.Event` passed last. |
-| [regular expressions](../stdlib/regex.md) | Pass a `regex.Span` to `find`, `group` and `named` and check the Boolean result. `Results.at` also fills a span. `measure` fills `regex.Stats`. `appendSpans` appends to a `List<embed regex.Span>`. Inspect `v_matched` for each group. |
+| [filesystem](../../stdlib/filesystem/src/filesystem/api.meo) | `filesystem.info(path, infoOwner)` fills a `filesystem.FileInfo`. For one value use `exists(path)`, `kind(path)` or `size(path)`. |
+| [address](../../stdlib/address/src/address/api.meo) | `parse(name, ip)` and `resolveAsync(name, family, ms, ip)` fill an `Ip`. `endpoint(name, port, endpointOwner)` fills an `Endpoint`. Read `textValue2` and `family` directly alongside `portValue`. |
+| [builder](../../stdlib/builder/src/builder/api.meo) and [text](../../stdlib/text/src/text/tokens.meo) | `scanLine(buffer, at, end, last, line)` and `scanWord(buffer, at, limit, tokenOwner)` return a Boolean. On true, read `textValue2` and `nextValue` from `builder.Line` or `text.Token`. |
+| [process](../../stdlib/process/src/process/api.meo) | Append a `Capture` to `capture` or a `TextCapture` to `captureText` after its byte limits. Both expose `statusValue`, `stdoutBytes` and `stderrBytes` directly. `TextCapture` adds `textValue2`. |
+| [time](../stdlib/utilities.md#time) | Ticks, durations and Unix timestamps are `int64` milliseconds. Offsets are `int64` minutes. `addDays(date, days, resultOwner)` fills a `Date`. `atOffset(stamp, minutes, local)` fills a `DateTime` with direct date, clock and `offsetMinutes` fields. Use `timestamp(local)` to convert back. |
+| [TOML](../../stdlib/toml/src/toml/api.meo) | `docOwner.calendarAt(path, calendar)` fills a `toml.Calendar`. |
+| [HTTP](../stdlib/networking.md) | Append a `Url` to `parseUrl`, a `Request` to `parseHead` and a `Response` to `parseResponse`. `RequestReader.head(eof, request)` returns a Boolean. Pass the request weakly to `route` and `upgrade`. `Frames.receive` writes into the `http.Event` passed last. |
+| [regular expressions](../stdlib/regex.md) | Pass a `regex.Span` to `find`, `group` and `named` and check the Boolean result. `Results.at` also fills a span. `measure` fills `regex.Stats`. `appendSpans` appends to a `List<embed regex.Span>`. Inspect `matched` for each group. |
 | [logging](../../stdlib/log/src/log/api.meo) and [ZIP](../../stdlib/zip/src/zip/api.meo) | Pass a `List<embed log.Field>` to `Logger.write` or a `List<embed zip.Entry>` to `zip.store`. Add entries with `new log.Field(key, value, sensitive)` or `new zip.Entry(name, offset, length)`. |
 
 ## JSON nodes belong to the document
@@ -197,12 +232,12 @@ import std.json;
 import std.console { print };
 
 void main() {
-    json.Document s_doc = new json.Document("[null,42]", 64, 8, 4);
-    json.Node w_root = s_doc.root();
-    json.Node w_item = s_doc.first(w_root);
-    while (w_item != null) {
-        print(s_doc.value(w_item));
-        w_item = s_doc.next(w_root, w_item);
+    own json.Document docOwner = new json.Document("[null,42]", 64, 8, 4);
+    weak json.Node rootView = docOwner.root();
+    weak json.Node itemView = docOwner.first(rootView);
+    while (itemView != null) {
+        print(docOwner.value(itemView));
+        itemView = docOwner.next(rootView, itemView);
     }
 }
 ```

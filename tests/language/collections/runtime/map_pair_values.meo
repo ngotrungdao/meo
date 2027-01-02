@@ -1,31 +1,31 @@
-import std.console { print }; string first_value(Map<string, string?> w_map) {
-    for (string v_key, string? v_value in w_map) {
-        if (v_value == null) { continue; }
-        return v_key + "=" + (v_value ?? "");
+import std.console { print }; string first_value(weak Map<string, string> mapView) {
+    for (string keyValue, string valueData in mapView) {
+        if (valueData == "") { continue; }
+        return keyValue + "=" + (valueData);
     }
     return "";
 }
 
 void main() {
-    Map<string, string?> s_map = new Map<string, string?>();
-    Map<string, string?> w_ref_map = s_map;
-    s_map.insert("skip:" + "key", null);
-    s_map.insert("dynamic:" + "key", "dynamic:" + "value");
-    s_map.insert("unused", "unused");
-    print(first_value(w_ref_map) == "dynamic:key=dynamic:value");
-    print(s_map.remove("skip:key"));
+    own Map<string, string> map = new Map<string, string>();
+    weak Map<string, string> ref_map = &map;
+    map.insert("skip:" + "key", "");
+    map.insert("dynamic:" + "key", "dynamic:" + "value");
+    map.insert("unused", "unused");
+    print(first_value(ref_map) == "dynamic:key=dynamic:value");
+    print(map.remove("skip:key"));
 
-    int64 v_seen = 0;
-    for (string v_entry_key, string? v_entry_value in s_map) {
-        if (v_seen == 0) {
-            s_map[v_entry_key] = "replacement:" + "value";
-            print(v_entry_value == "dynamic:value");
-            v_seen = v_seen + 1;
+    int64 seen = 0;
+    for (string entry_key, string entry_value in map) {
+        if (seen == 0) {
+            map[entry_key] = "replacement:" + "value";
+            print(entry_value == "dynamic:value");
+            seen = seen + 1;
             continue;
         }
-        print(v_entry_key == "unused" && v_entry_value == "unused");
+        print(entry_key == "unused" && entry_value == "unused");
         break;
     }
-    s_map.clear();
-    print(s_map.isEmpty());
+    map.clear();
+    print(map.isEmpty());
 }

@@ -7,134 +7,134 @@ import std.text;
 import std.hash;
 import std.toml;
 public class Source {
-    string v_name; string v_git; string v_tag; string v_rev; string v_subdir;
-    string v_commit; string v_id;
-    Map<string,string> e_files;
-    constructor() { this.e_files = new Map<string,string>(); }
+    string name; string git; string tag; string rev; string subdir;
+    string commit; string id;
+    embed Map<string,string> files;
+    constructor() { this.files = new Map<string,string>(); }
 }
-public string request(Source w_source) {
-    return (w_source?.v_name ?? "") + "\n" + (w_source?.v_git ?? "") + "\n" + (w_source?.v_tag ?? "") + "\n" + (w_source?.v_rev ?? "") + "\n" + (w_source?.v_subdir ?? "");
+public string request(weak Source sourceView) {
+    return (sourceView?.name ?? "") + "\n" + (sourceView?.git ?? "") + "\n" + (sourceView?.tag ?? "") + "\n" + (sourceView?.rev ?? "") + "\n" + (sourceView?.subdir ?? "");
 }
-public string sourceRecord(Source w_source) {
-    Map<string,string> w_files = w_source?.e_files;
-    return "\n[[sources]]\nname = " + support.quote(w_source?.v_name ?? "") + "\ngit = " + support.quote(w_source?.v_git ?? "") + "\ntag = " + support.quote(w_source?.v_tag ?? "") + "\nrev = " + support.quote(w_source?.v_rev ?? "") + "\nsubdir = " + support.quote(w_source?.v_subdir ?? "") + "\ncommit = " + support.quote(w_source?.v_commit ?? "") + "\nsnapshot = " + support.quote(w_source?.v_id ?? "") + "\n[sources.files]\n" + support.filesText(w_files);
+public string sourceRecord(weak Source sourceView) {
+    weak Map<string,string> filesView = sourceView?.files;
+    return "\n[[sources]]\nname = " + support.quote(sourceView?.name ?? "") + "\ngit = " + support.quote(sourceView?.git ?? "") + "\ntag = " + support.quote(sourceView?.tag ?? "") + "\nrev = " + support.quote(sourceView?.rev ?? "") + "\nsubdir = " + support.quote(sourceView?.subdir ?? "") + "\ncommit = " + support.quote(sourceView?.commit ?? "") + "\nsnapshot = " + support.quote(sourceView?.id ?? "") + "\n[sources.files]\n" + support.filesText(filesView);
 }
-public void read(toml.Document w_doc, string v_path, Source w_source) {
-    w_source?.v_name = w_doc?.stringAt(v_path + "/name") ?? "";
-    w_source?.v_git = w_doc?.stringAt(v_path + "/git") ?? "";
-    w_source?.v_tag = w_doc?.stringAt(v_path + "/tag") ?? "";
-    w_source?.v_rev = w_doc?.stringAt(v_path + "/rev") ?? "";
-    w_source?.v_subdir = w_doc?.stringAt(v_path + "/subdir") ?? "";
-    w_source?.v_commit = w_doc?.stringAt(v_path + "/commit") ?? "";
-    w_source?.v_id = w_doc?.stringAt(v_path + "/snapshot") ?? "";
-    Map<string,string> w_files = w_source?.e_files;
-    int64 v_i = 0;
-    while (v_i < (w_doc?.count(v_path + "/files") ?? 0)) {
-        string v_key = w_doc?.keyAt(v_path + "/files", v_i) ?? ""; support.portable(v_key);
-        w_source?.e_files?.[v_key] = w_doc?.stringAt(v_path + "/files/" + support.pointer(v_key)) ?? ""; v_i = v_i + 1;
+public void read(weak toml.Document docView, string path, weak Source sourceView) {
+    sourceView?.name = docView?.stringAt(path + "/name") ?? "";
+    sourceView?.git = docView?.stringAt(path + "/git") ?? "";
+    sourceView?.tag = docView?.stringAt(path + "/tag") ?? "";
+    sourceView?.rev = docView?.stringAt(path + "/rev") ?? "";
+    sourceView?.subdir = docView?.stringAt(path + "/subdir") ?? "";
+    sourceView?.commit = docView?.stringAt(path + "/commit") ?? "";
+    sourceView?.id = docView?.stringAt(path + "/snapshot") ?? "";
+    weak Map<string,string> filesView = sourceView?.files;
+    int64 i = 0;
+    while (i < (docView?.count(path + "/files") ?? 0)) {
+        string key = docView?.keyAt(path + "/files", i) ?? ""; support.portable(key);
+        sourceView?.files?.[key] = docView?.stringAt(path + "/files/" + support.pointer(key)) ?? ""; i = i + 1;
     }
-    support.require(w_source?.v_id == hash.sha256((w_source?.v_git ?? "") + "\n" + (w_source?.v_commit ?? "") + "\n" + support.filesText(w_files)), "invalid source lock identity");
+    support.require((sourceView?.id ?? throw support.Error("expired package data")) == hash.sha256((sourceView?.git ?? "") + "\n" + (sourceView?.commit ?? "") + "\n" + support.filesText(filesView)), "invalid source lock identity");
 }
-string gitAt(string v_repository, string v_command, string v_value) {
-    List<string> s_args = new List<string>(); List<string> w_args = s_args;
-    s_args.add("-C"); s_args.add(v_repository); s_args.add(v_command); s_args.add(v_value);
-    return support.git(w_args, v_repository);
+string gitAt(string repositoryValue, string command, string value) {
+    own List<string> argsOwner = new List<string>(); weak List<string> argsView = &argsOwner;
+    argsOwner.add("-C"); argsOwner.add(repositoryValue); argsOwner.add(command); argsOwner.add(value);
+    return support.git(argsView, repositoryValue);
 }
-void blob(string v_repository, string v_oid, string v_path) {
-    List<string> s_args = new List<string>(); List<string> w_args = s_args;
-    s_args.add("--no-replace-objects"); s_args.add("-C"); s_args.add(v_repository); s_args.add("cat-file"); s_args.add("blob"); s_args.add(v_oid);
-    NativeBuffer s_out = new NativeBuffer(16777216); NativeBuffer w_out = s_out;
-    NativeBuffer s_err = new NativeBuffer(65536); NativeBuffer w_err = s_err;
-    process.Capture s_result = new process.Capture(); process.Capture w_result = s_result;
-    support.runBytes("git", w_args, v_repository, true, w_out, w_err, w_result);
-    support.require(s_result.v_status == 0, "cannot export committed Git blob");
-    support.directory(paths.parent(v_path)); fs.saveBytes(v_path, w_out, s_result.v_stdoutBytes);
+void blob(string repositoryValue, string oid, string path) {
+    own List<string> argsOwner = new List<string>(); weak List<string> argsView = &argsOwner;
+    argsOwner.add("--no-replace-objects"); argsOwner.add("-C"); argsOwner.add(repositoryValue); argsOwner.add("cat-file"); argsOwner.add("blob"); argsOwner.add(oid);
+    own NativeBuffer outOwner = new NativeBuffer(16777216); weak NativeBuffer outView = outOwner;
+    own NativeBuffer errOwner = new NativeBuffer(65536); weak NativeBuffer errView = errOwner;
+    own process.Capture resultOwner = new process.Capture(); weak process.Capture resultView = &resultOwner;
+    support.runBytes("git", argsView, repositoryValue, true, outView, errView, resultView);
+    support.require(resultOwner.statusValue == 0, "cannot export committed Git blob");
+    support.directory(paths.parent(path)); fs.saveBytes(path, outView, resultOwner.stdoutBytes);
 }
-public void fetch(Source w_source, string v_cache, bool v_pinned) {
-    support.require(w_source != null, "expired source request");
-    paths.TemporaryTree s_work = new paths.TemporaryTree(v_cache);
-    string v_bare = s_work.v_path + "/git";
-    List<string> s_args = new List<string>(); List<string> w_args = s_args;
-    string v_ref = w_source?.v_rev ?? ""; string v_advertised = "";
-    if ((w_source?.v_tag ?? "") != "") {
-        v_ref = "refs/tags/" + (w_source?.v_tag ?? "");
-        if (!v_pinned) {
-            s_args.add("ls-remote"); s_args.add("--exit-code"); s_args.add("--refs"); s_args.add("--"); s_args.add(w_source?.v_git ?? ""); s_args.add(v_ref);
-            string v_remote = support.git(w_args, s_work.v_path); s_args.clear();
-            int64 v_refTab = v_remote.indexOf("\t");
-            support.require(v_refTab == 40 || v_refTab == 64, "unsupported Git object format or ambiguous tag");
-            v_advertised = v_remote.slice(0, v_refTab);
+public void fetch(weak Source sourceView, string cache, bool pinned) {
+    support.require(sourceView != null, "expired source request");
+    own paths.TemporaryTree workOwner = new paths.TemporaryTree(cache);
+    string bare = workOwner.pathValue + "/git";
+    own List<string> argsOwner = new List<string>(); weak List<string> argsView = &argsOwner;
+    string ref = sourceView?.rev ?? ""; string advertised = "";
+    if ((sourceView?.tag ?? "") != "") {
+        ref = "refs/tags/" + (sourceView?.tag ?? "");
+        if (!pinned) {
+            argsOwner.add("ls-remote"); argsOwner.add("--exit-code"); argsOwner.add("--refs"); argsOwner.add("--"); argsOwner.add(sourceView?.git ?? ""); argsOwner.add(ref);
+            string remote = support.git(argsView, workOwner.pathValue); argsOwner.clear();
+            int64 refTab = remote.indexOf("\t");
+            support.require(refTab == 40 || refTab == 64, "unsupported Git object format or ambiguous tag");
+            advertised = remote.slice(0, refTab);
         }
     }
-    if (v_pinned) { v_ref = w_source?.v_commit ?? ""; }
-    string v_object = v_ref; if (v_advertised != "") { v_object = v_advertised; }
-    string v_format = "sha1"; if (v_object.codePointCount() == 64) { v_format = "sha256"; }
-    s_args.add("init"); s_args.add("--bare"); s_args.add("--template="); s_args.add("--object-format=" + v_format); s_args.add(v_bare); support.git(w_args, s_work.v_path); s_args.clear();
-    s_args.add("-C"); s_args.add(v_bare); s_args.add("fetch"); s_args.add("--depth=1"); s_args.add("--no-tags"); s_args.add("--no-recurse-submodules"); s_args.add("--"); s_args.add(w_source?.v_git ?? ""); s_args.add(v_ref);
-    support.git(w_args, s_work.v_path); s_args.clear();
-    if (v_advertised != "") { support.require(gitAt(v_bare, "rev-parse", "FETCH_HEAD").trim() == v_advertised, "Git tag changed during acquisition; retry explicitly"); }
-    string v_commit = gitAt(v_bare, "rev-parse", "FETCH_HEAD^{commit}").trim();
-    if (!v_pinned && (w_source?.v_rev ?? "") != "") { support.require(v_commit == (w_source?.v_rev ?? "").toLower(), "revision must identify a commit, not a tag object"); }
-    if (v_pinned) { support.require(v_commit == w_source?.v_commit, "locked commit unavailable"); }
-    w_source?.v_commit = v_commit;
-    s_args.add("-C"); s_args.add(v_bare); s_args.add("ls-tree"); s_args.add("-rz"); s_args.add("--full-tree"); s_args.add(v_commit);
-    NativeBuffer s_zero = new NativeBuffer(1); NativeBuffer w_zero = s_zero; s_zero[0] = 0;
-    List<string> s_entries = new List<string>(); List<string> w_entries = s_entries; support.parts(support.git(w_args, s_work.v_path), text.decodeUtf8(w_zero, 0, 1), w_entries);
-    support.require(s_entries.count() > 0 && s_entries.count() <= 4096, "repository file count limit");
-    string v_bundle = s_work.v_path + "/bundle"; string v_repo = v_bundle + "/repo"; support.directory(v_repo);
-    Set<string> s_names = new Set<string>(); Map<string,string> s_spellings = new Map<string,string>(); Map<string,string> s_files = new Map<string,string>(); Map<string,string> w_files = s_files;
-    int64 v_total = 0;
-    for (string v_line in s_entries) {
-        int64 v_tab = v_line.indexOf("\t"); support.require(v_tab > 0 && v_line.startsWith("100644 blob "), "unsupported Git mode: symlinks, submodules and executables are not source inputs");
-        string v_name = v_line.slice(v_tab + 1, v_line.codePointCount()); support.portable(v_name);
-        string v_folded = v_name.normalizeNFD().toLower(); support.require(!s_names.contains(v_folded), "repository filename collision"); s_names.add(v_folded);
-        List<string> s_components = new List<string>(); List<string> w_components = s_components;
-        support.parts(v_name, "/", w_components); string v_prefix = "";
-        for (string v_component in s_components) {
-            if (v_prefix != "") { v_prefix = v_prefix + "/"; } v_prefix = v_prefix + v_component;
-            string v_fold = v_prefix.normalizeNFD().toUpper().toLower();
-            support.require(s_spellings[v_fold] == null || s_spellings[v_fold] == v_prefix, "repository directory case or normalization collision");
-            s_spellings[v_fold] = v_prefix;
+    if (pinned) { ref = sourceView?.commit ?? ""; }
+    string object = ref; if (advertised != "") { object = advertised; }
+    string format = "sha1"; if (object.codePointCount() == 64) { format = "sha256"; }
+    argsOwner.add("init"); argsOwner.add("--bare"); argsOwner.add("--template="); argsOwner.add("--object-format=" + format); argsOwner.add(bare); support.git(argsView, workOwner.pathValue); argsOwner.clear();
+    argsOwner.add("-C"); argsOwner.add(bare); argsOwner.add("fetch"); argsOwner.add("--depth=1"); argsOwner.add("--no-tags"); argsOwner.add("--no-recurse-submodules"); argsOwner.add("--"); argsOwner.add(sourceView?.git ?? ""); argsOwner.add(ref);
+    support.git(argsView, workOwner.pathValue); argsOwner.clear();
+    if (advertised != "") { support.require(gitAt(bare, "rev-parse", "FETCH_HEAD").trim() == advertised, "Git tag changed during acquisition; retry explicitly"); }
+    string commit = gitAt(bare, "rev-parse", "FETCH_HEAD^{commit}").trim();
+    if (!pinned && (sourceView?.rev ?? "") != "") { support.require(commit == (sourceView?.rev ?? "").toLower(), "revision must identify a commit, not a tag object"); }
+    if (pinned) { support.require(commit == (sourceView?.commit ?? throw support.Error("expired package data")), "locked commit unavailable"); }
+    sourceView?.commit = commit;
+    argsOwner.add("-C"); argsOwner.add(bare); argsOwner.add("ls-tree"); argsOwner.add("-rz"); argsOwner.add("--full-tree"); argsOwner.add(commit);
+    own NativeBuffer zeroOwner = new NativeBuffer(1); weak NativeBuffer zeroView = zeroOwner; zeroOwner[0] = 0;
+    own List<string> entriesOwner = new List<string>(); weak List<string> entriesView = &entriesOwner; support.parts(support.git(argsView, workOwner.pathValue), text.decodeUtf8(zeroView, 0, 1), entriesView);
+    support.require(entriesOwner.count() > 0 && entriesOwner.count() <= 4096, "repository file count limit");
+    string bundle = workOwner.pathValue + "/bundle"; string repo = bundle + "/repo"; support.directory(repo);
+    own Set<string> namesOwner = new Set<string>(); own Map<string,string> spellingsOwner = new Map<string,string>(); own Map<string,string> filesOwner = new Map<string,string>(); weak Map<string,string> filesView = &filesOwner;
+    int64 total = 0;
+    for (string line in entriesOwner) {
+        int64 tab = line.indexOf("\t"); support.require(tab > 0 && line.startsWith("100644 blob "), "unsupported Git mode: symlinks, submodules and executables are not source inputs");
+        string name = line.slice(tab + 1, line.codePointCount()); support.portable(name);
+        string folded = name.normalizeNFD().toLower(); support.require(!namesOwner.contains(folded), "repository filename collision"); namesOwner.add(folded);
+        own List<string> componentsOwner = new List<string>(); weak List<string> componentsView = &componentsOwner;
+        support.parts(name, "/", componentsView); string prefix = "";
+        for (string component in componentsOwner) {
+            if (prefix != "") { prefix = prefix + "/"; } prefix = prefix + component;
+            string fold = prefix.normalizeNFD().toUpper().toLower();
+            support.require(!spellingsOwner.containsKey(fold) || (spellingsOwner[fold] ?? throw support.Error("expired package data")) == prefix, "repository directory case or normalization collision");
+            spellingsOwner[fold] = prefix;
         }
-        string v_oid = v_line.slice(12, v_tab); string v_target = v_repo + "/" + v_name;
-        blob(v_bare, v_oid, v_target); v_total = v_total + fs.size(v_target); support.require(v_total <= 67108864, "repository byte limit");
-        if (fs.size(v_target) >= 43 && fs.size(v_target) < 1024) {
-            NativeBuffer s_head = new NativeBuffer(43); NativeBuffer w_head = s_head;
-            NativeBuffer s_prefix = new NativeBuffer(43); NativeBuffer w_prefix = s_prefix;
-            int64 v_length = text.encodeUtf8("version https://git-lfs.github.com/spec/v1", w_prefix, 0);
-            int64 v_n = fs.readAt(v_target, w_head, 0); bool v_pointer = v_n > v_length && (s_head[v_length] == 10 || s_head[v_length] == 13); int64 v_at = 0;
-            while (v_pointer && v_at < v_length) { if (s_head[v_at] != s_prefix[v_at]) { v_pointer = false; } v_at = v_at + 1; }
-            support.require(!v_pointer, "Git LFS payloads are not supported");
+        string oid = line.slice(12, tab); string target = repo + "/" + name;
+        blob(bare, oid, target); total = total + fs.size(target); support.require(total <= 67108864, "repository byte limit");
+        if (fs.size(target) >= 43 && fs.size(target) < 1024) {
+            own NativeBuffer headOwner = new NativeBuffer(43); weak NativeBuffer headView = headOwner;
+            own NativeBuffer prefixOwner = new NativeBuffer(43); weak NativeBuffer prefixView = prefixOwner;
+            int64 length = text.encodeUtf8("version https://git-lfs.github.com/spec/v1", prefixView, 0);
+            int64 n = fs.readAt(target, headView, 0); bool pointer = n > length && (headOwner[length] == 10 || headOwner[length] == 13); int64 at = 0;
+            while (pointer && at < length) { if (headOwner[at] != prefixOwner[at]) { pointer = false; } at = at + 1; }
+            support.require(!pointer, "Git LFS payloads are not supported");
         }
-        s_files[v_name] = support.fileHash(v_target);
+        filesOwner[name] = support.fileHash(target);
     }
-    string v_id = hash.sha256((w_source?.v_git ?? "") + "\n" + v_commit + "\n" + support.filesText(w_files));
-    if (v_pinned) {
-        support.require(v_id == w_source?.v_id, "locked snapshot differs"); Map<string,string> w_locked = w_source?.e_files;
-        support.verify(v_repo, w_locked);
+    string id = hash.sha256((sourceView?.git ?? "") + "\n" + commit + "\n" + support.filesText(filesView));
+    if (pinned) {
+        support.require(id == (sourceView?.id ?? throw support.Error("expired package data")), "locked snapshot differs"); weak Map<string,string> lockedView = sourceView?.files;
+        support.verify(repo, lockedView);
     } else {
-        w_source?.v_id = v_id;
-        for (string v_file, string v_digest in s_files) { w_source?.e_files?.[v_file] = v_digest; }
+        sourceView?.id = id;
+        for (string file, string digest in filesOwner) { sourceView?.files?.[file] = digest; }
     }
-    fs.writeText(v_bundle + "/receipt.toml", "format = 1\nowner = \"meo-package-v1\"\ngit = " + support.quote(w_source?.v_git ?? "") + "\ncommit = " + support.quote(v_commit) + "\nsnapshot = " + support.quote(v_id) + "\n[files]\n" + support.filesText(w_files));
-    if (!fs.exists(v_cache + "/" + v_id)) { fs.rename(v_bundle, v_cache + "/" + v_id); }
-    Map<string,string> w_selected = w_source?.e_files; support.verify(v_cache + "/" + v_id + "/repo", w_selected);
+    fs.writeText(bundle + "/receipt.toml", "format = 1\nowner = \"meo-package-v1\"\ngit = " + support.quote(sourceView?.git ?? "") + "\ncommit = " + support.quote(commit) + "\nsnapshot = " + support.quote(id) + "\n[files]\n" + support.filesText(filesView));
+    if (!fs.exists(cache + "/" + id)) { fs.rename(bundle, cache + "/" + id); }
+    weak Map<string,string> selectedView = sourceView?.files; support.verify(cache + "/" + id + "/repo", selectedView);
 }
-public void materialize(Source w_source, string v_cache, string v_root, bool v_offline) {
-    string v_id = w_source?.v_id ?? ""; support.require(v_id.codePointCount() == 64, "invalid snapshot identity");
-    Map<string,string> w_files = w_source?.e_files;
-    string v_local = v_root + "/.meo/packages/" + v_id;
-    if (fs.exists(v_local)) { support.verify(v_local, w_files); return; }
-    if (!fs.exists(v_cache + "/" + v_id) && fs.exists(v_root + "/vendor/packages/" + v_id)) {
-        support.directory(v_root + "/.meo/packages");
-        paths.TemporaryTree s_vendor = new paths.TemporaryTree(v_root + "/.meo/packages");
-        support.copy(v_root + "/vendor/packages/" + v_id, s_vendor.v_path + "/repo", w_files);
-        fs.rename(s_vendor.v_path + "/repo", v_local); return;
+public void materialize(weak Source sourceView, string cache, string rootPath, bool offline) {
+    string id = sourceView?.id ?? ""; support.require(id.codePointCount() == 64, "invalid snapshot identity");
+    weak Map<string,string> filesView = sourceView?.files;
+    string local = rootPath + "/.meo/packages/" + id;
+    if (fs.exists(local)) { support.verify(local, filesView); return; }
+    if (!fs.exists(cache + "/" + id) && fs.exists(rootPath + "/vendor/packages/" + id)) {
+        support.directory(rootPath + "/.meo/packages");
+        own paths.TemporaryTree vendorOwner = new paths.TemporaryTree(rootPath + "/.meo/packages");
+        support.copy(rootPath + "/vendor/packages/" + id, vendorOwner.pathValue + "/repo", filesView);
+        fs.rename(vendorOwner.pathValue + "/repo", local); return;
     }
-    if (!fs.exists(v_cache + "/" + v_id)) { support.require(!v_offline, "missing cached package; run package get online"); fetch(w_source, v_cache, true); }
-    support.verify(v_cache + "/" + v_id + "/repo", w_files);
-    support.directory(v_root + "/.meo/packages");
-    paths.TemporaryTree s_work = new paths.TemporaryTree(v_root + "/.meo/packages");
-    support.copy(v_cache + "/" + v_id + "/repo", s_work.v_path + "/repo", w_files);
-    fs.rename(s_work.v_path + "/repo", v_local);
+    if (!fs.exists(cache + "/" + id)) { support.require(!offline, "missing cached package; run package get online"); fetch(sourceView, cache, true); }
+    support.verify(cache + "/" + id + "/repo", filesView);
+    support.directory(rootPath + "/.meo/packages");
+    own paths.TemporaryTree workOwner = new paths.TemporaryTree(rootPath + "/.meo/packages");
+    support.copy(cache + "/" + id + "/repo", workOwner.pathValue + "/repo", filesView);
+    fs.rename(workOwner.pathValue + "/repo", local);
 }

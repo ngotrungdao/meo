@@ -1,6 +1,6 @@
-void inspect<T : object>(T w_item) {}
-void forward<T : value, S : iterable<T>>(S w_source) { inspect<S>(w_source); }
+void inspect<T : object>(weak T itemView) {}
+void forward<T : value, S : iterable<T>>(weak S sourceView) { inspect<S>(sourceView); }
 void main() {
-    Set<string> s_items = new Set<string>();
-    forward(s_items);
+    own Set<string> items = new Set<string>();
+    forward(items);
 }

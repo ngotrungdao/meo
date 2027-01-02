@@ -5,29 +5,29 @@ import nuklear as ui;
 import nuklear_sdl as gui;
 
 class Counter implements gui.View {
-    int64 v_count;
-    void layout(ui.Context w_ui, gui.Input w_input) {
-        w_ui?.row(34, 0, 2);
-        if (w_ui?.button("Add", true) == true || (w_input?.v_key ?? throw gui.GuiError("expired input")) == 32) {
-            this?.v_count = (this?.v_count ?? 0) + 1;
+    int64 countValue;
+    void layout(weak ui.Context uiView, weak gui.Input inputView) {
+        uiView?.row(34, 0, 2);
+        if (uiView?.button("Add", true) == true || (inputView?.keyValue ?? throw gui.GuiError("expired input")) == 32) {
+            this?.countValue = (this?.countValue ?? 0) + 1;
         }
-        int64 v_value = this?.v_count ?? 0;
-        w_ui?.label(`Count ${v_value}`);
+        int64 valueData = this?.countValue ?? 0;
+        uiView?.label(`Count ${valueData}`);
     }
 }
 
 void main() {
-    gui.Session s_app = new gui.Session("Counter", 360, 160, true);
-    Counter s_counter = new Counter();
-    Counter w_counter = s_counter;
-    NativeBuffer s_text = new NativeBuffer(4096);
-    NativeBuffer w_text = s_text;
+    own gui.Session app = new gui.Session("Counter", 360, 160, true);
+    own Counter counterOwner = new Counter();
+    weak Counter counterView = &counterOwner;
+    own NativeBuffer textOwner = new NativeBuffer(4096);
+    weak NativeBuffer textView = textOwner;
     try {
-        sdl.Event s_event = new sdl.Event();
-        sdl.Event w_event = s_event;
-        if (s_app.nextEvent(0, w_text, null)) { throw gui.GuiError("missing destination"); }
-        if (!s_app.nextEvent(0, w_text, w_event)) { throw gui.GuiError("missing event"); }
-        if (!s_app.frame(w_counter, w_event)) { throw gui.GuiError("early quit"); }
+        own sdl.Event eventOwner = new sdl.Event();
+        weak sdl.Event eventView = &eventOwner;
+        if (app.nextEvent(0, textView, null)) { throw gui.GuiError("missing destination"); }
+        if (!app.nextEvent(0, textView, eventView)) { throw gui.GuiError("missing event"); }
+        if (!app.frame(counterView, eventView)) { throw gui.GuiError("early quit"); }
         print("counter OK");
-    } finally { s_app.close(); }
+    } finally { app.close(); }
 }

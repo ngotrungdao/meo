@@ -98,13 +98,13 @@ int main(void) {
         return 1;
 
     MeoDebugLocal sum = {
-        0, 0, "v_sum", "meo_v_765f73756d", "int64", MEO_DEBUG_OWNERSHIP_VALUE, 0, 1, 20, 50
+        0, 0, "sumValue", "meo_v_73756d56616c7565", "int64", MEO_DEBUG_OWNERSHIP_VALUE, 0, 1, 20, 50
     };
     MeoDebugLocal parameter = {
-        0, 0, "v_a", "meo_v_61", "int64", MEO_DEBUG_OWNERSHIP_BORROWED, 1, 0, 0, 0
+        0, 0, "aValue", "meo_v_61", "int64", MEO_DEBUG_OWNERSHIP_BORROWED, 1, 0, 0, 0
     };
     MeoDebugLocal generic_local = {
-        1, 0, "s_value", "meo_v_765f76616c7565", "string", MEO_DEBUG_OWNERSHIP_STRONG, 1, 1, 90, 130
+        1, 0, "valueOwner", "meo_v_76616c75654f776e6572", "string", MEO_DEBUG_OWNERSHIP_STRONG, 1, 1, 90, 130
     };
     if (!check(meo_debug_map_add_local(map, &sum) == 0, "scope local") ||
         !check(meo_debug_map_add_local(map, &parameter) == 1, "parameter local") ||

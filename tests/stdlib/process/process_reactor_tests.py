@@ -17,28 +17,28 @@ import std.process as p;
 import std.console as io;
 
 void main() {
-    string v_path = p.argumentAt(0) ?? "";
-    if (v_path == "hold") {
-        string v_line = io.readLine() ?? "";
+    string pathValue = p.argumentOr(0, "");
+    if (pathValue == "hold") {
+        io.LineResult lineValue = io.readLine();
         return;
     }
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("hold");
-    p.ChildProcess s_child = new p.ChildProcess(v_path, w_args);
-    p.ChildProcess w_child = s_child;
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("hold");
+    own p.ChildProcess childOwner = new p.ChildProcess(pathValue, argsView);
+    weak p.ChildProcess childView = &childOwner;
 """
     for i in range(80):
-        source += f"    Task<void> s_wait{i} = async {{ w_child?.waitAsync(p.StreamReady.Exit, -1); }};\n"
+        source += f"    Task<void> wait{i} = async {{ childView?.waitAsync(p.StreamReady.Exit, -1); }};\n"
     source += """
     yield(100);
     io.print("parked");
-    string v_release = io.readLine() ?? "";
-    s_child.closeStdin();
+    io.LineResult releaseValue = io.readLine();
+    childOwner.closeStdin();
 """
     for i in range(80):
-        source += f"    await s_wait{i};\n"
-    (app / "main.meo").write_text(source + "    io.print(s_child.exitCode());\n}\n")
+        source += f"    await wait{i};\n"
+    (app / "main.meo").write_text(source + "    io.print(childOwner.exitCode());\n}\n")
     sp.run([compiler, "--emit-c", app / "main.meo", directory / "reactor.c"], check=True)
 
 

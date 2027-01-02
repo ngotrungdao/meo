@@ -1,9 +1,9 @@
 import std.console { print };
 void main() {
-    string v_text = "Bình, Bình";
-    print(v_text.indexOf("ì"));
-    print(v_text.lastIndexOf("Bình"));
-    print(v_text.count("Bình"));
-    print(v_text.replace("Bình", "An", 1));
+    string text = "Bình, Bình";
+    print(text.indexOf("ì"));
+    print(text.lastIndexOf("Bình"));
+    print(text.count("Bình"));
+    print(text.replace("Bình", "An", 1));
     print("«chào»".trimChars("«»").repeat(2));
 }

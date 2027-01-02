@@ -1,42 +1,45 @@
 import std.console { print }; class Node {
-    int64 v_value;
-    Node e_left;
-    Node e_right;
-    Node w_back;
+    int64 valueData;
+    weak Node back;
+}
+class Branch extends Node { embed Node leftChild = new Node(); }
+class Root extends Node {
+    embed Branch leftChild = new Branch();
+    embed Node rightChild = new Node();
 }
 
-int64 read(Node w_node) {
-    return w_node?.v_value ?? 99;
+int64 read(weak Node nodeView) {
+    return nodeView?.valueData ?? 99;
 }
 
 void main() {
-    Node w_parent;
-    Node w_child;
-    Node w_grandchild;
-    Node w_sibling;
+    weak Root parentView;
+    weak Branch childView;
+    weak Node grandchild;
+    weak Node sibling;
     {
-        Node s_root = new Node();
-        w_parent = s_root;
-        print(s_root.e_left == null);
-        s_root.e_left = new Node();
-        s_root.e_right = new Node();
-        s_root.e_left?.e_left = new Node();
-        s_root.e_left?.e_left?.v_value = 7;
-        s_root.e_right?.v_value = 12;
-        w_child = s_root.e_left;
-        w_grandchild = w_child?.e_left;
-        w_sibling = s_root.e_right;
-        w_grandchild?.w_back = s_root;
-        Node w_view_left = s_root.e_left?.e_left;
-        print(read(w_view_left));
-        s_root.e_left = new Node();
-        print(w_child == null && w_grandchild == null);
-        print(read(w_sibling));
-        w_child?.e_left = new Node();
-        print(w_child?.e_left == null);
-        w_child = s_root.e_left;
-        w_parent?.e_left = null;
-        print(w_child == null && w_sibling != null);
+        own Root rootOwner = new Root();
+        parentView = &rootOwner;
+        print(rootOwner.leftChild != null);
+        rootOwner.leftChild = new Branch();
+        rootOwner.rightChild = new Node();
+        rootOwner.leftChild?.leftChild = new Node();
+        rootOwner.leftChild?.leftChild?.valueData = 7;
+        rootOwner.rightChild?.valueData = 12;
+        childView = &rootOwner.leftChild;
+        grandchild = childView?.leftChild;
+        sibling = &rootOwner.rightChild;
+        grandchild?.back = &rootOwner;
+        weak Node view_left = rootOwner.leftChild?.leftChild;
+        print(read(view_left));
+        rootOwner.leftChild = new Branch();
+        print(childView == null && grandchild == null);
+        print(read(sibling));
+        childView?.leftChild = new Node();
+        print(childView?.leftChild == null);
+        childView = &rootOwner.leftChild;
+        parentView?.leftChild = new Branch();
+        print(childView == null && sibling != null);
     }
-    print(w_parent == null && w_sibling == null);
+    print(parentView == null && sibling == null);
 }

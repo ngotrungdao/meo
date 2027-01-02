@@ -1,94 +1,94 @@
 module exports;
 
 exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 class Counter {
-    static int64 v_value = 0;
-    static int64 v_char4_calls = 0;
+    static int64 valueData = 0;
+    static int64 char4_callsValue = 0;
 }
 
-export "C" int64 add(int64 v_left, int64 v_right) {
-    return v_left + v_right;
+export "C" int64 add(int64 leftValue, int64 rightValue) {
+    return leftValue + rightValue;
 }
 
 export "C" int64 next() {
-    Counter.v_value = Counter.v_value + 1;
-    return Counter.v_value;
+    Counter.valueData = Counter.valueData + 1;
+    return Counter.valueData;
 }
 
 export "C" void clear() {
-    Counter.v_value = 0;
+    Counter.valueData = 0;
 }
 
-export "C" bool invert(bool v_value) {
-    return v_value == false;
+export "C" bool invert(bool valueData) {
+    return valueData == false;
 }
 
-export "C" int8 echo_i8(int8 v_value) { return v_value; }
-export "C" int16 echo_i16(int16 v_value) { return v_value; }
-export "C" int32 echo_i32(int32 v_value) { return v_value; }
-export "C" int64 echo_i64(int64 v_value) { return v_value; }
-export "C" uint8 echo_u8(uint8 v_value) { return v_value; }
-export "C" uint16 echo_u16(uint16 v_value) { return v_value; }
-export "C" uint32 echo_u32(uint32 v_value) { return v_value; }
-export "C" uint64 echo_u64(uint64 v_value) { return v_value; }
-export "C" char4 echo_char4(char4 v_value) {
-    Counter.v_char4_calls = Counter.v_char4_calls + 1;
-    return v_value;
+export "C" int8 echo_i8(int8 valueData) { return valueData; }
+export "C" int16 echo_i16(int16 valueData) { return valueData; }
+export "C" int32 echo_i32(int32 valueData) { return valueData; }
+export "C" int64 echo_i64(int64 valueData) { return valueData; }
+export "C" uint8 echo_u8(uint8 valueData) { return valueData; }
+export "C" uint16 echo_u16(uint16 valueData) { return valueData; }
+export "C" uint32 echo_u32(uint32 valueData) { return valueData; }
+export "C" uint64 echo_u64(uint64 valueData) { return valueData; }
+export "C" char4 echo_char4(char4 valueData) {
+    Counter.char4_callsValue = Counter.char4_callsValue + 1;
+    return valueData;
 }
-export "C" int64 char4_calls() { return Counter.v_char4_calls; }
+export "C" int64 char4_calls() { return Counter.char4_callsValue; }
 
 export "C" int64 throw_error() {
     throw Failure(7);
 }
 
-export "C" int64 divide(int64 v_left, int64 v_right) {
-    return v_left / v_right;
+export "C" int64 divide(int64 leftValue, int64 rightValue) {
+    return leftValue / rightValue;
 }
 
-export "C" string greet(string v_name) {
-    return `Hello, ${v_name}!`;
+export "C" string greet(string nameValue) {
+    return `Hello, ${nameValue}!`;
 }
 
-export "C" string echo(string v_text) {
-    return v_text;
+export "C" string echo(string textValue2) {
+    return textValue2;
 }
 
-export "C" string fail_text(string v_text) {
+export "C" string fail_text(string textValue2) {
     throw Failure(7);
 }
 
-export "C" int64 transform(NativeBuffer s_data) {
-    if (s_data.count() > 0) { s_data[0] = 255; }
-    s_data.resize(s_data.count() + 1);
-    s_data[s_data.count() - 1] = 128;
-    return s_data.count();
+export "C" int64 transform(own NativeBuffer dataOwner) {
+    if (dataOwner.count() > 0) { dataOwner[0] = 255; }
+    dataOwner.resize(dataOwner.count() + 1);
+    dataOwner[dataOwner.count() - 1] = 128;
+    return dataOwner.count();
 }
 
-export "C" void two_buffers(NativeBuffer s_first, NativeBuffer s_second) {
-    s_first.resize(1);
-    s_first[0] = 1;
-    s_second.resize(1);
-    s_second[0] = 2;
+export "C" void two_buffers(own NativeBuffer firstOwner, own NativeBuffer secondOwner) {
+    firstOwner.resize(1);
+    firstOwner[0] = 1;
+    secondOwner.resize(1);
+    secondOwner[0] = 2;
 }
 
-export "C" void fail_buffer(NativeBuffer s_data) {
-    s_data.resize(4);
+export "C" void fail_buffer(own NativeBuffer dataOwner) {
+    dataOwner.resize(4);
     throw Failure(7);
 }
 
 export "C" int64 call_transform() {
-    NativeBuffer s_data = new NativeBuffer(1);
+    own NativeBuffer dataOwner = new NativeBuffer(1);
     // Keep the buffer local and exercise a direct scalar export call.
-    s_data.resize(add(s_data.count(), 1));
-    return s_data.count();
+    dataOwner.resize(add(dataOwner.count(), 1));
+    return dataOwner.count();
 }
 
-export "C" string label_buffer(NativeBuffer s_data) {
-    s_data.resize(1);
-    s_data[0] = 9;
+export "C" string label_buffer(own NativeBuffer dataOwner) {
+    dataOwner.resize(1);
+    dataOwner[0] = 9;
     return "buffer";
 }
 

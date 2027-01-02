@@ -1,18 +1,18 @@
 module async_file; import std.console { print };
 import std.filesystem { FileError, readTextAsync };
 
-void check(string v_path, int64 v_limit) {
+void check(string pathValue, int64 limitValue) {
     try {
-        string v_text = readTextAsync(v_path, v_limit);
-        print(v_text == "");
-    } catch (FileError v_error) {
-        print(v_error.v_operation);
+        string textValue2 = readTextAsync(pathValue, limitValue);
+        print(textValue2 == "");
+    } catch (FileError errorValue) {
+        print(errorValue.operationValue);
     }
 }
 
 void main() {
-    string v_text = readTextAsync("async-" + "input.txt", 5);
-    print(v_text);
+    string textValue2 = readTextAsync("async-" + "input.txt", 5);
+    print(textValue2);
     check("async-empty.txt", 0);
     check("async-input.txt", 4);
     check("async-input.txt", -1);
@@ -21,10 +21,10 @@ void main() {
     check(".", 32);
     check("", 32);
     print(readTextAsync("async-input.txt", 9223372036854775807));
-    string v_large = readTextAsync("async-large.txt");
-    print(v_large.byteLength());
-    print(v_large.codePointCount());
-    print(v_large == readTextAsync("async-large.txt", 8195));
+    string largeValue = readTextAsync("async-large.txt");
+    print(largeValue.byteLength());
+    print(largeValue.codePointCount());
+    print(largeValue == readTextAsync("async-large.txt", 8195));
     check("async-large.txt", 8194);
     print(readTextAsync("async-empty.txt") == "");
     print(readTextAsync("async-input.txt", 8));

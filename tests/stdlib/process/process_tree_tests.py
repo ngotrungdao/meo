@@ -41,21 +41,21 @@ SOURCE = """module app;
 import std.process as p;
 import std.console as io;
 void main() {
-    string v_mode = p.argumentAt(2) ?? "";
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add(p.argumentAt(1) ?? "");
-    s_args.add(v_mode);
+    string modeValue = p.argumentOr(2, "");
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add(p.argumentOr(1, ""));
+    argsOwner.add(modeValue);
     {
-        p.ChildProcess s_child = new p.ChildProcess(p.argumentAt(0) ?? "", w_args);
-        s_child.wait(p.StreamReady.Stdout, 8000);
-        if (v_mode == "exit") {
-            s_child.waitAsync(p.StreamReady.Exit, 8000);
-            io.print(s_child.exitCode() ?? -1);
-            io.print(s_child.exitCode() ?? -1);
+        own p.ChildProcess childOwner = new p.ChildProcess(p.argumentOr(0, ""), argsView);
+        childOwner.wait(p.StreamReady.Stdout, 8000);
+        if (modeValue == "exit") {
+            childOwner.waitAsync(p.StreamReady.Exit, 8000);
+            io.print(childOwner.exitCode());
+            io.print(childOwner.exitCode());
         }
         io.print("ready");
-        string v_release = io.readLine() ?? "";
+        io.LineResult releaseValue = io.readLine();
     }
     io.print("released");
 }

@@ -1,44 +1,44 @@
-extern "C" int64 mf_read(nativebuffer v_bytes, int64 v_capacity);
+extern "C" int64 mf_read(nativebuffer bytesValue, int64 capacityValue);
 extern "C" void mf_deny();
 extern "C" void mf_track();
 exception Unexpected {}
 void exercise() {
-    NativeBuffer s_data = new NativeBuffer(1048576);
-    NativeBuffer w_data = s_data;
-    int64 v_size = 0;
+    own NativeBuffer dataOwner = new NativeBuffer(1048576);
+    weak NativeBuffer dataView = dataOwner;
+    int64 sizeValue = 0;
     unsafe {
-        v_size = mf_read(s_data, s_data.count());
+        sizeValue = mf_read(dataOwner, dataOwner.count());
         mf_deny();
     }
-    try { Font s_fail = new Font(w_data, v_size); throw Unexpected(); }
-    catch (TextError v_open) { if (v_open.v_operation != "open") { throw v_open; } }
-    Font s_face = new Font(w_data, v_size);
-    Line s_first = new Line();
-    Line w_first = s_first;
-    s_face.render("abc سلام 123", 36, Direction.Auto, w_first);
+    try { own Font fail = new Font(dataView, sizeValue); throw Unexpected(); }
+    catch (TextError openValue) { if (openValue.operationValue != "open") { throw openValue; } }
+    own Font faceOwner = new Font(dataView, sizeValue);
+    own Line firstOwner = new Line();
+    weak Line firstView = &firstOwner;
+    faceOwner.render("abc سلام 123", 36, Direction.Auto, firstView);
     unsafe { mf_deny(); }
-    try { Line s_temp1 = new Line();
-    Line w_temp1 = s_temp1;
- s_face.render("abc", 24, Direction.Auto, w_temp1); throw Unexpected(); }
-    catch (TextError v_fail) { if (v_fail.v_code != -3) { throw v_fail; } }
-    s_face.copyPixels(w_first, w_data);
-    Line s_temp2 = new Line();
-    Line w_temp2 = s_temp2;
-    s_face.render("سلام", 24, Direction.Auto, w_temp2);
-    unsafe { v_size = mf_read(s_data, s_data.count()); }
-    s_face.fallback(w_data, v_size);
-    Page s_temp3 = new Page();
-    Page w_temp3 = s_temp3;
-    s_face.edit(Edit.Insert, "abc سلام", false, 0, 0, 20, 200, 96, w_data, w_temp3);
+    try { own Line temp1 = new Line();
+    weak Line temp1View = &temp1;
+ faceOwner.render("abc", 24, Direction.Auto, temp1View); throw Unexpected(); }
+    catch (TextError failValue) { if (failValue.codeValue != -3) { throw failValue; } }
+    faceOwner.copyPixels(firstView, dataView);
+    own Line temp2 = new Line();
+    weak Line temp2View = &temp2;
+    faceOwner.render("سلام", 24, Direction.Auto, temp2View);
+    unsafe { sizeValue = mf_read(dataOwner, dataOwner.count()); }
+    faceOwner.fallback(dataView, sizeValue);
+    own Page temp3 = new Page();
+    weak Page temp3View = &temp3;
+    faceOwner.edit(Edit.Insert, "abc سلام", false, 0, 0, 20, 200, 96, dataView, temp3View);
     unsafe { mf_deny(); }
-    try { Page s_temp4 = new Page();
-    Page w_temp4 = s_temp4;
- s_face.edit(Edit.Backspace, "", false, 0, 0, 20, 200, 96, w_data, w_temp4); throw Unexpected(); }
-    catch (TextError v_edit) { if (v_edit.v_code != -3) { rethrow; } }
-    if (s_face.value(false) != "abc سلام") { throw Unexpected(); }
-    NativeBuffer s_grid = new NativeBuffer(16 * 6 * 16 * 16 * 4);
-    NativeBuffer w_grid = s_grid;
-    s_face.grid(w_grid, 32, 95, 16);
+    try { own Page temp4 = new Page();
+    weak Page temp4View = &temp4;
+ faceOwner.edit(Edit.Backspace, "", false, 0, 0, 20, 200, 96, dataView, temp4View); throw Unexpected(); }
+    catch (TextError editValue) { if (editValue.codeValue != -3) { rethrow; } }
+    if (faceOwner.value(false) != "abc سلام") { throw Unexpected(); }
+    own NativeBuffer gridOwner = new NativeBuffer(16 * 6 * 16 * 16 * 4);
+    weak NativeBuffer gridView = gridOwner;
+    faceOwner.grid(gridView, 32, 95, 16);
 }
 void main() {
     unsafe { mf_track(); }

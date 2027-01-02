@@ -1,7 +1,7 @@
 alias Action = void Function();
 void safe() {}
 void pause() { yield(); }
-void run(Action v_job) { v_job(); }
+void run(Action jobValue) { jobValue(); }
 void main() {
     run(safe);
     try {} finally { run(pause); }

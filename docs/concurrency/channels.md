@@ -2,25 +2,27 @@
 
 > **Status:** current · **Authority:** concurrency rules · **Owner:** concurrency
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Use a concrete message record for explicit missing data. Prove delivery on the same immutable local before reading its payload. Empty, Closed and Expired never contain messages. The earlier examples below describe the Phase 47 baseline.
+
 ## Using channels
 
 ```meo
 // stdout: ready
 import std.console { print };
 void main() {
-    Channel<string> s_jobs = new Channel<string>(0, 1024);
-    Sender<string> v_tx = s_jobs.sender();
-    Receiver<string> v_rx = s_jobs.receiver();
-    Isolate<void> s_worker = isolate {
-        v_tx.send("ready");
+    own Channel<string> jobsOwner = new Channel<string>(0, 1024);
+    Sender<string> tx = jobsOwner.sender();
+    Receiver<string> rx = jobsOwner.receiver();
+    own Isolate<void> workerOwner = isolate {
+        tx.send("ready");
     };
-    final ReceiveResult<string> v_result = v_rx.receive();
-    if (v_result.status == ChannelStatus.Received) {
-        final string v_item = v_result.value;
-        print(v_item);
+    final ReceiveResult<string> resultValue = rx.receive();
+    if (resultValue.status == ChannelStatus.Received) {
+        final string itemValue = resultValue.value;
+        print(itemValue);
     }
-    await s_worker;
-    s_jobs.close();
+    await workerOwner;
+    jobsOwner.close();
 }
 ```
 
@@ -49,16 +51,22 @@ the outcome.
 | `Closed` | Sending has ended, or the closed channel has drained. |
 | `Expired` | No live owner exists for the endpoint. |
 
-Bind the result to an initialized `v_` local. The binding is immutable
+Bind the result to an initialized value local. The binding is immutable
 even when `final` is omitted. Check that same local's `status` against
 `ChannelStatus.Received` in an `if` or `switch` before reading `value`.
 For a record payload, call `receive()` or `tryReceive()` in a top-level
 function. The result contains the record even when only status is used.
 Methods can pass an endpoint to that function and consume a scalar result.
 The proof belongs to the same immutable local. Inside
-`if (v_result.status == ChannelStatus.Received)` or the corresponding
-`switch` arm, `v_result.value` is available. Checking another result or
+`if (resultValue.status == ChannelStatus.Received)` or the corresponding
+`switch` arm, `resultValue.value` is available. Checking another result or
 reading after the branches merge with an undelivered path fails analysis.
+
+Reading `rx.tryReceive().status` directly is allowed. Reading
+`rx.tryReceive().value` directly fails because a fresh receive has no proof.
+A local copy needs its own status check. Generic functions can take the
+checked payload when its type satisfies their constraints. The result
+wrapper itself cannot be a generic argument.
 
 A received `T?` can itself be null. `Empty` is specific to `tryReceive()`.
 `Closed` follows draining and `Expired` indicates loss of the owner.
@@ -69,9 +77,8 @@ mutable local. The old `receive(destination)` and `tryReceive(destination)`
 forms are rejected. Keep the wrapper local and copy an eligible payload
 before capture. Leaving scope releases any unread message.
 
-Send snapshots eligible primitive, enum, flags, string
-and nullable values. For a message with multiple fields declare a `record`.
-Its public `v_` fields can include nested records. Its `e_` collections
+Send snapshots eligible primitive, enum, flags and string values. For a message with multiple fields declare a `record`.
+Its public value fields can include nested records. Its `embed` collections
 are copied recursively. The entire message must be free of object
 references, endpoints, callables, exceptions and native handles. Snapshot
 allocation failure raises a runtime fault.
@@ -89,25 +96,25 @@ even though the sender clears its list before the receiver reads it.
 import std.console { print };
 
 record Batch {
-    string v_name;
-    List<int64> e_rows;
+    string nameValue;
+    embed List<int64> rows;
 }
 
 void main() {
-    Channel<Batch> s_batches = new Channel<Batch>(1, 65536);
-    Sender<Batch> v_tx = s_batches.sender();
-    Receiver<Batch> v_rx = s_batches.receiver();
-    Batch v_batch = Batch("scores", new List<int64>());
-    v_batch.e_rows?.add(42);
-    if (v_tx.send(v_batch) == ChannelStatus.Sent) {
-        v_batch.e_rows?.clear();
-        ReceiveResult<Batch> v_delivery = v_rx.receive();
-        if (v_delivery.status == ChannelStatus.Received) {
-            Batch v_result = v_delivery.value;
-            print(v_result.e_rows?.[0] ?? 0);
+    own Channel<Batch> batches = new Channel<Batch>(1, 65536);
+    Sender<Batch> tx = batches.sender();
+    Receiver<Batch> rx = batches.receiver();
+    Batch batch = Batch("scores", new List<int64>());
+    batch.rows?.add(42);
+    if (tx.send(batch) == ChannelStatus.Sent) {
+        batch.rows?.clear();
+        ReceiveResult<Batch> deliveryValue = rx.receive();
+        if (deliveryValue.status == ChannelStatus.Received) {
+            Batch resultValue = deliveryValue.value;
+            print(resultValue.rows?.[0] ?? 0);
         }
     }
-    s_batches.close();
+    batches.close();
 }
 ```
 

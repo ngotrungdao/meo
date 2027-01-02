@@ -1,24 +1,24 @@
 import std.console { print };
 class Counter {
-    int64 v_value;
+    int64 value;
 
-    constructor(int64 v_value) {
-        this.v_value = v_value;
+    constructor(int64 value) {
+        this.value = value;
     }
 }
 
 class Registry {
-    static int64 v_reads = 0;
-    static Counter s_counter = new Counter(42);
+    static int64 reads = 0;
+    static own Counter counter = new Counter(42);
 
     static int64 read() {
-        Registry.v_reads = Registry.v_reads + 1;
-        return Registry.s_counter.v_value;
+        Registry.reads = Registry.reads + 1;
+        return Registry.counter.value;
     }
 }
 
 void main() {
     print(Registry.read());
     print(Registry.read());
-    print(Registry.v_reads);
+    print(Registry.reads);
 }

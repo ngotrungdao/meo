@@ -1,5 +1,5 @@
-class Holder { List<int64> e_items; }
+class Holder { embed List<int64> itemsChild = new List<int64>(); }
 weak T empty<T : object>() { return null; }
 void main() {
-    for (int64 v_item in empty()?.e_items) {}
+    for (int64 itemValue in empty()?.itemsChild) {}
 }

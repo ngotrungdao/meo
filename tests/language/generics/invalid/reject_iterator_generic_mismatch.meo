@@ -1,2 +1,2 @@
-void inspect<T : value, S : iterable<T>>(S w_source) {}
-void main() { List<int64> s_list = new List<int64>(); inspect<string, List<int64>>(s_list); }
+void inspect<T : value, S : iterable<T>>(weak S sourceView) {}
+void main() { own List<int64> listOwner = new List<int64>(); inspect<string, List<int64>>(listOwner); }

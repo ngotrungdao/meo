@@ -40,23 +40,23 @@ def verify(compiler, root, sanitize):
     require(run(app / "build/debug" / ("captions" + compiler.suffix), cwd=app) == "42", "debug")
     print("PASS separate C provider, release and debug", flush=True)
     for declaration, diagnostic in (
-        ('record Unused { string v_text; }',
+        ('record Unused { string textValue2; }',
          "record 'Unused' must be used by a channel, C export or c_reply text row"),
-        ('record Generic<T : value> { T v_item; }', "records cannot be generic"),
-        ("class Holder { Label v_saved; }", "record 'Label' cannot be stored in a class field"),
-        ("class Holder { static Label? v_saved; }", "record 'Label' cannot be stored in a class field"),
-        ("class Holder { Map<int64, embed List<Label>> e_saved; }",
+        ('record Generic<T : value> { T itemValue; }', "records cannot be generic"),
+        ("class Holder { Label savedValue; }", "record 'Label' cannot be stored in a class field"),
+        ("class Holder { static Label? savedValue; }", "record 'Label' cannot be stored in a class field"),
+        ("class Holder { embed Map<int64, embed List<Label>> savedChild; }",
          "record 'Label' cannot be stored in a class field"),
-        ("T identity<T : value>(T v_arg) { return v_arg; } "
-         "Label apply(Label v_arg) { return identity<Label>(v_arg); }",
+        ("T identity<T : value>(T argValue) { return argValue; } "
+         "Label apply(Label argValue) { return identity<Label>(argValue); }",
          "record 'Label' cannot be used as a generic type argument"),
-        ("class Owner {} record Broken { Owner w_owner; } "
-         "void test() { Channel<Broken> s_rows = new Channel<Broken>(1, 64); }",
+        ("class Owner {} record Broken { weak Owner ownerView; } "
+         "void test() { own Channel<Broken> rowsOwner = new Channel<Broken>(1, 64); }",
          "no weak references"),
     ):
         rejected(compiler, app, path, source + "\n" + declaration + "\n", diagnostic)
-    for bad in ("string? v_detail", "int64 v_detail"):
-        rejected(compiler, app, path, source.replace("string v_detail", bad), "non-null string field")
+    for bad in ("string? detail", "int64 detail"):
+        rejected(compiler, app, path, source.replace("string detail", bad), "non-null string field")
     rejected(compiler, app, path, source.replace("copy List<Label>", "Label"), "pointer-free extern C")
     put(path, source)
     put(root / "raw.meo", source.split("\n", 1)[1])
@@ -80,7 +80,7 @@ def verify(compiler, root, sanitize):
     put(author.pkg / "VERSION", "1\n")
     spec = contracts()["lines"]["reply"]
     spec.update(inputs=["copy List<Label>"], limits=dict(bytes=168, entries=4),
-                text_records=dict(Label=["v_title", "v_detail"]))
+                text_records=dict(Label=["title", "detail"]))
     spec["text"]["limit"] = 168
     spec["snapshots"]["limit"] = 4
     functions = dict(labels=dict(reply=spec))
@@ -94,7 +94,7 @@ def verify(compiler, root, sanitize):
     client, lines = author.consumer(image)
     require(lines == ["42"], lines)
     before = tree(author.out), author.approved.read_bytes(), published(client)
-    for layout in ({"Label": []}, {"Label": ["v_x", "v_x"]}, {"Label": ["s_owner"]}, {"Missing": ["v_x"]}):
+    for layout in ({"Label": []}, {"Label": ["x", "x"]}, {"Label": ["_private"]}, {"Missing": ["x"]}):
         bad = deepcopy(functions)
         bad["labels"]["reply"]["text_records"] = layout
         author.review(bad, error="text record")

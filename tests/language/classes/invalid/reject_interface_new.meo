@@ -1,4 +1,4 @@
 interface Speaker { void speak(); }
 void main() {
-    Speaker s_speaker = new Speaker();
+    own Speaker speakerOwner = new Speaker();
 }

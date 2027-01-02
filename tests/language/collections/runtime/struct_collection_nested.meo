@@ -1,36 +1,36 @@
 import std.console { print };
 class Group {
-    Map<string, embed List<embed Set<string>>> e_groups;
-    List<weak Set<string>> e_views;
-    Map<weak Set<string>, weak Set<string>> e_links;
-    Set<weak Set<string>> e_watch;
+    embed Map<string, embed List<embed Set<string>>> groups = new Map<string, embed List<embed Set<string>>>();
+    embed List<weak Set<string>> views = new List<weak Set<string>>();
+    embed Map<weak Set<string>, weak Set<string>> linksChild = new Map<weak Set<string>, weak Set<string>>();
+    embed Set<weak Set<string>> watch = new Set<weak Set<string>>();
 }
 
 void main() {
-    Group s_a = new Group();
-    Group w_copySource_a = s_a;
-    s_a.e_groups = new Map<string, embed List<embed Set<string>>>();
-    s_a.e_views = new List<weak Set<string>>();
-    s_a.e_links = new Map<weak Set<string>, weak Set<string>>();
-    s_a.e_watch = new Set<weak Set<string>>();
-    s_a.e_groups?.insert("group", new List<embed Set<string>>());
-    s_a.e_groups?.["group"]?.add(new Set<string>());
-    Set<string> w_tags = s_a.e_groups?.["group"]?.[0];
-    w_tags?.add("red");
-    s_a.e_views?.add(w_tags);
-    s_a.e_links?.insert(w_tags, w_tags);
-    s_a.e_watch?.add(w_tags);
-    Group s_b = new Group.copy(w_copySource_a) ?? new Group();
-    Set<string> w_copy = s_b.e_groups?.["group"]?.[0];
-    print(w_copy?.contains("red") ?? false);
-    w_copy?.add("green");
-    print(s_b.e_views?.[0]?.count() ?? -1);
-    print(s_b.e_links?.containsKey(w_tags) ?? false);
-    print(s_b.e_watch?.contains(w_tags) ?? false);
-    s_a.e_groups?.clear();
-    print(w_tags == null && w_copy != null);
-    print(s_b.e_views?.isEmpty() ?? false);
-    print(s_b.e_links?.isEmpty() ?? false);
-    print(s_b.e_watch?.isEmpty() ?? false);
-    print(w_copy?.count() ?? -1);
+    own Group aOwner = new Group();
+    weak Group copySource_a = &aOwner;
+    aOwner.groups = new Map<string, embed List<embed Set<string>>>();
+    aOwner.views = new List<weak Set<string>>();
+    aOwner.linksChild = new Map<weak Set<string>, weak Set<string>>();
+    aOwner.watch = new Set<weak Set<string>>();
+    aOwner.groups?.insert("group", new List<embed Set<string>>());
+    aOwner.groups?.["group"]?.add(new Set<string>());
+    weak Set<string> tagsView = aOwner.groups?.["group"]?.[0];
+    tagsView?.add("red");
+    aOwner.views?.add(tagsView);
+    aOwner.linksChild?.insert(tagsView, tagsView);
+    aOwner.watch?.add(tagsView);
+    own Group bOwner = new Group.copy(copySource_a) ?? new Group();
+    weak Set<string> copyView = bOwner.groups?.["group"]?.[0];
+    print(copyView?.contains("red") ?? false);
+    copyView?.add("green");
+    print(bOwner.views?.[0]?.count() ?? -1);
+    print(bOwner.linksChild?.containsKey(tagsView) ?? false);
+    print(bOwner.watch?.contains(tagsView) ?? false);
+    aOwner.groups?.clear();
+    print(tagsView == null && copyView != null);
+    print(bOwner.views?.isEmpty() ?? false);
+    print(bOwner.linksChild?.isEmpty() ?? false);
+    print(bOwner.watch?.isEmpty() ?? false);
+    print(copyView?.count() ?? -1);
 }

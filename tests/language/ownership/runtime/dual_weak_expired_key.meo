@@ -1,8 +1,8 @@
 class Item {}
 void main() {
-    Map<weak Item, weak Item> s_map = new Map<weak Item, weak Item>();
-    Item s_value = new Item();
-    Item w_key;
-    { Item s_key = new Item(); w_key = s_key; }
-    s_map[w_key] = s_value;
+    own Map<weak Item, weak Item> map = new Map<weak Item, weak Item>();
+    own Item valueOwner = new Item();
+    weak Item keyView;
+    { own Item keyOwner = new Item(); keyView = &keyOwner; }
+    map[keyView] = &valueOwner;
 }

@@ -96,13 +96,13 @@ def receivers(root, compiler):
     published = PublishedProject(app, compiler, exe)
     source.write_text("""module receivers;
 void main() {
-    int64 v_count = 1;
-    Task<void> s_child = async {
-        v_count = 42;
+    int64 countValue = 1;
+    own Task<void> childOwner = async {
+        countValue = 42;
     };
 }
 """, encoding="utf-8")
-    published.reject("task capture", "cannot modify captured binding 'v_count'", 5)
+    published.reject("task capture", "cannot modify captured binding 'countValue'", 5)
     published.verify(expected)
     print("PASS method, callback and indexed receiver replacement, capture rejection and rollback", flush=True)
 

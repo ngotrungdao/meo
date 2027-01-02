@@ -134,10 +134,10 @@ def managed(compiler, pkg, folder):
         "test.meo", "program.c", cwd=folder)
     before = digest(folder / "program.c")
     for invalid, message in (
-            ("void take(NativeResource<mb_release_DemoTicket> w_item) { unsafe { "
-             "mb_DemoTicket_c_accept_(transfer w_item); } } void main() {}", "cannot transfer"),
-            ("void main() { unsafe { NativeResource s_src = new NativeResource(null, mb_release_DemoTicket); "
-             "mb_DemoTicket_c_newTicket_(1, s_src); mb_DemoTicket_c_accept_(s_src); } }",
+            ("void take(weak NativeResource<mb_release_DemoTicket> itemView) { unsafe { "
+             "mb_DemoTicket_c_accept_(transfer itemView); } } void main() {}", "cannot transfer"),
+            ("void main() { unsafe { own NativeResource srcOwner = new NativeResource(null, mb_release_DemoTicket); "
+             "mb_DemoTicket_c_newTicket_(1, srcOwner); mb_DemoTicket_c_accept_(srcOwner); } }",
              "requires explicit transfer")):
         put(folder / "reject.meo", (module / "bindings.meo").read_text().replace("module tokens;", "") + invalid)
         run(compiler, "--emit-c", "--c-header", pkg / "bindings.h", "--native-lib", folder / LIB,

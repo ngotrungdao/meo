@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** native contracts · **Owner:** native interoperability
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Do not change C pointer or struct layout when removing Meo value suffixes.
+
 ## Scoped pointers to C structs
 
 ```meo
@@ -12,20 +14,20 @@
 //           void move_point(struct CPoint *);
 //           struct CPoint translate_point(struct CPoint);
 extern "C" struct CPoint {
-    c_int v_x as "x";
-    int16 v_delta as "delta";
-    bool v_valid as "valid";
+    c_int xValue as "x";
+    int16 deltaValue as "delta";
+    bool valid as "valid";
 }
-extern "C" void read_point(c_in CPoint v_point);
-extern "C" void move_point(c_inout CPoint v_point);
-extern "C" CPoint translate_point(CPoint v_point);
+extern "C" void read_point(c_in CPoint pointValue);
+extern "C" void move_point(c_inout CPoint pointValue);
+extern "C" CPoint translate_point(CPoint pointValue);
 
 void main() {
-    CPoint v_point = CPoint(40, 2, true);
+    CPoint pointValue = CPoint(40, 2, true);
     unsafe {
-        move_point(v_point);
-        read_point(v_point);
-        CPoint v_copy = translate_point(v_point);
+        move_point(pointValue);
+        read_point(pointValue);
+        CPoint copyValue = translate_point(pointValue);
     }
 }
 ```
@@ -43,8 +45,8 @@ also be an already-defined `extern "C" struct`, embedded by value:
 ```meo
 // C header: struct Inner { int x; };
 //           struct Outer { struct Inner inner; };
-extern "C" struct Inner { c_int v_x as "x"; }
-extern "C" struct Outer { Inner v_inner as "inner"; }
+extern "C" struct Inner { c_int xValue as "x"; }
+extern "C" struct Outer { Inner innerValue as "inner"; }
 ```
 
 The corresponding C member must have the declared struct type, not merely
@@ -65,12 +67,12 @@ is preserved when converting the field to or from `NativeConstPtr`.
 ```meo
 // C header: struct TextView { const char *text; };
 extern "C" struct TextView {
-    cstring v_text as "text";
+    cstring textValue2 as "text";
 }
 ```
 
 To obtain an independent Meo string, call
-`v_view.v_text.copyUtf8Z(v_readableBytes)` inside `unsafe`. The positive
+`view.textValue2.copyUtf8Z(readableBytes)` inside `unsafe`. The positive
 bound must be the actual readable byte extent, including the terminating NUL;
 the bytes must remain readable and unchanged during the copy. A null pointer
 or invalid bound/UTF-8 sequence follows the `NativeStringError` behavior
@@ -84,11 +86,11 @@ class or struct fields.
 // requires: matching C header and native provider
 // C header: struct Handles { void *mutable_value; const void *readonly_value; };
 extern "C" struct Handles {
-    NativePtr v_mutable as "mutable_value";
-    NativeConstPtr v_readonly as "readonly_value";
+    NativePtr mutable as "mutable_value";
+    NativeConstPtr readonly as "readonly_value";
 }
 void main() {
-    Handles v_handles = Handles(null, null);
+    Handles handles = Handles(null, null);
 }
 ```
 
@@ -102,15 +104,15 @@ byte extent must be representable on the target. Use one dimension only.
 // requires: matching C header and native provider
 // C header declares struct Packet { uint8_t bytes[4]; int slots[3]; };
 extern "C" struct Packet {
-    uint8[4] v_bytes as "bytes";
-    c_int[3] v_slots as "slots";
+    uint8[4] bytesValue as "bytes";
+    c_int[3] slotsValue as "slots";
 }
 void main() {
-    Packet v_packet = Packet();
-    v_packet.v_slots[2] = 42;
-    Packet v_copy = v_packet;
-    v_copy.v_slots[2] = 7;
-    print(v_packet.v_slots[2]); // 42
+    Packet packetValue = Packet();
+    packetValue.slotsValue[2] = 42;
+    Packet copyValue = packetValue;
+    copyValue.slotsValue[2] = 7;
+    print(packetValue.slotsValue[2]); // 42
 }
 ```
 
@@ -198,22 +200,22 @@ must use `const int32_t *` and `uint32_t *` respectively:
 
 ```meo
 // requires: matching C header and native provider
-extern "C" void read_count(c_in int32 v_count);
-extern "C" void update_scalar(c_inout char4 v_scalar);
+extern "C" void read_count(c_in int32 countValue);
+extern "C" void update_scalar(c_inout char4 scalarValue);
 // C header: void update_count(int *); void update_flag(_Bool *);
-extern "C" void update_count(c_inout c_int v_count);
-extern "C" void update_flag(c_inout bool v_flag);
+extern "C" void update_count(c_inout c_int countValue);
+extern "C" void update_flag(c_inout bool flagValue);
 
 void main() {
-    int32 v_count = 4;
-    int64 v_native_count = 4;
-    bool v_flag = true;
-    char4 v_scalar = 'a';
+    int32 countValue = 4;
+    int64 native_count = 4;
+    bool flagValue = true;
+    char4 scalarValue = 'a';
     unsafe {
-        read_count(v_count);
-        update_scalar(v_scalar);
-        update_count(v_native_count);
-        update_flag(v_flag);
+        read_count(countValue);
+        update_scalar(scalarValue);
+        update_count(native_count);
+        update_flag(flagValue);
     }
 }
 ```
@@ -229,8 +231,7 @@ does not permit passing a nullable local to a non-null parameter. Fixed-width in
 and `char4` non-null borrows pass the actual local address without a copy.
 `bool` and C integer aliases instead use exact-C-type staging locals: `bool`
 borrows require a Meo `bool` local, signed aliases (including `c_char`)
-require `int64`, and unsigned aliases require `uint64`. For nullable aliases,
-the corresponding local can also be nullable `int64?` or `uint64?`. The alias itself is
+require `int64`, and unsigned aliases require `uint64`. Pointer nullability belongs to the native declaration. The alias itself is
 not a Meo local type. Unlike by-value unsigned arguments, signed `int64`
 locals are not accepted for unsigned alias borrows.
 
@@ -250,10 +251,8 @@ side effects are not rolled back. Existing wider-target conversion limitations
 above also apply to staged aliases; no real wider-than-64-bit target is supported.
 
 Nullable parameters have the same exact C pointee type and const qualification
-as their non-null counterparts. An absent nullable local is passed as `NULL`;
-`c_inout` does not use pointer nullness to copy back or make the Meo value
-present. Present nullable values use call-scoped exact-C-type storage so
-mutations cannot change their presence bit. Repeated nullable borrows of one
+as their non-null counterparts. An explicit `null` passes `NULL` where the
+native parameter allows it. Repeated nullable borrows of one
 local with the same native pointee type share one address, including mixed
 `c_in`/`c_inout` uses. A non-null local may be borrowed simultaneously by
 nullable and non-null parameters of the same native pointee type, preserving
@@ -293,18 +292,14 @@ import std.console { print };
 extern "C" const c_borrow c_int find_count();
 void main() {
     unsafe {
-        int64? v_count = find_count();
-        print(v_count ?? 0);
+        int64 countValue = find_count() ?? 0;
+        print(countValue);
     }
 }
 ```
 
 The call requires `unsafe` and the supplied header must match the exact
-pointee type and qualification. C `NULL` becomes Meo `null`; otherwise Meo
-immediately copies one scalar into `T?`, so a real zero is present, not null.
-Aliases produce `int64?` or `uint64?` according to the alias table, with
-checked native conversion; they are not Meo value types. Do not write `?` in
-the `c_borrow` declaration. An invalid `char4` uses the fatal cleanup and
+pointee type and qualification. A C null pointer skips the scalar read. Use `??` or `?? throw` to resolve the result. A real zero bypasses the fallback. Native conversion remains checked. Omit `?` in the `c_borrow` declaration. An invalid `char4` uses the fatal cleanup and
 library context-poisoning behavior described above.
 
 The pointer is not exposed to Meo, freed, or transferred. Use provider-owned
@@ -337,7 +332,7 @@ An incomplete C tag may be declared for pointer-only use:
 extern "C" struct Handle;
 extern "C" c_ptr Handle lookup_handle();
 extern "C" const c_ptr Handle lookup_const_handle();
-extern "C" c_int use_handle(c_ptr Handle v_handle);
+extern "C" c_int use_handle(c_ptr Handle handleValue);
 ```
 
 `extern "C" struct Handle;` describes a C `struct Handle;` declaration, not a
@@ -367,18 +362,18 @@ selected by `c_in` versus `c_inout`, independently of the inner pointee's
 
 ```meo
 // requires: matching C header and native provider
-extern "C" c_int read_slot(c_in const c_ptr c_int v_slot);
-extern "C" void replace_slot(c_inout c_ptr c_int v_slot);
-extern "C" void replace_const_slot(c_inout const c_ptr c_int v_slot);
-extern "C" void replace_nullable_slot(c_inout c_ptr c_int? v_slot);
+extern "C" c_int read_slot(c_in const c_ptr c_int slotValue);
+extern "C" void replace_slot(c_inout c_ptr c_int slotValue);
+extern "C" void replace_const_slot(c_inout const c_ptr c_int slotValue);
+extern "C" void replace_nullable_slot(c_inout c_ptr c_int? slotValue);
 
 void main() {
     unsafe {
-        NativePtr v_slot = null;
-        NativeConstPtr v_constSlot = null;
-        read_slot(v_constSlot);     // non-NULL outer slot; inner const T * is NULL
-        replace_slot(v_slot);       // C may replace the inner pointer
-        replace_const_slot(v_constSlot);
+        NativePtr slotValue = null;
+        NativeConstPtr constSlot = null;
+        read_slot(constSlot);     // non-NULL outer slot; inner const T * is NULL
+        replace_slot(slotValue);       // C may replace the inner pointer
+        replace_const_slot(constSlot);
         replace_nullable_slot(null); // NULL outer pointer is allowed here
     }
 }
@@ -408,9 +403,9 @@ any required release remain the caller's responsibility.
 ## Scalar copyback
 
 For an ordinary imported `c_inout int64` parameter, pass a mutable
-`int64 v_number` local. A literal, computed expression, indexed element
+`int64 numberValue` local. A literal, computed expression, indexed element
 or record field has no eligible local storage. Removing `final` from a
-record does not make `v_row.v_id` a local. Instead copy the number to a
+record does not make `rowValue.idValue` a local. Instead copy the number to a
 mutable local, call C and explicitly assign the result back only when the
 field is writable and the provider's contract permits it. A matching
 read-only `c_in` parameter can borrow a final scalar local.

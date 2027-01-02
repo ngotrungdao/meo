@@ -4,149 +4,149 @@ import std.text;
 import std.builder;
 import std.paths;
 
-void clangChildren(json.Document w_doc, json.Node w_node, string v_kind, List<weak json.Node> w_out) {
-    json.Node w_children = w_doc?.child(w_node, "inner");
-    if (w_children == null) { return; }
-    json.Node w_list = nodeOr(w_children, w_node);
-    json.Node w_it = w_doc?.first(w_list);
-    while (w_it != null) {
-        json.Node w_entry = w_it;
-        string v_tag = property(w_doc, w_entry, "kind");
-        if (v_tag == v_kind || (v_kind == "*Type" && v_tag.endsWith("Type"))) { w_out?.add(w_entry); }
-        w_it = w_doc?.next(w_list,w_entry);
+void clangChildren(weak json.Document doc, weak json.Node nodeView, string kindValue, weak List<weak json.Node> outView) {
+    weak json.Node children = doc?.child(nodeView, "inner");
+    if (children == null) { return; }
+    weak json.Node listView = nodeOr(children, nodeView);
+    weak json.Node itView = doc?.first(listView);
+    while (itView != null) {
+        weak json.Node entryView = itView;
+        string tagValue = property(doc, entryView, "kind");
+        if (tagValue == kindValue || (kindValue == "*Type" && tagValue.endsWith("Type"))) { outView?.add(entryView); }
+        itView = doc?.next(listView,entryView);
     }
 }
 
-string typeSpelling(json.Document w_doc, json.Node w_node) {
-    return property(w_doc,field(w_doc,w_node,"type"),"qualType");
+string typeSpelling(weak json.Document doc, weak json.Node nodeView) {
+    return property(doc,field(doc,nodeView,"type"),"qualType");
 }
 
-string clangType(json.Document w_doc, json.Node w_node, int64 v_depth) {
-    if (v_depth > 100) { throw ReviewError("type nesting exceeds document limit"); }
-    string v_type = typeSpelling(w_doc,w_node);
-    List<string> s_names = new List<string>();
-    List<string> s_qualifiers = new List<string>();
-    List<string> s_bounds = new List<string>();
-    int64 v_pointers = 0;
-    string v_extra = "";
+string clangType(weak json.Document doc, weak json.Node nodeView, int64 depthValue) {
+    if (depthValue > 100) { throw ReviewError("type nesting exceeds document limit"); }
+    string typeValue = typeSpelling(doc,nodeView);
+    own List<string> namesOwner = new List<string>();
+    own List<string> qualifiersOwner = new List<string>();
+    own List<string> boundsOwner = new List<string>();
+    int64 pointers = 0;
+    string extraValue = "";
     while (true) {
-        string v_kind = property(w_doc,w_node,"kind");
-        string v_text = typeSpelling(w_doc,w_node);
-        List<weak json.Node> s_nested = new List<weak json.Node>();
-        List<weak json.Node> w_nested = s_nested;
-        clangChildren(w_doc,w_node,"*Type",w_nested);
-        if (v_kind == "TypedefType") { s_names.add(part(w_doc,field(w_doc,w_node,"decl"),"name")); }
-        else if (v_kind == "QualType") {
-            s_qualifiers.add("{\"depth\":" + v_pointers.toString() + ",\"qualifiers\":" + part(w_doc,w_node,"qualifiers") + "}");
-        } else if (v_kind == "PointerType") { v_pointers = v_pointers + 1; }
-        else if (v_kind == "ConstantArrayType" || v_kind == "IncompleteArrayType" || v_kind == "VariableArrayType") {
-            s_bounds.add(part(w_doc,w_node,"size"));
-        } else if ((v_kind == "DecayedType" || v_kind == "AdjustedType") && s_nested.count() == 2) {
-            v_extra = v_extra + ",\"declared\":" + clangType(w_doc,s_nested[0],v_depth+1) +
-                ",\"adjusted\":" + quoted(typeSpelling(w_doc,s_nested[1]));
-        } else if (v_kind == "FunctionProtoType" || v_kind == "FunctionNoProtoType") {
-            if (s_nested.count() == 0) { throw ReviewError("missing function result"); }
-            List<string> s_params = new List<string>();
-            int64 v_i = 1;
-            while (v_i < s_nested.count()) {
-                s_params.add(clangType(w_doc,s_nested[v_i],v_depth+1));
-                v_i = v_i + 1;
+        string kindValue = property(doc,nodeView,"kind");
+        string textValue2 = typeSpelling(doc,nodeView);
+        own List<weak json.Node> nestedOwner = new List<weak json.Node>();
+        weak List<weak json.Node> nested = &nestedOwner;
+        clangChildren(doc,nodeView,"*Type",nested);
+        if (kindValue == "TypedefType") { namesOwner.add(part(doc,field(doc,nodeView,"decl"),"name")); }
+        else if (kindValue == "QualType") {
+            qualifiersOwner.add("{\"depth\":" + pointers.toString() + ",\"qualifiers\":" + part(doc,nodeView,"qualifiers") + "}");
+        } else if (kindValue == "PointerType") { pointers = pointers + 1; }
+        else if (kindValue == "ConstantArrayType" || kindValue == "IncompleteArrayType" || kindValue == "VariableArrayType") {
+            boundsOwner.add(part(doc,nodeView,"size"));
+        } else if ((kindValue == "DecayedType" || kindValue == "AdjustedType") && nestedOwner.count() == 2) {
+            extraValue = extraValue + ",\"declared\":" + clangType(doc,nestedOwner[0],depthValue+1) +
+                ",\"adjusted\":" + quoted(typeSpelling(doc,nestedOwner[1]));
+        } else if (kindValue == "FunctionProtoType" || kindValue == "FunctionNoProtoType") {
+            if (nestedOwner.count() == 0) { throw ReviewError("missing function result"); }
+            own List<string> paramsOwner = new List<string>();
+            int64 iValue = 1;
+            while (iValue < nestedOwner.count()) {
+                paramsOwner.add(clangType(doc,nestedOwner[iValue],depthValue+1));
+                iValue = iValue + 1;
             }
-            string v_cc = property(w_doc,w_node,"cc");
-            if (v_cc == "") { v_cc = "unknown"; }
-            string v_proto = "false";
-            if (v_kind == "FunctionProtoType") { v_proto = "true"; }
-            string v_variadic = "false";
-            if (part(w_doc,w_node,"variadic") == "true") { v_variadic = "true"; }
-            v_extra = v_extra + ",\"function\":{\"convention\":" + quoted(v_cc) + ",\"prototype\":" + v_proto +
-                ",\"variadic\":" + v_variadic + ",\"result\":" + clangType(w_doc,s_nested[0],v_depth+1) +
-                ",\"parameters\":[" + s_params.join(",") + "]}";
+            string ccValue = property(doc,nodeView,"cc");
+            if (ccValue == "") { ccValue = "unknown"; }
+            string proto = "false";
+            if (kindValue == "FunctionProtoType") { proto = "true"; }
+            string variadicValue = "false";
+            if (part(doc,nodeView,"variadic") == "true") { variadicValue = "true"; }
+            extraValue = extraValue + ",\"function\":{\"convention\":" + quoted(ccValue) + ",\"prototype\":" + proto +
+                ",\"variadic\":" + variadicValue + ",\"result\":" + clangType(doc,nestedOwner[0],depthValue+1) +
+                ",\"parameters\":[" + paramsOwner.join(",") + "]}";
             break;
-        } else if (v_kind == "RecordType" || v_kind == "EnumType") {
-            v_extra = v_extra + ",\"tag\":" + quoted(v_text) + ",\"tag_kind\":" + quoted(v_kind);
+        } else if (kindValue == "RecordType" || kindValue == "EnumType") {
+            extraValue = extraValue + ",\"tag\":" + quoted(textValue2) + ",\"tag_kind\":" + quoted(kindValue);
             break;
-        } else if (v_kind == "BuiltinType") {
-            v_extra = v_extra + ",\"base\":" + quoted(v_text);
-            string v_rank = v_text.trimPrefix("unsigned ").trimPrefix("signed ");
-            if (v_rank == "char" || v_rank == "short" || v_rank == "int" || v_rank == "long" || v_rank == "long long" || v_text == "_Bool") {
-                v_extra = v_extra + ",\"integer_rank\":" + quoted(v_rank);
+        } else if (kindValue == "BuiltinType") {
+            extraValue = extraValue + ",\"base\":" + quoted(textValue2);
+            string rankValue = textValue2.trimPrefix("unsigned ").trimPrefix("signed ");
+            if (rankValue == "char" || rankValue == "short" || rankValue == "int" || rankValue == "long" || rankValue == "long long" || textValue2 == "_Bool") {
+                extraValue = extraValue + ",\"integer_rank\":" + quoted(rankValue);
             }
             break;
-        } else if (v_kind != "ElaboratedType" && v_kind != "ParenType" && v_kind != "TypeOfExprType" &&
-            v_kind != "TypeOfType" && v_kind != "AttributedType" && v_kind != "MacroQualifiedType") {
-            v_extra = v_extra + ",\"unresolved\":" + quoted(v_kind);
+        } else if (kindValue != "ElaboratedType" && kindValue != "ParenType" && kindValue != "TypeOfExprType" &&
+            kindValue != "TypeOfType" && kindValue != "AttributedType" && kindValue != "MacroQualifiedType") {
+            extraValue = extraValue + ",\"unresolved\":" + quoted(kindValue);
             break;
         }
-        if (s_nested.count() == 0) {
-            v_extra = v_extra + ",\"unresolved\":" + quoted(v_kind);
+        if (nestedOwner.count() == 0) {
+            extraValue = extraValue + ",\"unresolved\":" + quoted(kindValue);
             break;
         }
-        w_node = s_nested[s_nested.count()-1];
+        nodeView = nestedOwner[nestedOwner.count()-1];
     }
-    return "{\"spelling\":" + quoted(v_type) + ",\"typedefs\":[" + s_names.join(",") + "],\"pointer_depth\":" + v_pointers.toString() +
-        ",\"qualifiers\":[" + s_qualifiers.join(",") + "],\"array_bounds\":[" + s_bounds.join(",") + "]" + v_extra + "}";
+    return "{\"spelling\":" + quoted(typeValue) + ",\"typedefs\":[" + namesOwner.join(",") + "],\"pointer_depth\":" + pointers.toString() +
+        ",\"qualifiers\":[" + qualifiersOwner.join(",") + "],\"array_bounds\":[" + boundsOwner.join(",") + "]" + extraValue + "}";
 }
 
-void probeTypes(NativeBuffer w_stdout, NativeBuffer w_stderr,
-    Toolchain w_tool, List<string> w_args, List<embed Option> w_probes, Map<string,string> w_facts, string v_depFile) {
-    if (w_probes?.count() == 0) { return; }
-    List<string> s_flags = new List<string>();
-    List<string> w_flags = s_flags;
-    for (string v_flag in w_args) { s_flags.add(v_flag); }
-    dependencyOutput(w_flags, v_depFile);
-    s_flags.add("-Wno-deprecated-declarations"); s_flags.add("-fsyntax-only");
-    s_flags.add("-Xclang"); s_flags.add("-ast-dump=json"); s_flags.add("-Xclang"); s_flags.add("-ast-dump-filter");
-    s_flags.add("-Xclang"); s_flags.add("__meo_discover_"); s_flags.add("-");
-    builder.Builder s_source = new builder.Builder(v_documentLimit);
-    int64 v_number = 0;
-    for (Option w_probe in w_probes) {
-        string v_id = "__meo_discover_" + v_number.toString();
-        if ((w_probe?.v_value ?? throw ReviewError("expired Option")).startsWith("[")) { s_source.append("typedef int " + v_id + (w_probe?.v_value ?? throw ReviewError("expired Option")) + ";\n"); }
-        else { s_source.append("typedef " + (w_probe?.v_value ?? throw ReviewError("expired Option")) + " " + v_id + ";\n"); }
-        v_number = v_number + 1;
+void probeTypes(weak NativeBuffer stdout, weak NativeBuffer stderr,
+    weak Toolchain toolView, weak List<string> argsView, weak List<embed Option> probesView, weak Map<string,string> factsView, string depFile) {
+    if ((probesView?.count() ?? throw ReviewError("expired input")) == 0) { return; }
+    own List<string> flagsOwner = new List<string>();
+    weak List<string> flagsView = &flagsOwner;
+    for (string flagValue in argsView) { flagsOwner.add(flagValue); }
+    dependencyOutput(flagsView, depFile);
+    flagsOwner.add("-Wno-deprecated-declarations"); flagsOwner.add("-fsyntax-only");
+    flagsOwner.add("-Xclang"); flagsOwner.add("-ast-dump=json"); flagsOwner.add("-Xclang"); flagsOwner.add("-ast-dump-filter");
+    flagsOwner.add("-Xclang"); flagsOwner.add("__meo_discover_"); flagsOwner.add("-");
+    own builder.Builder sourceOwner = new builder.Builder(documentLimit);
+    int64 numberValue = 0;
+    for (weak Option probeView in probesView) {
+        string idValue = "__meo_discover_" + numberValue.toString();
+        if ((probeView?.valueData ?? throw ReviewError("expired Option")).startsWith("[")) { sourceOwner.append("typedef int " + idValue + (probeView?.valueData ?? throw ReviewError("expired Option")) + ";\n"); }
+        else { sourceOwner.append("typedef " + (probeView?.valueData ?? throw ReviewError("expired Option")) + " " + idValue + ";\n"); }
+        numberValue = numberValue + 1;
     }
-    string v_data = cToolUsing(w_stdout, w_stderr, w_tool?.v_compiler ?? "",w_tool?.v_root ?? "",w_flags,s_source.snapshot());
-    NativeBuffer s_bytes = new NativeBuffer(v_data.byteLength());
-    NativeBuffer w_bytes = s_bytes;
-    int64 v_end = text.encodeUtf8(v_data,w_bytes,0);
-    int64 v_at = 0;
-    v_number = 0;
-    for (Option w_request in w_probes) {
-        v_at = clangSpace(w_bytes,v_at,v_end);
-        int64 v_next = clangRootEnd(w_bytes,v_at,v_end);
-        json.Document s_root = new json.Document(text.decodeUtf8(w_bytes,v_at,v_next-v_at),v_outputLimit,v_outputLimit,100);
-        json.Document w_root = s_root;
-        json.Node w_top = s_root.root();
-        if (property(w_root,w_top,"kind") != "TypedefDecl" || property(w_root,w_top,"name") != "__meo_discover_" + v_number.toString()) {
-            throw ReviewError("unexpected Clang type probe for " + (w_request?.v_key ?? throw ReviewError("expired Option")));
+    string dataValue = cToolUsing(stdout, stderr, toolView?.compilerValue ?? "",toolView?.rootValue ?? "",flagsView,sourceOwner.snapshot());
+    own NativeBuffer bytesOwner = new NativeBuffer(dataValue.byteLength());
+    weak NativeBuffer bytesView = bytesOwner;
+    int64 endValue = text.encodeUtf8(dataValue,bytesView,0);
+    int64 atValue = 0;
+    numberValue = 0;
+    for (weak Option requestView in probesView) {
+        atValue = clangSpace(bytesView,atValue,endValue);
+        int64 nextValue = clangRootEnd(bytesView,atValue,endValue);
+        own json.Document rootOwner = new json.Document(text.decodeUtf8(bytesView,atValue,nextValue-atValue),outputLimit,outputLimit,100);
+        weak json.Document rootView = &rootOwner;
+        weak json.Node topView = rootOwner.root();
+        if (property(rootView,topView,"kind") != "TypedefDecl" || property(rootView,topView,"name") != "__meo_discover_" + numberValue.toString()) {
+            throw ReviewError("unexpected Clang type probe for " + (requestView?.keyValue ?? throw ReviewError("expired Option")));
         }
-        List<weak json.Node> s_outer = new List<weak json.Node>();
-        List<weak json.Node> w_outer = s_outer;
-        clangChildren(w_root,w_top,"*Type",w_outer);
-        if (s_outer.count() != 1) { throw ReviewError("ambiguous Clang type probe"); }
-        if ((w_request?.v_value ?? throw ReviewError("expired Option")).startsWith("[")) {
-            int64 v_value = property(w_root,s_outer[0],"size").tryParseInt64() ?? throw ReviewError("missing measurement");
-            w_facts?.insert((w_request?.v_key ?? throw ReviewError("expired Option")), (v_value-1).toString());
+        own List<weak json.Node> outerOwner = new List<weak json.Node>();
+        weak List<weak json.Node> outerView = &outerOwner;
+        clangChildren(rootView,topView,"*Type",outerView);
+        if (outerOwner.count() != 1) { throw ReviewError("ambiguous Clang type probe"); }
+        if ((requestView?.valueData ?? throw ReviewError("expired Option")).startsWith("[")) {
+            int64 valueData = requiredNumber(property(rootView,outerOwner[0],"size"), "missing measurement");
+            factsView?.insert((requestView?.keyValue ?? throw ReviewError("expired Option")), (valueData-1).toString());
         } else {
-            List<weak json.Node> s_values = new List<weak json.Node>();
-            List<weak json.Node> w_values = s_values;
-            clangChildren(w_root,s_outer[0],"*Type",w_values);
-            if (s_values.count() == 0) { throw ReviewError("missing Clang type probe"); }
-            w_facts?.insert((w_request?.v_key ?? throw ReviewError("expired Option")), clangType(w_root,s_values[s_values.count()-1],0));
+            own List<weak json.Node> valuesOwner = new List<weak json.Node>();
+            weak List<weak json.Node> values = &valuesOwner;
+            clangChildren(rootView,outerOwner[0],"*Type",values);
+            if (valuesOwner.count() == 0) { throw ReviewError("missing Clang type probe"); }
+            factsView?.insert((requestView?.keyValue ?? throw ReviewError("expired Option")), clangType(rootView,valuesOwner[valuesOwner.count()-1],0));
         }
-        v_at = v_next;
-        v_number = v_number + 1;
+        atValue = nextValue;
+        numberValue = numberValue + 1;
     }
-    if (clangSpace(w_bytes,v_at,v_end) != v_end) { throw ReviewError("ambiguous Clang type probe"); }
+    if (clangSpace(bytesView,atValue,endValue) != endValue) { throw ReviewError("ambiguous Clang type probe"); }
 }
 
-string typeReason(json.Document w_tree, json.Node w_node, string v_part) {
-    if (w_tree?.child(w_node,"function") != null) { return v_part + " requires callback lifetime review"; }
-    if (part(w_tree,w_node,"pointer_depth") != "0") { return v_part + " requires pointer ownership and lifetime review"; }
-    if (w_tree?.child(w_node,"tag") != null) { return v_part + " requires " + property(w_tree,w_node,"tag") + " ABI review"; }
+string typeReason(weak json.Document treeView, weak json.Node nodeView, string partValue) {
+    if (treeView?.child(nodeView,"function") != null) { return partValue + " requires callback lifetime review"; }
+    if (part(treeView,nodeView,"pointer_depth") != "0") { return partValue + " requires pointer ownership and lifetime review"; }
+    if (treeView?.child(nodeView,"tag") != null) { return partValue + " requires " + property(treeView,nodeView,"tag") + " ABI review"; }
     return "";
 }
 
-string extendedObject(string v_data, string v_members) {
-    return v_data.slice(0,v_data.lastIndexOf("}")) + "," + v_members + "}";
+string extendedObject(string dataValue, string members) {
+    return dataValue.slice(0,dataValue.lastIndexOf("}")) + "," + members + "}";
 }

@@ -1,31 +1,31 @@
 module ordinary;
 public int64 exercise() { unsafe {
-    NativeResource s_item = new NativeResource(null, mb_release_MEOReference);
-    NativeResource s_copy = new NativeResource(null, mb_release_MEOReference);
-    if (mb_MEOReference_c_newWithValue_(21, s_item) != 0 || !s_item.isOpen()) { return -1; }
-    MbAnswer v_constant = mb_MEOReference_c_defaultValue();
-    MbAnswer v_read = mb_MEOReference_i_value(s_item);
-    MbAnswer v_status = mb_MEOReference_i_setValue_(s_item, 41);
-    MbAnswer v_sum = mb_MEOReference_i_add_to_(s_item, -1, 43);
-    MbAnswer v_yes = mb_MEOReference_i_matchesNumber_(s_item, 41);
-    MbAnswer v_no = mb_MEOReference_i_matchesNumber_(s_item, -1);
-    MbAnswer v_scale = mb_MEOReference_i_scale_by_(s_item, (1.625).toFloat32(), 2.0);
-    MbAnswer v_full = mb_MEOReference_i_firstByte_(s_item, true, 255);
-    MbAnswer v_empty = mb_MEOReference_i_firstByte_(s_item, false, 0);
-    MbAnswer v_same = mb_MEOReference_i_maybe_(s_item, true);
-    MbAnswer v_null = mb_MEOReference_i_maybe_(s_item, false);
-    if (v_constant.v_status != 0 || v_read.v_status != 0 || v_status.v_status != 0 ||
-        v_sum.v_status != 0 || v_yes.v_status != 0 || v_no.v_status != 0 || v_scale.v_status != 0 ||
-        v_full.v_status != 0 || v_empty.v_status != 0 || v_same.v_status != 0 || v_null.v_status != 0 ||
-        v_read.v_integer != 21 || v_constant.v_integer != 21 || v_sum.v_integer != 42 ||
-        v_yes.v_integer != 1 || v_no.v_integer != 0 || v_scale.v_real != 3.25 ||
-        v_full.v_integer != 255 || v_empty.v_integer != -1 || v_same.v_integer != 1 || v_null.v_integer != 0) {
+    own NativeResource itemOwner = new NativeResource(null, mb_release_MEOReference);
+    own NativeResource copyOwner = new NativeResource(null, mb_release_MEOReference);
+    if (mb_MEOReference_c_newWithValue_(21, itemOwner) != 0 || !itemOwner.isOpen()) { return -1; }
+    MbAnswer constant = mb_MEOReference_c_defaultValue();
+    MbAnswer readValue = mb_MEOReference_i_value(itemOwner);
+    MbAnswer statusValue = mb_MEOReference_i_setValue_(itemOwner, 41);
+    MbAnswer sumValue = mb_MEOReference_i_add_to_(itemOwner, -1, 43);
+    MbAnswer yes = mb_MEOReference_i_matchesNumber_(itemOwner, 41);
+    MbAnswer noValue = mb_MEOReference_i_matchesNumber_(itemOwner, -1);
+    MbAnswer scaleValue = mb_MEOReference_i_scale_by_(itemOwner, (1.625).toFloat32(), 2.0);
+    MbAnswer full = mb_MEOReference_i_firstByte_(itemOwner, true, 255);
+    MbAnswer emptyValue = mb_MEOReference_i_firstByte_(itemOwner, false, 0);
+    MbAnswer sameValue = mb_MEOReference_i_maybe_(itemOwner, true);
+    MbAnswer nullValue = mb_MEOReference_i_maybe_(itemOwner, false);
+    if (constant.statusValue != 0 || readValue.statusValue != 0 || statusValue.statusValue != 0 ||
+        sumValue.statusValue != 0 || yes.statusValue != 0 || noValue.statusValue != 0 || scaleValue.statusValue != 0 ||
+        full.statusValue != 0 || emptyValue.statusValue != 0 || sameValue.statusValue != 0 || nullValue.statusValue != 0 ||
+        readValue.integerValue != 21 || constant.integerValue != 21 || sumValue.integerValue != 42 ||
+        yes.integerValue != 1 || noValue.integerValue != 0 || scaleValue.realValue != 3.25 ||
+        full.integerValue != 255 || emptyValue.integerValue != -1 || sameValue.integerValue != 1 || nullValue.integerValue != 0) {
         return -2;
     }
-    if (mb_MEOReference_i_copy(s_item, s_copy) != 0 || !s_copy.isOpen()) { return -3; }
-    v_status = mb_MEOReference_i_setValue_(s_item, 99);
-    s_item.close();
-    MbAnswer v_result = mb_MEOReference_i_value(s_copy);
-    if (v_status.v_status != 0 || v_result.v_status != 0) { return -4; }
-    return v_result.v_integer;
+    if (mb_MEOReference_i_copy(itemOwner, copyOwner) != 0 || !copyOwner.isOpen()) { return -3; }
+    statusValue = mb_MEOReference_i_setValue_(itemOwner, 99);
+    itemOwner.close();
+    MbAnswer resultValue = mb_MEOReference_i_value(copyOwner);
+    if (statusValue.statusValue != 0 || resultValue.statusValue != 0) { return -4; }
+    return resultValue.integerValue;
 } }

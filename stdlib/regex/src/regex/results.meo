@@ -3,67 +3,67 @@ module regex;
 // Results keep a string value, group names and coordinates, never a weak
 // link to the pattern or to a search workspace.
 public class Results {
-    final string _v_input;
-    List<string> _e_names;
-    List<embed Span> _e_spans;
+    final string _inputValue;
+    embed List<string> _names;
+    embed List<embed Span> _spans;
 
-    constructor(Pattern w_pattern, string v_input, int64 v_maxMatches) {
-        int64 v_groups = w_pattern?.groupCount() ?? throw PatternError("expired pattern", -1);
-        this._e_names = new List<string>();
-        this._e_spans = new List<embed Span>();
-        List<embed Span> w_view_spans = this._e_spans;
-        w_pattern?.appendSpans(v_input, w_view_spans, v_maxMatches);
-        int64 v_i = 0;
-        while (v_i < v_groups) {
-            this._e_names?.add(w_pattern?.groupName(v_i) ?? throw PatternError("expired pattern", -1));
-            v_i = v_i + 1;
+    constructor(weak Pattern patternView, string inputValue, int64 maxMatches) {
+        int64 groupsValue = patternView?.groupCount() ?? throw PatternError("expired pattern", -1);
+        this._names = new List<string>();
+        this._spans = new List<embed Span>();
+        weak List<embed Span> view_spans = &this._spans;
+        patternView?.appendSpans(inputValue, view_spans, maxMatches);
+        int64 iValue = 0;
+        while (iValue < groupsValue) {
+            this._names?.add(patternView?.groupName(iValue) ?? throw PatternError("expired pattern", -1));
+            iValue = iValue + 1;
         }
-        this._v_input = v_input;
+        this._inputValue = inputValue;
     }
 
-    int64 count() { return (this?._e_spans?.count() ?? 0) / (this?._e_names?.count() ?? 1); }
+    int64 count() { return (this?._spans?.count() ?? 0) / (this?._names?.count() ?? 1); }
 
-    bool group(int64 v_index, int64 v_group, Span w_result) {
-        int64 v_width = this?._e_names?.count() ?? 0;
-        if (v_group < 0 || v_group >= v_width) { throw PatternError("group", -1); }
-        if (v_index < 0 || v_index >= (this?.count() ?? 0)) { throw PatternError("result", -1); }
-        Span w_slot = this?._e_spans?.[v_index * v_width + v_group];
-        return _span(w_result, w_slot?.v_start ?? -1, w_slot?.v_end ?? -1);
+    bool group(int64 indexValue, int64 groupValue, weak Span resultView) {
+        int64 widthValue = this?._names?.count() ?? 0;
+        if (groupValue < 0 || groupValue >= widthValue) { throw PatternError("group", -1); }
+        if (indexValue < 0 || indexValue >= (this?.count() ?? 0)) { throw PatternError("result", -1); }
+        weak Span slotView = this?._spans?.[indexValue * widthValue + groupValue];
+        return _span(resultView, slotView?.startValue ?? -1, slotView?.endValue ?? -1);
     }
 
-    void at(int64 v_index, Span w_result) {
-        if (this?.group(v_index, 0, w_result) != true) { throw PatternError("result", -1); }
+    void at(int64 indexValue, weak Span resultView) {
+        if ((this?.group(indexValue, 0, resultView) ?? false) != true) { throw PatternError("result", -1); }
     }
 
-    bool named(int64 v_index, string v_name, Span w_result) {
-        if (v_name == "") { throw PatternError("name", -1); }
-        int64 v_g = this?._e_names?.indexOf(v_name) ?? -1;
-        return this?.group(v_index, v_g, w_result) ?? false;
+    bool named(int64 indexValue, string nameValue, weak Span resultView) {
+        if (nameValue == "") { throw PatternError("name", -1); }
+        int64 g = this?._names?.indexOf(nameValue) ?? -1;
+        return this?.group(indexValue, g, resultView) ?? false;
     }
 
-    string? text(int64 v_index, int64 v_group) {
-        Span s_region = new Span();
-        Span w_region = s_region;
-        if (this?.group(v_index, v_group, w_region) != true) { return null; }
-        string v_input = this?._v_input ?? "";
-        return v_input.slice(s_region.v_start, s_region.v_end);
+    string text(int64 indexValue, int64 groupValue) {
+        own Span region = new Span();
+        weak Span regionView = &region;
+        if ((this?.group(indexValue, groupValue, regionView) ?? false) != true) { throw PatternError("unmatched group", -1); }
+        string inputValue = this?._inputValue ?? "";
+        return inputValue.slice(region.startValue, region.endValue);
     }
 }
 
 public class Parts {
-    List<string> _e_fields;
+    embed List<string> _fieldsChild;
 
-    constructor(Pattern w_pattern, string v_input, int64 v_maxItems) {
-        if (w_pattern == null) { throw PatternError("expired pattern", -1); }
-        this._e_fields = new List<string>();
-        List<string> w_view_fields = this._e_fields;
-        w_pattern?.appendParts(v_input, w_view_fields, v_maxItems);
+    constructor(weak Pattern patternView, string inputValue, int64 maxItems) {
+        if (patternView == null) { throw PatternError("expired pattern", -1); }
+        this._fieldsChild = new List<string>();
+        weak List<string> view_fields = &this._fieldsChild;
+        patternView?.appendParts(inputValue, view_fields, maxItems);
     }
 
-    int64 count() { return this?._e_fields?.count() ?? 0; }
+    int64 count() { return this?._fieldsChild?.count() ?? 0; }
 
-    string at(int64 v_i) {
-        if (v_i < 0 || v_i >= (this?.count() ?? 0)) { throw PatternError("field", -1); }
-        return this?._e_fields?.[v_i] ?? throw PatternError("field", -1);
+    string at(int64 iValue) {
+        if (iValue < 0 || iValue >= (this?.count() ?? 0)) { throw PatternError("field", -1); }
+        return this?._fieldsChild?.[iValue] ?? throw PatternError("field", -1);
     }
 }

@@ -1,19 +1,19 @@
 module generic_inheritance_lib;
 public class Note {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
 }
 public class Box<T : object> {
-    T e_item;
-    protected string v_label;
-    constructor(string v_name) {
-        this.e_item = new T(v_name);
-        this.v_label = v_name;
+    embed T itemChild;
+    protected string labelValue;
+    constructor(string nameValue) {
+        this.itemChild = new T(nameValue);
+        this.labelValue = nameValue;
     }
-    virtual string describe() { return this?.v_label ?? "expired"; }
+    virtual string describe() { return this?.labelValue ?? "expired"; }
 }
 public abstract class AbstractBox<T : object> extends Box<T> {
-    constructor(string v_name) { super(v_name); }
+    constructor(string nameValue) { super(nameValue); }
     abstract string category();
 }
 class _Hidden<T : object> {}

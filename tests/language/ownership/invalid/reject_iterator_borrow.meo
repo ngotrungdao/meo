@@ -1,8 +1,8 @@
-extern "C" void drop(c_inout uint8 v_p);
+extern "C" void drop(c_inout uint8 p);
 class Source iterates Cursor {}
 class Cursor {
-    NativeResource<drop> e_handle;
-    constructor(const NativeResource<drop> w_source) {}
+    embed NativeResource<drop> handleChild;
+    constructor(const weak NativeResource<drop> sourceView) {}
     bool moveNext() { return false; }
     int64 current() { return 0; }
 }

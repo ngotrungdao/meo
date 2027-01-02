@@ -77,11 +77,11 @@ def main():
 module app; import std.console { print }; import std.filesystem { readText, FileError };
 alias Read = string Function(string);
 void main() {
-    Read v_read = readText;
-    try { string v_text = v_read("large.txt") ?? ""; print(v_text.byteLength()); }
-    catch (FileError v_error) {
-        print(v_error.v_operation); print(v_error.v_code);
-        print(v_error.v_closeFailed); print(v_error.v_closeCode);
+    Read readValue = readText;
+    try { string textValue2 = readValue("large.txt") ?? ""; print(textValue2.byteLength()); }
+    catch (FileError errorValue) {
+        print(errorValue.operationValue); print(errorValue.codeValue);
+        print(errorValue.closeFailed); print(errorValue.closeCode);
     }
 }
 """)
@@ -117,23 +117,23 @@ void main() {
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     fs.createFile("binary.dat");
-    NativeBuffer s_bytes = new NativeBuffer(3);
-    NativeBuffer w_bytes = s_bytes;
-    s_bytes[0] = 0; s_bytes[1] = 255; s_bytes[2] = 65;
-    print(fs.writeAt("binary.dat", w_bytes, 3, 0));
+    own NativeBuffer bytesOwner = new NativeBuffer(3);
+    weak NativeBuffer bytesView = bytesOwner;
+    bytesOwner[0] = 0; bytesOwner[1] = 255; bytesOwner[2] = 65;
+    print(fs.writeAt("binary.dat", bytesView, 3, 0));
     print(fs.size("binary.dat"));
     fs.truncateFile("binary.dat", 2);
-    print(fs.readAt("binary.dat", w_bytes, 0));
-    print(s_bytes[1]);
+    print(fs.readAt("binary.dat", bytesView, 0));
+    print(bytesOwner[1]);
     fs.writeText("café.txt", "café!");
     print(fs.readText("café.txt"));
     print(fs.exists("missing"));
     print(fs.kind(".") == fs.PathKind.Directory);
-    try { fs.createFile("binary.dat"); } catch (fs.FileError v_exists) { print(v_exists.v_operation); }
-    try { fs.writeAt("binary.dat", w_bytes, 4, 0); } catch (fs.FileError v_length) { print(v_length.v_operation); }
-    try { fs.writeAt("binary.dat", w_bytes, 1, 9223372036854775807); } catch (fs.FileError v_range) { print(v_range.v_operation); }
-    try { fs.truncateFile("binary.dat", -1); } catch (fs.FileError v_negative) { print(v_negative.v_operation); }
-    try { fs.writeText(".", "x"); } catch (fs.FileError v_directory) { print(v_directory.v_operation); }
+    try { fs.createFile("binary.dat"); } catch (fs.FileError existsValue) { print(existsValue.operationValue); }
+    try { fs.writeAt("binary.dat", bytesView, 4, 0); } catch (fs.FileError lengthValue) { print(lengthValue.operationValue); }
+    try { fs.writeAt("binary.dat", bytesView, 1, 9223372036854775807); } catch (fs.FileError rangeValue) { print(rangeValue.operationValue); }
+    try { fs.truncateFile("binary.dat", -1); } catch (fs.FileError negativeValue) { print(negativeValue.operationValue); }
+    try { fs.writeText(".", "x"); } catch (fs.FileError directoryValue) { print(directoryValue.operationValue); }
 }
 """)
         run([probe], "3\n3\n2\n255\ncafé!\nfalse\ntrue\nopen\nlength\nrange\nlength\ntype")
@@ -144,9 +144,9 @@ void main() {
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { print(fs.readText("large.txt").byteLength()); }
-    catch (fs.FileError v_error) {
-        print(v_error.v_operation); print(v_error.v_code);
-        print(v_error.v_closeFailed); print(v_error.v_closeCode);
+    catch (fs.FileError errorValue) {
+        print(errorValue.operationValue); print(errorValue.codeValue);
+        print(errorValue.closeFailed); print(errorValue.closeCode);
     }
 }
 """)
@@ -172,9 +172,9 @@ void main() {
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { fs.writeText("written.txt", "abc"); print("ok"); }
-    catch (fs.FileError v_error) {
-        print(v_error.v_operation); print(v_error.v_code);
-        print(v_error.v_closeFailed); print(v_error.v_closeCode);
+    catch (fs.FileError errorValue) {
+        print(errorValue.operationValue); print(errorValue.codeValue);
+        print(errorValue.closeFailed); print(errorValue.closeCode);
     }
 }
 """)
@@ -197,12 +197,12 @@ void main() {
         build("""\
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(1);
-    NativeBuffer w_bytes = s_bytes;
-    try { fs.readAt("fifo", w_bytes, 0); }
-    catch (fs.FileError v_read) { print(v_read.v_operation); }
+    own NativeBuffer bytesOwner = new NativeBuffer(1);
+    weak NativeBuffer bytesView = bytesOwner;
+    try { fs.readAt("fifo", bytesView, 0); }
+    catch (fs.FileError readValue) { print(readValue.operationValue); }
     try { fs.writeText("fifo", "x"); }
-    catch (fs.FileError v_write) { print(v_write.v_operation); }
+    catch (fs.FileError write) { print(write.operationValue); }
     print(fs.kind("fifo") == fs.PathKind.Other);
     print(fs.exists("dangling"));
 }
@@ -276,10 +276,10 @@ void main() {
         build("""\
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
-    List<string> s_names = new List<string>(); List<string> w_names = s_names; s_names.add("old");
-    try { fs.listDirectory("invalid-names", w_names, 10, 100); }
-    catch (fs.FileError v_error) { print(v_error.v_operation); }
-    print(s_names.count()); print(s_names.contains("old"));
+    own List<string> namesOwner = new List<string>(); weak List<string> namesView = &namesOwner; namesOwner.add("old");
+    try { fs.listDirectory("invalid-names", namesView, 10, 100); }
+    catch (fs.FileError errorValue) { print(errorValue.operationValue); }
+    print(namesOwner.count()); print(namesOwner.contains("old"));
 }
 """)
         run([probe], "encoding\n1\ntrue", fault=name_fault)
@@ -291,17 +291,17 @@ void main() {
     fs.writeText("moves/source", "source");
     fs.writeText("moves/existing", "keep");
     try { fs.rename("moves/source", "moves/existing"); }
-    catch (fs.FileError v_exists) { print(v_exists.v_operation); }
+    catch (fs.FileError existsValue) { print(existsValue.operationValue); }
     print(fs.readText("moves/source")); print(fs.readText("moves/existing"));
     try { fs.removeDirectory("moves"); }
-    catch (fs.FileError v_nonempty) { print(v_nonempty.v_operation); }
+    catch (fs.FileError nonempty) { print(nonempty.operationValue); }
     fs.rename("moves/source", "moves/moved");
     fs.removeFile("moves/moved"); fs.removeFile("moves/existing");
     fs.rename("moves", "moved-directory");
     print(fs.kind("moved-directory") == fs.PathKind.Directory);
     fs.removeDirectory("moved-directory");
     try { fs.removeFile("missing"); }
-    catch (fs.FileError v_missing) { print(v_missing.v_operation); }
+    catch (fs.FileError missingValue) { print(missingValue.operationValue); }
 }
 """)
         run([probe], "rename\nsource\nkeep\nrmdir\ntrue\nremove")
@@ -316,7 +316,7 @@ void main() {
             race_source.write_text(
                 'module app; import std.console { print }; import std.filesystem as fs; void main() { '
                 f'try {{ fs.rename("race-{label}", "race-result"); print("won"); }} '
-                'catch (fs.FileError v_error) { print("lost"); } }', encoding="utf-8")
+                'catch (fs.FileError errorValue) { print("lost"); } }', encoding="utf-8")
             run([compiler, race_source])
             contenders.append((label, race_source.with_suffix("")))
         processes = []
@@ -358,7 +358,7 @@ module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     fs.writeText("atomic-source", "keep");
     try { fs.rename("atomic-source", "atomic-destination"); }
-    catch (fs.FileError v_error) { print(v_error.v_operation); }
+    catch (fs.FileError errorValue) { print(errorValue.operationValue); }
     print(fs.exists("atomic-source")); print(fs.exists("atomic-destination"));
 }
 """)

@@ -1,48 +1,49 @@
-import std.console { print }; T keep<T : value>(T v_x) { return v_x; }
-T number<T : integer>(T v_x) { return v_x; }
-int64? absent() { return null; }
+import std.text as parsing;
+import std.console { print }; T keep<T : value>(T xValue) { return xValue; }
+T number<T : integer>(T xValue) { return xValue; }
+weak Counter absent() { return null; }
 class Counter {
-    int64 v_count;
-    int64 current() { return number(this?.v_count); }
+    int64 countValue;
+    int64 current() { return number(this?.countValue); }
     int64 next() {
-        this?.v_count = (this?.v_count ?? 0) + 1;
-        return this?.v_count ?? -1;
+        this?.countValue = (this?.countValue ?? 0) + 1;
+        return this?.countValue ?? -1;
     }
 }
 alias Get = int64 Function();
 void main() {
-    Counter s_counter = new Counter();
-    Counter w_counter = s_counter;
-    print(keep(s_counter.next()));
-    print(s_counter.current());
-    print(keep(w_counter?.next()) ?? 0);
-    print(keep(w_counter?.v_count) ?? 0);
-    print(keep(absent()) == null);
-    print(number(absent() ?? 9));
-    print(keep("bad".tryParseInt64()) == null);
-    int64 v_large = 300;
-    print(keep(v_large.tryToInt8()) == null);
-    List<int64?> s_values = new List<int64?>();
-    s_values.add(null);
-    print(keep(s_values[0]) == null);
-    Map<string, int64> s_map = new Map<string, int64>();
-    print(keep(s_map["missing"]) == null);
-    Get v_get = s_counter.next;
-    print(keep(v_get()) ?? 0);
+    own Counter counterOwner = new Counter();
+    weak Counter counterView = &counterOwner;
+    print(keep(counterOwner.next()));
+    print(counterOwner.current());
+    print(keep(counterView?.next() ?? 0));
+    print(keep(counterView?.countValue ?? 0));
+    print(keep(absent()?.countValue ?? -1) == -1);
+    print(number(absent()?.countValue ?? 9));
+    print(!keep(parsing.tryParseInt64("bad").success));
+    int64 largeValue = 300;
+    print(keep(largeValue.tryToInt8() ?? (1).toInt8()) == 1);
+    own List<int64> valuesOwner = new List<int64>();
+    valuesOwner.add(0);
+    print(keep(valuesOwner[0]) == 0);
+    own Map<string, int64> map = new Map<string, int64>();
+    print(keep(map["missing"] ?? -1) == -1);
+    Get getValue = counterOwner.next;
+    print(keep(getValue() ?? 0));
     print(keep(switch (true) {
-        case true => s_counter.next(),
-        case false => s_counter.next()
+        case true => counterOwner.next(),
+        case false => counterOwner.next()
     }));
-    print(s_counter.current());
+    print(counterOwner.current());
     print(keep(switch (false) {
         case true => "unused",
-        case false => `chosen:${s_counter.current()}`
+        case false => `chosen:${counterOwner.current()}`
     }));
-    string v_source = ("bound");
-    print(keep(switch (v_source) {
-        case "bound" => v_source,
+    string sourceValue = ("bound");
+    print(keep(switch (sourceValue) {
+        case "bound" => sourceValue,
         default => "missing"
     }));
-    string? v_entry = null;
-    print(keep(v_entry) == null);
+    own Map<int64,string> entries = new Map<int64,string>();
+    print(keep(entries[0] ?? "empty") == "empty");
 }

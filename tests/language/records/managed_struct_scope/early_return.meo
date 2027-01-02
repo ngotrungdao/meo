@@ -1,16 +1,16 @@
-int64 return_early(bool v_leave) {
-    if (v_leave) {
-        string v_flat = `flat:${1}`;
-        string v_inner = `inner:${2}`;
-        string? v_note = `note:${3}`;
+int64 return_early(bool leave) {
+    if (leave) {
+        string flatValue = `flat:${1}`;
+        string innerValue = `inner:${2}`;
+        string noteValue = `note:${3}`;
         return 42;
     }
     return 0;
 }
 
 void main() {
-    int64 v_result = return_early(true);
+    int64 resultValue = return_early(true);
     // Cleanup must have run by the time control returns to the caller.
-    Checkpoint s_checkpoint = new Checkpoint();
-    if (v_result != 42) { throw MissingCleanup(); }
+    own Checkpoint checkpoint = new Checkpoint();
+    if (resultValue != 42) { throw MissingCleanup(); }
 }

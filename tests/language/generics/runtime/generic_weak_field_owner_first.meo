@@ -1,13 +1,16 @@
-import std.console { print }; class Note {}
-class Observer<T : object> { T w_item; }
+extern "C" void probeTrue();
+extern "C" void probeFalse();
+void observe(bool ok) { unsafe { if (ok) { probeTrue(); } else { probeFalse(); } } }
+ class Note {}
+class Observer<T : object> { weak T itemView; }
 
 void main() {
-    Note s_note = new Note();
+    own Note noteOwner = new Note();
     {
-        Observer<Note> s_observer = new Observer<Note>();
-        s_observer.w_item = s_note;
-        print(s_observer.w_item != null);
+        own Observer<Note> observer = new Observer<Note>();
+        observer.itemView = &noteOwner;
+        observe(observer.itemView != null);
     }
-    Note w_again = s_note;
-    print(w_again != null);
+    weak Note againView = &noteOwner;
+    observe(againView != null);
 }

@@ -1,50 +1,50 @@
 import std.console { print };
 class OrderLine {
-    string v_product;
-    int64 v_unitCents;
-    int64 v_quantity;
-    constructor(string v_product, int64 v_unitCents, int64 v_quantity) {
-        this.v_product = v_product;
-        this.v_unitCents = v_unitCents;
-        this.v_quantity = v_quantity;
+    string product;
+    int64 unitCents;
+    int64 quantity;
+    constructor(string product, int64 unitCents, int64 quantity) {
+        this.product = product;
+        this.unitCents = unitCents;
+        this.quantity = quantity;
     }
 }
 
 exception InvalidOrder {
-    string v_product;
+    string product;
 }
 
-int64 lineTotal(OrderLine w_line) {
-    if ((w_line?.v_unitCents ?? 0) < 0 || (w_line?.v_quantity ?? 0) <= 0) {
-        throw InvalidOrder((w_line?.v_product ?? ""));
+int64 lineTotal(weak OrderLine line) {
+    if ((line?.unitCents ?? 0) < 0 || (line?.quantity ?? 0) <= 0) {
+        throw InvalidOrder((line?.product ?? ""));
     }
-    return (w_line?.v_unitCents ?? 0) * (w_line?.v_quantity ?? 0);
+    return (line?.unitCents ?? 0) * (line?.quantity ?? 0);
 }
 
 void main() {
-    List<embed OrderLine> s_lines = new List<embed OrderLine>();
-    s_lines.add(new OrderLine("tea", 250, 2));
-    s_lines.add(new OrderLine("coffee", 375, 1));
+    own List<embed OrderLine> lines = new List<embed OrderLine>();
+    lines.add(new OrderLine("tea", 250, 2));
+    lines.add(new OrderLine("coffee", 375, 1));
 
-    int64 v_subtotal = 0;
-    for (OrderLine w_line in s_lines) {
-        int64 v_total = lineTotal(w_line);
-        print((w_line?.v_product ?? ""));
-        print(v_total);
-        v_subtotal = v_subtotal + v_total;
+    int64 subtotal = 0;
+    for (weak OrderLine line in lines) {
+        int64 total = lineTotal(line);
+        print((line?.product ?? ""));
+        print(total);
+        subtotal = subtotal + total;
     }
-    int64 v_shipping = 125;
+    int64 shipping = 125;
     print("Subtotal in cents:");
-    print(v_subtotal);
+    print(subtotal);
     print("Total in cents:");
-    print(v_subtotal + v_shipping);
+    print(subtotal + shipping);
 
     try {
-        OrderLine s_invalid = new OrderLine("invalid", 100, 0);
-        OrderLine w_invalid = s_invalid;
-        lineTotal(w_invalid);
-    } catch (InvalidOrder v_error) {
+        own OrderLine invalid = new OrderLine("invalid", 100, 0);
+        weak OrderLine invalidView = &invalid;
+        lineTotal(invalidView);
+    } catch (InvalidOrder error) {
         print("Invalid order line:");
-        print(v_error.v_product);
+        print(error.product);
     }
 }

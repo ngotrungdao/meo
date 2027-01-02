@@ -10,49 +10,49 @@ flags Access : uint8 {
 
 flags Wide : uint64 { High = 9223372036854775808 }
 
-class Settings { Access v_access; }
-class Holder { Access v_access; }
+class Settings { Access access; }
+class Holder { Access access; }
 
-T copy<T : value>(T v_value) { return v_value; }
+T copy<T : value>(T valueData) { return valueData; }
 
 Access readFirst() { print(11); return Access.Read; }
 Access writeSecond() { print(12); return Access.Write; }
 
 void main() {
-    Access v_default;
-    Settings s_settings = new Settings();
-    Holder s_holder = new Holder();
-    print(v_default == Access.none);
-    print(s_settings.v_access == Access.none);
-    print(s_holder.v_access == Access.none);
+    Access defaultValue;
+    own Settings settings = new Settings();
+    own Holder holder = new Holder();
+    print(defaultValue == Access.none);
+    print(settings.access == Access.none);
+    print(holder.access == Access.none);
     print(Access.all.toInt64() == 27);
-    Access v_access = readFirst() | writeSecond();
-    print(v_access.toInt64() == 3);
-    print(v_access.has(Access.Read | Access.Write));
-    print(v_access.canRead());
-    print(v_access.has(Access.none));
-    print(v_access.has(Access.Execute) == false);
-    print((~v_access).toInt64() == 24);
-    print((v_access ^ Access.Write).toInt64() == 1);
-    print((v_access & Access.Write).toInt64() == 2);
+    Access access = readFirst() | writeSecond();
+    print(access.toInt64() == 3);
+    print(access.has(Access.Read | Access.Write));
+    print(access.canRead());
+    print(access.has(Access.none));
+    print(access.has(Access.Execute) == false);
+    print((~access).toInt64() == 24);
+    print((access ^ Access.Write).toInt64() == 1);
+    print((access & Access.Write).toInt64() == 2);
     print((Access.Read | Access.Write & Access.Execute) == Access.Read);
-    print(copy(v_access) == v_access);
-    print(Access.fromInt64(3) == v_access);
-    print(Access.tryFromInt64(4) == null);
-    print(Access.tryFromInt64(-1) == null);
-    Access? v_optional = v_access;
-    print(v_optional == v_access);
-    Map<Access, int64> s_values = new Map<Access, int64>();
-    s_values.insert(v_access, 42);
-    print(s_values[v_access] == 42);
-    Set<Access> s_flags = new Set<Access>();
-    print(s_flags.add(v_access) && s_flags.contains(v_access));
+    print(copy(access) == access);
+    print(Access.fromInt64(3) == access);
+    print((Access.tryFromInt64(4) ?? Access.Read) == Access.Read);
+    print((Access.tryFromInt64(-1) ?? Access.Read) == Access.Read);
+    Access optionalValue = Access.tryFromInt64(3) ?? Access.none;
+    print(optionalValue == access);
+    own Map<Access, int64> valuesOwner = new Map<Access, int64>();
+    valuesOwner.insert(access, 42);
+    print((valuesOwner[access] ?? 0) == 42);
+    own Set<Access> flagsOwner = new Set<Access>();
+    print(flagsOwner.add(access) && flagsOwner.contains(access));
     print((~Wide.none) == Wide.High);
     try { Access.fromInt64(4); }
-    catch (EnumConversionError v_error) { print("invalid"); }
-    int64 v_result = switch (v_access) {
+    catch (EnumConversionError errorValue) { print("invalid"); }
+    int64 resultValue = switch (access) {
         case Access.Read => 1,
         default => 2
     };
-    print(v_result == 2);
+    print(resultValue == 2);
 }

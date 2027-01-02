@@ -1,2 +1,2 @@
-import std.console { print }; int64 score({int64 v_points}) { return v_points; }
-void main() { print(score(v_other = 1)); }
+import std.console { print }; int64 score({int64 pointsValue}) { return pointsValue; }
+void main() { print(score(otherValue = 1)); }

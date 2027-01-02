@@ -1,10 +1,10 @@
 import std.console { print };
 
 // The test allocator recognizes this allocation while the collection is alive.
-class CleanupCheckpoint { int64 v_marker; }
+class CleanupCheckpoint { int64 markerValue; }
 
-string make_entry(int64 v_id) {
-    return `text:${v_id}:note:${v_id}`;
+string make_entry(int64 idValue) {
+    return `text:${idValue}:note:${idValue}`;
 }
 
 string lookup_entry() {
@@ -12,53 +12,53 @@ string lookup_entry() {
 }
 
 void check_list() {
-    List<string> s_list = new List<string>();
-    s_list.add(make_entry(1));
-    s_list.add(make_entry(2));
-    s_list.add(make_entry(3));
-    s_list.removeAt(1);
+    own List<string> listOwner = new List<string>();
+    listOwner.add(make_entry(1));
+    listOwner.add(make_entry(2));
+    listOwner.add(make_entry(3));
+    listOwner.removeAt(1);
     {
-        CleanupCheckpoint s_checkpoint = new CleanupCheckpoint();
-        print(s_list.count() == 2 && s_list[0] == "text:1:note:1" && s_list[1] == "text:3:note:3");
+        own CleanupCheckpoint checkpoint = new CleanupCheckpoint();
+        print(listOwner.count() == 2 && listOwner[0] == "text:1:note:1" && listOwner[1] == "text:3:note:3");
     }
-    s_list.clear();
+    listOwner.clear();
     {
-        CleanupCheckpoint s_clear_checkpoint = new CleanupCheckpoint();
-        print(s_list.isEmpty());
+        own CleanupCheckpoint clear_checkpoint = new CleanupCheckpoint();
+        print(listOwner.isEmpty());
     }
 }
 
 void check_map() {
-    Map<string, string> s_map = new Map<string, string>();
-    s_map.insert(make_entry(1), make_entry(11));
-    s_map.insert(make_entry(2), make_entry(12));
-    s_map.insert(make_entry(3), make_entry(13));
-    bool v_removed = s_map.remove(lookup_entry());
+    own Map<string, string> map = new Map<string, string>();
+    map.insert(make_entry(1), make_entry(11));
+    map.insert(make_entry(2), make_entry(12));
+    map.insert(make_entry(3), make_entry(13));
+    bool removed = map.remove(lookup_entry());
     {
-        CleanupCheckpoint s_checkpoint = new CleanupCheckpoint();
-        print(v_removed && s_map.count() == 2 && s_map.containsKey(lookup_entry()) == false);
+        own CleanupCheckpoint checkpoint = new CleanupCheckpoint();
+        print(removed && map.count() == 2 && map.containsKey(lookup_entry()) == false);
     }
-    s_map.clear();
+    map.clear();
     {
-        CleanupCheckpoint s_clear_checkpoint = new CleanupCheckpoint();
-        print(s_map.isEmpty());
+        own CleanupCheckpoint clear_checkpoint = new CleanupCheckpoint();
+        print(map.isEmpty());
     }
 }
 
 void check_set() {
-    Set<string> s_set = new Set<string>();
-    s_set.add(make_entry(1));
-    s_set.add(make_entry(2));
-    s_set.add(make_entry(3));
-    bool v_removed = s_set.remove(lookup_entry());
+    own Set<string> setOwner = new Set<string>();
+    setOwner.add(make_entry(1));
+    setOwner.add(make_entry(2));
+    setOwner.add(make_entry(3));
+    bool removed = setOwner.remove(lookup_entry());
     {
-        CleanupCheckpoint s_checkpoint = new CleanupCheckpoint();
-        print(v_removed && s_set.count() == 2 && s_set.contains(lookup_entry()) == false);
+        own CleanupCheckpoint checkpoint = new CleanupCheckpoint();
+        print(removed && setOwner.count() == 2 && setOwner.contains(lookup_entry()) == false);
     }
-    s_set.clear();
+    setOwner.clear();
     {
-        CleanupCheckpoint s_clear_checkpoint = new CleanupCheckpoint();
-        print(s_set.isEmpty());
+        own CleanupCheckpoint clear_checkpoint = new CleanupCheckpoint();
+        print(setOwner.isEmpty());
     }
 }
 

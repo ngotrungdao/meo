@@ -18,36 +18,36 @@ from tests.support.project import invoke
 PREFIX = """module cursor_demo;
 import std.console { print };
 import helpers as lib;
-record Ticket { int64 v_id; }
-class Point { int64 v_x; constructor(int64 v_x) { this.v_x = v_x; } }
-class Line { Point w_point; constructor(Point w_point) { this.w_point = w_point; } }
+record Ticket { int64 idValue; }
+class Point { int64 xValue; constructor(int64 xValue) { this.xValue = xValue; } }
+class Line { weak Point pointView; constructor(weak Point pointView) { this.pointView = pointView; } }
 class Holder<T : value> {
-    T v_item;
-    constructor(T v_x) { this.v_item = v_x; }
+    T itemValue;
+    constructor(T xValue) { this.itemValue = xValue; }
 }
 class Box {
-    int64 v_y;
+    int64 yValue;
     int64 _secret() { return 1; }
     int64 read() { return 0; }
 }
-T identity<T : value>(T v_a) { return v_a; }
-int64 add(int64 v_left) { return v_left; }
-int64 add(int64 v_left, {int64 v_right, int64 v_more}) {
-    return v_left + v_right + v_more;
+T identity<T : value>(T aValue) { return aValue; }
+int64 add(int64 leftValue) { return leftValue; }
+int64 add(int64 leftValue, {int64 rightValue, int64 more}) {
+    return leftValue + rightValue + more;
 }
 void main() {
-    Holder<int64> s_holder = new Holder<int64>(1);
-    Box s_box = new Box();
-    Box w_box = s_box;
-    string? v_optional = null;
-    Channel<Ticket> s_queue = new Channel<Ticket>(1, 64);
-    Ticket v_ticket = Ticket(2);
-    Point s_point = new Point(2);
-    Point w_argument = s_point;
-    Line s_line = new Line(w_argument);
-    string v_tổng = "😀";
+    own Holder<int64> holder = new Holder<int64>(1);
+    own Box boxOwner = new Box();
+    weak Box boxView = &boxOwner;
+    weak Point expired = null;
+    own Channel<Ticket> queue = new Channel<Ticket>(1, 64);
+    Ticket ticketValue = Ticket(2);
+    own Point pointOwner = new Point(2);
+    weak Point argument = &pointOwner;
+    own Line line = new Line(argument);
+    string tổng = "😀";
     """
-VALID = PREFIX + 'print(add(identity<int64>(1), v_more = 3, v_right = s_point.v_x));\n}\n'
+VALID = PREFIX + 'print(add(identity<int64>(1), more = 3, rightValue = pointOwner.xValue));\n}\n'
 
 
 def exercise(client, root, source, exe):
@@ -87,64 +87,78 @@ def exercise(client, root, source, exe):
     def help_at(fragment):
         return query(fragment, True)
 
+    channel = PREFIX + ("own Channel<int64> ch = new Channel<int64>(1, 128); "
+                        "Receiver<int64> rx = ch.receiver(); ")
+    _, errors = query("print(rx.tryReceive().val|ue)", prefix=channel)
+    assert errors and "before reading value" in errors[0]["message"], errors
+    bound = channel + "ReceiveResult<int64> result = rx.tryReceive(); "
+    items, errors = query("print(result.|status == ChannelStatus.Received)", prefix=bound)
+    assert "status" in items and "value" not in items and not errors, (items, errors)
+    items, errors = query("print(result.|value)", suffix="; } }",
+                          prefix=bound + "if (result.status == ChannelStatus.Received) { ")
+    assert "value" in items and not errors, (items, errors)
+    sets = PREFIX + "own List<embed Set<int64>> sets = new List<embed Set<int64>>(); "
+    _, errors = query("int64 count = sets[0]?.cou|nt() ?? 0", prefix=sets)
+    assert not errors, errors
+
     invalid = PREFIX.replace("class Point", "struct Point")
-    _, errors = query("s_point.v_|x", prefix=invalid)
+    _, errors = query("pointOwner.x|Value", prefix=invalid)
     assert errors and "ordinary structs have been removed" in errors[0]["message"], errors
     assert errors[0]["range"]["start"] == position(invalid, "struct Point"), errors
-    assert set(complete("v_ticket.|")) == {"v_id"}
-    assert set(complete("s_line.w_point?.|")) == {"v_x"}
-    assert set(complete("w_box?.|")) == {"read", "v_y"}
-    assert set(complete("s_box.|")) == {"read", "v_y"}
-    assert not complete("w_box.|") and not complete("s_box?.|")
-    assert not complete("v_optional.|")
+    assert set(complete("ticketValue.|")) == {"idValue"}
+    assert set(complete("line.pointView?.|")) == {"xValue"}
+    assert set(complete("boxView?.|")) == {"read", "yValue"}
+    assert set(complete("boxOwner.|")) == {"read", "yValue"}
+    assert not complete("boxView.|") and not complete("boxOwner?.|")
+    assert not complete("expired.|")
     access = '''module cursor_demo;
 import std.console {print};
 class Base {
-    protected int64 v_guarded;
+    protected int64 guardedValue;
     protected int64 secret(){return 1;}
     int64 open(){return 2;}
 }
 class Derived extends Base {
-    void probe(Base w_base, Derived w_derived){
+    void probe(weak Base baseView, weak Derived derived){
 '''
     access_end = '; }} void main(){}'
-    base_items = complete('w_base?.|', prefix=access, suffix=access_end)
+    base_items = complete('baseView?.|', prefix=access, suffix=access_end)
     assert set(base_items) == {'open'}, base_items
-    derived_items = complete('w_derived?.|', prefix=access, suffix=access_end)
-    assert {'open', 'secret', 'v_guarded', 'probe'} <= set(derived_items), derived_items
+    derived_items = complete('derived?.|', prefix=access, suffix=access_end)
+    assert {'open', 'secret', 'guardedValue', 'probe'} <= set(derived_items), derived_items
     super_items = complete('super?.|', prefix=access, suffix=access_end)
     assert set(super_items) == {'open', 'secret'}, super_items
-    refined = complete('if(w_base is Derived){w_base?.|;}', prefix=access,
+    refined = complete('if(baseView is Derived){baseView?.|;}', prefix=access,
                        suffix='}} void main(){}')
-    assert {'secret', 'v_guarded'} <= set(refined), refined
-    constructor = ('module cursor_demo;class ConstructorBox {int64 v_n;'
+    assert {'secret', 'guardedValue'} <= set(refined), refined
+    constructor = ('module cursor_demo;class ConstructorBox {int64 nValue;'
                    'int64 read(){return 0;}constructor(){')
-    assert set(complete('this.|', prefix=constructor, suffix=';}} void main(){}')) == {'v_n'}
+    assert set(complete('this.|', prefix=constructor, suffix=';}} void main(){}')) == {'nValue'}
     abstract = ('module cursor_demo;abstract class Parent {'
                 'protected abstract int64 deferred();int64 open(){return 2;}}'
                 'class Child extends Parent {protected override int64 deferred(){return 1;}void probe(){')
     assert set(complete('super?.|', prefix=abstract, suffix=';}}void main(){}')) == {'open'}
-    assert not (query('w_base?.secret(|)', True, prefix=access, suffix=access_end) or {}).get('signatures')
-    assert (query('w_derived?.secret(|)', True, prefix=access, suffix=access_end) or {}).get('signatures')
+    assert not (query('baseView?.secret(|)', True, prefix=access, suffix=access_end) or {}).get('signatures')
+    assert (query('derived?.secret(|)', True, prefix=access, suffix=access_end) or {}).get('signatures')
     original = source.read_bytes()
     binary = root / 'build' / ('cursor_demo.exe' if exe.suffix == '.exe' else 'cursor_demo')
     preserved = binary.read_bytes()
     try:
-        for invalid in ('w_base?.secret()', 'w_base?.v_guarded'):
-            source.write_text(access + 'int64 v_n=' + invalid + ' ?? 0' + access_end, encoding='utf8')
+        for invalid in ('baseView?.secret()', 'baseView?.guardedValue'):
+            source.write_text(access + 'int64 nValue=' + invalid + ' ?? 0' + access_end, encoding='utf8')
             failed = invoke(root, exe, 'check', status=1)
             assert "requires a receiver of class 'Derived'" in failed.stderr, failed
             assert binary.read_bytes() == preserved
-        for expression in ('w_derived?.secret()', 'super?.secret()'):
+        for expression in ('derived?.secret()', 'super?.secret()'):
             source.write_text(access + 'print(' + expression + ' ?? -1); }} '
-                              'void main(){Derived s_d=new Derived();Base w_b=s_d;'
-                              'Derived w_d=s_d;s_d.probe(w_b,w_d);}', encoding='utf8')
+                              'void main(){own Derived dOwner=new Derived();weak Base bView=&dOwner;'
+                              'weak Derived d=&dOwner;dOwner.probe(bView,d);}', encoding='utf8')
             assert invoke(root, exe, 'run').stdout.strip() == '1'
     finally:
         source.write_bytes(original)
-    assert complete("s_holder.v_|")["v_item"]["detail"] == "int64"
-    assert "count" in complete("v_tổng.trim().co|")
-    assert "count" in complete("v_tổng.co|")
+    assert complete("holder.it|")["itemValue"]["detail"] == "int64"
+    assert "count" in complete("tổng.trim().co|")
+    assert "count" in complete("tổng.co|")
     assert "count" in complete('"hello".cou|')
     assert "print" in complete("pr|")
     assert "Point" in complete("Poi|")
@@ -154,35 +168,35 @@ class Derived extends Base {
     assert "helpers" in complete("import hel|", prefix="module cursor_demo;\n")
     assert "std.console" in complete("import std.co|", prefix="module cursor_demo;\n")
     assert "print" in complete("import std.console { pr|", prefix="module cursor_demo;\n", suffix="")
-    assert not complete("// v_|") and not complete('"v_|"')
-    assert "v_later" not in complete("v_|", suffix="; int64 v_later = 2; }")
-    assert "s_point" not in complete("s_p|", prefix=PREFIX.replace("s_point", "s_renamed"))
-    assert "s_point" in complete("s_p|", suffix="; bad syntax ...")
-    text = 'print("😀"); v_t|ổng'
-    item = complete(text)["v_tổng"]
+    assert not complete("// la|") and not complete('"la|"')
+    assert "laterValue" not in complete("la|", suffix="; int64 laterValue = 2; }")
+    assert "pointOwner" not in complete("poi|", prefix=PREFIX.replace("pointOwner", "renamedOwner"))
+    assert "pointOwner" in complete("poi|", suffix="; bad syntax ...")
+    text = 'print("😀"); t|ổng'
+    item = complete(text)["tổng"]
     expected = PREFIX + text.replace("|", "") + ";"
-    start = position(expected, "v_tổng;", 0)
+    start = position(expected, "tổng;", 0)
     assert item["textEdit"] == {"range": {"start": start,
-        "end": position(expected, "v_tổng;", len("v_tổng"))}, "newText": "v_tổng"}, item
+        "end": position(expected, "tổng;", len("tổng"))}, "newText": "tổng"}, item
     assert len(help_at("add(|")["signatures"]) == 2
     assert len(help_at("add(|1)")["signatures"]) == 1
-    assert help_at("add(identity(1), v_more = |")["activeParameter"] == 2
-    assert help_at("add(1, v_more = 3, |")["activeParameter"] == 1
-    assert help_at("add(1, v_more = identity<int64>(|")["signatures"][0]["label"] == "int64 identity(int64 v_a)"
-    assert not help_at("add(1, v_missing = |")
-    assert not help_at("add(1, v_more = 1, v_more = |")
+    assert help_at("add(identity(1), more = |")["activeParameter"] == 2
+    assert help_at("add(1, more = 3, |")["activeParameter"] == 1
+    assert help_at("add(1, more = identity<int64>(|")["signatures"][0]["label"] == "int64 identity(int64 aValue)"
+    assert not help_at("add(1, missingValue = |")
+    assert not help_at("add(1, more = 1, more = |")
     assert not help_at("identity<int64, bool>(|")
-    assert help_at("new Holder<int64>(|")["signatures"][0]["parameters"][0]["label"] == "int64 v_x"
-    assert help_at("Ticket(|")["signatures"][0]["parameters"][0]["label"] == "int64 v_id"
-    assert help_at("new Point(|")["signatures"][0]["parameters"][0]["label"] == "int64 v_x"
-    assert help_at("v_tổng.count(|")["signatures"][0]["label"] == "int64 count(string)"
-    assert not help_at("s_point.read(|")
-    assert help_at("s_box.read(|")["signatures"][0]["label"] == "int64 read()"
+    assert help_at("new Holder<int64>(|")["signatures"][0]["parameters"][0]["label"] == "int64 xValue"
+    assert help_at("Ticket(|")["signatures"][0]["parameters"][0]["label"] == "int64 idValue"
+    assert help_at("new Point(|")["signatures"][0]["parameters"][0]["label"] == "int64 xValue"
+    assert help_at("tổng.count(|")["signatures"][0]["label"] == "int64 count(string)"
+    assert not help_at("pointOwner.read(|")
+    assert help_at("boxOwner.read(|")["signatures"][0]["label"] == "int64 read()"
     assert help_at("lib.answer(|")["signatures"][0]["label"] == "int64 answer()"
 
     # An editor probe may suggest a repair, but never accept the original typo.
-    items, diagnostics = query("int64 v_result = s_box.rea|()")
-    bad = PREFIX + "int64 v_result = s_box.rea(); }"
+    items, diagnostics = query("int64 resultValue = boxOwner.rea|()")
+    bad = PREFIX + "int64 resultValue = boxOwner.rea(); }"
     assert "read" in items and diagnostics, (items, diagnostics)
     assert diagnostics[0]["range"]["start"] == position(bad, "rea();"), diagnostics
     binary = root / "build" / ("cursor_demo.exe" if exe.suffix == ".exe" else "cursor_demo")

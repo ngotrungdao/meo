@@ -1,9 +1,9 @@
-import std.console { print }; exception Failure { int64 v_code; }
-class Owner { Task<void> e_child; }
+import std.console { print }; exception Failure { int64 codeValue; }
+class Owner { embed Task<void> childData; constructor() { this.childData = async {}; } }
 
 void work() {
-    int64 v_i = 0;
-    while (v_i < 2000) { v_i = v_i + 1; }
+    int64 iValue = 0;
+    while (iValue < 2000) { iValue = iValue + 1; }
 }
 
 int64 early() {
@@ -14,43 +14,44 @@ int64 early() {
 }
 
 void main() {
-    Task<void> s_ready = async { print("other"); };
+    own Task<void> readyOwner = async { print("other"); };
     atomic {
         print("begin");
-        Task<void> s_local = async { print("unexpected"); yield(); };
+        own Task<void> local = async { print("unexpected"); yield(); };
         atomic { work(); }
         work();
         print("end");
     }
-    await s_ready;
+    await readyOwner;
     print(early());
-    int64 v_i = 0;
+    int64 iValue = 0;
     while (true) {
         atomic {
-            v_i = v_i + 1;
-            if (v_i == 1) { continue; }
+            iValue = iValue + 1;
+            if (iValue == 1) { continue; }
             break;
         }
     }
     try {
         atomic {
-            v_i = v_i + 1;
+            iValue = iValue + 1;
             throw Failure(7);
         }
-    } catch (Failure v_error) {
-        print(v_error.v_code);
-        print(v_i);
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue);
+        print(iValue);
     }
-    Owner s_parent = new Owner();
-    Owner w_parent = s_parent;
-    s_parent.e_child = async {
+    own Owner parentOwner = new Owner();
+    weak Owner parentView = &parentOwner;
+    parentOwner.childData = async {
         try {
             atomic {
-                w_parent?.e_child = null;
+                parentView?.childData = async {};
                 print("unexpected");
             }
         } finally { print("cancelled"); }
     };
+    weak Task<void> previous = &parentOwner.childData;
     yield();
-    print(s_parent.e_child == null);
+    print(previous == null);
 }

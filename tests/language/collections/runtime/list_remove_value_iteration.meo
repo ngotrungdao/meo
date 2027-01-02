@@ -1,7 +1,7 @@
 void main() {
-    List<string> s_items = new List<string>();
-    s_items.add("owned:" + "value");
-    for (string v_item in s_items) {
-        s_items.remove("owned:" + "value");
+    own List<string> items = new List<string>();
+    items.add("owned:" + "value");
+    for (string itemValue in items) {
+        items.remove("owned:" + "value");
     }
 }

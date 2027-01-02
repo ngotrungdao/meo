@@ -1,8 +1,8 @@
 import std.console { print }; void main() {
-    string v_name = "worker" + " input";
-    Isolate<string> s_work = isolate {
-        v_name = v_name + " copied";
-        return v_name + " result";
+    string nameValue = "worker" + " input";
+    own Isolate<string> workOwner = isolate {
+        string copied = nameValue + " copied";
+        return copied + " result";
     };
-    print(await s_work);
+    print(await workOwner);
 }

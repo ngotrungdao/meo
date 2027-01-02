@@ -1,26 +1,25 @@
 import std.console { print }; class Item {}
-class Holder { Item e_item; }
+class Holder { embed Item itemChild = new Item(); }
 class Source iterates Cursor {
-    List<weak Item> e_items;
-    Holder w_holder;
+    embed List<weak Item> itemsChild = new List<weak Item>();
+    weak Holder holderView;
 }
 class Cursor {
-    Holder w_holder;
-    constructor(Source w_source) { this.w_holder = w_source?.w_holder; }
+    weak Holder holderView;
+    constructor(weak Source sourceView) { this.holderView = sourceView?.holderView; }
     bool moveNext() { return true; }
     string current() {
-        this?.w_holder?.e_item = null;
+        this?.holderView?.itemChild = new Item();
         return "discard" + "!";
     }
 }
 void main() {
-    Holder s_parent = new Holder();
-    s_parent.e_item = new Item();
-    Source s_source = new Source();
-    s_source.w_holder = s_parent;
-    s_source.e_items = new List<weak Item>();
-    Item w_view_item = s_parent.e_item;
-    s_source.e_items?.add(w_view_item);
-    for (string v_item in s_source) { print(v_item); break; }
-    print(s_parent.e_item == null);
+    own Holder parentOwner = new Holder();
+    own Source sourceOwner = new Source();
+    sourceOwner.holderView = &parentOwner;
+    sourceOwner.itemsChild = new List<weak Item>();
+    weak Item view_item = &parentOwner.itemChild;
+    sourceOwner.itemsChild?.add(view_item);
+    for (string itemValue in sourceOwner) { print(itemValue); break; }
+    print(view_item == null);
 }

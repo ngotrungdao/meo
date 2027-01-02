@@ -104,13 +104,13 @@ def main():
         expect(probe, "true\n1\ntrue")
         for call in (
             'fs.listDirectory("contents", 1, 2, 20)',
-            'fs.listDirectory("contents", s_numbers, 2, 20)',
-            'fs.listDirectory("contents", s_names, -1, "bad")',
+            'fs.listDirectory("contents", numbers, 2, 20)',
+            'fs.listDirectory("contents", namesOwner, -1, "bad")',
             "fs.info(1, null)", 'fs.info("file")', "fs.createDirectory()",
         ):
             source.write_text(
                 "module app; import std.filesystem as fs; void main() { "
-                "List<string> s_names = new List<string>(); List<int64> s_numbers = new List<int64>(); "
+                "own List<string> namesOwner = new List<string>(); own List<int64> numbers = new List<int64>(); "
                 + call + "; }", encoding="utf-8"
             )
             status, text = run_command([compiler, "--emit-c", source, output], root, env)
@@ -123,10 +123,10 @@ def main():
         (package_app / "main.meo").write_text("""\
 module app; import std.console { print }; import std.filesystem { kind, listDirectory, PathKind };
 void main() {
-    List<string> s_names = new List<string>();
-    List<string> w_names = s_names;
-    listDirectory("contents", w_names, 2, 17);
-    print(s_names.count()); print(kind("contents") == PathKind.Directory);
+    own List<string> namesOwner = new List<string>();
+    weak List<string> namesView = &namesOwner;
+    listDirectory("contents", namesView, 2, 17);
+    print(namesOwner.count()); print(kind("contents") == PathKind.Directory);
 }
 """, encoding="utf-8")
         status, text = run_command([compiler, "build"], package, env)

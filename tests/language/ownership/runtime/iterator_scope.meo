@@ -1,28 +1,28 @@
 import std.console { print }; exception Stop {}
-class Source iterates Cursor { bool v_fail; }
+class Source iterates Cursor { bool failValue; }
 class Cursor {
-    string v_text;
-    constructor(Source w_source) {
-        this.v_text = "cursor" + "!";
-        if (w_source?.v_fail == true) { throw Stop(); }
+    string textValue2;
+    constructor(weak Source sourceView) {
+        this.textValue2 = "cursor" + "!";
+        if ((sourceView?.failValue ?? false) == true) { throw Stop(); }
     }
     bool moveNext() { return true; }
     weak Cursor current() { return this; }
 }
 void main() {
-    Source s_source = new Source();
-    s_source.v_fail = true;
+    own Source sourceOwner = new Source();
+    sourceOwner.failValue = true;
     try {
-        for (Cursor w_skip in s_source) { break; }
-    } catch (Stop v_stop) {
-        s_source.v_fail = false;
+        for (weak Cursor skipView in sourceOwner) { break; }
+    } catch (Stop stopValue) {
+        sourceOwner.failValue = false;
     }
-    Cursor w_saved;
-    for (Cursor w_cursor in s_source) {
-        w_saved = w_cursor;
-        print(w_saved != null);
+    weak Cursor saved;
+    for (weak Cursor cursorView in sourceOwner) {
+        saved = cursorView;
+        print(saved != null);
         break;
     }
-    print(w_saved == null);
-    s_source.v_fail = true;
+    print(saved == null);
+    sourceOwner.failValue = true;
 }

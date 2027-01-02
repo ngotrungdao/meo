@@ -21,78 +21,78 @@ ROOT = TESTS.parent
 SOURCE = """module m7_exception;
 
 exception Boom {
-    int64 v_code;
+    int64 codeValue;
 }
 
-int64 fail(int64 v_n) {
-    throw Boom(v_n);
+int64 fail(int64 nValue) {
+    throw Boom(nValue);
 }
 
 void main() {
-    int64 v_result = fail(7);
+    int64 resultValue = fail(7);
 }
 """
 MESSAGE_SOURCE = """module m7_message;
 
 exception Boom {
-    string v_message;
+    string message;
 }
 
-int64 fail(int64 v_n) {
+int64 fail(int64 nValue) {
     throw Boom("payload-message");
 }
 
 void main() {
-    int64 v_result = fail(7);
+    int64 resultValue = fail(7);
 }
 """
 DYNAMIC_SOURCE = """module m7_dynamic;
 
 exception Boom {
-    string v_message;
+    string message;
 }
 
-int64 fail(string v_message) {
-    throw Boom(v_message);
+int64 fail(string message) {
+    throw Boom(message);
 }
 
 void main() {
-    string v_reason = "dynamic-payload";
-    int64 v_result = fail(v_reason);
+    string reasonValue = "dynamic-payload";
+    int64 resultValue = fail(reasonValue);
 }
 """
 AWAIT_SOURCE = """module m7_await;
 
 exception Failure {
-    string v_message;
+    string message;
 }
 
 void main() {
-    Task<void> s_origin = async { throw Failure("async-failure"); };
-    Task<void> w_origin = s_origin;
+    own Task<void> originOwner = async { throw Failure("async-failure"); };
+    weak Task<void> origin = &originOwner;
     try {
-        await w_origin;
+        await origin;
     }
-    catch (Failure v_error) {
-        int64 v_code = 1;
+    catch (Failure errorValue) {
+        int64 codeValue = 1;
     }
 }
 """
 CAUGHT_SOURCE = """module m7_caught;
 
 exception Calm {
-    int64 v_code;
+    int64 codeValue;
 }
 
-int64 fail(int64 v_n) {
-    throw Calm(v_n);
+int64 fail(int64 nValue) {
+    throw Calm(nValue);
 }
 
 void main() {
     try {
-        int64 v_result = fail(7);
-    } catch (Calm v_error) {
-        int64 v_code = v_error.v_code;
+        int64 resultValue = fail(7);
+    } catch (Calm errorValue) {
+        int64 codeValue = errorValue.codeValue;
     }
 }
 """
@@ -100,19 +100,19 @@ LIFETIME_SOURCE = """module m7_lifetime;
 import std.console { print };
 
 exception Calm {
-    int64 v_code;
+    int64 codeValue;
 }
 
-int64 fail(int64 v_n) {
-    throw Calm(v_n);
+int64 fail(int64 nValue) {
+    throw Calm(nValue);
 }
 
 void main() {
     try {
-        List<int64> s_items = new List<int64>();
-        s_items.add(1);
-        int64 v_result = fail(7);
-    } catch (Calm v_error) {
+        own List<int64> items = new List<int64>();
+        items.add(1);
+        int64 resultValue = fail(7);
+    } catch (Calm errorValue) {
         print("caught");
     } finally {
         print("cleanup");
@@ -483,7 +483,7 @@ def main():
             raise RuntimeError("unexpected throw site metadata: " + repr(throw_sites))
         boom_fields = map_data["throws"][0].get("fields") or []
         if [(field.get("name"), field.get("type")) for field in boom_fields] != \
-                [("v_code", "int64")]:
+                [("codeValue", "int64")]:
             raise RuntimeError("exception payload field metadata missing: " +
                                repr(boom_fields))
 

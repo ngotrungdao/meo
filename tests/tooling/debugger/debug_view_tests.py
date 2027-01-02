@@ -21,28 +21,28 @@ SOURCE = """module m5_probe;
 
 enum Color : uint8 { Red = 1, Green = 2 }
 flags Permission { Read, Write, Execute }
-class Pair { int64 v_x; int64 v_y; constructor(int64 v_x, int64 v_y) { this.v_x = v_x; this.v_y = v_y; } }
+class Pair { int64 xValue; int64 yValue; constructor(int64 xValue, int64 yValue) { this.xValue = xValue; this.yValue = yValue; } }
 
-int64 add(int64 v_a, int64 v_b) {
-    int64 v_sum = v_a + v_b;
-    bool v_positive = (v_sum > 0);
-    Color v_color = Color.Green;
-    Permission v_access = Permission.Read | Permission.Write;
-    int64? v_optional_none = null;
-    int64? v_optional_some = 7;
-    string v_text = "hello";
-    string v_unicode = "héllo";
-    Pair s_pair = new Pair(11, 12);
-    NativePtr v_mut = null;
-    NativeConstPtr v_const = null;
-    float64 v_float = 1.5;
-    return v_sum;
+int64 add(int64 aValue, int64 bValue) {
+    int64 sumValue = aValue + bValue;
+    bool positive = (sumValue > 0);
+    Color color = Color.Green;
+    Permission access = Permission.Read | Permission.Write;
+    bool hasValue = false;
+    int64 resolved = 7;
+    string textValue2 = "hello";
+    string unicode = "héllo";
+    own Pair pairOwner = new Pair(11, 12);
+    NativePtr mut = null;
+    NativeConstPtr constValue = null;
+    float64 floatValue = 1.5;
+    return sumValue;
 }
 
 void main() {
-    int64 v_ready = 1;
-    int64 v_value = add(v_ready, 2);
-    if (v_value == 999) {
+    int64 readyValue = 1;
+    int64 valueData = add(readyValue, 2);
+    if (valueData == 999) {
         return;
     }
 }
@@ -77,7 +77,7 @@ def drive(compiler, caller, source, raw_c=False):
         dap.event("initialized", timeout=120)
         reply = dap.response(dap.send("setBreakpoints", {
             "source": {"path": str(source.resolve())},
-            "breakpoints": [{"line": SOURCE.splitlines().index("    return v_sum;") + 1}],
+            "breakpoints": [{"line": SOURCE.splitlines().index("    return sumValue;") + 1}],
         }))
         points = reply.get("body", {}).get("breakpoints", [])
         if not points or not points[0].get("verified"):
@@ -98,7 +98,7 @@ def drive(compiler, caller, source, raw_c=False):
         }))["body"]["variables"]
         pair_fields = []
         for item in variables:
-            if item.get("name") == "s_pair" and item.get("variablesReference"):
+            if item.get("name") == "pairOwner" and item.get("variablesReference"):
                 pair_fields = dap.response(dap.send("variables", {
                     "variablesReference": item["variablesReference"],
                 }))["body"]["variables"]
@@ -152,18 +152,18 @@ def main():
         if names != ["m5_probe.add", "m5_probe.main"]:
             raise RuntimeError("frames were not presented/filtered as Meo frames: " + repr(names))
         variables = {item["name"]: item for item in variables}
-        expected = {"v_a": ("int64", "1"), "v_b": ("int64", "2"),
-                    "v_sum": ("int64", "3"), "v_positive": ("bool", "true"),
-                    "v_color": ("Color", "Color(2)"),
-                    "v_access": ("Permission", "Permission(3)"),
-                    "v_optional_none": ("int64?", "null"),
-                    "v_optional_some": ("int64?", "7"),
-                    "v_text": ("string", "\"hello\" [5 bytes]"),
-                    "v_unicode": ("string", "\"héllo\" [6 bytes]"),
-                    "v_mut": ("NativePtr", "<unavailable>"),
-                    "v_const": ("NativeConstPtr", "<unavailable>"),
-                    "v_float": ("float64", None),
-                    "s_pair": ("Pair", None)}
+        expected = {"aValue": ("int64", "1"), "bValue": ("int64", "2"),
+                    "sumValue": ("int64", "3"), "positive": ("bool", "true"),
+                    "color": ("Color", "Color(2)"),
+                    "access": ("Permission", "Permission(3)"),
+                    "hasValue": ("bool", "false"),
+                    "resolved": ("int64", "7"),
+                    "textValue2": ("string", "\"hello\" [5 bytes]"),
+                    "unicode": ("string", "\"héllo\" [6 bytes]"),
+                    "mut": ("NativePtr", "<unavailable>"),
+                    "constValue": ("NativeConstPtr", "<unavailable>"),
+                    "floatValue": ("float64", None),
+                    "pairOwner": ("Pair", None)}
         if set(variables) != set(expected):
             raise RuntimeError("locals were not the sidecar's source locals: " +
                                repr(sorted(variables)))
@@ -173,17 +173,17 @@ def main():
                 raise RuntimeError("wrong presented local " + name + ": " +
                                    json.dumps(variables[name]))
         pair_fields = {item["name"]: item for item in pair_fields}
-        if set(pair_fields) != {"v_x", "v_y"} or \
-                pair_fields["v_x"].get("type") != "int64" or \
-                pair_fields["v_x"].get("value") != "11" or \
-                pair_fields["v_y"].get("value") != "12":
+        if set(pair_fields) != {"xValue", "yValue"} or \
+                pair_fields["xValue"].get("type") != "int64" or \
+                pair_fields["xValue"].get("value") != "11" or \
+                pair_fields["yValue"].get("value") != "12":
             raise RuntimeError("class fields were not mapped from the sidecar: " +
                                json.dumps(pair_fields))
         if any(name.startswith("meo_") for name in variables):
             raise RuntimeError("generated temporaries leaked into presented locals")
         outer_variables = {item["name"]: item for item in outer_variables}
-        if set(outer_variables) != {"v_ready"} or \
-                outer_variables["v_ready"].get("type") != "int64":
+        if set(outer_variables) != {"readyValue"} or \
+                outer_variables["readyValue"].get("type") != "int64":
             raise RuntimeError("selected non-top frame did not use its own sidecar locals: " +
                                json.dumps(outer_variables))
         previous_inspect = os.environ.get("MEO_DEBUG_OWNERSHIP")
@@ -191,7 +191,7 @@ def main():
         try:
             _, inspected, _, _ = drive(compiler, source.parent, source)
             inspected = {item["name"]: item for item in inspected}
-            for name in ("v_mut", "v_const"):
+            for name in ("mut", "constValue"):
                 if inspected[name].get("value") != "<unavailable>" or inspected[name].get("meoOwnership") != "native":
                     raise RuntimeError("native pointer ownership presentation: " + json.dumps(inspected[name]))
         finally:

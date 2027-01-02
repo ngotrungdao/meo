@@ -1,5 +1,7 @@
 # Meo for Visual Studio Code
 
+[Phase 48](../../plans/phase-48.md) keeps diagnostics in the compiler. Validate unsaved edits, guarded access, embedded initialization and stopped values against the same compiler used for project builds.
+
 This extension provides the Meo language identity, comments/brackets
 configuration and generated `source.meo` TextMate grammar.
 
@@ -62,8 +64,8 @@ See the [debugger architecture](../../docs/internals/debugger.md)
 for LLDB requirements.
 
 While paused, select a frame in **Call Stack** and compare **Variables**
-with a hover or **Watch** expression. Try `v_box.v_pair.v_y`,
-`s_counter.e_child.v_number` or `s_items[1]` for a local `List<int64>`.
+with a hover or **Watch** expression. Try `boxValue.pairValue.yValue`,
+`counterOwner.childData.numberValue` or `items[1]` for a local `List<int64>`.
 The debugger checks each parent and accepts at most six fields or a
 single decimal index from 0 through 4095 within the list's count.
 String previews show up to 4,096 UTF-8 bytes and mark truncation.
@@ -90,7 +92,7 @@ The equivalent CLI environment setting is `MEO_DEBUG_TASKS=1`.
 For ownership inspection, start VS Code with `MEO_DEBUG_OWNERSHIP=1` in
 its environment and launch a new debug session. Variables shows object
 IDs, parent IDs, weak status and an `[isolate]` count summary. Try
-`this?.v_x` or `w_leaf?.v_x` in Watch. An expired weak reference cannot
+`this?.xValue` or `leafView?.xValue` in Watch. An expired weak reference cannot
 be followed. Above 32 objects or weak controls, stacks and counts stay
 lightweight. The first managed Variables, Watch or hover request checks the
 larger registry. An open Variables pane can trigger that work at a stop. Locals

@@ -1,62 +1,63 @@
 import std.console { print };
-exception Missing { string v_reason; }
+exception Missing { string reasonValue; }
 class User {
-    string v_name;
-    string name() { return this?.v_name ?? "unknown"; }
-    string greet(string? v_prefix) {
-        string v_checked = v_prefix ?? throw Missing("prefix");
-        return v_checked + this?.v_name;
+    string nameValue;
+    string name() { return this?.nameValue ?? "unknown"; }
+    string greet(string prefixValue) {
+        return prefixValue + (this?.nameValue ?? throw Missing("expired"));
     }
 }
-class Holder { User e_user; }
+class Holder { embed User userChild = new User(); }
 
-T requireValue<T : value>(T? v_input) {
-    return v_input ?? throw Missing("missing");
+T requireValue<T : value>(weak Map<int64,T> inputValue) {
+    return inputValue?.[0] ?? throw Missing("missing");
 }
-T copy<T : value>(T v_input) { return v_input; }
-string reason(int64 v_id) {
+T copy<T : value>(T inputValue) { return inputValue; }
+string reason(int64 idValue) {
     print("payload");
-    return `expired ${v_id}`;
+    return `expired ${idValue}`;
 }
-weak User lookup(User w_user) {
+weak User lookup(weak User user) {
     print("lookup");
-    return w_user;
+    return user;
 }
-string requireName(User w_user) {
-    return lookup(w_user)?.name() ?? throw Missing(reason(7));
+string requireName(weak User user) {
+    return lookup(user)?.name() ?? throw Missing(reason(7));
 }
 void main() {
-    int64? v_zero = 0;
-    bool? v_false = false;
-    string? v_blank = "";
-    print(copy(v_zero ?? throw Missing("zero")));
-    print(v_false ?? throw Missing("false"));
-    print((v_blank ?? throw Missing("blank")) == "");
-    int64? v_none;
-    print(v_none ?? v_zero ?? throw Missing("both"));
-    string v_label;
-    v_label = "kept" + " value";
-    string? v_saved = v_label;
-    string v_copy = requireValue(v_saved);
-    v_saved = null;
-    print(v_copy);
-    Holder s_holder = new Holder();
-    s_holder.e_user = new User();
-    s_holder.e_user?.v_name = "Ada";
-    User w_user = s_holder.e_user;
-    print(w_user?.greet("hello ") ?? "gone");
-    string v_result = requireName(w_user);
-    print(v_result);
-    s_holder.e_user = null;
+    own Map<int64,int64> nums = new Map<int64,int64>();
+    own Map<int64,bool> flagsMap = new Map<int64,bool>();
+    own Map<int64,string> texts = new Map<int64,string>();
+    nums[0] = 0;
+    flagsMap[0] = false;
+    texts[0] = "";
+    print(copy(nums[0] ?? throw Missing("zero")));
+    print(flagsMap[0] ?? throw Missing("false"));
+    print((texts[0] ?? throw Missing("blank")) == "");
+    print(nums[1] ?? nums[0] ?? throw Missing("both"));
+    string labelValue;
+    labelValue = "kept" + " value";
+    texts[0] = labelValue;
+    string copyValue = requireValue<string>(&texts);
+    texts.remove(0);
+    print(copyValue);
+    own Holder holder = new Holder();
+    holder.userChild = new User();
+    holder.userChild?.nameValue = "Ada";
+    weak User user = &holder.userChild;
+    print(user?.greet("hello ") ?? "gone");
+    string resultValue = requireName(user);
+    print(resultValue);
+    holder.userChild = new User();
     try {
-        v_result = "prefix" + requireName(w_user);
-    } catch (Missing v_error) {
-        print(v_error.v_reason);
+        resultValue = "prefix" + requireName(user);
+    } catch (Missing errorValue) {
+        print(errorValue.reasonValue);
     } finally {
-        print(v_result);
+        print(resultValue);
     }
     try {
-        string v_bad = requireValue(v_saved);
-        print(v_bad);
-    } catch (Missing v_empty) { print(v_empty.v_reason); }
+        string badValue = requireValue<string>(&texts);
+        print(badValue);
+    } catch (Missing emptyValue) { print(emptyValue.reasonValue); }
 }

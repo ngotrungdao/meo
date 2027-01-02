@@ -1,7 +1,7 @@
 class Item {}
 class Other {}
 void main() {
-    Map<weak Item, int64> s_map = new Map<weak Item, int64>();
-    Other s_other = new Other();
-    s_map[s_other] = 1;
+    own Map<weak Item, int64> map = new Map<weak Item, int64>();
+    own Other otherOwner = new Other();
+    map[&otherOwner] = 1;
 }

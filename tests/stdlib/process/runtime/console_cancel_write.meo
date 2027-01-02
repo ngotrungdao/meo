@@ -1,12 +1,18 @@
 module app;
 import std.console as io;
+string readOr(string fallback) {
+    io.LineResult line = io.readLineAsync();
+    if (line.available) { return line.value; }
+    return fallback;
+}
+
 void main() {
-    string v_text = "xxxxxxxxxxxxxxxx";
-    while (v_text.byteLength() < 1048576) { v_text = v_text + v_text; }
-    Task<void> s_reader = async { io.write(io.readLineAsync() ?? "EOF"); };
-    Task<void> s_pending = async { io.writeAsync(v_text); };
+    string textValue2 = "xxxxxxxxxxxxxxxx";
+    while (textValue2.byteLength() < 1048576) { textValue2 = textValue2 + textValue2; }
+    own Task<void> readerOwner = async { io.write(readOr("EOF")); };
+    own Task<void> pending = async { io.writeAsync(textValue2); };
     yield(200);
     // Two host calls are blocked. The competing writer must not queue.
     try { io.writeAsync("unexpected"); }
-    catch (io.ConsoleError v_error) { io.writeErrorAsync(v_error.v_operation); }
+    catch (io.ConsoleError errorValue) { io.writeErrorAsync(errorValue.operationValue); }
 }

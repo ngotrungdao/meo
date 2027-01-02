@@ -1,22 +1,22 @@
 import std.console { print };
 class ConChó {
-    int64 v_tuổi;
-    bool v_đã_tiêm_phòng;
+    int64 tuổi;
+    bool đã_tiêm_phòng;
 }
 
 int64 tuổi_con_chó() {
-    ConChó s_con_chó = new ConChó();
-    s_con_chó.v_tuổi = 3;
-    return s_con_chó.v_tuổi;
+    own ConChó con_chó = new ConChó();
+    con_chó.tuổi = 3;
+    return con_chó.tuổi;
 }
 
 void main() {
-    ConChó s_chó_nhà = new ConChó();
-    print(`Tuổi ban đầu: ${s_chó_nhà.v_tuổi}`);
+    own ConChó chó_nhà = new ConChó();
+    print(`Tuổi ban đầu: ${chó_nhà.tuổi}`);
     {
-        ConChó s_chó_con = new ConChó();
-        s_chó_con.v_đã_tiêm_phòng = true;
-        print(`Đã tiêm phòng: ${s_chó_con.v_đã_tiêm_phòng}`);
+        own ConChó chó_con = new ConChó();
+        chó_con.đã_tiêm_phòng = true;
+        print(`Đã tiêm phòng: ${chó_con.đã_tiêm_phòng}`);
     }
     print(`Tuổi: ${tuổi_con_chó()}`);
 }

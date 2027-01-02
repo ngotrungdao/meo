@@ -1,14 +1,14 @@
 import std.console { print }; int64 number() {
     print("number");
-    string v_text = `value:${42}`;
-    if (v_text == "value:42") { return 42; }
+    string textValue2 = `value:${42}`;
+    if (textValue2 == "value:42") { return 42; }
     return 0;
 }
 
 float64 measurement() {
     print("measurement");
-    string v_text = `value:${17}`;
-    if (v_text == "value:17") { return 17.75; }
+    string textValue2 = `value:${17}`;
+    if (textValue2 == "value:17") { return 17.75; }
     return 0.0;
 }
 

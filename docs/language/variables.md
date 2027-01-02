@@ -2,40 +2,41 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Initialize finals with resolved values. A guarded value cannot be stored for later narrowing. Keep final-write checks and revalidate weak conditional assignment.
+
 ## Variable declarations
 
-The confirmed declaration form is:
+A value declaration starts with its type.
 
 ```meo
-int64 v_đôi_mắt = 23;
+int64 đôi_mắt = 23;
 ```
 
 ### Final values
 
-`final` is contextual. It precedes an explicit value type. The name
-keeps its usual `v_` prefix. An initialized value cannot be reassigned,
+`final` is contextual. It precedes an explicit value type. An initialized value cannot be reassigned,
 including via `??=`, a writable C argument or a nested value field.
 A mutable copy retains ordinary value semantics.
 
 ```meo
 module sizes;
-public final int64 v_kib = 1024;
-public final int64 v_mib = v_kib * v_kib;
+public final int64 kib = 1024;
+public final int64 mib = kib * kib;
 
 class Packet {
-    public static final int64 v_limit = v_mib;
-    final int64 v_id;
-    constructor(int64 v_id) { this.v_id = v_id; }
+    public static final int64 limitValue = mib;
+    final int64 idValue;
+    constructor(int64 idValue) { this.idValue = idValue; }
 }
 
-int64 size(final int64 v_blocks) {
-    final int64 v_bytes = v_blocks * v_kib;
-    return v_bytes;
+int64 size(final int64 blocks) {
+    final int64 bytesValue = blocks * kib;
+    return bytesValue;
 }
 ```
 
 - Locals require an initializer. Parameters receive their one value at
-  call entry. A nullable initializer of `null` counts as initialization.
+  call entry.
 - Module declarations require compile-time values. The evaluator accepts
   typed literals, other module finals, checked numeric operations, finite
   floating results, numeric conversions, Boolean logic, comparisons,
@@ -62,19 +63,15 @@ int64 size(final int64 v_blocks) {
 | Operation | Module final | Local final or ordinary expression |
 | --- | --- | --- |
 | Checked numeric and `char4` conversion | Fold at compile time, diagnose invalid values | Checked at execution |
-| Nullable conversion such as `tryToChar4()` | Excluded | Returns null on conversion failure |
+| Checked attempt such as `tryToChar4()` | Excluded | Requires a fallback on conversion failure |
 | Boolean equality and numeric comparisons | Fold compatible operands | Same operand rules |
 | Enum `==` and `!=` | Same enum type only | Same enum type only |
 | Arbitrary user calls | Excluded | Allowed subject to ordinary effect rules |
 
-Module finals support `==` and `!=` on compatible nullable numeric,
-Boolean and enum constants, including a comparison with `null` in either
-order. Two absent values compare equal. Exactly one absent operand makes
-equality false, including when the other operand is zero or false.
-The operands still need compatible types. Ordering needs present values.
+Module finals support `==` and `!=` on compatible numeric, Boolean and enum constants. Both operands must be present.
 
 A `char4` result represents a Unicode scalar from 0 through 1114111,
-excluding 55296 through 57343. For example, `final char4 v_a = (65).toChar4();`
+excluding 55296 through 57343. For example, `final char4 aValue = (65).toChar4();`
 has the same value at module scope and inside a function.
 
 ### Final records and embedded collections
@@ -86,29 +83,29 @@ existing embedded list can still mutate that list. A mutable copy of a
 ```meo
 // stdout: 1\n0
 import std.console { print };
-record Row { int64 v_id; List<int64> e_items; }
+record Row { int64 idValue; embed List<int64> itemsChild; }
 void main() {
-    Channel<Row> s_rows = new Channel<Row>(1, 65536);
-    final Row v_row = Row(1, new List<int64>());
-    v_row.e_items?.add(7);
-    Row v_copy = v_row;
-    v_copy.e_items?.clear();
-    print(v_row.e_items?.count() ?? 0);
-    print(v_copy.e_items?.count() ?? 0);
+    own Channel<Row> rowsOwner = new Channel<Row>(1, 65536);
+    final Row rowValue = Row(1, new List<int64>());
+    rowValue.itemsChild?.add(7);
+    Row copyValue = rowValue;
+    copyValue.itemsChild?.clear();
+    print(rowValue.itemsChild?.count() ?? 0);
+    print(copyValue.itemsChild?.count() ?? 0);
 }
 ```
 
 ```meo
-// error: cannot modify final 'v_row'
-record Row { int64 v_id; }
+// error: cannot modify final 'rowValue'
+record Row { int64 idValue; }
 void main() {
-    Channel<Row> s_rows = new Channel<Row>(1, 65536);
-    final Row v_row = Row(1);
-    v_row.v_id = 2;
+    own Channel<Row> rowsOwner = new Channel<Row>(1, 65536);
+    final Row rowValue = Row(1);
+    rowValue.idValue = 2;
 }
 ```
 
-Reassigning `v_row = Row(2);` also fails. A `final` field declaration protects that field even through a mutable binding.
+Reassigning `rowValue = Row(2);` also fails. A `final` field declaration protects that field even through a mutable binding.
 
 A writable scalar C argument must be a matching mutable local. Even a
 mutable record's scalar field fails the local-storage requirement. A final
@@ -119,7 +116,7 @@ See [native pointer arguments](../interop/native-types.md#scalar-copyback).
 
 An omitted initializer gives an ordinary mutable value its type default. For example, an
 `int64` starts at zero, a `bool` at false, and a `string` at the empty
-string. Nullable values and weak references start absent.
+string. An uninitialized weak reference starts absent.
 Strong owners require fresh construction
 and keep their binding for its lifetime.
 
@@ -134,31 +131,22 @@ populated the same slot, keep that value and release the unused result.
 The [assignment regression](../../tests/language/variables/runtime/assignment_initialization.meo)
 covers these rules, including self-assignment and weak expiration.
 
-## Property and parameter prefixes
+## Property and parameter declarations
 
-Every property and parameter name must carry a prefix. The declaration and its type determine which prefix is valid.
-
-```text
-s_ = strong
-w_ = weak
-e_ = embed
-```
-
-Examples:
+A declaration sets the ownership role. A leading underscore marks private
+visibility. Other prefixes have no special meaning.
 
 ```meo
 class ConChó {
-    ConChó w_bạn;
-    ConChó e_chó_con;
+    weak ConChó bạn;
+    embed List<embed ConChó> chó_con = new List<embed ConChó>();
 }
 ```
 
-Value variables, properties, and parameters must use `v_`, or `_v_` where private visibility applies.
-
-- Functions and methods pass values by value using `v_`. This prefix covers primitives, strings, enums, flags, and ordinary noncapturing function references.
-- Managed object properties use `w_` for weak references or `e_` for embedded children.
-- Functions and methods accept managed object parameters as weak references using `w_`. Ownership stays with the existing owner, including the parent of an embedded child.
-- Strong managed roots (`s_`) are function-local or class static. Strong closure locals keep their original environment for the whole scope. Assign a callable copy to a `v_` or `w_` local when the target must change.
+- Pass primitive values, strings, enums, flags and noncapturing callable values by value.
+- Use `weak` for a managed object parameter. An owner stays responsible for its lifetime when you pass `&owner`.
+- Use `embed` for a child whose lifetime belongs to the parent.
+- Use `own` for a local or class static root. A capturing closure owner keeps its original environment. Use a callable handle when the target needs to change.
 
 ---
 

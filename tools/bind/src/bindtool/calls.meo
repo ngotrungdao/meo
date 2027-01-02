@@ -4,442 +4,442 @@ import std.json;
 
 // Private, typed provider plans. No author expression is accepted as C.
 class CallParameter {
-    string v_name;
-    string v_type;
-    string v_role;
+    string nameValue;
+    string typeValue;
+    string role;
 
-    constructor(string v_name, string v_type, string v_role) {
-        this.v_name = v_name;
-        this.v_type = v_type;
-        this.v_role = v_role;
+    constructor(string nameValue, string typeValue, string role) {
+        this.nameValue = nameValue;
+        this.typeValue = typeValue;
+        this.role = role;
     }
 }
 class CallOperand {
-    string v_op;
-    string v_key;
-    string v_index;
-    string v_other;
+    string opValue;
+    string keyValue;
+    string indexValue;
+    string otherValue;
 
-    constructor(string v_op, string v_key, string v_index, string v_other) {
-        this.v_op = v_op;
-        this.v_key = v_key;
-        this.v_index = v_index;
-        this.v_other = v_other;
+    constructor(string opValue, string keyValue, string indexValue, string otherValue) {
+        this.opValue = opValue;
+        this.keyValue = keyValue;
+        this.indexValue = indexValue;
+        this.otherValue = otherValue;
     }
 }
 class CallStep {
-    string v_phase;
-    string v_symbol;
-    int64 v_count;
+    string phase;
+    string symbolValue;
+    int64 countValue;
 
-    constructor(string v_phase, string v_symbol, int64 v_count) {
-        this.v_phase = v_phase;
-        this.v_symbol = v_symbol;
-        this.v_count = v_count;
+    constructor(string phase, string symbolValue, int64 countValue) {
+        this.phase = phase;
+        this.symbolValue = symbolValue;
+        this.countValue = countValue;
     }
 }
 
-string callName(string v_key) {
-    string v_words = " auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while ";
-    obligation(cIdentifier(v_key) && !v_key.startsWith("__") && !v_key.startsWith("meo_arg_") &&
-        !v_words.contains(" " + v_key + " "),"invalid C call identifier");
-    return v_key;
+string callName(string keyValue) {
+    string wordsValue = " auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while ";
+    obligation(cIdentifier(keyValue) && !keyValue.startsWith("__") && !keyValue.startsWith("meo_arg_") &&
+        !wordsValue.contains(" " + keyValue + " "),"invalid C call identifier");
+    return keyValue;
 }
 
-string callInteger(string v_key) {
-    obligation(cInteger(v_key) && (v_key.tryParseInt64() ?? 0).toString() == v_key,"expected checked C int");
-    if (v_key == "-2147483648") { return "(-2147483647 - 1)"; }
-    return v_key;
+string callInteger(string keyValue) {
+    obligation(cInteger(keyValue) && (numberOr(keyValue, 0)).toString() == keyValue,"expected checked C int");
+    if (keyValue == "-2147483648") { return "(-2147483647 - 1)"; }
+    return keyValue;
 }
 
-string callType(string v_raw) {
-    string v_base = v_raw.trimPrefix("const ").trimSuffix(" *");
-    if (v_base.contains(" ")) {
-        int64 v_cut = v_base.indexOf(" ");
-        string v_prefix = v_base.slice(0,v_cut);
-        obligation(v_prefix == "struct" || v_prefix == "enum" || v_prefix == "unsigned" || v_prefix == "signed","unsupported C rank");
-        v_base = v_base.slice(v_cut+1,v_base.codePointCount());
+string callType(string raw) {
+    string baseValue = raw.trimPrefix("const ").trimSuffix(" *");
+    if (baseValue.contains(" ")) {
+        int64 cut = baseValue.indexOf(" ");
+        string prefixValue = baseValue.slice(0,cut);
+        obligation(prefixValue == "struct" || prefixValue == "enum" || prefixValue == "unsigned" || prefixValue == "signed","unsupported C rank");
+        baseValue = baseValue.slice(cut+1,baseValue.codePointCount());
     }
-    obligation(cIdentifier(v_base),"unsupported C call type");
-    return v_raw;
+    obligation(cIdentifier(baseValue),"unsupported C call type");
+    return raw;
 }
 
-string callSignature(string v_sig,List<string> w_types) {
-    int64 v_open = v_sig.indexOf("(");
-    obligation(v_open > 0 && v_sig.endsWith(")"),"expected fixed prototype");
-    string v_args = v_sig.slice(v_open+1,v_sig.codePointCount()-1);
-    if (v_args != "void") {
-        v_args = v_args + ", ";
-        while (v_args != "") {
-            int64 v_end = v_args.indexOf(", ");
-            string v_arg = callType(v_args.slice(0,v_end));
-            obligation(v_arg != "void","invalid void parameter");
-            w_types?.add(v_arg);
-            v_args = v_args.slice(v_end+2,v_args.codePointCount());
+string callSignature(string sig,weak List<string> typesView) {
+    int64 openValue = sig.indexOf("(");
+    obligation(openValue > 0 && sig.endsWith(")"),"expected fixed prototype");
+    string args = sig.slice(openValue+1,sig.codePointCount()-1);
+    if (args != "void") {
+        args = args + ", ";
+        while (args != "") {
+            int64 endValue = args.indexOf(", ");
+            string argValue = callType(args.slice(0,endValue));
+            obligation(argValue != "void","invalid void parameter");
+            typesView?.add(argValue);
+            args = args.slice(endValue+2,args.codePointCount());
         }
     }
-    return callType(v_sig.slice(0,v_open).trim());
+    return callType(sig.slice(0,openValue).trim());
 }
 
-string callFunction(List<embed Option> w_api,string v_symbol,List<string> w_types) {
-    string v_name = callName(v_symbol);
-    for (Option w_fn in w_api) {
-        if (w_fn?.v_key == v_name) { return callSignature((w_fn?.v_value ?? throw ReviewError("expired Option")),w_types); }
+string callFunction(weak List<embed Option> apiView,string symbolValue,weak List<string> typesView) {
+    string nameValue = callName(symbolValue);
+    for (weak Option fn in apiView) {
+        if ((fn?.keyValue ?? throw ReviewError("expired input")) == nameValue) { return callSignature((fn?.valueData ?? throw ReviewError("expired Option")),typesView); }
     }
-    throw ReviewError("missing reviewed dependency " + v_name);
+    throw ReviewError("missing reviewed dependency " + nameValue);
 }
 
-void reviewedCalls(json.Document w_doc,json.Node w_signatures,Set<string> w_required,List<embed Option> w_api,List<string> w_lines) {
-    List<string> s_keys = new List<string>();
-    List<string> w_keys = s_keys;
-    keyList(w_doc,w_signatures,w_keys);
-    List<string> s_checks = new List<string>();
-    for (string v_name in s_keys) {
-        if (w_required?.contains(v_name) != true) { continue; }
-        string v_sig = textField(w_doc,w_signatures,v_name);
-        List<string> s_args = new List<string>();
-        List<string> w_ref_args = s_args;
-        final string v_result = callSignature(v_sig,w_ref_args);
-        w_api?.add(new Option(callName(v_name),v_sig));
-        s_checks.add("_Static_assert(__builtin_types_compatible_p(__typeof__(" + v_name + "), " + v_sig + "), \"review " + v_name + "\");");
+void reviewedCalls(weak json.Document doc,weak json.Node signaturesView,weak Set<string> requiredView,weak List<embed Option> apiView,weak List<string> linesView) {
+    own List<string> keysOwner = new List<string>();
+    weak List<string> keysView = &keysOwner;
+    keyList(doc,signaturesView,keysView);
+    own List<string> checksOwner = new List<string>();
+    for (string nameValue in keysOwner) {
+        if ((requiredView?.contains(nameValue) ?? false) != true) { continue; }
+        string sig = textField(doc,signaturesView,nameValue);
+        own List<string> argsOwner = new List<string>();
+        weak List<string> ref_args = &argsOwner;
+        final string resultValue = callSignature(sig,ref_args);
+        apiView?.add(new Option(callName(nameValue),sig));
+        checksOwner.add("_Static_assert(__builtin_types_compatible_p(__typeof__(" + nameValue + "), " + sig + "), \"review " + nameValue + "\");");
     }
-    obligation(s_checks.count() > 0 && w_required?.count() == s_checks.count(),"missing reviewed dependencies");
-    w_lines?.add("#include <limits.h>");
-    w_lines?.add("#include <stdlib.h>");
-    w_lines?.add("#include <string.h>");
-    for (string v_check in s_checks) { w_lines?.add(v_check); }
+    obligation(checksOwner.count() > 0 && (requiredView?.count() ?? throw ReviewError("expired input")) == checksOwner.count(),"missing reviewed dependencies");
+    linesView?.add("#include <limits.h>");
+    linesView?.add("#include <stdlib.h>");
+    linesView?.add("#include <string.h>");
+    for (string checkValue in checksOwner) { linesView?.add(checkValue); }
 }
 
-weak CallParameter callParameter(List<embed CallParameter> w_params,string v_key) {
-    for (CallParameter w_p in w_params) { if (w_p?.v_name == v_key) { return w_p; } }
-    throw ReviewError("missing parameter " + v_key);
+weak CallParameter callParameter(weak List<embed CallParameter> params,string keyValue) {
+    for (weak CallParameter pView in params) { if ((pView?.nameValue ?? throw ReviewError("expired input")) == keyValue) { return pView; } }
+    throw ReviewError("missing parameter " + keyValue);
 }
 
-string callReceiver(List<embed CallParameter> w_params) {
-    for (CallParameter w_p in w_params) { if (w_p?.v_role == "receiver") { return (w_p?.v_name ?? throw ReviewError("expired CallParameter")); } }
+string callReceiver(weak List<embed CallParameter> params) {
+    for (weak CallParameter pView in params) { if ((pView?.role ?? throw ReviewError("expired input")) == "receiver") { return (pView?.nameValue ?? throw ReviewError("expired CallParameter")); } }
     throw ReviewError("missing receiver");
 }
 
-void callGuard(List<string> w_checks,string v_condition,bool v_constructor) {
-    string v_fail = "abort();";
-    if (v_constructor) { v_fail = "return NULL;"; }
-    w_checks?.add("if (" + v_condition + ") " + v_fail);
+void callGuard(weak List<string> checks,string conditionValue,bool constructorValue) {
+    string failValue = "abort();";
+    if (constructorValue) { failValue = "return NULL;"; }
+    checks?.add("if (" + conditionValue + ") " + failValue);
 }
 
-void projectParameters(List<embed CallParameter> w_params,List<string> w_checks,bool v_constructor,int64 v_repeat) {
-    obligation(v_repeat >= 0 && v_repeat <= 1024,"invalid repeat bound");
-    Set<string> s_names = new Set<string>();
-    List<string> s_ptrs = new List<string>();
-    bool v_receiver = false;
-    for (CallParameter w_p in w_params) {
-        string v_key = callName((w_p?.v_name ?? throw ReviewError("expired CallParameter")));
-        string v_role = (w_p?.v_role ?? throw ReviewError("expired CallParameter"));
-        string v_t = callType((w_p?.v_type ?? throw ReviewError("expired CallParameter")));
-        obligation(!s_names.contains(v_key) && v_key != "child" && v_t != "void","duplicate or reserved parameter");
-        s_names.add(v_key);
-        if (v_t.endsWith("*")) {
-            obligation(v_role == "receiver" || (v_role == "copy" && v_t == "const char *") ||
-                (!v_constructor && (v_role == "borrow" || v_role == "consume" || v_role == "provider")),"ambiguous pointer lifetime");
-            if (v_role == "receiver") {
-                obligation(!v_receiver && !v_t.startsWith("const "),"duplicate or const receiver");
-                v_receiver = true;
+void projectParameters(weak List<embed CallParameter> params,weak List<string> checks,bool constructorValue,int64 repeatValue) {
+    obligation(repeatValue >= 0 && repeatValue <= 1024,"invalid repeat bound");
+    own Set<string> namesOwner = new Set<string>();
+    own List<string> ptrs = new List<string>();
+    bool receiverValue = false;
+    for (weak CallParameter pView in params) {
+        string keyValue = callName((pView?.nameValue ?? throw ReviewError("expired CallParameter")));
+        string role = (pView?.role ?? throw ReviewError("expired CallParameter"));
+        string tValue = callType((pView?.typeValue ?? throw ReviewError("expired CallParameter")));
+        obligation(!namesOwner.contains(keyValue) && keyValue != "child" && tValue != "void","duplicate or reserved parameter");
+        namesOwner.add(keyValue);
+        if (tValue.endsWith("*")) {
+            obligation(role == "receiver" || (role == "copy" && tValue == "const char *") ||
+                (!constructorValue && (role == "borrow" || role == "consume" || role == "provider")),"ambiguous pointer lifetime");
+            if (role == "receiver") {
+                obligation(!receiverValue && !tValue.startsWith("const "),"duplicate or const receiver");
+                receiverValue = true;
             }
-            callGuard(w_checks,"!" + v_key,v_constructor);
-            for (string v_prev in s_ptrs) { callGuard(w_checks,"(const void *)" + v_key + " == (const void *)" + v_prev,v_constructor); }
-            s_ptrs.add(v_key);
-        } else { obligation(v_role == "value","expected value"); }
+            callGuard(checks,"!" + keyValue,constructorValue);
+            for (string prevValue in ptrs) { callGuard(checks,"(const void *)" + keyValue + " == (const void *)" + prevValue,constructorValue); }
+            ptrs.add(keyValue);
+        } else { obligation(role == "value","expected value"); }
     }
 }
 
-string fixedOperand(string v_expr,string v_type,List<string> w_checks) {
-    obligation(!v_type.endsWith("*"),"integer constant used as pointer");
-    string v_cast = "(" + v_type + ")(" + v_expr + ")";
-    w_checks?.add("_Static_assert((" + v_cast + " < 0) == ((" + v_expr + ") < 0) && " + v_cast + " == (" + v_expr + "), \"constant out of range\");");
-    return v_expr;
+string fixedOperand(string expr,string typeValue,weak List<string> checks) {
+    obligation(!typeValue.endsWith("*"),"integer constant used as pointer");
+    string cast = "(" + typeValue + ")(" + expr + ")";
+    checks?.add("_Static_assert((" + cast + " < 0) == ((" + expr + ") < 0) && " + cast + " == (" + expr + "), \"constant out of range\");");
+    return expr;
 }
 
-string projectOperand(List<embed Option> w_api,List<embed CallParameter> w_params,List<string> w_checks,CallOperand w_arg,
-                      string v_type,bool v_constructor,int64 v_repeat,bool v_nullable) {
-    string v_op = (w_arg?.v_op ?? throw ReviewError("expired CallOperand"));
-    string v_key = (w_arg?.v_key ?? throw ReviewError("expired CallOperand"));
-    string v_index = (w_arg?.v_index ?? throw ReviewError("expired CallOperand"));
-    string v_slot = "meo_arg_" + (w_checks?.count() ?? 0).toString();
-    if (v_op == "parameter") {
-        CallParameter w_p = callParameter(w_params,v_key);
-        obligation(w_p?.v_type == v_type,"parameter type mismatch");
-        return v_key;
+string projectOperand(weak List<embed Option> apiView,weak List<embed CallParameter> params,weak List<string> checks,weak CallOperand arg,
+                      string typeValue,bool constructorValue,int64 repeatValue,bool nullableValue) {
+    string opValue = (arg?.opValue ?? throw ReviewError("expired CallOperand"));
+    string keyValue = (arg?.keyValue ?? throw ReviewError("expired CallOperand"));
+    string indexValue = (arg?.indexValue ?? throw ReviewError("expired CallOperand"));
+    string slotValue = "meo_arg_" + (checks?.count() ?? 0).toString();
+    if (opValue == "parameter") {
+        weak CallParameter pView = callParameter(params,keyValue);
+        obligation((pView?.typeValue ?? throw ReviewError("expired input")) == typeValue,"parameter type mismatch");
+        return keyValue;
     }
-    if (v_op == "omit") { obligation(v_nullable && v_type.endsWith("*"),"not nullable"); return "NULL"; }
-    if (v_op == "constant") {
-        int64 v_value = v_key.tryParseInt64() ?? throw ReviewError("bad constant");
-        obligation(v_type != "float" || (v_value >= -16777216 && v_value <= 16777216),"inexact float");
-        return fixedOperand(callInteger(v_key),v_type,w_checks);
+    if (opValue == "omit") { obligation(nullableValue && typeValue.endsWith("*"),"not nullable"); return "NULL"; }
+    if (opValue == "constant") {
+        int64 valueData = requiredNumber(keyValue, "bad constant");
+        obligation(typeValue != "float" || (valueData >= -16777216 && valueData <= 16777216),"inexact float");
+        return fixedOperand(callInteger(keyValue),typeValue,checks);
     }
-    if (v_op == "literal") {
-        obligation(v_type == "const char *" && v_key != "","invalid fixed label");
-        int64 v_i = 0;
-        while (v_i < v_key.codePointCount()) {
-            obligation("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _.-".contains(v_key.slice(v_i,v_i+1)),"invalid label");
-            v_i = v_i+1;
+    if (opValue == "literal") {
+        obligation(typeValue == "const char *" && keyValue != "","invalid fixed label");
+        int64 iValue = 0;
+        while (iValue < keyValue.codePointCount()) {
+            obligation("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _.-".contains(keyValue.slice(iValue,iValue+1)),"invalid label");
+            iValue = iValue+1;
         }
-        return quoted(v_key);
+        return quoted(keyValue);
     }
-    if (v_op == "flags") {
-        string v_flags = callName(v_key);
-        if (v_index != "") { v_flags = v_flags + " | " + callName(v_index); }
-        if (w_arg?.v_other != "") { v_flags = v_flags + " | " + callName((w_arg?.v_other ?? throw ReviewError("expired CallOperand"))); }
-        return fixedOperand(v_flags,v_type,w_checks);
+    if (opValue == "flags") {
+        string flagsValue = callName(keyValue);
+        if (indexValue != "") { flagsValue = flagsValue + " | " + callName(indexValue); }
+        if ((arg?.otherValue ?? throw ReviewError("expired input")) != "") { flagsValue = flagsValue + " | " + callName((arg?.otherValue ?? throw ReviewError("expired CallOperand"))); }
+        return fixedOperand(flagsValue,typeValue,checks);
     }
-    if (v_op == "function") {
-        List<string> s_targets = new List<string>();
-        List<string> w_targets = s_targets;
-        final string v_checked = callFunction(w_api,v_key,w_targets);
-        w_checks?.add("_Static_assert(__builtin_types_compatible_p(__typeof__(&" + v_key + "), " + v_type + "), \"callback type mismatch\");");
-        return v_key;
+    if (opValue == "function") {
+        own List<string> targets = new List<string>();
+        weak List<string> targetsView = &targets;
+        final string checkedValue = callFunction(apiView,keyValue,targetsView);
+        checks?.add("_Static_assert(__builtin_types_compatible_p(__typeof__(&" + keyValue + "), " + typeValue + "), \"callback type mismatch\");");
+        return keyValue;
     }
-    if (v_op == "choose") {
-        CallParameter w_condition = callParameter(w_params,v_key);
-        obligation(w_condition?.v_type == "int","expected integer condition");
-        callGuard(w_checks,v_key + " != 0 && " + v_key + " != 1",v_constructor);
-        return "(" + v_key + " ? " + fixedOperand(callName(v_index),v_type,w_checks) + " : " + fixedOperand(callName((w_arg?.v_other ?? throw ReviewError("expired CallOperand"))),v_type,w_checks) + ")";
+    if (opValue == "choose") {
+        weak CallParameter conditionView = callParameter(params,keyValue);
+        obligation((conditionView?.typeValue ?? throw ReviewError("expired input")) == "int","expected integer condition");
+        callGuard(checks,keyValue + " != 0 && " + keyValue + " != 1",constructorValue);
+        return "(" + keyValue + " ? " + fixedOperand(callName(indexValue),typeValue,checks) + " : " + fixedOperand(callName((arg?.otherValue ?? throw ReviewError("expired CallOperand"))),typeValue,checks) + ")";
     }
-    if (v_op == "length" || v_op == "narrow") {
-        CallParameter w_source = callParameter(w_params,v_key);
-        obligation(!v_type.endsWith("*") && w_source?.v_role != "child","invalid conversion dependency");
-        if (v_op == "length") {
-            obligation(w_source?.v_type == "const char *" && v_index == "bytes" && ((w_arg?.v_other ?? throw ReviewError("expired CallOperand")).tryParseInt64() ?? 0) > 0,"invalid byte bound");
-            w_checks?.add("size_t " + v_slot + "_bytes = strlen(" + v_key + ");");
-            v_key = v_slot + "_bytes";
-            callGuard(w_checks,v_key + " > " + callInteger((w_arg?.v_other ?? throw ReviewError("expired CallOperand"))),v_constructor);
-        } else { obligation(w_source?.v_type == "int" || w_source?.v_type == "int64_t","expected checked integer input"); }
-        w_checks?.add(v_type + " " + v_slot + ";");
-        callGuard(w_checks,"__builtin_add_overflow(" + v_key + ", 0, &" + v_slot + ")",v_constructor);
-        return v_slot;
+    if (opValue == "length" || opValue == "narrow") {
+        weak CallParameter sourceView = callParameter(params,keyValue);
+        obligation(!typeValue.endsWith("*") && (sourceView?.role ?? throw ReviewError("expired input")) != "child","invalid conversion dependency");
+        if (opValue == "length") {
+            obligation((sourceView?.typeValue ?? throw ReviewError("expired input")) == "const char *" && indexValue == "bytes" && (numberOr((arg?.otherValue ?? throw ReviewError("expired CallOperand")), 0)) > 0,"invalid byte bound");
+            checks?.add("size_t " + slotValue + "_bytes = strlen(" + keyValue + ");");
+            keyValue = slotValue + "_bytes";
+            callGuard(checks,keyValue + " > " + callInteger((arg?.otherValue ?? throw ReviewError("expired CallOperand"))),constructorValue);
+        } else { obligation((sourceView?.typeValue ?? throw ReviewError("expired input")) == "int" || (sourceView?.typeValue ?? throw ReviewError("expired input")) == "int64_t","expected checked integer input"); }
+        checks?.add(typeValue + " " + slotValue + ";");
+        callGuard(checks,"__builtin_add_overflow(" + keyValue + ", 0, &" + slotValue + ")",constructorValue);
+        return slotValue;
     }
-    obligation(v_op == "field" || v_op == "address" || v_op == "capacity","unsupported projection");
-    string v_field = callReceiver(w_params) + "->" + callName(v_key);
-    if (v_index != "" || v_op == "capacity") {
-        w_checks?.add("_Static_assert(!__builtin_types_compatible_p(__typeof__(" + v_field + "), __typeof__(&" + v_field + "[0])), \"expected fixed array\");");
+    obligation(opValue == "field" || opValue == "address" || opValue == "capacity","unsupported projection");
+    string fieldValue = callReceiver(params) + "->" + callName(keyValue);
+    if (indexValue != "" || opValue == "capacity") {
+        checks?.add("_Static_assert(!__builtin_types_compatible_p(__typeof__(" + fieldValue + "), __typeof__(&" + fieldValue + "[0])), \"expected fixed array\");");
     }
-    if (v_op == "capacity") {
-        obligation(v_type == "int" && v_index == "","invalid capacity");
-        return fixedOperand("sizeof " + v_field,v_type,w_checks);
+    if (opValue == "capacity") {
+        obligation(typeValue == "int" && indexValue == "","invalid capacity");
+        return fixedOperand("sizeof " + fieldValue,typeValue,checks);
     }
-    if (v_index != "") {
-        string v_extent = "(sizeof " + v_field + " / sizeof " + v_field + "[0])";
-        if (cInteger(v_index)) {
-            obligation(!v_index.startsWith("-"),"negative array index");
-            w_checks?.add("_Static_assert(" + callInteger(v_index) + " < " + v_extent + ", \"array index out of bounds\");");
-        } else if (v_index == "each") {
-            obligation(v_repeat > 0 && v_op == "address","invalid iteration");
-            w_checks?.add("_Static_assert(" + v_repeat.toString() + " <= " + v_extent + ", \"repeat out of bounds\");");
-            v_index = "meo_arg_i";
+    if (indexValue != "") {
+        string extent = "(sizeof " + fieldValue + " / sizeof " + fieldValue + "[0])";
+        if (cInteger(indexValue)) {
+            obligation(!indexValue.startsWith("-"),"negative array index");
+            checks?.add("_Static_assert(" + callInteger(indexValue) + " < " + extent + ", \"array index out of bounds\");");
+        } else if (indexValue == "each") {
+            obligation(repeatValue > 0 && opValue == "address","invalid iteration");
+            checks?.add("_Static_assert(" + repeatValue.toString() + " <= " + extent + ", \"repeat out of bounds\");");
+            indexValue = "meo_arg_i";
         } else {
-            CallParameter w_sub = callParameter(w_params,v_index);
-            obligation(w_sub?.v_type == "int","invalid index");
-            callGuard(w_checks,v_index + " < 0 || (size_t)" + v_index + " >= " + v_extent,v_constructor);
+            weak CallParameter sub = callParameter(params,indexValue);
+            obligation((sub?.typeValue ?? throw ReviewError("expired input")) == "int","invalid index");
+            callGuard(checks,indexValue + " < 0 || (size_t)" + indexValue + " >= " + extent,constructorValue);
         }
-        v_field = v_field + "[" + v_index + "]";
+        fieldValue = fieldValue + "[" + indexValue + "]";
     }
-    if (v_op == "address") { obligation(v_type.endsWith("*"),"expected pointer"); v_field = "&" + v_field; }
-    string v_actual = "__typeof__(((void)0, " + v_field.replaceAll("[meo_arg_i]","[0]") + "))";
-    string v_check = "__builtin_types_compatible_p(" + v_actual + ", " + v_type + ")";
-    if (v_type.startsWith("const ") && v_type.endsWith("*")) {
-        v_check = v_check + " || __builtin_types_compatible_p(" + v_actual + ", " + v_type.trimPrefix("const ") + ")";
+    if (opValue == "address") { obligation(typeValue.endsWith("*"),"expected pointer"); fieldValue = "&" + fieldValue; }
+    string actualValue = "__typeof__(((void)0, " + fieldValue.replaceAll("[meo_arg_i]","[0]") + "))";
+    string checkValue = "__builtin_types_compatible_p(" + actualValue + ", " + typeValue + ")";
+    if (typeValue.startsWith("const ") && typeValue.endsWith("*")) {
+        checkValue = checkValue + " || __builtin_types_compatible_p(" + actualValue + ", " + typeValue.trimPrefix("const ") + ")";
     }
-    w_checks?.add("_Static_assert(" + v_check + ", \"field type mismatch\");");
-    if (v_index == "meo_arg_i") { return v_field; }
-    v_slot = "meo_arg_" + (w_checks?.count() ?? 0).toString();
-    w_checks?.add(v_type + " " + v_slot + " = " + v_field + ";");
-    if (v_op == "field" && v_type.endsWith("*")) { callGuard(w_checks,"!" + v_slot,v_constructor); }
-    return v_slot;
+    checks?.add("_Static_assert(" + checkValue + ", \"field type mismatch\");");
+    if (indexValue == "meo_arg_i") { return fieldValue; }
+    slotValue = "meo_arg_" + (checks?.count() ?? 0).toString();
+    checks?.add(typeValue + " " + slotValue + " = " + fieldValue + ";");
+    if (opValue == "field" && typeValue.endsWith("*")) { callGuard(checks,"!" + slotValue,constructorValue); }
+    return slotValue;
 }
 
-void projectCall(List<embed Option> w_api,List<embed CallParameter> w_params,List<string> w_checks,string v_symbol,
-                   List<embed CallOperand> w_args,Set<int64> w_nullable,bool v_constructor,int64 v_repeat, Option w_output) {
-    List<string> s_types = new List<string>();
-    List<string> w_ref_types = s_types;
-    string v_result = callFunction(w_api,v_symbol,w_ref_types);
-    obligation(w_args?.count() == s_types.count(),"argument count mismatch");
-    List<string> s_values = new List<string>();
-    List<weak CallOperand> s_previous = new List<weak CallOperand>();
-    Set<string> s_pointers = new Set<string>();
-    int64 v_optional = 0;
-    for (CallOperand w_arg in w_args) {
-        int64 v_i = s_values.count();
-        string v_type = s_types[v_i];
-        bool v_null = w_nullable?.contains(v_i) == true;
-        if (v_null) { obligation(v_type.endsWith("*"),"nullable scalar"); v_optional = v_optional+1; }
-        string v_value = projectOperand(w_api,w_params,w_checks,w_arg,v_type,v_constructor,v_repeat,v_null);
-        if (v_type.endsWith("*") && v_value != "NULL") {
-            obligation(!s_pointers.contains(v_value),"overlapping pointer operands");
-            s_pointers.add(v_value);
-            if (w_arg?.v_op == "field" || w_arg?.v_op == "address") {
-                for (CallOperand w_old in s_previous) {
-                    obligation(w_old?.v_key != (w_arg?.v_key ?? throw ReviewError("expired CallOperand")) || (cInteger((w_old?.v_index ?? throw ReviewError("expired CallOperand"))) && cInteger((w_arg?.v_index ?? throw ReviewError("expired CallOperand"))) &&
-                        w_old?.v_index != (w_arg?.v_index ?? throw ReviewError("expired CallOperand"))),"ambiguous field alias");
+void projectCall(weak List<embed Option> apiView,weak List<embed CallParameter> params,weak List<string> checks,string symbolValue,
+                   weak List<embed CallOperand> argsView,weak Set<int64> nullableView,bool constructorValue,int64 repeatValue, weak Option outputView) {
+    own List<string> types = new List<string>();
+    weak List<string> ref_types = &types;
+    string resultValue = callFunction(apiView,symbolValue,ref_types);
+    obligation((argsView?.count() ?? throw ReviewError("expired input")) == types.count(),"argument count mismatch");
+    own List<string> valuesOwner = new List<string>();
+    own List<weak CallOperand> previousOwner = new List<weak CallOperand>();
+    own Set<string> pointersOwner = new Set<string>();
+    int64 optionalValue = 0;
+    for (weak CallOperand arg in argsView) {
+        int64 iValue = valuesOwner.count();
+        string typeValue = types[iValue];
+        bool nullValue = (nullableView?.contains(iValue) ?? false) == true;
+        if (nullValue) { obligation(typeValue.endsWith("*"),"nullable scalar"); optionalValue = optionalValue+1; }
+        string valueData = projectOperand(apiView,params,checks,arg,typeValue,constructorValue,repeatValue,nullValue);
+        if (typeValue.endsWith("*") && valueData != "NULL") {
+            obligation(!pointersOwner.contains(valueData),"overlapping pointer operands");
+            pointersOwner.add(valueData);
+            if ((arg?.opValue ?? throw ReviewError("expired input")) == "field" || (arg?.opValue ?? throw ReviewError("expired input")) == "address") {
+                for (weak CallOperand oldView in previousOwner) {
+                    obligation((oldView?.keyValue ?? throw ReviewError("expired input")) != (arg?.keyValue ?? throw ReviewError("expired CallOperand")) || (cInteger((oldView?.indexValue ?? throw ReviewError("expired CallOperand"))) && cInteger((arg?.indexValue ?? throw ReviewError("expired CallOperand"))) &&
+                        (oldView?.indexValue ?? throw ReviewError("expired input")) != (arg?.indexValue ?? throw ReviewError("expired CallOperand"))),"ambiguous field alias");
                 }
-                s_previous.add(w_arg);
+                previousOwner.add(arg);
             }
         }
-        s_values.add(v_value);
+        valuesOwner.add(valueData);
     }
-    obligation(v_optional == w_nullable?.count(),"invalid nullable slot");
-    w_output?.assign(v_result,v_symbol + "(" + s_values.join(", ") + ")");
+    obligation(optionalValue == (nullableView?.count() ?? throw ReviewError("expired input")),"invalid nullable slot");
+    outputView?.assign(resultValue,symbolValue + "(" + valuesOwner.join(", ") + ")");
 }
 
-void emitCall(List<embed Option> w_api,Set<string> w_names,List<string> w_lines,string v_local,List<embed CallParameter> w_params,
-              string v_result,List<string> w_checks,List<string> w_body,bool v_public) {
-    string v_name = callName(v_local);
-    for (Option w_fn in w_api) { obligation(v_name != (w_fn?.v_key ?? throw ReviewError("expired Option")),"provider collision"); }
-    obligation(w_names?.contains(v_name) == false,"duplicate operation");
-    List<string> s_args = new List<string>();
-    for (CallParameter w_p in w_params) { s_args.add((w_p?.v_type ?? throw ReviewError("expired CallParameter")) + " " + (w_p?.v_name ?? throw ReviewError("expired CallParameter"))); }
-    if (s_args.count() == 0) { s_args.add("void"); }
-    string v_prefix = "static ";
-    if (v_public) { v_prefix = ""; }
-    w_names?.add(v_name);
-    w_lines?.add(v_prefix + v_result + " " + v_name + "(" + s_args.join(", ") + ") {");
-    for (string v_guard in w_checks) { w_lines?.add("    " + v_guard); }
-    for (string v_line in w_body) { w_lines?.add("    " + v_line); }
-    w_lines?.add("}");
+void emitCall(weak List<embed Option> apiView,weak Set<string> namesView,weak List<string> linesView,string localValue,weak List<embed CallParameter> params,
+              string resultValue,weak List<string> checks,weak List<string> bodyView,bool publicValue) {
+    string nameValue = callName(localValue);
+    for (weak Option fn in apiView) { obligation(nameValue != (fn?.keyValue ?? throw ReviewError("expired Option")),"provider collision"); }
+    obligation((namesView?.contains(nameValue) ?? true) == false,"duplicate operation");
+    own List<string> argsOwner = new List<string>();
+    for (weak CallParameter pView in params) { argsOwner.add((pView?.typeValue ?? throw ReviewError("expired CallParameter")) + " " + (pView?.nameValue ?? throw ReviewError("expired CallParameter"))); }
+    if (argsOwner.count() == 0) { argsOwner.add("void"); }
+    string prefixValue = "static ";
+    if (publicValue) { prefixValue = ""; }
+    namesView?.add(nameValue);
+    linesView?.add(prefixValue + resultValue + " " + nameValue + "(" + argsOwner.join(", ") + ") {");
+    for (string guardValue in checks) { linesView?.add("    " + guardValue); }
+    for (string lineValue in bodyView) { linesView?.add("    " + lineValue); }
+    linesView?.add("}");
 }
 
-void callWrapper(List<embed Option> w_api,Set<string> w_names,List<string> w_lines,string v_local,string v_symbol,
-                 List<embed CallParameter> w_params,List<embed CallOperand> w_args,Set<int64> w_nullable,
-                 bool v_public,string v_lifetime,int64 v_repeat,string v_result,string v_store,Option w_trace) {
-    List<string> s_checks = new List<string>();
-    List<string> w_ref_checks = s_checks;
-    List<string> s_body = new List<string>();
-    List<string> w_ref_body = s_body;
-    projectParameters(w_params,w_ref_checks,false,v_repeat);
-    Option s_call = new Option("", "");
-    Option w_call = s_call;
-    projectCall(w_api,w_params,w_ref_checks,v_symbol,w_args,w_nullable,false,v_repeat, w_call);
-    string v_native = s_call.v_key;
-    string v_expr = s_call.v_value;
-    for (CallParameter w_p in w_params) {
-        if (w_p?.v_role == "consume") {
-            int64 v_count = 0;
-            for (CallOperand w_arg in w_args) {
-                if (w_arg?.v_op == "parameter" && w_arg?.v_key == (w_p?.v_name ?? throw ReviewError("expired CallParameter"))) { v_count = v_count + 1; }
+void callWrapper(weak List<embed Option> apiView,weak Set<string> namesView,weak List<string> linesView,string localValue,string symbolValue,
+                 weak List<embed CallParameter> params,weak List<embed CallOperand> argsView,weak Set<int64> nullableView,
+                 bool publicValue,string lifetimeValue,int64 repeatValue,string resultValue,string storeValue,weak Option trace) {
+    own List<string> checksOwner = new List<string>();
+    weak List<string> ref_checks = &checksOwner;
+    own List<string> bodyOwner = new List<string>();
+    weak List<string> ref_body = &bodyOwner;
+    projectParameters(params,ref_checks,false,repeatValue);
+    own Option callOwner = new Option("", "");
+    weak Option callView = &callOwner;
+    projectCall(apiView,params,ref_checks,symbolValue,argsView,nullableView,false,repeatValue, callView);
+    string nativeValue = callOwner.keyValue;
+    string expr = callOwner.valueData;
+    for (weak CallParameter pView in params) {
+        if ((pView?.role ?? throw ReviewError("expired input")) == "consume") {
+            int64 countValue = 0;
+            for (weak CallOperand arg in argsView) {
+                if ((arg?.opValue ?? throw ReviewError("expired input")) == "parameter" && (arg?.keyValue ?? throw ReviewError("expired input")) == (pView?.nameValue ?? throw ReviewError("expired CallParameter"))) { countValue = countValue + 1; }
             }
-            obligation(v_native == "void" && v_count == 1 && v_repeat == 0,"consumption needs a single void call");
+            obligation(nativeValue == "void" && countValue == 1 && repeatValue == 0,"consumption needs a single void call");
         }
     }
-    obligation((v_native.endsWith("*") && (v_lifetime == "borrow" || v_lifetime == "parent" || v_lifetime == "owned")) ||
-        (!v_native.endsWith("*") && v_lifetime == ""),"invalid result lifetime");
-    string v_output = v_native;
-    if (w_trace?.v_key != "") { s_body.add(callName((w_trace?.v_key ?? throw ReviewError("expired Option"))) + "(" + callName((w_trace?.v_value ?? throw ReviewError("expired Option"))) + ");"); }
-    if (v_repeat > 0) {
-        obligation(v_native == "void" && v_result == "","only void calls repeat");
-        s_body.add("for (int meo_arg_i = 0; meo_arg_i < " + v_repeat.toString() + "; ++meo_arg_i) " + v_expr + ";");
-    } else if (v_result == "int" && v_native != "int") {
-        obligation(v_native != "void" && !v_native.endsWith("*"),"expected integer result");
-        v_output = "int";
-        s_body.add("int meo_arg_result;");
-        s_body.add("if (__builtin_add_overflow(" + v_expr + ", 0, &meo_arg_result)) abort();");
-        s_body.add("return meo_arg_result;");
-    } else if (v_result == "store") {
-        obligation(v_native.startsWith("struct ") && !v_native.endsWith("*"),"invalid result destination");
-        v_output = "void";
-        s_body.add(callReceiver(w_params) + "->" + callName(v_store) + " = " + v_expr + ";");
+    obligation((nativeValue.endsWith("*") && (lifetimeValue == "borrow" || lifetimeValue == "parent" || lifetimeValue == "owned")) ||
+        (!nativeValue.endsWith("*") && lifetimeValue == ""),"invalid result lifetime");
+    string outputValue = nativeValue;
+    if ((trace?.keyValue ?? throw ReviewError("expired input")) != "") { bodyOwner.add(callName((trace?.keyValue ?? throw ReviewError("expired Option"))) + "(" + callName((trace?.valueData ?? throw ReviewError("expired Option"))) + ");"); }
+    if (repeatValue > 0) {
+        obligation(nativeValue == "void" && resultValue == "","only void calls repeat");
+        bodyOwner.add("for (int meo_arg_i = 0; meo_arg_i < " + repeatValue.toString() + "; ++meo_arg_i) " + expr + ";");
+    } else if (resultValue == "int" && nativeValue != "int") {
+        obligation(nativeValue != "void" && !nativeValue.endsWith("*"),"expected integer result");
+        outputValue = "int";
+        bodyOwner.add("int meo_arg_result;");
+        bodyOwner.add("if (__builtin_add_overflow(" + expr + ", 0, &meo_arg_result)) abort();");
+        bodyOwner.add("return meo_arg_result;");
+    } else if (resultValue == "store") {
+        obligation(nativeValue.startsWith("struct ") && !nativeValue.endsWith("*"),"invalid result destination");
+        outputValue = "void";
+        bodyOwner.add(callReceiver(params) + "->" + callName(storeValue) + " = " + expr + ";");
     } else {
-        obligation(v_result == "" || v_result == "int","invalid result");
-        if (v_output != "void") { v_expr = "return " + v_expr; }
-        s_body.add(v_expr + ";");
+        obligation(resultValue == "" || resultValue == "int","invalid result");
+        if (outputValue != "void") { expr = "return " + expr; }
+        bodyOwner.add(expr + ";");
     }
-    emitCall(w_api,w_names,w_lines,v_local,w_params,v_output,w_ref_checks,w_ref_body,v_public);
+    emitCall(apiView,namesView,linesView,localValue,params,outputValue,ref_checks,ref_body,publicValue);
 }
 
-void constructCall(List<embed Option> w_api,Set<string> w_names,List<string> w_lines,string v_local,List<embed CallParameter> w_params,
-                   string v_factory,List<embed CallOperand> w_inputs,List<embed CallStep> w_steps,List<embed CallOperand> w_operands,
-                   string v_ownership,string v_release,string v_rollback) {
-    List<string> s_checks = new List<string>();
-    List<string> w_ref_checks = s_checks;
-    List<string> s_body = new List<string>();
-    List<string> w_ref_body = s_body;
-    Set<int64> s_none = new Set<int64>();
-    Set<int64> w_none = s_none;
-    projectParameters(w_params,w_ref_checks,true,0);
-    Option s_first = new Option("", "");
-    Option w_first = s_first;
-    projectCall(w_api,w_params,w_ref_checks,v_factory,w_inputs,w_none,true,0, w_first);
-    string v_child = s_first.v_key;
-    bool v_adopted = v_ownership == "parent";
-    obligation(v_child.endsWith(" *") && !v_child.startsWith("const ") && v_child != "void *" &&
-        (v_adopted || v_ownership == "independent") && v_adopted == (v_release == ""),"invalid child ownership");
-    if (v_adopted) {
-        bool v_found = false;
-        for (CallOperand w_in in w_inputs) {
-            if (w_in?.v_op == "parameter" && w_in?.v_key == callReceiver(w_params)) { v_found = true; }
+void constructCall(weak List<embed Option> apiView,weak Set<string> namesView,weak List<string> linesView,string localValue,weak List<embed CallParameter> params,
+                   string factoryValue,weak List<embed CallOperand> inputsView,weak List<embed CallStep> stepsView,weak List<embed CallOperand> operandsView,
+                   string ownershipValue,string releaseValue,string rollbackValue) {
+    own List<string> checksOwner = new List<string>();
+    weak List<string> ref_checks = &checksOwner;
+    own List<string> bodyOwner = new List<string>();
+    weak List<string> ref_body = &bodyOwner;
+    own Set<int64> noneOwner = new Set<int64>();
+    weak Set<int64> noneView = &noneOwner;
+    projectParameters(params,ref_checks,true,0);
+    own Option firstOwner = new Option("", "");
+    weak Option firstView = &firstOwner;
+    projectCall(apiView,params,ref_checks,factoryValue,inputsView,noneView,true,0, firstView);
+    string childValue = firstOwner.keyValue;
+    bool adopted = ownershipValue == "parent";
+    obligation(childValue.endsWith(" *") && !childValue.startsWith("const ") && childValue != "void *" &&
+        (adopted || ownershipValue == "independent") && adopted == (releaseValue == ""),"invalid child ownership");
+    if (adopted) {
+        bool found = false;
+        for (weak CallOperand inView in inputsView) {
+            if ((inView?.opValue ?? throw ReviewError("expired input")) == "parameter" && (inView?.keyValue ?? throw ReviewError("expired input")) == callReceiver(params)) { found = true; }
         }
-        obligation(v_found,"parent missing from factory");
+        obligation(found,"parent missing from factory");
     }
-    List<embed CallParameter> s_all = new List<embed CallParameter>();
-    List<embed CallParameter> w_all = s_all;
-    for (CallParameter w_p in w_params) { s_all.add(new CallParameter((w_p?.v_name ?? throw ReviewError("expired CallParameter")),(w_p?.v_type ?? throw ReviewError("expired CallParameter")),(w_p?.v_role ?? throw ReviewError("expired CallParameter")))); }
-    s_all.add(new CallParameter("child",v_child,"child"));
-    s_body.add(v_child + " child = " + s_first.v_value + ";");
-    s_body.add("if (!child) return NULL;");
-    string v_drop = "";
-    string v_undo = "";
-    if (v_release != "") {
-        List<embed CallOperand> s_drop = new List<embed CallOperand>();
-        List<embed CallOperand> w_drop = s_drop;
-        s_drop.add(new CallOperand("parameter","child","",""));
-        Option s_free = new Option("", "");
-        Option w_free = s_free;
-        projectCall(w_api,w_all,w_ref_checks,v_release,w_drop,w_none,true,0, w_free);
-        obligation(s_free.v_key == "void","fallible release");
-        v_drop = s_free.v_value + ";";
+    own List<embed CallParameter> allOwner = new List<embed CallParameter>();
+    weak List<embed CallParameter> all = &allOwner;
+    for (weak CallParameter pView in params) { allOwner.add(new CallParameter((pView?.nameValue ?? throw ReviewError("expired CallParameter")),(pView?.typeValue ?? throw ReviewError("expired CallParameter")),(pView?.role ?? throw ReviewError("expired CallParameter")))); }
+    allOwner.add(new CallParameter("child",childValue,"child"));
+    bodyOwner.add(childValue + " child = " + firstOwner.valueData + ";");
+    bodyOwner.add("if (!child) return NULL;");
+    string dropValue = "";
+    string undoValue = "";
+    if (releaseValue != "") {
+        own List<embed CallOperand> dropOwner = new List<embed CallOperand>();
+        weak List<embed CallOperand> drop = &dropOwner;
+        dropOwner.add(new CallOperand("parameter","child","",""));
+        own Option free = new Option("", "");
+        weak Option freeView = &free;
+        projectCall(apiView,all,ref_checks,releaseValue,drop,noneView,true,0, freeView);
+        obligation(free.keyValue == "void","fallible release");
+        dropValue = free.valueData + ";";
     }
-    if (v_rollback != "") {
-        List<embed CallOperand> s_undo = new List<embed CallOperand>();
-        List<embed CallOperand> w_undo = s_undo;
-        s_undo.add(new CallOperand("parameter",callReceiver(w_params),"",""));
-        s_undo.add(new CallOperand("parameter","child","",""));
-        Option s_detach = new Option("", "");
-        Option w_detach = s_detach;
-        projectCall(w_api,w_all,w_ref_checks,v_rollback,w_undo,w_none,true,0, w_detach);
-        obligation(s_detach.v_key == "void","fallible rollback");
-        v_undo = s_detach.v_value + ";";
+    if (rollbackValue != "") {
+        own List<embed CallOperand> undo = new List<embed CallOperand>();
+        weak List<embed CallOperand> undoView = &undo;
+        undo.add(new CallOperand("parameter",callReceiver(params),"",""));
+        undo.add(new CallOperand("parameter","child","",""));
+        own Option detach = new Option("", "");
+        weak Option detachView = &detach;
+        projectCall(apiView,all,ref_checks,rollbackValue,undoView,noneView,true,0, detachView);
+        obligation(detach.keyValue == "void","fallible rollback");
+        undoValue = detach.valueData + ";";
     }
-    int64 v_i = 0;
-    for (CallStep w_step in w_steps) {
-        List<embed CallOperand> s_inputs = new List<embed CallOperand>();
-        List<embed CallOperand> w_ref_inputs = s_inputs;
-        Set<string> s_keys = new Set<string>();
-        while (s_inputs.count() < (w_step?.v_count ?? throw ReviewError("expired CallStep"))) {
-            CallOperand w_operand = w_operands?.[v_i];
-            if (w_operand == null) { throw ReviewError("missing operand"); }
-            if (w_operand?.v_op == "parameter") { s_keys.add((w_operand?.v_key ?? throw ReviewError("expired CallOperand"))); }
-            s_inputs.add(new CallOperand((w_operand?.v_op ?? throw ReviewError("expired CallOperand")),(w_operand?.v_key ?? throw ReviewError("expired CallOperand")),(w_operand?.v_index ?? throw ReviewError("expired CallOperand")),(w_operand?.v_other ?? throw ReviewError("expired CallOperand"))));
-            v_i = v_i+1;
+    int64 iValue = 0;
+    for (weak CallStep stepView in stepsView) {
+        own List<embed CallOperand> inputsOwner = new List<embed CallOperand>();
+        weak List<embed CallOperand> ref_inputs = &inputsOwner;
+        own Set<string> keysOwner = new Set<string>();
+        while (inputsOwner.count() < (stepView?.countValue ?? throw ReviewError("expired CallStep"))) {
+            weak CallOperand operandView = operandsView?.[iValue];
+            if (operandView == null) { throw ReviewError("missing operand"); }
+            if ((operandView?.opValue ?? throw ReviewError("expired input")) == "parameter") { keysOwner.add((operandView?.keyValue ?? throw ReviewError("expired CallOperand"))); }
+            inputsOwner.add(new CallOperand((operandView?.opValue ?? throw ReviewError("expired CallOperand")),(operandView?.keyValue ?? throw ReviewError("expired CallOperand")),(operandView?.indexValue ?? throw ReviewError("expired CallOperand")),(operandView?.otherValue ?? throw ReviewError("expired CallOperand"))));
+            iValue = iValue+1;
         }
-        Option s_call = new Option("", "");
-        Option w_call = s_call;
-        projectCall(w_api,w_all,w_ref_checks,(w_step?.v_symbol ?? throw ReviewError("expired CallStep")),w_ref_inputs,w_none,true,0, w_call);
-        obligation(s_keys.contains("child") && (w_step?.v_phase == "set" || w_step?.v_phase == "adopt") &&
-            (s_call.v_key == "void" || s_call.v_key == "int"),"invalid child operation");
-        if (w_step?.v_phase == "adopt") {
-            obligation(!v_adopted && s_keys.contains(callReceiver(w_params)) && s_call.v_key == "int","invalid adoption");
+        own Option callOwner = new Option("", "");
+        weak Option callView = &callOwner;
+        projectCall(apiView,all,ref_checks,(stepView?.symbolValue ?? throw ReviewError("expired CallStep")),ref_inputs,noneView,true,0, callView);
+        obligation(keysOwner.contains("child") && ((stepView?.phase ?? throw ReviewError("expired input")) == "set" || (stepView?.phase ?? throw ReviewError("expired input")) == "adopt") &&
+            (callOwner.keyValue == "void" || callOwner.keyValue == "int"),"invalid child operation");
+        if ((stepView?.phase ?? throw ReviewError("expired input")) == "adopt") {
+            obligation(!adopted && keysOwner.contains(callReceiver(params)) && callOwner.keyValue == "int","invalid adoption");
         }
-        if (s_call.v_key == "void") { s_body.add(s_call.v_value + ";"); }
+        if (callOwner.keyValue == "void") { bodyOwner.add(callOwner.valueData + ";"); }
         else {
-            string v_cleanup = v_drop;
-            if (v_adopted) { v_cleanup = v_undo; }
-            obligation(v_cleanup != "","missing parent rollback after adoption");
-            s_body.add("if (!" + s_call.v_value + ") {");
-            s_body.add("    " + v_cleanup);
-            s_body.add("    return NULL;");
-            s_body.add("}");
+            string cleanupValue = dropValue;
+            if (adopted) { cleanupValue = undoValue; }
+            obligation(cleanupValue != "","missing parent rollback after adoption");
+            bodyOwner.add("if (!" + callOwner.valueData + ") {");
+            bodyOwner.add("    " + cleanupValue);
+            bodyOwner.add("    return NULL;");
+            bodyOwner.add("}");
         }
-        if (w_step?.v_phase == "adopt") { v_adopted = true; }
+        if ((stepView?.phase ?? throw ReviewError("expired input")) == "adopt") { adopted = true; }
     }
-    obligation(w_operands?.count() == v_i && (v_adopted || v_rollback == ""),"unused operands or rollback");
-    s_body.add("return child;");
-    emitCall(w_api,w_names,w_lines,v_local,w_params,v_child,w_ref_checks,w_ref_body,false);
+    obligation((operandsView?.count() ?? throw ReviewError("expired input")) == iValue && (adopted || rollbackValue == ""),"unused operands or rollback");
+    bodyOwner.add("return child;");
+    emitCall(apiView,namesView,linesView,localValue,params,childValue,ref_checks,ref_body,false);
 }
 
-string renderCalls(List<string> w_lines) { return (w_lines?.join("\n") ?? "") + "\n"; }
+string renderCalls(weak List<string> linesView) { return (linesView?.join("\n") ?? "") + "\n"; }

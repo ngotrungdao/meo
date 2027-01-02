@@ -1,15 +1,15 @@
 import std.console { print };
 
 class Counter {
-    int64 v_count;
+    int64 countValue;
     void report() {
-        this?.v_count = this?.v_count + 1;
-        print(`${this?.v_count ?? 0}`);
+        this?.countValue = this?.countValue + 1;
+        print(`${this?.countValue ?? 0}`);
     }
 }
 
 void main() {
-    Counter s_counter = new Counter();
-    s_counter.report();
-    print(s_counter.v_count);
+    own Counter counterOwner = new Counter();
+    counterOwner.report();
+    print(counterOwner.countValue);
 }

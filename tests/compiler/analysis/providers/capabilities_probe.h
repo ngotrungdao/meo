@@ -102,7 +102,7 @@ typedef struct { DiagnosticReport report; int operation; } Denied;
 static int denied_capability(void *data) {
     Denied *request = data;
     meo_context->report = &request->report;
-    Binding local = {.name = "s_test", .type = OBJECT};
+    Binding local = {.name = "testOwner", .type = OBJECT};
     Function lambda = {0};
     StructType *value;
     switch (request->operation) {

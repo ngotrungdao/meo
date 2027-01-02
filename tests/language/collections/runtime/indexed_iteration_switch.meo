@@ -1,32 +1,32 @@
 import std.console { print }; class Table iterates Cursor indexed {
-    int64 get(int64 v_key) {
-        print(v_key);
-        return -v_key;
+    int64 get(int64 keyValue) {
+        print(keyValue);
+        return -keyValue;
     }
 }
 class Cursor {
-    Table w_table;
-    int64 v_index;
-    constructor(Table w_table) { this.w_table = w_table; }
+    weak Table table;
+    int64 indexValue;
+    constructor(weak Table table) { this.table = table; }
     bool moveNext() {
-        this?.v_index = this?.v_index + 1;
-        return this?.v_index <= 3;
+        this?.indexValue = this?.indexValue + 1;
+        return this?.indexValue <= 3;
     }
-    int64 current() { return this?.w_table?.[this?.v_index] ?? 0; }
+    int64 current() { return this?.table?.[this?.indexValue] ?? 0; }
 }
-weak Table source(Table w_table) { print("source"); return w_table; }
-string label(int64 v_key) { return `item ${v_key}`; }
+weak Table source(weak Table table) { print("source"); return table; }
+string label(int64 keyValue) { return `item ${keyValue}`; }
 void main() {
-    Table s_table = new Table();
-    Table w_ref_table = s_table;
-    for (int64 v_item in source(w_ref_table)) {
-        string v_text = switch (v_item) {
+    own Table tableOwner = new Table();
+    weak Table ref_table = &tableOwner;
+    for (int64 itemValue in source(ref_table)) {
+        string textValue2 = switch (itemValue) {
             case -1 => label(1),
             case -2 => label(2),
             default => label(3)
         };
-        print(v_text);
+        print(textValue2);
     }
-    int64? v_key;
-    print(switch (v_key) { case 0 => "zero", case null => "absent", default => "other" });
+    own Map<int64,int64> keys = new Map<int64,int64>();
+    print(switch (keys.containsKey(0)) { case false => "absent", case true => "present" });
 }

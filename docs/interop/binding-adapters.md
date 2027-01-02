@@ -15,7 +15,7 @@ are offline author decisions. The consumer uses ordinary V1 imports.
   `headers = ["vendor.h", "bindings.h"]`. Use a guarded header suitable
   for every selected C unit. The generator emits nested records before
   their parents, names `struct Point` as `Bound_Point` and maps `x` to
-  `v_x`. Use supported scalars, complete named records or one-dimensional
+  `xValue`. Use supported scalars, complete named records or one-dimensional
   [fixed array fields](native-types.md#fixed-arrays-in-c-records)
   of `uint8_t` or `int`. A record declaring an array uses a zero-argument
   constructor. Keep pointers, other arrays, packed records, unions and
@@ -76,9 +76,9 @@ For a group of resources with fixed dependencies, add the following
 {
   "class": "Session",
   "fields": [
-    {"name": "e_root", "factory": "open_root"},
-    {"name": "e_branch", "factory": "open_leaf", "parent": "e_root"},
-    {"name": "e_tip", "factory": "open_leaf", "parent": "e_branch"}
+    {"name": "root", "factory": "open_root"},
+    {"name": "branchChild", "factory": "open_leaf", "parent": "root"},
+    {"name": "tip", "factory": "open_leaf", "parent": "branchChild"}
   ]
 }
 ```
@@ -104,7 +104,7 @@ scope exit after an exception.
 
 For independent owners, the existing `take` decision emits `c_take_always`
 or the matching `c_take_if_…` predicate on a typed handle. Call explicitly
-with `transfer s_item` inside `unsafe`. A rejected transfer leaves the original owner
+with `transfer itemOwner` inside `unsafe`. A rejected transfer leaves the original owner
 responsible. On acceptance only C may release the item. The generator
 never moves a dependent field out of its owner.
 
@@ -126,9 +126,10 @@ and `{"parameter":3}`. Mark `written` as a non-null `output` with
 1, 2, 4, 8 or 16 for the required address alignment in bytes.
 
 ```meo
-NativeBuffer w_src = s_src;
-NativeBuffer w_dst = s_dst;
-Result_transform v_result = transform(w_src, 4, 1, w_dst, 4, 2, 0);
+weak NativeBuffer srcView = srcOwner;
+weak NativeBuffer dstView = dst;
+own Result_transform result = new Result_transform();
+int64 status = result.transform(srcView, 4, 1, dstView, 4, 2, 0);
 ```
 
 The first two numbers specify source offset and byte count. The next
@@ -140,7 +141,7 @@ alignment before provider entry. Even an empty range has a non-null
 address and zero available bytes. The provider must respect both bounds.
 Nothing may retain, free or return a borrowed address.
 
-Read `v_status` first. Zero publishes exactly `v_written` bytes. A native
+Read `status` first. Zero publishes exactly `result.written` bytes. A native
 error preserves its original status. The adapter returns `-2147483649` on
 invalid input, `-2147483650` on staging allocation failure and `-2147483651`
 on a missing or impossible count. On failure the result count is zero
@@ -164,7 +165,7 @@ wrap [six fixed hooks](../../tests/interop/events/deferred165/provider.h). On
 }
 ```
 
-Inside `unsafe` call `s_data.runAsync(work, s_port, -1)`. Use a strong
+Inside `unsafe` call `dataOwner.runAsync(work, port, -1)`. Use a strong
 local buffer and a distinct open, independent resource. Set the byte
 limit and step budget to positive integers and alignment to a power of
 two. All three fit a positive signed 32-bit integer. The provider must
@@ -285,9 +286,9 @@ a token valid only during this dispatch. The remaining values follow
 the identity and payload lists in order.
 
 ```meo
-void receive(int64 v_turn, int64 v_slot, int64 v_generation,
-             int64 v_code, int64 v_value) {
-    if (v_code == 7) { unsafe { FeedCancel(v_turn); } }
+void receive(int64 turn, int64 slotValue, int64 generation,
+             int64 codeValue, int64 valueData) {
+    if (codeValue == 7) { unsafe { FeedCancel(turn); } }
 }
 ```
 
@@ -299,11 +300,11 @@ following pattern inside an `unsafe` block. The
 a throwing handler, a suspended handler and task cancellation.
 
 ```meo
-NativeCallback s_feed = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-if (s_feed.isOpen()) {
+own NativeCallback feed = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+if (feed.isOpen()) {
     // Run the native operation, then poll once after it returns.
-    if (FeedPending() == 1) { s_feed.dispatchAsync(); }
-    s_feed.close();
+    if (FeedPending() == 1) { feed.dispatchAsync(); }
+    feed.close();
 }
 ```
 
@@ -326,7 +327,7 @@ if (s_feed.isOpen()) {
   the expected generation and type. Registration, validation and detach
   run on the executable entry thread. The provider owns its deletion
   hook and registry. See [private native helpers](#generate-private-native-helpers).
-- `FeedCancel(v_turn)` lets the current handler revoke delivery before
+- `FeedCancel(turn)` lets the current handler revoke delivery before
   it returns. The token is private to that invocation. Do not share it.
   A suspended handler keeps the dispatch turn. Reentry and overlapping
   turns are rejected. A throw consumes the current event. Close the
@@ -396,7 +397,7 @@ Keep the same `event_for` entries for detach and validation.
   bytes through callback return. Raw bytes may contain any value. UTF-8
   is validated over the exact length, including embedded zero bytes.
 - The [handler](../../tests/interop/events/events161/api.meo) receives the
-  length as its final argument. Inside `unsafe`, `FeedByte(v_turn, v_index)`
+  length as its final argument. Inside `unsafe`, `FeedByte(turn, indexValue)`
   reads a copied byte as 0–255. A wrong or expired turn, wrong thread or
   invalid index yields -1. Copy explicitly into owned storage for later
   use. No native payload address or managed reference crosses the queue.
@@ -433,17 +434,17 @@ Keep the following pattern inside `unsafe` in a function returning
 `int64`. Each callback is a strong local on its owning task.
 
 ```meo
-NativeCallback s_a = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-if (!s_a.isOpen()) { return -1; }
-int64 v_a = FeedClaim();
-NativeCallback s_b = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
-if (!s_b.isOpen()) { return -2; }
-int64 v_b = FeedClaim();
+own NativeCallback aOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+if (!aOwner.isOpen()) { return -1; }
+int64 aValue = FeedClaim();
+own NativeCallback bOwner = new NativeCallback(FeedStart, FeedStop, FeedDispatch);
+if (!bOwner.isOpen()) { return -2; }
+int64 bValue = FeedClaim();
 
-if (FeedPending(v_a) == 1) { s_a.dispatchAsync(); }
-if (FeedPending(v_b) == 1) { s_b.dispatchAsync(); }
-s_b.close();
-s_a.close();
+if (FeedPending(aValue) == 1) { aOwner.dispatchAsync(); }
+if (FeedPending(bValue) == 1) { bOwner.dispatchAsync(); }
+bOwner.close();
+aOwner.close();
 return 0;
 ```
 
@@ -453,19 +454,19 @@ return 0;
   available handoff. A second open fails while a claim is outstanding.
   Closing an unclaimed callback still releases it. Keep the integer key
   with its local owner. It cannot extend the owner's lifetime.
-- The named handler receives `int64 v_session` before `int64 v_turn`,
+- The named handler receives `int64 sessionValue` before `int64 turn`,
   then the same fields as version 2. Only the generated dispatcher may
   consume tickets. It checks the live session and head ticket, then
   validates the object with that stream's provider handle. A slot's
   generation and a channel's ticket sequence can exhaust. Neither wraps.
-- Poll `FeedPending(v_session)` before dispatching on the matching owner.
+- Poll `FeedPending(sessionValue)` before dispatching on the matching owner.
   A closed or stale key gives -2. A busy turn gives -1 on that stream.
-  `FeedOverflow(v_session)` reports only that stream's flags and returns
+  `FeedOverflow(sessionValue)` reports only that stream's flags and returns
   -1 for inactive or invalid access. Give each ready owner one turn per
   round. A handler that suspends also suspends its polling task. Use
   separate owning tasks if the other handler must run during that wait.
-- Use `FeedByte(v_session, v_turn, v_index)` and `FeedCancel(v_session,
-  v_turn)` inside the handler. Cancellation revokes new delivery.
+- Use `FeedByte(sessionValue, turn, indexValue)` and `FeedCancel(sessionValue,
+  turn)` inside the handler. Cancellation revokes new delivery.
   The current copy remains valid until the turn ends. Close the owner
   after cancellation. Final native acknowledgement may arrive before
   or after close. A delayed acknowledgement keeps that slot and its

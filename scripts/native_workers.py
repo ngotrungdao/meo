@@ -53,8 +53,8 @@ def adapter(surface, contracts, symbol):
         external = exports[name] = "meo_worker_" + name
         proto = f"int64_t {external}(uint8_t *data, int64_t length, const {tag} *owner, void *context)"
         headers.append(proto + ";")
-        declarations.append(f'extern "C" int64 {name}(c_inout uint8 v_bytes, int64 v_length, '
-                            f'c_in Bound_{tag[7:]} v_owner, NativePtr v_context) as "{external}";')
+        declarations.append(f'extern "C" int64 {name}(c_inout uint8 bytesValue, int64 lengthValue, '
+                            f'c_in Bound_{tag[7:]} ownerValue, NativePtr contextValue) as "{external}";')
         values = dict(hooks, prototype=proto, limit=spec["limit"], align=spec["alignment"],
                       steps=spec["steps"], direction=directions.index(direction) + 1,
                       read=int(direction in ("in", "inout")), write=int(direction in ("out", "inout")),

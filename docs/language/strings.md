@@ -2,15 +2,17 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Resolve potential absence inside interpolation. An empty string is valid data. Release staged text on fallback, throw and cancellation.
+
 ## String values
 
-`string` is an immutable UTF-8 value. Use `v_` for string bindings. A typed string variable or field starts as an empty string when it has no initializer. Double-quoted literals and backtick templates can initialize strings, pass into functions, and return from functions. Equality uses exact UTF-8 contents.
+`string` is an immutable UTF-8 value. Use value for string bindings. A typed string variable or field starts as an empty string when it has no initializer. Double-quoted literals and backtick templates can initialize strings, pass into functions, and return from functions. Equality uses exact UTF-8 contents.
 
 Call built-in string methods with `.` on a non-null receiver. Arguments are
 positional. The receiver and arguments are evaluated once in written order.
 No import or explicit type arguments are needed. For example,
 `" 42 ".trim().parseInt64()` returns `42`. A failed strict parse throws
-`ConversionError` at the call site. A failed `tryParse` returns `null`.
+`ConversionError` at the call site. For a recoverable outcome, import `std.text` and use a top-level adapter such as `text.tryParseInt64(input)`. Check `success` before using `value`. Inside a method use the throwing form because records cannot enter a class.
 
 Assignment evaluates and prepares the new string before releasing the previous buffer. String parameters have independent value semantics, and temporary buffers are released when evaluation finishes.
 
@@ -22,11 +24,10 @@ Assignment evaluates and prepares the new string before releasing the previous b
 | `s.replaceAll(old, replacement)` | Replaces non-overlapping matches from left to right. An empty search inserts the replacement at each code-point boundary, including both ends. |
 | `s.byteLength()` | Returns the byte count as `int64`. |
 | `s.codePointCount()` | Returns the Unicode scalar count as `int64`. Combining marks count separately. |
-| `s.tryParseInt8()`, `s.tryParseInt16()`, `s.tryParseInt32()`, `s.tryParseInt64()`, `s.tryParseUInt8()`, `s.tryParseUInt16()`, `s.tryParseUInt32()`, `s.tryParseUInt64()` | Parse strict decimal integer text into the named nullable type, or return `null` for invalid text or a value outside that type's range. |
 | `s.parseInt8()`, `s.parseInt16()`, `s.parseInt32()`, `s.parseInt64()`, `s.parseUInt8()`, `s.parseUInt16()`, `s.parseUInt32()`, `s.parseUInt64()` | Return the named non-nullable integer type or throw `ConversionError` for invalid text or overflow. |
-| `s.tryParseFloat32()`, `s.tryParseFloat64()` / `s.parseFloat32()`, `s.parseFloat64()` | Parse strict decimal floating-point text; `try` forms return nullable values, and strict forms throw `ConversionError` on failure. |
-| `s.tryParseBool()` / `s.parseBool()` | Parse exactly `true` or `false`; the `try` form returns `bool?`, and the strict form throws `ConversionError` on failure. |
-| `s.tryParseChar4()` / `s.parseChar4()` | Parse exactly one valid UTF-8 Unicode scalar into `char4?` or `char4`; strict parsing throws `ConversionError` on failure. |
+| `s.parseFloat32()`, `s.parseFloat64()` | Parse strict decimal floating-point text or throw `ConversionError`. |
+| `s.parseBool()` | Parse exactly `true` or `false`. |
+| `s.parseChar4()` | Parse one valid UTF-8 Unicode scalar. |
 | `s.containsAny(chars)`, `s.containsRune(codePoint)` | Test for any Unicode scalar in `chars` or a single scalar supplied as `int64`. Invalid scalar numbers return false. |
 | `s.indexOf(part)`, `s.lastIndexOf(part)` | Return a zero-based Unicode scalar offset or `-1` if absent. For an empty search, they return zero and the scalar count, respectively. |
 | `s.slice(start, end)` | Copies a range using zero-based Unicode scalar offsets, with an inclusive start and exclusive end. Both bounds are `int64`. |
@@ -44,7 +45,7 @@ Assignment evaluates and prepares the new string before releasing the previous b
 | `s.normalizeNFKC()`, `s.normalizeNFKD()` | Apply compatibility decomposition, with recomposition for NFKC. This can erase distinctions such as circled digits. |
 | `s.equalFold(other)` | Tests equality using full Unicode case folding. For example, `"Straße".equalFold("STRASSE")` is true. |
 
-String methods use `.` on a non-null string. Use `??` to supply a value before calling a method on a nullable string.
+String methods use `.` on a non-null string. Use `??` to supply a value before calling a method on a guarded string result.
 
 Integer parsers accept one or more ASCII decimal digits, optionally preceded
 by a single `+` or `-`, and accept leading zeros. Signed parsers accept the
@@ -57,11 +58,11 @@ host locale.
 
 Float parsing accepts an optional sign, ASCII decimal digits with an optional decimal point, and an optional signed `e` or `E` exponent. At least one digit is required in the significand and, when present, in the exponent. It rejects whitespace, separators, non-ASCII digits, embedded NUL, NaN, and infinity. Results round to nearest with ties to even, independently of locale and the floating-point rounding mode; representable subnormal results are accepted, finite overflow fails, and underflow can round to signed zero. Parsing does not allocate.
 
-Boolean parsing accepts only the lowercase strings `true` and `false`. The nullable and strict forms use the same accepted input; strict parsing throws the catchable built-in `ConversionError` on failure.
+Boolean parsing accepts only the lowercase strings `true` and `false`. The record and throwing forms use the same accepted input; strict parsing throws the catchable built-in `ConversionError` on failure.
 
 `parseChar4()` accepts exactly one valid UTF-8 encoded Unicode scalar,
 including U+0000. Empty strings, multiple scalars, malformed UTF-8, surrogate
-values, and values above U+10FFFF fail; the nullable form returns `null`, and
+values, and values above U+10FFFF fail; the adapter reports `success == false` and
 the strict form throws the catchable built-in `ConversionError`.
 
 Only methods with a language tag tailor casing. Case operations do not normalize text. For canonical equality compare `a.normalizeNFC() == b.normalizeNFC()`. Use `==` for exact equality and `compare()` for case-sensitive order.
@@ -71,13 +72,13 @@ A slice requires `0 <= start <= end <= s.codePointCount()`. Equal bounds return 
 ```meo
 // stdout: Xin chào, Bình!
 import std.console { print };
-string lời_chào(string v_tên) {
-    return `Xin chào, ${v_tên}!`;
+string lời_chào(string tên) {
+    return `Xin chào, ${tên}!`;
 }
 
 void main() {
-    string v_lời_chào = lời_chào("Bình");
-    print(v_lời_chào);
+    string lời_chào = lời_chào("Bình");
+    print(lời_chào);
 }
 ```
 
@@ -91,9 +92,7 @@ Strings use JavaScript-style backtick templates with `${...}` interpolation:
 
 The interpolation expression is enclosed by `${` and `}`.
 
-Substitutions accept strings, numeric values, Boolean values and `char4`,
-including nullable values. An absent value or the literal `null` appends
-`null`. Object handles, callable values, records, native pointers and void
+Substitutions accept strings, numeric values, Boolean values and `char4`. Resolve a guarded result with `??` or `?? throw` first. Object handles, callable values, records, native pointers and void
 expressions cannot be interpolated directly. Convert an eligible value
 explicitly before substituting it. The compiler checks each substitution
 during analysis, including editor diagnostics, before generating C.

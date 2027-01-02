@@ -1,6 +1,6 @@
 class Note {}
 
 void main() {
-    List<embed Note> s_items = new List<embed Note>();
-    s_items.insertAt(0, null);
+    own List<embed Note> items = new List<embed Note>();
+    items.insertAt(0, null);
 }

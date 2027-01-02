@@ -1,9 +1,9 @@
 alias Unary = int64 Function();
 
 Unary make() {
-    int64 v_value = 7;
-    Unary s_callback = () { return v_value; };
-    return s_callback;
+    int64 valueData = 7;
+    own Unary callbackOwner = () { return valueData; };
+    return callbackOwner;
 }
 
 void main() {}

@@ -1,5 +1,5 @@
-void inspect<T : object>(T w_item) {}
+void inspect<T : object>(weak T itemView) {}
 void main() {
-    NativeBuffer s_item = new NativeBuffer(1);
-    inspect(s_item);
+    own NativeBuffer itemOwner = new NativeBuffer(1);
+    inspect(itemOwner);
 }

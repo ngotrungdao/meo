@@ -20,7 +20,7 @@ from tests.tooling.lsp.lsp_client import LspClient
 from tests.tooling.debugger.debug_engine_probe import Dap
 
 URL = "https://packages.invalid/source-fixture"
-SOURCE = "module helpers;\nimport shared { identity };\npublic int64 doubleValue(int64 v_value) {\n    return identity(v_value) * 2;\n}\n"
+SOURCE = "module helpers;\nimport shared { identity };\npublic int64 doubleValue(int64 valueData) {\n    return identity(valueData) * 2;\n}\n"
 APP = "module app;\nimport helpers { doubleValue };\nimport std.console { print };\nvoid main() {\n    print(doubleValue(21));\n}\n"
 
 def main():
@@ -54,7 +54,7 @@ def main():
         run([compiler,"create","package","helpers"],repo)
         run([compiler,"create","package","shared"],repo)
         helper=repo/"helpers/src/helpers/main.meo";helper.write_text(SOURCE,encoding="utf8")
-        (repo/"shared/src/shared/main.meo").write_text("module shared; public int64 identity(int64 v_value) { return v_value; }\n",encoding="utf8")
+        (repo/"shared/src/shared/main.meo").write_text("module shared; public int64 identity(int64 valueData) { return valueData; }\n",encoding="utf8")
         with (repo/"helpers/meo.toml").open("a",encoding="utf8") as manifest:
             manifest.write('\n[dependencies]\nshared = { path = "../shared" }\n')
         def commit(message):
@@ -321,6 +321,10 @@ def main():
             host="windows-x64" if os.name=="nt" else "macos-arm64" if platform.system()=="Darwin" else "linux-x64"
             (home/"bootstrap/compiler-pin.json").write_text(json.dumps({"schema":1,"hosts":{host:record(compiler.parent,host)}}))
             env["MEOW_HOME"]=str(home);env["MEOW_CACHE"]=str(work/"compiler-cache")
+            env["MEOW_PIN"]=str(home/"bootstrap/compiler-pin.json")
+            env["MEO_TOOLCHAIN_ROOT"]=str(compiler.parent)
+            if os.name != "nt":
+                env["MEO_CLANG"]=env.get("MEO_CLANG") or shutil.which("clang") or "/usr/bin/clang"
             run([meow,"bootstrap","install",compiler.parent])
             run([meow,"create","cli","framework"])
             framework=work/"framework"

@@ -1,47 +1,47 @@
 module async_library; import std.console { print };
 import byteops;
 
-extern "C" int64 reject_data(c_inout uint8 v_data, int64 v_length);
-extern "C" int64 prefix(c_inout uint8 v_data, int64 v_length);
-extern "C" int64 oversized(c_inout uint8 v_data, int64 v_length);
+extern "C" int64 reject_data(c_inout uint8 dataValue, int64 lengthValue);
+extern "C" int64 prefix(c_inout uint8 dataValue, int64 lengthValue);
+extern "C" int64 oversized(c_inout uint8 dataValue, int64 lengthValue);
 
-extern "C" int64 empty_step(c_inout uint8 v_data, int64 v_size);
+extern "C" int64 empty_step(c_inout uint8 dataValue, int64 sizeValue);
 
-extern "C" int64 tiny_stream(c_inout uint8 v_state, int64 v_size, NativePtr v_sink);
+extern "C" int64 tiny_stream(c_inout uint8 stateValue, int64 sizeValue, NativePtr sink);
 
 void main() {
-    NativeBuffer s_stream = new NativeBuffer(1);
-    NativeBuffer s_error = new NativeBuffer(4);
-    s_stream[0] = 1;
-    unsafe { print(s_stream.runAsync(tiny_stream, s_error, -1)); }
-    print(s_stream.count());
-    print(s_stream[0]);
-    s_stream[0] = 0;
-    unsafe { print(s_stream.runAsync(tiny_stream, s_error, -1)); }
-    print(s_stream[0]);
-    print(s_stream[65]);
-    NativeBuffer s_empty = new NativeBuffer(0);
-    unsafe { print(s_empty.runAsync(empty_step, -1)); }
+    own NativeBuffer stream = new NativeBuffer(1);
+    own NativeBuffer error = new NativeBuffer(4);
+    stream[0] = 1;
+    unsafe { print(stream.runAsync(tiny_stream, error, -1)); }
+    print(stream.count());
+    print(stream[0]);
+    stream[0] = 0;
+    unsafe { print(stream.runAsync(tiny_stream, error, -1)); }
+    print(stream[0]);
+    print(stream[65]);
+    own NativeBuffer emptyOwner = new NativeBuffer(0);
+    unsafe { print(emptyOwner.runAsync(empty_step, -1)); }
     byteops.pair();
     print(byteops.nextByte(41));
     print(byteops.advance(41, -1));
-    NativeBuffer s_data = new NativeBuffer(1);
-    s_data[0] = 41;
+    own NativeBuffer dataOwner = new NativeBuffer(1);
+    dataOwner[0] = 41;
     unsafe {
-        print(s_data.runAsync(reject_data, -1));
-        print(s_data.runAsync(oversized, -1));
-        print(s_data.runAsync(oversized, 0));
+        print(dataOwner.runAsync(reject_data, -1));
+        print(dataOwner.runAsync(oversized, -1));
+        print(dataOwner.runAsync(oversized, 0));
     }
-    print(s_data[0]);
-    s_data.resize(2);
-    s_data[1] = 7;
-    unsafe { print(s_data.runAsync(prefix, -1)); }
-    print(s_data[0]);
-    print(s_data[1]);
+    print(dataOwner[0]);
+    dataOwner.resize(2);
+    dataOwner[1] = 7;
+    unsafe { print(dataOwner.runAsync(prefix, -1)); }
+    print(dataOwner[0]);
+    print(dataOwner[1]);
     print(byteops.advance(99, 1));
-    Task<void> s_cancel = async {
+    own Task<void> cancel = async {
         try { print(byteops.advance(99, -1)); }
-        catch (OutOfMemoryException v_error) { print("OutOfMemoryException"); }
+        catch (OutOfMemoryException errorValue) { print("OutOfMemoryException"); }
         finally { print("cancelled"); }
     };
     yield();

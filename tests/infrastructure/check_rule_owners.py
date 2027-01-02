@@ -28,6 +28,13 @@ RETAINED = {
 }
 
 ADAPTERS = [
+    ('compiler/src/core/analysis.c', 'cursor_members', 'receive_member_available', None),
+    ('compiler/src/sema/sema_specialization.c', 'discover', 'require_received', None),
+    ('compiler/src/sema/sema_arguments.c', 'require_explicit_reference', 'require_argument_role', r'EXPR_STRONG|EXPR_EMBEDDED'),
+    ('compiler/src/sema/sema_capabilities.c', 'require_argument_ownership', 'require_argument_role', None),
+    ('compiler/src/frontend/parser_generic_validation.c', 'validate_type_argument', 'validate_generic_value_storage', r'receive_payload'),
+    ('compiler/src/frontend/parser_generic_validation.c', 'validate_generic_layout', 'validate_generic_value_storage', None),
+    ('compiler/src/sema/sema_collection_calls.c', 'discover_set_arguments', 'require_argument_ownership', r'ownership|EXPR_STRONG|EXPR_EMBEDDED'),
     ('compiler/src/lowering/emit_c_methods.c', 'lower_enum_static_method', 'require_enum_static_intrinsic', r'e\s*->\s*(?:arguments|type_arguments|weak_access)'),
     ('compiler/src/lowering/emit_c_builtin_receiver.c', 'buffer_range', 'require_ready_buffer', r'(?:first|buffer)\s*->\s*(?:kind|type|runtime_type)'),
     ('compiler/src/lowering/emit_c_closure.c', 'emit_c_prepare_closure', 'analyze_closure', r'lambda\s*->\s*closure_signature'),
@@ -64,6 +71,9 @@ def inspect(files, registry):
             assert len(decision['facts']) > 30, ('missing fact-stage contract', decision)
         for test in row['tests']:
             assert (ROOT / test).is_file(), ('missing regression', test)
+    body = bodies['compiler/src/sema/sema_collection_calls.c']['discover_set_arguments']
+    for operand in ('other', 'destination'):
+        assert f'require_argument_ownership({operand});' in body, ('missing Set operand', operand)
     for path, allowed in RETAINED.items():
         for name, body in bodies[path].items():
             if re.search(r'\bfail\s*\(', body):
@@ -87,7 +97,20 @@ def main():
              if p.suffix in ('.c', '.h')}
     registry = json.loads((ROOT / 'compiler/rules/owners.json').read_text(encoding='utf8'))
     inspect(files, registry)
+    path = 'compiler/src/sema/sema_collection_calls.c'
+    for operand in ('other', 'destination'):
+        marker = f'require_argument_ownership({operand});'
+        changed = dict(files)
+        changed[path] = files[path].replace(marker, '')
+        try:
+            inspect(changed, registry)
+        except AssertionError as error:
+            assert 'missing Set operand' in str(error), error
+        else:
+            raise AssertionError('missing operand escaped: ' + operand)
     mutations = [
+        (path, '    require_argument_ownership(other);',
+         '    if (other->ownership) fail("duplicate role decision");'),
         ('compiler/src/lowering/emit_c_methods.c', '    Function *method = resolve_enum_static_method(e, enumeration);',
          '    if (e->arguments) fail("independent shape decision");\n'),
         ('driver/lsp/lsp_cursor.c', 'static int applicable(Cursor *c, const MeoCursorItem *item, unsigned *active) {',

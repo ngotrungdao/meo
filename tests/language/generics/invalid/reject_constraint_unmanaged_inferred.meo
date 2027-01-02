@@ -1,2 +1,2 @@
-T identity<T : unmanaged>(T v_input) { return v_input; }
-void main() { string? v_note = "note"; identity(v_note); }
+T identity<T : unmanaged>(T inputValue) { return inputValue; }
+void main() { string noteValue = "note"; identity(noteValue); }

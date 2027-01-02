@@ -2,587 +2,587 @@ module json;
 import std.text;
 import std.order;
 
-public exception JsonError { string v_reason; int64 v_offset; }
+public exception JsonError { string reasonValue; int64 offsetValue; }
 public enum Kind { Null, Boolean, Number, Text, Array, Object }
 
 // The document owns nodes in preorder. Only the document can associate
 // a node identity with a subtree end. Copies are never valid cursors.
 public class Node {
-    final int64 v_index;
-    final Kind v_kind;
-    final string v_key;
-    final string v_text;
-    final int64 v_at;
-    final int64 v_parent;
+    final int64 indexValue;
+    final Kind kindValue;
+    final string keyValue;
+    final string textValue2;
+    final int64 atValue;
+    final int64 parentValue;
 
-    constructor(int64 v_index, Kind v_kind, string v_key, string v_text, int64 v_at, int64 v_parent) {
-        this.v_index = v_index;
-        this.v_kind = v_kind;
-        this.v_key = v_key;
-        this.v_text = v_text;
-        this.v_at = v_at;
-        this.v_parent = v_parent;
+    constructor(int64 indexValue, Kind kindValue, string keyValue, string textValue2, int64 atValue, int64 parentValue) {
+        this.indexValue = indexValue;
+        this.kindValue = kindValue;
+        this.keyValue = keyValue;
+        this.textValue2 = textValue2;
+        this.atValue = atValue;
+        this.parentValue = parentValue;
     }
 }
 
-class Parsed { string v_text; }
+class Parsed { string textValue2; }
 
-int64 _peek(const NativeBuffer w_b, int64 v_i) {
-    if (v_i >= w_b.count()) { return -1; }
-    return w_b[v_i];
+int64 _peek(const weak NativeBuffer bView, int64 iValue) {
+    if (iValue >= bView.count()) { return -1; }
+    return bView[iValue];
 }
 
-int64 _space(const NativeBuffer w_b, int64 v_i) {
-    while (v_i < w_b.count()) {
-        int64 v_c = w_b[v_i];
-        if (v_c != 32 && v_c != 10 && v_c != 13 && v_c != 9) { break; }
-        v_i = v_i + 1;
+int64 _space(const weak NativeBuffer bView, int64 iValue) {
+    while (iValue < bView.count()) {
+        int64 cValue = bView[iValue];
+        if (cValue != 32 && cValue != 10 && cValue != 13 && cValue != 9) { break; }
+        iValue = iValue + 1;
     }
-    return v_i;
+    return iValue;
 }
 
-int64 _hex(const NativeBuffer w_b, int64 v_at) {
-    int64 v_n = 0;
-    int64 v_i = v_at;
-    while (v_i < v_at + 4) {
-        int64 v_c = _peek(w_b, v_i);
-        if (v_c >= 48 && v_c <= 57) { v_c = v_c - 48; }
-        else if (v_c >= 65 && v_c <= 70) { v_c = v_c - 55; }
-        else if (v_c >= 97 && v_c <= 102) { v_c = v_c - 87; }
-        else { throw JsonError("hex digit", v_i); }
-        v_n = v_n * 16 + v_c;
-        v_i = v_i + 1;
+int64 _hex(const weak NativeBuffer bView, int64 atValue) {
+    int64 nValue = 0;
+    int64 iValue = atValue;
+    while (iValue < atValue + 4) {
+        int64 cValue = _peek(bView, iValue);
+        if (cValue >= 48 && cValue <= 57) { cValue = cValue - 48; }
+        else if (cValue >= 65 && cValue <= 70) { cValue = cValue - 55; }
+        else if (cValue >= 97 && cValue <= 102) { cValue = cValue - 87; }
+        else { throw JsonError("hex digit", iValue); }
+        nValue = nValue * 16 + cValue;
+        iValue = iValue + 1;
     }
-    return v_n;
+    return nValue;
 }
 
-int64 _scalar(NativeBuffer w_out, int64 v_n, int64 v_c) {
-    if (v_c < 128) { w_out[v_n] = v_c; return v_n + 1; }
-    if (v_c < 2048) { w_out[v_n] = 192 + v_c / 64; }
+int64 _scalar(weak NativeBuffer outView, int64 nValue, int64 cValue) {
+    if (cValue < 128) { outView[nValue] = cValue; return nValue + 1; }
+    if (cValue < 2048) { outView[nValue] = 192 + cValue / 64; }
     else {
-        if (v_c < 65536) { w_out[v_n] = 224 + v_c / 4096; }
+        if (cValue < 65536) { outView[nValue] = 224 + cValue / 4096; }
         else {
-            w_out[v_n] = 240 + v_c / 262144;
-            v_n = v_n + 1;
-            w_out[v_n] = 128 + v_c / 4096 % 64;
+            outView[nValue] = 240 + cValue / 262144;
+            nValue = nValue + 1;
+            outView[nValue] = 128 + cValue / 4096 % 64;
         }
-        v_n = v_n + 1;
-        w_out[v_n] = 128 + v_c / 64 % 64;
+        nValue = nValue + 1;
+        outView[nValue] = 128 + cValue / 64 % 64;
     }
-    w_out[v_n + 1] = 128 + v_c % 64;
-    return v_n + 2;
+    outView[nValue + 1] = 128 + cValue % 64;
+    return nValue + 2;
 }
 
-int64 _quoted(const NativeBuffer w_b, NativeBuffer w_out, int64 v_i, Parsed w_token) {
-    if (_peek(w_b, v_i) != 34) { throw JsonError("expected string", v_i); }
-    v_i = v_i + 1;
+int64 _quoted(const weak NativeBuffer bView, weak NativeBuffer outView, int64 iValue, weak Parsed tokenView) {
+    if (_peek(bView, iValue) != 34) { throw JsonError("expected string", iValue); }
+    iValue = iValue + 1;
     // Plain keys and strings already form one contiguous UTF-8 slice.
-    int64 v_start = v_i;
-    while (v_i < w_b.count()) {
-        int64 v_byte = w_b[v_i];
-        if (v_byte == 34) {
-            w_token?.v_text = text.decodeUtf8(w_b, v_start, v_i - v_start);
-            return v_i + 1;
+    int64 startValue = iValue;
+    while (iValue < bView.count()) {
+        int64 byteValue = bView[iValue];
+        if (byteValue == 34) {
+            tokenView?.textValue2 = text.decodeUtf8(bView, startValue, iValue - startValue);
+            return iValue + 1;
         }
-        if (v_byte < 32) { throw JsonError("control byte", v_i); }
-        if (v_byte == 92) { break; }
-        v_i = v_i + 1;
+        if (byteValue < 32) { throw JsonError("control byte", iValue); }
+        if (byteValue == 92) { break; }
+        iValue = iValue + 1;
     }
-    v_i = v_start;
-    int64 v_n = 0;
-    while (v_i < w_b.count()) {
-        int64 v_c = w_b[v_i];
-        v_i = v_i + 1;
-        if (v_c == 34) {
-            w_token?.v_text = text.decodeUtf8(w_out, 0, v_n);
-            return v_i;
+    iValue = startValue;
+    int64 nValue = 0;
+    while (iValue < bView.count()) {
+        int64 cValue = bView[iValue];
+        iValue = iValue + 1;
+        if (cValue == 34) {
+            tokenView?.textValue2 = text.decodeUtf8(outView, 0, nValue);
+            return iValue;
         }
-        if (v_c < 32) { throw JsonError("control byte", v_i - 1); }
-        if (v_c == 92) {
-            v_c = _peek(w_b, v_i);
-            v_i = v_i + 1;
-            if (v_c == 117) {
-                v_c = _hex(w_b, v_i);
-                v_i = v_i + 4;
-                if (v_c >= 55296 && v_c < 56320) {
-                    if (_peek(w_b, v_i) != 92 || _peek(w_b, v_i + 1) != 117) {
-                        throw JsonError("missing low surrogate", v_i);
+        if (cValue < 32) { throw JsonError("control byte", iValue - 1); }
+        if (cValue == 92) {
+            cValue = _peek(bView, iValue);
+            iValue = iValue + 1;
+            if (cValue == 117) {
+                cValue = _hex(bView, iValue);
+                iValue = iValue + 4;
+                if (cValue >= 55296 && cValue < 56320) {
+                    if (_peek(bView, iValue) != 92 || _peek(bView, iValue + 1) != 117) {
+                        throw JsonError("missing low surrogate", iValue);
                     }
-                    int64 v_low = _hex(w_b, v_i + 2);
-                    if (v_low < 56320 || v_low > 57343) { throw JsonError("low surrogate", v_i); }
-                    v_i = v_i + 6;
-                    v_c = 65536 + (v_c - 55296) * 1024 + v_low - 56320;
-                } else if (v_c >= 56320 && v_c <= 57343) { throw JsonError("high surrogate", v_i - 4); }
-                v_n = _scalar(w_out, v_n, v_c);
+                    int64 lowValue = _hex(bView, iValue + 2);
+                    if (lowValue < 56320 || lowValue > 57343) { throw JsonError("low surrogate", iValue); }
+                    iValue = iValue + 6;
+                    cValue = 65536 + (cValue - 55296) * 1024 + lowValue - 56320;
+                } else if (cValue >= 56320 && cValue <= 57343) { throw JsonError("high surrogate", iValue - 4); }
+                nValue = _scalar(outView, nValue, cValue);
                 continue;
             }
-            if (v_c == 98) { v_c = 8; }
-            else if (v_c == 102) { v_c = 12; }
-            else if (v_c == 110) { v_c = 10; }
-            else if (v_c == 114) { v_c = 13; }
-            else if (v_c == 116) { v_c = 9; }
-            else if (v_c != 34 && v_c != 92 && v_c != 47) { throw JsonError("escape", v_i - 1); }
+            if (cValue == 98) { cValue = 8; }
+            else if (cValue == 102) { cValue = 12; }
+            else if (cValue == 110) { cValue = 10; }
+            else if (cValue == 114) { cValue = 13; }
+            else if (cValue == 116) { cValue = 9; }
+            else if (cValue != 34 && cValue != 92 && cValue != 47) { throw JsonError("escape", iValue - 1); }
         }
-        w_out[v_n] = v_c;
-        v_n = v_n + 1;
+        outView[nValue] = cValue;
+        nValue = nValue + 1;
     }
-    throw JsonError("unterminated string", v_i);
+    throw JsonError("unterminated string", iValue);
 }
 
-int64 _digits(const NativeBuffer w_b, int64 v_at) {
-    int64 v_i = v_at;
-    while (v_i < w_b.count() && w_b[v_i] >= 48 && w_b[v_i] <= 57) { v_i = v_i + 1; }
-    if (v_i == v_at) { throw JsonError("digit", v_at); }
-    return v_i;
+int64 _digits(const weak NativeBuffer bView, int64 atValue) {
+    int64 iValue = atValue;
+    while (iValue < bView.count() && bView[iValue] >= 48 && bView[iValue] <= 57) { iValue = iValue + 1; }
+    if (iValue == atValue) { throw JsonError("digit", atValue); }
+    return iValue;
 }
 
-int64 _number(const NativeBuffer w_b, int64 v_i) {
-    if (_peek(w_b, v_i) == 45) { v_i = v_i + 1; }
-    if (_peek(w_b, v_i) == 48) { v_i = v_i + 1; }
-    else { v_i = _digits(w_b, v_i); }
-    if (_peek(w_b, v_i) == 46) { v_i = _digits(w_b, v_i + 1); }
-    int64 v_e = _peek(w_b, v_i);
-    if (v_e == 69 || v_e == 101) {
-        v_i = v_i + 1;
-        int64 v_sign = _peek(w_b, v_i);
-        if (v_sign == 43 || v_sign == 45) { v_i = v_i + 1; }
-        v_i = _digits(w_b, v_i);
+int64 _number(const weak NativeBuffer bView, int64 iValue) {
+    if (_peek(bView, iValue) == 45) { iValue = iValue + 1; }
+    if (_peek(bView, iValue) == 48) { iValue = iValue + 1; }
+    else { iValue = _digits(bView, iValue); }
+    if (_peek(bView, iValue) == 46) { iValue = _digits(bView, iValue + 1); }
+    int64 e = _peek(bView, iValue);
+    if (e == 69 || e == 101) {
+        iValue = iValue + 1;
+        int64 signValue = _peek(bView, iValue);
+        if (signValue == 43 || signValue == 45) { iValue = iValue + 1; }
+        iValue = _digits(bView, iValue);
     }
-    return v_i;
+    return iValue;
 }
 
-int64 _leaf(const NativeBuffer w_b, NativeBuffer w_tmp, List<embed Node> w_nodes, Parsed w_token,
-            int64 v_at, string v_key, int64 v_index, int64 v_parentIndex) {
-    int64 v_c = _peek(w_b, v_at);
-    int64 v_i = v_at;
-    string v_value = "";
-    Kind v_kind = Kind.Null;
-    if (v_c == 34) {
-        v_i = _quoted(w_b, w_tmp, v_i, w_token);
-        v_value = w_token?.v_text ?? throw JsonError("missing token", v_at);
-        v_kind = Kind.Text;
-    } else if (v_c == 110 || v_c == 116 || v_c == 102) {
-        v_value = "null";
-        if (v_c == 116) { v_value = "true"; v_kind = Kind.Boolean; }
-        if (v_c == 102) { v_value = "false"; v_kind = Kind.Boolean; }
-        v_i = v_i + v_value.byteLength();
-        if (v_i > w_b.count() || text.decodeUtf8(w_b, v_at, v_i - v_at) != v_value) {
-            throw JsonError("literal", v_at);
+int64 _leaf(const weak NativeBuffer bView, weak NativeBuffer tmp, weak List<embed Node> nodesView, weak Parsed tokenView,
+            int64 atValue, string keyValue, int64 indexValue, int64 parentIndex) {
+    int64 cValue = _peek(bView, atValue);
+    int64 iValue = atValue;
+    string valueData = "";
+    Kind kindValue = Kind.Null;
+    if (cValue == 34) {
+        iValue = _quoted(bView, tmp, iValue, tokenView);
+        valueData = tokenView?.textValue2 ?? throw JsonError("missing token", atValue);
+        kindValue = Kind.Text;
+    } else if (cValue == 110 || cValue == 116 || cValue == 102) {
+        valueData = "null";
+        if (cValue == 116) { valueData = "true"; kindValue = Kind.Boolean; }
+        if (cValue == 102) { valueData = "false"; kindValue = Kind.Boolean; }
+        iValue = iValue + valueData.byteLength();
+        if (iValue > bView.count() || text.decodeUtf8(bView, atValue, iValue - atValue) != valueData) {
+            throw JsonError("literal", atValue);
         }
     } else {
-        v_i = _number(w_b, v_at);
-        v_value = text.decodeUtf8(w_b, v_at, v_i - v_at);
-        v_kind = Kind.Number;
+        iValue = _number(bView, atValue);
+        valueData = text.decodeUtf8(bView, atValue, iValue - atValue);
+        kindValue = Kind.Number;
     }
-    w_nodes?.add(new Node(v_index, v_kind, v_key, v_value, v_at, v_parentIndex));
-    return v_i;
+    nodesView?.add(new Node(indexValue, kindValue, keyValue, valueData, atValue, parentIndex));
+    return iValue;
 }
 
 // The parent chain is also the parser stack. Close each container once,
 // recording the exclusive subtree end before resuming its parent.
-int64 _parse(const NativeBuffer w_b, NativeBuffer w_tmp, List<embed Node> w_nodes,
-             Map<weak Node, int64> w_ends, int64 v_at, int64 v_depth, int64 v_limit) {
-    Set<string> s_seen = new Set<string>();
-    Parsed s_token = new Parsed();
-    Parsed w_ref_token = s_token;
-    int64 v_parent = -1;
-    int64 v_level = 0;
-    string v_key = "";
+int64 _parse(const weak NativeBuffer bView, weak NativeBuffer tmp, weak List<embed Node> nodesView,
+             weak Map<weak Node, int64> ends, int64 atValue, int64 depthValue, int64 limitValue) {
+    own Set<string> seenOwner = new Set<string>();
+    own Parsed tokenOwner = new Parsed();
+    weak Parsed ref_token = &tokenOwner;
+    int64 parentValue = -1;
+    int64 levelValue = 0;
+    string keyValue = "";
     while (true) {
-        int64 v_index = w_nodes?.count() ?? -1;
-        if (v_level > v_depth || v_index < 0 || v_index >= v_limit) { throw JsonError("limit", v_at); }
-        int64 v_c = _peek(w_b, v_at);
-        bool v_first = v_c == 123 || v_c == 91;
-        if (v_first) {
-            Kind v_kind = Kind.Array;
-            if (v_c == 123) { v_kind = Kind.Object; }
-            w_nodes?.add(new Node(v_index, v_kind, v_key, "", v_at, v_parent));
-            v_parent = v_index;
-            v_level = v_level + 1;
-            v_at = v_at + 1;
+        int64 indexValue = nodesView?.count() ?? -1;
+        if (levelValue > depthValue || indexValue < 0 || indexValue >= limitValue) { throw JsonError("limit", atValue); }
+        int64 cValue = _peek(bView, atValue);
+        bool firstValue = cValue == 123 || cValue == 91;
+        if (firstValue) {
+            Kind kindValue = Kind.Array;
+            if (cValue == 123) { kindValue = Kind.Object; }
+            nodesView?.add(new Node(indexValue, kindValue, keyValue, "", atValue, parentValue));
+            parentValue = indexValue;
+            levelValue = levelValue + 1;
+            atValue = atValue + 1;
         } else {
-            v_at = _leaf(w_b, w_tmp, w_nodes, w_ref_token, v_at, v_key, v_index, v_parent);
-            w_ends?.insert(w_nodes?.[v_index], v_index + 1);
+            atValue = _leaf(bView, tmp, nodesView, ref_token, atValue, keyValue, indexValue, parentValue);
+            ends?.insert(nodesView?.[indexValue], indexValue + 1);
         }
-        while (v_parent >= 0) {
-            Node w_open = w_nodes?.[v_parent];
-            if (w_open == null) { throw JsonError("missing parent", v_at); }
-            int64 v_close = 93;
-            if (w_open?.v_kind == Kind.Object) { v_close = 125; }
-            v_at = _space(w_b, v_at);
-            if (_peek(w_b, v_at) == v_close) {
-                w_ends?.insert(w_open, w_nodes?.count() ?? throw JsonError("missing nodes", v_at));
-                v_parent = w_open?.v_parent ?? throw JsonError("missing parent", v_at);
-                v_level = v_level - 1;
-                v_first = false;
-                v_at = v_at + 1;
+        while (parentValue >= 0) {
+            weak Node openView = nodesView?.[parentValue];
+            if (openView == null) { throw JsonError("missing parent", atValue); }
+            int64 closeValue = 93;
+            if ((openView?.kindValue ?? throw JsonError("expired", 0)) == Kind.Object) { closeValue = 125; }
+            atValue = _space(bView, atValue);
+            if (_peek(bView, atValue) == closeValue) {
+                ends?.insert(openView, nodesView?.count() ?? throw JsonError("missing nodes", atValue));
+                parentValue = openView?.parentValue ?? throw JsonError("missing parent", atValue);
+                levelValue = levelValue - 1;
+                firstValue = false;
+                atValue = atValue + 1;
             } else {
-                if (!v_first) {
-                    if (_peek(w_b, v_at) != 44) { throw JsonError("comma", v_at); }
-                    v_at = _space(w_b, v_at + 1);
+                if (!firstValue) {
+                    if (_peek(bView, atValue) != 44) { throw JsonError("comma", atValue); }
+                    atValue = _space(bView, atValue + 1);
                 }
-                v_key = "";
-                if (w_open?.v_kind == Kind.Object) {
-                    int64 v_next = _quoted(w_b, w_tmp, v_at, w_ref_token);
-                    v_key = s_token.v_text;
+                keyValue = "";
+                if ((openView?.kindValue ?? throw JsonError("expired", 0)) == Kind.Object) {
+                    int64 nextValue = _quoted(bView, tmp, atValue, ref_token);
+                    keyValue = tokenOwner.textValue2;
                     // The decimal parent index cannot contain the separator.
-                    string v_member = v_parent.toString() + ":" + v_key;
-                    if (s_seen.contains(v_member)) { throw JsonError("duplicate key", v_at); }
-                    s_seen.add(v_member);
-                    v_at = _space(w_b, v_next);
-                    if (_peek(w_b, v_at) != 58) { throw JsonError("colon", v_at); }
-                    v_at = _space(w_b, v_at + 1);
+                    string memberValue = parentValue.toString() + ":" + keyValue;
+                    if (seenOwner.contains(memberValue)) { throw JsonError("duplicate key", atValue); }
+                    seenOwner.add(memberValue);
+                    atValue = _space(bView, nextValue);
+                    if (_peek(bView, atValue) != 58) { throw JsonError("colon", atValue); }
+                    atValue = _space(bView, atValue + 1);
                 }
                 break;
             }
         }
-        if (v_parent < 0) { return v_at; }
+        if (parentValue < 0) { return atValue; }
     }
-    return v_at;
+    return atValue;
 }
 
 public class Document {
-    List<embed Node> _e_nodes;
-    Map<weak Node, int64> _e_ends;
+    embed List<embed Node> _nodes;
+    embed Map<weak Node, int64> _ends;
 
-    constructor(string v_source, int64 v_bytes, int64 v_nodes, int64 v_depth) {
-        int64 v_n = v_source.byteLength();
-        if (v_n > v_bytes || v_depth < 0 || v_depth > 100) { throw JsonError("limit", 0); }
-        NativeBuffer s_data = new NativeBuffer(v_n);
-        NativeBuffer w_data = s_data;
-        NativeBuffer s_tmp = new NativeBuffer(v_n);
-        NativeBuffer w_ref_tmp = s_tmp;
-        int64 v_written = text.encodeUtf8(v_source, w_data, 0);
-        this._e_nodes = new List<embed Node>();
-        this._e_ends = new Map<weak Node, int64>();
-        List<embed Node> w_view_nodes = this._e_nodes;
-        Map<weak Node, int64> w_view_ends = this._e_ends;
-        int64 v_at = _parse(w_data, w_ref_tmp, w_view_nodes, w_view_ends, _space(w_data, 0), v_depth, v_nodes);
-        if (_space(w_data, v_at) != v_n) { throw JsonError("trailing data", v_at); }
+    constructor(string sourceValue, int64 bytesValue, int64 nodesValue, int64 depthValue) {
+        int64 nValue = sourceValue.byteLength();
+        if (nValue > bytesValue || depthValue < 0 || depthValue > 100) { throw JsonError("limit", 0); }
+        own NativeBuffer dataOwner = new NativeBuffer(nValue);
+        weak NativeBuffer dataView = dataOwner;
+        own NativeBuffer tmpOwner = new NativeBuffer(nValue);
+        weak NativeBuffer ref_tmp = tmpOwner;
+        int64 written = text.encodeUtf8(sourceValue, dataView, 0);
+        this._nodes = new List<embed Node>();
+        this._ends = new Map<weak Node, int64>();
+        weak List<embed Node> view_nodes = &this._nodes;
+        weak Map<weak Node, int64> view_ends = &this._ends;
+        int64 atValue = _parse(dataView, ref_tmp, view_nodes, view_ends, _space(dataView, 0), depthValue, nodesValue);
+        if (_space(dataView, atValue) != nValue) { throw JsonError("trailing data", atValue); }
     }
 
-    weak Node root() { return this?._e_nodes?.[0]; }
+    weak Node root() { return this?._nodes?.[0]; }
 
     // Look up the object itself, never an index supplied by a caller.
-    int64 _end(Node w_node) {
-        return this?._e_ends?.[w_node] ?? throw JsonError("invalid node", -1);
+    int64 _end(weak Node nodeView) {
+        return this?._ends?.[nodeView] ?? throw JsonError("invalid node", -1);
     }
 
     // Use RFC 6901 spelling so keys containing dots, slashes or tildes
     // are unambiguous. The document owns every traversed index.
-    string path(Node w_node) {
-        int64 v_checked = this?._end(w_node) ?? throw JsonError("invalid node", -1);
-        Node w_current = w_node;
-        int64 v_index = w_current?.v_index ?? throw JsonError("invalid node", -1);
-        string v_path = "";
-        while (v_index != 0) {
-            int64 v_parent = w_current?.v_parent ?? throw JsonError("invalid node", -1);
-            Node w_parent = this?._e_nodes?.[v_parent];
-            string v_key = w_current?.v_key ?? throw JsonError("invalid node", -1);
-            if (w_parent?.v_kind == Kind.Array) {
-                int64 v_at = v_parent + 1;
-                int64 v_n = 0;
-                while (v_at < v_index) {
-                    v_at = this?._end(this?._e_nodes?.[v_at]) ?? throw JsonError("invalid sibling", -1);
-                    v_n = v_n + 1;
+    string path(weak Node nodeView) {
+        int64 checkedValue = this?._end(nodeView) ?? throw JsonError("invalid node", -1);
+        weak Node currentView = nodeView;
+        int64 indexValue = currentView?.indexValue ?? throw JsonError("invalid node", -1);
+        string pathValue = "";
+        while (indexValue != 0) {
+            int64 parentValue = currentView?.parentValue ?? throw JsonError("invalid node", -1);
+            weak Node parentView = this?._nodes?.[parentValue];
+            string keyValue = currentView?.keyValue ?? throw JsonError("invalid node", -1);
+            if ((parentView?.kindValue ?? throw JsonError("expired", 0)) == Kind.Array) {
+                int64 atValue = parentValue + 1;
+                int64 nValue = 0;
+                while (atValue < indexValue) {
+                    atValue = this?._end(this?._nodes?.[atValue]) ?? throw JsonError("invalid sibling", -1);
+                    nValue = nValue + 1;
                 }
-                v_key = v_n.toString();
+                keyValue = nValue.toString();
             }
-            v_path = "/" + v_key.replaceAll("~", "~0").replaceAll("/", "~1") + v_path;
-            v_index = v_parent;
-            w_current = w_parent;
+            pathValue = "/" + keyValue.replaceAll("~", "~0").replaceAll("/", "~1") + pathValue;
+            indexValue = parentValue;
+            currentView = parentView;
         }
-        return v_path;
+        return pathValue;
     }
 
-    weak Node requireField(Node w_parent, string v_key) {
-        Node w_child = this?.child(w_parent, v_key);
-        if (w_child == null) {
-            string v_path = (this?.path(w_parent) ?? "") + "/" + v_key.replaceAll("~", "~0").replaceAll("/", "~1");
-            throw JsonError("missing " + v_path, w_parent?.v_at ?? -1);
+    weak Node requireField(weak Node parentView, string keyValue) {
+        weak Node childView = this?.child(parentView, keyValue);
+        if (childView == null) {
+            string pathValue = (this?.path(parentView) ?? "") + "/" + keyValue.replaceAll("~", "~0").replaceAll("/", "~1");
+            throw JsonError("missing " + pathValue, parentView?.atValue ?? -1);
         }
-        return w_child;
+        return childView;
     }
 
-    string _typed(Node w_node, Kind v_kind) {
-        if (this?.kind(w_node) != v_kind) {
-            throw JsonError("wrong type " + (this?.path(w_node) ?? ""), w_node?.v_at ?? -1);
+    string _typed(weak Node nodeView, Kind kindValue) {
+        if ((this?.kind(nodeView) ?? throw JsonError("expired", 0)) != kindValue) {
+            throw JsonError("wrong type " + (this?.path(nodeView) ?? ""), nodeView?.atValue ?? -1);
         }
-        return w_node?.v_text ?? throw JsonError("invalid node", -1);
+        return nodeView?.textValue2 ?? throw JsonError("invalid node", -1);
     }
 
-    string stringAt(Node w_node) { return this?._typed(w_node, Kind.Text) ?? throw JsonError("expired", -1); }
-    bool booleanAt(Node w_node) { return this?._typed(w_node, Kind.Boolean) == "true"; }
-    int64 integerAt(Node w_node) {
-        string v_raw = this?._typed(w_node, Kind.Number) ?? throw JsonError("expired", -1);
-        return v_raw.tryParseInt64() ?? throw JsonError("invalid integer " + (this?.path(w_node) ?? ""), w_node?.v_at ?? -1);
+    string stringAt(weak Node nodeView) { return this?._typed(nodeView, Kind.Text) ?? throw JsonError("expired", -1); }
+    bool booleanAt(weak Node nodeView) { return (this?._typed(nodeView, Kind.Boolean) ?? throw JsonError("expired", 0)) == "true"; }
+    int64 integerAt(weak Node nodeView) {
+        string raw = this?._typed(nodeView, Kind.Number) ?? throw JsonError("expired", -1);
+        try { return raw.parseInt64(); } catch (ConversionError invalid) { throw JsonError("invalid integer " + (this?.path(nodeView) ?? ""), nodeView?.atValue ?? -1); }
     }
-    float64 floatAt(Node w_node) {
-        string v_raw = this?._typed(w_node, Kind.Number) ?? throw JsonError("expired", -1);
-        return v_raw.tryParseFloat64() ?? throw JsonError("invalid float " + (this?.path(w_node) ?? ""), w_node?.v_at ?? -1);
+    float64 floatAt(weak Node nodeView) {
+        string raw = this?._typed(nodeView, Kind.Number) ?? throw JsonError("expired", -1);
+        try { return raw.parseFloat64(); } catch (ConversionError invalid) { throw JsonError("invalid float " + (this?.path(nodeView) ?? ""), nodeView?.atValue ?? -1); }
     }
 
-    int64 count(Node w_parent) {
-        int64 v_end = this?._end(w_parent) ?? throw JsonError("invalid node", -1);
-        if (w_parent?.v_kind != Kind.Array && w_parent?.v_kind != Kind.Object) {
-            throw JsonError("expected container " + (this?.path(w_parent) ?? ""), w_parent?.v_at ?? -1);
+    int64 count(weak Node parentView) {
+        int64 endValue = this?._end(parentView) ?? throw JsonError("invalid node", -1);
+        if ((parentView?.kindValue ?? throw JsonError("expired", 0)) != Kind.Array && (parentView?.kindValue ?? throw JsonError("expired", 0)) != Kind.Object) {
+            throw JsonError("expected container " + (this?.path(parentView) ?? ""), parentView?.atValue ?? -1);
         }
-        int64 v_n = 0;
-        int64 v_at = (w_parent?.v_index ?? throw JsonError("invalid node", -1)) + 1;
-        while (v_at < v_end) {
-            v_at = this?._end(this?._e_nodes?.[v_at]) ?? throw JsonError("invalid child", -1);
-            v_n = v_n + 1;
+        int64 nValue = 0;
+        int64 atValue = (parentView?.indexValue ?? throw JsonError("invalid node", -1)) + 1;
+        while (atValue < endValue) {
+            atValue = this?._end(this?._nodes?.[atValue]) ?? throw JsonError("invalid child", -1);
+            nValue = nValue + 1;
         }
-        return v_n;
+        return nValue;
     }
 
-    Kind kind(Node w_node) {
-        int64 v_checked = this?._end(w_node) ?? throw JsonError("invalid node", -1);
-        return w_node?.v_kind ?? throw JsonError("invalid node", -1);
+    Kind kind(weak Node nodeView) {
+        int64 checkedValue = this?._end(nodeView) ?? throw JsonError("invalid node", -1);
+        return nodeView?.kindValue ?? throw JsonError("invalid node", -1);
     }
 
-    string value(Node w_node) {
-        int64 v_checked = this?._end(w_node) ?? throw JsonError("invalid node", -1);
-        return w_node?.v_text ?? throw JsonError("invalid node", -1);
+    string value(weak Node nodeView) {
+        int64 checkedValue = this?._end(nodeView) ?? throw JsonError("invalid node", -1);
+        return nodeView?.textValue2 ?? throw JsonError("invalid node", -1);
     }
 
-    string key(Node w_node) {
-        int64 v_checked = this?._end(w_node) ?? throw JsonError("invalid node", -1);
-        return w_node?.v_key ?? throw JsonError("invalid node", -1);
+    string key(weak Node nodeView) {
+        int64 checkedValue = this?._end(nodeView) ?? throw JsonError("invalid node", -1);
+        return nodeView?.keyValue ?? throw JsonError("invalid node", -1);
     }
 
-    weak Node first(Node w_parent) {
-        int64 v_end = this?._end(w_parent) ?? throw JsonError("invalid node", -1);
-        if (w_parent?.v_kind != Kind.Array && w_parent?.v_kind != Kind.Object) {
-            throw JsonError("expected container", w_parent?.v_at ?? -1);
+    weak Node first(weak Node parentView) {
+        int64 endValue = this?._end(parentView) ?? throw JsonError("invalid node", -1);
+        if ((parentView?.kindValue ?? throw JsonError("expired", 0)) != Kind.Array && (parentView?.kindValue ?? throw JsonError("expired", 0)) != Kind.Object) {
+            throw JsonError("expected container", parentView?.atValue ?? -1);
         }
-        int64 v_first = (w_parent?.v_index ?? throw JsonError("invalid node", -1)) + 1;
-        if (v_first >= v_end) { return null; }
-        return this?._e_nodes?.[v_first];
+        int64 firstValue = (parentView?.indexValue ?? throw JsonError("invalid node", -1)) + 1;
+        if (firstValue >= endValue) { return null; }
+        return this?._nodes?.[firstValue];
     }
 
-    weak Node next(Node w_parent, Node w_child) {
-        int64 v_end = this?._end(w_parent) ?? throw JsonError("invalid node", -1);
-        int64 v_next = this?._end(w_child) ?? throw JsonError("invalid node", -1);
-        if (w_child?.v_parent != w_parent?.v_index || v_next > v_end) {
-            throw JsonError("wrong parent", w_child?.v_at ?? -1);
+    weak Node next(weak Node parentView, weak Node childView) {
+        int64 endValue = this?._end(parentView) ?? throw JsonError("invalid node", -1);
+        int64 nextValue = this?._end(childView) ?? throw JsonError("invalid node", -1);
+        if ((childView?.parentValue ?? throw JsonError("expired", 0)) != (parentView?.indexValue ?? throw JsonError("expired", 0)) || nextValue > endValue) {
+            throw JsonError("wrong parent", childView?.atValue ?? -1);
         }
-        if (v_next == v_end) { return null; }
-        return this?._e_nodes?.[v_next];
+        if (nextValue == endValue) { return null; }
+        return this?._nodes?.[nextValue];
     }
 
     // Validate once before scanning the contiguous subtree.
-    bool hasMemberBelow(Node w_node, string v_key) {
-        int64 v_end = this?._end(w_node) ?? throw JsonError("invalid node", -1);
-        int64 v_i = (w_node?.v_index ?? throw JsonError("invalid node", -1)) + 1;
-        while (v_i < v_end) {
-            Node w_item = this?._e_nodes?.[v_i];
-            if (w_item?.v_key == v_key) {
-                if (v_key != "") { return true; }
-                int64 v_parent = w_item?.v_parent ?? throw JsonError("invalid node", -1);
-                if (this?._e_nodes?.[v_parent]?.v_kind == Kind.Object) { return true; }
+    bool hasMemberBelow(weak Node nodeView, string keyValue) {
+        int64 endValue = this?._end(nodeView) ?? throw JsonError("invalid node", -1);
+        int64 iValue = (nodeView?.indexValue ?? throw JsonError("invalid node", -1)) + 1;
+        while (iValue < endValue) {
+            weak Node itemView = this?._nodes?.[iValue];
+            if ((itemView?.keyValue ?? throw JsonError("expired", 0)) == keyValue) {
+                if (keyValue != "") { return true; }
+                int64 parentValue = itemView?.parentValue ?? throw JsonError("invalid node", -1);
+                if ((this?._nodes?.[parentValue]?.kindValue ?? throw JsonError("expired", 0)) == Kind.Object) { return true; }
             }
-            v_i = v_i + 1;
+            iValue = iValue + 1;
         }
         return false;
     }
 
-    weak Node child(Node w_node, string v_key) {
-        int64 v_end = this?._end(w_node) ?? throw JsonError("invalid node", -1);
-        if (w_node?.v_kind != Kind.Object) { throw JsonError("expected object", w_node?.v_at ?? -1); }
-        int64 v_i = (w_node?.v_index ?? throw JsonError("invalid node", -1)) + 1;
-        while (v_i < v_end) {
-            Node w_item = this?._e_nodes?.[v_i];
-            if (w_item?.v_key == v_key) { return w_item; }
-            v_i = this?._end(w_item) ?? throw JsonError("invalid node", -1);
+    weak Node child(weak Node nodeView, string keyValue) {
+        int64 endValue = this?._end(nodeView) ?? throw JsonError("invalid node", -1);
+        if ((nodeView?.kindValue ?? throw JsonError("expired", 0)) != Kind.Object) { throw JsonError("expected object", nodeView?.atValue ?? -1); }
+        int64 iValue = (nodeView?.indexValue ?? throw JsonError("invalid node", -1)) + 1;
+        while (iValue < endValue) {
+            weak Node itemView = this?._nodes?.[iValue];
+            if ((itemView?.keyValue ?? throw JsonError("expired", 0)) == keyValue) { return itemView; }
+            iValue = this?._end(itemView) ?? throw JsonError("invalid node", -1);
         }
         return null;
     }
 
-    weak Node at(Node w_node, int64 v_index) {
-        int64 v_end = this?._end(w_node) ?? throw JsonError("invalid node", -1);
-        if (w_node?.v_kind != Kind.Array || v_index < 0) { throw JsonError("array index", w_node?.v_at ?? -1); }
-        int64 v_i = (w_node?.v_index ?? throw JsonError("invalid node", -1)) + 1;
-        while (v_i < v_end) {
-            Node w_item = this?._e_nodes?.[v_i];
-            if (v_index == 0) { return w_item; }
-            v_i = this?._end(w_item) ?? throw JsonError("invalid node", -1);
-            v_index = v_index - 1;
+    weak Node at(weak Node nodeView, int64 indexValue) {
+        int64 endValue = this?._end(nodeView) ?? throw JsonError("invalid node", -1);
+        if ((nodeView?.kindValue ?? throw JsonError("expired", 0)) != Kind.Array || indexValue < 0) { throw JsonError("array index", nodeView?.atValue ?? -1); }
+        int64 iValue = (nodeView?.indexValue ?? throw JsonError("invalid node", -1)) + 1;
+        while (iValue < endValue) {
+            weak Node itemView = this?._nodes?.[iValue];
+            if (indexValue == 0) { return itemView; }
+            iValue = this?._end(itemView) ?? throw JsonError("invalid node", -1);
+            indexValue = indexValue - 1;
         }
         return null;
     }
 
-    string encode(bool v_pretty, int64 v_limit) {
-        return this?.encodeNode(this?.root(), v_pretty, v_limit) ?? throw JsonError("invalid node", -1);
+    string encode(bool prettyValue, int64 limitValue) {
+        return this?.encodeNode(this?.root(), prettyValue, limitValue) ?? throw JsonError("invalid node", -1);
     }
 
-    string encodeNode(Node w_node, bool v_pretty, int64 v_limit) {
-        int64 v_checked = this?._end(w_node) ?? throw JsonError("invalid node", -1);
-        int64 v_index = w_node?.v_index ?? throw JsonError("invalid node", -1);
-        if (v_limit < 0) { throw JsonError("output limit", 0); }
-        NativeBuffer s_out = new NativeBuffer(v_limit);
-        NativeBuffer w_ref_out = s_out;
-        List<embed Node> w_view_nodes = this?._e_nodes;
-        Map<weak Node, int64> w_view_ends = this?._e_ends;
-        int64 v_size = _write(w_view_nodes, w_view_ends, v_index, w_ref_out, v_pretty);
-        if (v_pretty) { v_size = _emit(w_ref_out, v_size, "\n"); }
-        return text.decodeUtf8(w_ref_out, 0, v_size);
+    string encodeNode(weak Node nodeView, bool prettyValue, int64 limitValue) {
+        int64 checkedValue = this?._end(nodeView) ?? throw JsonError("invalid node", -1);
+        int64 indexValue = nodeView?.indexValue ?? throw JsonError("invalid node", -1);
+        if (limitValue < 0) { throw JsonError("output limit", 0); }
+        own NativeBuffer outOwner = new NativeBuffer(limitValue);
+        weak NativeBuffer ref_out = outOwner;
+        weak List<embed Node> view_nodes = this?._nodes;
+        weak Map<weak Node, int64> view_ends = this?._ends;
+        int64 sizeValue = _write(view_nodes, view_ends, indexValue, ref_out, prettyValue);
+        if (prettyValue) { sizeValue = _emit(ref_out, sizeValue, "\n"); }
+        return text.decodeUtf8(ref_out, 0, sizeValue);
     }
 }
 
-int64 _emit(NativeBuffer w_out, int64 v_at, string v_text) {
-    if (v_text.byteLength() > w_out.count() - v_at) { throw JsonError("output limit", v_at); }
-    return v_at + text.encodeUtf8(v_text, w_out, v_at);
+int64 _emit(weak NativeBuffer outView, int64 atValue, string textValue2) {
+    if (textValue2.byteLength() > outView.count() - atValue) { throw JsonError("output limit", atValue); }
+    return atValue + text.encodeUtf8(textValue2, outView, atValue);
 }
 
-int64 _utf16(NativeBuffer w_out, int64 v_at, int64 v_code) {
-    v_at = _emit(w_out, v_at, "\\u");
-    if (w_out.count() - v_at < 4) { throw JsonError("output limit", v_at); }
-    int64 v_i = 4;
-    while (v_i > 0) {
-        v_i = v_i - 1;
-        int64 v_digit = v_code % 16;
-        if (v_digit < 10) { w_out[v_at + v_i] = 48 + v_digit; }
-        else { w_out[v_at + v_i] = 87 + v_digit; }
-        v_code = v_code / 16;
+int64 _utf16(weak NativeBuffer outView, int64 atValue, int64 codeValue) {
+    atValue = _emit(outView, atValue, "\\u");
+    if (outView.count() - atValue < 4) { throw JsonError("output limit", atValue); }
+    int64 iValue = 4;
+    while (iValue > 0) {
+        iValue = iValue - 1;
+        int64 digitValue = codeValue % 16;
+        if (digitValue < 10) { outView[atValue + iValue] = 48 + digitValue; }
+        else { outView[atValue + iValue] = 87 + digitValue; }
+        codeValue = codeValue / 16;
     }
-    return v_at + 4;
+    return atValue + 4;
 }
 
-public string quote(string v_text, int64 v_limit) {
-    if (v_limit < 2 || v_text.byteLength() > v_limit - 2) { throw JsonError("output limit", 0); }
-    int64 v_size = v_limit;
-    if (v_text.byteLength() <= (v_limit - 2) / 6) { v_size = 2 + 6 * v_text.byteLength(); }
-    NativeBuffer s_buffer = new NativeBuffer(v_size);
-    NativeBuffer w_buffer = s_buffer;
-    int64 v_end = _quote(w_buffer, 0, v_text);
-    return text.decodeUtf8(w_buffer, 0, v_end);
+public string quote(string textValue2, int64 limitValue) {
+    if (limitValue < 2 || textValue2.byteLength() > limitValue - 2) { throw JsonError("output limit", 0); }
+    int64 sizeValue = limitValue;
+    if (textValue2.byteLength() <= (limitValue - 2) / 6) { sizeValue = 2 + 6 * textValue2.byteLength(); }
+    own NativeBuffer buffer = new NativeBuffer(sizeValue);
+    weak NativeBuffer bufferView = buffer;
+    int64 endValue = _quote(bufferView, 0, textValue2);
+    return text.decodeUtf8(bufferView, 0, endValue);
 }
 
-int64 _quote(NativeBuffer w_out, int64 v_at, string v_string) {
-    v_at = _emit(w_out, v_at, "\"");
-    NativeBuffer s_b = new NativeBuffer(v_string.byteLength());
-    NativeBuffer w_ref_b = s_b;
-    int64 v_n = text.encodeUtf8(v_string, w_ref_b, 0);
-    int64 v_i = 0;
-    while (v_i < v_n) {
-        int64 v_c = s_b[v_i];
-        v_i = v_i + 1;
-        if (v_c == 10) { v_at = _emit(w_out, v_at, "\\n"); }
-        else if (v_c == 13) { v_at = _emit(w_out, v_at, "\\r"); }
-        else if (v_c == 9) { v_at = _emit(w_out, v_at, "\\t"); }
-        else if (v_c == 8) { v_at = _emit(w_out, v_at, "\\b"); }
-        else if (v_c == 12) { v_at = _emit(w_out, v_at, "\\f"); }
-        else if (v_c >= 32 && v_c < 127) {
-            if (v_c == 34 || v_c == 92) { v_at = _emit(w_out, v_at, "\\"); }
-            if (v_at == w_out.count()) { throw JsonError("output limit", v_at); }
-            w_out[v_at] = v_c;
-            v_at = v_at + 1;
+int64 _quote(weak NativeBuffer outView, int64 atValue, string stringValue) {
+    atValue = _emit(outView, atValue, "\"");
+    own NativeBuffer bOwner = new NativeBuffer(stringValue.byteLength());
+    weak NativeBuffer ref_b = bOwner;
+    int64 nValue = text.encodeUtf8(stringValue, ref_b, 0);
+    int64 iValue = 0;
+    while (iValue < nValue) {
+        int64 cValue = bOwner[iValue];
+        iValue = iValue + 1;
+        if (cValue == 10) { atValue = _emit(outView, atValue, "\\n"); }
+        else if (cValue == 13) { atValue = _emit(outView, atValue, "\\r"); }
+        else if (cValue == 9) { atValue = _emit(outView, atValue, "\\t"); }
+        else if (cValue == 8) { atValue = _emit(outView, atValue, "\\b"); }
+        else if (cValue == 12) { atValue = _emit(outView, atValue, "\\f"); }
+        else if (cValue >= 32 && cValue < 127) {
+            if (cValue == 34 || cValue == 92) { atValue = _emit(outView, atValue, "\\"); }
+            if (atValue == outView.count()) { throw JsonError("output limit", atValue); }
+            outView[atValue] = cValue;
+            atValue = atValue + 1;
         } else {
             // String storage is already validated UTF-8.
-            int64 v_left = 0;
-            if (v_c >= 240) { v_left = 3; v_c = v_c % 8; }
-            else if (v_c >= 224) { v_left = 2; v_c = v_c % 16; }
-            else if (v_c >= 192) { v_left = 1; v_c = v_c % 32; }
-            while (v_left > 0) {
-                v_c = v_c * 64 + s_b[v_i] % 64;
-                v_i = v_i + 1;
-                v_left = v_left - 1;
+            int64 leftValue = 0;
+            if (cValue >= 240) { leftValue = 3; cValue = cValue % 8; }
+            else if (cValue >= 224) { leftValue = 2; cValue = cValue % 16; }
+            else if (cValue >= 192) { leftValue = 1; cValue = cValue % 32; }
+            while (leftValue > 0) {
+                cValue = cValue * 64 + bOwner[iValue] % 64;
+                iValue = iValue + 1;
+                leftValue = leftValue - 1;
             }
-            if (v_c > 65535) {
-                v_c = v_c - 65536;
-                v_at = _utf16(w_out, v_at, 55296 + v_c / 1024);
-                v_c = 56320 + v_c % 1024;
+            if (cValue > 65535) {
+                cValue = cValue - 65536;
+                atValue = _utf16(outView, atValue, 55296 + cValue / 1024);
+                cValue = 56320 + cValue % 1024;
             }
-            v_at = _utf16(w_out, v_at, v_c);
+            atValue = _utf16(outView, atValue, cValue);
         }
     }
-    return _emit(w_out, v_at, "\"");
+    return _emit(outView, atValue, "\"");
 }
 
 class WriteStep {
-    int64 v_index;
-    int64 v_depth;
-    bool v_close;
-    bool v_comma;
-    bool v_named;
+    int64 indexValue;
+    int64 depthValue;
+    bool closeValue;
+    bool commaValue;
+    bool namedValue;
 
-    constructor(int64 v_index, int64 v_depth, bool v_close, bool v_comma, bool v_named) {
-        this.v_index = v_index;
-        this.v_depth = v_depth;
-        this.v_close = v_close;
-        this.v_comma = v_comma;
-        this.v_named = v_named;
+    constructor(int64 indexValue, int64 depthValue, bool closeValue, bool commaValue, bool namedValue) {
+        this.indexValue = indexValue;
+        this.depthValue = depthValue;
+        this.closeValue = closeValue;
+        this.commaValue = commaValue;
+        this.namedValue = namedValue;
     }
 }
 
 // Queue children in reverse output order. Sorting scratch is local to one
 // object and does not accumulate across nested values.
-void _children(List<embed Node> w_nodes, Map<weak Node, int64> w_ends, List<embed WriteStep> w_work,
-               int64 v_index, int64 v_end, int64 v_depth, bool v_object) {
-    List<int64> s_indices = new List<int64>();
-    List<string> s_keys = new List<string>();
-    List<string> w_keys = s_keys;
-    Map<string, int64> s_ids = new Map<string, int64>();
-    int64 v_i = v_index + 1;
-    while (v_i < v_end) {
-        Node w_child = w_nodes?.[v_i];
-        if (v_object) {
-            string v_key = w_child?.v_key ?? throw JsonError("missing child", -1);
-            s_keys.add(v_key);
-            s_ids.insert(v_key, v_i);
-        } else { s_indices.add(v_i); }
-        v_i = w_ends?.[w_child] ?? throw JsonError("missing child", -1);
+void _children(weak List<embed Node> nodesView, weak Map<weak Node, int64> ends, weak List<embed WriteStep> workView,
+               int64 indexValue, int64 endValue, int64 depthValue, bool objectValue) {
+    own List<int64> indicesOwner = new List<int64>();
+    own List<string> keysOwner = new List<string>();
+    weak List<string> keysView = &keysOwner;
+    own Map<string, int64> idsOwner = new Map<string, int64>();
+    int64 iValue = indexValue + 1;
+    while (iValue < endValue) {
+        weak Node childView = nodesView?.[iValue];
+        if (objectValue) {
+            string keyValue = childView?.keyValue ?? throw JsonError("missing child", -1);
+            keysOwner.add(keyValue);
+            idsOwner.insert(keyValue, iValue);
+        } else { indicesOwner.add(iValue); }
+        iValue = ends?.[childView] ?? throw JsonError("missing child", -1);
     }
-    int64 v_j = s_indices.count();
-    if (v_object) { order.sortStrings(w_keys); v_j = s_keys.count(); }
-    while (v_j > 0) {
-        v_j = v_j - 1;
-        if (v_object) { v_i = s_ids[s_keys[v_j]] ?? throw JsonError("missing key", -1); }
-        else { v_i = s_indices[v_j]; }
-        w_work?.add(new WriteStep(v_i, v_depth + 1, false, v_j > 0, v_object));
+    int64 j = indicesOwner.count();
+    if (objectValue) { order.sortStrings(keysView); j = keysOwner.count(); }
+    while (j > 0) {
+        j = j - 1;
+        if (objectValue) { iValue = idsOwner[keysOwner[j]] ?? throw JsonError("missing key", -1); }
+        else { iValue = indicesOwner[j]; }
+        workView?.add(new WriteStep(iValue, depthValue + 1, false, j > 0, objectValue));
     }
 }
 
-int64 _write(List<embed Node> w_nodes, Map<weak Node, int64> w_ends, int64 v_start, NativeBuffer w_out, bool v_pretty) {
-    List<embed WriteStep> s_work = new List<embed WriteStep>();
-    List<embed WriteStep> w_ref_work = s_work;
-    int64 v_at = 0;
-    s_work.add(new WriteStep(v_start, 0, false, false, false));
-    while (s_work.count() > 0) {
-        int64 v_last = s_work.count() - 1;
+int64 _write(weak List<embed Node> nodesView, weak Map<weak Node, int64> ends, int64 startValue, weak NativeBuffer outView, bool prettyValue) {
+    own List<embed WriteStep> workOwner = new List<embed WriteStep>();
+    weak List<embed WriteStep> ref_work = &workOwner;
+    int64 atValue = 0;
+    workOwner.add(new WriteStep(startValue, 0, false, false, false));
+    while (workOwner.count() > 0) {
+        int64 lastValue = workOwner.count() - 1;
         // Removing the embedded step destroys it. Read its fields first.
-        WriteStep w_step = s_work[v_last];
-        int64 v_index = w_step?.v_index ?? throw JsonError("missing step", -1);
-        int64 v_depth = w_step?.v_depth ?? throw JsonError("missing step", -1);
-        bool v_close = w_step?.v_close ?? false;
-        bool v_comma = w_step?.v_comma ?? false;
-        bool v_named = w_step?.v_named ?? false;
-        s_work.removeAt(v_last);
-        Node w_node = w_nodes?.[v_index];
-        int64 v_end = w_ends?.[w_node] ?? throw JsonError("missing node", -1);
-        bool v_object = w_node?.v_kind == Kind.Object;
-        bool v_children = v_end > v_index + 1;
-        if (v_close) {
-            if (v_pretty && v_children) { v_at = _emit(w_out, v_at, "\n" + "  ".repeat(v_depth)); }
-            if (v_object) { v_at = _emit(w_out, v_at, "}"); }
-            else { v_at = _emit(w_out, v_at, "]"); }
+        weak WriteStep stepView = &workOwner[lastValue];
+        int64 indexValue = stepView?.indexValue ?? throw JsonError("missing step", -1);
+        int64 depthValue = stepView?.depthValue ?? throw JsonError("missing step", -1);
+        bool closeValue = stepView?.closeValue ?? false;
+        bool commaValue = stepView?.commaValue ?? false;
+        bool namedValue = stepView?.namedValue ?? false;
+        workOwner.removeAt(lastValue);
+        weak Node nodeView = nodesView?.[indexValue];
+        int64 endValue = ends?.[nodeView] ?? throw JsonError("missing node", -1);
+        bool objectValue = (nodeView?.kindValue ?? throw JsonError("expired", 0)) == Kind.Object;
+        bool childrenValue = endValue > indexValue + 1;
+        if (closeValue) {
+            if (prettyValue && childrenValue) { atValue = _emit(outView, atValue, "\n" + "  ".repeat(depthValue)); }
+            if (objectValue) { atValue = _emit(outView, atValue, "}"); }
+            else { atValue = _emit(outView, atValue, "]"); }
         } else {
-            if (v_comma) { v_at = _emit(w_out, v_at, ","); }
-            if (v_pretty && v_depth > 0) { v_at = _emit(w_out, v_at, "\n" + "  ".repeat(v_depth)); }
-            if (v_named) {
-                v_at = _quote(w_out, v_at, w_node?.v_key ?? throw JsonError("missing node", -1));
-                v_at = _emit(w_out, v_at, ":");
-                if (v_pretty) { v_at = _emit(w_out, v_at, " "); }
+            if (commaValue) { atValue = _emit(outView, atValue, ","); }
+            if (prettyValue && depthValue > 0) { atValue = _emit(outView, atValue, "\n" + "  ".repeat(depthValue)); }
+            if (namedValue) {
+                atValue = _quote(outView, atValue, nodeView?.keyValue ?? throw JsonError("missing node", -1));
+                atValue = _emit(outView, atValue, ":");
+                if (prettyValue) { atValue = _emit(outView, atValue, " "); }
             }
-            if (v_object || w_node?.v_kind == Kind.Array) {
-                if (v_object) { v_at = _emit(w_out, v_at, "{"); }
-                else { v_at = _emit(w_out, v_at, "["); }
-                s_work.add(new WriteStep(v_index, v_depth, true, false, false));
-                if (v_children) { _children(w_nodes, w_ends, w_ref_work, v_index, v_end, v_depth, v_object); }
-            } else if (w_node?.v_kind == Kind.Text) { v_at = _quote(w_out, v_at, w_node?.v_text ?? throw JsonError("missing node", -1)); }
-            else { v_at = _emit(w_out, v_at, w_node?.v_text ?? throw JsonError("missing node", -1)); }
+            if (objectValue || (nodeView?.kindValue ?? throw JsonError("expired", 0)) == Kind.Array) {
+                if (objectValue) { atValue = _emit(outView, atValue, "{"); }
+                else { atValue = _emit(outView, atValue, "["); }
+                workOwner.add(new WriteStep(indexValue, depthValue, true, false, false));
+                if (childrenValue) { _children(nodesView, ends, ref_work, indexValue, endValue, depthValue, objectValue); }
+            } else if ((nodeView?.kindValue ?? throw JsonError("expired", 0)) == Kind.Text) { atValue = _quote(outView, atValue, nodeView?.textValue2 ?? throw JsonError("missing node", -1)); }
+            else { atValue = _emit(outView, atValue, nodeView?.textValue2 ?? throw JsonError("missing node", -1)); }
         }
     }
-    return v_at;
+    return atValue;
 }

@@ -1,8 +1,8 @@
 struct Point {
-    int64 v_x;
-    int64 v_y;
+    int64 xValue;
+    int64 yValue;
 
-    constructor(int64 v_x) { this.v_x = v_x; }
+    constructor(int64 xValue) { this.xValue = xValue; }
 }
 
 void main() {}

@@ -1,49 +1,49 @@
 import std.console { print };
 
-class State { static bool v_ran = false; }
+class State { static bool ran = false; }
 
-int64 consume(Receiver<int64> v_in, Sender<int64> v_ready) {
-    v_ready.send(1);
-    int64 v_count = 0;
-    int64 v_item = 0;
+int64 consume(Receiver<int64> inValue, Sender<int64> readyValue) {
+    readyValue.send(1);
+    int64 countValue = 0;
+    int64 itemValue = 0;
     while (true) {
-        ReceiveResult<int64> v_delivery1 = v_in.receive();
-        if (v_delivery1.status != ChannelStatus.Received) { break; }
-        v_item = v_delivery1.value;
-        v_count = v_count + v_item;
+        ReceiveResult<int64> delivery1 = inValue.receive();
+        if (delivery1.status != ChannelStatus.Received) { break; }
+        itemValue = delivery1.value;
+        countValue = countValue + itemValue;
         yield();
     }
-    return v_count;
+    return countValue;
 }
 
 void main() {
     // Both waiters must make progress even when pinned to just one worker.
-    Channel<int64> s_work = new Channel<int64>(1, 8);
-    Channel<int64> s_ready = new Channel<int64>(0, 8);
-    Sender<int64> v_go = s_ready.sender();
-    Receiver<int64> v_ack = s_ready.receiver();
-    Receiver<int64> v_in = s_work.receiver();
-    Sender<int64> v_out = s_work.sender();
-    print(v_out.trySend(1) == ChannelStatus.Sent);
-    print(v_out.trySend(2) == ChannelStatus.Full);
-    Isolate<int64> s_a = isolate { return consume(v_in, v_go); };
-    Isolate<int64> s_b = isolate { return consume(v_in, v_go); };
-    int64 v_n = 0;
-    ReceiveResult<int64> v_delivery2 = v_ack.receive();
-    if (v_delivery2.status == ChannelStatus.Received) { v_n = v_delivery2.value; }
-    ReceiveResult<int64> v_delivery3 = v_ack.receive();
-    if (v_delivery3.status == ChannelStatus.Received) { v_n = v_delivery3.value; }
-    while (v_n < 64) { v_out.send(1); v_n = v_n + 1; }
-    s_work.close();
-    print(await s_a + await s_b);
+    own Channel<int64> workOwner = new Channel<int64>(1, 8);
+    own Channel<int64> readyOwner = new Channel<int64>(0, 8);
+    Sender<int64> go = readyOwner.sender();
+    Receiver<int64> ackValue = readyOwner.receiver();
+    Receiver<int64> inValue = workOwner.receiver();
+    Sender<int64> outValue = workOwner.sender();
+    print(outValue.trySend(1) == ChannelStatus.Sent);
+    print(outValue.trySend(2) == ChannelStatus.Full);
+    own Isolate<int64> aOwner = isolate { return consume(inValue, go); };
+    own Isolate<int64> bOwner = isolate { return consume(inValue, go); };
+    int64 nValue = 0;
+    ReceiveResult<int64> delivery2 = ackValue.receive();
+    if (delivery2.status == ChannelStatus.Received) { nValue = delivery2.value; }
+    ReceiveResult<int64> delivery3 = ackValue.receive();
+    if (delivery3.status == ChannelStatus.Received) { nValue = delivery3.value; }
+    while (nValue < 64) { outValue.send(1); nValue = nValue + 1; }
+    workOwner.close();
+    print(await aOwner + await bOwner);
 
     // Force a turn through compiler checkpoints, without explicit yields.
-    Task<int64> s_spin = async {
-        int64 v_i = 0;
-        while (v_i < 100000 && !State.v_ran) { v_i = v_i + 1; }
-        return v_i;
+    own Task<int64> spin = async {
+        int64 iValue = 0;
+        while (iValue < 100000 && !State.ran) { iValue = iValue + 1; }
+        return iValue;
     };
-    Task<void> s_peer = async { State.v_ran = true; };
-    print(await s_spin < 100000);
-    await s_peer;
+    own Task<void> peerOwner = async { State.ran = true; };
+    print(await spin < 100000);
+    await peerOwner;
 }

@@ -1,60 +1,60 @@
 import std.console { print }; exception Missing {}
-exception Ready { string v_text; }
+exception Ready { string textValue2; }
 class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
-T copy<T : value>(T v_input) { return v_input; }
-int64 check(int64? v_n) {
+T copy<T : value>(T inputValue) { return inputValue; }
+int64 check(bool present, int64 nValue) {
     try {
-        if (v_n == null) { throw Missing(); }
+        if (!present) { throw Missing(); }
         throw Ready("ready" + "!");
-    } catch (Missing v_missing) { return -1; }
-    catch (Ready v_ready) { print(v_ready.v_text); return copy(v_n); }
+    } catch (Missing missingValue) { return -1; }
+    catch (Ready readyValue) { print(readyValue.textValue2); return copy(nValue); }
 }
-int64 nested(int64? v_n) {
+int64 nested(bool present, int64 nValue) {
     try {
         try {
-            if (v_n == null) { throw Missing(); }
+            if (!present) { throw Missing(); }
             throw Ready("inner");
-        } catch (Ready v_inner) { rethrow; }
+        } catch (Ready innerValue) { rethrow; }
         finally { print("cleanup"); }
-    } catch (Ready v_outer) { return v_n; }
-    catch (Missing v_other) { return 0; }
+    } catch (Ready outerValue) { return nValue; }
+    catch (Missing otherValue) { return 0; }
 }
-string pet(Animal w_pet) {
+string pet(weak Animal petView) {
     try {
-        if (!(w_pet is Dog)) { throw Missing(); }
+        if (!(petView is Dog)) { throw Missing(); }
         throw Ready("pet");
-    } catch (Ready v_ready) { return w_pet?.name() ?? "expired"; }
+    } catch (Ready readyValue) { return petView?.name() ?? "expired"; }
     catch { return "other"; }
 }
-int64 converted(int64? v_n) {
+int64 converted(bool present, int64 nValue) {
     try {
-        if (v_n == null) { throw Missing(); }
-        int64 v_value = "bad".parseInt64();
-        return v_value;
-    } catch (ConversionError v_conversion) { return v_n; }
-    catch (Missing v_absent) { return -1; }
+        if (!present) { throw Missing(); }
+        int64 valueData = "bad".parseInt64();
+        return valueData;
+    } catch (ConversionError conversion) { return nValue; }
+    catch (Missing absentValue) { return -1; }
 }
-int64 staged(int64? v_n) {
+int64 staged(bool present, int64 nValue) {
     try {
-        if (v_n == null) { throw Missing(); }
-        v_n = "bad".parseInt64();
+        if (!present) { throw Missing(); }
+        nValue = "bad".parseInt64();
         return 0;
-    } catch (ConversionError v_failed) { return v_n; }
-    catch (Missing v_absent) { return -1; }
+    } catch (ConversionError failedValue) { return nValue; }
+    catch (Missing absentValue) { return -1; }
 }
 void main() {
-    print(converted(10));
-    print(converted(null));
-    print(staged(11));
-    print(check(null));
-    print(check(8));
-    print(nested(null));
-    print(nested(9));
-    Dog s_pet = new Dog();
-    Dog w_ref_pet = s_pet;
-    Animal s_other = new Animal();
-    Animal w_other = s_other;
-    print(pet(w_ref_pet));
-    print(pet(w_other));
+    print(converted(true, 10));
+    print(converted(false, 0));
+    print(staged(true, 11));
+    print(check(false, 0));
+    print(check(true, 8));
+    print(nested(false, 0));
+    print(nested(true, 9));
+    own Dog petOwner = new Dog();
+    weak Dog ref_pet = &petOwner;
+    own Animal otherOwner = new Animal();
+    weak Animal otherView = &otherOwner;
+    print(pet(ref_pet));
+    print(pet(otherView));
 }

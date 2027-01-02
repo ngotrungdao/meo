@@ -1,37 +1,37 @@
-import std.console { print }; class Record { int64 v_id; }
+import std.console { print }; class Record { int64 idValue; }
 
 void main() {
-    List<weak Record> s_recent = new List<weak Record>();
-    List<weak Record> s_starred = new List<weak Record>();
-    Record s_saved = new Record();
-    Record w_saved = s_saved;
-    s_saved.v_id = 11;
-    Record w_expired;
+    own List<weak Record> recent = new List<weak Record>();
+    own List<weak Record> starred = new List<weak Record>();
+    own Record savedOwner = new Record();
+    weak Record saved = &savedOwner;
+    savedOwner.idValue = 11;
+    weak Record expiredView;
 
     {
-        Record s_temporary = new Record();
-        Record w_temporary = s_temporary;
-        w_expired = s_temporary;
-        s_recent.add(w_saved);
-        s_recent.add(w_temporary);
-        s_recent.add(w_saved);
-        s_recent.insertAt(0, w_temporary);
-        s_starred.add(w_temporary);
-        s_starred.add(w_saved);
-        s_starred.add(w_temporary);
-        s_recent.reserve(48);
-        s_starred.reserve(80);
-        s_recent.removeAt(3);
-        print(s_recent.indexOf(w_temporary) == 0 && s_recent.lastIndexOf(w_temporary) == 2);
-        print(s_starred.remove(w_temporary) && s_starred.lastIndexOf(w_temporary) == 1);
+        own Record temporary = new Record();
+        weak Record temporaryView = &temporary;
+        expiredView = &temporary;
+        recent.add(saved);
+        recent.add(temporaryView);
+        recent.add(saved);
+        recent.insertAt(0, temporaryView);
+        starred.add(temporaryView);
+        starred.add(saved);
+        starred.add(temporaryView);
+        recent.reserve(48);
+        starred.reserve(80);
+        recent.removeAt(3);
+        print(recent.indexOf(temporaryView) == 0 && recent.lastIndexOf(temporaryView) == 2);
+        print(starred.remove(temporaryView) && starred.lastIndexOf(temporaryView) == 1);
     }
 
-    print(w_expired == null && s_recent.lastIndexOf(null) == -1 && s_starred.lastIndexOf(null) == -1);
-    print(s_recent.removeAll(w_expired) == 0 && s_starred.removeExpired() == 0);
-    print(s_recent.count() == 1 && s_starred.count() == 1);
-    print((s_recent[0]?.v_id ?? 0) == 11 && (s_starred[0]?.v_id ?? 0) == 11);
-    s_recent.clear();
-    print(s_starred.contains(w_saved) && s_starred.capacity() == 80);
-    s_starred.clear();
-    print(s_saved.v_id == 11 && s_recent.capacity() == 0 && s_starred.capacity() == 0);
+    print(expiredView == null && recent.lastIndexOf(null) == -1 && starred.lastIndexOf(null) == -1);
+    print(recent.removeAll(expiredView) == 0 && starred.removeExpired() == 0);
+    print(recent.count() == 1 && starred.count() == 1);
+    print((recent[0]?.idValue ?? 0) == 11 && (starred[0]?.idValue ?? 0) == 11);
+    recent.clear();
+    print(starred.contains(saved) && starred.capacity() == 80);
+    starred.clear();
+    print(savedOwner.idValue == 11 && recent.capacity() == 0 && starred.capacity() == 0);
 }

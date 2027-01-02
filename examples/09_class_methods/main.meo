@@ -1,24 +1,24 @@
 import std.console { print };
 class ConChó {
-    int64 _v_tuổi;
+    int64 _tuổi;
 
-    void đặt_tuổi(int64 v_tuổi_mới) {
-        this?._v_tuổi = v_tuổi_mới;
+    void đặt_tuổi(int64 tuổi_mới) {
+        this?._tuổi = tuổi_mới;
     }
 
     int64 tuổi() {
-        return this?._v_tuổi ?? 0;
+        return this?._tuổi ?? 0;
     }
 }
 
 void main() {
-    ConChó w_chó;
+    weak ConChó chóView;
     {
-        ConChó s_chó = new ConChó();
-        s_chó.đặt_tuổi(3);
-        w_chó = s_chó;
-        w_chó?.đặt_tuổi(4);
-        print(`Tuổi: ${w_chó?.tuổi()}`);
+        own ConChó chó = new ConChó();
+        chó.đặt_tuổi(3);
+        chóView = &chó;
+        chóView?.đặt_tuổi(4);
+        print(`Tuổi: ${chóView?.tuổi() ?? 0}`);
     }
-    print(`Sau khi hết phạm vi: ${w_chó?.tuổi()}`);
+    print(`Sau khi hết phạm vi: ${chóView?.tuổi() ?? 0}`);
 }

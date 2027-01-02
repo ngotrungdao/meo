@@ -38,8 +38,8 @@ def project_tests(root, compiler):
         ("a: while (false) {} break a;", "no enclosing"),
         ("break later; later: while (false) {}", "no enclosing"),
         ("a: while (true) { try {} finally { continue a; } }", "no enclosing"),
-        ("a: while (true) { Task<void> s_task = async { continue a; }; }", "no enclosing"),
-        ("a: while (true) { Reader s_fn = () { break a; return 0; }; }", "no enclosing"),
+        ("a: while (true) { own Task<void> task = async { continue a; }; }", "no enclosing"),
+        ("a: while (true) { own Reader fnOwner = () { break a; return 0; }; }", "no enclosing"),
     ]
     for statement, message in cases:
         source.write_text("module labeled_loops;\nalias Reader = int64 Function();\n"

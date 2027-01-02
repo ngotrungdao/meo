@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** implementation · **Owner:** compiler team
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Consume compiler layouts for records, weak handles and embedded children. Never invent default payloads or execute a guarded expression to populate a watch. The earlier examples below describe the Phase 47 baseline.
+
 The driver owns Debug Adapter Protocol requests. The compiler owns
 source locations and debug metadata. The host owns process control. For
 user setup see [debugging](../tooling/debugging.md).

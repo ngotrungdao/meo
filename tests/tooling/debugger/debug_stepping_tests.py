@@ -92,16 +92,16 @@ alias Transform = int64 Function(int64);
 void main() {
     try {
         relay();
-    } catch (Bad v_outer) {
-        print(v_outer.v_code);
+    } catch (Bad outerValue) {
+        print(outerValue.codeValue);
     } finally {
         print(20);
     }
-    int64 v_i = 0;
-    rounds: while (v_i < 3) {
-        v_i = v_i + 1;
+    int64 iValue = 0;
+    rounds: while (iValue < 3) {
+        iValue = iValue + 1;
         try {
-            switch (v_i) {
+            switch (iValue) {
                 case 1:
                     continue rounds;
                 case 2:
@@ -112,20 +112,20 @@ void main() {
             while (true) {
                 break;
             }
-            if (v_i == 3) {
+            if (iValue == 3) {
                 break rounds;
             }
         } finally {
-            print(v_i);
+            print(iValue);
         }
     }
-    int64 v_offset = 40;
-    Transform s_callback = (int64 v_n) {
-        int64 v_sum = v_offset + v_n;
-        return v_sum;
+    int64 offsetValue = 40;
+    own Transform callbackOwner = (int64 nValue) {
+        int64 sumValue = offsetValue + nValue;
+        return sumValue;
     };
-    int64 v_answer = s_callback(2);
-    print(v_answer);
+    int64 answerValue = callbackOwner(2);
+    print(answerValue);
     print(50); print(51);
 }
 """
@@ -134,14 +134,14 @@ import std.console { print };
 void relay() {
     try {
         raiseBad();
-    } catch (Bad v_inner) {
+    } catch (Bad innerValue) {
         print(11);
         rethrow;
     }
 }
 """
 LEAF = """module routes;
-exception Bad { int64 v_code; }
+exception Bad { int64 codeValue; }
 void raiseBad() {
     throw Bad(12);
 }
@@ -155,18 +155,18 @@ def labeled_iteration(compiler, work):
     source.write_text("""module jumps;
 import std.console { print };
 void main() {
-    List<int64> s_items = new List<int64>();
-    s_items.add(1);
-    s_items.add(2);
-    passes: for (int64 v_item in s_items) {
+    own List<int64> items = new List<int64>();
+    items.add(1);
+    items.add(2);
+    passes: for (int64 itemValue in items) {
         while (true) {
             try {
-                if (v_item == 1) {
+                if (itemValue == 1) {
                     continue passes;
                 }
                 break passes;
             } finally {
-                print(v_item);
+                print(itemValue);
             }
         }
     }
@@ -251,9 +251,9 @@ def routes(compiler, work):
         expect((Path(session.frames[0]["source"]["path"]).name, session.frames[0]["line"]),
                (source.name, 36), "callback stepIn")
         assert "closure" in session.frames[0]["name"]
-        expect_value(dap, session.frames[0]["id"], "v_offset", "40", "int64")
+        expect_value(dap, session.frames[0]["id"], "offsetValue", "40", "int64")
         stop("next", source, 37)
-        expect_value(dap, session.frames[0]["id"], "v_sum", "42", "int64")
+        expect_value(dap, session.frames[0]["id"], "sumValue", "42", "int64")
         stop("stepOut", source, 40)
         source.write_bytes(MAIN.replace("40;", "41;").encode())
         stale = session.top()[0]
@@ -274,7 +274,7 @@ def routes(compiler, work):
         check = subprocess.run([compiler, "check"], cwd=project, capture_output=True)
         assert check.returncode and b"main.meo" in check.stderr + check.stdout, check
     for invalid in ("class Item { destructor() {} }",
-                    "int64 operator +(int64 v_x, int64 v_y) { return v_x; }"):
+                    "int64 operator +(int64 xValue, int64 yValue) { return xValue; }"):
         source.write_text(MAIN + invalid + "\n", encoding="utf8")
         check = subprocess.run([compiler, "check"], cwd=project, capture_output=True)
         assert check.returncode and b"main.meo" in check.stderr + check.stdout, check
@@ -488,12 +488,12 @@ def main():
             session_.close()
 
         original = FIXTURE_REMAINING.read_text(encoding="utf-8")
-        for condition in ("if (v_n < 0) { // might throw",
-                          'if ("throw" == "throw") {', "if (v_throw < 0) {"):
+        for condition in ("if (nValue < 0) { // might throw",
+                          'if ("throw" == "throw") {', "if (throwValue < 0) {"):
             variant = original.splitlines(keepends=True)
-            if "v_throw" in condition:
-                variant[44] = variant[44].replace("v_n", "v_throw")
-                variant[48] = variant[48].replace("v_n", "v_throw")
+            if "throwValue" in condition:
+                variant[44] = variant[44].replace("nValue", "throwValue")
+                variant[48] = variant[48].replace("nValue", "throwValue")
             variant[47] = "        " + condition + "\n"
             remaining_source.write_text("".join(variant), encoding="utf-8")
             session_ = remaining(92)

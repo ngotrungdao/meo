@@ -1,25 +1,25 @@
 module text;
 
-extern "C" atomic_safe c_out string meo_text_repeat(c_in string v_receiver, int64 v_count);
+extern "C" atomic_safe c_out string meo_text_repeat(c_in string receiverValue, int64 countValue);
 
-public string repeat(string v_receiver, int64 v_count) {
-    unsafe { return meo_text_repeat(v_receiver, v_count); }
+public string repeat(string receiverValue, int64 countValue) {
+    unsafe { return meo_text_repeat(receiverValue, countValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_replace_matches(c_in string v_receiver, c_in string v_pattern, c_in string v_replacement, int64 v_limit);
+extern "C" atomic_safe c_out string meo_text_replace_matches(c_in string receiverValue, c_in string patternValue, c_in string replacement, int64 limitValue);
 
-public string replace(string v_receiver, string v_pattern, string v_replacement, int64 v_limit) {
-    unsafe { return meo_text_replace_matches(v_receiver, v_pattern, v_replacement, v_limit); }
+public string replace(string receiverValue, string patternValue, string replacement, int64 limitValue) {
+    unsafe { return meo_text_replace_matches(receiverValue, patternValue, replacement, limitValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_replace_all(c_in string v_receiver, c_in string v_pattern, c_in string v_replacement);
+extern "C" atomic_safe c_out string meo_text_replace_all(c_in string receiverValue, c_in string patternValue, c_in string replacement);
 
-public string replaceAll(string v_receiver, string v_pattern, string v_replacement) {
-    unsafe { return meo_text_replace_all(v_receiver, v_pattern, v_replacement); }
+public string replaceAll(string receiverValue, string patternValue, string replacement) {
+    unsafe { return meo_text_replace_all(receiverValue, patternValue, replacement); }
 }
 
-extern "C" atomic_safe c_out string meo_text_slice(c_in string v_receiver, int64 v_start, int64 v_end);
+extern "C" atomic_safe c_out string meo_text_slice(c_in string receiverValue, int64 startValue, int64 endValue);
 
-public string slice(string v_receiver, int64 v_start, int64 v_end) {
-    unsafe { return meo_text_slice(v_receiver, v_start, v_end); }
+public string slice(string receiverValue, int64 startValue, int64 endValue) {
+    unsafe { return meo_text_slice(receiverValue, startValue, endValue); }
 }

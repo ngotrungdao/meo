@@ -112,7 +112,7 @@ def main():
             raise RuntimeError("grammar repository is missing " + name)
 
     reply, limits = syntax["repository"]["native-replies"]["patterns"]
-    sample = "c_reply<(copy List<uint8>), bool> limits(2048, 1025) v_cb"
+    sample = "c_reply<(copy List<uint8>), bool> limits(2048, 1025) cb"
     assert re.match(reply["match"], sample)
     assert re.search(limits["match"], sample).group(1) == "limits"
     assert not re.search(limits["match"], "return limits(1, 2);")
@@ -120,9 +120,9 @@ def main():
     declaration, jump = syntax["repository"]["loop-labels"]["patterns"]
     assert declaration["name"] == jump["captures"]["2"]["name"] == "entity.name.label.meo"
     assert jump["captures"]["1"]["name"] == "keyword.control.meo"
-    for text in ("outer: while (true)", "vòng : for (int64 v_x in s_list)"):
+    for text in ("outer: while (true)", "vòng : for (int64 xValue in listOwner)"):
         assert re.match(declaration["match"], text)
-    for text in ("case 1:", "v_x: int64", "default:", "continue;"):
+    for text in ("case 1:", "xValue: int64", "default:", "continue;"):
         assert not re.match(declaration["match"], text)
     for keyword in ("break", "continue"):
         assert re.match(jump["match"], keyword + " vòng;").groups() == (keyword, "vòng")

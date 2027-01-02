@@ -36,21 +36,21 @@ def check(root, installed, cc, sanitize):
     src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     for replace in (False, True):
         lines = ['import std.text as t;', 'exception Wrong {}', 'void main() {',
-                 'string v_s = "猫😀".repeat(2);']
+                 'string s = "猫😀".repeat(2);']
         for name, (arg, expected) in CASES.items():
             if replace:
                 expected = "false" if expected == "true" else "123"
                 path = library / "text/src/text" / (name + ".meo")
                 signature = path.read_text().split("public ")[1].split("{")[0]
                 path.write_text(f"module text; public {signature}{{ return {expected}; }}")
-            args = "v_s, " + arg if arg else "v_s"
-            lines.append(f"if (v_s.{name}({arg}) != {expected} || "
+            args = "s, " + arg if arg else "s"
+            lines.append(f"if (s.{name}({arg}) != {expected} || "
                          f"t.{name}({args}) != {expected}) {{ throw Wrong(); }}")
         if not replace:
-            lines.extend(['if (v_s.containsRune(55296) || v_s.containsRune(-1) || '
-                          'v_s.containsRune(1114112)) { throw Wrong(); }',
-                          'if (v_s.indexOf("") != 0 || v_s.lastIndexOf("") != 4 || '
-                          'v_s.indexOf("z") != -1 || v_s.compare(v_s) != 0) { throw Wrong(); }'])
+            lines.extend(['if (s.containsRune(55296) || s.containsRune(-1) || '
+                          's.containsRune(1114112)) { throw Wrong(); }',
+                          'if (s.indexOf("") != 0 || s.lastIndexOf("") != 4 || '
+                          's.indexOf("z") != -1 || s.compare(s) != 0) { throw Wrong(); }'])
         src.write_text("\n".join(lines + ["}"]), encoding="utf-8")
         run(root, compiler, "--emit-c", src, out)
         flags = ["-fsanitize=address", "-g"] if sanitize else []

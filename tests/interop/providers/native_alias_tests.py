@@ -24,17 +24,17 @@ int vendor_null(const Handle *);
 """
 SOURCE = """module addapp;
 import std.console { print };
-extern "C" struct Point as "VendorPoint" { c_int v_x as "x"; }
-extern "C" struct Local as "struct Pair" { Point v_first as "first"; c_int v_y as "y"; }
+extern "C" struct Point as "VendorPoint" { c_int xValue as "x"; }
+extern "C" struct Local as "struct Pair" { Point firstValue as "first"; c_int yValue as "y"; }
 extern "C" struct Token as "Handle";
-extern "C" Local movePair(Local v_pair, c_in Point v_delta) as "vendor_translate";
-extern "C" c_int empty(c_in Token? v_p) as "vendor_null";
+extern "C" Local movePair(Local pairValue, c_in Point deltaValue) as "vendor_translate";
+extern "C" c_int empty(c_in Token? p) as "vendor_null";
 void main() {
-    Point v_delta = Point(4);
-    Local v_pair = Local(Point(5), 2);
+    Point deltaValue = Point(4);
+    Local pairValue = Local(Point(5), 2);
     unsafe {
-        Local v_out = movePair(v_pair, v_delta);
-        print(v_out.v_first.v_x); print(v_out.v_y); print(empty(null));
+        Local outValue = movePair(pairValue, deltaValue);
+        print(outValue.firstValue.xValue); print(outValue.yValue); print(empty(null));
     }
 }
 """
@@ -81,7 +81,7 @@ def records(compiler, work):
             run(compiler, command, cwd=app, error=error)
         if published(app) != saved:
             raise RuntimeError("invalid binding changed prior build")
-    put(source, program.replace("void main()", 'extern "C" struct Duplicate as "Base" { c_int v_x as "x"; }\nvoid main()'))
+    put(source, program.replace("void main()", 'extern "C" struct Duplicate as "Base" { c_int xValue as "x"; }\nvoid main()'))
     run(compiler, "build", cwd=app, error="duplicate C record identity")
     if published(app) != saved:
         raise RuntimeError("synonymous typedef replaced prior output")
@@ -115,9 +115,9 @@ def linked_record(compiler, work):
     path = app / "src/addapp/main.meo"
     put(path, """module addapp;
 import std.console { print };
-extern "C" struct Point as "Coordinate" { c_int v_x as "x"; }
-extern "C" Point shift(Point v_p, c_int v_n) as "simple_add";
-void main() { unsafe { Point v_out = shift(Point(4), 5); print(v_out.v_x); } }
+extern "C" struct Point as "Coordinate" { c_int xValue as "x"; }
+extern "C" Point shift(Point p, c_int nValue) as "simple_add";
+void main() { unsafe { Point outValue = shift(Point(4), 5); print(outValue.xValue); } }
 """)
     if run(compiler, "run", cwd=app) != "9":
         raise RuntimeError("linked typedef result")
@@ -146,7 +146,7 @@ def packages(compiler, work):
     saved = published(app)
     caller = app / "src/addapp/main.meo"
     original = caller.read_text()
-    for params, error in [("c_int v_a, c_int v_b", "ambiguous C symbol"), ("", "conflicting external")]:
+    for params, error in [("c_int aValue, c_int bValue", "ambiguous C symbol"), ("", "conflicting external")]:
         put(caller, original.replace("void main()", f'extern "C" c_int second({params}) as "simple_add";\nvoid main()'))
         run(compiler, "build", cwd=app, error=error)
         if saved != published(app):

@@ -1,6 +1,6 @@
 import std.console { print }; interface Reader { int64 read(); }
 interface TypedReader<T : value> { T read(); }
-interface Handler<T : object> { int64 handle(T w_value); }
+interface Handler<T : object> { int64 handle(weak T valueView); }
 class Base { virtual int64 number() { return 3; } }
 class Child extends Base implements Reader, TypedReader<int64> {
     override int64 number() { return 7; }
@@ -8,64 +8,66 @@ class Child extends Base implements Reader, TypedReader<int64> {
 }
 class Grandchild extends Child {}
 class ChildHandler implements Handler<Child> {
-    int64 handle(Child w_value) { return w_value?.read() ?? -1; }
+    int64 handle(weak Child valueView) { return valueView?.read() ?? -1; }
 }
 class Recursive<T : Recursive<T>> {}
 class Derived extends Recursive<Derived> {}
-class ForwardHolder<T : Later> { T e_item; constructor() { this.e_item = new T(); } }
+class ForwardHolder<T : Later> { embed T itemChild; constructor() { this.itemChild = new T(); } }
 class Later { int64 value() { return 12; } }
 
-int64 read<T : Reader>(T w_item) { return w_item?.read() ?? -1; }
-int64 number<T : Base>(T w_item) { return w_item?.number() ?? -1; }
-int64 typed<U : value, T : TypedReader<U>>(T w_item) { return w_item?.read() ?? -1; }
-int64 handle<T : Handler<U>, U : object>(T w_handler, U w_value) {
-    return w_handler?.handle(w_value) ?? -1;
+int64 read<T : Reader>(weak T itemView) { return itemView?.read() ?? -1; }
+int64 number<T : Base>(weak T itemView) { return itemView?.number() ?? -1; }
+int64 typed<U : value, T : TypedReader<U>>(weak T itemView) { return itemView?.read() ?? -1; }
+int64 handle<T : Handler<U>, U : object>(weak T handlerView, weak U valueView) {
+    return handlerView?.handle(valueView) ?? -1;
 }
 
 class Holder<T : Reader> {
-    T w_item;
-    constructor(T w_item) { this.w_item = w_item; }
-    int64 read() { return this?.w_item?.read() ?? -1; }
-    int64 number<U : Base>(U w_item) { return w_item?.number() ?? -1; }
+    weak T itemView;
+    constructor(weak T itemView) { this.itemView = itemView; }
+    int64 read() { return this?.itemView?.read() ?? -1; }
+    int64 number<U : Base>(weak U itemView) { return itemView?.number() ?? -1; }
 }
-int64 readWith<T : unmanaged, U : Reader>(T v_helper, U w_item) {
-    return w_item?.read() ?? -1;
+int64 readWith<T : unmanaged, U : Reader>(T helperValue, weak U itemView) {
+    return itemView?.read() ?? -1;
 }
-interface Box<T : Reader> { int64 read(T w_item); }
+interface Box<T : Reader> { int64 read(weak T itemView); }
 class BoxImpl implements Box<Child> {
-    int64 read(Child w_item) { return w_item?.read() ?? -1; }
+    int64 read(weak Child itemView) { return itemView?.read() ?? -1; }
 }
 
 void main() {
-    Child w_expired;
+    weak Child expiredView;
     {
-        Grandchild s_child = new Grandchild();
-        Grandchild w_child = s_child;
-        w_expired = s_child;
-        print(read(w_child));
-        print(read<Grandchild>(w_child));
-        print(number(w_child));
-        print(typed<int64, Grandchild>(w_child));
-        ChildHandler s_handler = new ChildHandler();
-        ChildHandler w_ref_handler = s_handler;
-        Child s_handled = new Child();
-        Child w_handled = s_handled;
-        print(handle<ChildHandler, Child>(w_ref_handler, w_handled));
-        Holder<Grandchild> s_holder = new Holder<Grandchild>(w_child);
-        print(s_holder.read());
-        print(s_holder.number(w_child));
-        int64 v_helper = (1);
-        print(readWith(v_helper, w_child));
-        BoxImpl s_box = new BoxImpl();
-        Box<Child> w_box = s_box;
-        Child s_other = new Child();
-        Child w_other = s_other;
-        print(w_box?.read(w_other));
+        own Grandchild childOwner = new Grandchild();
+        weak Grandchild childView = &childOwner;
+        expiredView = &childOwner;
+        print(read(childView));
+        print(read<Grandchild>(childView));
+        print(number(childView));
+        print(typed<int64, Grandchild>(childView));
+        own ChildHandler handler = new ChildHandler();
+        weak ChildHandler ref_handler = &handler;
+        own Child handled = new Child();
+        weak Child handledView = &handled;
+        print(handle<ChildHandler, Child>(ref_handler, handledView));
+        own Holder<Grandchild> holder = new Holder<Grandchild>(childView);
+        print(holder.read());
+        print(holder.number(childView));
+        int64 helperValue = (1);
+        print(readWith(helperValue, childView));
+        own BoxImpl boxOwner = new BoxImpl();
+        weak Box<Child> boxView = &boxOwner;
+        own Child otherOwner = new Child();
+        weak Child otherView = &otherOwner;
+        print((boxView?.read(otherView)) ?? throw MissingResult());
     }
-    print(read(w_expired));
-    Derived s_derived = new Derived();
-    Recursive<Derived> w_recursive = s_derived;
-    print(w_recursive != null);
-    ForwardHolder<Later> s_forward = new ForwardHolder<Later>();
-    print(s_forward.e_item?.value());
+    print(read(expiredView));
+    own Derived derivedOwner = new Derived();
+    weak Recursive<Derived> recursive = &derivedOwner;
+    print(recursive != null);
+    own ForwardHolder<Later> forward = new ForwardHolder<Later>();
+    print((forward.itemChild?.value()) ?? throw MissingResult());
 }
+
+exception MissingResult {}

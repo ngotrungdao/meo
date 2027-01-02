@@ -2,36 +2,36 @@ module async_mixed; import std.console { print };
 import std.net as net;
 import std.filesystem { FileError, readTextAsync };
 
-extern "C" NativePtr test_idle(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);
-extern "C" void test_unsubscribe(NativePtr v_handle);
+extern "C" NativePtr test_idle(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);
+extern "C" void test_unsubscribe(NativePtr handleValue);
 extern "C" void test_fire_if_registered();
 extern "C" int64 test_stops();
 
-void onValue(int64 v_value) { print(v_value); }
+void onValue(int64 valueData) { print(valueData); }
 
 void main() {
-    Task<void> s_callback = async {
+    own Task<void> callbackOwner = async {
         unsafe {
-            NativeCallback s_events = new NativeCallback(test_idle, test_unsubscribe, onValue);
-            s_events.dispatchAsync();
+            own NativeCallback events = new NativeCallback(test_idle, test_unsubscribe, onValue);
+            events.dispatchAsync();
         }
     };
     yield();
     {
-        Task<void> s_accept = async {
-            net.TcpListener s_server = net.listen("127.0.0.1", 0);
-            net.TcpStream s_peer = s_server.acceptAsync();
+        own Task<void> acceptOwner = async {
+            own net.TcpListener server = net.listen("127.0.0.1", 0);
+            own net.TcpStream peerOwner = server.acceptAsync();
             print("unexpected connection");
         };
         yield();
         // One prepaid callback wait and one TCP watch occupy both slots.
         try { print(readTextAsync("async-input.txt")); }
-        catch (FileError v_error) { print(v_error.v_operation); }
+        catch (FileError errorValue) { print(errorValue.operationValue); }
     }
     yield();
     // The cancelled watch must release its slot without closing the callback.
     print(readTextAsync("async-input.txt"));
     unsafe { test_fire_if_registered(); }
-    await s_callback;
+    await callbackOwner;
     unsafe { print(test_stops()); }
 }

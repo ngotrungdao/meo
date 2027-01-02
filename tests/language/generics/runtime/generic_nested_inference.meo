@@ -1,40 +1,40 @@
-import std.console { print }; T make<T : unmanaged>() { T v_pair; return v_pair; }
-T read<T : unmanaged>(T v_pair) { return v_pair; }
+import std.console { print }; T make<T : unmanaged>() { T pairValue; return pairValue; }
+T read<T : unmanaged>(T pairValue) { return pairValue; }
 
-T nested<T : unmanaged>({T v_outer}) { return v_outer; }
-T create<T : unmanaged>() { T v_outer; return v_outer; }
+T nested<T : unmanaged>({T outerValue}) { return outerValue; }
+T create<T : unmanaged>() { T outerValue; return outerValue; }
 interface Read<T : value> { T get(); }
 class Item implements Read<int64> { int64 get() { return 23; } }
 class Child extends Item {}
-class Box<T : object> { T w_item; }
+class Box<T : object> { weak T itemView; }
 class Derived extends Box<Item> {}
-bool alive<T : object>(Box<T> w_box) { return w_box?.w_item != null; }
-int64 use<T : value>(Read<T> w_reader) { return w_reader?.get() ?? 0; }
+bool alive<T : object>(weak Box<T> boxView) { return boxView?.itemView != null; }
+int64 use<T : value>(weak Read<T> reader) { return reader?.get() ?? 0; }
 alias Inspect<T : object> = bool Function(weak T);
 class Methods {
-    bool inspect<T : object>(Box<T> w_box) { return w_box?.w_item != null; }
-    static T readPair<T : unmanaged>(T v_pair) { return v_pair; }
+    bool inspect<T : object>(weak Box<T> boxView) { return boxView?.itemView != null; }
+    static T readPair<T : unmanaged>(T pairValue) { return pairValue; }
 }
 void main() {
-    int64 v_pair = make();
-    v_pair = 19;
-    print(read<int64>(v_pair) == read(v_pair));
-    print(Methods.readPair(v_pair));
-    int64 v_outer = create();
-    v_outer = v_pair;
-    print(nested(v_outer = v_outer));
-    Child s_child = new Child();
-    Child w_child = s_child;
-    print(use(w_child));
-    Read<int64> w_reader = s_child;
-    print(use(w_reader));
-    Derived s_box = new Derived();
-    Derived w_ref_box = s_box;
-    s_box.w_item = s_child;
-    print(alive(w_ref_box));
-    Box<Item> s_direct = new Box<Item>();
-    Box<Item> w_direct = s_direct;
-    Methods s_methods = new Methods();
-    Inspect<Box<Item>> v_check = s_methods.inspect;
-    print(alive(w_direct) || (v_check(w_direct) ?? true));
+    int64 pairValue = make();
+    pairValue = 19;
+    print(read<int64>(pairValue) == read(pairValue));
+    print(Methods.readPair(pairValue));
+    int64 outerValue = create();
+    outerValue = pairValue;
+    print(nested(outerValue = outerValue));
+    own Child childOwner = new Child();
+    weak Child childView = &childOwner;
+    print(use(childView));
+    weak Read<int64> reader = &childOwner;
+    print(use(reader));
+    own Derived boxOwner = new Derived();
+    weak Derived ref_box = &boxOwner;
+    boxOwner.itemView = &childOwner;
+    print(alive(ref_box));
+    own Box<Item> directOwner = new Box<Item>();
+    weak Box<Item> direct = &directOwner;
+    own Methods methods = new Methods();
+    Inspect<Box<Item>> checkValue = methods.inspect;
+    print(alive(direct) || (checkValue(direct) ?? true));
 }

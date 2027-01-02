@@ -1,15 +1,18 @@
-import std.console { print }; class Note {}
+extern "C" void probeTrue();
+extern "C" void probeFalse();
+void observe(bool ok) { unsafe { if (ok) { probeTrue(); } else { probeFalse(); } } }
+ class Note {}
 
 void main() {
     {
-        Note w_note;
+        weak Note noteView;
         {
-            Note s_note = new Note();
-            w_note = s_note;
+            own Note noteOwner = new Note();
+            noteView = &noteOwner;
         }
-        print(w_note == null);
+        observe(noteView == null);
     }
 
     // The object and its weak control block must both be gone before this allocation.
-    Note s_next = new Note();
+    own Note next = new Note();
 }

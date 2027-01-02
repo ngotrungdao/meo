@@ -2,16 +2,16 @@ import std.http;
 import std.console { print };
 
 void main() {
-    NativeBuffer s_in = new NativeBuffer(2048);
-    NativeBuffer w_in = s_in;
-    NativeBuffer s_out = new NativeBuffer(2060);
-    NativeBuffer w_out = s_out;
-    NativeBuffer s_control = new NativeBuffer(125);
-    NativeBuffer w_control = s_control;
-    http.Frames s_decoder = new http.Frames(true);
-    http.Event s_event = new http.Event();
-    http.Event w_event = s_event;
-    int64 v_n = http.frame(2, true, true, w_in, 16, w_out);
-    s_decoder.receive(w_out, v_n, w_in, w_control, w_event);
+    own NativeBuffer inOwner = new NativeBuffer(2048);
+    weak NativeBuffer inView = inOwner;
+    own NativeBuffer outOwner = new NativeBuffer(2060);
+    weak NativeBuffer outView = outOwner;
+    own NativeBuffer control = new NativeBuffer(125);
+    weak NativeBuffer controlView = control;
+    own http.Frames decoder = new http.Frames(true);
+    own http.Event eventOwner = new http.Event();
+    weak http.Event eventView = &eventOwner;
+    int64 nValue = http.frame(2, true, true, inView, 16, outView);
+    decoder.receive(outView, nValue, inView, controlView, eventView);
     print("ok");
 }

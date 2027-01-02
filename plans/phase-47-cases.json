@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "baseline": "language-audit-after-46.json",
+  "baselineCompilerInputs": "11d96951e014b2c917dda3fadb2550cd4db8fe0ca03db7c39ffcfac4ebdb5bdc",
+  "purpose": "Planned Phase 47 expectations. Preserve checkExit for every unlisted baseline case.",
+  "rejectPreviouslyAccepted": {
+    "deliveryProof": [
+      "directRead", "closedDirect", "atomDirect", "recordDirect",
+      "stringDirect", "directConditional"
+    ],
+    "receiveWrapperEligibility": [
+      "rGeneric", "recordGeneric", "genericRead", "genericReceive",
+      "genericVar", "coerceR", "genericMutate", "genericCopy", "identityHidden"
+    ],
+    "setArgumentOwnership": [
+      "setSrc", "setDest", "setMap", "setMapDst"
+    ]
+  },
+  "remainRejectedEarlierGenericDiagnostic": [
+    "genericParam", "genericGuard", "genericChannel"
+  ],
+  "preserveAccepted": [
+    "directStatus", "rCopy", "guarded", "recordGuard", "guardStatus",
+    "setGood", "setGuarded", "setStrongControl", "iterExpired"
+  ],
+  "additionalProjects": [
+    {
+      "id": "guardedSetTraversal",
+      "source": "module audit;\nimport std.console { print };\nvoid main() {\n    own List<embed Set<int64>> sets = new List<embed Set<int64>>();\n    sets.add(new Set<int64>());\n    sets[0]?.add(42);\n    int64? count = sets[0]?.count();\n    print(count ?? -1);\n}\n",
+      "checkExit": 0,
+      "buildExit": 0,
+      "runExit": 0,
+      "stdout": "1",
+      "rejectedEdits": [
+        {"replace": "int64? count", "with": "int64 count", "reason": "nullable result"},
+        {"replace": "sets[0]?.count()", "with": "sets[0].count()", "reason": "guarded receiver required"}
+      ]
+    }
+  ]
+}

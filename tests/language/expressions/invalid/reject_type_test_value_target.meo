@@ -1,6 +1,6 @@
 import std.console { print }; enum Record { Number }
 class Dog {}
 void main() {
-    Dog s_dog = new Dog();
-    print(s_dog is Record);
+    own Dog dogOwner = new Dog();
+    print(dogOwner is Record);
 }

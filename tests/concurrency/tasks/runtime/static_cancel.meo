@@ -1,27 +1,27 @@
-import std.console { print }; class Owner { Task<void> e_child; }
+import std.console { print }; class Owner { embed Task<void> childData; constructor() { this.childData = async {}; } }
 class State {
-    static Owner w_owner;
-    static Node s_root = new Node();
+    static weak Owner ownerView;
+    static own Node rootOwner = new Node();
 }
 class Node {
-    string v_text;
+    string textValue2;
     constructor() {
-        this.v_text = "partial" + " value";
-        Owner w_parent = State.w_owner;
-        w_parent?.e_child = null;
+        this.textValue2 = "partial" + " value";
+        weak Owner parentView = State.ownerView;
+        parentView?.childData = async {};
         print("unexpected");
     }
 }
 void main() {
-    Owner s_parent = new Owner();
-    State.w_owner = s_parent;
-    s_parent.e_child = async {
-        try { print(State.s_root.v_text); }
+    own Owner parentOwner = new Owner();
+    State.ownerView = &parentOwner;
+    parentOwner.childData = async {
+        try { print(State.rootOwner.textValue2); }
         finally { print("cancelled"); }
     };
     yield();
-    try { print(State.s_root.v_text); }
-    catch (InitializationException v_error) { print("failed"); }
+    try { print(State.rootOwner.textValue2); }
+    catch (InitializationException errorValue) { print("failed"); }
     yield();
     print("resumed");
 }

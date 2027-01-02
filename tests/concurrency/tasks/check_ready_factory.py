@@ -38,8 +38,8 @@ def stage_signal(root, compiler):
     entry = package / "src/signal"
     entry.mkdir(parents=True)
     (entry / "api.meo").write_text(
-        "module signal; public exception SignalError { string v_label; int64 v_code; } "
-        "void raiseRuntimeError(string v_label, int64 v_detail) { throw SignalError(v_label, v_detail); }")
+        "module signal; public exception SignalError { string labelValue; int64 codeValue; } "
+        "void raiseRuntimeError(string labelValue, int64 detail) { throw SignalError(labelValue, detail); }")
     shutil.copyfile(FIXTURES / "concurrency/tasks/providers/ready_signal.h", package / "signal.h")
     manifest = package / "meo.toml"
     config = (f'[package]\nname="signal"\nkind="library"\n{revision}\n'
@@ -123,7 +123,7 @@ def check(root, compiler, cc, baseline, sanitize, leaks=False):
     call = 'sig.waitFor(42, true, "abc", 5000);'
     diagnostic = emit(snippet.replace("BODY", call), True)
     assert "initializer" in diagnostic, diagnostic
-    diagnostic = emit(snippet.replace("BODY", "atomic { sig.Signal s_local = " + call + " }"), True)
+    diagnostic = emit(snippet.replace("BODY", "atomic { own sig.Signal local = " + call + " }"), True)
     assert "atomic" in diagnostic, diagnostic
     manifest.write_text(config.replace("int64, bool", "NativeBuffer, bool"))
     assert "int64, bool or string" in emit(good, True)
@@ -181,20 +181,20 @@ def check_source(root, manifest, config, good, control, emit, generated, cc, san
     assert "duplicate native.readiness provider" in emit(good, True)
     unit.write_text(block)
     for bad in [
-        "sig.Signal w_a = sig.empty();",
-        "sig.Signal s_a = sig.empty(); sig.Signal s_b = s_a;",
-        "sig.Signal s_a = sig.empty(); Task<void> s_t = async { s_a.value(); };",
-        "sig.Signal s_a = sig.waitFor(42, true, 0);",
-        "atomic { sig.Signal s_a = sig.waitFor(42, true, \"abc\"); }",
-        "List<sig.Signal> s_bad = new List<sig.Signal>();",
+        "weak sig.Signal aView = sig.empty();",
+        "own sig.Signal aOwner = sig.empty(); own sig.Signal bOwner = aOwner;",
+        "own sig.Signal aOwner = sig.empty(); own Task<void> t = async { aOwner.value(); };",
+        "own sig.Signal aOwner = sig.waitFor(42, true, 0);",
+        "atomic { own sig.Signal aOwner = sig.waitFor(42, true, \"abc\"); }",
+        "own List<sig.Signal> badOwner = new List<sig.Signal>();",
     ]:
         error = emit("module app; import std.signal as sig; void main() {\n" + bad + "\n}", True)
         assert "main.meo:2:" in error, error
     # Own-module forward references, selective imports and contextual names.
-    unit.write_text("module signal;\nvoid localTest() { Signal s_one = empty(); s_one.close(); }\n"
+    unit.write_text("module signal;\nvoid localTest() { own Signal oneOwner = empty(); oneOwner.close(); }\n"
                     "int64 readiness() { return 1; }\n/* extern \"C\" readiness { */\n" +
                     block[block.index("extern"):])
-    emit("module app; import std.signal { Signal, empty }; void main() { Signal s_a = empty(); s_a.close(); }")
+    emit("module app; import std.signal { Signal, empty }; void main() { own Signal aOwner = empty(); aOwner.close(); }")
     unit.write_text(block)
     header.write_bytes(original.replace(b"call->created = 9;", b"call->created = 12;"))
     emit(good)

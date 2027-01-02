@@ -1,9 +1,9 @@
 import std.console { print }; class Box {
-    T first<T : value>(T v_first, T v_second) { return v_first; }
+    T first<T : value>(T firstValue, T secondValue) { return firstValue; }
 }
 void main() {
-    Box s_box = new Box();
-    int64 v_number = 1;
-    string v_text = "wrong";
-    print(s_box.first(v_number, v_text));
+    own Box boxOwner = new Box();
+    int64 numberValue = 1;
+    string textValue2 = "wrong";
+    print(boxOwner.first(numberValue, textValue2));
 }

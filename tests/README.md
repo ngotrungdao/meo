@@ -1,5 +1,7 @@
 # Find and run Meo tests
 
+Use the [Phase 48 verification matrix](../plans/phase-48.md#migration-and-verification) for fallback, projection, embedded construction, failure cleanup and editor parity.
+
 Use [the runner](run.py) from the checkout root. The [inventory](test_inventory.json)
 owns commands, topics, tiers, host requirements and expected results. See
 [verification](../docs/internals/verification.md) for installed compiler

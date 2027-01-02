@@ -1,11 +1,11 @@
 exception CheckFailed {}
-void check(bool v_ok) {
-    if (!v_ok) { throw CheckFailed(); }
+void check(bool okValue) {
+    if (!okValue) { throw CheckFailed(); }
 }
 
 class Dog {}
 void main() {
-    Dog w_dog;
-    check((w_dog is Dog) == false);
+    weak Dog dogView;
+    check((dogView is Dog) == false);
     check((null is Dog) == false);
 }

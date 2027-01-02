@@ -2,20 +2,20 @@ module generic_interface_app; import std.console { print };
 import generic_interface_lib as lib;
 import generic_interface_lib { Reader, TextReader };
 class AppTransformer implements lib.Transform {
-    U echo<U : value>(U v_value) { return v_value; }
+    U echo<U : value>(U valueData) { return valueData; }
 }
 void main() {
-    TextReader s_reader = new TextReader();
-    Reader<string> w_reader = s_reader;
-    print(w_reader?.read());
-    lib.Note s_note = new lib.Note();
-    lib.Note w_note = s_note;
-    s_note.v_name = "module";
-    lib.GenericFormatter<lib.Note> s_formatter = new lib.GenericFormatter<lib.Note>();
-    lib.Formatter<lib.Note> w_formatter = s_formatter;
-    print(w_formatter?.format(w_note));
-    AppTransformer s_transformer = new AppTransformer();
-    lib.Transform w_transformer = s_transformer;
-    print(w_transformer?.echo(`cross:${2}`));
-    print(w_transformer?.echo<bool>(true));
+    own TextReader readerOwner = new TextReader();
+    weak Reader<string> reader = &readerOwner;
+    print(reader?.read() ?? "");
+    own lib.Note noteOwner = new lib.Note();
+    weak lib.Note noteView = &noteOwner;
+    noteOwner.nameValue = "module";
+    own lib.GenericFormatter<lib.Note> formatter = new lib.GenericFormatter<lib.Note>();
+    weak lib.Formatter<lib.Note> formatterView = &formatter;
+    print(formatterView?.format(noteView) ?? "");
+    own AppTransformer transformerOwner = new AppTransformer();
+    weak lib.Transform transformer = &transformerOwner;
+    print(transformer?.echo(`cross:${2}`) ?? "");
+    print(transformer?.echo<bool>(true) ?? false);
 }

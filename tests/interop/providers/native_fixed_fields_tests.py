@@ -33,11 +33,11 @@ def diagnostics(compiler, app, path, source):
         ("c_int[3]", "float64[3]", "uint8 or c_int"),
         ("c_int[3]", "NativePtr[3]", "uint8 or c_int"),
         ("Local();", "Local(1);", "zero-argument construction"),
-        ("v_packet.v_slots[position()]", "v_packet.v_slots", "requires an index"),
-        ("number();", "v_packet.v_slots;", "requires an index"),
-        ("v_packet.v_slots[position()]", "v_packet.v_slots[true]", "expected int64"),
-        ("v_packet.v_slots[position()]", "Local().v_slots[1]", "mutable record"),
-        ("v_packet.v_slots[position()]", "v_packet.v_slots[1][0]", "managed object"),
+        ("packetValue.slotsValue[position()]", "packetValue.slotsValue", "requires an index"),
+        ("number();", "packetValue.slotsValue;", "requires an index"),
+        ("packetValue.slotsValue[position()]", "packetValue.slotsValue[true]", "expected int64"),
+        ("packetValue.slotsValue[position()]", "Local().slotsValue[1]", "mutable record"),
+        ("packetValue.slotsValue[position()]", "packetValue.slotsValue[1][0]", "managed object"),
         ("number();", "true;", "expected int64"),
     ]
     lines = []
@@ -87,10 +87,10 @@ def direct(compiler, root, sanitize):
     run(compiler, "build", "--debug", cwd=app)
     require(run(app / "build/debug" / ("direct" + compiler.suffix), cwd=app) == "42", "debug")
     print("PASS direct release/debug by-value, inout, order and unwind", flush=True)
-    named = source.replace('extern "C" struct Local', 'final int64 v_count = 1 + 2;\nextern "C" struct Local').replace("c_int[3]", "c_int[v_count]")
+    named = source.replace('extern "C" struct Local', 'final int64 countValue = 1 + 2;\nextern "C" struct Local').replace("c_int[3]", "c_int[countValue]")
     put(path, named)
     require(run(compiler, "run", cwd=app) == "42", "named bound")
-    put(path, source.replace("Envelope v_box = Envelope", "final Envelope v_box = Envelope"))
+    put(path, source.replace("Envelope boxValue = Envelope", "final Envelope boxValue = Envelope"))
     for action in ("check", "build"):
         denied = invoke(compiler, app, action)
         require(denied.returncode and "final" in denied.stderr, denied)
@@ -104,7 +104,7 @@ def direct(compiler, root, sanitize):
 
     for i, (before, after, error) in enumerate((
             ("position()]", "-1]", "native array index out of bounds"),
-            ("v_packet.v_bytes[0]", "v_packet.v_bytes[4]", "native array index out of bounds"),
+            ("packetValue.bytesValue[0]", "packetValue.bytesValue[4]", "native array index out of bounds"),
             ("number();", "2147483648;", "c_int field out of range"))):
         emit(source.replace(before, after, 1))
         exe, env = compile_probe(p, "failure" + str(i), HERE / "account.c", app, sanitize,
@@ -136,8 +136,8 @@ def generate(compiler, root, sanitize):
     p.review(functions)
     image, rows = p.generate()
     declarations = (image / "src/sample/bindings.meo").read_text()
-    require(rows["shift"]["outcome"] == "direct binding" and "uint8[4] v_bytes" in declarations
-            and "c_int[3] v_slots" in declarations, (rows, declarations, packet))
+    require(rows["shift"]["outcome"] == "direct binding" and "uint8[4] bytesValue" in declarations
+            and "c_int[3] slotsValue" in declarations, (rows, declarations, packet))
     app, output = p.consumer(image)
     require(output == ["42"], output)
     run(compiler, "build", "--debug", cwd=app)

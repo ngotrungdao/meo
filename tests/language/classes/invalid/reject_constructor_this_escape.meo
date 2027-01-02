@@ -1,6 +1,6 @@
 class Node {
     constructor() {
-        Node w_self = this;
+        weak Node self = &this;
     }
 }
 

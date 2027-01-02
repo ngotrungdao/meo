@@ -2,16 +2,16 @@ import std.console { print };
 
 class Source iterates Cursor {}
 class Cursor {
-    bool v_sent;
-    constructor(Source w_source) {}
+    bool sent;
+    constructor(weak Source sourceView) {}
     bool moveNext() {
-        if (this?.v_sent) { return false; }
-        this?.v_sent = true;
+        if (this?.sent) { return false; }
+        this?.sent = true;
         return true;
     }
     string current() { return "owned" + " copy"; }
 }
 void main() {
-    Source s_source = new Source();
-    for (string v_copy in s_source) { print(v_copy); }
+    own Source sourceOwner = new Source();
+    for (string copyValue in sourceOwner) { print(copyValue); }
 }

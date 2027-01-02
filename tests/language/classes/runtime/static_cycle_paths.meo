@@ -1,19 +1,19 @@
 import std.console { print }; class State {
-    static bool v_enabled = false;
-    static bool v_first = State.v_enabled && State.v_first;
-    static bool v_second = (State.v_enabled == false) || State.v_second;
-    static int64 v_value = read();
-    static int64 v_sum = Other.v_value + Other.v_value;
+    static bool enabled = false;
+    static bool firstValue = State.enabled && State.firstValue;
+    static bool secondValue = (State.enabled == false) || State.secondValue;
+    static int64 valueData = read();
+    static int64 sumValue = Other.valueData + Other.valueData;
 }
 class Other {
-    static int64 v_value = State.v_value + 1;
+    static int64 valueData = State.valueData + 1;
 }
 int64 read() {
-    if (State.v_enabled == false) { return 20; }
-    return State.v_value;
+    if (State.enabled == false) { return 20; }
+    return State.valueData;
 }
 void main() {
-    print(State.v_first);
-    print(State.v_second);
-    print(State.v_sum);
+    print(State.firstValue);
+    print(State.secondValue);
+    print(State.sumValue);
 }

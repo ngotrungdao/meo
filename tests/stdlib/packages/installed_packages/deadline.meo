@@ -5,23 +5,23 @@ import std.filesystem;
 exception BadDeadline {}
 
 void main() {
-    string v_tool = filesystem.readText("tool.path");
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    NativeBuffer s_in = new NativeBuffer(0);
-    NativeBuffer w_in = s_in;
-    NativeBuffer s_out = new NativeBuffer(8);
-    NativeBuffer w_out = s_out;
-    NativeBuffer s_err = new NativeBuffer(8);
-    NativeBuffer w_err = s_err;
-    bool v_expire = filesystem.exists("expire");
+    string toolValue = filesystem.readText("tool.path");
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    own NativeBuffer inOwner = new NativeBuffer(0);
+    weak NativeBuffer inView = inOwner;
+    own NativeBuffer outOwner = new NativeBuffer(8);
+    weak NativeBuffer outView = outOwner;
+    own NativeBuffer errOwner = new NativeBuffer(8);
+    weak NativeBuffer err = errOwner;
+    bool expireValue = filesystem.exists("expire");
     try {
-        process.Capture s_done = new process.Capture();
-        process.Capture w_done = s_done;
-        process.capture(v_tool, w_args, ".", null, w_in, w_out, w_err, 5000, w_done);
-        if (v_expire || s_done.v_status != 10) { throw BadDeadline(); }
-    } catch (process.ProcessError v_error) {
-        if (!v_expire || v_error.v_operation != "timeout") { throw BadDeadline(); }
+        own process.Capture doneOwner = new process.Capture();
+        weak process.Capture doneView = &doneOwner;
+        process.capture(toolValue, argsView, ".", null, inView, outView, err, 5000, doneView);
+        if (expireValue || doneOwner.statusValue != 10) { throw BadDeadline(); }
+    } catch (process.ProcessError errorValue) {
+        if (!expireValue || errorValue.operationValue != "timeout") { throw BadDeadline(); }
     }
     print(42);
 }

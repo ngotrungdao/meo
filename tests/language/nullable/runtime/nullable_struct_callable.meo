@@ -1,10 +1,10 @@
 import std.console { print };
 
-alias Transform = string? Function(string?);
-string? echo(string? v_value) { return v_value; }
+alias Transform = string Function(string);
+string echo(string valueData) { return valueData; }
 void main() {
-    Transform v_echo = echo;
-    string? v_label = `allocated label ${123}`;
-    print(v_echo(v_label) == v_label);
-    print(v_echo(null) == null);
+    Transform echoValue = echo;
+    string labelValue = `allocated label ${123}`;
+    print((echoValue(labelValue) ?? "") == labelValue);
+    print((echoValue("") ?? "missing") == "");
 }

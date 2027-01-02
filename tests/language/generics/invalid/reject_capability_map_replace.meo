@@ -1,5 +1,5 @@
-T identity<T : value>(T v_input) { return v_input; }
+T identity<T : value>(T inputValue) { return inputValue; }
 void main() {
-    Map<int64, string> s_items = new Map<int64, string>();
-    identity(s_items.replace(1, "a"));
+    own Map<int64, string> items = new Map<int64, string>();
+    identity(items.replace(1, "a"));
 }

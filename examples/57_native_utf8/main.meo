@@ -1,21 +1,21 @@
 import std.console { print };
-extern "C" c_size_t text_copy(cstring v_text, nativebuffer v_data, c_size_t v_capacity);
-extern "C" c_size_t bytes_sum(const nativebuffer v_data, c_size_t v_length);
+extern "C" c_size_t text_copy(cstring textValue2, nativebuffer dataValue, c_size_t capacityValue);
+extern "C" c_size_t bytes_sum(const nativebuffer dataValue, c_size_t lengthValue);
 
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(5);
+    own NativeBuffer bytesOwner = new NativeBuffer(5);
     unsafe {
-        uint64 v_written = text_copy("café", s_bytes, s_bytes.count());
-        print(v_written);
-        print(bytes_sum(s_bytes, v_written));
+        uint64 written = text_copy("café", bytesOwner, bytesOwner.count());
+        print(written);
+        print(bytes_sum(bytesOwner, written));
     }
-    print(s_bytes[0]);
-    print(s_bytes[4]);
+    print(bytesOwner[0]);
+    print(bytesOwner[4]);
 
-    NativeBuffer s_short = new NativeBuffer(3);
+    own NativeBuffer shortOwner = new NativeBuffer(3);
     unsafe {
-        uint64 v_short = text_copy("café", s_short, s_short.count());
-        print(v_short);
-        print(bytes_sum(s_short, v_short));
+        uint64 shortValue = text_copy("café", shortOwner, shortOwner.count());
+        print(shortValue);
+        print(bytes_sum(shortOwner, shortValue));
     }
 }

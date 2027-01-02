@@ -1,4 +1,4 @@
 [package]
 name = "order"
 kind = "library"
-stdlib_revision = 70
+stdlib_revision = 73

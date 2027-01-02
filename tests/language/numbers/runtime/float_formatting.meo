@@ -1,30 +1,31 @@
+import std.text as parsing;
 import std.console { print }; void main() {
-    float32 v_single = "1e-45".parseFloat32();
-    print(v_single.toString());
-    print(`${v_single}`);
-    print(v_single);
-    print(v_single.toString().parseFloat32() == v_single);
+    float32 single = "1e-45".parseFloat32();
+    print(single.toString());
+    print(`${single}`);
+    print(single);
+    print(single.toString().parseFloat32() == single);
 
-    float64 v_large = "1.7976931348623157e308".parseFloat64();
-    print(v_large.toString());
-    print(`${v_large}`);
-    print(v_large);
-    print(v_large.toString().parseFloat64() == v_large);
+    float64 largeValue = "1.7976931348623157e308".parseFloat64();
+    print(largeValue.toString());
+    print(`${largeValue}`);
+    print(largeValue);
+    print(largeValue.toString().parseFloat64() == largeValue);
 
-    float64 v_negativeZero = "-0".parseFloat64();
-    print(v_negativeZero.toString() == "-0" &&
+    float64 negativeZero = "-0".parseFloat64();
+    print(negativeZero.toString() == "-0" &&
           "-1e-9999".parseFloat32().toString() == "-0" &&
           "5e-324".parseFloat64().toString() == "4.9406564584124654e-324" &&
           "1e-4".parseFloat64().toString() == "0.0001" &&
           "1e17".parseFloat64().toString() == "1e+17");
-    print(`${v_negativeZero}` == "-0");
-    print(v_negativeZero);
+    print(`${negativeZero}` == "-0");
+    print(negativeZero);
 
-    float64 v_zero = 0.0;
-    float64 v_infinity = 1.0 / v_zero;
-    float64 v_nan = v_zero / v_zero;
-    print(v_infinity.toString() == `${v_infinity}`);
-    print(v_infinity.toString().tryParseFloat64() == null);
-    print(v_nan.toString() == `${v_nan}`);
-    print(v_nan.toString().tryParseFloat64() == null);
+    float64 zeroValue = 0.0;
+    float64 infinity = 1.0 / zeroValue;
+    float64 nan = zeroValue / zeroValue;
+    print(infinity.toString() == `${infinity}`);
+    print(!parsing.tryParseFloat64(infinity.toString()).success);
+    print(nan.toString() == `${nan}`);
+    print(!parsing.tryParseFloat64(nan.toString()).success);
 }

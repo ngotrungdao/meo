@@ -1,13 +1,13 @@
 alias Action = void Function();
-class Box { Action v_job; }
+class Box { Action jobValue; }
 void safe() {}
 void pause() { yield(); }
 void main() {
-    Box s_box = new Box();
-    s_box.v_job = safe;
-    if (true) { s_box.v_job = pause; }
+    own Box boxOwner = new Box();
+    boxOwner.jobValue = safe;
+    if (true) { boxOwner.jobValue = pause; }
     try {} finally {
-        Action v_read = s_box.v_job;
-        v_read();
+        Action readValue = boxOwner.jobValue;
+        readValue();
     }
 }

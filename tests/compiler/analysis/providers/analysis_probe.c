@@ -61,13 +61,13 @@ int main(void) {
     MeoAnalysisContext *context = meo_analysis_create();
     if (!context) return 1;
     const char *valid =
-        "module app; class Box { int64 v_n; string v_label; } "
-        "void main() { Box s_b = new Box(); s_b.v_n = 4; }";
+        "module app; class Box { int64 nValue; string labelValue; } "
+        "void main() { own Box bOwner = new Box(); bOwner.nValue = 4; }";
     const char *invalid =
         "module app; void main() { missing(); }";
     const char *override =
-        "module app; class OverrideBox { int64 v_answer; } "
-        "void main() { OverrideBox s_b = new OverrideBox(); s_b.v_answer = 42; }";
+        "module app; class OverrideBox { int64 answerValue; } "
+        "void main() { own OverrideBox bOwner = new OverrideBox(); bOwner.answerValue = 42; }";
     MeoSource good = {"app/main.meo", valid};
     MeoSource bad = {"app/main.meo", invalid};
     MeoAnalysisResult result = {0};
@@ -75,8 +75,8 @@ int main(void) {
         if (!meo_analysis_analyze(context, &good, 1, &result) || !result.success ||
             !has_symbol(&result, "function", "main", NULL) ||
             !has_symbol(&result, "class", "Box", "Box") ||
-            !has_symbol(&result, "field", "v_n", "int64") ||
-            !has_symbol(&result, "field", "v_label", "string") ||
+            !has_symbol(&result, "field", "nValue", "int64") ||
+            !has_symbol(&result, "field", "labelValue", "string") ||
             !declarations_match_symbols(&result) || !clean()) {
             meo_analysis_result_destroy(&result);
             meo_analysis_destroy(context);
@@ -98,7 +98,7 @@ int main(void) {
     if (!meo_analysis_override_source(context, "app/main.meo", override) ||
         !meo_analysis_analyze(context, &bad, 1, &result) || !result.success ||
         !has_symbol(&result, "class", "OverrideBox", "OverrideBox") ||
-        !has_symbol(&result, "field", "v_answer", "int64") ||
+        !has_symbol(&result, "field", "answerValue", "int64") ||
         strcmp(bad.text, invalid) || !clean()) {
         meo_analysis_result_destroy(&result);
         meo_analysis_destroy(context);

@@ -191,15 +191,15 @@ static int checked_atexit(void (*callback)(void)) {
         self.assertEqual(timing[5:7], [(600, 0), (1500, 0)])
         self.assertEqual(sum(ms for ms, _ in timing[5:7]), 2100)
         mutations = (
-            ("w_lần_trước != null", "w_lần_trước == null"),
-            ("v_lượt != 3", "v_lượt != 4"),
-            ("v_tổng != 5", "v_tổng != 6"),
-            ("if (w_lần_trước != null) { print(lỗi()); }\n    if",
-             "if (w_lần_trước == null) { print(lỗi()); }\n    if"),
+            ("lần_trước != null", "lần_trước == null"),
+            ("lượt != 3", "lượt != 4"),
+            ("tổng != 5", "tổng != 6"),
+            ("if (lần_trước != null) { print(lỗi()); }\n    if",
+             "if (lần_trước == null) { print(lỗi()); }\n    if"),
             ("?? 42) != 42", "?? 42) != 43"),
-            ("s_hộp.v_giá_trị = v_lượt", "s_hộp.v_giá_trị = 10"),
-            ("return w_bản_sao?.v_giá_trị ?? lỗi();",
-             "return (w_bản_sao?.v_giá_trị ?? lỗi()) + 1;"),
+            ("hộp.giá_trị = lượt", "hộp.giá_trị = 10"),
+            ("return bản_sao?.giá_trị ?? lỗi();",
+             "return (bản_sao?.giá_trị ?? lỗi()) + 1;"),
         )
         for index, (old, new) in enumerate(mutations):
             with self.subTest(mutation=old):
@@ -275,7 +275,7 @@ static int checked_atexit(void (*callback)(void)) {
                                      [(1000, 0)] * (len(tail) - checkpoints))
 
         # A wrong resize result must prevent the finite-batch success pattern.
-        old, new = "s_bytes[15] != 0", "s_bytes[15] != 1"
+        old, new = "bytesOwner[15] != 0", "bytesOwner[15] != 1"
         self.assertGreater(source.count(old), 0)
         program.write_text(source.replace(old, new, 1), encoding="utf-8")
         subprocess.run([str(self.compiler), "--emit-c", "--c-header",
@@ -286,7 +286,7 @@ static int checked_atexit(void (*callback)(void)) {
         self.assertEqual(timing, START)
         self.assertIn("MEO integer arithmetic error", result.stderr)
 
-        program.write_text(source.replace(old, "s_bytes[16] != 0", 1), encoding="utf-8")
+        program.write_text(source.replace(old, "bytesOwner[16] != 0", 1), encoding="utf-8")
         subprocess.run([str(self.compiler), "--emit-c", "--c-header",
                         str(HERE / "buffer_bridge.h"), str(program), str(generated)],
                        cwd=ROOT, check=True, capture_output=True, timeout=60)
@@ -350,9 +350,9 @@ static int checked_atexit(void (*callback)(void)) {
         self.assertIn("MEO native buffer allocation failed", result.stderr)
         self.assertEqual(timing, START + [(1000, 0)] * 9)
 
-        for tag, old, new in (("bad_output", "v_result != 8 || s_bytes[0] != 165",
-                               "v_result != 8 || s_bytes[0] != 166"),
-                              ("bad_input", "s_bytes[3] = 128", "s_bytes[3] = 129")):
+        for tag, old, new in (("bad_output", "resultValue != 8 || bytesOwner[0] != 165",
+                               "resultValue != 8 || bytesOwner[0] != 166"),
+                              ("bad_input", "bytesOwner[3] = 128", "bytesOwner[3] = 129")):
             with self.subTest(tag=tag):
                 self.assertEqual(source.count(old), 1)
                 program.write_text(source.replace(old, new), encoding="utf-8")
@@ -372,8 +372,8 @@ static int checked_atexit(void (*callback)(void)) {
 
     def test_actual_meo_stall_cannot_emit_success_before_full_return(self):
         # Stall after the real loop but before the final semantic checks.
-        source = self.source.replace("    if (v_lượt != 3)",
-                                     "    while (true) {}\n    if (v_lượt != 3)")
+        source = self.source.replace("    if (lượt != 3)",
+                                     "    while (true) {}\n    if (lượt != 3)")
         self.assertNotEqual(source, self.source)
         exe = self.build(source, "meo_stall")
         with self.assertRaises(subprocess.TimeoutExpired) as raised:

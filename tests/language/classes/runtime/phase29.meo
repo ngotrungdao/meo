@@ -2,101 +2,101 @@ import std.console { print };
 exception InvalidWidget {}
 interface Readable {
     int64 read();
-    int64 read(int64 v_extra);
+    int64 read(int64 extraValue);
 }
 
 abstract class Widget implements Readable {
-    final int64 v_id;
-    int64 _v_state = 3;
-    constructor() { this.v_id = 4; }
-    constructor({int64 v_id}) { this.v_id = v_id; }
-    protected virtual int64 width() { return this?._v_state; }
+    final int64 idValue;
+    int64 _state = 3;
+    constructor() { this.idValue = 4; }
+    constructor({int64 idValue}) { this.idValue = idValue; }
+    protected virtual int64 width() { return this?._state; }
     abstract int64 read();
-    virtual int64 read(int64 v_extra) {
-        return (this?.read() ?? 0) + v_extra;
+    virtual int64 read(int64 extraValue) {
+        return (this?.read() ?? 0) + extraValue;
     }
 }
 
 class Button extends Widget {
-    int64 _v_state = this.v_id + 1;
-    string v_label = "button";
+    int64 _state = this.idValue + 1;
+    string labelValue = "button";
     constructor() { super(); }
-    constructor(int64 v_id) {
-        super(v_id = v_id);
-        if (v_id < 0) { throw InvalidWidget(); }
+    constructor(int64 idValue) {
+        super(idValue = idValue);
+        if (idValue < 0) { throw InvalidWidget(); }
     }
     override int64 width() { return (super?.width() ?? 0) + 1; }
-    override int64 read() { return this?._v_state; }
-    override int64 read(int64 v_more) { return (super?.read(v_more) ?? 0) + 10; }
+    override int64 read() { return this?._state; }
+    override int64 read(int64 more) { return (super?.read(more) ?? 0) + 10; }
 }
 class Label extends Widget {
     override int64 read() { return 9; }
 }
-class Panel { Widget e_child; }
+class Panel { embed Widget childData = new Label(); }
 
 class Data {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
 }
 class Child extends Data {
     constructor() { super("child"); }
 }
-class Pair { Data e_data; }
+class Pair { embed Data data = new Data(""); }
 string fallback() { print("fallback"); return "empty"; }
 
 void main() {
-    Widget s_button = new Button(6);
-    Readable w_readable = s_button;
-    print(s_button.read());
-    print(w_readable?.read(2));
-    Button s_other = new Button();
-    print(s_other.width());
-    print(s_other.read());
-    Panel s_p = new Panel();
-    s_p.e_child = new Button(12);
-    Readable w_old = s_p.e_child;
-    try { s_p.e_child = new Button(-1); }
-    catch (InvalidWidget v_error) { print(w_old?.read()); }
-    s_p.e_child = new Label();
-    print(w_old == null);
-    List<embed Widget> s_rows = new List<embed Widget>();
-    s_rows.add(new Button());
-    s_rows.add(new Label());
-    Widget w_row = s_rows[0];
-    print(w_row?.read());
-    s_rows.replaceAt(0, new Label());
-    print(w_row == null);
-    print(s_rows[1]?.read());
-    Map<int64, embed Widget> s_map = new Map<int64, embed Widget>();
-    s_map.insert(2, new Button(22));
-    Widget w_mapped = s_map[2];
-    print(w_mapped?.read());
-    s_map.replace(2, new Label());
-    print(w_mapped == null);
-    Set<embed Widget> s_set = new Set<embed Widget>();
-    s_set.add(new Label());
-    Widget w_key = null;
-    for (Widget w_item in s_set) { w_key = w_item; }
-    print(w_key?.read());
-    s_set.clear();
-    print(w_key == null);
-    Data s_source = new Data("original");
-    Data w_source = s_source;
-    Data s_copy = new Data.copy(w_source) ?? new Data(fallback());
-    print(s_copy.v_name);
-    w_source = null;
-    Data s_default = new Data.copy(w_source) ?? new Data(fallback());
-    print(s_default.v_name);
-    Data s_base = new Child();
-    Data w_copySource_base = s_base;
-    w_source = s_base;
-    try { Data s_bad = new Data.copy(w_source) ?? new Data(fallback()); }
-    catch (InvalidCastException v_weak) { print("weak"); }
-    try { Data s_wrong = new Data.copy(w_copySource_base) ?? new Data(""); }
-    catch (InvalidCastException v_strong) { print("strong"); }
-    Pair s_pair = new Pair();
-    Pair w_copySource_pair = s_pair;
-    s_pair.e_data = new Child();
-    try { Pair s_nested = new Pair.copy(w_copySource_pair) ?? new Pair(); }
-    catch (InvalidCastException v_nested) { print("nested"); }
+    own Widget buttonOwner = new Button(6);
+    weak Readable readable = &buttonOwner;
+    print(buttonOwner.read());
+    print(readable?.read(2) ?? -1);
+    own Button otherOwner = new Button();
+    print(otherOwner.width());
+    print(otherOwner.read());
+    own Panel pOwner = new Panel();
+    pOwner.childData = new Button(12);
+    weak Readable oldView = &pOwner.childData;
+    try { pOwner.childData = new Button(-1); }
+    catch (InvalidWidget errorValue) { print(oldView?.read() ?? -1); }
+    pOwner.childData = new Label();
+    print(oldView == null);
+    own List<embed Widget> rowsOwner = new List<embed Widget>();
+    rowsOwner.add(new Button());
+    rowsOwner.add(new Label());
+    weak Widget row = &rowsOwner[0];
+    print(row?.read() ?? -1);
+    rowsOwner.replaceAt(0, new Label());
+    print(row == null);
+    print(rowsOwner[1]?.read() ?? -1);
+    own Map<int64, embed Widget> map = new Map<int64, embed Widget>();
+    map.insert(2, new Button(22));
+    weak Widget mapped = &map[2];
+    print(mapped?.read() ?? -1);
+    map.replace(2, new Label());
+    print(mapped == null);
+    own Set<embed Widget> setOwner = new Set<embed Widget>();
+    setOwner.add(new Label());
+    weak Widget keyView = null;
+    for (weak Widget itemView in setOwner) { keyView = itemView; }
+    print(keyView?.read() ?? -1);
+    setOwner.clear();
+    print(keyView == null);
+    own Data sourceOwner = new Data("original");
+    weak Data sourceView = &sourceOwner;
+    own Data copyOwner = new Data.copy(sourceView) ?? new Data(fallback());
+    print(copyOwner.nameValue);
+    sourceView = null;
+    own Data defaultOwner = new Data.copy(sourceView) ?? new Data(fallback());
+    print(defaultOwner.nameValue);
+    own Data baseOwner = new Child();
+    weak Data copySource_base = &baseOwner;
+    sourceView = &baseOwner;
+    try { own Data badOwner = new Data.copy(sourceView) ?? new Data(fallback()); }
+    catch (InvalidCastException weakValue) { print("weak"); }
+    try { own Data wrong = new Data.copy(copySource_base) ?? new Data(""); }
+    catch (InvalidCastException strongValue) { print("strong"); }
+    own Pair pairOwner = new Pair();
+    weak Pair copySource_pair = &pairOwner;
+    pairOwner.data = new Child();
+    try { own Pair nestedOwner = new Pair.copy(copySource_pair) ?? new Pair(); }
+    catch (InvalidCastException nestedValue) { print("nested"); }
 }

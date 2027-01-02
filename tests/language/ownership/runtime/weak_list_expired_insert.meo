@@ -1,11 +1,11 @@
 class Item {}
 
 void main() {
-    List<weak Item> s_items = new List<weak Item>();
-    Item w_expired;
+    own List<weak Item> items = new List<weak Item>();
+    weak Item expiredView;
     {
-        Item s_item = new Item();
-        w_expired = s_item;
+        own Item itemOwner = new Item();
+        expiredView = &itemOwner;
     }
-    s_items.add(w_expired);
+    items.add(expiredView);
 }

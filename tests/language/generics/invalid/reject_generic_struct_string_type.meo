@@ -1,2 +1,2 @@
-class Pair<T : unmanaged> { T v_item; }
-void main() { Pair<string> s_pair = new Pair<string>(); }
+class Pair<T : unmanaged> { T itemValue; }
+void main() { own Pair<string> pairOwner = new Pair<string>(); }

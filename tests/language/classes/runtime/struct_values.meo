@@ -1,29 +1,29 @@
 exception CheckFailed {}
-void check(bool v_ok) {
-    if (!v_ok) { throw CheckFailed(); }
+void check(bool okValue) {
+    if (!okValue) { throw CheckFailed(); }
 }
 
-// Primitive and nullable snapshots still require no heap storage.
-bool same(int64 v_x, int64? v_y, float64 v_weight,
-          int64 v_otherX, int64? v_otherY, float64 v_otherWeight) {
-    return v_x == v_otherX && v_y == v_otherY && v_weight == v_otherWeight;
+// Primitive and presence snapshots still require no heap storage.
+bool same(int64 xValue, int64 yValue, float64 weight,
+          int64 otherX, int64 otherY, float64 otherWeight) {
+    return xValue == otherX && yValue == otherY && weight == otherWeight;
 }
 
-int64 shift(int64 v_x) { return v_x + 3; }
+int64 shift(int64 xValue) { return xValue + 3; }
 
 void main() {
-    int64 v_x;
-    int64? v_y;
-    float64 v_weight;
-    check(same(v_x, v_y, v_weight, 0, null, -0.0));
-    v_x = 4;
-    v_y = 0;
-    v_weight = 2.5;
-    int64 v_output = shift(v_x);
-    int64? v_copy = v_y;
-    check(same(v_x, v_copy, v_weight, 4, 0, 2.5));
-    v_copy = null;
-    check(!same(v_output, v_copy, v_weight, v_x, v_y, v_weight));
-    check(v_output == 7 && v_x == 4);
-    check(v_y == 0 && v_copy == null);
+    int64 xValue;
+    int64 yValue;
+    float64 weight;
+    check(same(xValue, yValue, weight, 0, 0, -0.0));
+    xValue = 4;
+    yValue = 0;
+    weight = 2.5;
+    int64 outputValue = shift(xValue);
+    int64 copyValue = yValue;
+    check(same(xValue, copyValue, weight, 4, 0, 2.5));
+    copyValue = 1;
+    check(!same(outputValue, copyValue, weight, xValue, yValue, weight));
+    check(outputValue == 7 && xValue == 4);
+    check(yValue == 0 && copyValue == 1);
 }

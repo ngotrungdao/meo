@@ -1,68 +1,67 @@
-import std.console { print }; exception Missing { string v_message; }
+import std.console { print }; exception Missing { string message; }
 interface Named { string name(); }
 class Animal {}
 class Dog extends Animal implements Named { string name() { return "dog"; } }
 class Pup extends Dog {}
 class Cat extends Animal implements Named { string name() { return "cat"; } }
-class Box { Dog e_dog; }
-T copy<T : value>(T v_item) { return v_item; }
-string read<T : Dog>(T w_item) { return w_item?.name() ?? "expired"; }
-string guard(Animal w_item, string? v_label) {
-    if (!(w_item is Dog)) { return "other"; }
-    if (v_label == null) { throw Missing("missing"); }
-    return copy(v_label) + read(w_item);
+class Box { embed Dog dogChild = new Dog(); }
+T copy<T : value>(T itemValue) { return itemValue; }
+string read<T : Dog>(weak T itemView) { return itemView?.name() ?? "expired"; }
+string guard(weak Animal itemView, bool hasLabelValue, string labelValue) {
+    if (!(itemView is Dog)) { return "other"; }
+    if (!hasLabelValue) { throw Missing("missing"); }
+    return copy(labelValue) + read(itemView);
 }
-string join(Animal w_item, bool v_flag) {
-    if (v_flag) {
-        if ((w_item is Pup) == false) { return "not pup"; }
+string join(weak Animal itemView, bool flagValue) {
+    if (flagValue) {
+        if ((itemView is Pup) == false) { return "not pup"; }
     } else {
-        if (w_item is Dog) {} else { return "not dog"; }
+        if (itemView is Dog) {} else { return "not dog"; }
     }
-    return read(w_item);
+    return read(itemView);
 }
-string shared(Animal w_item, bool v_flag) {
-    if (v_flag) {
-        if (!(w_item is Dog)) { return "other"; }
-    } else if (!(w_item is Cat)) { return "other"; }
-    return w_item?.name() ?? "expired";
+string shared(weak Animal itemView, bool flagValue) {
+    if (flagValue) {
+        if (!(itemView is Dog)) { return "other"; }
+    } else if (!(itemView is Cat)) { return "other"; }
+    return itemView?.name() ?? "expired";
 }
-int64 number(int64? v_n, bool v_flag) {
-    if (v_flag) { v_n ??= 8; }
-    else { if (null == v_n) { return 0; } }
-    if (v_flag) {
-        if (v_n < 0) { v_n = null; return -1; }
+int64 number(bool hasNValue, int64 nValue, bool flagValue) {
+    if (flagValue) { if (!hasNValue) { nValue = 8; hasNValue = true; } }
+    else { if (!hasNValue) { return 0; } }
+    if (flagValue) {
+        if (nValue < 0) { hasNValue = false; return -1; }
     }
-    if (v_n == null) { v_n = null; }
-    return copy(v_n);
+    if (!hasNValue) { hasNValue = false; }
+    return copy(nValue);
 }
-string relay(string? v_name) {
+string relay(bool hasNameValue, string nameValue) {
     try { throw Missing("retry"); }
-    catch (Missing v_error) {
-        if (v_name == null) { rethrow; }
-        return copy(v_name);
+    catch (Missing errorValue) {
+        if (!hasNameValue) { rethrow; }
+        return copy(nameValue);
     }
 }
 void main() {
-    Pup s_pup = new Pup();
-    Pup w_pup = s_pup;
-    Cat s_cat = new Cat();
-    Cat w_cat = s_cat;
-    print(guard(w_pup, `id:${7}`));
-    print(guard(w_cat, null));
-    try { print(guard(w_pup, null)); } catch (Missing v_e) { print(v_e.v_message); }
-    print(join(w_pup, true));
-    print(join(w_pup, false));
-    print(shared(w_cat, false));
-    print(number(null, true));
-    print(number(4, false));
-    print(number(-4, true));
-    print(relay("ok"));
-    try { print(relay(null)); } catch (Missing v_retry) { print(v_retry.v_message); }
-    Box s_box = new Box();
-    s_box.e_dog = new Dog();
-    Animal w_pet = s_box.e_dog;
-    if (!(w_pet is Dog)) { return; }
-    if (false) { w_pet = s_cat; }
-    s_box.e_dog = null;
-    print(read(w_pet));
+    own Pup pupOwner = new Pup();
+    weak Pup pupView = &pupOwner;
+    own Cat catOwner = new Cat();
+    weak Cat catView = &catOwner;
+    print(guard(pupView, true, `id:${7}`));
+    print(guard(catView, false, ""));
+    try { print(guard(pupView, false, "")); } catch (Missing e) { print(e.message); }
+    print(join(pupView, true));
+    print(join(pupView, false));
+    print(shared(catView, false));
+    print(number(false, 0, true));
+    print(number(true, 4, false));
+    print(number(true, -4, true));
+    print(relay(true, "ok"));
+    try { print(relay(false, "")); } catch (Missing retryValue) { print(retryValue.message); }
+    own Box boxOwner = new Box();
+    weak Animal petView = &boxOwner.dogChild;
+    if (!(petView is Dog)) { return; }
+    if (false) { petView = &catOwner; }
+    boxOwner.dogChild = new Dog();
+    print(read(petView));
 }

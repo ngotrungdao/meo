@@ -1,17 +1,17 @@
 import std.console { print };
 class Item {
-    string v_name;
+    string name;
 
-    constructor(string v_name) {
-        this.v_name = v_name;
+    constructor(string name) {
+        this.name = name;
     }
 }
 
 void main() {
-    List<embed Item> s_items = new List<embed Item>();
-    s_items.add(new Item("Bình"));
-    Item w_old = s_items[0];
-    s_items.replaceAt(0, new Item("An"));
-    print(w_old == null);
-    print(s_items[0]?.v_name ?? "");
+    own List<embed Item> items = new List<embed Item>();
+    items.add(new Item("Bình"));
+    weak Item old = &items[0];
+    items.replaceAt(0, new Item("An"));
+    print(old == null);
+    print(items[0]?.name ?? "");
 }

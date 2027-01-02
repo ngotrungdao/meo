@@ -1,35 +1,35 @@
 import std.console { print };
-interface Picker { T pick<T : value>(T v_a, T v_b); }
+interface Picker { T pick<T : value>(T aValue, T bValue); }
 class Base implements Picker {
-    virtual T pick<T : value>(T v_a, T v_b) { return v_a; }
+    virtual T pick<T : value>(T aValue, T bValue) { return aValue; }
 }
 class Child extends Base {
-    override U pick<U : value>(U v_a, U v_b) { return v_b; }
+    override U pick<U : value>(U aValue, U bValue) { return bValue; }
 }
 class Leaf extends Child {}
-abstract class Reader { abstract T read<T : value>(T v_item); }
+abstract class Reader { abstract T read<T : value>(T itemValue); }
 class Concrete extends Reader {
-    override U read<U : value>(U v_item) { return v_item; }
+    override U read<U : value>(U itemValue) { return itemValue; }
 }
 class Container<T : object> {
-    virtual U pick<U : integer>(U v_a, U v_b) { return v_a; }
+    virtual U pick<U : integer>(U aValue, U bValue) { return aValue; }
 }
 class Special extends Container<Leaf> {
-    override U pick<U : numeric>(U v_a, U v_b) { return v_b; }
+    override U pick<U : numeric>(U aValue, U bValue) { return bValue; }
 }
 void main() {
-    Special s_special = new Special();
-    Container<Leaf> w_container = s_special;
-    print(w_container?.pick(5, 6) ?? 0);
-    Base s_base = new Base();
-    Leaf s_leaf = new Leaf();
-    Base w_base = s_leaf;
-    Picker w_picker = s_leaf;
-    Concrete s_reader = new Concrete();
-    Reader w_reader = s_reader;
-    print(s_base.pick(1, 2));
-    print(w_base?.pick(1, 2) ?? 0);
-    print(w_base?.pick<string>("first", "second") ?? "");
-    print(w_picker?.pick(3, 4) ?? 0);
-    print(w_reader?.read<string>("ok") ?? "");
+    own Special special = new Special();
+    weak Container<Leaf> containerView = &special;
+    print(containerView?.pick(5, 6) ?? 0);
+    own Base baseOwner = new Base();
+    own Leaf leafOwner = new Leaf();
+    weak Base baseView = &leafOwner;
+    weak Picker picker = &leafOwner;
+    own Concrete readerOwner = new Concrete();
+    weak Reader reader = &readerOwner;
+    print(baseOwner.pick(1, 2));
+    print(baseView?.pick(1, 2) ?? 0);
+    print(baseView?.pick<string>("first", "second") ?? "");
+    print(picker?.pick(3, 4) ?? 0);
+    print(reader?.read<string>("ok") ?? "");
 }

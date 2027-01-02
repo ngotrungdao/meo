@@ -1,0 +1,248 @@
+{
+  "fixtures": [
+    {
+      "prefix": "module access;\nimport std.console { print };\nclass Report { int64 physicGrade = 42; }\nclass Student { embed Report report; constructor() { this.report = new Report(); } }\nclass Person { embed Student student = new Student(); embed List<embed Student> students = new List<embed Student>(); }\nvoid show(weak Student child) { print(child?.report?.physicGrade ?? -1); }\nvoid main() {\n    own Person person = new Person();\n    person.student = new Student();\n    person.students = new List<embed Student>();\n    person.students?.add(new Student());\n    weak Person parent = &person;\n    weak Student student = &person.student;\n",
+      "suffix": "\n}\n",
+      "cases": [
+        {
+          "id": 1,
+          "body": "print(person.student.report.physicGrade);",
+          "accepted": false
+        },
+        {
+          "id": 2,
+          "body": "int64 grade = person.student?.report?.physicGrade;",
+          "accepted": false
+        },
+        {
+          "id": 3,
+          "body": "int64 grade = person.student?.report?.physicGrade ?? -1;",
+          "accepted": true
+        },
+        {
+          "id": 4,
+          "body": "show(person.student);",
+          "accepted": false
+        },
+        {
+          "id": 5,
+          "body": "show(&person.student);",
+          "accepted": true
+        },
+        {
+          "id": 6,
+          "body": "show(parent?.student);",
+          "accepted": true
+        },
+        {
+          "id": 7,
+          "body": "show(&parent?.student);",
+          "accepted": false,
+          "repair": "show(parent?.student);"
+        },
+        {
+          "id": 8,
+          "body": "weak Report report = student?.report;",
+          "accepted": true
+        },
+        {
+          "id": 9,
+          "body": "weak Report report = &student?.report;",
+          "accepted": false,
+          "repair": "weak Report report = student?.report;"
+        },
+        {
+          "id": 10,
+          "body": "show(person.students[0]);",
+          "accepted": false
+        },
+        {
+          "id": 11,
+          "body": "show(person.students?.[0]);",
+          "accepted": true
+        },
+        {
+          "id": 12,
+          "body": "show(&person.students?.[0]);",
+          "accepted": false
+        },
+        {
+          "id": 13,
+          "body": "weak Report report = &person.students?.[0]?.report;",
+          "accepted": false,
+          "repair": "weak Report report = person.students?.[0]?.report;"
+        },
+        {
+          "id": 14,
+          "body": "print(person.students?.[0]?.report?.physicGrade ?? -1);",
+          "accepted": true,
+          "stdout": "42"
+        },
+        {
+          "id": 15,
+          "body": "print(person.students?[0]?.report?.physicGrade ?? -1);",
+          "accepted": false
+        },
+        {
+          "id": 16,
+          "body": "own List<embed Student> items = new List<embed Student>(); show(&items[0]);",
+          "accepted": true
+        },
+        {
+          "id": 17,
+          "body": "own List<embed Student> items = new List<embed Student>(); show(items[0]);",
+          "accepted": false,
+          "repair": "own List<embed Student> items = new List<embed Student>(); show(&items[0]);"
+        },
+        {
+          "id": 18,
+          "body": "weak List<embed Student> empty = &person.students; person.students = new List<embed Student>(); show(empty?.[123]); person.student = new Student(); print(student?.report?.physicGrade ?? -1);",
+          "accepted": true,
+          "stdout": "-1\n-1"
+        },
+        {
+          "id": 19,
+          "body": "show(person.students?.[999]);",
+          "accepted": true,
+          "runtime_error": "MEO list index out of bounds"
+        }
+      ]
+    },
+    {
+      "prefix": "module access;\nimport std.console { print };\nclass Report { int64 physicGrade = 42; }\nclass Student { embed Report report; constructor() { this.report = new Report(); } }\nclass Person { embed Student student = new Student(); embed List<embed Student> students = new List<embed Student>(); }\nvoid show(weak Student child) { print(child?.report?.physicGrade ?? -1); }\nvoid main() {\n    own Person person = new Person();\n    person.student = new Student();\n    person.students = new List<embed Student>();\n    person.students?.add(new Student());\n    weak Person parent = &person;\n    weak Student student = &person.student;\n",
+      "suffix": "\n}\n",
+      "cases": [
+        {
+          "id": 20,
+          "body": "own List<embed Student> items = new List<embed Student>(); print(items[0].report?.physicGrade ?? 0);",
+          "accepted": false
+        },
+        {
+          "id": 21,
+          "body": "own List<embed Student> items = new List<embed Student>(); weak Report r = items[0]?.report;",
+          "accepted": true
+        },
+        {
+          "id": 22,
+          "body": "own List<weak Student> watchers = new List<weak Student>(); watchers.add(&person.student); show(watchers[0]);",
+          "accepted": true
+        },
+        {
+          "id": 23,
+          "body": "own Map<int64, embed Student> map = new Map<int64, embed Student>(); show(map[1]);",
+          "accepted": false,
+          "repair": "own Map<int64, embed Student> map = new Map<int64, embed Student>(); show(&map[1]);",
+          "stdout": "-1"
+        },
+        {
+          "id": 24,
+          "body": "own Map<int64, embed Student> map = new Map<int64, embed Student>(); show(&map[1]);",
+          "accepted": true
+        },
+        {
+          "id": 25,
+          "body": "own Map<int64, int64> map = new Map<int64, int64>(); int64 score = map[1];",
+          "accepted": false
+        },
+        {
+          "id": 26,
+          "body": "weak Report old = person.student?.report; person.student?.report = new Report(); print(old?.physicGrade ?? -1);",
+          "accepted": true,
+          "stdout": "-1"
+        },
+        {
+          "id": 27,
+          "body": "student?.report = new Report(); print(student?.report?.physicGrade ?? -1);",
+          "accepted": true
+        },
+        {
+          "id": 28,
+          "body": "weak Report r = &parent?.student?.report;",
+          "accepted": false,
+          "repair": "weak Report r = parent?.student?.report;"
+        },
+        {
+          "id": 29,
+          "body": "weak List<embed Student> roster = parent?.students;",
+          "accepted": true
+        },
+        {
+          "id": 30,
+          "body": "weak List<embed Student> roster = &parent?.students;",
+          "accepted": false,
+          "repair": "weak List<embed Student> roster = parent?.students;"
+        },
+        {
+          "id": 31,
+          "body": "weak Report r = &student;",
+          "accepted": false
+        },
+        {
+          "id": 32,
+          "body": "weak Student observer = person.students?.[0]; observer?.report?.physicGrade = 99; print(observer?.report?.physicGrade ?? -1);",
+          "accepted": true,
+          "stdout": "99"
+        }
+      ]
+    },
+    {
+      "prefix": "module access;\nimport std.console { print };\nclass Report { int64 physicGrade = 42; }\nclass Student { embed Report report; constructor() { this.report = new Report(); } }\nclass Person { embed Student student = new Student(); embed List<embed Student> students = new List<embed Student>(); }\nvoid show(weak Student child) { print(child?.report?.physicGrade ?? -1); }\nclass School { embed List<embed Person> classes = new List<embed Person>(); }\nweak T first<T : object>(weak List<embed T> items) { return items?.[0]; }\nclass Roster indexed { weak Student get(int64 i) { return null; } }\nvoid main() {\n    own School school = new School();\n    own Roster roster = new Roster();\n    own Person person = new Person();\n    person.student = new Student();\n    person.students = new List<embed Student>();\n    person.students?.add(new Student());\n    weak Person parent = &person;\n    weak Student student = &person.student;\n",
+      "suffix": "\n}\n",
+      "cases": [
+        {
+          "id": 33,
+          "body": "weak List<embed Person> old = &school.classes; school.classes = new List<embed Person>(); int64 grade = old?.[0]?.students?.[2]?.report?.physicGrade ?? -1; print(grade);",
+          "accepted": true,
+          "stdout": "-1"
+        },
+        {
+          "id": 34,
+          "body": "int64 grade = school.classes[0].students[2].report.physicGrade;",
+          "accepted": false
+        },
+        {
+          "id": 35,
+          "body": "show(first(&person.students));",
+          "accepted": true,
+          "stdout": "42"
+        },
+        {
+          "id": 36,
+          "body": "show(first<Student>(&person.students));",
+          "accepted": true
+        },
+        {
+          "id": 37,
+          "body": "show(roster[0]);",
+          "accepted": true,
+          "stdout": "-1"
+        },
+        {
+          "id": 38,
+          "body": "show(&roster[0]);",
+          "accepted": false
+        },
+        {
+          "id": 39,
+          "body": "weak Report r = &student?.report; student?.report = new Report(); print(r == null); print(student?.report?.physicGrade ?? -1);",
+          "accepted": false,
+          "repair": "weak Report r = student?.report; student?.report = new Report(); print(r == null); print(student?.report?.physicGrade ?? -1);",
+          "stdout": "true\n42"
+        },
+        {
+          "id": 40,
+          "body": "weak Student saved = person.students?.[0]; person.students?.replaceAt(0, new Student()); print(saved == null);",
+          "accepted": true,
+          "stdout": "true"
+        },
+        {
+          "id": 41,
+          "body": "weak Report r = &person.student?.report; person.student = new Student(); print(r == null);",
+          "accepted": false,
+          "repair": "weak Report r = person.student?.report; person.student = new Student(); print(r == null);",
+          "stdout": "true"
+        }
+      ]
+    }
+  ]
+}

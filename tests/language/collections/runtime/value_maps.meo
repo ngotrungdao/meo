@@ -1,72 +1,74 @@
 import std.console { print };
 class Point {
-    int64 v_x;
-    bool v_mark;
-    constructor(int64 v_x, bool v_mark) {
-        this.v_x = v_x;
-        this.v_mark = v_mark;
+    int64 xValue;
+    bool mark;
+    constructor(int64 xValue, bool mark) {
+        this.xValue = xValue;
+        this.mark = mark;
     }
 }
-class Box { Map<string, string?> e_names; }
+class Box { embed Map<string, string> names = new Map<string, string>(); }
 
-string clear_map(Box w_box) {
-    w_box?.e_names = null;
+string clear_map(weak Box boxView) {
+    boxView?.names = new Map<string, string>();
     return "discarded:" + "value";
 }
 
-string replace_removed(Map<string, string?> w_names) {
-    w_names?.remove("reinsert");
+string replace_removed(weak Map<string, string> namesView) {
+    namesView?.remove("reinsert");
     return "new:" + "value";
 }
 
 void main() {
-    Map<string, string?> s_names = new Map<string, string?>();
-    Map<string, string?> w_ref_names = s_names;
-    print(s_names["missing"] == null && s_names.isEmpty());
-    string v_key = "dynamic:" + "key";
-    s_names.insert(v_key, "first:" + "value");
-    s_names.insert("null", null);
-    s_names["another"] = "second:" + "value";
-    v_key = "reassigned";
-    print(s_names.containsKey("dynamic:key") && s_names.containsKey("null"));
-    print(s_names["null"] == null && s_names.count() == 3);
-    string v_saved = s_names["dynamic:key"] ?? "";
-    s_names["dynamic:key"] = "third:" + "value";
-    print(v_saved == "first:value" && s_names["dynamic:key"] == "third:value");
-    s_names.remove("null");
-    s_names["null"] = null;
-    string v_order = "";
-    for (string v_name in s_names) {
-        v_order = v_order + "|" + v_name;
-        s_names[v_name] = s_names[v_name];
+    own Map<string, string> namesOwner = new Map<string, string>();
+    weak Map<string, string> ref_names = &namesOwner;
+    print(!namesOwner.containsKey("missing") && namesOwner.isEmpty());
+    string keyValue = "dynamic:" + "key";
+    namesOwner.insert(keyValue, "first:" + "value");
+    namesOwner.insert("null", "");
+    namesOwner["another"] = "second:" + "value";
+    keyValue = "reassigned";
+    print(namesOwner.containsKey("dynamic:key") && namesOwner.containsKey("null"));
+    print((namesOwner["null"] ?? "missing") == "" && namesOwner.count() == 3);
+    string savedValue = namesOwner["dynamic:key"] ?? "";
+    namesOwner["dynamic:key"] = "third:" + "value";
+    print(savedValue == "first:value" && (namesOwner["dynamic:key"] ?? throw MissingResult()) == "third:value");
+    namesOwner.remove("null");
+    namesOwner["null"] = "";
+    string order = "";
+    for (string nameValue in namesOwner) {
+        order = order + "|" + nameValue;
+        namesOwner[nameValue] = namesOwner[nameValue] ?? "missing";
     }
-    print(v_order == "|dynamic:key|another|null");
-    print(s_names.remove("missing") == false && s_names.remove("another"));
-    s_names["reinsert"] = "initial";
-    s_names["reinsert"] = replace_removed(w_ref_names);
-    print(s_names["reinsert"] == "new:value" && s_names.count() == 3);
-    s_names.clear();
-    print(s_names.isEmpty() && v_saved == "first:value");
+    print(order == "|dynamic:key|another|null");
+    print(namesOwner.remove("missing") == false && namesOwner.remove("another"));
+    namesOwner["reinsert"] = "initial";
+    namesOwner["reinsert"] = replace_removed(ref_names);
+    print((namesOwner["reinsert"] ?? throw MissingResult()) == "new:value" && namesOwner.count() == 3);
+    namesOwner.clear();
+    print(namesOwner.isEmpty() && savedValue == "first:value");
 
-    Map<string, int64> s_points = new Map<string, int64>();
-    Point s_point = new Point(7, true);
-    s_points[`${s_point.v_x}:${s_point.v_mark}`] = 14;
-    s_point.v_x = 9;
-    s_points[`${s_point.v_x}:${s_point.v_mark}`] = 18;
-    print((s_points["7:true"] ?? 0) == 14 && (s_points["9:true"] ?? 0) == 18);
-    print(s_points[`${s_point.v_x}:${s_point.v_mark}`] == 18 && s_points["7:false"] == null);
+    own Map<string, int64> points = new Map<string, int64>();
+    own Point pointOwner = new Point(7, true);
+    points[`${pointOwner.xValue}:${pointOwner.mark}`] = 14;
+    pointOwner.xValue = 9;
+    points[`${pointOwner.xValue}:${pointOwner.mark}`] = 18;
+    print((points["7:true"] ?? 0) == 14 && (points["9:true"] ?? 0) == 18);
+    print((points[`${pointOwner.xValue}:${pointOwner.mark}`] ?? throw MissingResult()) == 18 && !points.containsKey("7:false"));
 
-    Map<bool, embed Point> s_positions = new Map<bool, embed Point>();
-    s_positions.insert(true, new Point(5, true));
-    Point w_position = s_positions[true];
-    print(w_position?.v_x == 5 && (w_position?.v_mark ?? false) && s_positions[false] == null);
+    own Map<bool, embed Point> positions = new Map<bool, embed Point>();
+    positions.insert(true, new Point(5, true));
+    weak Point positionView = &positions[true];
+    print((positionView?.xValue ?? throw MissingResult()) == 5 && (positionView?.mark ?? false) && positions[false] == null);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    print(s_box.e_names?.containsKey("key") == null);
-    s_box.e_names = new Map<string, string?>();
-    Map<string, string?> w_names = s_box.e_names;
-    w_names?.["key"] = "old:" + "value";
-    w_names?.["key"] = clear_map(w_ref_box);
-    print(w_names == null && w_names?.["key"] == null);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    print(!(boxOwner.names?.containsKey("key") ?? true));
+    boxOwner.names = new Map<string, string>();
+    weak Map<string, string> namesView = &boxOwner.names;
+    namesView?.["key"] = "old:" + "value";
+    namesView?.["key"] = clear_map(ref_box);
+    print(namesView == null && (namesView?.["key"] ?? "missing") == "missing");
 }
+
+exception MissingResult {}

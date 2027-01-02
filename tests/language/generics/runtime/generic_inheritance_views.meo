@@ -1,49 +1,51 @@
 import std.console { print }; interface Tag<K : value, V : value> {
-    U echo<U : integer>(U v_x);
+    U echo<U : integer>(U xValue);
 }
 class Root<K : value> implements Tag<K, string> {
-    U echo<U : numeric>(U v_x) { return v_x; }
+    U echo<U : numeric>(U xValue) { return xValue; }
 }
 class Branch<K : value> extends Root<K> implements Tag<string, int64> {}
 class Leaf extends Branch<int64> {}
-bool fixed<T : value>(Tag<int64, T> w_view) { return w_view?.echo(7) == 7; }
-T select<T : value, U : value>(Tag<T, U> w_view, T v_key) { return v_key; }
-bool base<T : value>(Root<T> w_base) { return w_base != null; }
+bool fixed<T : value>(weak Tag<int64, T> viewData) { return (viewData?.echo(7) ?? throw MissingResult()) == 7; }
+T select<T : value, U : value>(weak Tag<T, U> viewData, T keyValue) { return keyValue; }
+bool base<T : value>(weak Root<T> baseView) { return baseView != null; }
 interface Verify {
-    bool check<T : Branch<K>, K : value>(T w_x, K v_key);
+    bool check<T : Branch<K>, K : value>(weak T xView, K keyValue);
 }
 class Parent {
-    bool check<T : Tag<K, string>, K : value>(T w_x, K v_key) { return w_x != null; }
+    bool check<T : Tag<K, string>, K : value>(weak T xView, K keyValue) { return xView != null; }
 }
 class VerifyLeaf extends Parent implements Verify {}
-bool source<T : value>(Tag<T, T> w_view) { return w_view != null; }
+bool source<T : value>(weak Tag<T, T> viewData) { return viewData != null; }
 class Same extends Leaf implements Tag<bool, bool> {}
-bool retry<A : value, B : value>(Tag<A, B> w_left, Tag<int64, A> w_right) {
-    return w_left != null;
+bool retry<A : value, B : value>(weak Tag<A, B> leftView, weak Tag<int64, A> rightView) {
+    return leftView != null;
 }
-T expected<T : value, U : value>(Tag<T, U> w_src) {
-    T v_answer;
-    return v_answer;
+T expected<T : value, U : value>(weak Tag<T, U> srcView) {
+    T answerValue;
+    return answerValue;
 }
 void main() {
-    Leaf s_leaf = new Leaf();
-    Leaf w_leaf = s_leaf;
-    print(fixed(w_leaf));
-    print(retry(w_leaf, w_leaf));
-    int64 v_result = expected(w_leaf);
-    print(v_result);
-    print(select(w_leaf, "key"));
-    print(base(w_leaf));
-    VerifyLeaf s_verify = new VerifyLeaf();
-    Verify w_verify = s_verify;
-    print(w_verify?.check(w_leaf, 1) ?? false);
-    Same s_same = new Same();
-    Same w_same = s_same;
-    print(source(w_same));
-    Tag<int64, string> w_first = s_leaf;
-    Tag<string, int64> w_second = w_first as? Tag<string, int64>;
-    print(w_second?.echo(9) ?? 0);
-    print((w_first as? Tag<int64, int64>) == null);
-    print((w_second as? Root<int64>) != null);
-    print((w_second as? Root<string>) == null);
+    own Leaf leafOwner = new Leaf();
+    weak Leaf leafView = &leafOwner;
+    print(fixed(leafView));
+    print(retry(leafView, leafView));
+    int64 resultValue = expected(leafView);
+    print(resultValue);
+    print(select(leafView, "key"));
+    print(base(leafView));
+    own VerifyLeaf verify = new VerifyLeaf();
+    weak Verify verifyView = &verify;
+    print(verifyView?.check(leafView, 1) ?? false);
+    own Same sameOwner = new Same();
+    weak Same same = &sameOwner;
+    print(source(same));
+    weak Tag<int64, string> firstView = &leafOwner;
+    weak Tag<string, int64> secondView = firstView as? Tag<string, int64>;
+    print(secondView?.echo(9) ?? 0);
+    print((firstView as? Tag<int64, int64>) == null);
+    print((secondView as? Root<int64>) != null);
+    print((secondView as? Root<string>) == null);
 }
+
+exception MissingResult {}

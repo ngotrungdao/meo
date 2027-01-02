@@ -61,14 +61,14 @@ def main():
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { fs.rename("test\\source.txt", "test\\existing.txt"); }
-    catch (fs.FileError v_exists) { print(v_exists.v_operation); }
+    catch (fs.FileError existsValue) { print(existsValue.operationValue); }
     print(fs.exists("test\\source.txt"));
-    NativeBuffer s_bytes = new NativeBuffer(4);
-    NativeBuffer w_bytes = s_bytes;
-    fs.readAt("test\\existing.txt", w_bytes, 0);
-    print(s_bytes[0] == 107);
+    own NativeBuffer bytesOwner = new NativeBuffer(4);
+    weak NativeBuffer bytesView = bytesOwner;
+    fs.readAt("test\\existing.txt", bytesView, 0);
+    print(bytesOwner[0] == 107);
     try { fs.removeDirectory("test"); }
-    catch (fs.FileError v_nonempty) { print(v_nonempty.v_operation); }
+    catch (fs.FileError nonempty) { print(nonempty.operationValue); }
     fs.rename("test\\source.txt", "test\\moved.txt");
     print(fs.exists("test\\moved.txt"));
     fs.removeFile("test\\moved.txt");
@@ -76,7 +76,7 @@ void main() {
     fs.removeDirectory("test");
     print(fs.exists("test"));
     try { fs.removeFile("test\\missing.txt"); }
-    catch (fs.FileError v_missing) { print(v_missing.v_operation); }
+    catch (fs.FileError missingValue) { print(missingValue.operationValue); }
 }
 """)
         expected = "rename\ntrue\ntrue\nrmdir\ntrue\nfalse\nremove"
@@ -90,11 +90,11 @@ void main() {
 module app; import std.console { print }; import std.filesystem as fs;
 void main() {
     try { fs.removeFile("test\\source.txt"); }
-    catch (fs.FileError v_remove) { print(v_remove.v_operation); print(v_remove.v_code); }
+    catch (fs.FileError remove) { print(remove.operationValue); print(remove.codeValue); }
     try { fs.removeDirectory("test"); }
-    catch (fs.FileError v_directory) { print(v_directory.v_operation); print(v_directory.v_code); }
+    catch (fs.FileError directoryValue) { print(directoryValue.operationValue); print(directoryValue.codeValue); }
     try { fs.rename("test\\existing.txt", "test\\new.txt"); }
-    catch (fs.FileError v_rename) { print(v_rename.v_operation); print(v_rename.v_code); }
+    catch (fs.FileError renameValue) { print(renameValue.operationValue); print(renameValue.codeValue); }
 }
 """)
         for fault, expected in (

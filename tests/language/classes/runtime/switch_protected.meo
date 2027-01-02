@@ -2,54 +2,54 @@ import std.console { print };
 exception Stop {}
 void touch() {}
 class Node {
-    int64 v_number;
-    int64 read(int64 v_case, bool v_stop) {
-        int64 v_count = 0;
-        switch (v_case) {
+    int64 numberValue;
+    int64 read(int64 caseValue, bool stopValue) {
+        int64 countValue = 0;
+        switch (caseValue) {
             case 0:
                 try { break; }
-                finally { v_count = v_count + 1; }
+                finally { countValue = countValue + 1; }
             case 1:
                 try {
                     try { break; }
-                    finally { v_count = v_count + 2; }
-                } finally { v_count = v_count + 3; }
+                    finally { countValue = countValue + 2; }
+                } finally { countValue = countValue + 3; }
             case 2:
                 try { throw Stop(); }
-                catch (Stop v_error) { break; }
-                finally { v_count = v_count + 4; }
+                catch (Stop errorValue) { break; }
+                finally { countValue = countValue + 4; }
             case 3:
                 try {
-                    if (v_stop) { break; }
+                    if (stopValue) { break; }
                     touch();
                     return -1;
-                } finally { v_count = v_count + 6; }
+                } finally { countValue = countValue + 6; }
             case 5:
                 try {
-                    if (v_stop) { break; }
-                    v_count = 8;
-                } finally { v_count = v_count + 1; }
+                    if (stopValue) { break; }
+                    countValue = 8;
+                } finally { countValue = countValue + 1; }
             default:
                 try { break; }
                 finally {
-                    if (v_stop) { touch(); throw Stop(); }
-                    v_count = v_count + 7;
+                    if (stopValue) { touch(); throw Stop(); }
+                    countValue = countValue + 7;
                 }
         }
-        int64 v_live = this?.v_number;
-        return v_live + v_count;
+        int64 live = this?.numberValue;
+        return live + countValue;
     }
 }
 void main() {
-    Node s_node = new Node();
-    s_node.v_number = 10;
-    print(s_node.read(0, false));
-    print(s_node.read(1, false));
-    print(s_node.read(2, false));
-    print(s_node.read(3, true));
-    print(s_node.read(3, false));
-    print(s_node.read(5, true));
-    print(s_node.read(5, false));
-    print(s_node.read(4, false));
-    try { s_node.read(4, true); } catch (Stop v_error) { print("caught"); }
+    own Node nodeOwner = new Node();
+    nodeOwner.numberValue = 10;
+    print(nodeOwner.read(0, false));
+    print(nodeOwner.read(1, false));
+    print(nodeOwner.read(2, false));
+    print(nodeOwner.read(3, true));
+    print(nodeOwner.read(3, false));
+    print(nodeOwner.read(5, true));
+    print(nodeOwner.read(5, false));
+    print(nodeOwner.read(4, false));
+    try { nodeOwner.read(4, true); } catch (Stop errorValue) { print("caught"); }
 }

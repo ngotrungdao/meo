@@ -1,6 +1,10 @@
 alias Reader = string Function();
-string read(string v_text) { return v_text; }
+string read(string textValue2) { return textValue2; }
 void main() {
-    string? v_text = "ok";
-    if (v_text != null) { Isolate<string> s_job = isolate { return read(v_text); }; }
+    string captured = "ok";
+    own Isolate<string> job = isolate {
+        own Map<int64,string> inputs = new Map<int64,string>();
+        inputs[0] = captured;
+        return read(inputs[0]);
+    };
 }

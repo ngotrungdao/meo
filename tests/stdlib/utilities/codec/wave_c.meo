@@ -8,119 +8,123 @@ import std.console { print };
 
 exception Failed {}
 // The first digit is the sort key. Equal keys retain label order.
-string row(int64 v_key, string v_label) { return `${v_key}${v_label}`; }
-int64 key(string v_row) { return v_row.slice(0, 1).parseInt64(); }
-int64 compare(string v_x, string v_y) { return key(v_x) - key(v_y); }
-int64 reject(string v_a, string v_b) {
-    if (key(v_b) == 3) { throw Failed(); }
-    return compare(v_a, v_b);
+string row(int64 keyValue, string labelValue) { return `${keyValue}${labelValue}`; }
+int64 key(string rowValue) { return rowValue.slice(0, 1).parseInt64(); }
+int64 compare(string xValue, string yValue) { return key(xValue) - key(yValue); }
+int64 reject(string aValue, string bValue) {
+    if (key(bValue) == 3) { throw Failed(); }
+    return compare(aValue, bValue);
 }
-bool small(string v_item) { return key(v_item) == 1; }
-string label(string v_item) { return v_item.slice(1, v_item.codePointCount()); }
-string rejectLabel(string v_item) {
-    if (key(v_item) == 3) { throw Failed(); }
-    return v_item.slice(1, v_item.codePointCount());
+bool small(string itemValue) { return key(itemValue) == 1; }
+string label(string itemValue) { return itemValue.slice(1, itemValue.codePointCount()); }
+string rejectLabel(string itemValue) {
+    if (key(itemValue) == 3) { throw Failed(); }
+    return itemValue.slice(1, itemValue.codePointCount());
 }
 void algorithms() {
-    List<string> s_rows = new List<string>();
-    List<string> w_rows = s_rows;
-    List<string> s_out = new List<string>();
-    List<string> w_out = s_out;
-    s_out.add("before");
-    order.sort(w_rows, compare);
-    s_rows.add(row(2, "a"));
-    s_rows.add(row(1, "b"));
-    s_rows.add(row(2, "c"));
-    s_rows.add(row(3, "d"));
-    bool v_threw = false;
-    try { order.sort(w_rows, reject); }
-    catch (Failed v_e) { v_threw = true; }
-    testing.check(v_threw, "comparator");
-    testing.equalText("a", label(s_rows[0]));
-    try { order.transform(w_rows, w_out, rejectLabel); }
-    catch (Failed v_error) { testing.equal(1, s_out.count()); }
-    order.sort(w_rows, compare);
-    testing.equal(1, order.search(w_rows, row(2, ""), compare));
-    testing.equal(-1, order.search(w_rows, row(9, ""), compare));
-    testing.check(order.any(w_rows, small) && !order.all(w_rows, small), "predicate");
-    order.transform(w_rows, w_out, label);
-    testing.equal(5, s_out.count());
-    testing.equalText("a", s_out[2]);
-    testing.equalText("c", s_out[3]);
-    order.reverse(w_rows);
-    testing.equal(3, order.find(w_rows, small));
+    own List<string> rowsOwner = new List<string>();
+    weak List<string> rowsView = &rowsOwner;
+    own List<string> outOwner = new List<string>();
+    weak List<string> outView = &outOwner;
+    outOwner.add("before");
+    order.sort(rowsView, compare);
+    rowsOwner.add(row(2, "a"));
+    rowsOwner.add(row(1, "b"));
+    rowsOwner.add(row(2, "c"));
+    rowsOwner.add(row(3, "d"));
+    bool threw = false;
+    try { order.sort(rowsView, reject); }
+    catch (Failed e) { threw = true; }
+    testing.check(threw, "comparator");
+    testing.equalText("a", label(rowsOwner[0]));
+    try { order.transform(rowsView, outView, rejectLabel); }
+    catch (Failed errorValue) { testing.equal(1, outOwner.count()); }
+    order.sort(rowsView, compare);
+    testing.equal(1, order.search(rowsView, row(2, ""), compare));
+    testing.equal(-1, order.search(rowsView, row(9, ""), compare));
+    testing.check(order.any(rowsView, small) && !order.all(rowsView, small), "predicate");
+    order.transform(rowsView, outView, label);
+    testing.equal(5, outOwner.count());
+    testing.equalText("a", outOwner[2]);
+    testing.equalText("c", outOwner[3]);
+    order.reverse(rowsView);
+    testing.equal(3, order.find(rowsView, small));
 }
 
 void buffering() {
-    io.Buffer s_in = new io.Buffer(6);
-    io.Buffer s_out = new io.Buffer(4);
-    io.Buffer w_out = s_out;
-    NativeBuffer s_bytes = new NativeBuffer(8);
-    NativeBuffer w_bytes = s_bytes;
-    text.encodeUtf8("a\né\r\nx", w_bytes, 0);
-    s_in.writeAll(w_bytes, 0, 3);
-    testing.equalText("a", s_in.readLine(false) ?? "missing");
-    testing.check(s_in.readLine(false) == null, "split utf8");
-    s_in.writeAll(w_bytes, 3, 4);
-    testing.equalText("é", s_in.readLine(false) ?? "missing");
-    try { s_in.readExact(w_bytes, 0, 2); throw Failed(); } catch (io.StreamError v_short) {}
-    testing.equal(97, s_bytes[0]);
-    try { s_in.writeAll(w_bytes, 0, 6); throw Failed(); } catch (io.StreamError v_full) {}
-    testing.equal(1, s_in.count());
-    s_in.copyTo(w_out, 1);
-    testing.equalText("x", s_out.readLine(true) ?? "");
-    s_out.writeAll(w_bytes, 0, 2);
-    s_out.readExact(w_bytes, 2, 2);
-    testing.equal(97, s_bytes[2]);
-    testing.equal(10, s_bytes[3]);
-    testing.equal(0, s_out.count());
+    own io.Buffer inOwner = new io.Buffer(6);
+    own io.Buffer outOwner = new io.Buffer(4);
+    weak io.Buffer outView = &outOwner;
+    own NativeBuffer bytesOwner = new NativeBuffer(8);
+    weak NativeBuffer bytesView = bytesOwner;
+    text.encodeUtf8("a\né\r\nx", bytesView, 0);
+    inOwner.writeAll(bytesView, 0, 3);
+    testing.check(inOwner.readLine(false), "complete line");
+    testing.equalText("a", inOwner.readText());
+    testing.check(!inOwner.readLine(false), "split utf8");
+    inOwner.writeAll(bytesView, 3, 4);
+    testing.check(inOwner.readLine(false), "complete line");
+    testing.equalText("é", inOwner.readText());
+    try { inOwner.readExact(bytesView, 0, 2); throw Failed(); } catch (io.StreamError shortValue) {}
+    testing.equal(97, bytesOwner[0]);
+    try { inOwner.writeAll(bytesView, 0, 6); throw Failed(); } catch (io.StreamError full) {}
+    testing.equal(1, inOwner.count());
+    inOwner.copyTo(outView, 1);
+    testing.check(outOwner.readLine(true), "complete line");
+    testing.equalText("x", outOwner.readText());
+    outOwner.writeAll(bytesView, 0, 2);
+    outOwner.readExact(bytesView, 2, 2);
+    testing.equal(97, bytesOwner[2]);
+    testing.equal(10, bytesOwner[3]);
+    testing.equal(0, outOwner.count());
 }
 
-void files(string v_dir) {
-    string v_path = v_dir + "/out";
-    filesystem.writeText(v_path, "abc");
-    io.Buffer s_io = new io.Buffer(4);
-    NativeBuffer s_text = new NativeBuffer(2);
-    NativeBuffer w_text = s_text;
-    text.encodeUtf8("xy", w_text, 0);
-    s_io.writeAll(w_text, 0, 2);
-    s_io.writeFile(v_path, 1);
-    testing.equalText("axy", filesystem.readText(v_path));
-    filesystem.FileReader s_file = new filesystem.FileReader(v_path);
-    filesystem.FileReader w_file = s_file;
-    testing.equal(3, s_io.readFile(w_file, 4));
-    testing.equalText("axy", s_io.readLine(true) ?? "");
-    s_file.close();
+void files(string dir) {
+    string pathValue = dir + "/out";
+    filesystem.writeText(pathValue, "abc");
+    own io.Buffer ioOwner = new io.Buffer(4);
+    own NativeBuffer textOwner = new NativeBuffer(2);
+    weak NativeBuffer textView = textOwner;
+    text.encodeUtf8("xy", textView, 0);
+    ioOwner.writeAll(textView, 0, 2);
+    ioOwner.writeFile(pathValue, 1);
+    testing.equalText("axy", filesystem.readText(pathValue));
+    own filesystem.FileReader fileOwner = new filesystem.FileReader(pathValue);
+    weak filesystem.FileReader fileView = &fileOwner;
+    testing.equal(3, ioOwner.readFile(fileView, 4));
+    testing.check(ioOwner.readLine(true), "complete line");
+    testing.equalText("axy", ioOwner.readText());
+    fileOwner.close();
 }
 
 void compactBytes() {
-    io.Buffer s_queue = new io.Buffer(257);
-    NativeBuffer s_src = new NativeBuffer(256);
-    NativeBuffer w_src = s_src;
-    NativeBuffer s_dst = new NativeBuffer(256);
-    NativeBuffer w_dst = s_dst;
-    int64 v_i = 0;
-    while (v_i < 256) { s_src[v_i] = v_i; v_i = v_i + 1; }
-    s_queue.writeAll(w_src, 0, 256);
-    s_queue.consume(128);
-    s_queue.writeAll(w_src, 0, 128);
-    s_queue.readExact(w_dst, 0, 256);
-    v_i = 0;
-    while (v_i < 256) {
-        testing.equal((v_i + 128) % 256, s_dst[v_i]);
-        v_i = v_i + 1;
+    own io.Buffer queue = new io.Buffer(257);
+    own NativeBuffer srcOwner = new NativeBuffer(256);
+    weak NativeBuffer srcView = srcOwner;
+    own NativeBuffer dst = new NativeBuffer(256);
+    weak NativeBuffer dstView = dst;
+    int64 iValue = 0;
+    while (iValue < 256) { srcOwner[iValue] = iValue; iValue = iValue + 1; }
+    queue.writeAll(srcView, 0, 256);
+    queue.consume(128);
+    queue.writeAll(srcView, 0, 128);
+    queue.readExact(dstView, 0, 256);
+    iValue = 0;
+    while (iValue < 256) {
+        testing.equal((iValue + 128) % 256, dst[iValue]);
+        iValue = iValue + 1;
     }
-    testing.equal(257, s_queue.space());
-    json.Writer s_doc = new json.Writer(12);
-    s_doc.beginArray(null);
-    s_doc.beginObject(null);
-    s_doc.end();
-    try { s_doc.writeString(null, "too long"); throw Failed(); } catch (json.JsonError v_limit) {}
-    s_doc.beginArray(null);
-    s_doc.end();
-    s_doc.end();
-    testing.equalText("[{},[]]", s_doc.snapshot());
-    testing.equalText("[{},[]]", s_doc.snapshot());
+    testing.equal(257, queue.space());
+    own json.Writer docOwner = new json.Writer(12);
+    docOwner.beginArray();
+    docOwner.beginObject();
+    docOwner.end();
+    try { docOwner.writeString("too long"); throw Failed(); } catch (json.JsonError limitValue) {}
+    docOwner.beginArray();
+    docOwner.end();
+    docOwner.end();
+    testing.equalText("[{},[]]", docOwner.snapshot());
+    testing.equalText("[{},[]]", docOwner.snapshot());
 }
 
 void main() {

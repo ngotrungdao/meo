@@ -2,37 +2,36 @@ module generic_callable_app; import std.console { print };
 import generic_callable_lib as lib;
 
 class Product {
-    int64 v_cost;
-    constructor(int64 v_cost) { this.v_cost = v_cost; }
+    int64 costValue;
+    constructor(int64 costValue) { this.costValue = costValue; }
 }
-int64 cost(Product w_product) { return w_product?.v_cost ?? -1; }
+int64 cost(weak Product product) { return product?.costValue ?? -1; }
 
 class Store {
-    static lib.Transform<string> v_callback;
-    lib.Transform<string> e_callback;
-    void install(string v_prefix) {
-        this?.e_callback.create((string v_text) { return `${v_prefix}${v_text}`; });
+    static lib.Transform<string> callback;
+    embed lib.Transform<string> callbackChild;
+    constructor(string prefixValue) {
+        this.callbackChild.create((string textValue2) { return `${prefixValue}${textValue2}`; });
     }
-    string label() { return this?.e_callback?.("milk") ?? "expired"; }
+    string label() { return this?.callbackChild?.("milk") ?? "expired"; }
 }
 
 void main() {
-    lib.Transform<string> v_echo = lib.echo;
-    print(lib.apply(v_echo, "inferred"));
+    lib.Transform<string> echoValue = lib.echo;
+    print(lib.apply(echoValue, "inferred"));
     print(lib.apply(lib.echo<string>, "explicit"));
     {
-        string v_prefix = `module ${12}: `;
-        lib.Transform<string> s_callback = (string v_text) { return `${v_prefix}${v_text}`; };
-        Store.v_callback = s_callback;
-        print(lib.apply(Store.v_callback, "tea") == "module 12: tea");
-        print(lib.count(Store.v_callback) == 1);
+        string prefixValue = `module ${12}: `;
+        own lib.Transform<string> callbackOwner = (string textValue2) { return `${prefixValue}${textValue2}`; };
+        Store.callback = callbackOwner;
+        print(lib.apply(Store.callback, "tea") == "module 12: tea");
+        print(lib.count(Store.callback) == 1);
     }
-    print(lib.apply(Store.v_callback, "tea") == "expired");
-    Store s_store = new Store();
-    s_store.install("fresh ");
-    print(s_store.label() == "fresh milk");
-    Product s_product = new Product(19);
-    Product w_ref_product = s_product;
-    lib.Reader<Product> v_reader = cost;
-    print(lib.read(v_reader, w_ref_product) == 19);
+    print(lib.apply(Store.callback, "tea") == "expired");
+    own Store store = new Store("fresh ");
+    print(store.label() == "fresh milk");
+    own Product productOwner = new Product(19);
+    weak Product ref_product = &productOwner;
+    lib.Reader<Product> readerValue = cost;
+    print(lib.read(readerValue, ref_product) == 19);
 }

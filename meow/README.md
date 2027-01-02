@@ -2,6 +2,8 @@
 
 > **Status:** experimental toolkit · **Authority:** implementation · **Owner:** Meow maintainers
 
+See [Phase 48 adoption](plans/phase-48-adoption.md) before switching compiler seeds or migrating application data.
+
 Meow is a separate executable written in Meo. Its application commands live in
 `src/`; TOML catalogues supply commands, templates and target profiles. The small
 `host/` native package supplies filesystem/process primitives, cache locks and host identity. Meo's C compiler,

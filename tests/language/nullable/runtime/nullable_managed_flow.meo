@@ -1,51 +1,55 @@
 import std.console { print };
-exception Stop { string v_reason; }
+exception Stop { string reasonValue; }
 class Note {}
-class Entry<T : value> { T v_data; Note w_note; }
+class Entry<T : value> { T dataValue; weak Note noteView; }
 class Record {
-    Entry<string> e_left;
-    Entry<string> e_right;
+    embed Entry<string> leftChild;
+    embed Entry<string> rightChild;
     constructor() {
-        this.e_left = new Entry<string>();
-        this.e_right = new Entry<string>();
+        this.leftChild = new Entry<string>();
+        this.rightChild = new Entry<string>();
     }
 }
-class Store { string? v_saved; }
-string overwrite(Store w_store, string v_item) {
-    w_store?.v_saved = v_item;
-    v_item = "discarded";
-    return v_item;
+class Store { string savedValue; bool present; }
+string overwrite(weak Store storeView, string itemValue) {
+    storeView?.savedValue = itemValue;
+    storeView?.present = true;
+    itemValue = "discarded";
+    return itemValue;
 }
-string interrupt(Record w_item) {
-    if (w_item?.e_left?.v_data != "") { throw Stop(w_item?.e_right?.v_data ?? ""); }
+string interrupt(weak Record itemView) {
+    if ((itemView?.leftChild?.dataValue ?? "") != "") { throw Stop(itemView?.rightChild?.dataValue ?? ""); }
     return "";
 }
 void main() {
-    Note s_note = new Note();
-    Record s_record = new Record();
-    Record w_copySource_record = s_record;
-    Record w_record = s_record;
-    s_record.e_left?.v_data = `left:${42}`;
-    s_record.e_left?.w_note = s_note;
-    s_record.e_right?.v_data = `right:${84}`;
-    s_record.e_right?.w_note = s_note;
-    string? v_slot;
+    own Note noteOwner = new Note();
+    own Record recordOwner = new Record();
+    weak Record copySource_record = &recordOwner;
+    weak Record recordView = &recordOwner;
+    recordOwner.leftChild?.dataValue = `left:${42}`;
+    recordOwner.leftChild?.noteView = &noteOwner;
+    recordOwner.rightChild?.dataValue = `right:${84}`;
+    recordOwner.rightChild?.noteView = &noteOwner;
+    own Map<int64,string> slots = new Map<int64,string>();
     try {
-        v_slot ??= interrupt(w_record);
-    } catch (Stop v_error) { print(v_error.v_reason); }
-    print(v_slot == null);
-    v_slot ??= s_record.e_left?.v_data ?? "";
-    Record s_saved = new Record.copy(w_copySource_record) ?? new Record();
-    s_record.e_left?.v_data = "changed";
-    print(s_saved.e_left?.v_data);
-    Store s_store = new Store();
-    Store w_ref_store = s_store;
-    s_store.v_saved ??= overwrite(w_ref_store, v_slot);
-    string? v_result = s_store.v_saved;
-    if (v_result != null) {
-        string v_copy = v_result;
-        v_result = null;
-        print(v_copy);
-        print(s_saved.e_right?.w_note != null);
+        slots[0] = interrupt(recordView);
+    } catch (Stop errorValue) { print(errorValue.reasonValue); }
+    print(!slots.containsKey(0));
+    slots[0] = recordOwner.leftChild?.dataValue ?? "";
+    own Record savedOwner = new Record.copy(copySource_record) ?? new Record();
+    recordOwner.leftChild?.dataValue = "changed";
+    print(savedOwner.leftChild?.dataValue ?? "missing");
+    own Store store = new Store();
+    weak Store ref_store = &store;
+    if (!store.present) {
+        string candidate = overwrite(ref_store, slots[0] ?? throw Stop("missing"));
+        if (!store.present) { store.savedValue = candidate; store.present = true; }
+    }
+    if (store.present) {
+        string copyValue = store.savedValue;
+        store.savedValue = "";
+        store.present = false;
+        print(copyValue);
+        print(savedOwner.rightChild?.noteView != null);
     }
 }

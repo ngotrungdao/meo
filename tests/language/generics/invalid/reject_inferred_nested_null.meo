@@ -1,3 +1,3 @@
 class Box<T : object> {}
-void check<T : object>(Box<T> w_x) {}
+void check<T : object>(weak Box<T> xView) {}
 void main() { check(null); }

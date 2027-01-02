@@ -1,9 +1,9 @@
 import std.console { print };
 void main() {
-    List<string> s_names = new List<string>();
-    print(s_names.join(", ") == "");
-    s_names.add("Bình");
-    s_names.add("An");
-    s_names.add("Đào");
-    print(s_names.join(" · "));
+    own List<string> names = new List<string>();
+    print(names.join(", ") == "");
+    names.add("Bình");
+    names.add("An");
+    names.add("Đào");
+    print(names.join(" · "));
 }

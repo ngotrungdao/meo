@@ -1,18 +1,18 @@
-import std.console { print }; exception Failure { string v_text; }
+import std.console { print }; exception Failure { string textValue2; }
 exception Other {}
 class Item {}
 
 string run() {
-    Item w_last;
-    int64 v_i = 0;
-    while (v_i < 3) {
-        v_i = v_i + 1;
+    weak Item last;
+    int64 iValue = 0;
+    while (iValue < 3) {
+        iValue = iValue + 1;
         try {
-            Item s_item = new Item();
-            w_last = s_item;
-            switch (v_i) {
+            own Item itemOwner = new Item();
+            last = &itemOwner;
+            switch (iValue) {
                 case 1:
-                    switch (v_i) {
+                    switch (iValue) {
                         case 1: continue;
                         default: break;
                     }
@@ -20,13 +20,13 @@ string run() {
                 default: throw Failure("original" + " payload");
             }
             print("after switch");
-        } catch (Failure v_error) {
-            print(w_last == null);
-            try { throw Other(); } catch (Other v_inner) { print("inner"); }
+        } catch (Failure errorValue) {
+            print(last == null);
+            try { throw Other(); } catch (Other innerValue) { print("inner"); }
             rethrow;
         } finally {
-            print(v_i);
-            print(w_last == null);
+            print(iValue);
+            print(last == null);
         }
     }
     return "unexpected";
@@ -34,7 +34,7 @@ string run() {
 
 string recover() {
     try { return run(); }
-    catch (Failure v_outer) { return v_outer.v_text; }
+    catch (Failure outerValue) { return outerValue.textValue2; }
     finally { print("outer"); }
 }
 

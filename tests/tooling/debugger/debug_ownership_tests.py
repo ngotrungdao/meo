@@ -30,56 +30,56 @@ SOURCE = """module owner_probe;
 import std.console { print };
 extern "C" void checkpoint();
 extern "C" void verifyPause();
-extern "C" c_owned uint8 makeTag(int64 v_id);
-extern "C" void dropTag(c_inout uint8 v_tag);
+extern "C" c_owned uint8 makeTag(int64 idValue);
+extern "C" void dropTag(c_inout uint8 tagValue);
 extern "C" int64 releaseOrder();
 extern "C" int64 transitions();
 exception Stop {}
 class Leaf {
-    int64 v_x;
-    constructor(int64 v_x) { this.v_x = v_x; }
-    void inspect(int64 v_arg) {
+    int64 xValue;
+    constructor(int64 xValue) { this.xValue = xValue; }
+    void inspect(int64 argValue) {
         unsafe { checkpoint(); }
-        int64 v_method = 0;
+        int64 method = 0;
         unsafe { verifyPause(); }
     }
 }
 class Tree {
-    Leaf e_leaf;
-    constructor() { this.e_leaf = new Leaf(42); }
+    embed Leaf leafChild;
+    constructor() { this.leafChild = new Leaf(42); }
 }
 void main() {
-    Leaf w_saved;
-    Leaf w_empty;
-    int64 v_balance = 41;
+    weak Leaf saved;
+    weak Leaf emptyView;
+    int64 balance = 41;
     try {
         unsafe {
-            NativeResource s_first = new NativeResource(makeTag(1), dropTag);
-            Tree s_tree = new Tree();
-            Tree w_source = s_tree; Tree s_other = new Tree.copy(w_source) ?? new Tree();
-            w_saved = s_tree.e_leaf;
-            Leaf w_copy = s_other.e_leaf;
-            w_saved?.inspect(42);
-            NativeResource s_last = new NativeResource(makeTag(2), dropTag);
-            v_balance = 42;
-            int64 v_number = transitions();
+            own NativeResource firstOwner = new NativeResource(makeTag(1), dropTag);
+            own Tree tree = new Tree();
+            weak Tree sourceView = &tree; own Tree otherOwner = new Tree.copy(sourceView) ?? new Tree();
+            saved = &tree.leafChild;
+            weak Leaf copyView = &otherOwner.leafChild;
+            saved?.inspect(42);
+            own NativeResource lastOwner = new NativeResource(makeTag(2), dropTag);
+            balance = 42;
+            int64 numberValue = transitions();
             checkpoint();
-            int64 v_summary = 1;
-            int64 v_live = v_number;
+            int64 summaryValue = 1;
+            int64 live = numberValue;
             verifyPause();
-            s_tree.e_leaf = null;
+            tree.leafChild = new Leaf(0);
             checkpoint();
-            int64 v_removed = v_live;
+            int64 removed = live;
             verifyPause();
-            print(w_saved == null && w_copy != null && v_removed > 0);
-            w_saved = w_copy;
+            print(saved == null && copyView != null && removed > 0);
+            saved = copyView;
             throw Stop();
         }
-    } catch (Stop v_error) {
+    } catch (Stop errorValue) {
         unsafe { checkpoint(); }
-        int64 v_done = 0;
+        int64 done = 0;
         unsafe { verifyPause(); }
-        print(w_saved == null);
+        print(saved == null);
     }
     unsafe {
         print(releaseOrder());
@@ -90,23 +90,23 @@ void main() {
 
 
 def extra_roots(kind):
-    return "".join(f"    {kind} s_pad{i} = new {kind}({i});\n"
-                   f"    {kind} w_pad{i} = s_pad{i};\n" for i in range(34))
+    return "".join(f"    own {kind} padOwner{i} = new {kind}({i});\n"
+                   f"    weak {kind} pad{i} = &padOwner{i};\n" for i in range(34))
 
 
-SOURCE = SOURCE.replace("    Leaf w_empty;", "    Leaf w_empty;\n" + extra_roots("Leaf"))
+SOURCE = SOURCE.replace("    weak Leaf emptyView;", "    weak Leaf emptyView;\n" + extra_roots("Leaf"))
 
 
 def inspect(dap, frame, stage):
     # Watch and hover must work even before the first Variables request.
     if stage == "method":
-        expect_value(dap, frame, "this?.v_x", "42", "int64", "watch")
+        expect_value(dap, frame, "this?.xValue", "42", "int64", "watch")
     elif stage == "removed":
-        expect_rejected(dap, frame, "w_saved?.v_x", "expired")
+        expect_rejected(dap, frame, "saved?.xValue", "expired")
     scope = dap.response(dap.send("scopes", {"frameId": frame}))["body"]["scopes"][0]
     assert "objects" in scope.get("meoIsolate", ""), scope
     if stage == "summary":
-        expect_value(dap, frame, "v_balance", "42", "int64")
+        expect_value(dap, frame, "balance", "42", "int64")
         return None
     ref = scope["variablesReference"]
     values = dap.response(dap.send("variables", {"variablesReference": ref}))["body"]["variables"]
@@ -114,30 +114,30 @@ def inspect(dap, frame, stage):
     assert locals_["[isolate]"]["value"] == scope["meoIsolate"]
     if stage != "method":
         for i in range(34):
-            assert locals_[f"s_pad{i}"]["meoOwnership"] == "strong", locals_.keys()
-            assert locals_[f"w_pad{i}"]["meoOwnership"] == "weak", locals_.keys()
-        assert locals_["v_balance"]["value"] == "42", locals_.keys()
-        expect_value(dap, frame, "v_balance", "42", "int64", "watch")
-        expect_value(dap, frame, "w_pad0?.v_x", "0", "int64")
-        expect_value(dap, frame, "w_pad33?.v_x", "33", "int64")
+            assert locals_[f"padOwner{i}"]["meoOwnership"] == "strong", locals_.keys()
+            assert locals_[f"pad{i}"]["meoOwnership"] == "weak", locals_.keys()
+        assert locals_["balance"]["value"] == "42", locals_.keys()
+        expect_value(dap, frame, "balance", "42", "int64", "watch")
+        expect_value(dap, frame, "pad0?.xValue", "0", "int64")
+        expect_value(dap, frame, "pad33?.xValue", "33", "int64")
         counts = re.search(r"(\d+) objects, (\d+) weak controls", scope["meoIsolate"])
         assert counts and min(map(int, counts.groups())) > 32, scope
     if stage == "method":
-        assert locals_["v_arg"]["meoOwnership"] == "value", locals_
-        expect_value(dap, frame, "this?.v_x", "42", "int64")
-        expect_rejected(dap, frame, "this.v_x", "unavailable")
+        assert locals_["argValue"]["meoOwnership"] == "value", locals_
+        expect_value(dap, frame, "this?.xValue", "42", "int64")
+        expect_rejected(dap, frame, "this.xValue", "unavailable")
     elif stage == "live":
-        for name, role in (("s_first", "native"), ("s_tree", "strong"),
-                           ("w_saved", "weak")):
+        for name, role in (("firstOwner", "native"), ("tree", "strong"),
+                           ("saved", "weak")):
             assert locals_[name]["meoOwnership"] == role, locals_
-        assert locals_["s_first"]["value"] == "<native resource>"
-        expect_value(dap, frame, "w_empty?.v_x", "null", "null")
-        expect_value(dap, frame, "w_saved?.v_x", "42", "int64", "watch")
-        expect_value(dap, frame, "s_tree.e_leaf?.v_x", "42", "int64")
+        assert locals_["firstOwner"]["value"] == "<native resource>"
+        expect_value(dap, frame, "emptyView?.xValue", "null", "null")
+        expect_value(dap, frame, "saved?.xValue", "42", "int64", "watch")
+        expect_value(dap, frame, "tree.leafChild?.xValue", "42", "int64")
         identities = set()
-        for tree, weak in (("s_tree", "w_saved"), ("s_other", "w_copy")):
+        for tree, weak in (("tree", "saved"), ("otherOwner", "copyView")):
             parent = re.search(r"#(\d+)", locals_[tree]["value"])[1]
-            child = evaluate(dap, frame, tree + ".e_leaf")["body"]
+            child = evaluate(dap, frame, tree + ".leafChild")["body"]
             assert child["meoOwnership"] == "embedded", child
             assert "parent #" + parent + ")" in child["result"], child
             child_id = re.search(r"#(\d+)", child["result"])[1]
@@ -145,11 +145,11 @@ def inspect(dap, frame, stage):
             identities.update((child_id, parent))
         assert len(identities) == 4
     else:
-        assert locals_["w_saved"]["value"] == "<expired>", locals_
-        expect_rejected(dap, frame, "w_saved?.v_x", "expired")
+        assert locals_["saved"]["value"] == "<expired>", locals_
+        expect_rejected(dap, frame, "saved?.xValue", "expired")
         if stage == "removed":
-            expect_value(dap, frame, "w_copy?.v_x", "42", "int64")
-            expect_value(dap, frame, "s_tree.e_leaf?.v_x", "null", "null")
+            expect_value(dap, frame, "copyView?.xValue", "42", "int64")
+            expect_value(dap, frame, "tree.leafChild?.xValue", "0", "int64")
     return ref
 
 
@@ -189,7 +189,7 @@ def run(compiler, project, source, observe, *, compare=False, current=True):
         dap.event("initialized", timeout=120)
         stages = ("method", "summary", "live", "removed", "done")
         lines = [next(i for i, line in enumerate(SOURCE.splitlines(), 1)
-                      if "int64 v_" + stage + " =" in line) for stage in stages]
+                      if "int64 " + ("summaryValue" if stage == "summary" else stage) + " =" in line) for stage in stages]
         points = dap.response(dap.send("setBreakpoints", {
             "source": {"path": str(source)}, "breakpoints": [{"line": line} for line in lines]
         }))["body"]["breakpoints"]
@@ -208,7 +208,7 @@ def run(compiler, project, source, observe, *, compare=False, current=True):
             if previous:
                 assert not dap.response(dap.send("variables", {"variablesReference": previous}))["success"]
             if not observe and stage == "method":
-                expect_rejected(dap, top["id"], "this?.v_x", "unavailable")
+                expect_rejected(dap, top["id"], "this?.xValue", "unavailable")
             if observe:
                 dap.stage = stage
                 before = time.perf_counter()

@@ -30,40 +30,40 @@ SCALARS = [
     ("float64", "double"), ("bool", "_Bool"), ("char4", "uint32_t"),
 ] + [(vo, c) for vo, c, *_ in ALIASES]
 DECL = "import std.console { print }; " + '''
-extern "C" struct Item { c_int v_number as "number"; }
+extern "C" struct Item { c_int numberValue as "number"; }
 extern "C" c_ptr c_int values();
 extern "C" const c_ptr c_int readonly();
 extern "C" c_ptr Item item();
 extern "C" c_ptr c_int absent();
-extern "C" c_int check(c_ptr c_int v_p, const c_ptr c_int v_q);
-extern "C" c_int check_item(const c_ptr Item v_p);
-extern "C" c_int check_null(c_ptr c_int v_p, const c_ptr Item v_q);
+extern "C" c_int check(c_ptr c_int p, const c_ptr c_int qValue);
+extern "C" c_int check_item(const c_ptr Item p);
+extern "C" c_int check_null(c_ptr c_int p, const c_ptr Item qValue);
 extern "C" void advance_storage();
 extern "C" c_owned c_int open_owned();
-extern "C" void release_owned(c_inout c_int v_p);
+extern "C" void release_owned(c_inout c_int p);
 extern "C" c_int released();
-extern "C" c_int slots(c_in c_ptr c_int v_a, c_inout c_ptr c_int? v_b);
-extern "C" c_int reverse_slots(c_inout c_ptr c_int? v_a, c_in c_ptr c_int v_b);
-extern "C" c_int const_slots(c_in const c_ptr c_int v_a, c_inout const c_ptr c_int v_b);
-extern "C" c_int read_slot(c_in const c_ptr c_int v_a);
-extern "C" void item_slot(c_inout c_ptr Item v_item);
-extern "C" c_int late_slot(c_in c_ptr c_int v_p, c_int v_marker);
-extern "C" c_int set_slot(c_inout c_ptr c_int v_p);
-extern "C" void clear_slot(c_inout c_ptr c_int v_p);
-extern "C" void input_slot(c_in c_ptr c_int v_p);
-extern "C" void slot_guard(cstring v_text, c_inout c_ptr c_int v_p, c_int v_marker);
-extern "C" void slot_exception(cstring v_text, c_inout c_ptr c_int v_p, cstring v_last);
-extern "C" c_int dual_slots(c_inout c_ptr c_int v_a, c_inout c_ptr c_int v_b);
-extern "C" c_int dual_const_slots(c_inout const c_ptr c_int v_a, c_inout const c_ptr c_int v_b);
+extern "C" c_int slots(c_in c_ptr c_int aValue, c_inout c_ptr c_int? bValue);
+extern "C" c_int reverse_slots(c_inout c_ptr c_int? aValue, c_in c_ptr c_int bValue);
+extern "C" c_int const_slots(c_in const c_ptr c_int aValue, c_inout const c_ptr c_int bValue);
+extern "C" c_int read_slot(c_in const c_ptr c_int aValue);
+extern "C" void item_slot(c_inout c_ptr Item itemValue);
+extern "C" c_int late_slot(c_in c_ptr c_int p, c_int markerValue);
+extern "C" c_int set_slot(c_inout c_ptr c_int p);
+extern "C" void clear_slot(c_inout c_ptr c_int p);
+extern "C" void input_slot(c_in c_ptr c_int p);
+extern "C" void slot_guard(cstring textValue2, c_inout c_ptr c_int p, c_int markerValue);
+extern "C" void slot_exception(cstring textValue2, c_inout c_ptr c_int p, cstring lastValue);
+extern "C" c_int dual_slots(c_inout c_ptr c_int aValue, c_inout c_ptr c_int bValue);
+extern "C" c_int dual_const_slots(c_inout const c_ptr c_int aValue, c_inout const c_ptr c_int bValue);
 extern "C" c_ptr uint8 bytes();
 extern "C" const c_ptr uint8 const_bytes();
-extern "C" c_int byte_at(c_int v_index);
+extern "C" c_int byte_at(c_int indexValue);
 extern "C" void arm_byte_guard();
 '''
 DECL += "".join(
     f'extern "C" const c_ptr {vo} get_{vo}(); '
-    f'extern "C" c_int accept_{vo}(const c_ptr {vo} v_p); '
-    f'extern "C" void slot_{vo}(c_inout const c_ptr {vo} v_p);\n'
+    f'extern "C" c_int accept_{vo}(const c_ptr {vo} p); '
+    f'extern "C" void slot_{vo}(c_inout const c_ptr {vo} p);\n'
     for vo, _ in SCALARS)
 HEADER = '''#include <stdint.h>
 #include <stddef.h>
@@ -168,7 +168,7 @@ static void check_bytes_unchanged(void) {
 }
 void arm_byte_guard(void) { if (atexit(check_bytes_unchanged)) abort(); }
 '''
-DECL += 'extern "C" c_int dual_result(c_ptr c_int v_a, const c_ptr c_int v_b);\n'
+DECL += 'extern "C" c_int dual_result(c_ptr c_int aValue, const c_ptr c_int bValue);\n'
 HEADER += 'int dual_result(int *, const int *);\n'
 PROVIDER += "".join(
     f"static {c} scalar_{vo}; const {c} *get_{vo}(void) {{ return &scalar_{vo}; }} "
@@ -178,43 +178,43 @@ PROVIDER += "".join(
 BODY = '''
 void main() {
     unsafe {
-        NativePtr v_values = values();
-        NativeConstPtr v_readonly = readonly();
-        NativePtr v_item = item();
-        NativePtr v_null = absent();
-        print(v_null == null);
+        NativePtr valuesValue = values();
+        NativeConstPtr readonly = readonly();
+        NativePtr itemValue = item();
+        NativePtr nullValue = absent();
+        print(nullValue == null);
         print(check_null(null, null));
-        print(check_null(v_null, null));
+        print(check_null(nullValue, null));
         advance_storage();
-        print(check(v_values, v_readonly));
-        print(check_item(v_item));
+        print(check(valuesValue, readonly));
+        print(check_item(itemValue));
         {
-            NativeResource s_owned = new NativeResource(open_owned(), release_owned);
+            own NativeResource ownedOwner = new NativeResource(open_owned(), release_owned);
             print(released());
         }
         print(released());
-        NativePtr v_slot;
-        NativeConstPtr v_const;
-        print(slots(v_slot, null));
-        print(slots(v_slot, v_slot));
-        print(check(v_slot, v_readonly));
-        print(const_slots(v_const, v_const));
-        print(check(v_slot, v_const));
-        print(read_slot(v_slot));
-        NativePtr v_struct;
-        item_slot(v_struct);
-        print(check_item(v_struct));
-        v_slot = null;
-        print(late_slot(v_slot, set_slot(v_slot)));
-        input_slot(v_slot);
-        print(check(v_slot, v_readonly));
-        clear_slot(v_slot);
-        print(v_slot == null);
-        print(reverse_slots(v_slot, v_slot));
-        print(check(v_slot, v_readonly));
+        NativePtr slotValue;
+        NativeConstPtr constValue;
+        print(slots(slotValue, null));
+        print(slots(slotValue, slotValue));
+        print(check(slotValue, readonly));
+        print(const_slots(constValue, constValue));
+        print(check(slotValue, constValue));
+        print(read_slot(slotValue));
+        NativePtr structValue;
+        item_slot(structValue);
+        print(check_item(structValue));
+        slotValue = null;
+        print(late_slot(slotValue, set_slot(slotValue)));
+        input_slot(slotValue);
+        print(check(slotValue, readonly));
+        clear_slot(slotValue);
+        print(slotValue == null);
+        print(reverse_slots(slotValue, slotValue));
+        print(check(slotValue, readonly));
 '''
 BODY += "".join(f"        print(accept_{vo}(get_{vo}()));\n" for vo, _ in SCALARS)
-BODY += "".join(f"        slot_{vo}(v_const); print(accept_{vo}(v_const));\n" for vo, _ in SCALARS)
+BODY += "".join(f"        slot_{vo}(constValue); print(accept_{vo}(constValue));\n" for vo, _ in SCALARS)
 BODY += "    }\n}\n"
 
 
@@ -273,35 +273,35 @@ def main():
             ("void main() { values(); }", "requires an unsafe block"),
             ("void main() { unsafe { check(readonly(), readonly()); } }",
              "expected NativePtr, got NativeConstPtr"),
-            ("void main() { unsafe { NativePtr v_p = open_owned(); } }",
+            ("void main() { unsafe { NativePtr p = open_owned(); } }",
              "owned C pointer result requires a NativeResource constructor"),
-            ("void main() { unsafe { NativeResource s_r = new NativeResource(values(), release_owned); } }",
+            ("void main() { unsafe { own NativeResource rOwner = new NativeResource(values(), release_owned); } }",
              "requires a direct external factory call returning NativePtr or c_owned pointer"),
-            ("void main() { unsafe { NativeResource s_r = new NativeResource(open_owned(), release_owned); "
-             "check(s_r, readonly()); } }", "strong owner"),
+            ("void main() { unsafe { own NativeResource rOwner = new NativeResource(open_owned(), release_owned); "
+             "check(rOwner, readonly()); } }", "strong owner"),
             ('extern "C" c_ptr NativePtr bad(); void main() {}',
              "C pointer result requires a supported scalar or C struct type"),
-            ('extern "C" void bad(c_ptr c_int? v_p); void main() {}',
+            ('extern "C" void bad(c_ptr c_int? p); void main() {}',
              "c_ptr pointee cannot be nullable or an array"),
-            ("void main() { unsafe { NativePtr v_p; const_slots(v_p, v_p); } }",
+            ("void main() { unsafe { NativePtr p; const_slots(p, p); } }",
              "C pointer-to-pointer argument requires a matching"),
-            ("void main() { unsafe { NativeConstPtr v_p; slots(v_p, null); } }",
+            ("void main() { unsafe { NativeConstPtr p; slots(p, null); } }",
              "C pointer-to-pointer argument requires a matching"),
             ("void main() { unsafe { slots(null, null); } }",
              "C pointer-to-pointer argument requires a matching"),
-            ('extern "C" void mixed(c_in c_ptr c_int v_a, c_inout const c_ptr c_int v_b); '
-             "void main() { unsafe { NativePtr v_p; mixed(v_p, v_p); } }",
+            ('extern "C" void mixed(c_in c_ptr c_int aValue, c_inout const c_ptr c_int bValue); '
+             "void main() { unsafe { NativePtr p; mixed(p, p); } }",
              "C pointer-to-pointer argument requires a matching"),
-            ('extern "C" void mixed(c_in c_ptr c_int v_a, c_in const c_ptr c_int v_b); '
-             "void main() { unsafe { NativePtr v_p; mixed(v_p, v_p); } }",
+            ('extern "C" void mixed(c_in c_ptr c_int aValue, c_in const c_ptr c_int bValue); '
+             "void main() { unsafe { NativePtr p; mixed(p, p); } }",
              "C pointer-to-pointer aliases require identical"),
-            ('extern "C" void mixed(c_in c_ptr c_int v_a, c_inout c_ptr c_long v_b); '
-             "void main() { unsafe { NativePtr v_p; mixed(v_p, v_p); } }",
+            ('extern "C" void mixed(c_in c_ptr c_int aValue, c_inout c_ptr c_long bValue); '
+             "void main() { unsafe { NativePtr p; mixed(p, p); } }",
              "C pointer-to-pointer aliases require identical"),
-            ('extern "C" void bad_release(c_inout c_ptr c_int v_p); '
-             "void main() { unsafe { NativeResource s_r = new NativeResource(open_owned(), bad_release); } }",
+            ('extern "C" void bad_release(c_inout c_ptr c_int p); '
+             "void main() { unsafe { own NativeResource rOwner = new NativeResource(open_owned(), bad_release); } }",
              "release function must have a matching pointer signature"),
-            ("void main() { unsafe { NativeResource s_r = new NativeResource(values(), release_owned); } }",
+            ("void main() { unsafe { own NativeResource rOwner = new NativeResource(values(), release_owned); } }",
              "requires a direct external factory call returning NativePtr or c_owned pointer"),
         )
         for body, diagnostic in cases:
@@ -316,35 +316,35 @@ def main():
             else:
                 run(cc, "-std=c99", "-I", root, "-o", exe, generated, provider, "-lm")
 
-        compile_body('void main() { unsafe { NativePtr v_dual = values(); '
-                     'NativeConstPtr v_dualconst = readonly(); '
-                     'print(dual_slots(v_dual, v_dual)); '
-                     'print(dual_const_slots(v_dualconst, v_dualconst)); '
-                     'print(dual_result(v_dual, v_dualconst)); } }')
+        compile_body('void main() { unsafe { NativePtr dual = values(); '
+                     'NativeConstPtr dualconst = readonly(); '
+                     'print(dual_slots(dual, dual)); '
+                     'print(dual_const_slots(dualconst, dualconst)); '
+                     'print(dual_result(dual, dualconst)); } }')
         if run(exe) != ["1", "1", "1"]:
             raise RuntimeError("mutable pointer aliases lost native mutations")
         # A duplicate assignment is observationally indistinguishable here;
         # assert one emitted copyback per distinct local in addition to the
         # runtime identity and final-value checks.
         code = generated.read_text(encoding="utf-8")
-        for name in ("v_dual", "v_dualconst"):
+        for name in ("dual", "dualconst"):
             copies = re.findall(rf"^\s*meo_v_{name.encode().hex()} = meo_native_borrow_\d+;$",
                                 code, re.MULTILINE)
             if len(copies) != 1:
                 raise RuntimeError(f"expected exactly one copyback for {name}, got {len(copies)}")
 
-        compile_body('exception Failure { int64 v_code; } '
+        compile_body('exception Failure { int64 codeValue; } '
                      'string fail_argument() { throw Failure(7); } '
-                     'void main() { unsafe { NativePtr v_p; '
-                     '{ NativeResource s_r = new NativeResource(open_owned(), release_owned); '
-                     'try { slot_exception("held", v_p, fail_argument()); } '
-                     'catch (Failure v_e) { print(v_e.v_code); print(v_p == null); } } '
+                     'void main() { unsafe { NativePtr p; '
+                     '{ own NativeResource rOwner = new NativeResource(open_owned(), release_owned); '
+                     'try { slot_exception("held", p, fail_argument()); } '
+                     'catch (Failure e) { print(e.codeValue); print(p == null); } } '
                      'print(released()); } }')
         if run(exe) != ["7", "true", "1"]:
             raise RuntimeError("exception changed pointer or skipped owner cleanup")
-        compile_body('void main() { unsafe { NativePtr v_p; '
-                     'NativeResource s_r = new NativeResource(open_owned(), release_owned); '
-                     'slot_guard("held", v_p, 2147483648); } }')
+        compile_body('void main() { unsafe { NativePtr p; '
+                     'own NativeResource rOwner = new NativeResource(open_owned(), release_owned); '
+                     'slot_guard("held", p, 2147483648); } }')
         result = subprocess.run([str(exe)], cwd=root, capture_output=True, text=True, timeout=120)
         if result.returncode != 1 or "MEO c_int argument out of range" not in result.stderr or "native owner leak" in result.stderr:
             raise RuntimeError(f"fatal input cleanup failed: {result.returncode} {result.stderr}")
@@ -377,26 +377,26 @@ def main():
         # The caller guarantees native storage is accessible, alive and not
         # concurrently mutated. A zero count permits null but still checks ranges.
         copy_body = '''
-exception CopyProblem { int64 v_code; }
+exception CopyProblem { int64 codeValue; }
 int64 copy_fail() { throw CopyProblem(73); }
 void main() {
-    NativeBuffer s_b = new NativeBuffer(5);
+    own NativeBuffer bOwner = new NativeBuffer(5);
     unsafe {
-        NativePtr v_p = bytes();
-        NativeConstPtr v_q = const_bytes();
-        v_q.copyToBuffer(s_b, 1, 2, 5, 3);
-        print(s_b[0]); print(s_b[1]); print(s_b[3]); print(s_b[4]);
-        s_b[0] = 77; s_b[1] = 88;
-        v_p.copyFromBuffer(s_b, 0, 3, 5, 2);
+        NativePtr p = bytes();
+        NativeConstPtr qValue = const_bytes();
+        qValue.copyToBuffer(bOwner, 1, 2, 5, 3);
+        print(bOwner[0]); print(bOwner[1]); print(bOwner[3]); print(bOwner[4]);
+        bOwner[0] = 77; bOwner[1] = 88;
+        p.copyFromBuffer(bOwner, 0, 3, 5, 2);
         print(byte_at(2)); print(byte_at(3)); print(byte_at(4));
-        v_p.copyToBuffer(s_b, 1, 2, 5, 3);
-        print(s_b[0]); print(s_b[1]); print(s_b[2]); print(s_b[3]); print(s_b[4]);
-        NativePtr v_null;
-        v_null.copyToBuffer(s_b, 5, 0, 0, 0);
-        v_null.copyFromBuffer(s_b, 5, 5, 5, 0);
-        try { v_q.copyToBuffer(s_b, 0, 0, 5, copy_fail()); }
-        catch (CopyProblem v_e) { print(v_e.v_code); }
-        print(s_b[0]); print(byte_at(3));
+        p.copyToBuffer(bOwner, 1, 2, 5, 3);
+        print(bOwner[0]); print(bOwner[1]); print(bOwner[2]); print(bOwner[3]); print(bOwner[4]);
+        NativePtr nullValue;
+        nullValue.copyToBuffer(bOwner, 5, 0, 0, 0);
+        nullValue.copyFromBuffer(bOwner, 5, 5, 5, 0);
+        try { qValue.copyToBuffer(bOwner, 0, 0, 5, copy_fail()); }
+        catch (CopyProblem e) { print(e.codeValue); }
+        print(bOwner[0]); print(byte_at(3));
     }
 }
 '''
@@ -406,13 +406,13 @@ void main() {
         if run(exe) != copy_expected:
             raise RuntimeError("bounded pointer copy or exception behavior failed")
         for body, diagnostic in (
-            ("void main() { NativePtr v_p; NativeBuffer s_b = new NativeBuffer(1); "
-             "v_p.copyToBuffer(s_b, 0, 0, 1, 1); }", "requires an unsafe block"),
-            ("void main() { NativeConstPtr v_p; NativeBuffer s_b = new NativeBuffer(1); "
-             "unsafe { v_p.copyFromBuffer(s_b, 0, 0, 1, 1); } }", "NativeConstPtr cannot"),
-            ("void main() { NativePtr v_p; unsafe { v_p.copyToBuffer(null, 0, 0, 0, 0); } }",
+            ("void main() { NativePtr p; own NativeBuffer bOwner = new NativeBuffer(1); "
+             "p.copyToBuffer(bOwner, 0, 0, 1, 1); }", "requires an unsafe block"),
+            ("void main() { NativeConstPtr p; own NativeBuffer bOwner = new NativeBuffer(1); "
+             "unsafe { p.copyFromBuffer(bOwner, 0, 0, 1, 1); } }", "NativeConstPtr cannot"),
+            ("void main() { NativePtr p; unsafe { p.copyToBuffer(null, 0, 0, 0, 0); } }",
              "requires a strong NativeBuffer local"),
-            ("void main() { NativePtr v_p; unsafe { v_p.copyToBuffer(); } }",
+            ("void main() { NativePtr p; unsafe { p.copyToBuffer(); } }",
              "expects buffer, buffer offset"),
         ):
             source.write_text(DECL + body, encoding="utf-8")
@@ -471,9 +471,9 @@ int main(void) {
             "9223372036854775807, 0, 5, 1",
         ):
             for method in ("copyToBuffer", "copyFromBuffer"):
-                source.write_text(DECL + "void main() { NativeBuffer s_b = new NativeBuffer(5); "
-                                  "s_b[0] = 99; unsafe { arm_byte_guard(); "
-                                  f"bytes().{method}(s_b, {arguments}); }} }}", encoding="utf-8")
+                source.write_text(DECL + "void main() { own NativeBuffer bOwner = new NativeBuffer(5); "
+                                  "bOwner[0] = 99; unsafe { arm_byte_guard(); "
+                                  f"bytes().{method}(bOwner, {arguments}); }} }}", encoding="utf-8")
                 run(*command)
                 build_copy_probe()
                 result = subprocess.run([str(exe)], cwd=root, capture_output=True, text=True, timeout=120)
@@ -482,8 +482,8 @@ int main(void) {
         for method, arguments in (("copyToBuffer", "0, 0, 1, 1"),
                                   ("copyFromBuffer", "0, 0, 1, 1"),
                                   ("copyToBuffer", "2, 0, 0, 0")):
-            source.write_text(DECL + "void main() { NativeBuffer s_b = new NativeBuffer(1); "
-                              f"NativePtr v_p; unsafe {{ v_p.{method}(s_b, {arguments}); }} }}",
+            source.write_text(DECL + "void main() { own NativeBuffer bOwner = new NativeBuffer(1); "
+                              f"NativePtr p; unsafe {{ p.{method}(bOwner, {arguments}); }} }}",
                               encoding="utf-8")
             run(*command)
             build_copy_probe()
@@ -495,14 +495,14 @@ int main(void) {
         for path in (app, first, second):
             path.parent.mkdir()
         app.write_text("module app; import first; import second; void main() {}", encoding="utf-8")
-        first.write_text('module first; extern "C" void shared(c_inout c_ptr c_int v_p);', encoding="utf-8")
+        first.write_text('module first; extern "C" void shared(c_inout c_ptr c_int p);', encoding="utf-8")
         header.write_text("void shared(int **);\n", encoding="utf-8")
         for declaration, success in (("c_inout c_ptr c_int", True),
                                      ("c_in c_ptr c_int", False),
                                      ("c_inout const c_ptr c_int", False),
                                      ("c_inout c_ptr c_long", False),
                                      ("c_inout c_ptr c_int?", False)):
-            second.write_text(f'module second; extern "C" void shared({declaration} v_p);', encoding="utf-8")
+            second.write_text(f'module second; extern "C" void shared({declaration} p);', encoding="utf-8")
             run(compiler, "--emit-c", "--c-header", header, app, generated,
                 success=success, contains=None if success else "conflicting external declarations")
         print("PASS typed borrowed pointers")

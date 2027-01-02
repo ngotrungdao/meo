@@ -1,45 +1,45 @@
 import std.console { print }; class Catalog {
-    List<string> e_names;
-    int64 v_calls;
+    embed List<string> names;
+    int64 callsValue;
 }
 
-int64 index_once(Catalog w_catalog) {
-    w_catalog?.v_calls = (w_catalog?.v_calls ?? 0) + 1;
+int64 index_once(weak Catalog catalog) {
+    catalog?.callsValue = (catalog?.callsValue ?? 0) + 1;
     return 1;
 }
 
-string shift_before_replace(Catalog w_catalog) {
-    w_catalog?.v_calls = (w_catalog?.v_calls ?? 0) + 1;
-    w_catalog?.e_names?.insertAt(0, "prefix");
+string shift_before_replace(weak Catalog catalog) {
+    catalog?.callsValue = (catalog?.callsValue ?? 0) + 1;
+    catalog?.names?.insertAt(0, "prefix");
     return "joined:" + "replacement";
 }
 
-string replace_list(Catalog w_catalog) {
-    w_catalog?.e_names = new List<string>();
-    w_catalog?.e_names?.add("fresh");
+string replace_list(weak Catalog catalog) {
+    catalog?.names = new List<string>();
+    catalog?.names?.add("fresh");
     return "discarded:" + "value";
 }
 
 string make_report() {
-    Catalog s_catalog = new Catalog();
-    Catalog w_ref_catalog = s_catalog;
-    s_catalog.e_names = new List<string>();
-    List<string> w_names = s_catalog.e_names;
-    w_names?.add("Bình".toUpper());
-    w_names?.add("An");
-    w_names?.replaceAt(index_once(w_ref_catalog), shift_before_replace(w_ref_catalog));
-    print(s_catalog.v_calls == 2);
-    print((w_names?.join("|") ?? "") == "prefix|joined:replacement|An");
+    own Catalog catalogOwner = new Catalog();
+    weak Catalog ref_catalog = &catalogOwner;
+    catalogOwner.names = new List<string>();
+    weak List<string> namesView = &catalogOwner.names;
+    namesView?.add("Bình".toUpper());
+    namesView?.add("An");
+    namesView?.replaceAt(index_once(ref_catalog), shift_before_replace(ref_catalog));
+    print(catalogOwner.callsValue == 2);
+    print((namesView?.join("|") ?? "") == "prefix|joined:replacement|An");
 
-    string v_snapshot = w_names?.join(" · ") ?? "";
-    w_names?.insertAt(0, replace_list(w_ref_catalog));
-    print(w_names == null && (s_catalog.e_names?.join("|") ?? "") == "fresh");
-    print((s_catalog.e_names?.indexOf("discarded:value") ?? 0) == -1);
-    return v_snapshot;
+    string snapshotValue = namesView?.join(" · ") ?? "";
+    namesView?.insertAt(0, replace_list(ref_catalog));
+    print(namesView == null && (catalogOwner.names?.join("|") ?? "") == "fresh");
+    print((catalogOwner.names?.indexOf("discarded:value") ?? 0) == -1);
+    return snapshotValue;
 }
 
 void main() {
-    string v_result = make_report();
-    print(v_result == "prefix · joined:replacement · An");
-    print(v_result.slice(0, 6) == "prefix");
+    string resultValue = make_report();
+    print(resultValue == "prefix · joined:replacement · An");
+    print(resultValue.slice(0, 6) == "prefix");
 }

@@ -2,12 +2,14 @@
 
 > **Status:** current · **Authority:** package API · **Owner:** standard library
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — An incomplete read needs an explicit outcome. An empty HTTP body is complete. Never retry a protocol or transport failure as missing data. The earlier examples below describe the Phase 47 baseline.
+
 ## Addresses and sockets
 
-- `address.parse(name, s_ip)` accepts numeric IPs. Pass a caller-owned
-  `address.Ip`. Use `address.endpoint(name, port, s_endpoint)` with an
+- `address.parse(name, ip)` accepts numeric IPs. Pass a caller-owned
+  `address.Ip`. Use `address.endpoint(name, port, endpointOwner)` with an
   `address.Endpoint` for a checked port and direct IP fields.
-  `address.resolveAsync(name, family, ms, s_ip)` writes the first unscoped address for
+  `address.resolveAsync(name, family, ms, ip)` writes the first unscoped address for
   family 4 or 6. Provide an ASCII name of at most 253 bytes and a positive
   timeout. The existing blocking pool owns the private 256-byte request.
   Timeout or cancellation withdraws delivery. OS resolution may still run
@@ -76,11 +78,11 @@ callbacks on a serial queue. Neither changes the system trust store.
 Use the same constructor on all three hosts.
 
 ```meo
-http.Client s_client = new http.Client();
+own http.Client client = new http.Client();
 ```
 
 The client uses a single Meo HTTP/1.1 implementation over `std.tls`.
-Replace both `new http.Client("")` and `new http.Client(v_path)` with
+Replace both `new http.Client("")` and `new http.Client(pathValue)` with
 `new http.Client()`. Passing any provider argument is a compile-time
 arity error. Remove DLL setup from applications that used it only for
 this client. The CA argument to `start` is unchanged.
@@ -114,14 +116,14 @@ this client. The CA argument to `start` is unchanged.
 The default accepts ASCII HTTP/1.1 response heads, fixed, bodyless, chunked
 and EOF-delimited responses. It rejects conflicting lengths, chunk
 extensions and unsupported transfer codings. Trailer lines share an 8 KiB
-budget. Use `http.parseUrl(url, s_url)` with a caller-owned `http.Url` and
+budget. Use `http.parseUrl(url, urlOwner)` with a caller-owned `http.Url` and
 `http.resolveUrl` for URL work without a
 client. The parser accepts ASCII hostnames and bracketed numeric IPv6,
 with explicit percent escapes for non-ASCII path and query bytes.
 
 ## HTTP server and WebSocket
 
-`http.parseHead(head, limit, s_request)` consumes the head without its
+`http.parseHead(head, limit, request)` consumes the head without its
 final separator. Pass the maximum body length and a caller-owned `http.Request`. It supports ASCII HTTP/1.1 origin-form GET, HEAD and
 POST with one Host, at most 64 headers, a 32 KiB head and an 8 KiB request
 line. Duplicate lengths, transfer coding and Expect are rejected. Close on
@@ -131,7 +133,7 @@ close. Use one request per stream. The fixture drains two outstanding requests
 sequentially. This is a small protocol layer for application-owned listeners.
 
 For incremental input, feed `http.RequestReader` bounded chunks, poll
-`head(eof, s_request)` until it returns true and drain `body(out, eof)` until
+`head(eof, request)` until it returns true and drain `body(out, eof)` until
 `complete()`. The input queue holds 48 KiB. Use `responseHead(length, limit)`
 before streaming exactly that many bytes. The application controls admission,
 socket timeouts and drain policy.
@@ -145,7 +147,7 @@ For a version 13 upgrade with Connection set to Upgrade, use `upgrade`.
 The handshake uses `std.hash.sha1Legacy` with system SHA-1 (Linux libcrypto.so.3, Windows Crypt32,
 macOS CommonCrypto). Keep one `Frames(server)` decoder per direction and
 reuse distinct wire, message and control buffers. Supply the available wire
-length and a caller-owned `http.Event` to `receive(wire, n, message, control, s_event)`.
+length and a caller-owned `http.Event` to `receive(wire, n, message, control, eventOwner)`.
 Zero used bytes means more data is needed. Otherwise
 consume exactly the reported bytes. Opcode zero means a fragment was staged.
 Only read completed messages. Close on error. Data frames are at most
@@ -157,7 +159,7 @@ shutdown deadline. Extensions and compression are excluded.
 ## Legacy protocol digest
 
 The [hash package](../../stdlib/hash/src/hash/api.meo) exposes
-`sha1Legacy(s_data, v_offset, v_n, s_out)` for protocols that require SHA-1.
+`sha1Legacy(dataOwner, offsetValue, nValue, outOwner)` for protocols that require SHA-1.
 Both buffers belong to the caller. The selected range must fit the input
 and the length must fit an unsigned 32-bit provider count. Empty input
 is valid. Success replaces the first 20 bytes of the output with the raw
@@ -186,18 +188,18 @@ import std.net as net;
 
 void main() {
     try {
-        net.TcpListener s_server = net.listen("127.0.0.1", 0);
-        net.TcpStream s_client = net.connectAsync("127.0.0.1", s_server.localPort(), 5000);
-        net.TcpStream s_peer = s_server.acceptAsync(5000);
-        NativeBuffer s_data = new NativeBuffer(2);
-        NativeBuffer w_data = s_data;
-        s_data[0] = 42;
-        s_client.writeAsync(w_data, 0, 1, 5000);
-        int64 v_count = s_peer.readAsync(w_data, 1, 1, 5000);
-        if (v_count == 1) { print(s_data[1]); }
-    } catch (net.NetworkError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+        own net.TcpListener server = net.listen("127.0.0.1", 0);
+        own net.TcpStream client = net.connectAsync("127.0.0.1", server.localPort(), 5000);
+        own net.TcpStream peerOwner = server.acceptAsync(5000);
+        own NativeBuffer dataOwner = new NativeBuffer(2);
+        weak NativeBuffer dataView = dataOwner;
+        dataOwner[0] = 42;
+        client.writeAsync(dataView, 0, 1, 5000);
+        int64 countValue = peerOwner.readAsync(dataView, 1, 1, 5000);
+        if (countValue == 1) { print(dataOwner[1]); }
+    } catch (net.NetworkError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }
 ```
@@ -237,9 +239,9 @@ confirmation of receipt. A failed or timed-out write may already have sent
 a prefix; retrying the whole message can duplicate bytes.
 
 Catch `net.NetworkError` for invalid input, timeout, resource limits and OS
-failures. `string v_operation` identifies the step (`address`, `port`,
+failures. `string operationValue` identifies the step (`address`, `port`,
 `range`, `timeout`, `startup`, `socket`, `bind`, `listen`, `localPort`,
-`connect`, `accept`, `watch`, `read`, `write` or `close`). `int64 v_code`
+`connect`, `accept`, `watch`, `read`, `write` or `close`). `int64 codeValue`
 is platform-specific. Exhausting [shared capacity](../internals/runtime.md#asynchronous-operation-limits)
 reports `watch` when a watch slot is unavailable. Out-of-memory remains fatal with cleanup. See the
 [runtime limits and cancellation rules](../internals/runtime.md#public-tcp).
@@ -255,24 +257,24 @@ task can use a copied key. No function-local strong binding changes owner.
 import std.net;
 
 class Server {
-    static Map<int64, embed net.TcpStream> s_peers = new Map<int64, embed net.TcpStream>();
+    static own Map<int64, embed net.TcpStream> peers = new Map<int64, embed net.TcpStream>();
 }
 
 void serveOne() {
-    net.TcpListener s_listener = net.listen("127.0.0.1", 8080);
-    int64 v_id = 1;
-    Server.s_peers.insert(v_id, s_listener.acceptAsync(3000));
+    own net.TcpListener listener = net.listen("127.0.0.1", 8080);
+    int64 idValue = 1;
+    Server.peers.insert(idValue, listener.acceptAsync(3000));
     try {
-        Task<void> s_job = async {
-            NativeBuffer s_bytes = new NativeBuffer(1024);
-            NativeBuffer w_bytes = s_bytes;
-            int64 v_n = Server.s_peers[v_id]?.readAsync(w_bytes, 0, 1024, 1000) ?? 0;
-            if (v_n > 0) {
-                Server.s_peers[v_id]?.writeAsync(w_bytes, 0, v_n, 1000);
+        own Task<void> job = async {
+            own NativeBuffer bytesOwner = new NativeBuffer(1024);
+            weak NativeBuffer bytesView = bytesOwner;
+            int64 nValue = Server.peers[idValue]?.readAsync(bytesView, 0, 1024, 1000) ?? 0;
+            if (nValue > 0) {
+                Server.peers[idValue]?.writeAsync(bytesView, 0, nValue, 1000);
             }
         };
-        await s_job;
-    } finally { Server.s_peers.remove(v_id); }
+        await job;
+    } finally { Server.peers.remove(idValue); }
 }
 ```
 
@@ -282,10 +284,10 @@ acceptance and at publication. A duplicate fails under the ordinary map
 rules. Failed construction, cancellation or allocation failure releases
 any unpublished socket. Other entries remain accessible while accept waits.
 
-Use `map[key]?.readAsync(...)` or `map[key]?.writeAsync(...)`. Both return
-`int64?`. A missing key skips argument evaluation and returns `null`.
-If argument evaluation removes the original entry, the call also returns
-`null`, even if the key has been reused. A read returning zero means EOF.
+Use `map[key]?.readAsync(...)` or `map[key]?.writeAsync(...)`. Resolve the guarded
+byte count with `??` or `?? throw`. A missing key skips argument evaluation.
+If argument evaluation removes the original entry, the fallback also runs
+even if the key has been reused. Reserve zero for a read that reached EOF.
 A conflicting transfer while a wait is parked raises `NetworkError` with
 operation `busy`. Removing a parked connection wakes its operation with
 `watch` and defers native close until the wait registration is removed.

@@ -5,6 +5,37 @@
 
 #include "../../compiler/src/debug/task_layout.h"
 
+static int render_debug_scalar(char *text, size_t capacity, const char *type,
+                               unsigned kind, const void *bytes, size_t size) {
+    if (!size || size > sizeof(uint64_t) || capacity < 32) return 0;
+    uint64_t bits = 0;
+    memcpy(&bits, bytes, (size_t)size);
+    if (kind == MEO_TASK_BOOL) {
+        if (bits > 1) return 0;
+        strcpy(text, bits ? "true" : "false");
+    } else if (kind == MEO_TASK_FLOAT) {
+        if (size == 4) {
+            float f;
+            memcpy(&f, bytes, sizeof(f));
+            snprintf(text, capacity, "%.9g", f);
+        } else if (size == 8) {
+            double d;
+            memcpy(&d, bytes, sizeof(d));
+            snprintf(text, capacity, "%.17g", d);
+        } else return 0;
+    } else {
+        char number[32];
+        if (kind == MEO_TASK_SIGNED || kind == MEO_TASK_ENUM) {
+            if (size < 8 && (bits & (UINT64_C(1) << (8*size-1))))
+                bits |= UINT64_MAX << (8*size);
+            snprintf(number, sizeof(number), "%lld", (long long)bits);
+        } else snprintf(number, sizeof(number), "%llu", (unsigned long long)bits);
+        if (kind == MEO_TASK_ENUM || kind == MEO_TASK_UNSIGNED_ENUM) snprintf(text, capacity, "%s(%s)", type, number);
+        else strcpy(text, number);
+    }
+    return 1;
+}
+
 enum { TASK_WORDS = 21, TASK_PAGE = 16, TASK_READS = 128, TASK_WINDOW = 512,
        TASK_ROWS = 1, TASK_FRAMES, TASK_LOCALS, TASK_FIELDS, TASK_LIST,
        TASK_MAP, TASK_PAIR, TASK_STRING, TASK_RESOURCE, TASK_CAPTURES };
@@ -342,31 +373,7 @@ static int task_value(MeoDebugView *v, TaskPage *p, MeoJson *items, DebugHandle 
             if (size != 1 && size != 2 && size != 4 && size != 8) return 0;
             const void *bytes = task_bytes(p, address, (size_t)size);
             if (!bytes) return 0;
-            uint64_t bits = 0;
-            memcpy(&bits, bytes, (size_t)size);
-            if (kind == MEO_TASK_BOOL) {
-                if (bits > 1) return 0;
-                strcpy(text, bits ? "true" : "false");
-            } else if (kind == MEO_TASK_FLOAT) {
-                if (size == 4) {
-                    float f;
-                    memcpy(&f, bytes, sizeof(f));
-                    snprintf(text, sizeof(text), "%.9g", f);
-                } else if (size == 8) {
-                    double d;
-                    memcpy(&d, bytes, sizeof(d));
-                    snprintf(text, sizeof(text), "%.17g", d);
-                } else return 0;
-            } else {
-                char number[32];
-                if (kind == MEO_TASK_SIGNED || kind == MEO_TASK_ENUM) {
-                    if (size < 8 && (bits & (UINT64_C(1) << (8*size-1))))
-                        bits |= UINT64_MAX << (8*size);
-                    snprintf(number, sizeof(number), "%lld", (long long)bits);
-                } else snprintf(number, sizeof(number), "%llu", (unsigned long long)bits);
-                if (kind == MEO_TASK_ENUM || kind == MEO_TASK_UNSIGNED_ENUM) snprintf(text, sizeof(text), "%s(%s)", type, number);
-                else strcpy(text, number);
-            }
+            if (!render_debug_scalar(text, sizeof(text), type, kind, bytes, (size_t)size)) return 0;
         }
     }
 show:
@@ -445,6 +452,14 @@ static int task_fields(MeoDebugView *v, TaskPage *p, MeoJson *items, DebugHandle
     unsigned shown = 0;
     while (h.task_index < n[4] && shown++ < TASK_PAGE) {
         const uint64_t *edge = task_edge(p, n, h.task_index);
+        if (n[0] == MEO_TASK_STRUCT && n[6] && h.task_index == 1) {
+            if (n[1]-n[2] < 4 || n[4] != 2) return 0;
+            const unsigned char *status = task_bytes(p, h.task_cursor, 4);
+            if (!status) return 0;
+            uint32_t code;
+            memcpy(&code, status, sizeof(code));
+            if (!meo_debug_received(code)) return 1;
+        }
         if (!task_member(v, p, items, h, edge, NULL, h.task_cursor, n[1]-n[2], 0)) return 0;
         ++h.task_index;
     }

@@ -8,354 +8,354 @@ import sdl;
 // The view owns filters, sort direction, column width and selected record.
 // Only IDs are reordered. Neither list offsets nor row positions identify data.
 class RecordTable {
-    int64 v_selected;
-    int64 v_width;
-    int64 v_matches;
-    bool v_byGroup;
-    bool v_descending;
-    string v_record;
-    string v_group;
-    ui.Bounds e_firstCell;
-    ui.Bounds e_groupHeader;
-    ui.Bounds e_filter;
-    int64 v_firstId;
+    int64 selectedValue;
+    int64 widthValue;
+    int64 matchesValue;
+    bool byGroup;
+    bool descending;
+    string recordValue;
+    string groupValue;
+    embed ui.Bounds firstCell;
+    embed ui.Bounds groupHeader;
+    embed ui.Bounds filterChild;
+    int64 firstId;
 
     constructor() {
-        this.e_firstCell = new ui.Bounds();
-        this.e_groupHeader = new ui.Bounds();
-        this.e_filter = new ui.Bounds();
-        this.v_width = 150;
-        this.v_record = "";
-        this.v_group = "";
+        this.firstCell = new ui.Bounds();
+        this.groupHeader = new ui.Bounds();
+        this.filterChild = new ui.Bounds();
+        this.widthValue = 150;
+        this.recordValue = "";
+        this.groupValue = "";
     }
-    void sort(bool v_group) {
-        this?.v_descending = this?.v_byGroup == v_group && this?.v_descending != true;
-        this?.v_byGroup = v_group;
+    void sort(bool groupValue) {
+        this?.descending = this?.byGroup == groupValue && !(this?.descending ?? false);
+        this?.byGroup = groupValue;
     }
-    string _filter(ui.Context w_ui, int64 v_id, string v_text) {
-        NativeBuffer s_bytes = new NativeBuffer(64);
-        NativeBuffer w_bytes = s_bytes;
-        int64 v_size = text.encodeUtf8(v_text, w_bytes, 0);
+    string _filter(weak ui.Context uiView, int64 idValue, string textValue2) {
+        own NativeBuffer bytesOwner = new NativeBuffer(64);
+        weak NativeBuffer bytesView = bytesOwner;
+        int64 sizeValue = text.encodeUtf8(textValue2, bytesView, 0);
         try {
-            ui.EditResult s_result = new ui.EditResult();
-            ui.EditResult w_result = s_result;
-            if (w_ui?.field(v_id, w_bytes, v_size, ui.FieldMode.SingleLine,
-                                                  ui.InputFilter.Text, w_result) != true) { throw gui.GuiError("missing table"); }
-            return text.decodeUtf8(w_bytes, 0, s_result.v_length);
-        } catch (ui.UiError v_error) {
-            if (v_error.v_code != -2 && v_error.v_code != -3) { rethrow; }
-            return v_text;
+            own ui.EditResult resultOwner = new ui.EditResult();
+            weak ui.EditResult resultView = &resultOwner;
+            if (!(uiView?.field(idValue, bytesView, sizeValue, ui.FieldMode.SingleLine,
+                                                  ui.InputFilter.Text, resultView) ?? false)) { throw gui.GuiError("missing table"); }
+            return text.decodeUtf8(bytesView, 0, resultOwner.lengthValue);
+        } catch (ui.UiError errorValue) {
+            if (errorValue.codeValue != -2 && errorValue.codeValue != -3) { rethrow; }
+            return textValue2;
         }
     }
-    void layout(ui.Context w_ui, int64 v_height) {
-        w_ui?.row(20, 0, 2);
-        w_ui?.label("Filter record");
-        w_ui?.label("Filter group");
-        w_ui?.row(32, 0, 2);
-        ui.Bounds w_view_filter = this?.e_filter;
-        if (w_ui?.bounds(w_view_filter) != true) { throw gui.GuiError("missing filter"); }
-        string v_record = this?._filter(w_ui, 101, this?.v_record ?? "") ?? "";
-        string v_group = this?._filter(w_ui, 102, this?.v_group ?? "") ?? "";
-        this?.v_record = v_record;
-        this?.v_group = v_group;
-        w_ui?.row(24, 0, 2);
-        w_ui?.label("Record width");
-        int64 v_width = w_ui?.intSlider(80, this?.v_width ?? 150, 240, 10, true) ?? 150;
-        this?.v_width = v_width;
-        List<int64> s_sizes = new List<int64>();
-        List<int64> w_sizes = s_sizes;
-        s_sizes.add(v_width);
-        s_sizes.add(0);
-        w_ui?.columns(30, w_sizes);
-        string v_order = " +";
-        if (this?.v_descending == true) { v_order = " -"; }
-        string v_left = "Record";
-        string v_right = "Group";
-        if (this?.v_byGroup == true) { v_right = v_right + v_order; }
-        else { v_left = v_left + v_order; }
-        if (w_ui?.button(v_left, true) == true) { this?.sort(false); }
-        ui.Bounds w_view_groupHeader = this?.e_groupHeader;
-        if (w_ui?.bounds(w_view_groupHeader) != true) { throw gui.GuiError("missing header"); }
-        if (w_ui?.button(v_right, true) == true) { this?.sort(true); }
+    void layout(weak ui.Context uiView, int64 heightValue) {
+        uiView?.row(20, 0, 2);
+        uiView?.label("Filter record");
+        uiView?.label("Filter group");
+        uiView?.row(32, 0, 2);
+        weak ui.Bounds view_filter = this?.filterChild;
+        if (!(uiView?.bounds(view_filter) ?? false)) { throw gui.GuiError("missing filter"); }
+        string recordValue = this?._filter(uiView, 101, this?.recordValue ?? "") ?? "";
+        string groupValue = this?._filter(uiView, 102, this?.groupValue ?? "") ?? "";
+        this?.recordValue = recordValue;
+        this?.groupValue = groupValue;
+        uiView?.row(24, 0, 2);
+        uiView?.label("Record width");
+        int64 widthValue = uiView?.intSlider(80, this?.widthValue ?? 150, 240, 10, true) ?? 150;
+        this?.widthValue = widthValue;
+        own List<int64> sizes = new List<int64>();
+        weak List<int64> sizesView = &sizes;
+        sizes.add(widthValue);
+        sizes.add(0);
+        uiView?.columns(30, sizesView);
+        string order = " +";
+        if ((this?.descending ?? false)) { order = " -"; }
+        string leftValue = "Record";
+        string rightValue = "Group";
+        if ((this?.byGroup ?? false)) { rightValue = rightValue + order; }
+        else { leftValue = leftValue + order; }
+        if ((uiView?.button(leftValue, true) ?? false)) { this?.sort(false); }
+        weak ui.Bounds view_groupHeader = this?.groupHeader;
+        if (!(uiView?.bounds(view_groupHeader) ?? false)) { throw gui.GuiError("missing header"); }
+        if ((uiView?.button(rightValue, true) ?? false)) { this?.sort(true); }
         // 128 records in eight groups. Walk either index in either direction.
-        List<int64> s_ids = new List<int64>();
-        int64 v_i = 0;
-        while (v_i < 128) {
-            int64 v_rank = v_i;
-            if (this?.v_descending == true) { v_rank = 127 - v_i; }
-            int64 v_id = v_rank + 1;
-            if (this?.v_byGroup == true) { v_id = (v_rank % 16) * 8 + v_rank / 16 + 1; }
-            if ((v_record == "" || v_id.toString().contains(v_record)) &&
-                (v_group == "" || ((v_id - 1) % 8 + 1).toString().contains(v_group))) {
-                s_ids.add(v_id);
+        own List<int64> idsOwner = new List<int64>();
+        int64 iValue = 0;
+        while (iValue < 128) {
+            int64 rankValue = iValue;
+            if ((this?.descending ?? false)) { rankValue = 127 - iValue; }
+            int64 idValue = rankValue + 1;
+            if ((this?.byGroup ?? false)) { idValue = (rankValue % 16) * 8 + rankValue / 16 + 1; }
+            if ((recordValue == "" || idValue.toString().contains(recordValue)) &&
+                (groupValue == "" || ((idValue - 1) % 8 + 1).toString().contains(groupValue))) {
+                idsOwner.add(idValue);
             }
-            v_i = v_i + 1;
+            iValue = iValue + 1;
         }
-        this?.v_matches = s_ids.count();
-        this?.v_firstId = 0;
-        int64 v_space = v_height - 300;
-        if (v_space < 72) { v_space = 72; }
-        if (v_space > 600) { v_space = 600; }
-        w_ui?.row(v_space, 0, 1);
-        ui.VisibleRows s_rows = new ui.VisibleRows();
-        ui.VisibleRows w_rows = s_rows;
-        if (w_ui?.beginList("Records", 24, s_ids.count(), w_rows) != true) { throw gui.GuiError("records"); }
-        if (s_rows.v_open) {
-            w_ui?.columns(24, w_sizes);
-            v_i = s_rows.v_first;
-            while (v_i < s_rows.v_end) {
-                int64 v_current = s_ids[v_i];
-                if (v_i == s_rows.v_first) {
-                    ui.Bounds w_view_firstCell = this?.e_firstCell;
-                    if (w_ui?.bounds(w_view_firstCell) != true) { throw gui.GuiError("missing row"); }
-                    this?.v_firstId = v_current;
+        this?.matchesValue = idsOwner.count();
+        this?.firstId = 0;
+        int64 spaceValue = heightValue - 300;
+        if (spaceValue < 72) { spaceValue = 72; }
+        if (spaceValue > 600) { spaceValue = 600; }
+        uiView?.row(spaceValue, 0, 1);
+        own ui.VisibleRows rowsOwner = new ui.VisibleRows();
+        weak ui.VisibleRows rowsView = &rowsOwner;
+        if (!(uiView?.beginList("Records", 24, idsOwner.count(), rowsView) ?? false)) { throw gui.GuiError("records"); }
+        if (rowsOwner.openValue) {
+            uiView?.columns(24, sizesView);
+            iValue = rowsOwner.firstValue;
+            while (iValue < rowsOwner.endValue) {
+                int64 current = idsOwner[iValue];
+                if (iValue == rowsOwner.firstValue) {
+                    weak ui.Bounds view_firstCell = this?.firstCell;
+                    if (!(uiView?.bounds(view_firstCell) ?? false)) { throw gui.GuiError("missing row"); }
+                    this?.firstId = current;
                 }
-                bool v_on = this?.v_selected == v_current;
-                if (w_ui?.selectable(v_current.toString(), ui.Alignment.Left, v_on) == true) {
-                    this?.v_selected = v_current;
-                } else if (v_on) { this?.v_selected = 0; }
-                w_ui?.label(((v_current - 1) % 8 + 1).toString());
-                v_i = v_i + 1;
+                bool on = this?.selectedValue == current;
+                if ((uiView?.selectable(current.toString(), ui.Alignment.Left, on) ?? false)) {
+                    this?.selectedValue = current;
+                } else if (on) { this?.selectedValue = 0; }
+                uiView?.label(((current - 1) % 8 + 1).toString());
+                iValue = iValue + 1;
             }
-            w_ui?.end(ui.Scope.ListView);
+            uiView?.end(ui.Scope.ListView);
         }
-        w_ui?.row(24, 0, 1);
-        string v_status = "No selection";
-        int64 v_selection = this?.v_selected ?? 0;
-        if (v_selection > 0) { v_status = "Selected " + v_selection.toString(); }
-        w_ui?.label(s_ids.count().toString() + " matches    " + v_status);
+        uiView?.row(24, 0, 1);
+        string statusValue = "No selection";
+        int64 selectionValue = this?.selectedValue ?? 0;
+        if (selectionValue > 0) { statusValue = "Selected " + selectionValue.toString(); }
+        uiView?.label(idsOwner.count().toString() + " matches    " + statusValue);
     }
 }
 
 class Workbench implements gui.View {
-    RecordTable e_table;
-    bool v_mobile;
-    bool v_restart;
-    bool v_exit;
-    bool _v_copy;
-    bool _v_append;
-    int64 v_page;
-    int64 v_count;
-    int64 v_step;
-    bool v_light;
-    string v_note;
-    string v_preview;
-    string v_message;
-    bool v_granted;
-    int64 v_result;
-    int64 v_entry;
-    string v_op;
-    bool v_fresh;
-    bool _v_focus;
-    List<int64> _e_history;
+    embed RecordTable tableChild;
+    bool mobile;
+    bool restart;
+    bool exitValue;
+    bool _copy;
+    bool _append;
+    int64 page;
+    int64 countValue;
+    int64 stepValue;
+    bool light;
+    string noteValue;
+    string preview;
+    string messageValue;
+    bool granted;
+    int64 resultValue;
+    int64 entryValue;
+    string opValue;
+    bool freshValue;
+    bool _focus;
+    embed List<int64> _history;
 
-    constructor(bool v_granted) {
-        this.e_table = new RecordTable();
-        this.v_granted = v_granted;
-        this.v_step = 1;
-        this.v_note = "Hello Meo";
-        this._e_history = new List<int64>();
-        this._e_history?.add(0);
+    constructor(bool granted) {
+        this.tableChild = new RecordTable();
+        this.granted = granted;
+        this.stepValue = 1;
+        this.noteValue = "Hello Meo";
+        this._history = new List<int64>();
+        this._history?.add(0);
     }
 
-    void openSample(bool v_confirmed) {
-        this?.v_preview = "";
-        if (!v_confirmed) { this?.v_preview = "Cancelled"; return; }
-        if (this?.v_granted != true) { this?.v_preview = "File access denied"; return; }
+    void openSample(bool confirmed) {
+        this?.preview = "";
+        if (!confirmed) { this?.preview = "Cancelled"; return; }
+        if (!(this?.granted ?? false)) { this?.preview = "File access denied"; return; }
         try {
-            string v_data = filesystem.readText("sample.txt", 128);
-            this?.v_preview = v_data.trim();
-        } catch (filesystem.FileError v_file) { this?.v_preview = "Cannot read sample.txt"; }
+            string dataValue = filesystem.readText("sample.txt", 128);
+            this?.preview = dataValue.trim();
+        } catch (filesystem.FileError fileValue) { this?.preview = "Cannot read sample.txt"; }
     }
-    void calculate(string v_next) {
-        int64 v_a = this?.v_result ?? 0;
-        int64 v_b = this?.v_entry ?? 0;
-        string v_last = this?.v_op ?? "";
-        this?.v_message = "";
-        if (v_last == "+") { v_a = v_a + v_b; }
-        else if (v_last == "-") { v_a = v_a - v_b; }
-        else if (v_last == "x") { v_a = v_a * v_b; }
-        else if (v_last == "/") {
-            if (v_b == 0) { this?.v_message = "Division by zero"; return; }
-            v_a = v_a / v_b;
-        } else { v_a = v_b; }
-        if (v_a < -99999999 || v_a > 99999999) { this?.v_message = "Result out of range"; return; }
-        this?.v_result = v_a;
-        this?.v_op = v_next;
-        this?.v_entry = 0;
-        this?.v_fresh = true;
+    void calculate(string nextValue) {
+        int64 aValue = this?.resultValue ?? 0;
+        int64 bValue = this?.entryValue ?? 0;
+        string lastValue = this?.opValue ?? "";
+        this?.messageValue = "";
+        if (lastValue == "+") { aValue = aValue + bValue; }
+        else if (lastValue == "-") { aValue = aValue - bValue; }
+        else if (lastValue == "x") { aValue = aValue * bValue; }
+        else if (lastValue == "/") {
+            if (bValue == 0) { this?.messageValue = "Division by zero"; return; }
+            aValue = aValue / bValue;
+        } else { aValue = bValue; }
+        if (aValue < -99999999 || aValue > 99999999) { this?.messageValue = "Result out of range"; return; }
+        this?.resultValue = aValue;
+        this?.opValue = nextValue;
+        this?.entryValue = 0;
+        this?.freshValue = true;
     }
-    void digit(int64 v_digit) {
-        int64 v_n = this?.v_entry ?? 0;
-        if (v_n < 10000000) { this?.v_entry = v_n * 10 + v_digit; }
-        this?.v_fresh = false;
-        this?.v_message = "";
+    void digit(int64 digitValue) {
+        int64 nValue = this?.entryValue ?? 0;
+        if (nValue < 10000000) { this?.entryValue = nValue * 10 + digitValue; }
+        this?.freshValue = false;
+        this?.messageValue = "";
     }
-    void _calculator(ui.Context w_ui) {
-        int64 v_show = this?.v_entry ?? 0;
-        if (this?.v_fresh == true) { v_show = this?.v_result ?? 0; }
-        w_ui?.row(60, 0, 1);
-        this?._heading(w_ui, `${v_show}`);
-        w_ui?.row(45, 0, 4);
-        int64 v_start = 7;
-        while (v_start > 0) {
-            int64 v_digit = v_start;
-            while (v_digit < v_start + 3) {
-                if (w_ui?.button(`${v_digit}`, true) == true) { this?.digit(v_digit); }
-                v_digit = v_digit + 1;
+    void _calculator(weak ui.Context uiView) {
+        int64 showValue = this?.entryValue ?? 0;
+        if ((this?.freshValue ?? false)) { showValue = this?.resultValue ?? 0; }
+        uiView?.row(60, 0, 1);
+        this?._heading(uiView, `${showValue}`);
+        uiView?.row(45, 0, 4);
+        int64 startValue = 7;
+        while (startValue > 0) {
+            int64 digitValue = startValue;
+            while (digitValue < startValue + 3) {
+                if ((uiView?.button(`${digitValue}`, true) ?? false)) { this?.digit(digitValue); }
+                digitValue = digitValue + 1;
             }
-            string v_sign = "+";
-            if (v_start == 7) { v_sign = "/"; }
-            if (v_start == 4) { v_sign = "x"; }
-            if (w_ui?.button(v_sign, true) == true) { this?.calculate(v_sign); }
-            v_start = v_start - 3;
+            string signValue = "+";
+            if (startValue == 7) { signValue = "/"; }
+            if (startValue == 4) { signValue = "x"; }
+            if ((uiView?.button(signValue, true) ?? false)) { this?.calculate(signValue); }
+            startValue = startValue - 3;
         }
-        if (w_ui?.button("Clear", true) == true) {
-            this?.v_op = ""; this?.v_entry = 0; this?.calculate("");
+        if ((uiView?.button("Clear", true) ?? false)) {
+            this?.opValue = ""; this?.entryValue = 0; this?.calculate("");
         }
-        if (w_ui?.button("0", true) == true) { this?.digit(0); }
-        if (w_ui?.button("=", true) == true) { this?.calculate(""); }
-        if (w_ui?.button("-", true) == true) { this?.calculate("-"); }
-        w_ui?.row(28, 0, 1);
-        string v_status = this?.v_message ?? "";
-        if (v_status == "") { v_status = "Integer calculator"; }
-        w_ui?.label(v_status);
+        if ((uiView?.button("0", true) ?? false)) { this?.digit(0); }
+        if ((uiView?.button("=", true) ?? false)) { this?.calculate(""); }
+        if ((uiView?.button("-", true) ?? false)) { this?.calculate("-"); }
+        uiView?.row(28, 0, 1);
+        string statusValue = this?.messageValue ?? "";
+        if (statusValue == "") { statusValue = "Integer calculator"; }
+        uiView?.label(statusValue);
     }
-    void _heading(ui.Context w_ui, string v_title) {
-        int64 v_color = 4972229;
-        if (this?.v_light == true) { v_color = 29290; }
-        w_ui?.pushStyle(v_color, 32);
-        w_ui?.label(v_title);
-        w_ui?.end(ui.Scope.Style);
+    void _heading(weak ui.Context uiView, string title) {
+        int64 color = 4972229;
+        if ((this?.light ?? false)) { color = 29290; }
+        uiView?.pushStyle(color, 32);
+        uiView?.label(title);
+        uiView?.end(ui.Scope.Style);
     }
-    void _counter(ui.Context w_ui, int64 v_key) {
-        int64 v_n = this?.v_count ?? 0;
-        int64 v_step = this?.v_step ?? 1;
-        w_ui?.row(64, 0, 1);
-        this?._heading(w_ui, `Total   ${v_n}`);
-        w_ui?.row(42, 0, 3);
-        int64 v_before = v_n;
-        if (w_ui?.button(`+ ${v_step}`, v_n + v_step <= 255) == true ||
-            (v_key == 32 && v_n + v_step <= 255)) { v_n = v_n + v_step; }
-        if (w_ui?.button(`- ${v_step}`, v_n >= v_step) == true) { v_n = v_n - v_step; }
-        if (w_ui?.button("Reset", true) == true) { v_n = 0; }
-        if (v_n != v_before) {
-            this?.v_count = v_n;
-            if (this?._e_history?.count() == 24) { this?._e_history?.removeAt(0); }
-            this?._e_history?.add(v_n);
+    void _counter(weak ui.Context uiView, int64 keyValue) {
+        int64 nValue = this?.countValue ?? 0;
+        int64 stepValue = this?.stepValue ?? 1;
+        uiView?.row(64, 0, 1);
+        this?._heading(uiView, `Total   ${nValue}`);
+        uiView?.row(42, 0, 3);
+        int64 beforeValue = nValue;
+        if ((uiView?.button(`+ ${stepValue}`, nValue + stepValue <= 255) ?? false) ||
+            (keyValue == 32 && nValue + stepValue <= 255)) { nValue = nValue + stepValue; }
+        if ((uiView?.button(`- ${stepValue}`, nValue >= stepValue) ?? false)) { nValue = nValue - stepValue; }
+        if ((uiView?.button("Reset", true) ?? false)) { nValue = 0; }
+        if (nValue != beforeValue) {
+            this?.countValue = nValue;
+            if (this?._history?.count() == 24) { this?._history?.removeAt(0); }
+            this?._history?.add(nValue);
         }
-        w_ui?.row(30, 0, 1);
-        w_ui?.label("Recent values");
-        NativeBuffer s_points = new NativeBuffer(24);
-        NativeBuffer w_points = s_points;
-        int64 v_i = 0;
-        for (int64 v_value in this?._e_history) {
-            s_points[v_i] = v_value;
-            v_i = v_i + 1;
+        uiView?.row(30, 0, 1);
+        uiView?.label("Recent values");
+        own NativeBuffer points = new NativeBuffer(24);
+        weak NativeBuffer pointsView = points;
+        int64 iValue = 0;
+        for (int64 valueData in this?._history) {
+            points[iValue] = valueData;
+            iValue = iValue + 1;
         }
-        if (v_i == 1) { s_points[1] = v_n; v_i = 2; }
-        w_ui?.row(126, 0, 1);
-        w_ui?.chart(w_points, v_i);
-        w_ui?.row(26, 0, 1);
-        if (this?.v_mobile == true) {
-            string v_action = "Close workbench";
-            if (this?.v_restart == true) { v_action = "Restart workbench"; }
-            if (w_ui?.button(v_action, true) == true) { this?.v_exit = true; }
-        } else { w_ui?.label("Space to add   /   Esc to close"); }
+        if (iValue == 1) { points[1] = nValue; iValue = 2; }
+        uiView?.row(126, 0, 1);
+        uiView?.chart(pointsView, iValue);
+        uiView?.row(26, 0, 1);
+        if ((this?.mobile ?? false)) {
+            string actionValue = "Close workbench";
+            if ((this?.restart ?? false)) { actionValue = "Restart workbench"; }
+            if ((uiView?.button(actionValue, true) ?? false)) { this?.exitValue = true; }
+        } else { uiView?.label("Space to add   /   Esc to close"); }
     }
     // Clipboard calls run between frames, after the layout borrow expires.
-    void clipboard(gui.Session w_app) {
-        if (this?._v_copy != true && this?._v_append != true) { return; }
-        bool v_copy = this?._v_copy == true;
-        this?._v_copy = false;
-        this?._v_append = false;
-        this?._v_focus = true;
-        string v_note = this?.v_note ?? "";
+    void clipboard(weak gui.Session appView) {
+        if (!(this?._copy ?? false) && !(this?._append ?? false)) { return; }
+        bool copyValue = (this?._copy ?? false);
+        this?._copy = false;
+        this?._append = false;
+        this?._focus = true;
+        string noteValue = this?.noteValue ?? "";
         try {
-            if (v_copy) {
-                w_app?.setClipboardText(v_note);
-                this?.v_preview = "Note copied";
+            if (copyValue) {
+                appView?.setClipboardText(noteValue);
+                this?.preview = "Note copied";
                 return;
             }
-            NativeBuffer s_bytes = new NativeBuffer(128);
-            NativeBuffer w_bytes = s_bytes;
-            string v_add = w_app?.clipboardText(w_bytes) ?? "";
-            int64 v_len = v_add.byteLength();
-            if (v_len == 0 || v_len + v_note.byteLength() > 128) {
-                this?.v_preview = "Empty or too long";
+            own NativeBuffer bytesOwner = new NativeBuffer(128);
+            weak NativeBuffer bytesView = bytesOwner;
+            string addValue = appView?.clipboardText(bytesView) ?? "";
+            int64 len = addValue.byteLength();
+            if (len == 0 || len + noteValue.byteLength() > 128) {
+                this?.preview = "Empty or too long";
                 return;
             }
-            int64 v_i = 0;
-            while (v_i < v_len) {
-                if (s_bytes[v_i] < 32 || s_bytes[v_i] == 127) {
-                    this?.v_preview = "Single line only";
+            int64 iValue = 0;
+            while (iValue < len) {
+                if (bytesOwner[iValue] < 32 || bytesOwner[iValue] == 127) {
+                    this?.preview = "Single line only";
                     return;
                 }
-                v_i = v_i + 1;
+                iValue = iValue + 1;
             }
-            this?.v_note = v_note + v_add;
-            this?.v_preview = "Appended";
-        } catch (sdl.SdlError v_error) { this?.v_preview = "Clipboard unavailable or too long"; }
+            this?.noteValue = noteValue + addValue;
+            this?.preview = "Appended";
+        } catch (sdl.SdlError errorValue) { this?.preview = "Clipboard unavailable or too long"; }
     }
-    void _notes(ui.Context w_ui, gui.Input w_input) {
-        w_ui?.row(56, 0, 1);
-        this?._heading(w_ui, "Quick note");
-        NativeBuffer s_bytes = new NativeBuffer(128);
-        NativeBuffer w_bytes = s_bytes;
-        int64 v_len = text.encodeUtf8(this?.v_note ?? "", w_bytes, 0);
-        w_ui?.row(42, 0, 1);
+    void _notes(weak ui.Context uiView, weak gui.Input inputView) {
+        uiView?.row(56, 0, 1);
+        this?._heading(uiView, "Quick note");
+        own NativeBuffer bytesOwner = new NativeBuffer(128);
+        weak NativeBuffer bytesView = bytesOwner;
+        int64 len = text.encodeUtf8(this?.noteValue ?? "", bytesView, 0);
+        uiView?.row(42, 0, 1);
         try {
-            int64 v_used = w_ui?.edit(w_bytes, v_len, this?._v_focus == true) ?? 0;
-            this?._v_focus = false;
-            this?.v_note = text.decodeUtf8(w_bytes, 0, v_used);
-            w_ui?.row(26, 0, 1);
-            w_ui?.label(`${v_used} / 128 bytes`);
-        } catch (ui.UiError v_error) {
-            if (v_error.v_code != -3) { rethrow; }
-            w_ui?.label("Note full");
+            int64 used = uiView?.edit(bytesView, len, (this?._focus ?? false)) ?? 0;
+            this?._focus = false;
+            this?.noteValue = text.decodeUtf8(bytesView, 0, used);
+            uiView?.row(26, 0, 1);
+            uiView?.label(`${used} / 128 bytes`);
+        } catch (ui.UiError errorValue) {
+            if (errorValue.codeValue != -3) { rethrow; }
+            uiView?.label("Note full");
         }
-        if ((w_input?.v_composition ?? throw gui.GuiError("expired input")) != "") {
-            int64 v_end = (w_input?.v_composition ?? throw gui.GuiError("expired input")).codePointCount();
-            if (v_end > 48) { v_end = 48; }
-            w_ui?.label((w_input?.v_composition ?? throw gui.GuiError("expired input")).slice(0, v_end));
+        if ((inputView?.composition ?? throw gui.GuiError("expired input")) != "") {
+            int64 endValue = (inputView?.composition ?? throw gui.GuiError("expired input")).codePointCount();
+            if (endValue > 48) { endValue = 48; }
+            uiView?.label((inputView?.composition ?? throw gui.GuiError("expired input")).slice(0, endValue));
         }
-        w_ui?.row(36, 0, 2);
-        if (this?.v_mobile == true) {
-            if (w_ui?.button("Copy note", true) == true) { this?._v_copy = true; }
-            if (w_ui?.button("Append paste", true) == true) { this?._v_append = true; }
+        uiView?.row(36, 0, 2);
+        if ((this?.mobile ?? false)) {
+            if ((uiView?.button("Copy note", true) ?? false)) { this?._copy = true; }
+            if ((uiView?.button("Append paste", true) ?? false)) { this?._append = true; }
         }
-        if (w_ui?.button("Open sample.txt", true) == true) { this?.openSample(true); }
-        if (w_ui?.button("Cancel", true) == true) { this?.openSample(false); }
-        w_ui?.row(28, 0, 1);
-        w_ui?.label(this?.v_preview ?? "");
+        if ((uiView?.button("Open sample.txt", true) ?? false)) { this?.openSample(true); }
+        if ((uiView?.button("Cancel", true) ?? false)) { this?.openSample(false); }
+        uiView?.row(28, 0, 1);
+        uiView?.label(this?.preview ?? "");
     }
-    void layout(ui.Context w_ui, gui.Input w_input) {
-        if (this?.v_mobile == true) { w_ui?.row(36, 0, 4); }
-        else { w_ui?.row(36, 0, 5); }
-        if (w_ui?.button("Counter", true) == true) { this?.v_page = 0; }
-        string v_calc = "Calculator";
-        if ((w_input?.v_width ?? throw gui.GuiError("expired input")) < 620) { v_calc = "Calc"; }
-        if (w_ui?.button(v_calc, true) == true) { this?.v_page = 1; }
-        bool v_notes = w_ui?.button("Notes", true) == true;
-        if (v_notes) { this?.v_page = 2; }
-        if (w_ui?.button("Settings", true) == true) { this?.v_page = 3; }
-        if (this?.v_mobile != true && w_ui?.button("Records", true) == true) { this?.v_page = 4; }
-        if (this?.v_page == 0) { this?._counter(w_ui, (w_input?.v_key ?? throw gui.GuiError("expired input"))); }
-        else if (this?.v_page == 4) { this?.e_table?.layout(w_ui, (w_input?.v_height ?? throw gui.GuiError("expired input"))); }
-        else if (this?.v_page == 1) { this?._calculator(w_ui); }
-        else if (this?.v_page == 2) {
-            this?._notes(w_ui, w_input);
+    void layout(weak ui.Context uiView, weak gui.Input inputView) {
+        if ((this?.mobile ?? false)) { uiView?.row(36, 0, 4); }
+        else { uiView?.row(36, 0, 5); }
+        if ((uiView?.button("Counter", true) ?? false)) { this?.page = 0; }
+        string calcValue = "Calculator";
+        if ((inputView?.widthValue ?? throw gui.GuiError("expired input")) < 620) { calcValue = "Calc"; }
+        if ((uiView?.button(calcValue, true) ?? false)) { this?.page = 1; }
+        bool notesValue = (uiView?.button("Notes", true) ?? false);
+        if (notesValue) { this?.page = 2; }
+        if ((uiView?.button("Settings", true) ?? false)) { this?.page = 3; }
+        if (!(this?.mobile ?? false) && (uiView?.button("Records", true) ?? false)) { this?.page = 4; }
+        if (this?.page == 0) { this?._counter(uiView, (inputView?.keyValue ?? throw gui.GuiError("expired input"))); }
+        else if (this?.page == 4) { this?.tableChild?.layout(uiView, (inputView?.heightValue ?? throw gui.GuiError("expired input"))); }
+        else if (this?.page == 1) { this?._calculator(uiView); }
+        else if (this?.page == 2) {
+            this?._notes(uiView, inputView);
             // Focus after the tab press. Nuklear treats that press as a click outside the field.
-            if (v_notes) { this?._v_focus = true; }
+            if (notesValue) { this?._focus = true; }
         }
         else {
-            w_ui?.row(58, 0, 1);
-            this?._heading(w_ui, "Settings");
-            w_ui?.row(36, 0, 1);
-            this?.v_light = w_ui?.checkbox("Light theme", this?.v_light == true) == true;
-            int64 v_step = this?.v_step ?? 1;
-            w_ui?.label(`Counter step   ${v_step}`);
-            this?.v_step = w_ui?.slider(1, v_step, 25, 1) ?? 1;
+            uiView?.row(58, 0, 1);
+            this?._heading(uiView, "Settings");
+            uiView?.row(36, 0, 1);
+            this?.light = (uiView?.checkbox("Light theme", (this?.light ?? false)) ?? false);
+            int64 stepValue = this?.stepValue ?? 1;
+            uiView?.label(`Counter step   ${stepValue}`);
+            this?.stepValue = uiView?.slider(1, stepValue, 25, 1) ?? 1;
         }
     }
 }

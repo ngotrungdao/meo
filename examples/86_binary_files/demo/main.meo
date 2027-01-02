@@ -4,35 +4,35 @@ import std.filesystem as fs;
 
 void main() {
     try {
-        NativeBuffer s_bytes = new NativeBuffer(4);
-        NativeBuffer w_bytes = s_bytes;
-        s_bytes[0] = 0;
-        s_bytes[1] = 255;
-        s_bytes[2] = 65;
-        s_bytes[3] = 128;
+        own NativeBuffer bytesOwner = new NativeBuffer(4);
+        weak NativeBuffer bytesView = bytesOwner;
+        bytesOwner[0] = 0;
+        bytesOwner[1] = 255;
+        bytesOwner[2] = 65;
+        bytesOwner[3] = 128;
 
         fs.createFile("meo-binary-example.bin");
-        int64 v_written = fs.writeAt("meo-binary-example.bin", w_bytes, 4, 0);
-        print(v_written);
-        if (v_written != 4) {
+        int64 written = fs.writeAt("meo-binary-example.bin", bytesView, 4, 0);
+        print(written);
+        if (written != 4) {
             print("Short write");
             return;
         }
 
-        NativeBuffer s_read = new NativeBuffer(4);
-        NativeBuffer w_read = s_read;
-        int64 v_count = fs.readAt("meo-binary-example.bin", w_read, 0);
-        print(v_count);
-        int64 v_index = 0;
-        while (v_index < v_count) {
-            print(s_read[v_index]);
-            v_index = v_index + 1;
+        own NativeBuffer readOwner = new NativeBuffer(4);
+        weak NativeBuffer readView = readOwner;
+        int64 countValue = fs.readAt("meo-binary-example.bin", readView, 0);
+        print(countValue);
+        int64 indexValue = 0;
+        while (indexValue < countValue) {
+            print(readOwner[indexValue]);
+            indexValue = indexValue + 1;
         }
-        if (v_count != 4) {
+        if (countValue != 4) {
             print("Short read");
         }
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }

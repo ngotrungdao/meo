@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** implementation · **Owner:** compiler team
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Replay ownership and delivery proofs under the new value contract. Distinguish changed expected rejections from unrelated diagnostic drift. The earlier examples below describe the Phase 47 baseline.
+
 Start with the [lightweight suite](#lightweight-development-suite).
 Run Windows x64 and WSL Linux x64 sequentially. Preserve package locking,
 stop on an alarm and keep the first failing log. Stress tests, live TCP
@@ -100,7 +102,7 @@ separate project, scheduler and socket ownership checks. The full counted alloca
 longer regression checks outside the quick tier.
 
 For the [unsafe transfer rule](../interop/native-resources.md#explicit-resource-transfers),
-use a compiler with revision 70 of the standard library. The CLI test checks
+use a compiler with revision 73 of the standard library. The CLI test checks
 the same invalid programs through `meo check`, `meo build` and `--emit-c`.
 It runs the previous executable after rejection and rebuilds the repaired
 source. The [owner tests](../../tests/interop/providers/native_owner_returns_tests.py)

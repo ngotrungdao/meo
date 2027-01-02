@@ -172,7 +172,7 @@ static void paused_read(int mode) {
         "\"body\":{\"stackFrames\":[{\"name\":\"test_fn\",\"id\":77,\"line\":1,"
         "\"source\":{\"path\":\"test.meo\"}}]}}", 1));
     const char *request = "{\"type\":\"request\",\"seq\":9,\"command\":\"evaluate\","
-                          "\"arguments\":{\"frameId\":1,\"expression\":\"v_text\"}}";
+                          "\"arguments\":{\"frameId\":1,\"expression\":\"textValue2\"}}";
     char *out = NULL;
     size_t size;
     assert(meo_debug_view_rewrite_evaluate_request(v, request, strlen(request), &out, &size,
@@ -346,7 +346,7 @@ static void lazy_read(enum OwnerCase mode) {
     free(owner_reply(v, header, sizeof(header), 1));
     assert(reads == 1);
     const char *request = "{\"type\":\"request\",\"seq\":9,\"command\":\"evaluate\","
-                          "\"arguments\":{\"frameId\":1,\"expression\":\"s_node\"}}";
+                          "\"arguments\":{\"frameId\":1,\"expression\":\"nodeOwner\"}}";
     char *out = NULL;
     size_t size;
     assert(meo_debug_view_rewrite_evaluate_request(v, request, strlen(request), &out, &size,
@@ -488,14 +488,14 @@ int main(void) {
     MeoDebugThrowSite site = {0, 0, MEO_DEBUG_THROW_SITE_THROW, 0, 6, "Bad", NULL, 0, NULL};
     assert(meo_debug_map_add_function(map, &fn) == 0);
     MeoDebugLocal local = {0};
-    local.name = "v_text";
+    local.name = "textValue2";
     local.c_name = "meo_v_test";
     local.type = "string";
     assert(meo_debug_map_add_local(map, &local) == 0);
-    MeoDebugField field = {"v_id", "meo_v_id", "int64", MEO_DEBUG_OWNERSHIP_VALUE};
+    MeoDebugField field = {"idValue", "meo_v_id", "int64", MEO_DEBUG_OWNERSHIP_VALUE};
     local.fields = &field;
     local.field_count = 1;
-    local.name = "s_node";
+    local.name = "nodeOwner";
     local.c_name = "meo_v_node";
     local.type = "Node";
     local.ownership = MEO_DEBUG_OWNERSHIP_STRONG;

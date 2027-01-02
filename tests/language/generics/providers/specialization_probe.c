@@ -30,7 +30,7 @@ static int generate(int overflow) {
     used += snprintf(source + used, sizeof source - used,
         "alias Pair<A : value, B : value> = B Function(A);\n"
         "class Owner<A : value, B : value> {}\n"
-        "void use<A : value, B : value>() { Pair<A,B> v_pair; Owner<A,B> w_owner; }\n"
+        "void use<A : value, B : value>() { Pair<A,B> pairValue; weak Owner<A,B> ownerView; }\n"
         "void main() {\n");
     for (unsigned i = 0; i < 1024; ++i)
         used += snprintf(source + used, sizeof source - used,

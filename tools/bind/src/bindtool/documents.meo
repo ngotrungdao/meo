@@ -6,188 +6,188 @@ import std.json;
 import std.toml;
 
 // Keep the generic JSON parser independent of the author's integer-only policy.
-void checkNumbers(json.Document w_doc, json.Node w_node) {
-    List<weak json.Node> s_parents = new List<weak json.Node>();
+void checkNumbers(weak json.Document doc, weak json.Node nodeView) {
+    own List<weak json.Node> parents = new List<weak json.Node>();
     while (true) {
-        json.Kind v_kind = w_doc?.kind(w_node) ?? throw ReviewError("expired document");
-        if (v_kind == json.Kind.Number) {
-            Wide s_checked = new Wide();
-            Wide w_checked = s_checked;
-            authorInteger(w_doc?.value(w_node) ?? throw ReviewError("expired document"), w_checked);
+        json.Kind kindValue = doc?.kind(nodeView) ?? throw ReviewError("expired document");
+        if (kindValue == json.Kind.Number) {
+            own Wide checkedOwner = new Wide();
+            weak Wide checked = &checkedOwner;
+            authorInteger(doc?.value(nodeView) ?? throw ReviewError("expired document"), checked);
         }
-        json.Node w_next = null;
-        if (v_kind == json.Kind.Array || v_kind == json.Kind.Object) {
-            w_next = w_doc?.first(w_node);
-            if (w_next != null) { s_parents.add(w_node); }
+        weak json.Node nextView = null;
+        if (kindValue == json.Kind.Array || kindValue == json.Kind.Object) {
+            nextView = doc?.first(nodeView);
+            if (nextView != null) { parents.add(nodeView); }
         }
-        while (w_next == null && s_parents.count() > 0) {
-            int64 v_top = s_parents.count() - 1;
-            json.Node w_parent = s_parents[v_top];
-            w_next = w_doc?.next(w_parent, w_node);
-            if (w_next == null) {
-                s_parents.removeAt(v_top);
-                w_node = w_parent;
+        while (nextView == null && parents.count() > 0) {
+            int64 topValue = parents.count() - 1;
+            weak json.Node parentView = parents[topValue];
+            nextView = doc?.next(parentView, nodeView);
+            if (nextView == null) {
+                parents.removeAt(topValue);
+                nodeView = parentView;
             }
         }
-        if (w_next == null) { return; }
-        w_node = w_next;
+        if (nextView == null) { return; }
+        nodeView = nextView;
     }
 }
 
-string authorJson(string v_source, bool v_pretty, int64 v_limit) {
-    json.Document s_doc = new json.Document(v_source, v_limit, v_limit, 100);
-    json.Document w_ref_doc = s_doc;
-    checkNumbers(w_ref_doc, s_doc.root());
+string authorJson(string sourceValue, bool prettyValue, int64 limitValue) {
+    own json.Document docOwner = new json.Document(sourceValue, limitValue, limitValue, 100);
+    weak json.Document ref_doc = &docOwner;
+    checkNumbers(ref_doc, docOwner.root());
     // The writer owns a buffer of exactly the supplied size. Start near
     // the input size, retaining the original output limit on every retry.
-    int64 v_capacity = v_limit;
-    if (v_source.byteLength() < v_limit / 4 && v_limit > 1024) {
-        v_capacity = v_source.byteLength() * 3 + 256;
+    int64 capacityValue = limitValue;
+    if (sourceValue.byteLength() < limitValue / 4 && limitValue > 1024) {
+        capacityValue = sourceValue.byteLength() * 3 + 256;
     }
     while (true) {
-        try { return s_doc.encode(v_pretty, v_capacity); }
-        catch (json.JsonError v_write) {
-            if (v_write.v_reason != "output limit" || v_capacity == v_limit) { throw v_write; }
-            if (v_capacity > v_limit / 2) { v_capacity = v_limit; }
-            else { v_capacity = v_capacity * 2; }
+        try { return docOwner.encode(prettyValue, capacityValue); }
+        catch (json.JsonError write) {
+            if (write.reasonValue != "output limit" || capacityValue == limitValue) { throw write; }
+            if (capacityValue > limitValue / 2) { capacityValue = limitValue; }
+            else { capacityValue = capacityValue * 2; }
         }
     }
     throw ReviewError("document too large");
 }
 
-void quotedPart(builder.Builder w_out, string v_value, int64 v_limit) {
-    int64 v_left = v_limit - (w_out?.byteLength() ?? throw ReviewError("expired writer"));
+void quotedPart(weak builder.Builder outView, string valueData, int64 limitValue) {
+    int64 leftValue = limitValue - (outView?.byteLength() ?? throw ReviewError("expired writer"));
     // At most six ASCII bytes per input byte, plus the two quotes.
-    if (v_value.byteLength() < v_left / 6) { v_left = v_value.byteLength() * 6 + 2; }
-    w_out?.append(json.quote(v_value, v_left));
+    if (valueData.byteLength() < leftValue / 6) { leftValue = valueData.byteLength() * 6 + 2; }
+    outView?.append(json.quote(valueData, leftValue));
 }
 
 class ManifestFrame {
-    string v_path;
-    int64 v_next;
-    int64 v_count;
-    bool v_table;
+    string pathValue;
+    int64 nextValue;
+    int64 countValue;
+    bool tableValue;
 
-    constructor(string v_path, int64 v_next, int64 v_count, bool v_table) {
-        this.v_path = v_path;
-        this.v_next = v_next;
-        this.v_count = v_count;
-        this.v_table = v_table;
+    constructor(string pathValue, int64 nextValue, int64 countValue, bool tableValue) {
+        this.pathValue = pathValue;
+        this.nextValue = nextValue;
+        this.countValue = countValue;
+        this.tableValue = tableValue;
     }
 }
 
-void convertManifest(toml.Document w_doc, builder.Builder w_out, int64 v_limit) {
-    List<embed ManifestFrame> s_stack = new List<embed ManifestFrame>();
-    string v_path = "";
+void convertManifest(weak toml.Document doc, weak builder.Builder outView, int64 limitValue) {
+    own List<embed ManifestFrame> stack = new List<embed ManifestFrame>();
+    string pathValue = "";
     while (true) {
-        if (s_stack.count() > 100) { throw ReviewError("JSON nesting limit"); }
-        string v_kind = w_doc?.kind(v_path) ?? throw ReviewError("expired manifest");
-        if (v_kind == "string") {
-            quotedPart(w_out, w_doc?.stringAt(v_path) ?? throw ReviewError("expired manifest"), v_limit);
-        } else if (v_kind == "int64") {
-            w_out?.appendInteger(w_doc?.integerAt(v_path) ?? throw ReviewError("expired manifest"));
-        } else if (v_kind == "bool") {
-            if (w_doc?.booleanAt(v_path) == true) { w_out?.append("true"); }
-            else { w_out?.append("false"); }
+        if (stack.count() > 100) { throw ReviewError("JSON nesting limit"); }
+        string kindValue = doc?.kind(pathValue) ?? throw ReviewError("expired manifest");
+        if (kindValue == "string") {
+            quotedPart(outView, doc?.stringAt(pathValue) ?? throw ReviewError("expired manifest"), limitValue);
+        } else if (kindValue == "int64") {
+            outView?.appendInteger(doc?.integerAt(pathValue) ?? throw ReviewError("expired manifest"));
+        } else if (kindValue == "bool") {
+            if ((doc?.booleanAt(pathValue) ?? false) == true) { outView?.append("true"); }
+            else { outView?.append("false"); }
         } else {
-            bool v_table = v_kind == "table";
-            if (v_table) { w_out?.append("{"); }
-            else if (v_kind == "array") { w_out?.append("["); }
+            bool tableValue = kindValue == "table";
+            if (tableValue) { outView?.append("{"); }
+            else if (kindValue == "array") { outView?.append("["); }
             else { throw ReviewError("unsupported manifest value"); }
-            int64 v_size = w_doc?.count(v_path) ?? throw ReviewError("expired manifest");
-            s_stack.add(new ManifestFrame(v_path, 0, v_size, v_table));
+            int64 sizeValue = doc?.count(pathValue) ?? throw ReviewError("expired manifest");
+            stack.add(new ManifestFrame(pathValue, 0, sizeValue, tableValue));
         }
-        while (s_stack.count() > 0) {
-            int64 v_index = s_stack.count() - 1;
-            ManifestFrame w_frame = s_stack[v_index];
-            if (w_frame?.v_next == (w_frame?.v_count ?? throw ReviewError("expired ManifestFrame"))) {
-                if ((w_frame?.v_table ?? throw ReviewError("expired ManifestFrame"))) { w_out?.append("}"); } else { w_out?.append("]"); }
-                s_stack.removeAt(v_index);
+        while (stack.count() > 0) {
+            int64 indexValue = stack.count() - 1;
+            weak ManifestFrame frameView = &stack[indexValue];
+            if ((frameView?.nextValue ?? throw ReviewError("expired input")) == (frameView?.countValue ?? throw ReviewError("expired ManifestFrame"))) {
+                if ((frameView?.tableValue ?? throw ReviewError("expired ManifestFrame"))) { outView?.append("}"); } else { outView?.append("]"); }
+                stack.removeAt(indexValue);
             } else {
-                if ((w_frame?.v_next ?? throw ReviewError("expired ManifestFrame")) > 0) { w_out?.append(","); }
-                string v_key = (w_frame?.v_next ?? throw ReviewError("expired ManifestFrame")).toString();
-                if ((w_frame?.v_table ?? throw ReviewError("expired ManifestFrame"))) {
-                    v_key = w_doc?.keyAt((w_frame?.v_path ?? throw ReviewError("expired ManifestFrame")), (w_frame?.v_next ?? throw ReviewError("expired ManifestFrame"))) ?? throw ReviewError("expired manifest");
-                    quotedPart(w_out, v_key, v_limit);
-                    w_out?.append(":");
+                if ((frameView?.nextValue ?? throw ReviewError("expired ManifestFrame")) > 0) { outView?.append(","); }
+                string keyValue = (frameView?.nextValue ?? throw ReviewError("expired ManifestFrame")).toString();
+                if ((frameView?.tableValue ?? throw ReviewError("expired ManifestFrame"))) {
+                    keyValue = doc?.keyAt((frameView?.pathValue ?? throw ReviewError("expired ManifestFrame")), (frameView?.nextValue ?? throw ReviewError("expired ManifestFrame"))) ?? throw ReviewError("expired manifest");
+                    quotedPart(outView, keyValue, limitValue);
+                    outView?.append(":");
                 }
-                v_path = (w_frame?.v_path ?? throw ReviewError("expired ManifestFrame")) + "/" + v_key.replaceAll("~", "~0").replaceAll("/", "~1");
-                w_frame?.v_next = (w_frame?.v_next ?? throw ReviewError("expired ManifestFrame")) + 1;
+                pathValue = (frameView?.pathValue ?? throw ReviewError("expired ManifestFrame")) + "/" + keyValue.replaceAll("~", "~0").replaceAll("/", "~1");
+                frameView?.nextValue = (frameView?.nextValue ?? throw ReviewError("expired ManifestFrame")) + 1;
                 break;
             }
         }
-        if (s_stack.count() == 0) { return; }
+        if (stack.count() == 0) { return; }
     }
 }
 
-string manifestJson(string v_source, int64 v_limit) {
-    toml.Document s_doc = new toml.Document(v_source, 1048576);
-    toml.Document w_ref_doc = s_doc;
-    builder.Builder s_out = new builder.Builder(v_limit);
-    builder.Builder w_ref_out = s_out;
-    try { convertManifest(w_ref_doc, w_ref_out, v_limit); }
-    catch (toml.TomlError v_error) {
-        if (v_error.v_reason == "wrong type") { throw ReviewError("unsupported manifest value"); }
-        throw v_error;
+string manifestJson(string sourceValue, int64 limitValue) {
+    own toml.Document docOwner = new toml.Document(sourceValue, 1048576);
+    weak toml.Document ref_doc = &docOwner;
+    own builder.Builder outOwner = new builder.Builder(limitValue);
+    weak builder.Builder ref_out = &outOwner;
+    try { convertManifest(ref_doc, ref_out, limitValue); }
+    catch (toml.TomlError errorValue) {
+        if (errorValue.reasonValue == "wrong type") { throw ReviewError("unsupported manifest value"); }
+        throw errorValue;
     }
-    return authorJson(s_out.snapshot(), false, v_limit);
+    return authorJson(outOwner.snapshot(), false, limitValue);
 }
 
 // The minimal release receipt used by the reference comparison. No output
 // escapes until the whole document has been validated and encoded.
 class ReceiptFile {
-    string v_name;
-    string v_digest;
+    string nameValue;
+    string digestValue;
 
-    constructor(string v_name, string v_digest) {
-        this.v_name = v_name;
-        this.v_digest = v_digest;
+    constructor(string nameValue, string digestValue) {
+        this.nameValue = nameValue;
+        this.digestValue = digestValue;
     }
 }
 
 class Receipt {
-    string v_platform;
-    string v_target;
-    List<embed ReceiptFile> e_files;
-    List<string> e_empty;
+    string platformValue;
+    string targetValue;
+    embed List<embed ReceiptFile> filesChild;
+    embed List<string> emptyChild;
 
-    constructor(string v_platform, string v_target) {
-        this.v_platform = v_platform;
-        this.v_target = v_target;
-        this.e_files = new List<embed ReceiptFile>();
-        this.e_empty = new List<string>();
+    constructor(string platformValue, string targetValue) {
+        this.platformValue = platformValue;
+        this.targetValue = targetValue;
+        this.filesChild = new List<embed ReceiptFile>();
+        this.emptyChild = new List<string>();
     }
 
-    string encode(bool v_pretty, int64 v_limit) {
-        builder.Builder s_out = new builder.Builder(v_limit);
-        builder.Builder w_ref_out = s_out;
-        s_out.append("{\"target\":");
-        quotedPart(w_ref_out, this?.v_target ?? throw ReviewError("expired receipt"), v_limit);
-        s_out.append(",\"format\":\"meo-native-release-1\",\"configuration\":{\"platform\":");
-        quotedPart(w_ref_out, this?.v_platform ?? throw ReviewError("expired receipt"), v_limit);
-        s_out.append("},\"files\":{");
-        int64 v_i = 0;
-        while (v_i < (this?.e_files?.count() ?? 0)) {
-            ReceiptFile w_file = this?.e_files?.[v_i];
-            if (w_file == null) { throw ReviewError("missing file"); }
-            if (v_i > 0) { s_out.append(","); }
-            quotedPart(w_ref_out, (w_file?.v_name ?? throw ReviewError("expired ReceiptFile")), v_limit);
-            s_out.append(":");
-            quotedPart(w_ref_out, (w_file?.v_digest ?? throw ReviewError("expired ReceiptFile")), v_limit);
-            v_i = v_i + 1;
+    string encode(bool prettyValue, int64 limitValue) {
+        own builder.Builder outOwner = new builder.Builder(limitValue);
+        weak builder.Builder ref_out = &outOwner;
+        outOwner.append("{\"target\":");
+        quotedPart(ref_out, this?.targetValue ?? throw ReviewError("expired receipt"), limitValue);
+        outOwner.append(",\"format\":\"meo-native-release-1\",\"configuration\":{\"platform\":");
+        quotedPart(ref_out, this?.platformValue ?? throw ReviewError("expired receipt"), limitValue);
+        outOwner.append("},\"files\":{");
+        int64 iValue = 0;
+        while (iValue < (this?.filesChild?.count() ?? 0)) {
+            weak ReceiptFile fileView = this?.filesChild?.[iValue];
+            if (fileView == null) { throw ReviewError("missing file"); }
+            if (iValue > 0) { outOwner.append(","); }
+            quotedPart(ref_out, (fileView?.nameValue ?? throw ReviewError("expired ReceiptFile")), limitValue);
+            outOwner.append(":");
+            quotedPart(ref_out, (fileView?.digestValue ?? throw ReviewError("expired ReceiptFile")), limitValue);
+            iValue = iValue + 1;
         }
-        s_out.append("},\"empty\":[");
-        v_i = 0;
-        while (v_i < (this?.e_empty?.count() ?? 0)) {
-            if (v_i > 0) { s_out.append(","); }
-            quotedPart(w_ref_out, this?.e_empty?.[v_i] ?? throw ReviewError("missing directory"), v_limit);
-            v_i = v_i + 1;
+        outOwner.append("},\"empty\":[");
+        iValue = 0;
+        while (iValue < (this?.emptyChild?.count() ?? 0)) {
+            if (iValue > 0) { outOwner.append(","); }
+            quotedPart(ref_out, this?.emptyChild?.[iValue] ?? throw ReviewError("missing directory"), limitValue);
+            iValue = iValue + 1;
         }
-        s_out.append("]}");
-        return authorJson(s_out.snapshot(), v_pretty, v_limit);
+        outOwner.append("]}");
+        return authorJson(outOwner.snapshot(), prettyValue, limitValue);
     }
 
-    string digest(int64 v_limit) {
-        return hash.sha256(this?.encode(false, v_limit) ?? throw ReviewError("expired receipt"));
+    string digest(int64 limitValue) {
+        return hash.sha256(this?.encode(false, limitValue) ?? throw ReviewError("expired receipt"));
     }
 }

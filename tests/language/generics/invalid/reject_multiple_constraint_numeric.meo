@@ -1,2 +1,2 @@
-import std.console { print }; T identity<T : numeric & integer>(T v_value) { return v_value; }
+import std.console { print }; T identity<T : numeric & integer>(T valueData) { return valueData; }
 void main() { print(identity(1.5)); }

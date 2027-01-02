@@ -1,24 +1,24 @@
-import std.console { print }; class Note { string v_text; }
+import std.console { print }; class Note { string textValue2; }
 
-string clear_note(Note w_note) {
-    w_note?.v_text = "";
+string clear_note(weak Note noteView) {
+    noteView?.textValue2 = "";
     return "Bình";
 }
 
-string format(string v_name) {
-    return ("  Chào " + v_name + "  ").trim();
+string format(string nameValue) {
+    return ("  Chào " + nameValue + "  ").trim();
 }
 
 void main() {
-    string v_name = "Bình";
-    string v_copy = format(v_name);
-    print(v_copy);
-    print(v_copy.startsWith("Chào"));
-    print(v_copy.endsWith(v_name));
-    print(v_copy.contains("ì"));
-    print(v_copy.contains("missing"));
-    print(v_name.byteLength());
-    print(v_name.codePointCount());
+    string nameValue = "Bình";
+    string copyValue = format(nameValue);
+    print(copyValue);
+    print(copyValue.startsWith("Chào"));
+    print(copyValue.endsWith(nameValue));
+    print(copyValue.contains("ì"));
+    print(copyValue.contains("missing"));
+    print(nameValue.byteLength());
+    print(nameValue.codePointCount());
     print("á".codePointCount());
     print("😀".byteLength());
     print("😀".codePointCount());
@@ -36,18 +36,18 @@ void main() {
     print("trim me".replaceAll(" me", ""));
     print("xxxxxxxxxxxxx".replaceAll("x", "123456789").byteLength());
 
-    int64 v_index = 0;
-    while (v_index < 3) {
-        v_copy = (" " + v_copy + "! ").trim();
-        v_index = v_index + 1;
+    int64 indexValue = 0;
+    while (indexValue < 3) {
+        copyValue = (" " + copyValue + "! ").trim();
+        indexValue = indexValue + 1;
     }
-    print(v_copy);
+    print(copyValue);
 
-    Note s_note = new Note();
-    Note w_ref_note = s_note;
-    s_note.v_text = " " + v_name;
-    print(s_note.v_text.contains(clear_note(w_ref_note)));
-    print(s_note.v_text == "");
-    string? v_optional = null;
-    print((v_optional ?? v_name).codePointCount());
+    own Note noteOwner = new Note();
+    weak Note ref_note = &noteOwner;
+    noteOwner.textValue2 = " " + nameValue;
+    print(noteOwner.textValue2.contains(clear_note(ref_note)));
+    print(noteOwner.textValue2 == "");
+    own Map<int64,string> names = new Map<int64,string>();
+    print((names[0] ?? nameValue).codePointCount());
 }

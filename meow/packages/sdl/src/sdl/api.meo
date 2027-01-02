@@ -2,112 +2,112 @@ module sdl;
 import std.text;
 
 extern "C" c_int SDL_GetVersion();
-extern "C" c_owned uint8 msdl_open(cstring v_title, int64 v_width, int64 v_height, int64 v_hidden);
-extern "C" void msdl_drop(c_inout uint8 v_owner);
-extern "C" int64 msdl_message(nativebuffer v_buffer, int64 v_capacity);
-extern "C" int64 msdl_id(nativeresource v_window);
-extern "C" int64 msdl_clear(nativeresource v_window, int64 v_rgb);
-extern "C" int64 msdl_line(nativeresource v_window, int64 v_x, int64 v_y, int64 v_x2, int64 v_y2, int64 v_rgb);
-extern "C" int64 msdl_rect(nativeresource v_window, int64 v_x, int64 v_y, int64 v_width, int64 v_height, int64 v_rgb);
-extern "C" int64 msdl_pixel(nativeresource v_window, int64 v_x, int64 v_y);
-extern "C" int64 msdl_present(nativeresource v_window);
-extern "C" int64 msdl_texture(nativeresource v_window, int64 v_format, int64 v_width, int64 v_height, nativebuffer v_pixels, int64 v_capacity, int64 v_pitch);
-extern "C" int64 msdl_update(nativeresource v_window, int64 v_id, nativebuffer v_pixels, int64 v_capacity, int64 v_pitch);
-extern "C" int64 msdl_draw(nativeresource v_window, int64 v_id, int64 v_x, int64 v_y);
-extern "C" int64 msdl_triangles(nativeresource v_window, int64 v_id, nativebuffer v_vertices,
-    int64 v_vb, nativebuffer v_indices, int64 v_ib, int64 v_first, int64 v_count,
-    float64 v_x, float64 v_y, float64 v_width, float64 v_height, float64 v_sx, float64 v_sy);
-extern "C" int64 msdl_remove(nativeresource v_window, int64 v_id);
-extern "C" int64 msdl_recreate(nativeresource v_window);
-extern "C" int64 msdl_wait(nativeresource v_window, int64 v_ms);
+extern "C" c_owned uint8 msdl_open(cstring title, int64 widthValue, int64 heightValue, int64 hidden);
+extern "C" void msdl_drop(c_inout uint8 ownerValue);
+extern "C" int64 msdl_message(nativebuffer bufferValue, int64 capacityValue);
+extern "C" int64 msdl_id(nativeresource windowValue);
+extern "C" int64 msdl_clear(nativeresource windowValue, int64 rgb);
+extern "C" int64 msdl_line(nativeresource windowValue, int64 xValue, int64 yValue, int64 x2, int64 y2, int64 rgb);
+extern "C" int64 msdl_rect(nativeresource windowValue, int64 xValue, int64 yValue, int64 widthValue, int64 heightValue, int64 rgb);
+extern "C" int64 msdl_pixel(nativeresource windowValue, int64 xValue, int64 yValue);
+extern "C" int64 msdl_present(nativeresource windowValue);
+extern "C" int64 msdl_texture(nativeresource windowValue, int64 formatValue, int64 widthValue, int64 heightValue, nativebuffer pixelsValue, int64 capacityValue, int64 pitchValue);
+extern "C" int64 msdl_update(nativeresource windowValue, int64 idValue, nativebuffer pixelsValue, int64 capacityValue, int64 pitchValue);
+extern "C" int64 msdl_draw(nativeresource windowValue, int64 idValue, int64 xValue, int64 yValue);
+extern "C" int64 msdl_triangles(nativeresource windowValue, int64 idValue, nativebuffer vertices,
+    int64 vb, nativebuffer indices, int64 ib, int64 firstValue, int64 countValue,
+    float64 xValue, float64 yValue, float64 widthValue, float64 heightValue, float64 sx, float64 sy);
+extern "C" int64 msdl_remove(nativeresource windowValue, int64 idValue);
+extern "C" int64 msdl_recreate(nativeresource windowValue);
+extern "C" int64 msdl_wait(nativeresource windowValue, int64 msValue);
 extern "C" struct MsdlDisplay {
-    int64 v_id as "id";
-    int64 v_x as "x";
-    int64 v_y as "y";
-    int64 v_width as "width";
-    int64 v_height as "height";
-    int64 v_windowWidth as "window_width";
-    int64 v_windowHeight as "window_height";
-    int64 v_pixelWidth as "pixel_width";
-    int64 v_pixelHeight as "pixel_height";
-    float64 v_density as "density";
-    float64 v_scale as "scale";
-    int64 v_fullscreen as "fullscreen";
-    int64 v_minimized as "minimized";
+    int64 idValue as "id";
+    int64 xValue as "x";
+    int64 yValue as "y";
+    int64 widthValue as "width";
+    int64 heightValue as "height";
+    int64 windowWidth as "window_width";
+    int64 windowHeight as "window_height";
+    int64 pixelWidth as "pixel_width";
+    int64 pixelHeight as "pixel_height";
+    float64 densityValue as "density";
+    float64 scaleValue as "scale";
+    int64 fullscreenValue as "fullscreen";
+    int64 minimizedValue as "minimized";
 }
-extern "C" MsdlDisplay msdl_display(nativeresource v_window);
-extern "C" int64 msdl_display_count(nativeresource v_window);
-extern "C" int64 msdl_center(nativeresource v_window, int64 v_index);
-extern "C" int64 msdl_resize(nativeresource v_window, int64 v_width, int64 v_height);
-extern "C" int64 msdl_scale(nativeresource v_window, float64 v_x, float64 v_y);
-extern "C" int64 msdl_fullscreen(nativeresource v_window, int64 v_enabled);
-extern "C" int64 msdl_minimize(nativeresource v_window);
-extern "C" int64 msdl_restore(nativeresource v_window);
-extern "C" int64 msdl_text_input(nativeresource v_window, int64 v_enabled);
+extern "C" MsdlDisplay msdl_display(nativeresource windowValue);
+extern "C" int64 msdl_display_count(nativeresource windowValue);
+extern "C" int64 msdl_center(nativeresource windowValue, int64 indexValue);
+extern "C" int64 msdl_resize(nativeresource windowValue, int64 widthValue, int64 heightValue);
+extern "C" int64 msdl_scale(nativeresource windowValue, float64 xValue, float64 yValue);
+extern "C" int64 msdl_fullscreen(nativeresource windowValue, int64 enabled);
+extern "C" int64 msdl_minimize(nativeresource windowValue);
+extern "C" int64 msdl_restore(nativeresource windowValue);
+extern "C" int64 msdl_text_input(nativeresource windowValue, int64 enabled);
 extern "C" struct MsdlEvent {
-    int64 v_kind as "kind";
-    int64 v_type as "type";
-    int64 v_window as "window";
-    uint64 v_timestamp as "timestamp";
-    int64 v_key as "key";
-    int64 v_scan as "scan";
-    int64 v_modifiers as "modifiers";
-    int64 v_repeat as "repeat";
-    int64 v_bytes as "bytes";
-    int64 v_start as "start";
-    int64 v_length as "length";
-    float64 v_x as "x";
-    float64 v_y as "y";
-    float64 v_dx as "dx";
-    float64 v_dy as "dy";
-    int64 v_button as "button";
-    int64 v_clicks as "clicks";
-    uint64 v_device as "device";
-    uint64 v_finger as "finger";
-    int64 v_synthetic as "synthetic";
+    int64 kindValue as "kind";
+    int64 typeValue as "type";
+    int64 windowValue as "window";
+    uint64 timestampValue as "timestamp";
+    int64 keyValue as "key";
+    int64 scanValue as "scan";
+    int64 modifiersValue as "modifiers";
+    int64 repeatValue as "repeat";
+    int64 bytesValue as "bytes";
+    int64 startValue as "start";
+    int64 lengthValue as "length";
+    float64 xValue as "x";
+    float64 yValue as "y";
+    float64 dxValue as "dx";
+    float64 dyValue as "dy";
+    int64 buttonValue as "button";
+    int64 clicksValue as "clicks";
+    uint64 deviceValue as "device";
+    uint64 fingerValue as "finger";
+    int64 syntheticValue as "synthetic";
 }
-extern "C" MsdlEvent msdl_next(nativeresource v_window, int64 v_ms, nativebuffer v_text, int64 v_capacity);
-extern "C" int64 msdl_clipboard_read(nativeresource v_window, nativebuffer v_bytes, int64 v_capacity);
-extern "C" int64 msdl_clipboard_write(nativeresource v_window, cstring v_text);
+extern "C" MsdlEvent msdl_next(nativeresource windowValue, int64 msValue, nativebuffer textValue2, int64 capacityValue);
+extern "C" int64 msdl_clipboard_read(nativeresource windowValue, nativebuffer bytesValue, int64 capacityValue);
+extern "C" int64 msdl_clipboard_write(nativeresource windowValue, cstring textValue2);
 
-public exception SdlError { string v_operation; string v_detail; }
+public exception SdlError { string operationValue; string detail; }
 
 public enum TextureFormat { Rgba8 = 1, Bgra8 = 2 }
 // Copying an ID never copies pixels or transfers the window's ownership.
 
 
 public class Display {
-    int64 v_id;
-    int64 v_x;
-    int64 v_y;
-    int64 v_width;
-    int64 v_height;
-    int64 v_windowWidth;
-    int64 v_windowHeight;
-    int64 v_pixelWidth;
-    int64 v_pixelHeight;
-    float64 v_density;
-    float64 v_scale;
-    bool v_fullscreen;
-    bool v_minimized;
+    int64 idValue;
+    int64 xValue;
+    int64 yValue;
+    int64 widthValue;
+    int64 heightValue;
+    int64 windowWidth;
+    int64 windowHeight;
+    int64 pixelWidth;
+    int64 pixelHeight;
+    float64 densityValue;
+    float64 scaleValue;
+    bool fullscreenValue;
+    bool minimizedValue;
 
-    void assign(int64 v_id, int64 v_x, int64 v_y, int64 v_width,
-                int64 v_height, int64 v_windowWidth, int64 v_windowHeight, int64 v_pixelWidth,
-                int64 v_pixelHeight, float64 v_density, float64 v_scale, bool v_fullscreen,
-                bool v_minimized) {
-        this?.v_id = v_id;
-        this?.v_x = v_x;
-        this?.v_y = v_y;
-        this?.v_width = v_width;
-        this?.v_height = v_height;
-        this?.v_windowWidth = v_windowWidth;
-        this?.v_windowHeight = v_windowHeight;
-        this?.v_pixelWidth = v_pixelWidth;
-        this?.v_pixelHeight = v_pixelHeight;
-        this?.v_density = v_density;
-        this?.v_scale = v_scale;
-        this?.v_fullscreen = v_fullscreen;
-        this?.v_minimized = v_minimized;
+    void assign(int64 idValue, int64 xValue, int64 yValue, int64 widthValue,
+                int64 heightValue, int64 windowWidth, int64 windowHeight, int64 pixelWidth,
+                int64 pixelHeight, float64 densityValue, float64 scaleValue, bool fullscreenValue,
+                bool minimizedValue) {
+        this?.idValue = idValue;
+        this?.xValue = xValue;
+        this?.yValue = yValue;
+        this?.widthValue = widthValue;
+        this?.heightValue = heightValue;
+        this?.windowWidth = windowWidth;
+        this?.windowHeight = windowHeight;
+        this?.pixelWidth = pixelWidth;
+        this?.pixelHeight = pixelHeight;
+        this?.densityValue = densityValue;
+        this?.scaleValue = scaleValue;
+        this?.fullscreenValue = fullscreenValue;
+        this?.minimizedValue = minimizedValue;
     }
 }
 
@@ -119,57 +119,57 @@ public enum EventKind {
 }
 
 public class Event {
-    EventKind v_kind;
-    int64 v_nativeType;
-    int64 v_windowId;
-    uint64 v_timestampNs;
-    int64 v_key;
-    int64 v_scan;
-    int64 v_modifiers;
-    bool v_repeat;
-    string v_text;
-    int64 v_start;
-    int64 v_length;
-    float64 v_x;
-    float64 v_y;
-    float64 v_dx;
-    float64 v_dy;
-    int64 v_button;
-    int64 v_clicks;
-    uint64 v_device;
-    uint64 v_finger;
-    bool v_synthetic;
+    EventKind kindValue;
+    int64 nativeType;
+    int64 windowId;
+    uint64 timestampNs;
+    int64 keyValue;
+    int64 scanValue;
+    int64 modifiersValue;
+    bool repeatValue;
+    string textValue2;
+    int64 startValue;
+    int64 lengthValue;
+    float64 xValue;
+    float64 yValue;
+    float64 dxValue;
+    float64 dyValue;
+    int64 buttonValue;
+    int64 clicksValue;
+    uint64 deviceValue;
+    uint64 fingerValue;
+    bool syntheticValue;
 
-    void assign(EventKind v_kind, int64 v_nativeType, int64 v_windowId, uint64 v_timestampNs,
-                int64 v_key, int64 v_scan, int64 v_modifiers, bool v_repeat,
-                string v_text, int64 v_start, int64 v_length, float64 v_x,
-                float64 v_y, float64 v_dx, float64 v_dy, int64 v_button,
-                int64 v_clicks, uint64 v_device, uint64 v_finger, bool v_synthetic) {
-        this?.v_kind = v_kind;
-        this?.v_nativeType = v_nativeType;
-        this?.v_windowId = v_windowId;
-        this?.v_timestampNs = v_timestampNs;
-        this?.v_key = v_key;
-        this?.v_scan = v_scan;
-        this?.v_modifiers = v_modifiers;
-        this?.v_repeat = v_repeat;
-        this?.v_text = v_text;
-        this?.v_start = v_start;
-        this?.v_length = v_length;
-        this?.v_x = v_x;
-        this?.v_y = v_y;
-        this?.v_dx = v_dx;
-        this?.v_dy = v_dy;
-        this?.v_button = v_button;
-        this?.v_clicks = v_clicks;
-        this?.v_device = v_device;
-        this?.v_finger = v_finger;
-        this?.v_synthetic = v_synthetic;
+    void assign(EventKind kindValue, int64 nativeType, int64 windowId, uint64 timestampNs,
+                int64 keyValue, int64 scanValue, int64 modifiersValue, bool repeatValue,
+                string textValue2, int64 startValue, int64 lengthValue, float64 xValue,
+                float64 yValue, float64 dxValue, float64 dyValue, int64 buttonValue,
+                int64 clicksValue, uint64 deviceValue, uint64 fingerValue, bool syntheticValue) {
+        this?.kindValue = kindValue;
+        this?.nativeType = nativeType;
+        this?.windowId = windowId;
+        this?.timestampNs = timestampNs;
+        this?.keyValue = keyValue;
+        this?.scanValue = scanValue;
+        this?.modifiersValue = modifiersValue;
+        this?.repeatValue = repeatValue;
+        this?.textValue2 = textValue2;
+        this?.startValue = startValue;
+        this?.lengthValue = lengthValue;
+        this?.xValue = xValue;
+        this?.yValue = yValue;
+        this?.dxValue = dxValue;
+        this?.dyValue = dyValue;
+        this?.buttonValue = buttonValue;
+        this?.clicksValue = clicksValue;
+        this?.deviceValue = deviceValue;
+        this?.fingerValue = fingerValue;
+        this?.syntheticValue = syntheticValue;
     }
 }
 
-int64 _flag(bool v_on) {
-    if (v_on) { return 1; }
+int64 _flag(bool on) {
+    if (on) { return 1; }
     return 0;
 }
 
@@ -177,201 +177,201 @@ public int64 version() {
     unsafe { return SDL_GetVersion(); }
 }
 
-void _check(string v_operation, int64 v_result) {
-    if (v_result == -1) {
-        NativeBuffer s_bytes = new NativeBuffer(512);
-        NativeBuffer w_ref_bytes = s_bytes;
-        int64 v_length = 0;
-        unsafe { v_length = msdl_message(s_bytes, 512); }
-        throw SdlError(v_operation, text.decodeUtf8(w_ref_bytes, 0, v_length));
+void _check(string operationValue, int64 resultValue) {
+    if (resultValue == -1) {
+        own NativeBuffer bytesOwner = new NativeBuffer(512);
+        weak NativeBuffer ref_bytes = bytesOwner;
+        int64 lengthValue = 0;
+        unsafe { lengthValue = msdl_message(bytesOwner, 512); }
+        throw SdlError(operationValue, text.decodeUtf8(ref_bytes, 0, lengthValue));
     }
 }
 
-int64 _checked(string v_operation, int64 v_result) {
-    _check(v_operation, v_result);
-    return v_result;
+int64 _checked(string operationValue, int64 resultValue) {
+    _check(operationValue, resultValue);
+    return resultValue;
 }
 
 public class Window {
-    NativeResource<msdl_drop> _e_window;
-    Set<int64> _e_textures;
+    embed NativeResource<msdl_drop> _window;
+    embed Set<int64> _textures;
 
-    constructor(string v_title, int64 v_width, int64 v_height, bool v_hidden) {
-        if (v_width < 1 || v_height < 1 || v_width > 16384 || v_height > 16384) {
+    constructor(string title, int64 widthValue, int64 heightValue, bool hidden) {
+        if (widthValue < 1 || heightValue < 1 || widthValue > 16384 || heightValue > 16384) {
             throw SdlError("size", "dimensions must be between 1 and 16384");
         }
-        int64 v_hide = 0;
-        if (v_hidden) { v_hide = 1; }
+        int64 hide = 0;
+        if (hidden) { hide = 1; }
         unsafe {
-            NativeResource s_window = new NativeResource(msdl_open(v_title, v_width, v_height, v_hide), msdl_drop);
-            if (!s_window.isOpen()) { _check("open", -1); }
-            this._e_window = transfer s_window;
+            own NativeResource windowOwner = new NativeResource(msdl_open(title, widthValue, heightValue, hide), msdl_drop);
+            if (!windowOwner.isOpen()) { _check("open", -1); }
+            this._window = transfer windowOwner;
         }
     }
 
     void close() {
-        this?._e_textures?.clear();
-        this?._e_window.close();
+        this?._textures?.clear();
+        this?._window.close();
     }
-    bool isOpen() { return this?._e_window.isOpen(); }
+    bool isOpen() { return this?._window.isOpen(); }
     void _require() {
-        if (!this?._e_window.isOpen()) { throw SdlError("closed", "window is closed"); }
+        if (!this?._window.isOpen()) { throw SdlError("closed", "window is closed"); }
     }
     int64 id() {
         this?._require();
-        unsafe { return _checked("id", msdl_id(this?._e_window)); }
+        unsafe { return _checked("id", msdl_id(this?._window)); }
     }
-    bool display(Display w_result) {
-        if (w_result == null) { return false; }
+    bool display(weak Display resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MsdlDisplay v_d = msdl_display(this?._e_window);
-            if (v_d.v_id == 0) { _check("display", -1); }
-            w_result?.assign(v_d.v_id, v_d.v_x, v_d.v_y, v_d.v_width, v_d.v_height,
-                           v_d.v_windowWidth, v_d.v_windowHeight, v_d.v_pixelWidth, v_d.v_pixelHeight,
-                           v_d.v_density, v_d.v_scale, v_d.v_fullscreen != 0, v_d.v_minimized != 0); return true;
+            MsdlDisplay dValue = msdl_display(this?._window);
+            if (dValue.idValue == 0) { _check("display", -1); }
+            resultView?.assign(dValue.idValue, dValue.xValue, dValue.yValue, dValue.widthValue, dValue.heightValue,
+                           dValue.windowWidth, dValue.windowHeight, dValue.pixelWidth, dValue.pixelHeight,
+                           dValue.densityValue, dValue.scaleValue, dValue.fullscreenValue != 0, dValue.minimizedValue != 0); return true;
         }
     }
     int64 displayCount() {
         this?._require();
-        unsafe { return _checked("displayCount", msdl_display_count(this?._e_window)); }
+        unsafe { return _checked("displayCount", msdl_display_count(this?._window)); }
     }
-    int64 centerOnDisplay(int64 v_index) {
+    int64 centerOnDisplay(int64 indexValue) {
         this?._require();
-        unsafe { return _checked("centerOnDisplay", msdl_center(this?._e_window, v_index)); }
+        unsafe { return _checked("centerOnDisplay", msdl_center(this?._window, indexValue)); }
     }
-    void resize(int64 v_width, int64 v_height) {
+    void resize(int64 widthValue, int64 heightValue) {
         this?._require();
-        unsafe { _check("resize", msdl_resize(this?._e_window, v_width, v_height)); }
+        unsafe { _check("resize", msdl_resize(this?._window, widthValue, heightValue)); }
     }
-    void renderScale(float64 v_x, float64 v_y) {
+    void renderScale(float64 xValue, float64 yValue) {
         this?._require();
-        unsafe { _check("renderScale", msdl_scale(this?._e_window, v_x, v_y)); }
+        unsafe { _check("renderScale", msdl_scale(this?._window, xValue, yValue)); }
     }
-    int64 createTexture(TextureFormat v_format, int64 v_width, int64 v_height,
-                            NativeBuffer w_pixels, int64 v_pitch) {
+    int64 createTexture(TextureFormat formatValue, int64 widthValue, int64 heightValue,
+                            weak NativeBuffer pixelsView, int64 pitchValue) {
         this?._require();
-        if (this?._e_textures == null) { this?._e_textures = new Set<int64>(); }
-        int64 v_id = 0;
+        if (this?._textures == null) { this?._textures = new Set<int64>(); }
+        int64 idValue = 0;
         unsafe {
-            v_id = msdl_texture(this?._e_window, v_format.toInt64(), v_width, v_height,
-                                w_pixels, w_pixels.count(), v_pitch);
+            idValue = msdl_texture(this?._window, formatValue.toInt64(), widthValue, heightValue,
+                                pixelsView, pixelsView.count(), pitchValue);
         }
-        if (v_id == -1) { _check("createTexture", v_id); }
+        if (idValue == -1) { _check("createTexture", idValue); }
         // The caller may catch allocation failure and keep using this window.
         // Roll back an upload that could not be registered in the Meo set.
-        try { this?._e_textures?.add(v_id); }
-        catch (OutOfMemoryException v_oom) {
+        try { this?._textures?.add(idValue); }
+        catch (OutOfMemoryException oom) {
             unsafe {
-                if (msdl_remove(this?._e_window, v_id) == -1) { _check("destroyTexture", -1); }
+                if (msdl_remove(this?._window, idValue) == -1) { _check("destroyTexture", -1); }
             }
             rethrow;
         }
-        return (v_id);
+        return (idValue);
     }
-    void _requireTexture(int64 v_texture) {
+    void _requireTexture(int64 textureValue) {
         this?._require();
-        if (this?._e_textures?.contains(v_texture) != true) {
+        if (!(this?._textures?.contains(textureValue) ?? false)) {
             throw SdlError("texture", "expired texture or wrong renderer");
         }
     }
-    void updateTexture(int64 v_texture, NativeBuffer w_pixels, int64 v_pitch) {
-        this?._requireTexture(v_texture);
+    void updateTexture(int64 textureValue, weak NativeBuffer pixelsView, int64 pitchValue) {
+        this?._requireTexture(textureValue);
         unsafe {
-            _check("updateTexture", msdl_update(this?._e_window, v_texture,
-                                                w_pixels, w_pixels.count(), v_pitch));
+            _check("updateTexture", msdl_update(this?._window, textureValue,
+                                                pixelsView, pixelsView.count(), pitchValue));
         }
     }
-    void drawTexture(int64 v_texture, int64 v_x, int64 v_y) {
-        this?._requireTexture(v_texture);
-        unsafe { _check("drawTexture", msdl_draw(this?._e_window, v_texture, v_x, v_y)); }
+    void drawTexture(int64 textureValue, int64 xValue, int64 yValue) {
+        this?._requireTexture(textureValue);
+        unsafe { _check("drawTexture", msdl_draw(this?._window, textureValue, xValue, yValue)); }
     }
-    void triangles(int64 v_texture, NativeBuffer w_vertices, NativeBuffer w_indices,
-                   int64 v_first, int64 v_count, float64 v_x, float64 v_y,
-                   float64 v_width, float64 v_height, float64 v_sx, float64 v_sy) {
-        this?._requireTexture(v_texture);
+    void triangles(int64 textureValue, weak NativeBuffer verticesView, weak NativeBuffer indicesView,
+                   int64 firstValue, int64 countValue, float64 xValue, float64 yValue,
+                   float64 widthValue, float64 heightValue, float64 sx, float64 sy) {
+        this?._requireTexture(textureValue);
         unsafe {
-            _check("triangles", msdl_triangles(this?._e_window, v_texture,
-                w_vertices, w_vertices.count(), w_indices, w_indices.count(), v_first, v_count,
-                v_x, v_y, v_width, v_height, v_sx, v_sy));
+            _check("triangles", msdl_triangles(this?._window, textureValue,
+                verticesView, verticesView.count(), indicesView, indicesView.count(), firstValue, countValue,
+                xValue, yValue, widthValue, heightValue, sx, sy));
         }
     }
-    void destroyTexture(int64 v_texture) {
-        this?._requireTexture(v_texture);
+    void destroyTexture(int64 textureValue) {
+        this?._requireTexture(textureValue);
         unsafe {
-            if (msdl_remove(this?._e_window, v_texture) == -1) { _check("destroyTexture", -1); }
+            if (msdl_remove(this?._window, textureValue) == -1) { _check("destroyTexture", -1); }
         }
-        this?._e_textures?.remove(v_texture);
+        this?._textures?.remove(textureValue);
     }
     void recreateRenderer() {
         this?._require();
-        this?._e_textures?.clear();
+        this?._textures?.clear();
         unsafe {
-            if (msdl_recreate(this?._e_window) == -1) { _check("recreateRenderer", -1); }
+            if (msdl_recreate(this?._window) == -1) { _check("recreateRenderer", -1); }
         }
     }
-    void fullscreen(bool v_on) {
+    void fullscreen(bool on) {
         this?._require();
-        unsafe { _check("fullscreen", msdl_fullscreen(this?._e_window, _flag(v_on))); }
+        unsafe { _check("fullscreen", msdl_fullscreen(this?._window, _flag(on))); }
     }
     void minimize() {
         this?._require();
-        unsafe { _check("minimize", msdl_minimize(this?._e_window)); }
+        unsafe { _check("minimize", msdl_minimize(this?._window)); }
     }
     void restore() {
         this?._require();
-        unsafe { _check("restore", msdl_restore(this?._e_window)); }
+        unsafe { _check("restore", msdl_restore(this?._window)); }
     }
-    void textInput(bool v_on) {
+    void textInput(bool on) {
         this?._require();
-        unsafe { _check("textInput", msdl_text_input(this?._e_window, _flag(v_on))); }
+        unsafe { _check("textInput", msdl_text_input(this?._window, _flag(on))); }
     }
-    string clipboardText(NativeBuffer w_bytes) {
+    string clipboardText(weak NativeBuffer bytesView) {
         this?._require();
-        int64 v_n = 0;
-        unsafe { v_n = msdl_clipboard_read(this?._e_window, w_bytes, w_bytes.count()); }
-        return text.decodeUtf8(w_bytes, 0, _checked("clipboardText", v_n));
+        int64 nValue = 0;
+        unsafe { nValue = msdl_clipboard_read(this?._window, bytesView, bytesView.count()); }
+        return text.decodeUtf8(bytesView, 0, _checked("clipboardText", nValue));
     }
-    void setClipboardText(string v_text) {
+    void setClipboardText(string textValue2) {
         this?._require();
-        unsafe { _check("setClipboardText", msdl_clipboard_write(this?._e_window, v_text)); }
+        unsafe { _check("setClipboardText", msdl_clipboard_write(this?._window, textValue2)); }
     }
-    bool nextEvent(int64 v_ms, NativeBuffer w_text, Event w_result) {
-        if (w_result == null) { return false; }
+    bool nextEvent(int64 msValue, weak NativeBuffer textView, weak Event resultView) {
+        if (resultView == null) { return false; }
         this?._require();
         unsafe {
-            MsdlEvent v_e = msdl_next(this?._e_window, v_ms, w_text, w_text.count());
-            _check("nextEvent", v_e.v_kind);
-            string v_text = "";
-            if (v_e.v_bytes > 0) { v_text = text.decodeUtf8(w_text, 0, v_e.v_bytes); }
-            w_result?.assign(EventKind.fromInt64(v_e.v_kind), v_e.v_type, v_e.v_window, v_e.v_timestamp,
-                         v_e.v_key, v_e.v_scan, v_e.v_modifiers, v_e.v_repeat != 0,
-                         v_text, v_e.v_start, v_e.v_length, v_e.v_x, v_e.v_y, v_e.v_dx, v_e.v_dy,
-                         v_e.v_button, v_e.v_clicks, v_e.v_device, v_e.v_finger, v_e.v_synthetic != 0); return true;
+            MsdlEvent e = msdl_next(this?._window, msValue, textView, textView.count());
+            _check("nextEvent", e.kindValue);
+            string textValue2 = "";
+            if (e.bytesValue > 0) { textValue2 = text.decodeUtf8(textView, 0, e.bytesValue); }
+            resultView?.assign(EventKind.fromInt64(e.kindValue), e.typeValue, e.windowValue, e.timestampValue,
+                         e.keyValue, e.scanValue, e.modifiersValue, e.repeatValue != 0,
+                         textValue2, e.startValue, e.lengthValue, e.xValue, e.yValue, e.dxValue, e.dyValue,
+                         e.buttonValue, e.clicksValue, e.deviceValue, e.fingerValue, e.syntheticValue != 0); return true;
         }
     }
-    void clear(int64 v_rgb) {
+    void clear(int64 rgb) {
         this?._require();
-        unsafe { _check("clear", msdl_clear(this?._e_window, v_rgb)); }
+        unsafe { _check("clear", msdl_clear(this?._window, rgb)); }
     }
-    void line(int64 v_x, int64 v_y, int64 v_x2, int64 v_y2, int64 v_rgb) {
+    void line(int64 xValue, int64 yValue, int64 x2, int64 y2, int64 rgb) {
         this?._require();
-        unsafe { _check("line", msdl_line(this?._e_window, v_x, v_y, v_x2, v_y2, v_rgb)); }
+        unsafe { _check("line", msdl_line(this?._window, xValue, yValue, x2, y2, rgb)); }
     }
-    void fillRect(int64 v_x, int64 v_y, int64 v_width, int64 v_height, int64 v_rgb) {
+    void fillRect(int64 xValue, int64 yValue, int64 widthValue, int64 heightValue, int64 rgb) {
         this?._require();
-        unsafe { _check("fillRect", msdl_rect(this?._e_window, v_x, v_y, v_width, v_height, v_rgb)); }
+        unsafe { _check("fillRect", msdl_rect(this?._window, xValue, yValue, widthValue, heightValue, rgb)); }
     }
-    int64 pixel(int64 v_x, int64 v_y) {
+    int64 pixel(int64 xValue, int64 yValue) {
         this?._require();
-        unsafe { return _checked("pixel", msdl_pixel(this?._e_window, v_x, v_y)); }
+        unsafe { return _checked("pixel", msdl_pixel(this?._window, xValue, yValue)); }
     }
     void present() {
         this?._require();
-        unsafe { _check("present", msdl_present(this?._e_window)); }
+        unsafe { _check("present", msdl_present(this?._window)); }
     }
-    int64 waitClose(int64 v_ms) {
+    int64 waitClose(int64 msValue) {
         this?._require();
-        unsafe { return _checked("waitClose", msdl_wait(this?._e_window, v_ms)); }
+        unsafe { return _checked("waitClose", msdl_wait(this?._window, msValue)); }
     }
 }

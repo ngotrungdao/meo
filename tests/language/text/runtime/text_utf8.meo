@@ -4,35 +4,35 @@ import builtin.text { encodeUtf8 };
 import std.native as native;
 import std.console { print };
 
-bool unchanged(NativeBuffer w_bytes, int64 v_offset) {
-    try { int64 v_written = encodeUtf8("🙂", w_bytes, v_offset); return false; }
-    catch (native.NativeStringError v_error) {
-        return v_error.v_reason == "range" && v_error.v_offset == -1 &&
-               w_bytes[0] == 1 && w_bytes[1] == 2 && w_bytes[2] == 3;
+bool unchanged(weak NativeBuffer bytesView, int64 offsetValue) {
+    try { int64 written = encodeUtf8("🙂", bytesView, offsetValue); return false; }
+    catch (native.NativeStringError errorValue) {
+        return errorValue.reasonValue == "range" && errorValue.offsetValue == -1 &&
+               bytesView[0] == 1 && bytesView[1] == 2 && bytesView[2] == 3;
     }
 }
 
-string decode<T : value>(const NativeBuffer w_input, T v_tag) {
-    return text.decodeUtf8(w_input, 1, 7);
+string decode<T : value>(const weak NativeBuffer inputView, T tagValue) {
+    return text.decodeUtf8(inputView, 1, 7);
 }
 
 void main() {
-    NativeBuffer s_data = new NativeBuffer(3);
-    NativeBuffer w_data = s_data;
-    s_data[0] = 1; s_data[1] = 2; s_data[2] = 3;
-    print(unchanged(w_data, 0) && unchanged(w_data, -1) &&
-          unchanged(w_data, 9223372036854775807));
-    print(encodeUtf8("", w_data, 3) == 0 && text.decodeUtf8(w_data, 3, 0) == "");
-    s_data.resize(9);
-    s_data[8] = 42;
-    string v_text = "é" + text.decodeUtf8(w_data, 4, 1) + "🙂";
-    print(encodeUtf8(v_text, w_data, 1) == 7 && s_data[0] == 1 && s_data[8] == 42);
-    string v_saved = decode(w_data, 1);
-    s_data[2] = 65;
-    try { v_saved = text.decodeUtf8(w_data, 1, 7); }
-    catch (native.NativeStringError v_bad) {
-        print(v_bad.v_reason == "utf8" && v_bad.v_offset == 1);
+    own NativeBuffer dataOwner = new NativeBuffer(3);
+    weak NativeBuffer dataView = dataOwner;
+    dataOwner[0] = 1; dataOwner[1] = 2; dataOwner[2] = 3;
+    print(unchanged(dataView, 0) && unchanged(dataView, -1) &&
+          unchanged(dataView, 9223372036854775807));
+    print(encodeUtf8("", dataView, 3) == 0 && text.decodeUtf8(dataView, 3, 0) == "");
+    dataOwner.resize(9);
+    dataOwner[8] = 42;
+    string textValue2 = "é" + text.decodeUtf8(dataView, 4, 1) + "🙂";
+    print(encodeUtf8(textValue2, dataView, 1) == 7 && dataOwner[0] == 1 && dataOwner[8] == 42);
+    string savedValue = decode(dataView, 1);
+    dataOwner[2] = 65;
+    try { savedValue = text.decodeUtf8(dataView, 1, 7); }
+    catch (native.NativeStringError badValue) {
+        print(badValue.reasonValue == "utf8" && badValue.offsetValue == 1);
     }
-    s_data.resize(0);
-    print(v_saved == v_text && v_saved.byteLength() == 7 && encodeUtf8("", w_data, 0) == 0);
+    dataOwner.resize(0);
+    print(savedValue == textValue2 && savedValue.byteLength() == 7 && encodeUtf8("", dataView, 0) == 0);
 }

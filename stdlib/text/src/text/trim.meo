@@ -1,43 +1,43 @@
 module text;
 
-extern "C" atomic_safe c_out string meo_text_trim_into(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_trim_into(c_in string receiverValue);
 
-public string trim(string v_receiver) {
-    unsafe { return meo_text_trim_into(v_receiver); }
+public string trim(string receiverValue) {
+    unsafe { return meo_text_trim_into(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_trim_space(c_in string v_receiver);
+extern "C" atomic_safe c_out string meo_text_trim_space(c_in string receiverValue);
 
-public string trimSpace(string v_receiver) {
-    unsafe { return meo_text_trim_space(v_receiver); }
+public string trimSpace(string receiverValue) {
+    unsafe { return meo_text_trim_space(receiverValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_trim_chars(c_in string v_receiver, c_in string v_chars);
+extern "C" atomic_safe c_out string meo_text_trim_chars(c_in string receiverValue, c_in string chars);
 
-public string trimChars(string v_receiver, string v_chars) {
-    unsafe { return meo_text_trim_chars(v_receiver, v_chars); }
+public string trimChars(string receiverValue, string chars) {
+    unsafe { return meo_text_trim_chars(receiverValue, chars); }
 }
 
-extern "C" atomic_safe c_out string meo_text_trim_left(c_in string v_receiver, c_in string v_chars);
+extern "C" atomic_safe c_out string meo_text_trim_left(c_in string receiverValue, c_in string chars);
 
-public string trimLeft(string v_receiver, string v_chars) {
-    unsafe { return meo_text_trim_left(v_receiver, v_chars); }
+public string trimLeft(string receiverValue, string chars) {
+    unsafe { return meo_text_trim_left(receiverValue, chars); }
 }
 
-extern "C" atomic_safe c_out string meo_text_trim_right(c_in string v_receiver, c_in string v_chars);
+extern "C" atomic_safe c_out string meo_text_trim_right(c_in string receiverValue, c_in string chars);
 
-public string trimRight(string v_receiver, string v_chars) {
-    unsafe { return meo_text_trim_right(v_receiver, v_chars); }
+public string trimRight(string receiverValue, string chars) {
+    unsafe { return meo_text_trim_right(receiverValue, chars); }
 }
 
-extern "C" atomic_safe c_out string meo_text_trim_prefix(c_in string v_receiver, c_in string v_prefix);
+extern "C" atomic_safe c_out string meo_text_trim_prefix(c_in string receiverValue, c_in string prefixValue);
 
-public string trimPrefix(string v_receiver, string v_prefix) {
-    unsafe { return meo_text_trim_prefix(v_receiver, v_prefix); }
+public string trimPrefix(string receiverValue, string prefixValue) {
+    unsafe { return meo_text_trim_prefix(receiverValue, prefixValue); }
 }
 
-extern "C" atomic_safe c_out string meo_text_trim_suffix(c_in string v_receiver, c_in string v_suffix);
+extern "C" atomic_safe c_out string meo_text_trim_suffix(c_in string receiverValue, c_in string suffixValue);
 
-public string trimSuffix(string v_receiver, string v_suffix) {
-    unsafe { return meo_text_trim_suffix(v_receiver, v_suffix); }
+public string trimSuffix(string receiverValue, string suffixValue) {
+    unsafe { return meo_text_trim_suffix(receiverValue, suffixValue); }
 }

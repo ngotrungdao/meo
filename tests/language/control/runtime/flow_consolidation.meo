@@ -1,24 +1,24 @@
-import std.console { print }; T pass<T : value>(T v_input) { return v_input; }
+import std.console { print }; T pass<T : value>(T inputValue) { return inputValue; }
 int64 pause() { yield(); return 1; }
 class Reader {
-    int64 v_number;
-    int64 choose(bool v_pause) {
-        return switch (v_pause) {
+    int64 numberValue;
+    int64 choose(bool pauseValue) {
+        return switch (pauseValue) {
             case true => pause(),
-            default => pass(this?.v_number)
+            default => pass(this?.numberValue)
         };
     }
-    int64 branch(bool v_pause) {
-        switch (v_pause) {
+    int64 branch(bool pauseValue) {
+        switch (pauseValue) {
             case true: return pause();
-            default: return pass<int64>(this?.v_number);
+            default: return pass<int64>(this?.numberValue);
         }
     }
 }
 void main() {
-    Reader s_reader = new Reader();
-    s_reader.v_number = 42;
-    print(s_reader.choose(false));
-    print(s_reader.branch(false));
-    print(s_reader.choose(true));
+    own Reader readerOwner = new Reader();
+    readerOwner.numberValue = 42;
+    print(readerOwner.choose(false));
+    print(readerOwner.branch(false));
+    print(readerOwner.choose(true));
 }

@@ -55,157 +55,156 @@ extern "C" int64 released();
 extern "C" void checkpoint();
 extern "C" void verifyPause();
 extern "C" void installLedger();
-extern "C" c_owned uint8 makeTag(int64 v_id);
-extern "C" void dropTag(c_inout uint8 v_tag);
+extern "C" c_owned uint8 makeTag(int64 idValue);
+extern "C" void dropTag(c_inout uint8 tagValue);
 alias Reader = int64 Function();
-class Link { int64 v_id; Link w_next; }
+class Link { int64 idValue; weak Link nextView; }
 class Wide { FIELDS }
 class Holder {
-    Reader e_reader;
-    NativeResource<dropTag> e_owned;
-    NativeResource<dropTag> e_child dependsOn e_owned;
-    void install(int64 v_offset) {
-        this?.e_reader.create(() { return v_offset; });
+    embed Reader readerChild;
+    constructor() { this.readerChild.create(() { return 0; }); }
+    embed NativeResource<dropTag> ownedChild;
+    embed NativeResource<dropTag> childData dependsOn ownedChild;
+    void install(int64 offsetValue) {
+        this?.readerChild.create(() { return offsetValue; });
         unsafe {
-            NativeResource s_owned = new NativeResource(makeTag(3), dropTag);
-            this?.e_owned = transfer s_owned;
-            NativeResource s_child = new NativeResource(makeTag(4), dropTag);
-            this?.e_child = transfer s_child;
+            own NativeResource ownedOwner = new NativeResource(makeTag(3), dropTag);
+            this?.ownedChild = transfer ownedOwner;
+            own NativeResource childOwner = new NativeResource(makeTag(4), dropTag);
+            this?.childData = transfer childOwner;
         }
     }
 }
 enum Color : uint8 { Red = 1, Green = 2 }
-class Pair { int64 v_number; bool v_ready; constructor(int64 v_number, bool v_ready) { this.v_number = v_number; this.v_ready = v_ready; } }
-class Box { Pair e_pair; constructor() { this.e_pair = new Pair(11, true); } }
+class Pair { int64 numberValue; bool readyValue; constructor(int64 numberValue, bool readyValue) { this.numberValue = numberValue; this.readyValue = readyValue; } }
+class Box { embed Pair pair; constructor() { this.pair = new Pair(11, true); } }
 class Leaf {
-    int64 v_x;
-    constructor(int64 v_x) { this.v_x = v_x; }
+    int64 xValue;
+    constructor(int64 xValue) { this.xValue = xValue; }
 }
 class Tree {
-    Leaf e_leaf;
-    constructor() { this.e_leaf = new Leaf(42); }
+    embed Leaf leafChild;
+    constructor() { this.leafChild = new Leaf(42); }
 }
 
-void parked(Receiver<string> v_rx, int64 v_depth, Leaf w_shared) {
-    if (v_depth > 0) {
-        parked(v_rx, v_depth - 1, w_shared);
+void parked(Receiver<string> rx, int64 depthValue, weak Leaf shared) {
+    if (depthValue > 0) {
+        parked(rx, depthValue - 1, shared);
         return;
     }
-    if (v_depth == 0) { int64 v_gone = 45; }
-    Tree s_tree = new Tree();
-    Leaf w_old = s_tree.e_leaf;
-    s_tree.e_leaf = null;
-    s_tree.e_leaf = new Leaf(93);
-    Leaf w_live = s_tree.e_leaf;
-    Leaf w_null;
-    List<embed Leaf> s_owned = new List<embed Leaf>();
-    s_owned.add(new Leaf(64));
-    List<weak Leaf> s_observers = new List<weak Leaf>();
-    s_observers.add(w_live);
-    List<embed Pair> s_pairs = new List<embed Pair>();
-    s_pairs.add(new Pair(29, false));
-    Pair s_pair = new Pair(12, true);
-    List<int64> s_list = new List<int64>();
-    int64 v_index = 0;
-    while (v_index < 19) {
-        s_list.add(v_index);
-        v_index = v_index + 1;
+    if (depthValue == 0) { int64 gone = 45; }
+    own Tree tree = new Tree();
+    weak Leaf oldView = &tree.leafChild;
+    tree.leafChild = new Leaf(93);
+    weak Leaf liveView = &tree.leafChild;
+    weak Leaf nullView;
+    own List<embed Leaf> ownedOwner = new List<embed Leaf>();
+    ownedOwner.add(new Leaf(64));
+    own List<weak Leaf> observers = new List<weak Leaf>();
+    observers.add(liveView);
+    own List<embed Pair> pairs = new List<embed Pair>();
+    pairs.add(new Pair(29, false));
+    own Pair pairOwner = new Pair(12, true);
+    own List<int64> listOwner = new List<int64>();
+    int64 indexValue = 0;
+    while (indexValue < 19) {
+        listOwner.add(indexValue);
+        indexValue = indexValue + 1;
     }
-    string v_text = "snow " + "雪";
-    string? v_maybe = "hello";
-    int64? v_null = null;
-    int64? v_some = -9;
-    float64 v_ratio = 1.25;
-    bool v_flag = true;
-    Color v_color = Color.Green;
-    Box s_box = new Box();
-    int64 v_changed = 13;
-    v_changed = 14;
-    Link s_cycle = new Link();
-    s_cycle.v_id = 71;
-    s_cycle.w_next = s_cycle;
-    Wide s_wide = new Wide();
-    s_wide.v_field130 = 131;
-    Map<string, embed List<embed Set<string>>> s_groups = new Map<string, embed List<embed Set<string>>>();
-    s_groups.insert("team", new List<embed Set<string>>());
-    s_groups["team"]?.add(new Set<string>());
-    Set<string> w_tags = s_groups["team"]?.[0];
-    w_tags?.add("red");
-    w_tags?.add("blue");
-    List<embed List<int64>> s_grid = new List<embed List<int64>>();
-    s_grid.add(new List<int64>());
-    s_grid[0]?.add(101);
-    Map<weak Leaf, weak Leaf> s_links = new Map<weak Leaf, weak Leaf>();
-    s_links.insert(w_live, w_shared);
-    Set<weak Leaf> s_watch = new Set<weak Leaf>();
-    s_watch.add(w_shared);
-    Set<embed Leaf> s_roots = new Set<embed Leaf>();
-    s_roots.add(new Leaf(65));
-    Map<embed Leaf, weak Leaf> s_mixed = new Map<embed Leaf, weak Leaf>();
-    s_mixed.insert(new Leaf(66), w_live);
-    Map<int64, int64> s_index = new Map<int64, int64>();
-    Set<int64> s_keys = new Set<int64>();
-    int64 v_entry = 0;
-    while (v_entry < 18) {
-        s_index.insert(v_entry, v_entry + 100);
-        s_keys.add(v_entry);
-        v_entry = v_entry + 1;
+    string textValue2 = "snow " + "雪";
+    string maybeValue = "hello";
+    weak Leaf nullValue;
+    int64 some = -9;
+    float64 ratio = 1.25;
+    bool flagValue = true;
+    Color color = Color.Green;
+    own Box boxOwner = new Box();
+    int64 changedValue = 13;
+    changedValue = 14;
+    own Link cycle = new Link();
+    cycle.idValue = 71;
+    cycle.nextView = &cycle;
+    own Wide wide = new Wide();
+    wide.field130 = 131;
+    own Map<string, embed List<embed Set<string>>> groupsOwner = new Map<string, embed List<embed Set<string>>>();
+    groupsOwner.insert("team", new List<embed Set<string>>());
+    groupsOwner["team"]?.add(new Set<string>());
+    weak Set<string> tagsView = groupsOwner["team"]?.[0];
+    tagsView?.add("red");
+    tagsView?.add("blue");
+    own List<embed List<int64>> gridOwner = new List<embed List<int64>>();
+    gridOwner.add(new List<int64>());
+    gridOwner[0]?.add(101);
+    own Map<weak Leaf, weak Leaf> links = new Map<weak Leaf, weak Leaf>();
+    links.insert(liveView, shared);
+    own Set<weak Leaf> watchOwner = new Set<weak Leaf>();
+    watchOwner.add(shared);
+    own Set<embed Leaf> roots = new Set<embed Leaf>();
+    roots.add(new Leaf(65));
+    own Map<embed Leaf, weak Leaf> mixed = new Map<embed Leaf, weak Leaf>();
+    mixed.insert(new Leaf(66), liveView);
+    own Map<int64, int64> indexOwner = new Map<int64, int64>();
+    own Set<int64> keysOwner = new Set<int64>();
+    int64 entryValue = 0;
+    while (entryValue < 18) {
+        indexOwner.insert(entryValue, entryValue + 100);
+        keysOwner.add(entryValue);
+        entryValue = entryValue + 1;
     }
-    s_index.remove(1);
-    s_keys.remove(1);
-    int64 v_snapshot = 28;
-    Reader s_read = () { return v_snapshot; };
-    v_snapshot = 33;
-    Reader w_read = s_read;
-    Holder s_hold = new Holder();
-    s_hold.install(97);
-    Reader w_expired;
+    indexOwner.remove(1);
+    keysOwner.remove(1);
+    int64 snapshotValue = 28;
+    own Reader readOwner = () { return snapshotValue; };
+    snapshotValue = 33;
+    weak Reader readView = readOwner;
+    own Holder hold = new Holder();
+    hold.install(97);
+    weak Reader expiredView;
     {
-        Reader s_short = () { return v_snapshot + 1; };
-        w_expired = s_short;
+        own Reader shortOwner = () { return snapshotValue + 1; };
+        expiredView = shortOwner;
     }
-    string v_big = "LONG_TEXT";
-    string v_result = "";
+    string big = "LONG_TEXT";
+    string resultValue = "";
     unsafe {
-        NativeResource s_open = new NativeResource(makeTag(1), dropTag);
-        NativeResource s_closed = new NativeResource(makeTag(2), dropTag);
-        s_closed.close();
-        ReceiveResult<string> v_delivery1 = v_rx.receive(); if (v_delivery1.status == ChannelStatus.Received) { v_result = v_delivery1.value; }
+        own NativeResource open = new NativeResource(makeTag(1), dropTag);
+        own NativeResource closedOwner = new NativeResource(makeTag(2), dropTag);
+        closedOwner.close();
+        ReceiveResult<string> delivery1 = rx.receive(); if (delivery1.status == ChannelStatus.Received) { resultValue = delivery1.value; }
     }
 }
 
 void main() {
     unsafe { installLedger(); }
-    Channel<string> s_jobs = new Channel<string>(0, 12);
-    Receiver<string> v_rx = s_jobs.receiver();
-    Tree s_shared = new Tree();
-    Leaf w_shared = s_shared.e_leaf;
-    Task<void> s_probe = async { parked(v_rx, 34, w_shared); };
+    own Channel<string> jobsOwner = new Channel<string>(0, 12);
+    Receiver<string> rx = jobsOwner.receiver();
+    own Tree sharedOwner = new Tree();
+    weak Leaf shared = &sharedOwner.leafChild;
+    own Task<void> probeOwner = async { parked(rx, 34, shared); };
     PEERS
-    int64 v_attempts = 0;
+    int64 attempts = 0;
     unsafe {
-        while (released() != 2 && v_attempts < 12) {
+        while (released() != 2 && attempts < 12) {
             yield();
-            v_attempts = v_attempts + 1;
+            attempts = attempts + 1;
         }
     }
     unsafe { checkpoint(); }
-    int64 v_pause = 1;
+    int64 pauseValue = 1;
     unsafe { verifyPause(); }
-    print(v_pause);
-    s_shared.e_leaf = null;
-    s_shared.e_leaf = new Leaf(73);
+    print(pauseValue);
+    sharedOwner.leafChild = new Leaf(73);
     unsafe { checkpoint(); }
-    int64 v_again = 2;
+    int64 again = 2;
     unsafe { verifyPause(); }
-    print(v_again);
+    print(again);
 }
 """.replace("    PEERS", "".join(
-    f'    Task<void> s_peer{i} = async {{ string v_out = ""; v_rx.receive(); }};\n'
+    f'    own Task<void> peerOwner{i} = async {{ string outValue = ""; rx.receive(); }};\n'
     for i in range(15)))
 
 
-SOURCE = SOURCE.replace("FIELDS", " ".join(f"int64 v_field{i};" for i in range(131)))
+SOURCE = SOURCE.replace("FIELDS", " ".join(f"int64 field{i};" for i in range(131)))
 SOURCE = SOURCE.replace("LONG_TEXT", "a"*4095 + "雪" + "b"*4092 + "🌍end")
 
 
@@ -227,59 +226,59 @@ def named(dap, item):
 
 
 def inspect_graph(dap, values, stage):
-    cycle = values["s_cycle"]
+    cycle = values["cycle"]
     for _ in range(9):
         fields = named(dap, cycle)
-        assert fields["v_id"]["value"] == "71", fields
-        cycle = fields["w_next"]
-    assert named(dap, cycle)["w_next"]["variablesReference"] == cycle["variablesReference"]
-    wide = named(dap, values["s_wide"])
-    assert len(wide) == 131 and wide["v_field130"]["value"] == "131"
-    groups = named(dap, page(dap, values["s_groups"])[0])
+        assert fields["idValue"]["value"] == "71", fields
+        cycle = fields["nextView"]
+    assert named(dap, cycle)["nextView"]["variablesReference"] == cycle["variablesReference"]
+    wide = named(dap, values["wide"])
+    assert len(wide) == 131 and wide["field130"]["value"] == "131"
+    groups = named(dap, page(dap, values["groupsOwner"])[0])
     assert groups["key"]["value"] == '"team" [4 bytes]', groups
     tags = page(dap, groups["value"])[0]
     assert tags["meoOwnership"] == "embedded", tags
     assert [t["value"] for t in page(dap, tags)] == ['"red" [3 bytes]', '"blue" [4 bytes]']
-    assert page(dap, page(dap, values["s_grid"])[0])[0]["value"] == "101"
-    entries = page(dap, values["s_index"])
+    assert page(dap, page(dap, values["gridOwner"])[0])[0]["value"] == "101"
+    entries = page(dap, values["indexOwner"])
     assert len(entries) == 17, entries
     assert named(dap, entries[-1])["value"]["value"] == "117"
-    assert [int(v["value"]) for v in page(dap, values["s_keys"])] == [0, *range(2, 18)]
-    root = page(dap, values["s_roots"])[0]
-    assert root["meoOwnership"] == "embedded" and named(dap, root)["v_x"]["value"] == "65"
-    mixed = named(dap, page(dap, values["s_mixed"])[0])
-    assert named(dap, mixed["key"])["v_x"]["value"] == "66"
-    assert named(dap, mixed["value"])["v_x"]["value"] == "93"
-    links = page(dap, values["s_links"])
-    watch = page(dap, values["s_watch"])
+    assert [int(v["value"]) for v in page(dap, values["keysOwner"])] == [0, *range(2, 18)]
+    root = page(dap, values["roots"])[0]
+    assert root["meoOwnership"] == "embedded" and named(dap, root)["xValue"]["value"] == "65"
+    mixed = named(dap, page(dap, values["mixed"])[0])
+    assert named(dap, mixed["key"])["xValue"]["value"] == "66"
+    assert named(dap, mixed["value"])["xValue"]["value"] == "93"
+    links = page(dap, values["links"])
+    watch = page(dap, values["watchOwner"])
     if stage:
         assert not links and not watch, (links, watch)
     else:
         pair = named(dap, links[0])
         for item, expected in ((pair["key"], "93"), (pair["value"], "42"), (watch[0], "42")):
-            assert item["meoOwnership"] == "weak" and named(dap, item)["v_x"]["value"] == expected
-    assert values["v_snapshot"]["value"] == "33"
-    for key, role in (("s_read", "strong"), ("w_read", "weak")):
+            assert item["meoOwnership"] == "weak" and named(dap, item)["xValue"]["value"] == expected
+    assert values["snapshotValue"]["value"] == "33"
+    for key, role in (("readOwner", "strong"), ("readView", "weak")):
         assert values[key]["meoOwnership"] == role, values[key]
-        assert named(dap, values[key])["v_snapshot"]["value"] == "28", values[key]
-    assert values["w_expired"]["value"] == "<expired>", values["w_expired"]
-    holder = named(dap, values["s_hold"])
-    assert named(dap, holder["e_reader"])["v_offset"]["value"] == "97", holder
-    resource = holder["e_owned"]
+        assert named(dap, values[key])["snapshotValue"]["value"] == "28", values[key]
+    assert values["expiredView"]["value"] == "<expired>", values["expiredView"]
+    holder = named(dap, values["hold"])
+    assert named(dap, holder["readerChild"])["offsetValue"]["value"] == "97", holder
+    resource = holder["ownedChild"]
     assert "embedded" in resource["value"] and "open" in resource["value"], resource
     provider = named(dap, resource)
-    dependent = named(dap, holder["e_child"])
+    dependent = named(dap, holder["childData"])
     assert provider["parent"]["value"].startswith("#")
     assert provider["parent"]["value"] == dependent["parent"]["value"]
     assert provider["dependents"]["value"] == "1"
     assert dependent["provider"]["value"] == resource["value"].split()[1]
-    first = values["v_big"]
+    first = values["big"]
     assert first["value"].startswith('"' + "a"*4095 + '"')
     second = page(dap, first)[0]
     assert second["name"] == "[byte 4095]" and second["value"].startswith('"雪' + "b"*4092 + '"')
     last = page(dap, second)[0]
     assert last["name"] == "[byte 8190]" and last["value"] == '"🌍end" [7 bytes]' and not last["variablesReference"]
-    for key, state in (("s_open", "open"), ("s_closed", "closed")):
+    for key, state in (("open", "open"), ("closedOwner", "closed")):
         item = values[key]
         assert item["meoOwnership"] == "native" and state in item["value"], item
         status = named(dap, item)
@@ -294,37 +293,37 @@ def inspect(dap, frame, stage):
     rows = named(dap, task)
     assert len(rows) == 17 and "waiting on channel" in rows["Task #2"]["value"], rows
     running = page(dap, rows["Task #1"])[0]
-    assert named(dap, running)["v_attempts"]["type"] == "int64"
+    assert named(dap, running)["attempts"]["type"] == "int64"
     frames = page(dap, rows["Task #2"])
     assert len(frames) == 36, frames
-    assert named(dap, frames[33])["v_depth"]["value"] == "33"
+    assert named(dap, frames[33])["depthValue"]["value"] == "33"
     values = named(dap, frames[0])
-    assert "v_gone" not in values and len(values) > 16, values
+    assert "gone" not in values and len(values) > 16, values
     for key, expected in {
-        "v_changed": "14", "v_index": "19", "v_some": "-9", "v_null": "null",
-        "v_ratio": "1.25", "v_flag": "true", "v_color": "Color(2)",
-        "w_old": "<expired>", "w_null": "null",
+        "changedValue": "14", "indexValue": "19", "some": "-9", "nullValue": "null",
+        "ratio": "1.25", "flagValue": "true", "color": "Color(2)",
+        "oldView": "<expired>", "nullView": "null",
     }.items():
         assert values[key]["value"] == expected, (key, values[key])
-    assert "雪" in values["v_text"]["value"] and "hello" in values["v_maybe"]["value"], values
+    assert "雪" in values["textValue2"]["value"] and "hello" in values["maybeValue"]["value"], values
     if stage:
-        assert values["w_shared"]["value"] == "<expired>", values["w_shared"]
-        assert not values["w_shared"]["variablesReference"]
+        assert values["shared"]["value"] == "<expired>", values["shared"]
+        assert not values["shared"]["variablesReference"]
     else:
-        assert named(dap, values["w_shared"])["v_x"]["value"] == "42"
-    assert "strong" in values["s_tree"]["value"] and "weak live" in values["w_live"]["value"], values
-    leaf = named(dap, values["s_tree"])["e_leaf"]
+        assert named(dap, values["shared"])["xValue"]["value"] == "42"
+    assert "strong" in values["tree"]["value"] and "weak live" in values["liveView"]["value"], values
+    leaf = named(dap, values["tree"])["leafChild"]
     assert "embedded" in leaf["value"] and "parent #" in leaf["value"], leaf
-    for ref in (values["w_live"], leaf):
-        assert named(dap, ref)["v_x"]["value"] == "93"
-    pair = named(dap, values["s_box"])["e_pair"]
-    assert named(dap, pair)["v_number"]["value"] == "11"
-    assert named(dap, values["s_pair"])["v_number"]["value"] == "12"
-    for name, field, expected in (("s_owned", "v_x", "64"), ("s_observers", "v_x", "93"),
-                                  ("s_pairs", "v_number", "29")):
+    for ref in (values["liveView"], leaf):
+        assert named(dap, ref)["xValue"]["value"] == "93"
+    pair = named(dap, values["boxOwner"])["pair"]
+    assert named(dap, pair)["numberValue"]["value"] == "11"
+    assert named(dap, values["pairOwner"])["numberValue"]["value"] == "12"
+    for name, field, expected in (("ownedOwner", "xValue", "64"), ("observers", "xValue", "93"),
+                                  ("pairs", "numberValue", "29")):
         first = page(dap, values[name])[0]
         assert named(dap, first)[field]["value"] == expected, first
-    elements = page(dap, values["s_list"])
+    elements = page(dap, values["listOwner"])
     assert [int(v["value"]) for v in elements] == list(range(19)), elements
     assert not any("memoryReference" in v or "evaluateName" in v for v in values.values())
     inspect_graph(dap, values, stage)
@@ -358,7 +357,7 @@ def main():
             launch = dap.send("launch", {"program": str(source), "cwd": str(project)})
             dap.event("initialized", timeout=120)
             lines = [n for n, s in enumerate(SOURCE.splitlines(), 1)
-                     if "int64 v_pause" in s or "int64 v_again" in s]
+                     if "int64 pauseValue" in s or "int64 again" in s]
             points = dap.response(dap.send("setBreakpoints", {
                 "source": {"path": str(source)}, "breakpoints": [{"line": n} for n in lines]
             }))["body"]["breakpoints"]

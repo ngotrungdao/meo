@@ -1,2 +1,2 @@
-class Owner<T : object> { T w_item; }
-void main() { Owner<int64> s_owner = new Owner<int64>(); }
+class Owner<T : object> { weak T itemView; }
+void main() { own Owner<int64> ownerData = new Owner<int64>(); }

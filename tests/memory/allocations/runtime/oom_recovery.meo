@@ -1,22 +1,25 @@
-import std.console { print }; class Item {}
+extern "C" void probeRecovered();
+extern "C" void probeText();
+extern "C" void probeCleanup();
+class Item {}
 
 void attempt() {
     try {
-        try { Item s_item = new Item(); }
-        catch (OutOfMemoryException v_first) { rethrow; }
-    } catch (OutOfMemoryException v_again) {
-        print("recovered");
+        try { own Item itemOwner = new Item(); }
+        catch (OutOfMemoryException firstValue) { rethrow; }
+    } catch (OutOfMemoryException again) {
+        unsafe { probeRecovered(); }
     }
 }
 
 void main() {
-    Item s_live = new Item();
+    own Item liveOwner = new Item();
     attempt();
     attempt();
     attempt();
     attempt();
     attempt();
-    try { string v_text = "allocation" + " failure"; }
-    catch (OutOfMemoryException v_error) { print("text"); }
-    finally { print("cleanup"); }
+    try { string textValue2 = "allocation" + " failure"; }
+    catch (OutOfMemoryException errorValue) { unsafe { probeText(); } }
+    finally { unsafe { probeCleanup(); } }
 }

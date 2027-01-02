@@ -143,11 +143,11 @@ with a host event loop. The adapter borrows caller-owned inputs and
 buffers only for the duration of the call.
 
 For results with several fields, allocate a local such as
-`ui.Frame s_frame = new ui.Frame();` and pass it last. Write into it again
+`ui.Frame frameOwner = new ui.Frame();` and pass it last. Write into it again
 when the previous result is no longer needed. These calls return `false`
 for a missing or expired destination. On success read status fields such
-as `v_open` on the object. For input objects, call `assign(...)` on a fresh or reused
-instance, for example `s_box.assign(x, y, width, height);` on a
+as `openValue` on the object. For input objects, call `assign(...)` on a fresh or reused
+instance, for example `boxOwner.assign(x, y, width, height);` on a
 `ui.Bounds`. Image handles are `int64` identifiers scoped to the context.
 
 1. While idle, configure the theme, fonts and image identities. Call
@@ -170,13 +170,13 @@ instance, for example `s_box.assign(x, y, width, height);` on a
    open popup call `dismiss()` before its end. Pop innermost scopes first.
 3. Set `row(height, width, columns)` before widgets in each panel. Zero width
    divides available space evenly. A positive width specifies fixed pixels.
-   `bounds(s_box)` describes the next cell. Use `spacing(count)` to skip cells.
+   `bounds(boxOwner)` describes the next cell. Use `spacing(count)` to skip cells.
    Keep updated checkbox, radio selection, slider and progress values in
    the application. Use one selected value across each radio group. Slider
    steps must divide the range and align with the value. The original
    `slider` accepts 0 through 1,000,000. Use [numeric controls](#numeric-controls-and-color)
    for signed or fractional values. Charts take 2–64 unsigned bytes.
-4. Close all scopes and call `convert(1703936, s_frame)` or set a smaller total byte
+4. Close all scopes and call `convert(1703936, frameOwner)` or set a smaller total byte
    budget. A failed conversion discards incomplete data. Consume the result
    before `clear()`, the next `beginInput()` or teardown. Those operations
    invalidate the frame token. On an exception call `clear()` before reuse.
@@ -194,9 +194,9 @@ identity and −5 invalid generated data or bitmap.
 
 ## Interaction and keyboard focus
 
-After `endInput()` and before `convert`, use `keyState(Key.Space, s_key)` or
-`pointerState(MouseButton.Left, s_pointer)` to inspect `v_down`, `v_pressed`
-and `v_released`. A press and release in one bracket set both edges.
+After `endInput()` and before `convert`, use `keyState(Key.Space, keyOwner)` or
+`pointerState(MouseButton.Left, pointer)` to inspect `down`, `pressed`
+and `released`. A press and release in one bracket set both edges.
 Repeating a held key leaves the press edge clear. The pointer snapshot
 also includes current and previous positions, last press and release
 positions, movement, wheel deltas and cancellation. Positions use
@@ -204,16 +204,16 @@ integer logical pixels. Wheel deltas retain their fractions.
 The key enum includes application shortcuts. Querying Undo or Redo
 does not supply an edit history.
 
-Use `hitTest(s_box, button, s_hit)` for a screen rectangle and `widgetHit(button, s_hit)`
+Use `hitTest(boxOwner, button, hit)` for a screen rectangle and `widgetHit(button, hit)`
 before submitting a widget for the next visible cell. The latter
 respects clipping, window focus and disabled scopes. Both fill a caller-owned
 `Hit` with current and previous hover, press and release inside, any
-button release inside, and `v_held` for a drag that began inside.
-Use `v_released && v_hovered` to require both a release and the current
+button release inside, and `held` for a drag that began inside.
+Use `released && hovered` to require both a release and the current
 pointer position inside. To delay a hover, start each target with
-`ui.Hover s_timer = new ui.Hover();`. Call
-`hoverDelay(s_hit, s_timer, elapsedMs, delayMs, still, untilClick, s_timer)`
-once per frame. Check `v_ready`. The last two switches reset the timer on motion and
+`ui.Hover timer = new ui.Hover();`. Call
+`hoverDelay(hit, timer, elapsedMs, delayMs, still, untilClick, timer)`
+once per frame. Check `readyValue`. The last two switches reset the timer on motion and
 suppress it after a click until the pointer leaves. The caller supplies
 elapsed time and owns the timer.
 
@@ -239,7 +239,7 @@ without inventing key or pointer releases.
 ## Desktop panels and navigation
 
 `beginWindow(title, width, height)` follows the supplied dimensions at
-the origin. `beginPanel(title, s_box)` creates a
+the origin. `beginPanel(title, boxOwner)` creates a
 movable, resizable and closable window. The bounds initialize a new panel.
 End it with `end(Scope.Window)` only when it returns true. Windows are
 siblings in the same frame and share a renderer, input and frame limits.
@@ -252,11 +252,11 @@ frame loop when submitting several top-level panels. For an example see the
   `closeWindow` by name. Read `isFocused`, `isCollapsed` and `isClosed`.
   A missing window counts as closed. Stop submitting a closed panel until
   the application wants to open it again. If there is no visible content
-  left to convert, clear the frame. Read `windowBounds(s_box)` inside an
+  left to convert, clear the frame. Read `windowBounds(boxOwner)` inside an
   open window. `scrollTo(x, y)` sets pixel offsets from 0 through 16,384
   on that window. Layout can clamp them to its actual content.
-  Read both axes with `windowScroll(s_scroll)` and the clipped content rectangle
-  with `contentBounds(s_box)`. Use `showWindow(title, false)` while idle to
+  Read both axes with `windowScroll(scroll)` and the clipped content rectangle
+  with `contentBounds(boxOwner)`. Use `showWindow(title, false)` while idle to
   hide a panel. Keep submitting its begin each frame to retain its state.
   It returns false while hidden. Check `isHidden(title)` and pass true to
   show it again. Use `hasFocus()` and `windowHovered()` in an open window.
@@ -264,7 +264,7 @@ frame loop when submitting several top-level panels. For an example see the
   Nuklear's combined window hover or last-widget modification.
 - For a scrolling group, call `scrollGroupTo(id, x, y)` before
   `beginGroup(id, title)`. Use an empty title for no header and end
-  successful begins with `end(Scope.Group)`. Read `groupScroll(id, s_scroll)` after
+  successful begins with `end(Scope.Group)`. Read `groupScroll(id, scroll)` after
   the end to save the clamped offsets. A group ID is a nonempty UTF-8
   string of at most 48 bytes. Group setters accept 0–16,384 per axis.
   The context allows 192 group offset reads and writes per frame.
@@ -276,11 +276,11 @@ frame loop when submitting several top-level panels. For an example see the
   `minimumColumns(height, widths)` keeps every minimum and splits positive
   surplus equally. Both take 1–16 positive integers with the same width
   and sum limits as `columns`. The panel never borrows a Meo array.
-- Use `beginFree(height, count)`, then `place(s_box)` before each
+- Use `beginFree(height, count)`, then `place(boxOwner)` before each
   widget. Positions are local pixels. Supply up to 96 placements, end
   with `Scope.FreeLayout` and start a new row. Keep the free layout flat.
-  Inside it, `freeBounds(s_box)` writes the pinned layout space bounds.
-  `toScreen(s_box, s_out)` and `toLocal(s_box, s_out)` account for the current row origin
+  Inside it, `freeBounds(boxOwner)` writes the pinned layout space bounds.
+  `toScreen(boxOwner, outOwner)` and `toLocal(boxOwner, outOwner)` account for the current row origin
   and scrolling. Use zero width and height to transform a point.
 - `beginMenuBar()` must immediately follow the window begin. Set a row,
   call `begin(Scope.Menu, title)` for each menu, then end the bar with
@@ -316,37 +316,37 @@ The [headless example](../../applications/nuklear_headless/src/panel/main.meo)
 displays a slice of 10,000 records. Reserve a cell for the viewport using
 `row`. Call `beginList` with a stable, distinct name, the height of one
 record in pixels and the total record count. For example, in a visible
-window with a strong `s_panel` context and an application-owned `v_selected`
+window with a strong `panelOwner` context and an application-owned `selectedValue`
 index, use the following pattern.
 
 ```meo
-s_panel.row(144, 0, 1);
-ui.VisibleRows s_rows = new ui.VisibleRows();
-ui.VisibleRows w_rows = s_rows;
-s_panel.beginList("Records", 24, 10000, w_rows);
-if (s_rows.v_open) {
-    List<int64> s_widths = new List<int64>();
-    s_widths.add(0);
-    s_widths.add(72);
-    List<int64> w_widths = s_widths;
-    s_panel.columns(24, w_widths);
-    int64 v_row = s_rows.v_first;
-    while (v_row < s_rows.v_end) {
-        bool v_on = s_panel.selectable("Record", ui.Alignment.Left, v_selected == v_row);
-        if (v_on) { v_selected = v_row; }
-        else if (v_selected == v_row) { v_selected = -1; }
-        s_panel.alignedLabel(v_row.toString(), ui.Alignment.Right);
-        v_row = v_row + 1;
+panelOwner.row(144, 0, 1);
+own ui.VisibleRows rowsOwner = new ui.VisibleRows();
+weak ui.VisibleRows rowsView = &rowsOwner;
+panelOwner.beginList("Records", 24, 10000, rowsView);
+if (rowsOwner.openValue) {
+    own List<int64> widths = new List<int64>();
+    widths.add(0);
+    widths.add(72);
+    weak List<int64> widthsView = &widths;
+    panelOwner.columns(24, widthsView);
+    int64 rowValue = rowsOwner.firstValue;
+    while (rowValue < rowsOwner.endValue) {
+        bool on = panelOwner.selectable("Record", ui.Alignment.Left, selectedValue == rowValue);
+        if (on) { selectedValue = rowValue; }
+        else if (selectedValue == rowValue) { selectedValue = -1; }
+        panelOwner.alignedLabel(rowValue.toString(), ui.Alignment.Right);
+        rowValue = rowValue + 1;
     }
-    s_panel.end(ui.Scope.ListView);
+    panelOwner.end(ui.Scope.ListView);
 }
 ```
 
-- `v_first` is zero-based and `v_end` is exclusive. Only submit widgets for
+- `firstValue` is zero-based and `endValue` is exclusive. Only submit widgets for
   that range. The record data and selection stay in the application. Use
   record IDs for selection if ordering can change. The returned range is a
   snapshot with no native references.
-- A clipped list returns `v_open == false` and needs no end. An open list
+- A clipped list returns `openValue == false` and needs no end. An open list
   needs one end even for zero records. If filtering removes the current
   first row, the viewport returns to the start. Call `clear()` on an
   interrupted frame to unwind the list and any active styles.
@@ -374,29 +374,29 @@ each field a stable ID from 1 through 2147483647, unique in the frame.
 Keep the ID with its record when the layout changes. The
 [sample form](../../applications/nuklear_headless/src/panel/main.meo)
 edits a name and multiline notes, traverses focus and commits the notes.
-For example, with `import nuklear as ui` and a live `s_panel` context,
+For example, with `import nuklear as ui` and a live `panelOwner` context,
 
 ```meo
-NativeBuffer s_name = new NativeBuffer(64);
-NativeBuffer s_notes = new NativeBuffer(256);
-int64 v_name = 0;
-int64 v_notes = 0;
-s_panel.beginInput();
-s_panel.focusField(1);
-s_panel.insertText("Café");
-s_panel.endInput();
-if (s_panel.beginWindow("Form", 480, 320)) {
-    s_panel.row(32, 0, 1);
-    ui.EditResult s_edit = new ui.EditResult();
-    NativeBuffer w_name = s_name;
-    NativeBuffer w_notes = s_notes;
-    ui.EditResult w_edit = s_edit;
-    s_panel.field(1, w_name, v_name, ui.FieldMode.SingleLine, ui.InputFilter.Text, w_edit);
-    v_name = s_edit.v_length;
-    s_panel.row(96, 0, 1);
-    s_panel.field(2, w_notes, v_notes, ui.FieldMode.Multiline, ui.InputFilter.Text, w_edit);
-    v_notes = s_edit.v_length;
-    s_panel.end(ui.Scope.Window);
+own NativeBuffer nameOwner = new NativeBuffer(64);
+own NativeBuffer notes = new NativeBuffer(256);
+int64 nameValue = 0;
+int64 notesValue = 0;
+panelOwner.beginInput();
+panelOwner.focusField(1);
+panelOwner.insertText("Café");
+panelOwner.endInput();
+if (panelOwner.beginWindow("Form", 480, 320)) {
+    panelOwner.row(32, 0, 1);
+    own ui.EditResult editOwner = new ui.EditResult();
+    weak NativeBuffer nameView = nameOwner;
+    weak NativeBuffer notesView = notes;
+    weak ui.EditResult editView = &editOwner;
+    panelOwner.field(1, nameView, nameValue, ui.FieldMode.SingleLine, ui.InputFilter.Text, editView);
+    nameValue = editOwner.lengthValue;
+    panelOwner.row(96, 0, 1);
+    panelOwner.field(2, notesView, notesValue, ui.FieldMode.Multiline, ui.InputFilter.Text, editView);
+    notesValue = editOwner.lengthValue;
+    panelOwner.end(ui.Scope.Window);
 }
 ```
 
@@ -410,10 +410,10 @@ not undo earlier successful calls.
 
 - Call `focusField(id)` during input. Zero clears focus. `Key.Tab` and
   `Key.BackTab` wrap in the previous completed frame's submission order,
-  skipping clipped and disabled fields. Use `v_active` to check focus.
+  skipping clipped and disabled fields. Use `active` to check focus.
 - `Key.Enter` commits a single line or inserts LF in multiline mode.
   `Key.Commit` commits either mode. `Key.Escape` restores the focused
-  writable field's original prefix. Check `v_committed` and `v_cancelled`.
+  writable field's original prefix. Check `committed` and `cancelledValue`.
   A focus change discards the old rollback snapshot. Changing the capacity
   can make the original text too large to restore.
 - `FieldMode.ReadOnly` and `ReadOnlyMultiline` allow selection and copying.
@@ -433,7 +433,7 @@ not undo earlier successful calls.
 
 ### Numeric controls and color
 
-All five methods take a final `bool v_enabled`. Pass false to draw a
+All five methods take a final `bool enabled`. Pass false to draw a
 disabled control and keep its current value. The application owns the
 returned value. The old nonnegative `slider` remains available.
 

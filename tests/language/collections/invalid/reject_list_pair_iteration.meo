@@ -1,4 +1,4 @@
 void main() {
-    List<int64> s_items = new List<int64>();
-    for (int64 v_first, int64 v_second in s_items) {}
+    own List<int64> items = new List<int64>();
+    for (int64 firstValue, int64 secondValue in items) {}
 }

@@ -1,70 +1,70 @@
 import std.console { print };
 alias Transform<T : value> = T Function(T);
 
-int64 increment(int64 v_value) {
-    return v_value + 1;
+int64 increment(int64 valueValue) {
+    return valueValue + 1;
 }
 
-int64 apply(Transform<int64> v_transform, int64 v_value) {
-    return v_transform(v_value) ?? -1;
+int64 apply(Transform<int64> transform, int64 valueValue) {
+    return transform(valueValue) ?? -1;
 }
 
-weak T observe<T : object>(T w_value) {
-    return w_value;
+weak T observe<T : object>(weak T valueValueView) {
+    return valueValueView;
 }
 
 class Labels {
-    static string apply(Transform<string> v_transform, string v_value) {
-        return v_transform(v_value) ?? "unavailable";
+    static string apply(Transform<string> transform, string valueValue) {
+        return transform(valueValue) ?? "unavailable";
     }
 }
 
 class Menu {
-    string v_prefix;
+    string prefix;
 
-    constructor(string v_prefix) { this.v_prefix = v_prefix; }
+    constructor(string prefix) { this.prefix = prefix; }
 
-    string format(string v_name) {
-        return `${this?.v_prefix ?? ""}${v_name}`;
+    string format(string name) {
+        return `${this?.prefix ?? ""}${name}`;
     }
 }
 
 void main() {
     print(apply(increment, 41));
 
-    int64 v_factor = 3;
-    Transform<int64> s_multiply = (int64 v_value) {
-        return v_value * v_factor;
+    int64 factor = 3;
+    own Transform<int64> multiply = (int64 valueValue) {
+        return valueValue * factor;
     };
-    Transform<int64> w_multiply = s_multiply;
-    v_factor = 10;
-    print(apply(w_multiply, 7));
+    weak Transform<int64> multiplyView = multiply;
+    factor = 10;
+    print(apply(multiplyView, 7));
 
-    string v_prefix = "Order: ";
-    Transform<string> s_label = (string v_value) {
-        return `${v_prefix}${v_value}`;
+    string prefix = "Order: ";
+    own Transform<string> label = (string valueValue) {
+        return `${prefix}${valueValue}`;
     };
-    Transform<string> w_label = s_label;
-    print(Labels.apply(w_label, "tea"));
+    weak Transform<string> labelView = label;
+    print(Labels.apply(labelView, "tea"));
 
-    Transform<string> s_order = (string v_name) {
-        Transform<string> s_decorate = (string v_status) {
-            return `${v_prefix}${v_name} ${v_status}`;
+    own Transform<string> order = (string name) {
+        own Transform<string> decorate = (string status) {
+            return `${prefix}${name} ${status}`;
         };
-        return s_decorate("ready");
+        return decorate("ready");
     };
-    print(s_order("tea"));
+    print(order("tea"));
 
-    Transform<string> v_formatter;
-    Menu w_observed;
+    Transform<string> formatter;
+    weak Menu observed;
     {
-        Menu s_menu = new Menu("Menu: ");
-        Menu w_menu = s_menu;
-        v_formatter = s_menu.format;
-        w_observed = observe(w_menu);
-        print(Labels.apply(v_formatter, "coffee"));
-        print(w_observed?.format("tea") ?? "unavailable");
+        own Menu menu = new Menu("Menu: ");
+        weak Menu menuView = &menu;
+        formatter = menu.format;
+        observed = observe(menuView);
+        print(Labels.apply(formatter, "coffee"));
+        print(observed?.format("tea") ?? "unavailable");
     }
-    print(Labels.apply(v_formatter, "tea"));
-    print(w_observed == null);
+    print(Labels.apply(formatter, "tea"));
+    print(observed == null);
 }

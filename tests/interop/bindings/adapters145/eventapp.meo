@@ -3,54 +3,54 @@ import std.console { print };
 
 extern "C" struct EventQueue;
 extern "C" struct EventSample {
-    c_int v_kind as "kind";
-    c_int v_first as "first";
-    c_int v_second as "second";
+    c_int kindValue as "kind";
+    c_int firstValue as "first";
+    c_int secondValue as "second";
 }
-extern "C" c_owned EventQueue sample_open(c_int v_capacity);
-extern "C" void sample_close(c_inout EventQueue v_queue);
-extern "C" EventSample sample_poll(c_inout EventQueue v_queue);
+extern "C" c_owned EventQueue sample_open(c_int capacityValue);
+extern "C" void sample_close(c_inout EventQueue queueValue);
+extern "C" EventSample sample_poll(c_inout EventQueue queueValue);
 extern "C" c_int sample_live();
 extern "C" c_int sample_releases();
-extern "C" c_int sample_fixed(c_int v_input);
+extern "C" c_int sample_fixed(c_int inputValue);
 
-exception Stop { int64 v_code; }
+exception Stop { int64 codeValue; }
 
 void interrupted() {
     unsafe {
-        NativeResource s_queue = new NativeResource(sample_open(4), sample_close);
+        own NativeResource queue = new NativeResource(sample_open(4), sample_close);
         throw Stop(sample_live());
     }
 }
 
-void show(EventSample v_event) {
-    print(v_event.v_kind);
-    print(v_event.v_first);
-    print(v_event.v_second);
+void show(EventSample eventValue) {
+    print(eventValue.kindValue);
+    print(eventValue.firstValue);
+    print(eventValue.secondValue);
 }
 
 void main() {
     unsafe {
-        NativeResource s_none = new NativeResource(sample_open(0), sample_close);
-        print(s_none.isOpen());
-        s_none.close();
+        own NativeResource noneOwner = new NativeResource(sample_open(0), sample_close);
+        print(noneOwner.isOpen());
+        noneOwner.close();
         print(sample_releases());
-        NativeResource s_queue = new NativeResource(sample_open(4), sample_close);
-        EventSample v_key = sample_poll(s_queue);
-        EventSample v_move = sample_poll(s_queue);
-        EventSample v_unknown = sample_poll(s_queue);
-        EventSample v_bad = sample_poll(s_queue);
-        EventSample v_empty = sample_poll(s_queue);
-        s_queue.close();
-        s_queue.close();
+        own NativeResource queue = new NativeResource(sample_open(4), sample_close);
+        EventSample keyValue = sample_poll(queue);
+        EventSample move = sample_poll(queue);
+        EventSample unknownValue = sample_poll(queue);
+        EventSample badValue = sample_poll(queue);
+        EventSample emptyValue = sample_poll(queue);
+        queue.close();
+        queue.close();
         print(sample_live());
         print(sample_releases());
-        show(v_key);
-        show(v_move);
-        show(v_unknown);
-        show(v_bad);
-        show(v_empty);
-        try { interrupted(); } catch (Stop v_error) { print(v_error.v_code); }
+        show(keyValue);
+        show(move);
+        show(unknownValue);
+        show(badValue);
+        show(emptyValue);
+        try { interrupted(); } catch (Stop errorValue) { print(errorValue.codeValue); }
         print(sample_live());
         print(sample_releases());
         print(sample_fixed(19));

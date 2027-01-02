@@ -17,16 +17,16 @@ from tests.interop.bindings.native_generation_tests import put, run
 SOURCE = """module policy;
 import std.console { print };
 alias Compare = int64 Function(int64);
-extern "C" int64 testPolicy(int64 v_seed, c_reply<(int64), int64> limits(64, 8) v_handler);
+extern "C" int64 testPolicy(int64 seedValue, c_reply<(int64), int64> limits(64, 8) handlerValue);
 
 void main() {
-    int64 v_offset = 1;
-    Compare s_policy = (int64 v_n) {
-        int64 v_answer = v_n + v_offset;
-        return v_answer;
+    int64 offsetValue = 1;
+    own Compare policy = (int64 nValue) {
+        int64 answerValue = nValue + offsetValue;
+        return answerValue;
     };
     unsafe {
-        print(testPolicy(40, s_policy));
+        print(testPolicy(40, policy));
     }
 }
 """
@@ -63,12 +63,12 @@ def editor(compiler, app, path):
         def query(method, where):
             return client.request("textDocument/" + method, dict(textDocument=doc, position=where))["result"]
 
-        at = position(SOURCE, "s_policy))", 2)
+        at = position(SOURCE, "policy))", 2)
         location = query("definition", at)
-        require(location and location["range"]["start"] == position(SOURCE, "s_policy ="), location)
+        require(location and location["range"]["start"] == position(SOURCE, "policy ="), location)
         hover = query("hover", at)
-        require(hover and "s_policy" in hover["contents"]["value"], hover)
-        help_ = query("signatureHelp", position(SOURCE, "40, s_policy", 4))
+        require(hover and "policy" in hover["contents"]["value"], hover)
+        help_ = query("signatureHelp", position(SOURCE, "40, policy", 4))
         require(help_ and "c_reply<(int64), int64> limits(64, 8)" in help_["signatures"][0]["label"], help_)
         print("PASS editor", help_["signatures"][0]["label"], flush=True)
         client.send_notification("textDocument/didClose", {"textDocument": doc})
@@ -80,7 +80,7 @@ def editor(compiler, app, path):
 
 
 def debugger(compiler, app, path):
-    line = position(SOURCE, "return v_answer;")["line"] + 1
+    line = position(SOURCE, "return answerValue;")["line"] + 1
     dap = Dap([str(compiler), "debug", "--dap"], app, app.parent / "dap.log")
     try:
         def command(name, args):
@@ -105,7 +105,7 @@ def debugger(compiler, app, path):
             scopes = command("scopes", dict(frameId=frame["id"]))["scopes"]
             stale = next(s["variablesReference"] for s in scopes if s["name"] == "Locals")
             values = command("variables", dict(variablesReference=stale))["variables"]
-            require(any(v["name"] == "v_answer" and str(41+i) in v["value"] for v in values), values)
+            require(any(v["name"] == "answerValue" and str(41+i) in v["value"] for v in values), values)
             command("continue", {"threadId": thread})
         dap.event("terminated")
         print("PASS two callback pauses, values, invalidation and resume")

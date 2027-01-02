@@ -167,11 +167,11 @@ def check_byte_source():
     assert (plan.rounds, plan.concurrent, plan.payload) == (1, 1, 1)
     assert (plan.deadline_ms, plan.cooldown_ms) == (500, 5000)
     text = source(plan)
-    calls = ['net.listen("127.0.0.1", 0)', 'net.connectAsync("127.0.0.1", s_server.localPort(), 500)',
-             's_server.acceptAsync(500)', 's_server.close()', 'new NativeBuffer(1)',
-             's_data[1 - 1] = 71', 's_client.writeAsync(s_data, 0, 1, 500)',
-             's_data[1 - 1] = 0', 's_peer.readAsync(s_data, v_used, 1 - v_used, 500)',
-             's_data[1 - 1] != 71', 's_client.close()', 's_peer.close()', 'print("done")']
+    calls = ['net.listen("127.0.0.1", 0)', 'net.connectAsync("127.0.0.1", server.localPort(), 500)',
+             'server.acceptAsync(500)', 'server.close()', 'new NativeBuffer(1)',
+             'dataOwner[1 - 1] = 71', 'client.writeAsync(dataOwner, 0, 1, 500)',
+             'dataOwner[1 - 1] = 0', 'peerOwner.readAsync(dataOwner, used, 1 - used, 500)',
+             'dataOwner[1 - 1] != 71', 'client.close()', 'peerOwner.close()', 'print("done")']
     assert all(text.count(call) == 1 for call in calls)
     positions = [text.index(call) for call in calls]
     assert positions == sorted(positions)

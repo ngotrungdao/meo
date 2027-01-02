@@ -4,13 +4,13 @@ import geometry as geo;
 import geometry { Point, Rectangle, rectangle_area };
 
 void main() {
-    Point s_point = new Point(9);
-    geo.Point s_other = new geo.Point(10);
-    print(s_point.v_x + s_other.v_x);
+    own Point pointOwner = new Point(9);
+    own geo.Point otherOwner = new geo.Point(10);
+    print(pointOwner.xValue + otherOwner.xValue);
     print(geo.rectangle_area(2, 3));
     print(rectangle_area(6, 7));
-    geo.Rectangle s_qualified = new geo.Rectangle(3, 4);
-    Rectangle s_selected = new Rectangle(4, 5);
-    print(s_qualified.area());
-    print(s_selected.area());
+    own geo.Rectangle qualified = new geo.Rectangle(3, 4);
+    own Rectangle selected = new Rectangle(4, 5);
+    print(qualified.area());
+    print(selected.area());
 }

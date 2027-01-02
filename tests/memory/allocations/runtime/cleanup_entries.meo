@@ -1,41 +1,41 @@
 import std.console { print }; exception Failure {}
 exception Other {}
-int64 stable(int64? v_n) {
-    if (v_n == null) { return 0; }
+int64 stable(bool hasNValue, int64 nValue) {
+    if (!hasNValue) { return 0; }
     try {
-        if (false) { v_n = null; }
-        v_n ??= 8;
-        return v_n;
-    } catch (Other v_error) { v_n = null; return 0; }
-    finally { int64 v_snapshot = v_n; print(v_snapshot); }
+        if (false) { hasNValue = false; }
+        if (!hasNValue) { nValue = 8; hasNValue = true; }
+        return nValue;
+    } catch (Other errorValue) { hasNValue = false; return 0; }
+    finally { int64 snapshotValue = nValue; print(snapshotValue); }
 }
-int64 selected(int64? v_n) {
-    if (v_n == null) { return 0; }
+int64 selected(bool hasNValue, int64 nValue) {
+    if (!hasNValue) { return 0; }
     try {
         try { throw Failure(); }
-        catch (Other v_bad) { v_n = null; }
+        catch (Other badValue) { hasNValue = false; }
         finally { print("inner"); }
-    } catch (Failure v_outer) { return v_n; }
+    } catch (Failure outerValue) { return nValue; }
     return 0;
 }
-int64 after(int64? v_n) {
-    if (v_n == null) { return 0; }
+int64 after(bool hasNValue, int64 nValue) {
+    if (!hasNValue) { return 0; }
     try { throw Failure(); }
-    catch (Failure v_error) { v_n ??= 3; }
-    catch (Other v_other) { v_n = null; }
-    return v_n;
+    catch (Failure errorValue) { if (!hasNValue) { nValue = 3; hasNValue = true; hasNValue = true; } }
+    catch (Other otherValue) { hasNValue = false; }
+    return nValue;
 }
-int64 relay(int64? v_n) {
-    if (v_n == null) { return 0; }
+int64 relay(bool hasNValue, int64 nValue) {
+    if (!hasNValue) { return 0; }
     try {
         try { throw Failure(); } catch { rethrow; }
-    } catch (Other v_other) { v_n = null; }
-    catch (Failure v_error) { print("relay"); }
-    return v_n;
+    } catch (Other otherValue) { hasNValue = false; }
+    catch (Failure errorValue) { print("relay"); }
+    return nValue;
 }
 void main() {
-    print(relay(6));
-    print(stable(7));
-    print(selected(8));
-    print(after(9));
+    print(relay(true, 6));
+    print(stable(true, 7));
+    print(selected(true, 8));
+    print(after(true, 9));
 }

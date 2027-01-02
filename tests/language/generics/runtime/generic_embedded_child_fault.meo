@@ -1,25 +1,25 @@
 class Good {
-    string v_text;
-    constructor() { this.v_text = `good:${7}`; }
+    string textValue2;
+    constructor() { this.textValue2 = `good:${7}`; }
 }
 class Broken {
-    string v_text;
+    string textValue2;
     constructor() {
-        this.v_text = `broken:${9}`;
-        int64 v_zero;
-        int64 v_error = 5 / v_zero;
+        this.textValue2 = `broken:${9}`;
+        int64 zeroValue;
+        int64 errorValue = 5 / zeroValue;
     }
 }
 class Owner<A : object, B : object> {
-    A e_first;
-    B e_second;
-    string v_text;
+    embed A firstChild;
+    embed B secondChild;
+    string textValue2;
 
     constructor() {
-        this.v_text = `owner:${3}`;
-        this.e_first = new A();
-        this.e_second = new B();
+        this.textValue2 = `owner:${3}`;
+        this.firstChild = new A();
+        this.secondChild = new B();
     }
 }
 
-void main() { Owner<Good, Broken> s_owner = new Owner<Good, Broken>(); }
+void main() { own Owner<Good, Broken> ownerData = new Owner<Good, Broken>(); }

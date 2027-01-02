@@ -15,14 +15,14 @@ import std.console { print };
 import std.filesystem as fs;
 
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(1024);
+    own NativeBuffer bytesOwner = new NativeBuffer(1024);
     try {
-        NativeBuffer w_bytes = s_bytes;
-        int64 v_count = fs.readAt("data.bin", w_bytes, 0);
-        print(v_count);
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+        weak NativeBuffer bytesView = bytesOwner;
+        int64 countValue = fs.readAt("data.bin", bytesView, 0);
+        print(countValue);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }
 ```
@@ -31,7 +31,7 @@ void main() {
 
 `readAt` takes a UTF-8 `string` path, a mutable local or scoped `NativeBuffer`, and a nonnegative `int64` byte offset. Arguments are evaluated left to right. It opens the file, seeks, reads at most the buffer capacity, and closes the handle before returning the `int64` byte count. Reads may be short; only the returned bytes are valid. A zero-capacity read returns zero on success, but does not establish EOF and still validates, opens, seeks, and closes the file. Concurrent changes are not a snapshot.
 
-Invalid UTF-8 or embedded NUL in paths, empty paths, invalid UTF-8 when reading text, negative offsets, directories, non-disk files, invalid write ranges, and OS failures throw `filesystem.FileError`. Its fields are `string v_operation`, `int64 v_code`, `bool v_closeFailed`, and `int64 v_closeCode`. The operation is `platform`, `path`, `offset`, `length`, `range`, `open`, `type`, `seek`, `read`, `write`, `truncate`, `metadata`, `mkdir`, `list`, `encoding`, `limit`, `remove`, `rmdir`, `rename`, `busy`, `worker`, or `close`; codes are native OS error codes: Windows codes on Windows and `errno` values on Linux. For example, invalid lengths use `length` with `ERROR_INVALID_PARAMETER` on Windows or `EINVAL` on Linux; an offset-plus-length overflow uses `range` with `ERROR_ARITHMETIC_OVERFLOW` or `EOVERFLOW`, respectively. If close also fails after another failure, the primary operation and code are preserved and the close fields report the secondary error. A close-only failure is reported as `close` and also sets the close fields. The read destination or file being written may already be modified on failure. Every acquired handle is closed once before reporting the result; an OS close failure is reported but may not guarantee that the OS released the handle. Out-of-memory remains a fatal runtime failure with cleanup.
+Invalid UTF-8 or embedded NUL in paths, empty paths, invalid UTF-8 when reading text, negative offsets, directories, non-disk files, invalid write ranges, and OS failures throw `filesystem.FileError`. Its fields are `string operationValue`, `int64 codeValue`, `bool closeFailed`, and `int64 closeCode`. The operation is `platform`, `path`, `offset`, `length`, `range`, `open`, `type`, `seek`, `read`, `write`, `truncate`, `metadata`, `mkdir`, `list`, `encoding`, `limit`, `remove`, `rmdir`, `rename`, `busy`, `worker`, or `close`; codes are native OS error codes: Windows codes on Windows and `errno` values on Linux. For example, invalid lengths use `length` with `ERROR_INVALID_PARAMETER` on Windows or `EINVAL` on Linux; an offset-plus-length overflow uses `range` with `ERROR_ARITHMETIC_OVERFLOW` or `EOVERFLOW`, respectively. If close also fails after another failure, the primary operation and code are preserved and the close fields report the secondary error. A close-only failure is reported as `close` and also sets the close fields. The read destination or file being written may already be modified on failure. Every acquired handle is closed once before reporting the result; an OS close failure is reported but may not guarantee that the OS released the handle. Out-of-memory remains a fatal runtime failure with cleanup.
 
 Paths are UTF-8 strings; invalid or unrepresentable paths and directory entry names are errors rather than silently replaced. Native error codes and host path semantics differ by OS. Other text encodings, recursive traversal, persistent file handles, async writes and additional platform implementations remain future work.
 
@@ -47,10 +47,10 @@ import std.filesystem as fs;
 
 void main() {
     try {
-        string v_text = fs.readTextAsync("message.txt");
-        print(v_text);
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
+        string textValue2 = fs.readTextAsync("message.txt");
+        print(textValue2);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
     }
 }
 ```
@@ -96,11 +96,11 @@ import std.filesystem as fs;
 void main() {
     try {
         fs.writeText("ascii.txt", "Hello, ASCII!");
-        string v_text = fs.readText("ascii.txt");
-        print(v_text);
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+        string textValue2 = fs.readText("ascii.txt");
+        print(textValue2);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }
 ```
@@ -120,35 +120,35 @@ import std.filesystem as fs;
 
 void main() {
     try {
-        NativeBuffer s_bytes = new NativeBuffer(4);
-        s_bytes[0] = 0;
-        s_bytes[1] = 255;
-        s_bytes[2] = 65;
-        s_bytes[3] = 128;
+        own NativeBuffer bytesOwner = new NativeBuffer(4);
+        bytesOwner[0] = 0;
+        bytesOwner[1] = 255;
+        bytesOwner[2] = 65;
+        bytesOwner[3] = 128;
         fs.createFile("meo-binary-example.bin");
-        NativeBuffer w_bytes = s_bytes;
-        int64 v_written = fs.writeAt("meo-binary-example.bin", w_bytes, 4, 0);
-        print(v_written);
-        if (v_written != 4) {
+        weak NativeBuffer bytesView = bytesOwner;
+        int64 written = fs.writeAt("meo-binary-example.bin", bytesView, 4, 0);
+        print(written);
+        if (written != 4) {
             print("Short write");
             return;
         }
 
-        NativeBuffer s_read = new NativeBuffer(4);
-        NativeBuffer w_read = s_read;
-        int64 v_count = fs.readAt("meo-binary-example.bin", w_read, 0);
-        print(v_count);
-        int64 v_index = 0;
-        while (v_index < v_count) {
-            print(s_read[v_index]);
-            v_index = v_index + 1;
+        own NativeBuffer readOwner = new NativeBuffer(4);
+        weak NativeBuffer readView = readOwner;
+        int64 countValue = fs.readAt("meo-binary-example.bin", readView, 0);
+        print(countValue);
+        int64 indexValue = 0;
+        while (indexValue < countValue) {
+            print(readOwner[indexValue]);
+            indexValue = indexValue + 1;
         }
-        if (v_count != 4) {
+        if (countValue != 4) {
             print("Short read");
         }
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }
 ```
@@ -159,11 +159,11 @@ The example reports a short write instead of assuming all four bytes were saved,
 
 ```meo
 try {
-    string v_message = fs.readText("message.txt");
-    print(v_message);
-} catch (fs.FileError v_error) {
-    print(v_error.v_operation);
-    print(v_error.v_code);
+    string messageValue = fs.readText("message.txt");
+    print(messageValue);
+} catch (fs.FileError errorValue) {
+    print(errorValue.operationValue);
+    print(errorValue.codeValue);
 }
 ```
 
@@ -178,9 +178,9 @@ The result is not a snapshot of a concurrently changing file, and reaching EOF d
 ```meo
 try {
     fs.writeText("message.txt", "Hello, Meo!");
-} catch (fs.FileError v_error) {
-    print(v_error.v_operation);
-    print(v_error.v_code);
+} catch (fs.FileError errorValue) {
+    print(errorValue.operationValue);
+    print(errorValue.codeValue);
 }
 ```
 
@@ -200,9 +200,9 @@ import std.filesystem as fs;
 void main() {
     try {
         fs.saveText("settings.txt", "theme=dark");
-    } catch (fs.FileError v_error) {
-        print(v_error.v_operation);
-        print(v_error.v_code);
+    } catch (fs.FileError errorValue) {
+        print(errorValue.operationValue);
+        print(errorValue.codeValue);
     }
 }
 ```
@@ -231,11 +231,11 @@ Both operations validate the opened handle's type and close it before returning 
 
 ### Metadata and directories
 
-`fs.info(path)` returns `fs.FileInfo` with `bool v_exists`, `fs.PathKind v_kind`, and `int64 v_size`. Kinds are `Missing`, `File`, `Directory`, and `Other`; size is the byte size for a file and `-1` otherwise. Missing paths are not errors. Links are followed, so a dangling link is missing. Other failures, including a file size that cannot fit in `int64`, are errors.
+`fs.info(path)` returns `fs.FileInfo` with `bool existsValue`, `fs.PathKind kindValue`, and `int64 sizeValue`. Kinds are `Missing`, `File`, `Directory`, and `Other`; size is the byte size for a file and `-1` otherwise. Missing paths are not errors. Links are followed, so a dangling link is missing. Other failures, including a file size that cannot fit in `int64`, are errors.
 
 `fs.createDirectory(path)` exclusively creates one directory, without creating parents; an existing path is an error. Once created, the directory may remain even if a subsequent failure is reported.
 
-`fs.listDirectory(path, w_names, maxEntries, maxBytes)` returns `void` and replaces the contents of the live weak list argument only after successful enumeration and close. It lists immediate entry names, excluding `.` and `..`; order is unspecified and concurrent changes are not a snapshot. Both limits are nonnegative `int64` values; `maxEntries` bounds the number of names and `maxBytes` bounds their combined UTF-8 byte lengths, excluding terminators. A missing destination at commit reports `output`. Exceeding either limit reports `limit`; a failure leaves the destination unchanged. The destination must not be actively iterated. Arguments are evaluated left to right, and path and search handles are cleaned up on allocation failure as well as normal error paths.
+`fs.listDirectory(path, namesView, maxEntries, maxBytes)` returns `void` and replaces the contents of the live weak list argument only after successful enumeration and close. It lists immediate entry names, excluding `.` and `..`; order is unspecified and concurrent changes are not a snapshot. Both limits are nonnegative `int64` values; `maxEntries` bounds the number of names and `maxBytes` bounds their combined UTF-8 byte lengths, excluding terminators. A missing destination at commit reports `output`. Exceeding either limit reports `limit`; a failure leaves the destination unchanged. The destination must not be actively iterated. Arguments are evaluated left to right, and path and search handles are cleaned up on allocation failure as well as normal error paths.
 
 `fs.removeFile(path)` removes a file, and `fs.removeDirectory(path)` removes an empty directory without recursive deletion. `fs.rename(source, destination)` moves or renames a file or directory without replacing an existing destination or copying across filesystems. On Linux this requires `renameat2` with `RENAME_NOREPLACE` support from the kernel and filesystem. macOS uses `renamex_np` with `RENAME_EXCL`. Unsupported systems report a `rename` error without falling back to a race-prone replacement. Missing sources and OS errors are reported as `FileError`; paths are evaluated left to right. These operations are synchronous and subject to host filesystem link, sharing, and concurrency semantics.
 

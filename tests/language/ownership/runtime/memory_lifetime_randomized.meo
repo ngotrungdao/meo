@@ -1,19 +1,19 @@
 import std.console { print }; class Item {
-    int64 v_id;
-    int64 v_value;
+    int64 idValue;
+    int64 valueData;
 }
 
-bool verify_membership(List<embed Item> w_items, List<weak Item> w_seen) {
-    for (Item w_seen_item in w_seen) {
-        int64 v_seen_id = w_seen_item?.v_id ?? -1;
-        if (v_seen_id >= 0) {
-            bool v_found = false;
-            for (Item w_item in w_items) {
-                if (w_item?.v_id == v_seen_id) {
-                    v_found = true;
+bool verify_membership(weak List<embed Item> itemsView, weak List<weak Item> seenView) {
+    for (weak Item seen_item in seenView) {
+        int64 seen_id = seen_item?.idValue ?? -1;
+        if (seen_id >= 0) {
+            bool found = false;
+            for (weak Item itemView in itemsView) {
+                if ((itemView?.idValue ?? throw MissingResult()) == seen_id) {
+                    found = true;
                 }
             }
-            if (v_found == false) {
+            if (found == false) {
                 return false;
             }
         }
@@ -21,69 +21,69 @@ bool verify_membership(List<embed Item> w_items, List<weak Item> w_seen) {
     return true;
 }
 
-bool run_lifetime_sequence(int64 v_seed, List<weak Item> w_seen) {
-    List<embed Item> s_items = new List<embed Item>();
-    List<embed Item> w_ref_items = s_items;
-    int64 v_next_id = 1;
-    int64 v_step = 0;
-    while (v_step < 160) {
-        v_seed = (v_seed * 48271) % 2147483647;
-        int64 v_operation = v_seed % 5;
-        int64 v_count = s_items.count();
+bool run_lifetime_sequence(int64 seedValue, weak List<weak Item> seenView) {
+    own List<embed Item> items = new List<embed Item>();
+    weak List<embed Item> ref_items = &items;
+    int64 next_id = 1;
+    int64 stepValue = 0;
+    while (stepValue < 160) {
+        seedValue = (seedValue * 48271) % 2147483647;
+        int64 operationValue = seedValue % 5;
+        int64 countValue = items.count();
 
-        if (v_operation == 0 && v_count < 24) {
-            s_items.add(new Item());
-            s_items[s_items.count() - 1]?.v_id = v_next_id;
-            w_seen?.add(s_items[s_items.count() - 1]);
-            v_next_id = v_next_id + 1;
-        } else if (v_operation == 1 && v_count < 24) {
-            int64 v_insert_index = v_seed % (v_count + 1);
-            s_items.insertAt(v_insert_index, new Item());
-            s_items[v_insert_index]?.v_id = v_next_id;
-            w_seen?.add(s_items[v_insert_index]);
-            v_next_id = v_next_id + 1;
-        } else if (v_operation == 2 && v_count > 0) {
-            int64 v_remove_index = v_seed % v_count;
-            Item w_removed = s_items[v_remove_index];
-            s_items.removeAt(v_remove_index);
-            if (w_removed != null && (w_removed?.v_id ?? -1) >= 0) {
+        if (operationValue == 0 && countValue < 24) {
+            items.add(new Item());
+            items[items.count() - 1]?.idValue = next_id;
+            seenView?.add(&items[items.count() - 1]);
+            next_id = next_id + 1;
+        } else if (operationValue == 1 && countValue < 24) {
+            int64 insert_index = seedValue % (countValue + 1);
+            items.insertAt(insert_index, new Item());
+            items[insert_index]?.idValue = next_id;
+            seenView?.add(&items[insert_index]);
+            next_id = next_id + 1;
+        } else if (operationValue == 2 && countValue > 0) {
+            int64 remove_index = seedValue % countValue;
+            weak Item removedView = &items[remove_index];
+            items.removeAt(remove_index);
+            if (removedView != null && (removedView?.idValue ?? -1) >= 0) {
                 return false;
             }
-        } else if (v_operation == 3) {
-            s_items.clear();
-        } else if (v_operation == 4 && v_count > 0) {
-            int64 v_mutate_index = v_seed % v_count;
-            s_items[v_mutate_index]?.v_value = v_next_id;
-            v_next_id = v_next_id + 1;
+        } else if (operationValue == 3) {
+            items.clear();
+        } else if (operationValue == 4 && countValue > 0) {
+            int64 mutate_index = seedValue % countValue;
+            items[mutate_index]?.valueData = next_id;
+            next_id = next_id + 1;
         }
 
-        if (verify_membership(w_ref_items, w_seen) == false) {
+        if (verify_membership(ref_items, seenView) == false) {
             return false;
         }
-        v_step = v_step + 1;
+        stepValue = stepValue + 1;
     }
     return true;
 }
 
-bool all_expired(List<weak Item> w_seen) {
-    for (Item w_item in w_seen) {
-        if (w_item != null && (w_item?.v_id ?? -1) >= 0) {
+bool all_expired(weak List<weak Item> seenView) {
+    for (weak Item itemView in seenView) {
+        if (itemView != null && (itemView?.idValue ?? -1) >= 0) {
             return false;
         }
     }
     return true;
 }
 
-bool check_seed(int64 v_seed) {
-    List<weak Item> s_seen = new List<weak Item>();
-    List<weak Item> w_ref_seen = s_seen;
-    bool v_sequence_ok = run_lifetime_sequence(v_seed, w_ref_seen);
-    return v_sequence_ok && all_expired(w_ref_seen);
+bool check_seed(int64 seedValue) {
+    own List<weak Item> seenOwner = new List<weak Item>();
+    weak List<weak Item> ref_seen = &seenOwner;
+    bool sequence_ok = run_lifetime_sequence(seedValue, ref_seen);
+    return sequence_ok && all_expired(ref_seen);
 }
 
-void check_and_print_seed(int64 v_seed) {
-    print(v_seed);
-    print(check_seed(v_seed));
+void check_and_print_seed(int64 seedValue) {
+    print(seedValue);
+    print(check_seed(seedValue));
 }
 
 void main() {
@@ -93,3 +93,5 @@ void main() {
     check_and_print_seed(20261210);
     check_and_print_seed(2147483646);
 }
+
+exception MissingResult {}

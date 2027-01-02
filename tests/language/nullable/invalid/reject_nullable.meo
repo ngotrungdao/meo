@@ -1,6 +1,6 @@
-class Nút { int64 v_giá_trị; }
+class Nút { int64 giá_trị; }
 
 void main() {
-    Nút w_nút;
-    int64 v_giá_trị = w_nút?.v_giá_trị;
+    weak Nút nút;
+    int64 giá_trị = nút?.giá_trị;
 }

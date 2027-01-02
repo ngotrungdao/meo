@@ -46,13 +46,13 @@ def check_types(compiler, root, env, check, baseline):
     manifest = app / "meo.toml"
     base = manifest.read_text().split("[native]")[0] + '[native]\nsource="bridge.h"\nunits=["add.c"]\n'
     for tag, meo, decl, header, definition, call in [
-        ("opaque", 'struct Handle;', 'c_int measure(c_in Handle? v_p);',
+        ("opaque", 'struct Handle;', 'c_int measure(c_in Handle? p);',
          'struct Handle;\nint measure(const struct Handle *);',
          'int measure(const struct Handle *p) { return p ? 0 : 9; }', 'print(measure(null));'),
-        ("complete", 'struct Point { c_int v_x as "x"; }', 'c_int measure(c_in Point v_p);',
+        ("complete", 'struct Point { c_int xValue as "x"; }', 'c_int measure(c_in Point p);',
          'struct Point { int x; };\nint measure(const struct Point *);',
          'int measure(const struct Point *p) { return p->x; }',
-         'Point v_p = Point(9); print(measure(v_p));'),
+         'Point p = Point(9); print(measure(p));'),
     ]:
         put(source, 'module addapp;\nimport std.console { print };\nextern "C" ' + meo +
             '\nextern "C" ' + decl + '\nvoid main() { unsafe { ' + call + ' } }\n')

@@ -37,21 +37,21 @@ def check(root, installed, cc, sanitize):
     src, out, exe = root / "main.meo", root / "program.c", root / "probe.exe"
     for replace in (False, True):
         lines = ['import std.text as t;', 'exception Wrong {}', 'void main() {',
-                 'string v_s = " 猫🙂 " + "";']
+                 'string s = " 猫🙂 " + "";']
         for name, (arguments, expected) in CASES.items():
             if replace:
                 path = library / "text/src/text" / (name + ".meo")
                 signature = path.read_text().split("public ")[1].split("{")[0]
                 expected = "changed-" + name
                 path.write_text(f'module text; public {signature}{{ return "{expected}"; }}')
-            args = "v_s, " + arguments if arguments else "v_s"
-            lines.append(f'if (v_s.{name}({arguments}) != "{expected}" || '
+            args = "s, " + arguments if arguments else "s"
+            lines.append(f'if (s.{name}({arguments}) != "{expected}" || '
                          f't.{name}({args}) != "{expected}") {{ throw Wrong(); }}')
         if not replace:
-            lines.extend(['v_s = v_s.trim().repeat(513);',
-                          'if (v_s.byteLength() != 3591 || !v_s.endsWith("猫🙂")) { throw Wrong(); }',
-                          'v_s = v_s.replaceAll("猫", "abcd");',
-                          'if (v_s.byteLength() != 4104 || !v_s.startsWith("abcd🙂")) { throw Wrong(); }'])
+            lines.extend(['s = s.trim().repeat(513);',
+                          'if (s.byteLength() != 3591 || !s.endsWith("猫🙂")) { throw Wrong(); }',
+                          's = s.replaceAll("猫", "abcd");',
+                          'if (s.byteLength() != 4104 || !s.startsWith("abcd🙂")) { throw Wrong(); }'])
         src.write_text("\n".join(lines + ["}"]), encoding="utf-8")
         run(root, compiler, "--emit-c", src, out)
         flags = ["-fsanitize=address", "-g"] if sanitize else []
@@ -65,15 +65,15 @@ def check(root, installed, cc, sanitize):
             src.write_text("""import std.native;
 exception Wrong {}
 void main() {
-    NativeBuffer s_data = new NativeBuffer(3);
-    s_data[0] = 32; s_data[1] = 0; s_data[2] = 32;
-    string v_zero = s_data.readUtf8(0, 3).trimSpace();
-    string v_saved = v_zero.repeat(1025);
-    if (v_zero.byteLength() != 1 || v_saved.byteLength() != 1025 ||
-        v_saved.slice(512, 514).replaceAll(v_zero, "猫") != "猫猫") { throw Wrong(); }
-    try { v_saved = "abc".repeat(9223372036854775807); }
-    catch (OutOfMemoryException v_error) {
-        if (v_saved.count(v_zero) != 1025) { throw Wrong(); }
+    own NativeBuffer dataOwner = new NativeBuffer(3);
+    dataOwner[0] = 32; dataOwner[1] = 0; dataOwner[2] = 32;
+    string zeroValue = dataOwner.readUtf8(0, 3).trimSpace();
+    string savedValue = zeroValue.repeat(1025);
+    if (zeroValue.byteLength() != 1 || savedValue.byteLength() != 1025 ||
+        savedValue.slice(512, 514).replaceAll(zeroValue, "猫") != "猫猫") { throw Wrong(); }
+    try { savedValue = "abc".repeat(9223372036854775807); }
+    catch (OutOfMemoryException errorValue) {
+        if (savedValue.count(zeroValue) != 1025) { throw Wrong(); }
         return;
     }
     throw Wrong();

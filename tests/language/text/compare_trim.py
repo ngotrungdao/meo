@@ -9,7 +9,7 @@ import tempfile
 
 CASES = (
     '"a".trim(1)', '"a".trimSpace(1)', '"a".trim<int64>()',
-    '"a".trimSpace(v_unused = "x")', 'v_text?.trim()', 'v_text.trimSpace()'
+    '"a".trimSpace(unusedValue = "x")', 'textValue2?.trim()', 'textValue2.trimSpace()'
 )
 
 
@@ -41,7 +41,7 @@ def main():
             assert result.returncode == 0, result.stderr
         before = [output.read_bytes() for _, output in compilers]
         for call in CASES:
-            source.write_text('void main() { string? v_text = null; ' + call + '; }', encoding="utf-8")
+            source.write_text('void main() { string? textValue2 = null; ' + call + '; }', encoding="utf-8")
             errors = []
             for (compiler, output), stable in zip(compilers, before):
                 result = emit(compiler, source, output)

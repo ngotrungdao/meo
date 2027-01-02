@@ -3,21 +3,21 @@ import std.console { print };
 // Capacity one lets the parent observe a failed producer before reading.
 // Neither side waits indefinitely if preparation of the payload fails.
 void main() {
-    Channel<string> s_jobs = new Channel<string>(1, 64);
-    Sender<string> v_send = s_jobs.sender();
-    Receiver<string> v_read = s_jobs.receiver();
-    string v_input = "worker" + " payload";
-    Isolate<string> s_worker = isolate {
-        Task<string> s_prepare = async { return v_input + " copied"; };
-        v_send.send(await s_prepare);
-        return await s_prepare;
+    own Channel<string> jobsOwner = new Channel<string>(1, 64);
+    Sender<string> sendValue = jobsOwner.sender();
+    Receiver<string> readValue = jobsOwner.receiver();
+    string inputValue = "worker" + " payload";
+    own Isolate<string> workerOwner = isolate {
+        own Task<string> prepare = async { return inputValue + " copied"; };
+        sendValue.send(await prepare);
+        return await prepare;
     };
-    string v_first = await s_worker;
-    string v_second = await s_worker;
-    string v_result = "empty";
-    s_jobs.close();
-    ReceiveResult<string> v_delivery1 = v_read.receive();
-    if (v_delivery1.status == ChannelStatus.Received) { v_result = v_delivery1.value; }
-    if (v_delivery1.status == ChannelStatus.Received &&
-        v_result == v_first && v_result == v_second) { print(v_result); }
+    string firstValue = await workerOwner;
+    string secondValue = await workerOwner;
+    string resultValue = "empty";
+    jobsOwner.close();
+    ReceiveResult<string> delivery1 = readValue.receive();
+    if (delivery1.status == ChannelStatus.Received) { resultValue = delivery1.value; }
+    if (delivery1.status == ChannelStatus.Received &&
+        resultValue == firstValue && resultValue == secondValue) { print(resultValue); }
 }

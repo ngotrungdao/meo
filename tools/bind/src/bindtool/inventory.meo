@@ -8,282 +8,282 @@ import std.process;
 import std.toml;
 import std.text;
 
-bool hasConfig(toml.Document w_doc, string v_path) {
+bool hasConfig(weak toml.Document doc, string pathValue) {
     try {
-        final string v_kind = w_doc?.kind(v_path) ?? throw ReviewError("expired manifest");
+        final string kindValue = doc?.kind(pathValue) ?? throw ReviewError("expired manifest");
         return true;
-    } catch (toml.TomlError v_error) {
-        if (v_error.v_reason == "missing") { return false; }
-        throw v_error;
+    } catch (toml.TomlError errorValue) {
+        if (errorValue.reasonValue == "missing") { return false; }
+        throw errorValue;
     }
 }
 
-string configKey(string v_name) {
-    return v_name.replaceAll("~", "~0").replaceAll("/", "~1");
+string configKey(string nameValue) {
+    return nameValue.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
-void configList(toml.Document w_doc, string v_path, List<string> w_out) {
-    if (!hasConfig(w_doc, v_path)) { return; }
-    if (w_doc?.kind(v_path) != "array") { throw ReviewError("expected native input list"); }
-    int64 v_size = w_doc?.count(v_path) ?? 0;
-    int64 v_i = 0;
-    while (v_i < v_size) {
-        w_out?.add(w_doc?.stringAt(v_path + "/" + v_i.toString()) ?? throw ReviewError("expected string"));
-        v_i = v_i + 1;
+void configList(weak toml.Document doc, string pathValue, weak List<string> outView) {
+    if (!hasConfig(doc, pathValue)) { return; }
+    if ((doc?.kind(pathValue) ?? throw ReviewError("expired input")) != "array") { throw ReviewError("expected native input list"); }
+    int64 sizeValue = doc?.count(pathValue) ?? 0;
+    int64 iValue = 0;
+    while (iValue < sizeValue) {
+        outView?.add(doc?.stringAt(pathValue + "/" + iValue.toString()) ?? throw ReviewError("expected string"));
+        iValue = iValue + 1;
     }
 }
 
-void settings(Toolchain w_tool, toml.Document w_doc, string v_dir, List<string> w_flags) {
-    List<string> s_dirs = new List<string>();
-    List<string> w_dirs = s_dirs;
-    configList(w_doc, "/native/include_dirs", w_dirs);
-    if (hasConfig(w_doc, "/native/include_dirs") && s_dirs.count() == 0) {
+void settings(weak Toolchain toolView, weak toml.Document doc, string dir, weak List<string> flagsView) {
+    own List<string> dirsOwner = new List<string>();
+    weak List<string> dirs = &dirsOwner;
+    configList(doc, "/native/include_dirs", dirs);
+    if (hasConfig(doc, "/native/include_dirs") && dirsOwner.count() == 0) {
         throw ReviewError("invalid native.include_dirs");
     }
-    for (string v_path in s_dirs) {
-        if (v_path == "" || v_path.startsWith("/") || v_path.startsWith("\\") || v_path.containsAny(":\r\n\"")) {
+    for (string pathValue in dirsOwner) {
+        if (pathValue == "" || pathValue.startsWith("/") || pathValue.startsWith("\\") || pathValue.containsAny(":\r\n\"")) {
             throw ReviewError("invalid native.include_dirs path");
         }
-        string v_full = inRoot(v_dir, v_dir, v_path);
-        if (v_full == v_dir || filesystem.kind(v_full) != filesystem.PathKind.Directory ||
-            w_flags?.contains(v_full) == true) { throw ReviewError("invalid native.include_dirs path: " + v_path); }
-        w_flags?.add("-I"); w_flags?.add(v_full);
+        string full = inRoot(dir, dir, pathValue);
+        if (full == dir || filesystem.kind(full) != filesystem.PathKind.Directory ||
+            (flagsView?.contains(full) ?? false) == true) { throw ReviewError("invalid native.include_dirs path: " + pathValue); }
+        flagsView?.add("-I"); flagsView?.add(full);
     }
-    if (hasConfig(w_doc, "/native/defines")) {
-        int64 v_n = w_doc?.count("/native/defines") ?? 0;
-        if (v_n == 0 || w_doc?.kind("/native/defines") != "table") { throw ReviewError("invalid native.defines"); }
-        int64 v_i = 0;
-        while (v_i < v_n) {
-            string v_key = w_doc?.keyAt("/native/defines", v_i) ?? "";
-            string v_value = "/native/defines/" + configKey(v_key);
-            if (!identifier(v_key) || v_key.startsWith("MEO_") || v_key.toUpper() != v_key ||
-                w_doc?.kind(v_value) != "int64") { throw ReviewError("invalid native.defines entry: " + v_key); }
-            int64 v_integer = w_doc?.integerAt(v_value) ?? 0;
-            if (v_integer < -2147483648 || v_integer > 2147483647) { throw ReviewError("invalid native.defines entry: " + v_key); }
-            w_flags?.add("-D" + v_key + "=(" + v_integer.toString() + ")");
-            v_i = v_i + 1;
+    if (hasConfig(doc, "/native/defines")) {
+        int64 nValue = doc?.count("/native/defines") ?? 0;
+        if (nValue == 0 || (doc?.kind("/native/defines") ?? throw ReviewError("expired input")) != "table") { throw ReviewError("invalid native.defines"); }
+        int64 iValue = 0;
+        while (iValue < nValue) {
+            string keyValue = doc?.keyAt("/native/defines", iValue) ?? "";
+            string valueData = "/native/defines/" + configKey(keyValue);
+            if (!identifier(keyValue) || keyValue.startsWith("MEO_") || keyValue.toUpper() != keyValue ||
+                (doc?.kind(valueData) ?? throw ReviewError("expired input")) != "int64") { throw ReviewError("invalid native.defines entry: " + keyValue); }
+            int64 integerValue = doc?.integerAt(valueData) ?? 0;
+            if (integerValue < -2147483648 || integerValue > 2147483647) { throw ReviewError("invalid native.defines entry: " + keyValue); }
+            flagsView?.add("-D" + keyValue + "=(" + integerValue.toString() + ")");
+            iValue = iValue + 1;
         }
     }
-    if (hasConfig(w_doc, "/native/platform")) {
-        List<string> s_frameworks = new List<string>();
-        List<string> w_frameworks = s_frameworks;
-        configList(w_doc, "/native/platform/macos/frameworks", w_frameworks);
-        if (s_frameworks.count() == 0 || w_doc?.count("/native/platform") != 1 ||
-            w_doc?.count("/native/platform/macos") != 1) { throw ReviewError("invalid native.platform.macos.frameworks"); }
-        Set<string> s_seen = new Set<string>();
-        for (string v_framework in s_frameworks) {
-            if (!identifier(v_framework) || s_seen.contains(v_framework)) { throw ReviewError("invalid SDK framework"); }
-            s_seen.add(v_framework);
-            if (w_tool?.v_os == "macos") {
-                w_tool?.trackFile((w_tool?.v_sdk ?? "") +
-                    "/System/Library/Frameworks/" + v_framework + ".framework/" + v_framework + ".tbd");
+    if (hasConfig(doc, "/native/platform")) {
+        own List<string> frameworksOwner = new List<string>();
+        weak List<string> frameworksView = &frameworksOwner;
+        configList(doc, "/native/platform/macos/frameworks", frameworksView);
+        if (frameworksOwner.count() == 0 || (doc?.count("/native/platform") ?? throw ReviewError("expired input")) != 1 ||
+            (doc?.count("/native/platform/macos") ?? throw ReviewError("expired input")) != 1) { throw ReviewError("invalid native.platform.macos.frameworks"); }
+        own Set<string> seenOwner = new Set<string>();
+        for (string frameworkValue in frameworksOwner) {
+            if (!identifier(frameworkValue) || seenOwner.contains(frameworkValue)) { throw ReviewError("invalid SDK framework"); }
+            seenOwner.add(frameworkValue);
+            if ((toolView?.osValue ?? throw ReviewError("expired input")) == "macos") {
+                toolView?.trackFile((toolView?.sdkValue ?? "") +
+                    "/System/Library/Frameworks/" + frameworkValue + ".framework/" + frameworkValue + ".tbd");
             }
         }
     }
 }
 
-void nativeInputs(Toolchain w_tool, toml.Document w_doc, string v_dir, List<embed Option> w_rules, List<string> w_libs) {
-    List<string> s_kinds = new List<string>();
-    s_kinds.add("headers"); s_kinds.add("source"); s_kinds.add("sources"); s_kinds.add("units"); s_kinds.add("libraries");
-    int64 v_i = 0;
-    while (v_i < (w_doc?.count("/native") ?? 0)) {
-        string v_key = w_doc?.keyAt("/native", v_i) ?? "";
-        if (!s_kinds.contains(v_key) && v_key != "linked_symbols" && v_key != "select" &&
-            v_key != "include_dirs" && v_key != "defines" && v_key != "platform") {
-            throw ReviewError(v_dir + "/meo.toml: unsupported inventory settings " + v_key);
+void nativeInputs(weak Toolchain toolView, weak toml.Document doc, string dir, weak List<embed Option> rulesView, weak List<string> libs) {
+    own List<string> kinds = new List<string>();
+    kinds.add("headers"); kinds.add("source"); kinds.add("sources"); kinds.add("units"); kinds.add("libraries");
+    int64 iValue = 0;
+    while (iValue < (doc?.count("/native") ?? 0)) {
+        string keyValue = doc?.keyAt("/native", iValue) ?? "";
+        if (!kinds.contains(keyValue) && keyValue != "linked_symbols" && keyValue != "select" &&
+            keyValue != "include_dirs" && keyValue != "defines" && keyValue != "platform") {
+            throw ReviewError(dir + "/meo.toml: unsupported inventory settings " + keyValue);
         }
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
-    List<string> s_flags = new List<string>();
-    List<string> w_ref_flags = s_flags;
-    settings(w_tool, w_doc, v_dir, w_ref_flags);
-    List<string> s_headers = new List<string>();
-    List<string> w_headers = s_headers;
-    List<string> s_none = new List<string>();
-    List<string> w_none = s_none;
-    Set<string> s_matched = new Set<string>();
-    bool v_select = hasConfig(w_doc, "/native/select");
-    if (v_select && w_doc?.kind("/native/select") != "table") { throw ReviewError("native.select must be a table"); }
-    bool v_libs = hasConfig(w_doc, "/native/libraries") && w_doc?.count("/native/libraries") != 0;
-    for (string v_kind in s_kinds) {
-        List<string> s_names = new List<string>();
-        List<string> w_names = s_names;
-        if (v_kind == "source") {
-            if (hasConfig(w_doc, "/native/source")) { s_names.add(w_doc?.stringAt("/native/source") ?? ""); }
-        } else { configList(w_doc, "/native/" + v_kind, w_names); }
-        for (string v_item in s_names) {
-            if (w_tool?.v_package == v_dir && ((v_item == "bindings.h" && (v_kind == "source" || v_kind == "headers")) ||
-                (v_item == "bindings.c" && v_kind == "units"))) { continue; }
-            string v_name = v_item.replaceAll("{target}", w_tool?.v_platform ?? "").replaceAll("{os}", w_tool?.v_os ?? "");
-            if (v_name.startsWith("/") || v_name.startsWith("\\") || v_name.contains(":")) {
-                throw ReviewError("absolute native input " + v_name);
+    own List<string> flagsOwner = new List<string>();
+    weak List<string> ref_flags = &flagsOwner;
+    settings(toolView, doc, dir, ref_flags);
+    own List<string> headersOwner = new List<string>();
+    weak List<string> headersView = &headersOwner;
+    own List<string> noneOwner = new List<string>();
+    weak List<string> noneView = &noneOwner;
+    own Set<string> matchedOwner = new Set<string>();
+    bool selectValue = hasConfig(doc, "/native/select");
+    if (selectValue && (doc?.kind("/native/select") ?? throw ReviewError("expired input")) != "table") { throw ReviewError("native.select must be a table"); }
+    bool libsValue = hasConfig(doc, "/native/libraries") && (doc?.count("/native/libraries") ?? throw ReviewError("expired input")) != 0;
+    for (string kindValue in kinds) {
+        own List<string> namesOwner = new List<string>();
+        weak List<string> namesView = &namesOwner;
+        if (kindValue == "source") {
+            if (hasConfig(doc, "/native/source")) { namesOwner.add(doc?.stringAt("/native/source") ?? ""); }
+        } else { configList(doc, "/native/" + kindValue, namesView); }
+        for (string itemValue in namesOwner) {
+            if ((toolView?.packageValue ?? throw ReviewError("expired input")) == dir && ((itemValue == "bindings.h" && (kindValue == "source" || kindValue == "headers")) ||
+                (itemValue == "bindings.c" && kindValue == "units"))) { continue; }
+            string nameValue = itemValue.replaceAll("{target}", toolView?.platformValue ?? "").replaceAll("{os}", toolView?.osValue ?? "");
+            if (nameValue.startsWith("/") || nameValue.startsWith("\\") || nameValue.contains(":")) {
+                throw ReviewError("absolute native input " + nameValue);
             }
-            string v_rule = "/native/select/" + configKey(v_item);
-            bool v_optional = v_select && hasConfig(w_doc, v_rule);
-            if (v_optional) {
-                List<string> s_symbols = new List<string>();
-                List<string> w_symbols = s_symbols;
-                configList(w_doc, v_rule, w_symbols);
-                List<string> s_encoded = new List<string>();
-                for (string v_symbol in s_symbols) {
-                    string v_quoted = json.quote(v_symbol, v_symbol.byteLength() * 6 + 2);
-                    if (v_symbol == "" || s_encoded.contains(v_quoted)) { throw ReviewError("invalid select rule for " + v_item); }
-                    s_encoded.add(v_quoted);
+            string ruleValue = "/native/select/" + configKey(itemValue);
+            bool optionalValue = selectValue && hasConfig(doc, ruleValue);
+            if (optionalValue) {
+                own List<string> symbolsOwner = new List<string>();
+                weak List<string> symbolsView = &symbolsOwner;
+                configList(doc, ruleValue, symbolsView);
+                own List<string> encoded = new List<string>();
+                for (string symbolValue in symbolsOwner) {
+                    string quoted = json.quote(symbolValue, symbolValue.byteLength() * 6 + 2);
+                    if (symbolValue == "" || encoded.contains(quoted)) { throw ReviewError("invalid select rule for " + itemValue); }
+                    encoded.add(quoted);
                 }
-                if (s_symbols.count() == 0) { throw ReviewError("invalid select rule for " + v_item); }
-                s_matched.add(v_item);
-                string v_parent = paths.parent(v_dir + "/" + v_name);
-                string v_real = paths.join(paths.canonical(v_parent), paths.name(v_name));
-                if (!belowRoot(v_dir, v_real)) { throw ReviewError(v_item + ": outside package"); }
-                string v_keyName = v_real.trimPrefix((w_tool?.v_root ?? "") + "/");
-                w_rules?.add(new Option(v_keyName, "{\"kind\":" + json.quote(v_kind, 40) + ",\"path\":" +
-                    json.quote(v_item, v_item.byteLength() * 6 + 2) + ",\"symbols\":[" + s_encoded.join(",") + "]}"));
-                if (!filesystem.exists(v_real)) {
-                    w_tool?.e_inputs?.add(new Option(v_keyName, "null"));
+                if (symbolsOwner.count() == 0) { throw ReviewError("invalid select rule for " + itemValue); }
+                matchedOwner.add(itemValue);
+                string parentValue = paths.parent(dir + "/" + nameValue);
+                string realValue = paths.join(paths.canonical(parentValue), paths.name(nameValue));
+                if (!belowRoot(dir, realValue)) { throw ReviewError(itemValue + ": outside package"); }
+                string keyName = realValue.trimPrefix((toolView?.rootValue ?? "") + "/");
+                rulesView?.add(new Option(keyName, "{\"kind\":" + json.quote(kindValue, 40) + ",\"path\":" +
+                    json.quote(itemValue, itemValue.byteLength() * 6 + 2) + ",\"symbols\":[" + encoded.join(",") + "]}"));
+                if (!filesystem.exists(realValue)) {
+                    toolView?.inputsChild?.add(new Option(keyName, "null"));
                 }
             }
-            if (!v_optional || filesystem.exists(v_dir + "/" + v_name)) {
-                if (w_tool?.v_package != "") { final string v_local = deliveryLocal(v_dir, v_name, false); }
-                string v_file = inRoot(v_dir, v_dir, v_name);
-                if (paths.linkCount(v_dir + "/" + v_name) != 1) { throw ReviewError("linked native input"); }
-                w_tool?.trackFile(v_file);
-                if (v_kind == "libraries") {
-                    if (v_file.endsWith(".a")) {
-                        ArchiveState s_capture = new ArchiveState();
-                        ArchiveState w_capture = s_capture;
-                        readArchive(w_tool, w_capture, v_file, 0, 0, 0, null);
+            if (!optionalValue || filesystem.exists(dir + "/" + nameValue)) {
+                if ((toolView?.packageValue ?? throw ReviewError("expired input")) != "") { final string localValue = deliveryLocal(dir, nameValue, false); }
+                string fileValue = inRoot(dir, dir, nameValue);
+                if (paths.linkCount(dir + "/" + nameValue) != 1) { throw ReviewError("linked native input"); }
+                toolView?.trackFile(fileValue);
+                if (kindValue == "libraries") {
+                    if (fileValue.endsWith(".a")) {
+                        own ArchiveState captureOwner = new ArchiveState();
+                        weak ArchiveState captureView = &captureOwner;
+                        readArchive(toolView, captureView, fileValue, 0, 0, 0, null);
                     }
-                    w_libs?.add(v_file);
+                    libs?.add(fileValue);
                 } else {
-                    if (v_kind == "headers" && !v_optional) { s_headers.add(v_file); }
-                    if (v_kind == "units" && !v_libs) { scanIncludes(w_tool, v_dir, v_file, w_ref_flags, w_headers, false); }
-                    else { scanIncludes(w_tool, v_dir, v_file, w_ref_flags, w_none, false); }
+                    if (kindValue == "headers" && !optionalValue) { headersOwner.add(fileValue); }
+                    if (kindValue == "units" && !libsValue) { scanIncludes(toolView, dir, fileValue, ref_flags, headersView, false); }
+                    else { scanIncludes(toolView, dir, fileValue, ref_flags, noneView, false); }
                 }
             }
         }
     }
-    if (v_select && s_matched.count() != w_doc?.count("/native/select")) { throw ReviewError("unlisted native.select inputs"); }
+    if (selectValue && matchedOwner.count() != (doc?.count("/native/select") ?? throw ReviewError("expired input"))) { throw ReviewError("unlisted native.select inputs"); }
 }
 
 class Visit {
-    string v_path;
-    bool v_leave;
+    string pathValue;
+    bool leave;
 
-    constructor(string v_path, bool v_leave) {
-        this.v_path = v_path;
-        this.v_leave = v_leave;
+    constructor(string pathValue, bool leave) {
+        this.pathValue = pathValue;
+        this.leave = leave;
     }
 }
 
-string inventory(Toolchain w_tool, string v_app, List<string> w_libs) {
-    string v_root = w_tool?.v_root ?? throw ReviewError("expired toolchain");
-    List<embed Visit> s_work = new List<embed Visit>();
-    Set<string> s_open = new Set<string>();
-    Set<string> s_done = new Set<string>();
-    List<embed Option> s_rules = new List<embed Option>();
-    List<embed Option> w_ref_rules = s_rules;
-    s_work.add(new Visit(v_app, false));
-    while (s_work.count() > 0) {
+string inventory(weak Toolchain toolView, string appValue, weak List<string> libs) {
+    string rootValue = toolView?.rootValue ?? throw ReviewError("expired toolchain");
+    own List<embed Visit> workOwner = new List<embed Visit>();
+    own Set<string> open = new Set<string>();
+    own Set<string> doneOwner = new Set<string>();
+    own List<embed Option> rules = new List<embed Option>();
+    weak List<embed Option> ref_rules = &rules;
+    workOwner.add(new Visit(appValue, false));
+    while (workOwner.count() > 0) {
         process.checkpoint();
-        int64 v_top = s_work.count() - 1;
-        Visit w_step = s_work[v_top];
-        string v_dir = (w_step?.v_path ?? throw ReviewError("expired Visit"));
-        bool v_leave = (w_step?.v_leave ?? throw ReviewError("expired Visit"));
-        s_work.removeAt(v_top);
-        if (v_leave) {
-            s_open.remove(v_dir);
-            s_done.add(v_dir);
-        } else if (!s_done.contains(v_dir)) {
-            if (s_open.contains(v_dir)) { throw ReviewError("package dependency cycle"); }
-            if (s_open.count() + s_done.count() >= 256) { throw ReviewError("package traversal budget exceeded"); }
-            s_open.add(v_dir);
-            s_work.add(new Visit(v_dir, true));
-            string v_manifest = checkedFile(v_dir, "meo.toml");
-            w_tool?.trackFile(v_manifest);
-            toml.Document s_config = new toml.Document(filesystem.readText(v_manifest, 1048576), 1048576);
-            toml.Document w_config = s_config;
-            if (w_tool?.v_package != "") { deliveryPackage(w_tool, v_dir, v_app, w_config); }
-            if (hasConfig(w_config, "/dependencies")) {
-                int64 v_count = s_config.count("/dependencies");
-                while (v_count > 0) {
-                    v_count = v_count - 1;
-                    string v_key = s_config.keyAt("/dependencies", v_count);
-                    string v_dep = s_config.stringAt("/dependencies/" + configKey(v_key) + "/path");
-                    s_work.add(new Visit(inRoot(v_root, v_dir, v_dep), false));
+        int64 topValue = workOwner.count() - 1;
+        weak Visit stepView = &workOwner[topValue];
+        string dir = (stepView?.pathValue ?? throw ReviewError("expired Visit"));
+        bool leave = (stepView?.leave ?? throw ReviewError("expired Visit"));
+        workOwner.removeAt(topValue);
+        if (leave) {
+            open.remove(dir);
+            doneOwner.add(dir);
+        } else if (!doneOwner.contains(dir)) {
+            if (open.contains(dir)) { throw ReviewError("package dependency cycle"); }
+            if (open.count() + doneOwner.count() >= 256) { throw ReviewError("package traversal budget exceeded"); }
+            open.add(dir);
+            workOwner.add(new Visit(dir, true));
+            string manifestValue = checkedFile(dir, "meo.toml");
+            toolView?.trackFile(manifestValue);
+            own toml.Document configOwner = new toml.Document(filesystem.readText(manifestValue, 1048576), 1048576);
+            weak toml.Document config = &configOwner;
+            if ((toolView?.packageValue ?? throw ReviewError("expired input")) != "") { deliveryPackage(toolView, dir, appValue, config); }
+            if (hasConfig(config, "/dependencies")) {
+                int64 countValue = configOwner.count("/dependencies");
+                while (countValue > 0) {
+                    countValue = countValue - 1;
+                    string keyValue = configOwner.keyAt("/dependencies", countValue);
+                    string dep = configOwner.stringAt("/dependencies/" + configKey(keyValue) + "/path");
+                    workOwner.add(new Visit(inRoot(rootValue, dir, dep), false));
                 }
             }
-            if (hasConfig(w_config, "/native")) { nativeInputs(w_tool, w_config, v_dir, w_ref_rules, w_libs); }
-            w_tool?.trackFile(v_manifest);
+            if (hasConfig(config, "/native")) { nativeInputs(toolView, config, dir, ref_rules, libs); }
+            toolView?.trackFile(manifestValue);
         }
     }
-    string v_thin = "";
-    List<embed Option> w_view_thin = w_tool?.e_thin;
-    if (w_tool?.e_thin?.count() != 0) { v_thin = ",\"thin_members\":" + pairsObject(w_view_thin); }
-    List<embed Option> w_view_inputs = w_tool?.e_inputs;
-    string v_body = "{\"target\":" + json.quote(w_tool?.v_target ?? "", 4096) +
-        ",\"clang\":" + (w_tool?.v_clang ?? "{}") + ",\"compiler\":" +
-        json.quote(hash.fileDigest(w_tool?.v_compiler ?? "", v_documentLimit), 66) +
-        ",\"version\":" + json.quote(w_tool?.v_version ?? "", 65536) + ",\"inputs\":" +
-        pairsObject(w_view_inputs) + ",\"selection\":" + pairsObject(w_ref_rules) + v_thin + "}";
-    return authorJson(v_body, true, v_documentLimit);
+    string thinValue = "";
+    weak List<embed Option> view_thin = toolView?.thinChild;
+    if ((toolView?.thinChild?.count() ?? throw ReviewError("expired input")) != 0) { thinValue = ",\"thin_members\":" + pairsObject(view_thin); }
+    weak List<embed Option> view_inputs = toolView?.inputsChild;
+    string bodyValue = "{\"target\":" + json.quote(toolView?.targetValue ?? "", 4096) +
+        ",\"clang\":" + (toolView?.clangValue ?? "{}") + ",\"compiler\":" +
+        json.quote(hash.fileDigest(toolView?.compilerValue ?? "", documentLimit), 66) +
+        ",\"version\":" + json.quote(toolView?.versionValue ?? "", 65536) + ",\"inputs\":" +
+        pairsObject(view_inputs) + ",\"selection\":" + pairsObject(ref_rules) + thinValue + "}";
+    return authorJson(bodyValue, true, documentLimit);
 }
 
-void verifyPin(string v_body, string v_pin) {
-    json.Document s_new = new json.Document(v_body, v_documentLimit, v_documentLimit, 100);
-    json.Document w_new = s_new;
-    json.Document s_old = new json.Document(filesystem.readText(v_pin, v_documentLimit), v_documentLimit, v_documentLimit, 100);
-    json.Document w_old = s_old;
-    checkNumbers(w_old, s_old.root());
-    List<string> s_keys = new List<string>();
-    s_keys.add("target"); s_keys.add("version"); s_keys.add("clang"); s_keys.add("compiler");
-    for (string v_field in s_keys) {
-        if (part(w_old, s_old.root(), v_field) != part(w_new, s_new.root(), v_field)) { throw ReviewError("inventory drift: " + v_field); }
+void verifyPin(string bodyValue, string pinValue) {
+    own json.Document newOwner = new json.Document(bodyValue, documentLimit, documentLimit, 100);
+    weak json.Document newView = &newOwner;
+    own json.Document old = new json.Document(filesystem.readText(pinValue, documentLimit), documentLimit, documentLimit, 100);
+    weak json.Document oldView = &old;
+    checkNumbers(oldView, old.root());
+    own List<string> keysOwner = new List<string>();
+    keysOwner.add("target"); keysOwner.add("version"); keysOwner.add("clang"); keysOwner.add("compiler");
+    for (string fieldValue in keysOwner) {
+        if (part(oldView, old.root(), fieldValue) != part(newView, newOwner.root(), fieldValue)) { throw ReviewError("inventory drift: " + fieldValue); }
     }
-    json.Node w_previous = field(w_old, s_old.root(), "inputs");
-    json.Node w_current = field(w_new, s_new.root(), "inputs");
-    json.Node w_cursor = s_new.first(w_current);
-    while (w_cursor != null) {
-        json.Node w_item = w_cursor;
-        string v_key = s_new.key(w_item);
-        if (s_old.child(w_previous, v_key) == null ||
-            part(w_old, w_previous, v_key) != part(w_new, w_current, v_key)) { throw ReviewError("inventory drift: " + v_key); }
-        w_cursor = s_new.next(w_current, w_item);
+    weak json.Node previousView = field(oldView, old.root(), "inputs");
+    weak json.Node currentView = field(newView, newOwner.root(), "inputs");
+    weak json.Node cursorView = newOwner.first(currentView);
+    while (cursorView != null) {
+        weak json.Node itemView = cursorView;
+        string keyValue = newOwner.key(itemView);
+        if (old.child(previousView, keyValue) == null ||
+            part(oldView, previousView, keyValue) != part(newView, currentView, keyValue)) { throw ReviewError("inventory drift: " + keyValue); }
+        cursorView = newOwner.next(currentView, itemView);
     }
-    w_cursor = s_old.first(w_previous);
-    while (w_cursor != null) {
-        json.Node w_prior = w_cursor;
-        string v_oldKey = s_old.key(w_prior);
-        if (s_new.child(w_current, v_oldKey) == null) { throw ReviewError("inventory drift: " + v_oldKey); }
-        w_cursor = s_old.next(w_previous, w_prior);
+    cursorView = old.first(previousView);
+    while (cursorView != null) {
+        weak json.Node prior = cursorView;
+        string oldKey = old.key(prior);
+        if (newOwner.child(currentView, oldKey) == null) { throw ReviewError("inventory drift: " + oldKey); }
+        cursorView = old.next(previousView, prior);
     }
-    string v_selection = "{}";
-    if (s_old.child(s_old.root(), "selection") != null) { v_selection = part(w_old, s_old.root(), "selection"); }
-    if (part(w_new, s_new.root(), "selection") != v_selection) {
+    string selectionValue = "{}";
+    if (old.child(old.root(), "selection") != null) { selectionValue = part(oldView, old.root(), "selection"); }
+    if (part(newView, newOwner.root(), "selection") != selectionValue) {
         throw ReviewError("inventory drift: native.select");
     }
-    string v_oldThin = "{}";
-    string v_newThin = "{}";
-    if (s_old.child(s_old.root(), "thin_members") != null) { v_oldThin = part(w_old, s_old.root(), "thin_members"); }
-    if (s_new.child(s_new.root(), "thin_members") != null) { v_newThin = part(w_new, s_new.root(), "thin_members"); }
-    if (v_newThin != v_oldThin) {
+    string oldThin = "{}";
+    string newThin = "{}";
+    if (old.child(old.root(), "thin_members") != null) { oldThin = part(oldView, old.root(), "thin_members"); }
+    if (newOwner.child(newOwner.root(), "thin_members") != null) { newThin = part(newView, newOwner.root(), "thin_members"); }
+    if (newThin != oldThin) {
         throw ReviewError("inventory drift: thin_members");
     }
 }
 
-void projectCommand(Command w_cmd, string v_root) {
-    Toolchain s_tool = new Toolchain(v_root, w_cmd?.v_compiler ?? "");
-    Toolchain w_ref_tool = s_tool;
-    string v_app = inRoot(s_tool.v_root, s_tool.v_root, w_cmd?.e_args?.[0] ?? "");
-    string v_pin = w_cmd?.e_args?.[1] ?? "";
-    List<string> s_libs = new List<string>();
-    List<string> w_ref_libs = s_libs;
-    string v_body = inventory(w_ref_tool, v_app, w_ref_libs);
-    if (w_cmd?.v_action == "pin") { putText(v_pin, v_body, false); return; }
-    verifyPin(v_body, v_pin);
-    if (w_cmd?.v_action == "verify") { return; }
-    List<string> s_build = new List<string>();
-    List<string> w_build = s_build;
-    s_build.add("build"); s_build.add("--locked");
-    final string v_log = captureText(s_tool.v_compiler, w_build, v_app, "");
-    if (w_cmd?.v_action == "stage") { stageProject(w_cmd, v_root, v_app, v_pin); }
+void projectCommand(weak Command cmd, string rootValue) {
+    own Toolchain toolOwner = new Toolchain(rootValue, cmd?.compilerValue ?? "");
+    weak Toolchain ref_tool = &toolOwner;
+    string appValue = inRoot(toolOwner.rootValue, toolOwner.rootValue, cmd?.argsChild?.[0] ?? "");
+    string pinValue = cmd?.argsChild?.[1] ?? "";
+    own List<string> libsOwner = new List<string>();
+    weak List<string> ref_libs = &libsOwner;
+    string bodyValue = inventory(ref_tool, appValue, ref_libs);
+    if ((cmd?.actionValue ?? throw ReviewError("expired input")) == "pin") { putText(pinValue, bodyValue, false); return; }
+    verifyPin(bodyValue, pinValue);
+    if ((cmd?.actionValue ?? throw ReviewError("expired input")) == "verify") { return; }
+    own List<string> buildOwner = new List<string>();
+    weak List<string> buildView = &buildOwner;
+    buildOwner.add("build"); buildOwner.add("--locked");
+    final string log = captureText(toolOwner.compilerValue, buildView, appValue, "");
+    if ((cmd?.actionValue ?? throw ReviewError("expired input")) == "stage") { stageProject(cmd, rootValue, appValue, pinValue); }
 }

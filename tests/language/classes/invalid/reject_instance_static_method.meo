@@ -5,6 +5,6 @@ import std.console { print }; class Counter {
 }
 
 void main() {
-    Counter s_counter = new Counter();
-    print(s_counter.value());
+    own Counter counterOwner = new Counter();
+    print(counterOwner.value());
 }

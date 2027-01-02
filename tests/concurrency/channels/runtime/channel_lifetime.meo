@@ -1,69 +1,69 @@
 import std.console { print }; // Observe failed setup before testing a suspended child.
-class Setup { static bool v_failed = false; }
+class Setup { static bool failedValue = false; }
 
 void main() {
-    Receiver<string> v_stale;
-    Sender<string> v_dead;
-    string v_item = "unchanged";
+    Receiver<string> stale;
+    Sender<string> deadValue;
+    string itemValue = "unchanged";
     {
-        Channel<string> s_old = new Channel<string>(1, 10);
-        v_dead = s_old.sender();
-        v_stale = s_old.receiver();
-        v_dead.send("discard" + " me");
+        own Channel<string> old = new Channel<string>(1, 10);
+        deadValue = old.sender();
+        stale = old.receiver();
+        deadValue.send("discard" + " me");
     }
-    Channel<string> s_live = new Channel<string>(2, 6);
-    Sender<string> v_tx = s_live.sender();
-    Receiver<string> v_rx = s_live.receiver();
-    ReceiveResult<string> v_delivery1 = v_stale.receive();
-    print(v_delivery1.status == ChannelStatus.Expired);
-    print(v_item);
-    print(v_dead.send("bad") == ChannelStatus.Expired);
-    v_tx.send("abcde");
-    print(v_tx.trySend("xy") == ChannelStatus.Full);
+    own Channel<string> liveOwner = new Channel<string>(2, 6);
+    Sender<string> tx = liveOwner.sender();
+    Receiver<string> rx = liveOwner.receiver();
+    ReceiveResult<string> delivery1 = stale.receive();
+    print(delivery1.status == ChannelStatus.Expired);
+    print(itemValue);
+    print(deadValue.send("bad") == ChannelStatus.Expired);
+    tx.send("abcde");
+    print(tx.trySend("xy") == ChannelStatus.Full);
     {
-        Task<void> s_waiting = async {
+        own Task<void> waiting = async {
             try {
-                v_tx.send("ab" + "cd");
+                tx.send("ab" + "cd");
                 print("unexpected send");
-            } catch (OutOfMemoryException v_error) {
-                Setup.v_failed = true;
+            } catch (OutOfMemoryException errorValue) {
+                Setup.failedValue = true;
                 rethrow;
             } finally {
                 print("sender cleanup");
             }
         };
         yield();
-        if (Setup.v_failed) { await s_waiting; }
-        print(v_tx.trySend("x") == ChannelStatus.Full);
+        if (Setup.failedValue) { await waiting; }
+        print(tx.trySend("x") == ChannelStatus.Full);
     }
-    print(v_tx.trySend("x") == ChannelStatus.Sent);
+    print(tx.trySend("x") == ChannelStatus.Sent);
     yield();
-    ReceiveResult<string> v_delivery2 = v_rx.receive();
-    if (v_delivery2.status == ChannelStatus.Received) { v_item = v_delivery2.value; }
-    print(v_item);
-    ReceiveResult<string> v_delivery3 = v_rx.receive();
-    if (v_delivery3.status == ChannelStatus.Received) { v_item = v_delivery3.value; }
-    print(v_item);
+    ReceiveResult<string> delivery2 = rx.receive();
+    if (delivery2.status == ChannelStatus.Received) { itemValue = delivery2.value; }
+    print(itemValue);
+    ReceiveResult<string> delivery3 = rx.receive();
+    if (delivery3.status == ChannelStatus.Received) { itemValue = delivery3.value; }
+    print(itemValue);
     {
-        Task<void> s_cancel = async {
-            string v_value;
-            ReceiveResult<string> v_delivery4 = v_rx.receive();
-            if (v_delivery4.status == ChannelStatus.Received) { v_value = v_delivery4.value; }
+        own Task<void> cancel = async {
+            string valueData;
+            ReceiveResult<string> delivery4 = rx.receive();
+            if (delivery4.status == ChannelStatus.Received) { valueData = delivery4.value; }
             print("unexpected receive");
         };
         yield();
-        v_tx.send("ok" + "ay");
+        tx.send("ok" + "ay");
     }
     yield();
-    ReceiveResult<string> v_delivery5 = v_rx.tryReceive();
-    print(v_delivery5.status == ChannelStatus.Empty);
-    Task<void> s_closed = async {
-        string v_value = "untouched";
-        ReceiveResult<string> v_delivery6 = v_rx.receive();
-        print(v_delivery6.status == ChannelStatus.Closed);
-        print(v_value);
+    ReceiveResult<string> delivery5 = rx.tryReceive();
+    print(delivery5.status == ChannelStatus.Empty);
+    own Task<void> closedOwner = async {
+        string valueData = "untouched";
+        ReceiveResult<string> delivery6 = rx.receive();
+        print(delivery6.status == ChannelStatus.Closed);
+        print(valueData);
     };
     yield();
-    s_live.close();
-    await s_closed;
+    liveOwner.close();
+    await closedOwner;
 }

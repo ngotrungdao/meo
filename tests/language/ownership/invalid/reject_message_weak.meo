@@ -1,4 +1,4 @@
 class Note {}
-class Box { Note w_item; }
+class Box { weak Note itemView; }
 void check<T : message>() {}
 void main() { check<Box>(); }

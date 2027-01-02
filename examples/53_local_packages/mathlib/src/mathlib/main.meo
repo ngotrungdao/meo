@@ -1,5 +1,5 @@
 module mathlib;
 
-public int64 doubleValue(int64 v_value) {
-    return v_value * 2;
+public int64 doubleValue(int64 valueData) {
+    return valueData * 2;
 }

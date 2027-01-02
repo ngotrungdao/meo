@@ -8,150 +8,150 @@ import std.hash;
 import std.toml;
 import std.order;
 import std.json;
-public exception Error { string v_message; }
-public void require(bool v_ok, string v_message) { if (!v_ok) { throw Error(v_message); } }
-public bool has(toml.Document w_doc, string v_parent, string v_key) {
-    if (v_parent != "") {
-        int64 v_at = v_parent.lastIndexOf("/");
-        string v_key2 = v_parent.slice(v_at + 1, v_parent.codePointCount()).replaceAll("~1", "/").replaceAll("~0", "~");
-        if (!has(w_doc, v_parent.slice(0, v_at), v_key2)) { return false; }
+public exception Error { string message; }
+public void require(bool ok, string message) { if (!ok) { throw Error(message); } }
+public bool has(weak toml.Document docView, string parent, string key) {
+    if (parent != "") {
+        int64 at = parent.lastIndexOf("/");
+        string key2 = parent.slice(at + 1, parent.codePointCount()).replaceAll("~1", "/").replaceAll("~0", "~");
+        if (!has(docView, parent.slice(0, at), key2)) { return false; }
     }
-    if (w_doc?.kind(v_parent) != "table") { return false; }
-    int64 v_i = 0;
-    while (v_i < (w_doc?.count(v_parent) ?? 0)) {
-        if (w_doc?.keyAt(v_parent, v_i) == v_key) { return true; }
-        v_i = v_i + 1;
+    if ((docView?.kind(parent) ?? throw Error("expired package data")) != "table") { return false; }
+    int64 i = 0;
+    while (i < (docView?.count(parent) ?? 0)) {
+        if ((docView?.keyAt(parent, i) ?? throw Error("expired package data")) == key) { return true; }
+        i = i + 1;
     }
     return false;
 }
-public string pointer(string v_value) { return v_value.replaceAll("~", "~0").replaceAll("/", "~1"); }
-public string quote(string v_value) { return json.quote(v_value, 16777216); }
-public void directory(string v_path) {
-    if (fs.exists(v_path)) { paths.identity(v_path); require(fs.kind(v_path) == fs.PathKind.Directory, "not a directory: " + v_path); return; }
-    string v_parent = paths.parent(v_path); require(v_parent != "" && v_parent != v_path, "absolute directory required");
-    directory(v_parent); fs.createDirectory(v_path);
+public string pointer(string value) { return value.replaceAll("~", "~0").replaceAll("/", "~1"); }
+public string quote(string value) { return json.quote(value, 16777216); }
+public void directory(string path) {
+    if (fs.exists(path)) { paths.identity(path); require(fs.kind(path) == fs.PathKind.Directory, "not a directory: " + path); return; }
+    string parent = paths.parent(path); require(parent != "" && parent != path, "absolute directory required");
+    directory(parent); fs.createDirectory(path);
 }
-public string env(string v_key) {
-    List<string> s_entries = new List<string>(); List<string> w_entries = s_entries; process.environment(w_entries, 1048576);
-    for (string v_entry in s_entries) { if (v_entry.startsWith(v_key + "=")) { return v_entry.trimPrefix(v_key + "="); } }
+public string env(string key) {
+    own List<string> entriesOwner = new List<string>(); weak List<string> entriesView = &entriesOwner; process.environment(entriesView, 1048576);
+    for (string entry in entriesOwner) { if (entry.startsWith(key + "=")) { return entry.trimPrefix(key + "="); } }
     return "";
 }
-public string fileHash(string v_path) { paths.identity(v_path); require(paths.linkCount(v_path) == 1, "linked input: " + v_path); return hash.fileDigest(v_path, 16777216); }
-public string value(toml.Document w_doc, string v_path, int64 v_depth) {
-    require(v_depth < 32, "manifest nesting limit"); string v_kind = w_doc?.kind(v_path) ?? "";
-    if (v_kind == "string") { return quote(w_doc?.stringAt(v_path) ?? ""); }
-    if (v_kind == "int64") { return (w_doc?.integerAt(v_path) ?? 0).toString(); }
-    if (v_kind == "float64") { return (w_doc?.floatAt(v_path) ?? 0.0).toString(); }
-    if (v_kind == "bool") { return (w_doc?.booleanAt(v_path) ?? false).toString(); }
-    require(v_kind == "table" || v_kind == "array", "unsupported manifest value: " + v_path);
-    string v_out = "["; if (v_kind == "table") { v_out = "{"; }
-    int64 v_i = 0;
-    while (v_i < (w_doc?.count(v_path) ?? 0)) {
-        if (v_i != 0) { v_out = v_out + ", "; }
-        string v_key = v_i.toString();
-        if (v_kind == "table") { v_key = w_doc?.keyAt(v_path, v_i) ?? ""; v_out = v_out + quote(v_key) + " = "; }
-        v_out = v_out + value(w_doc, v_path + "/" + pointer(v_key), v_depth + 1); v_i = v_i + 1;
-        require(v_out.byteLength() <= 16777216, "manifest output limit");
+public string fileHash(string path) { paths.identity(path); require(paths.linkCount(path) == 1, "linked input: " + path); return hash.fileDigest(path, 16777216); }
+public string value(weak toml.Document docView, string path, int64 depth) {
+    require(depth < 32, "manifest nesting limit"); string kind = docView?.kind(path) ?? "";
+    if (kind == "string") { return quote(docView?.stringAt(path) ?? ""); }
+    if (kind == "int64") { return (docView?.integerAt(path) ?? 0).toString(); }
+    if (kind == "float64") { return (docView?.floatAt(path) ?? 0.0).toString(); }
+    if (kind == "bool") { return (docView?.booleanAt(path) ?? false).toString(); }
+    require(kind == "table" || kind == "array", "unsupported manifest value: " + path);
+    string out = "["; if (kind == "table") { out = "{"; }
+    int64 i = 0;
+    while (i < (docView?.count(path) ?? 0)) {
+        if (i != 0) { out = out + ", "; }
+        string key = i.toString();
+        if (kind == "table") { key = docView?.keyAt(path, i) ?? ""; out = out + quote(key) + " = "; }
+        out = out + value(docView, path + "/" + pointer(key), depth + 1); i = i + 1;
+        require(out.byteLength() <= 16777216, "manifest output limit");
     }
-    if (v_kind == "table") { return v_out + "}"; } return v_out + "]";
+    if (kind == "table") { return out + "}"; } return out + "]";
 }
 public class Result {
-    int64 v_status;
-    string v_out;
-    string v_error;
+    int64 status;
+    string out;
+    string error;
 }
-public void runBytes(string v_exe, List<string> w_args, string v_cwd, bool v_git, NativeBuffer w_out, NativeBuffer w_error, process.Capture w_capture) {
-    NativeBuffer s_input = new NativeBuffer(0); NativeBuffer w_input = s_input;
-    List<string> s_environment = new List<string>(); List<string> w_environment = s_environment;
-    if (v_git) {
-        List<string> s_current = new List<string>(); List<string> w_current = s_current; process.environment(w_current, 1048576);
-        for (string v_entry in s_current) {
-            if (!v_entry.startsWith("GIT_") || v_entry.startsWith("GIT_CONFIG_GLOBAL=") || v_entry.startsWith("GIT_CONFIG_SYSTEM=") || v_entry.startsWith("GIT_SSH=") || v_entry.startsWith("GIT_SSH_COMMAND=")) { s_environment.add(v_entry); }
+public void runBytes(string exe, weak List<string> argsView, string cwd, bool git, weak NativeBuffer outView, weak NativeBuffer errorView, weak process.Capture captureView) {
+    own NativeBuffer inputOwner = new NativeBuffer(0); weak NativeBuffer inputView = inputOwner;
+    own List<string> environmentOwner = new List<string>(); weak List<string> environmentView = &environmentOwner;
+    if (git) {
+        own List<string> currentOwner = new List<string>(); weak List<string> currentView = &currentOwner; process.environment(currentView, 1048576);
+        for (string entry in currentOwner) {
+            if (!entry.startsWith("GIT_") || entry.startsWith("GIT_CONFIG_GLOBAL=") || entry.startsWith("GIT_CONFIG_SYSTEM=") || entry.startsWith("GIT_SSH=") || entry.startsWith("GIT_SSH_COMMAND=")) { environmentOwner.add(entry); }
         }
-        s_environment.add("GIT_TERMINAL_PROMPT=0"); s_environment.add("GIT_NO_LAZY_FETCH=1");
+        environmentOwner.add("GIT_TERMINAL_PROMPT=0"); environmentOwner.add("GIT_NO_LAZY_FETCH=1");
     }
     try {
-        if (v_git) { process.capture(v_exe, w_args, v_cwd, w_environment, w_input, w_out, w_error, 120000, w_capture); }
-        else { process.capture(v_exe, w_args, v_cwd, null, w_input, w_out, w_error, 120000, w_capture); }
-    } catch (process.ProcessError v_process) { throw Error(v_exe + ": process " + v_process.v_operation + " (host code " + v_process.v_code.toString() + ")"); }
+        if (git) { process.capture(exe, argsView, cwd, environmentView, inputView, outView, errorView, 120000, captureView); }
+        else { process.capture(exe, argsView, cwd, null, inputView, outView, errorView, 120000, captureView); }
+    } catch (process.ProcessError processValue) { throw Error(exe + ": process " + processValue.operationValue + " (host code " + processValue.codeValue.toString() + ")"); }
 }
-public void capture(string v_exe, List<string> w_args, string v_cwd, bool v_git, Result w_result) {
-    NativeBuffer s_out = new NativeBuffer(16777216); NativeBuffer w_out = s_out;
-    NativeBuffer s_error = new NativeBuffer(1048576); NativeBuffer w_error = s_error;
-    process.Capture s_capture = new process.Capture(); process.Capture w_capture = s_capture;
-    runBytes(v_exe, w_args, v_cwd, v_git, w_out, w_error, w_capture);
-    w_result?.v_status = s_capture.v_status;
-    w_result?.v_out = text.decodeUtf8(w_out, 0, s_capture.v_stdoutBytes);
-    w_result?.v_error = text.decodeUtf8(w_error, 0, s_capture.v_stderrBytes);
+public void capture(string exe, weak List<string> argsView, string cwd, bool git, weak Result resultView) {
+    own NativeBuffer outOwner = new NativeBuffer(16777216); weak NativeBuffer outView = outOwner;
+    own NativeBuffer errorOwner = new NativeBuffer(1048576); weak NativeBuffer errorView = errorOwner;
+    own process.Capture captureOwner = new process.Capture(); weak process.Capture captureView = &captureOwner;
+    runBytes(exe, argsView, cwd, git, outView, errorView, captureView);
+    resultView?.status = captureOwner.statusValue;
+    resultView?.out = text.decodeUtf8(outView, 0, captureOwner.stdoutBytes);
+    resultView?.error = text.decodeUtf8(errorView, 0, captureOwner.stderrBytes);
 }
-public string git(List<string> w_args, string v_cwd) {
-    List<string> s_full = new List<string>(); List<string> w_full = s_full;
-    s_full.add("--no-replace-objects"); s_full.add("-c"); s_full.add("core.hooksPath="); s_full.add("-c"); s_full.add("protocol.allow=never");
-    s_full.add("-c"); s_full.add("protocol.https.allow=always"); s_full.add("-c"); s_full.add("protocol.ssh.allow=always");
+public string git(weak List<string> argsView, string cwd) {
+    own List<string> fullOwner = new List<string>(); weak List<string> fullView = &fullOwner;
+    fullOwner.add("--no-replace-objects"); fullOwner.add("-c"); fullOwner.add("core.hooksPath="); fullOwner.add("-c"); fullOwner.add("protocol.allow=never");
+    fullOwner.add("-c"); fullOwner.add("protocol.https.allow=always"); fullOwner.add("-c"); fullOwner.add("protocol.ssh.allow=always");
     // Explicit absolute local repositories are useful offline and use no remote helper.
-    s_full.add("-c"); s_full.add("protocol.file.allow=always");
-    for (string v_arg in w_args) { s_full.add(v_arg); }
-    Result s_result = new Result(); Result w_result = s_result; capture("git", w_full, v_cwd, true, w_result);
-    require(s_result.v_status == 0, "Git failed (status " + s_result.v_status.toString() + "); check repository, revision and configured credentials");
-    return s_result.v_out;
+    fullOwner.add("-c"); fullOwner.add("protocol.file.allow=always");
+    for (string arg in argsView) { fullOwner.add(arg); }
+    own Result resultOwner = new Result(); weak Result resultView = &resultOwner; capture("git", fullView, cwd, true, resultView);
+    require(resultOwner.status == 0, "Git failed (status " + resultOwner.status.toString() + "); check repository, revision and configured credentials");
+    return resultOwner.out;
 }
-public void parts(string v_text, string v_separator, List<string> w_items) {
+public void parts(string textValue, string separator, weak List<string> itemsView) {
     while (true) {
-        int64 v_at = v_text.indexOf(v_separator);
-        if (v_at < 0) { if (v_text != "") { w_items?.add(v_text); } break; }
-        w_items?.add(v_text.slice(0, v_at)); v_text = v_text.slice(v_at + v_separator.codePointCount(), v_text.codePointCount());
+        int64 at = textValue.indexOf(separator);
+        if (at < 0) { if (textValue != "") { itemsView?.add(textValue); } break; }
+        itemsView?.add(textValue.slice(0, at)); textValue = textValue.slice(at + separator.codePointCount(), textValue.codePointCount());
     }
 }
-public void portable(string v_path) {
-    require(v_path != "" && !v_path.startsWith("/") && !v_path.containsAny("\\:\t\r\n<>|?*\"") && !v_path.containsRune(0), "nonportable repository path: " + v_path);
-    int64 v_control = 0; while (v_control < 32) { require(!v_path.containsRune(v_control), "control character in repository path"); v_control = v_control + 1; }
-    List<string> s_components = new List<string>(); List<string> w_components = s_components; parts(v_path, "/", w_components);
-    for (string v_part in s_components) {
-        require(v_part != "" && v_part != "." && v_part != ".." && !v_part.endsWith(".") && !v_part.endsWith(" ") && v_part.toLower() != ".git", "unsafe repository path: " + v_path);
-        string v_base = v_part.toLower(); int64 v_dot = v_base.indexOf("."); if (v_dot >= 0) { v_base = v_base.slice(0, v_dot); }
-        require(v_base != "con" && v_base != "prn" && v_base != "aux" && v_base != "nul" && !(v_base.startsWith("com") && v_base.codePointCount() == 4 && "123456789".contains(v_base.slice(3, 4))) && !(v_base.startsWith("lpt") && v_base.codePointCount() == 4 && "123456789".contains(v_base.slice(3, 4))), "reserved repository path: " + v_path);
+public void portable(string path) {
+    require(path != "" && !path.startsWith("/") && !path.containsAny("\\:\t\r\n<>|?*\"") && !path.containsRune(0), "nonportable repository path: " + path);
+    int64 control = 0; while (control < 32) { require(!path.containsRune(control), "control character in repository path"); control = control + 1; }
+    own List<string> componentsOwner = new List<string>(); weak List<string> componentsView = &componentsOwner; parts(path, "/", componentsView);
+    for (string part in componentsOwner) {
+        require(part != "" && part != "." && part != ".." && !part.endsWith(".") && !part.endsWith(" ") && part.toLower() != ".git", "unsafe repository path: " + path);
+        string base = part.toLower(); int64 dot = base.indexOf("."); if (dot >= 0) { base = base.slice(0, dot); }
+        require(base != "con" && base != "prn" && base != "aux" && base != "nul" && !(base.startsWith("com") && base.codePointCount() == 4 && "123456789".contains(base.slice(3, 4))) && !(base.startsWith("lpt") && base.codePointCount() == 4 && "123456789".contains(base.slice(3, 4))), "reserved repository path: " + path);
     }
 }
-public string filesText(Map<string,string> w_files) {
-    List<string> s_keys = new List<string>(); List<string> w_keys = s_keys;
-    for (string v_key, string v_value in w_files) { s_keys.add(v_key); }
-    order.sortStrings(w_keys); string v_out = "";
-    for (string v_name in s_keys) { v_out = v_out + quote(v_name) + " = " + quote(w_files?.[v_name] ?? "") + "\n"; }
-    return v_out;
+public string filesText(weak Map<string,string> filesView) {
+    own List<string> keysOwner = new List<string>(); weak List<string> keysView = &keysOwner;
+    for (string key, string value in filesView) { keysOwner.add(key); }
+    order.sortStrings(keysView); string out = "";
+    for (string name in keysOwner) { out = out + quote(name) + " = " + quote(filesView?.[name] ?? "") + "\n"; }
+    return out;
 }
-public void verify(string v_root, Map<string,string> w_files) {
-    paths.identity(v_root);
-    List<string> s_entries = new List<string>(); List<string> w_entries = s_entries;
-    paths.walk(v_root, w_entries, 32, 4096, 1048576);
-    int64 v_count = 0;
-    for (string v_entry in s_entries) {
-        if (v_entry.endsWith("/")) {
-            bool v_known = false;
-            for (string v_file, string v_hash in w_files) { if (v_file.startsWith(v_entry)) { v_known = true; } }
-            require(v_known, "unknown directory in snapshot: " + v_root + "/" + v_entry);
+public void verify(string rootPath, weak Map<string,string> filesView) {
+    paths.identity(rootPath);
+    own List<string> entriesOwner = new List<string>(); weak List<string> entriesView = &entriesOwner;
+    paths.walk(rootPath, entriesView, 32, 4096, 1048576);
+    int64 count = 0;
+    for (string entry in entriesOwner) {
+        if (entry.endsWith("/")) {
+            bool known = false;
+            for (string file, string hashValue in filesView) { if (file.startsWith(entry)) { known = true; } }
+            require(known, "unknown directory in snapshot: " + rootPath + "/" + entry);
         } else {
-            require(w_files?.[v_entry] != null && fileHash(v_root + "/" + v_entry) == w_files?.[v_entry], "snapshot changed: " + v_root + "/" + v_entry);
-            v_count = v_count + 1;
+            require((filesView?.containsKey(entry) ?? false) && fileHash(rootPath + "/" + entry) == (filesView?.[entry] ?? throw Error("expired package data")), "snapshot changed: " + rootPath + "/" + entry);
+            count = count + 1;
         }
     }
-    require(v_count == (w_files?.count() ?? -1), "snapshot file set changed: " + v_root);
+    require(count == (filesView?.count() ?? -1), "snapshot file set changed: " + rootPath);
 }
-public void copy(string v_source, string v_target, Map<string,string> w_files) {
-    verify(v_source, w_files); directory(v_target);
-    for (string v_name, string v_digest in w_files) {
-        string v_file = v_target + "/" + v_name; directory(paths.parent(v_file)); hash.copyVerified(v_source + "/" + v_name, v_file, v_digest, 16777216);
+public void copy(string source, string target, weak Map<string,string> filesView) {
+    verify(source, filesView); directory(target);
+    for (string name, string digest in filesView) {
+        string file = target + "/" + name; directory(paths.parent(file)); hash.copyVerified(source + "/" + name, file, digest, 16777216);
     }
-    verify(v_target, w_files);
+    verify(target, filesView);
 }
-public void removeOwned(string v_root, Map<string,string> w_files) {
-    verify(v_root, w_files);
-    List<string> s_entries = new List<string>(); List<string> w_entries = s_entries;
-    paths.walk(v_root, w_entries, 32, 4096, 1048576);
-    int64 v_i = s_entries.count();
-    while (v_i > 0) {
-        v_i = v_i - 1; string v_name = s_entries[v_i]; string v_path = v_root + "/" + v_name.trimSuffix("/");
-        paths.relative(v_root, v_path); paths.identity(v_path);
-        if (v_name.endsWith("/")) { fs.removeDirectory(v_path); } else { require(fileHash(v_path) == w_files?.[v_name], "snapshot changed during cleanup"); fs.removeFile(v_path); }
+public void removeOwned(string rootPath, weak Map<string,string> filesView) {
+    verify(rootPath, filesView);
+    own List<string> entriesOwner = new List<string>(); weak List<string> entriesView = &entriesOwner;
+    paths.walk(rootPath, entriesView, 32, 4096, 1048576);
+    int64 i = entriesOwner.count();
+    while (i > 0) {
+        i = i - 1; string name = entriesOwner[i]; string path = rootPath + "/" + name.trimSuffix("/");
+        paths.relative(rootPath, path); paths.identity(path);
+        if (name.endsWith("/")) { fs.removeDirectory(path); } else { require(fileHash(path) == (filesView?.[name] ?? throw Error("expired package data")), "snapshot changed during cleanup"); fs.removeFile(path); }
     }
-    fs.removeDirectory(v_root);
+    fs.removeDirectory(rootPath);
 }

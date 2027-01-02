@@ -1,6 +1,6 @@
 import std.console { print }; alias Unary = int64 Function(int64);
-int64 identity(int64 v_input) { return v_input; }
+int64 identity(int64 inputValue) { return inputValue; }
 void main() {
-    Unary v_fn = identity;
-    print(v_fn(v_input = 4) ?? 0);
+    Unary fnValue = identity;
+    print(fnValue(inputValue = 4) ?? 0);
 }

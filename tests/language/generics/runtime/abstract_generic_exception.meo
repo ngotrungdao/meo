@@ -1,30 +1,30 @@
-import std.console { print }; exception Failure { string v_message; }
+import std.console { print }; exception Failure { string message; }
 class Note {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
 }
 abstract class Base<T : object> {
-    T e_item;
-    string v_name;
-    constructor(string v_name) {
-        this.e_item = new T(v_name);
-        this.v_name = `base:${v_name}`;
+    embed T itemChild;
+    string nameValue;
+    constructor(string nameValue) {
+        this.itemChild = new T(nameValue);
+        this.nameValue = `base:${nameValue}`;
     }
     abstract string describe();
 }
 class Failing extends Base<Note> {
-    string v_message;
-    constructor(string v_name) {
-        super(v_name);
-        this.v_message = `child:${v_name}`;
-        throw Failure(this.v_message);
+    string message;
+    constructor(string nameValue) {
+        super(nameValue);
+        this.message = `child:${nameValue}`;
+        throw Failure(this.message);
     }
-    override string describe() { return this?.v_name ?? "expired"; }
+    override string describe() { return this?.nameValue ?? "expired"; }
 }
 void main() {
     try {
-        Failing s_item = new Failing(`item:${7}`);
-    } catch (Failure v_error) {
-        print(v_error.v_message);
+        own Failing itemOwner = new Failing(`item:${7}`);
+    } catch (Failure errorValue) {
+        print(errorValue.message);
     }
 }

@@ -1,6 +1,6 @@
 class Item {}
 
 void main() {
-    Map<string, embed Item> s_items = new Map<string, embed Item>();
-    s_items["key"] = new Item();
+    own Map<string, embed Item> items = new Map<string, embed Item>();
+    items["key"] = new Item();
 }

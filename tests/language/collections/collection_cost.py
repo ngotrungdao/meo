@@ -13,12 +13,12 @@ import time
 def programs():
     # Two copies of each key, plus a miss, distinguish first and last matches.
     setup = """
-    List<int64> s_items = new List<int64>();
-    List<int64> w_items = s_items;
-    int64 v_i = 0;
-    while (v_i < 1024) {
-        s_items.add(v_i % 512);
-        v_i = v_i + 1;
+    own List<int64> items = new List<int64>();
+    weak List<int64> itemsView = &items;
+    int64 iValue = 0;
+    while (iValue < 1024) {
+        items.add(iValue % 512);
+        iValue = iValue + 1;
     }
     """
     for method in ("contains", "indexOf", "lastIndexOf"):
@@ -26,79 +26,79 @@ def programs():
         boolean = method == "contains"
         if reverse:
             helper = """
-            int64 locate(List<int64> w_items, int64 v_target) {
-                int64 v_index = w_items?.count() ?? 0;
-                while (v_index > 0) {
-                    v_index = v_index - 1;
-                    if (w_items?.[v_index] == v_target) { return v_index; }
+            int64 locate(weak List<int64> itemsView, int64 targetValue) {
+                int64 indexValue = itemsView?.count() ?? 0;
+                while (indexValue > 0) {
+                    indexValue = indexValue - 1;
+                    if (itemsView?.[indexValue] == targetValue) { return indexValue; }
                 }
                 return -1;
             }
             """
         else:
             helper = f"""
-            {"bool" if boolean else "int64"} locate(List<int64> w_items, int64 v_target) {{
-                int64 v_index = 0;
-                for (int64 v_item in w_items) {{
-                    if (v_item == v_target) {{ return {"true" if boolean else "v_index"}; }}
-                    v_index = v_index + 1;
+            {"bool" if boolean else "int64"} locate(List<int64> itemsView, int64 targetValue) {{
+                int64 indexValue = 0;
+                for (int64 itemValue in itemsView) {{
+                    if (itemValue == targetValue) {{ return {"true" if boolean else "indexValue"}; }}
+                    indexValue = indexValue + 1;
                 }}
                 return {"false" if boolean else "-1"};
             }}
             """
         expected = 200 * (512 if boolean else sum(range(512)) + 512 * 512 * reverse - 1)
         for variant, prefix, call in [
-            ("method", "", f"s_items.{method}(v_target)"),
-            ("helper", helper, "locate(w_items, v_target)"),
+            ("method", "", f"items.{method}(targetValue)"),
+            ("helper", helper, "locate(itemsView, targetValue)"),
         ]:
-            body = (f"if ({call}) {{ v_sum = v_sum + 1; }}" if boolean
-                    else f"v_sum = v_sum + {call};")
+            body = (f"if ({call}) {{ sumValue = sumValue + 1; }}" if boolean
+                    else f"sumValue = sumValue + {call};")
             yield method, variant, prefix, setup, 102600, body, expected
 
     # Alternate live empty and populated lists so neither answer is constant.
     for variant, prefix, expr in [
         ("method", "", "ITEM.isEmpty()"),
         ("inline", "", "ITEM.count() == 0"),
-        ("helper", "bool empty(List<int64> w_items) { return (w_items?.count() ?? -1) == 0; }",
+        ("helper", "bool empty(weak List<int64> itemsView) { return (itemsView?.count() ?? -1) == 0; }",
          "empty(ITEM)"),
     ]:
-        body = """if (v_target == 0) {
-            if (EMPTY) { v_sum = v_sum + 1; }
+        body = """if (targetValue == 0) {
+            if (EMPTY) { sumValue = sumValue + 1; }
         } else {
-            if (FULL) { v_sum = v_sum + 1; }
+            if (FULL) { sumValue = sumValue + 1; }
         }"""
-        yield ("isEmpty", variant, prefix, setup + "List<int64> s_empty = new List<int64>(); List<int64> w_empty = s_empty;",
-               5130000, body.replace("EMPTY", expr.replace("ITEM", "w_empty" if prefix else "s_empty")).replace(
-                   "FULL", expr.replace("ITEM", "w_items" if prefix else "s_items")), 10000)
+        yield ("isEmpty", variant, prefix, setup + "own List<int64> emptyOwner = new List<int64>(); weak List<int64> emptyView = &emptyOwner;",
+               5130000, body.replace("EMPTY", expr.replace("ITEM", "emptyView" if prefix else "emptyOwner")).replace(
+                   "FULL", expr.replace("ITEM", "itemsView" if prefix else "items")), 10000)
 
     for kind in ("weak", "embed"):
         setup = f"""
-        List<{kind} Item> s_items = new List<{kind} Item>();
-        Item s_other = new Item();
-        Item w_other = s_other;
-        int64 v_i = 0;
-        while (v_i < 1024) {{
-            s_items.add({"w_other" if kind == "weak" else "new Item()"});
-            v_i = v_i + 1;
+        List<{kind} Item> items = new List<{kind} Item>();
+        Item otherOwner = new Item();
+        Item otherView = otherOwner;
+        int64 iValue = 0;
+        while (iValue < 1024) {{
+            items.add({"otherView" if kind == "weak" else "new Item()"});
+            iValue = iValue + 1;
         }}
-        Item s_missing = new Item();
-        Item w_missing = s_missing;
+        Item missingOwner = new Item();
+        Item missingView = missingOwner;
         """
         yield ("identity", kind, "class Item {}", setup, 10000,
-               "v_sum = v_sum + s_items.indexOf(w_missing);", -10000)
+               "sumValue = sumValue + items.indexOf(missingView);", -10000)
 
 
 MAIN = """
 void main() {
     SETUP
-    int64 v_sum = 0;
-    v_i = 0;
-    while (v_i < LIMIT) {
-        int64 v_target = v_i % 513;
+    int64 sumValue = 0;
+    iValue = 0;
+    while (iValue < LIMIT) {
+        int64 targetValue = iValue % 513;
         SEARCH
-        v_i = v_i + 1;
+        iValue = iValue + 1;
     }
-    print(v_sum);
+    print(sumValue);
 }
 """
 

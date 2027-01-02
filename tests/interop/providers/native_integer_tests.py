@@ -19,65 +19,65 @@ from tests.support.test_support import build_windows_coff_archive, build_windows
 
 FIXTURES = TESTS
 DECLARATIONS = "import std.console { print }; " + """\
-extern "C" c_int native_int(c_int v_value);
+extern "C" c_int native_int(c_int valueData);
 extern "C" c_int native_int_overflow();
 extern "C" NativePtr native_resource_open();
-extern "C" void native_resource_close(NativePtr v_handle);
-extern "C" c_size_t native_size(c_size_t v_value);
-extern "C" c_int native_combine(c_int v_left, c_size_t v_right);
-extern "C" void native_guard(cstring v_text, c_int v_number, c_size_t v_size);
+extern "C" void native_resource_close(NativePtr handleValue);
+extern "C" c_size_t native_size(c_size_t valueData);
+extern "C" c_int native_combine(c_int leftValue, c_size_t rightValue);
+extern "C" void native_guard(cstring textValue2, c_int numberValue, c_size_t sizeValue);
 extern "C" c_size_t native_overflow();
-extern "C" c_long native_long(c_long v_value);
+extern "C" c_long native_long(c_long valueData);
 extern "C" c_long native_long_min();
 extern "C" c_long native_long_max();
-extern "C" c_unsigned_long native_ulong(c_unsigned_long v_value);
+extern "C" c_unsigned_long native_ulong(c_unsigned_long valueData);
 extern "C" c_unsigned_long native_ulong_max();
-extern "C" c_ptrdiff_t native_ptrdiff(c_ptrdiff_t v_value);
+extern "C" c_ptrdiff_t native_ptrdiff(c_ptrdiff_t valueData);
 extern "C" c_ptrdiff_t native_ptrdiff_min();
 extern "C" c_ptrdiff_t native_ptrdiff_max();
-extern "C" c_intptr_t native_intptr(c_intptr_t v_value);
+extern "C" c_intptr_t native_intptr(c_intptr_t valueData);
 extern "C" c_intptr_t native_intptr_min();
 extern "C" c_intptr_t native_intptr_max();
-extern "C" c_uintptr_t native_uintptr(c_uintptr_t v_value);
+extern "C" c_uintptr_t native_uintptr(c_uintptr_t valueData);
 extern "C" c_uintptr_t native_uintptr_max();
-extern "C" void native_long_guard(c_long v_value);
-extern "C" void native_ulong_guard(c_unsigned_long v_value);
-extern "C" c_char native_char(c_char v_value);
+extern "C" void native_long_guard(c_long valueData);
+extern "C" void native_ulong_guard(c_unsigned_long valueData);
+extern "C" c_char native_char(c_char valueData);
 extern "C" c_char native_char_min();
 extern "C" c_char native_char_max();
-extern "C" c_signed_char native_signed_char(c_signed_char v_value);
+extern "C" c_signed_char native_signed_char(c_signed_char valueData);
 extern "C" c_signed_char native_signed_char_min();
 extern "C" c_signed_char native_signed_char_max();
-extern "C" c_unsigned_char native_unsigned_char(c_unsigned_char v_value);
+extern "C" c_unsigned_char native_unsigned_char(c_unsigned_char valueData);
 extern "C" c_unsigned_char native_unsigned_char_max();
-extern "C" c_short native_short(c_short v_value);
+extern "C" c_short native_short(c_short valueData);
 extern "C" c_short native_short_min();
 extern "C" c_short native_short_max();
-extern "C" c_unsigned_short native_unsigned_short(c_unsigned_short v_value);
+extern "C" c_unsigned_short native_unsigned_short(c_unsigned_short valueData);
 extern "C" c_unsigned_short native_unsigned_short_max();
-extern "C" c_unsigned_int native_unsigned_int(c_unsigned_int v_value);
+extern "C" c_unsigned_int native_unsigned_int(c_unsigned_int valueData);
 extern "C" c_unsigned_int native_unsigned_int_max();
-extern "C" c_long_long native_long_long(c_long_long v_value);
+extern "C" c_long_long native_long_long(c_long_long valueData);
 extern "C" c_long_long native_long_long_min();
 extern "C" c_long_long native_long_long_max();
-extern "C" c_unsigned_long_long native_unsigned_long_long(c_unsigned_long_long v_value);
+extern "C" c_unsigned_long_long native_unsigned_long_long(c_unsigned_long_long valueData);
 extern "C" c_unsigned_long_long native_unsigned_long_long_max();
-extern "C" c_intmax_t native_intmax(c_intmax_t v_value);
+extern "C" c_intmax_t native_intmax(c_intmax_t valueData);
 extern "C" c_intmax_t native_intmax_min();
 extern "C" c_intmax_t native_intmax_max();
 extern "C" c_intmax_t native_intmax_overflow();
-extern "C" c_uintmax_t native_uintmax(c_uintmax_t v_value);
+extern "C" c_uintmax_t native_uintmax(c_uintmax_t valueData);
 extern "C" c_uintmax_t native_uintmax_max();
 extern "C" c_uintmax_t native_uintmax_overflow();
-extern "C" void native_char_guard(c_char v_value);
-extern "C" void native_signed_char_guard(c_signed_char v_value);
-extern "C" void native_short_guard(c_short v_value);
-extern "C" void native_unsigned_short_guard(c_unsigned_short v_value);
-extern "C" void native_unsigned_int_guard(c_unsigned_int v_value);
-extern "C" void native_unsigned_char_guard(c_unsigned_char v_value);
-extern "C" void native_intmax_guard(c_intmax_t v_value);
-extern "C" void native_uintmax_guard(c_uintmax_t v_value);
-extern "C" char4 native_char4(char4 v_value);
+extern "C" void native_char_guard(c_char valueData);
+extern "C" void native_signed_char_guard(c_signed_char valueData);
+extern "C" void native_short_guard(c_short valueData);
+extern "C" void native_unsigned_short_guard(c_unsigned_short valueData);
+extern "C" void native_unsigned_int_guard(c_unsigned_int valueData);
+extern "C" void native_unsigned_char_guard(c_unsigned_char valueData);
+extern "C" void native_intmax_guard(c_intmax_t valueData);
+extern "C" void native_uintmax_guard(c_uintmax_t valueData);
+extern "C" char4 native_char4(char4 valueData);
 extern "C" char4 native_char4_nul();
 extern "C" char4 native_char4_bmp();
 extern "C" char4 native_char4_supplementary();
@@ -323,7 +323,7 @@ def check_c_enum_interop(compiler, cc, ar):
                 run([cc, "-std=c99", "-c", "-o", obj, provider], "C enum provider compilation")
                 run([ar, "rcs", native_library, obj], "C enum provider archive")
 
-            program = (f'import std.console {{ print }}; extern "C" {alias} native_mode({alias} v_value);\n'
+            program = (f'import std.console {{ print }}; extern "C" {alias} native_mode({alias} valueData);\n'
                        f'enum Mode : int64 {{ Low = {low}, High = {high} }}\n'
                        'void main() { unsafe {\n'
                        '    print(Mode.fromInt64(native_mode(Mode.Low.toInt64()).toInt64()) == Mode.High);\n'
@@ -354,7 +354,7 @@ def check_c_enum_interop(compiler, cc, ar):
                 raise RuntimeError("C enum native library roundtrip returned incorrect values")
 
             for result, argument in ((wrong, alias), (alias, wrong)):
-                source.write_text(f'extern "C" {result} native_mode({argument} v_value); void main() {{}}',
+                source.write_text(f'extern "C" {result} native_mode({argument} valueData); void main() {{}}',
                                   encoding="utf-8")
                 output.write_text("preserved", encoding="utf-8")
                 status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
@@ -422,7 +422,7 @@ def main():
             print(f"PASS {label} cleanup at all {attempts} allocation positions")
 
         scalar_declarations = "import std.console { print };\n" + "".join(
-            f'extern "C" {vo} scalar_{vo}({vo} v_value);\n' for vo, _, _, _ in WIDTHS)
+            f'extern "C" {vo} scalar_{vo}({vo} valueData);\n' for vo, _, _, _ in WIDTHS)
         scalar_header = "#include <stdint.h>\n" + "".join(
             f"{c} scalar_{vo}({c});\n" for vo, c, _, _ in WIDTHS)
         scalar_provider = "#include <stdint.h>\n" + "".join(
@@ -438,7 +438,7 @@ def main():
                 raise RuntimeError(f"Native integer archive failed: {text}")
         emit(DECLARATIONS + """\
 void main() {
-    NativeBuffer s_buffer = new NativeBuffer(3);
+    own NativeBuffer buffer = new NativeBuffer(3);
     unsafe {
         print(native_char(native_char_min()) == native_char_min());
         print(native_char(native_char_max()) == native_char_max());
@@ -478,15 +478,15 @@ void main() {
         )):
             if marker.exists():
                 marker.unlink()
-            emit(DECLARATIONS + " void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+            emit(DECLARATIONS + " void main() { own NativeBuffer buffer = new NativeBuffer(3); "
                  "unsafe { " + call + "; } }", "Fundamental integer range fixture failed")
             probe = build_probe(f"fundamental-integer-range-{index}.exe")
             status, text = run_command([probe], root)
             if status != 1 or error not in text or marker.exists():
                 raise RuntimeError(f"C fundamental integer range check failed before native call: {text}")
         emit(DECLARATIONS + """\
-T identity<T : value>(T v_value) { return v_value; }
-int64 ordered(int64 v_value) { print(v_value); return v_value; }
+T identity<T : value>(T valueData) { return valueData; }
+int64 ordered(int64 valueData) { print(valueData); return valueData; }
 void main() {
     unsafe {
         print(native_int(-2147483648));
@@ -536,17 +536,17 @@ void main() {
         above_signed = ('print(native_size(9223372036854775808) == 9223372036854775808);'
                         if size_max > (1 << 63) else '')
         emit(DECLARATIONS + f"""\
-T identity<T : value>(T v_value) {{ return v_value; }}
+T identity<T : value>(T valueData) {{ return valueData; }}
 void main() {{
-    NativeBuffer s_buffer = new NativeBuffer(3);
+    NativeBuffer buffer = new NativeBuffer(3);
     unsafe {{
-        uint64 v_max = {size_max};
-        uint64 v_result = native_overflow();
-        print(v_result == v_max);
-        print(native_size(v_result) == v_max);
-        print(native_size({size_max}) == v_max);
-        print(native_size(identity(v_max)).toString() == "{size_max}");
-        print(native_size(native_overflow()) == v_max);
+        uint64 max = {size_max};
+        uint64 resultValue = native_overflow();
+        print(resultValue == max);
+        print(native_size(resultValue) == max);
+        print(native_size({size_max}) == max);
+        print(native_size(identity(max)).toString() == "{size_max}");
+        print(native_size(native_overflow()) == max);
         {above_signed}
     }}
 }}
@@ -600,7 +600,7 @@ void main() {{
                 ("overflow", "((unsigned __int128)UINT64_MAX + 1)", None),
                 ("overflow-more", "((unsigned __int128)UINT64_MAX + 42)", None),
             ):
-                emit(DECLARATIONS + " void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+                emit(DECLARATIONS + " void main() { own NativeBuffer buffer = new NativeBuffer(3); "
                      "unsafe { print(native_overflow()); } }", "Wide size model emission failed")
                 generated = output.read_text(encoding="utf-8")
                 call = "meo_native_size_result(native_overflow())"
@@ -627,7 +627,7 @@ void main() {{
             emit(DECLARATIONS + """\
 void main() {
     unsafe {
-        NativeResource s_resource = new NativeResource(native_resource_open(), native_resource_close);
+        own NativeResource resource = new NativeResource(native_resource_open(), native_resource_close);
         print(native_int_overflow());
     }
 }
@@ -657,27 +657,27 @@ void main() {
 
         emit(DECLARATIONS + f"""\
 void main() {{
-    NativeBuffer s_buffer = new NativeBuffer(3);
-    int64 v_long_min = {long_min};
-    int64 v_long_max = {long_max};
-    int64 v_ptrdiff_min = {ptrdiff_min};
-    int64 v_ptrdiff_max = {ptrdiff_max};
-    int64 v_intptr_min = {intptr_min};
-    int64 v_intptr_max = {intptr_max};
-    int64 v_nonnegative = 7;
-    uint64 v_ulong_max = {ulong_max};
-    uint64 v_uintptr_max = {uintptr_max};
+    NativeBuffer buffer = new NativeBuffer(3);
+    int64 long_min = {long_min};
+    int64 long_max = {long_max};
+    int64 ptrdiff_min = {ptrdiff_min};
+    int64 ptrdiff_max = {ptrdiff_max};
+    int64 intptr_min = {intptr_min};
+    int64 intptr_max = {intptr_max};
+    int64 nonnegative = 7;
+    uint64 ulong_max = {ulong_max};
+    uint64 uintptr_max = {uintptr_max};
     unsafe {{
-        print(native_long(v_long_min) == native_long_min());
-        print(native_long(v_long_max) == native_long_max());
-        print(native_ulong(v_ulong_max) == native_ulong_max());
-        print(native_ulong(v_nonnegative) == 7);
-        print(native_ptrdiff(v_ptrdiff_min) == native_ptrdiff_min());
-        print(native_ptrdiff(v_ptrdiff_max) == native_ptrdiff_max());
-        print(native_intptr(v_intptr_min) == native_intptr_min());
-        print(native_intptr(v_intptr_max) == native_intptr_max());
-        print(native_uintptr(v_uintptr_max) == native_uintptr_max());
-        print(native_uintptr(v_nonnegative) == 7);
+        print(native_long(long_min) == native_long_min());
+        print(native_long(long_max) == native_long_max());
+        print(native_ulong(ulong_max) == native_ulong_max());
+        print(native_ulong(nonnegative) == 7);
+        print(native_ptrdiff(ptrdiff_min) == native_ptrdiff_min());
+        print(native_ptrdiff(ptrdiff_max) == native_ptrdiff_max());
+        print(native_intptr(intptr_min) == native_intptr_min());
+        print(native_intptr(intptr_max) == native_intptr_max());
+        print(native_uintptr(uintptr_max) == native_uintptr_max());
+        print(native_uintptr(nonnegative) == 7);
     }}
 }}
 """, "Target-dependent C integer ABI emission failed")
@@ -702,7 +702,7 @@ void main() {{
         signed_boundary_checks = "" if intmax_wider else (
             f"print({signed_min_call});\n"
             f"print({signed_max_call});\n"
-            "print(native_intmax(v_signed) == 7);\n" + signed_result_checks)
+            "print(native_intmax(signedValue) == 7);\n" + signed_result_checks)
         uintmax_wider = uintmax_max > (1 << 64) - 1
         if not uintmax_wider:
             unsigned_max_call = f"native_uintmax({uintmax_max}) == {uintmax_max}"
@@ -712,7 +712,7 @@ void main() {{
             unsigned_result_checks = ""
         unsigned_boundary_checks = "" if uintmax_wider else (
             f"print({unsigned_max_call});\n"
-            "print(native_uintmax(v_signed) == 7);\n" + unsigned_result_checks)
+            "print(native_uintmax(signedValue) == 7);\n" + unsigned_result_checks)
         if intmax_wider or uintmax_wider:
             unsupported_expected = []
             if intmax_wider:
@@ -721,7 +721,7 @@ void main() {{
                 unsupported_expected.append(("uintmax_t", "c_uintmax_t"))
             for native_type, alias in unsupported_expected:
                 function = "native_intmax_guard" if native_type == "intmax_t" else "native_uintmax_guard"
-                emit(DECLARATIONS + f'void main() {{ NativeBuffer s_buffer = new NativeBuffer(3); '
+                emit(DECLARATIONS + f'void main() {{ NativeBuffer buffer = new NativeBuffer(3); '
                      f'unsafe {{ {function}(0); }} }}', "Wide max integer argument fixture failed")
                 generated = output.read_text(encoding="utf-8")
                 helper_name = "meo_native_intmax_arg" if native_type == "intmax_t" else "meo_native_uintmax_arg"
@@ -739,7 +739,7 @@ void main() {{
                     raise RuntimeError(f"Wider {native_type} argument did not fail before native call: {text}")
 
                 result_function = "native_intmax_overflow" if native_type == "intmax_t" else "native_uintmax_overflow"
-                emit(DECLARATIONS + f'void main() {{ NativeBuffer s_buffer = new NativeBuffer(3); '
+                emit(DECLARATIONS + f'void main() {{ NativeBuffer buffer = new NativeBuffer(3); '
                      f'unsafe {{ print({result_function}()); }} }}', "Wide max integer result fixture failed")
                 generated = output.read_text(encoding="utf-8")
                 helper_name = "meo_native_intmax_result" if native_type == "intmax_t" else "meo_native_uintmax_result"
@@ -760,8 +760,8 @@ void main() {{
 
         emit(DECLARATIONS + f"""\
 void main() {{
-    NativeBuffer s_buffer = new NativeBuffer(3);
-    int64 v_signed = 7;
+    NativeBuffer buffer = new NativeBuffer(3);
+    int64 signedValue = 7;
     unsafe {{
         {signed_boundary_checks}
         {unsigned_boundary_checks}
@@ -796,7 +796,7 @@ void main() {{
             ):
                 arg_function = "native_intmax_guard" if native_type == "intmax_t" else "native_uintmax_guard"
                 result_function = "native_intmax_overflow" if native_type == "intmax_t" else "native_uintmax_overflow"
-                emit(DECLARATIONS + f'void main() {{ NativeBuffer s_buffer = new NativeBuffer(3); '
+                emit(DECLARATIONS + f'void main() {{ NativeBuffer buffer = new NativeBuffer(3); '
                      f'unsafe {{ {arg_function}(0); }} }}', f"Simulated wide {native_type} argument fixture failed")
                 generated = output.read_text(encoding="utf-8")
                 arg_match = re.search(re.escape(arg_signature) + r" \{\n.*?\n\}", generated, re.DOTALL)
@@ -811,7 +811,7 @@ void main() {{
                         marker.exists()):
                     raise RuntimeError(f"Simulated wide {native_type} argument did not stop before native call: {text}")
 
-                emit(DECLARATIONS + f'void main() {{ NativeBuffer s_buffer = new NativeBuffer(3); '
+                emit(DECLARATIONS + f'void main() {{ NativeBuffer buffer = new NativeBuffer(3); '
                      f'unsafe {{ print({result_function}()); }} }}',
                      f"Simulated wide {native_type} result fixture failed")
                 generated = output.read_text(encoding="utf-8")
@@ -839,7 +839,7 @@ void main() {{
         for alias, function, message in (
             ("c_uintmax_t", "native_uintmax_guard", "c_uintmax_t argument out of range"),
         ):
-            emit(DECLARATIONS + " void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+            emit(DECLARATIONS + " void main() { own NativeBuffer buffer = new NativeBuffer(3); "
                  f"unsafe {{ {function}(-1); }} }}", f"Negative {alias} fixture failed")
             probe = build_probe(f"{alias}-negative.exe")
             status, text = run_command([probe], root)
@@ -851,7 +851,7 @@ void main() {{
             ("-1", "c_uintptr_t argument out of range"),
         )):
             callee = "native_ulong" if index == 0 else "native_uintptr"
-            emit(DECLARATIONS + " void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+            emit(DECLARATIONS + " void main() { own NativeBuffer buffer = new NativeBuffer(3); "
                  "unsafe { " + callee + "(" + argument + "); } }",
                  "Unsigned C integer negative fixture failed")
             probe = build_probe(f"unsigned-negative-{index}.exe")
@@ -861,7 +861,7 @@ void main() {{
         if ctypes.sizeof(ctypes.c_ulong) < 8:
             if marker.exists():
                 marker.unlink()
-            emit(DECLARATIONS + " void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+            emit(DECLARATIONS + " void main() { own NativeBuffer buffer = new NativeBuffer(3); "
                  f"unsafe {{ native_ulong_guard({ulong_max + 1}); }} }}",
                  "C unsigned long overflow fixture failed")
             probe = build_probe("ulong-overflow.exe")
@@ -869,7 +869,7 @@ void main() {{
             if status != 1 or "c_unsigned_long argument out of range" not in text or marker.exists():
                 raise RuntimeError(f"C unsigned long range check did not stop before native call: {text}")
         if ctypes.sizeof(ctypes.c_long) < 8:
-            emit(DECLARATIONS + " void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+            emit(DECLARATIONS + " void main() { own NativeBuffer buffer = new NativeBuffer(3); "
                  f"unsafe {{ native_long_guard({long_max + 1}); }} }}",
                  "C long overflow fixture failed")
             probe = build_probe("long-overflow.exe")
@@ -878,9 +878,9 @@ void main() {{
                 raise RuntimeError(f"C long range check did not stop before native call: {text}")
 
         checks = "".join(
-            f"{vo} v_{vo}_{index} = {value}; print(scalar_{vo}(v_{vo}_{index}) == v_{vo}_{index});\n"
+            f"{vo} field{vo}_{index} = {value}; print(scalar_{vo}(field{vo}_{index}) == field{vo}_{index});\n"
             for vo, _, low, high in WIDTHS for index, value in enumerate((low, high)))
-        emit(scalar_declarations + "void main() { NativeBuffer s_buffer = new NativeBuffer(3); unsafe {\n"
+        emit(scalar_declarations + "void main() { own NativeBuffer buffer = new NativeBuffer(3); unsafe {\n"
              + checks + "} }", "Fixed-width ABI emission failed")
         probe = build_probe("scalar.exe")
         status, text = run_command([probe], root)
@@ -895,8 +895,8 @@ void main() {{
             require_cc(["-dynamiclib", "-o", direct_provider, provider])
         emit(DECLARATIONS + f"""\
 void main() {{ unsafe {{
-    uint64 v_max = {size_max};
-    print(native_size(v_max) == native_overflow());
+    uint64 max = {size_max};
+    print(native_size(max) == native_overflow());
 }} }}
 """, "Size ABI source build emission failed")
         status, text = run_command([compiler, "--c-header", header, "--native-lib", direct_provider, source], root)
@@ -906,7 +906,7 @@ void main() {{ unsafe {{
         if status or text != "true" or marker.read_text(encoding="utf-8") != "x":
             raise RuntimeError(f"Size ABI source build roundtrip failed: {text}")
         marker.unlink()
-        emit(scalar_declarations + "void main() { NativeBuffer s_buffer = new NativeBuffer(3); unsafe {\n"
+        emit(scalar_declarations + "void main() { own NativeBuffer buffer = new NativeBuffer(3); unsafe {\n"
              + checks + "} }", "Fixed-width source build emission failed")
         status, text = run_command([compiler, "--c-header", header, "--native-lib", direct_provider,
                                     source], root)
@@ -917,22 +917,22 @@ void main() {{ unsafe {{
             raise RuntimeError(f"Fixed-width native provider roundtrip failed: {text}")
         emit(DECLARATIONS + f"""\
 void main() {{ unsafe {{
-    int64 v_long_min = {long_min};
-    int64 v_long_max = {long_max};
-    int64 v_ptrdiff_min = {ptrdiff_min};
-    int64 v_ptrdiff_max = {ptrdiff_max};
-    int64 v_intptr_min = {intptr_min};
-    int64 v_intptr_max = {intptr_max};
-    uint64 v_ulong_max = {ulong_max};
-    uint64 v_uintptr_max = {uintptr_max};
-    print(native_long(v_long_min) == native_long_min());
-    print(native_long(v_long_max) == native_long_max());
-    print(native_ulong(v_ulong_max) == native_ulong_max());
-    print(native_ptrdiff(v_ptrdiff_min) == native_ptrdiff_min());
-    print(native_ptrdiff(v_ptrdiff_max) == native_ptrdiff_max());
-    print(native_intptr(v_intptr_min) == native_intptr_min());
-    print(native_intptr(v_intptr_max) == native_intptr_max());
-    print(native_uintptr(v_uintptr_max) == native_uintptr_max());
+    int64 long_min = {long_min};
+    int64 long_max = {long_max};
+    int64 ptrdiff_min = {ptrdiff_min};
+    int64 ptrdiff_max = {ptrdiff_max};
+    int64 intptr_min = {intptr_min};
+    int64 intptr_max = {intptr_max};
+    uint64 ulong_max = {ulong_max};
+    uint64 uintptr_max = {uintptr_max};
+    print(native_long(long_min) == native_long_min());
+    print(native_long(long_max) == native_long_max());
+    print(native_ulong(ulong_max) == native_ulong_max());
+    print(native_ptrdiff(ptrdiff_min) == native_ptrdiff_min());
+    print(native_ptrdiff(ptrdiff_max) == native_ptrdiff_max());
+    print(native_intptr(intptr_min) == native_intptr_min());
+    print(native_intptr(intptr_max) == native_intptr_max());
+    print(native_uintptr(uintptr_max) == native_uintptr_max());
 }} }}
 """, "Target integer source build emission failed")
         status, text = run_command([compiler, "--c-header", header, "--native-lib", direct_provider,
@@ -968,7 +968,7 @@ void main() {
         for invalid_name in ("native_char4_surrogate", "native_char4_too_large"):
             if marker.exists():
                 marker.unlink()
-            emit(DECLARATIONS + " void main() { NativeBuffer s_buffer = new NativeBuffer(3); "
+            emit(DECLARATIONS + " void main() { own NativeBuffer buffer = new NativeBuffer(3); "
                  "unsafe { print(" + invalid_name + "()); } }",
                  "invalid char4 result fixture failed")
             probe = build_probe(invalid_name + ".exe")
@@ -986,7 +986,7 @@ void main() {
             "c_intmax_t", "c_uintmax_t",
         )
         for alias in abi_aliases:
-            source.write_text(f'extern "C" struct {alias} {{ int64 v_value; }} void main() {{}}', encoding="utf-8")
+            source.write_text(f'extern "C" struct {alias} {{ int64 valueData; }} void main() {{}}', encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
             if status == 0 or "expected an identifier" not in text:
                 raise RuntimeError(f"C ABI pseudo-type {alias} was accepted as a struct name: {text}")
@@ -1009,7 +1009,7 @@ void main() {
                 header.write_text(f"#include <stdint.h>\n#include <stddef.h>\n{result} scalar_{vo}({argument});\n",
                                   encoding="utf-8")
                 require_valid_header()
-                source.write_text(f'extern "C" {vo} scalar_{vo}({vo} v_x); void main() {{}}', encoding="utf-8")
+                source.write_text(f'extern "C" {vo} scalar_{vo}({vo} xValue); void main() {{}}', encoding="utf-8")
                 output.write_text("preserved", encoding="utf-8")
                 status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
                 if status == 0 or error not in text or output.read_text(encoding="utf-8") != "preserved":
@@ -1044,7 +1044,7 @@ void main() {
                 header.write_text(f"#include <stdint.h>\n#include <stddef.h>\n"
                                   f"{result} scalar_{alias}({argument});\n", encoding="utf-8")
                 require_valid_header()
-                source.write_text(f'extern "C" {alias} scalar_{alias}({alias} v_x); void main() {{}}',
+                source.write_text(f'extern "C" {alias} scalar_{alias}({alias} xValue); void main() {{}}',
                                   encoding="utf-8")
                 output.write_text("preserved", encoding="utf-8")
                 status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
@@ -1053,16 +1053,16 @@ void main() {
                     raise RuntimeError(f"Incompatible exact C alias {alias} signature was accepted: {text}")
         header.write_text(HEADER + scalar_header, encoding="utf-8")
         for program, error in (
-            ('import std.console { print }; extern "C" bool scalar_bool(bool v_x); void main() { print(scalar_bool(true)); }',
+            ('import std.console { print }; extern "C" bool scalar_bool(bool xValue); void main() { print(scalar_bool(true)); }',
              "requires an unsafe block"),
-            ('import std.console { print }; extern "C" uint64 scalar_uint64(uint64 v_x); void main() { uint64? v_x = null; unsafe { print(scalar_uint64(v_x)); } }',
+            ('import std.console { print }; extern "C" uint64 scalar_uint64(uint64 xValue); void main() { uint64? xValue = null; unsafe { print(scalar_uint64(xValue)); } }',
              "expected non-null uint64"),
-            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t v_x); void main() { uint64? v_x = null; unsafe { print(native_size(v_x)); } }',
+            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t xValue); void main() { uint64? xValue = null; unsafe { print(native_size(xValue)); } }',
              "expected non-null uint64"),
-            ('import std.console { print }; extern "C" bool scalar_bool(bool v_x); void main() { bool? v_x = null; unsafe { print(scalar_bool(v_x)); } }',
+            ('import std.console { print }; extern "C" bool scalar_bool(bool xValue); void main() { bool? xValue = null; unsafe { print(scalar_bool(xValue)); } }',
              "expected non-null bool"),
             ('extern "C" char4? scalar_char4(); void main() {}', "external char4 types cannot be nullable"),
-            ('extern "C" void scalar_char4(char4? v_x); void main() {}', "external char4 types cannot be nullable"),
+            ('extern "C" void scalar_char4(char4? xValue); void main() {}', "external char4 types cannot be nullable"),
         ):
             source.write_text(program, encoding="utf-8")
             status, text = run_command([compiler, "--emit-c", "--c-header", header, source, output], root)
@@ -1076,7 +1076,7 @@ void main() {
             ('"text", 1, negative()', "c_size_t argument out of range"),
         )):
             emit(DECLARATIONS + " int64 sideEffect() { print(99); return 0; } int64 negative() { return -1; } "
-                 "void main() { NativeBuffer s_buffer = new NativeBuffer(3); unsafe { native_guard("
+                 "void main() { own NativeBuffer buffer = new NativeBuffer(3); unsafe { native_guard("
                  + arguments + "); } }", "Integer argument fault fixture failed")
             probe = build_probe(f"fault-{index}.exe")
             status, text = run_command([probe], root)
@@ -1084,12 +1084,12 @@ void main() {
                 raise RuntimeError(f"Integer conversion did not stop before the native call: {text}")
 
         emit(DECLARATIONS + """\
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 int64 throwing() { throw Problem(7); }
 void main() {
-    NativeBuffer s_buffer = new NativeBuffer(3);
+    own NativeBuffer buffer = new NativeBuffer(3);
     try { unsafe { native_guard("text", throwing(), 0); } }
-    catch (Problem v_problem) { print(v_problem.v_code); }
+    catch (Problem problem) { print(problem.codeValue); }
 }
 """, "Integer argument exception fixture failed")
         probe = build_probe("exception.exe")
@@ -1098,7 +1098,7 @@ void main() {
             raise RuntimeError(f"Integer argument exception did not clean up before the call: {text}")
 
         if size_max < (1 << 64) - 1:
-            emit(DECLARATIONS + ' void main() { NativeBuffer s_buffer = new NativeBuffer(3); '
+            emit(DECLARATIONS + ' void main() { own NativeBuffer buffer = new NativeBuffer(3); '
                  'unsafe { native_guard("text", 1, 18446744073709551615); } }',
                  "Size ABI narrowing fixture failed")
             probe = build_probe("size-overflow.exe")
@@ -1107,30 +1107,30 @@ void main() {
                 raise RuntimeError(f"Size ABI narrowing did not fail before native call: {text}")
 
         for program, header_text, message in (
-            ('import std.console { print }; extern "C" c_int native_int(c_int v_value); void main() { unsafe { print(native_int(1)); } }',
+            ('import std.console { print }; extern "C" c_int native_int(c_int valueData); void main() { unsafe { print(native_int(1)); } }',
              "#include <stdint.h>\nint64_t native_int(int);\n", "Integer ABI header mismatch was not rejected"),
-            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t v_value); void main() { unsafe { print(native_size(1)); } }',
+            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t valueData); void main() { unsafe { print(native_size(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nint64_t native_size(size_t);\n",
              "Size ABI header mismatch was not rejected"),
-            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t v_value); void main() { unsafe { print(native_size(1)); } }',
+            ('import std.console { print }; extern "C" c_size_t native_size(c_size_t valueData); void main() { unsafe { print(native_size(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nsize_t native_size(int64_t);\n",
              "Size ABI parameter mismatch was not rejected"),
-            ('import std.console { print }; extern "C" c_long native_long(c_long v_value); void main() { unsafe { print(native_long(1)); } }',
+            ('import std.console { print }; extern "C" c_long native_long(c_long valueData); void main() { unsafe { print(native_long(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nlong long native_long(long);\n",
              "C long result mismatch was not rejected"),
-            ('import std.console { print }; extern "C" c_long native_long(c_long v_value); void main() { unsafe { print(native_long(1)); } }',
+            ('import std.console { print }; extern "C" c_long native_long(c_long valueData); void main() { unsafe { print(native_long(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nlong native_long(long long);\n",
              "C long parameter mismatch was not rejected"),
-            ('import std.console { print }; extern "C" c_unsigned_long native_ulong(c_unsigned_long v_value); void main() { unsafe { print(native_ulong(1)); } }',
+            ('import std.console { print }; extern "C" c_unsigned_long native_ulong(c_unsigned_long valueData); void main() { unsafe { print(native_ulong(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nunsigned int native_ulong(unsigned long);\n",
              "C unsigned long mismatch was not rejected"),
-            ('import std.console { print }; extern "C" c_ptrdiff_t native_ptrdiff(c_ptrdiff_t v_value); void main() { unsafe { print(native_ptrdiff(1)); } }',
+            ('import std.console { print }; extern "C" c_ptrdiff_t native_ptrdiff(c_ptrdiff_t valueData); void main() { unsafe { print(native_ptrdiff(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nint native_ptrdiff(ptrdiff_t);\n",
              "ptrdiff_t result mismatch was not rejected"),
-            ('import std.console { print }; extern "C" c_intptr_t native_intptr(c_intptr_t v_value); void main() { unsafe { print(native_intptr(1)); } }',
+            ('import std.console { print }; extern "C" c_intptr_t native_intptr(c_intptr_t valueData); void main() { unsafe { print(native_intptr(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nintptr_t native_intptr(int);\n",
              "intptr_t parameter mismatch was not rejected"),
-            ('import std.console { print }; extern "C" c_uintptr_t native_uintptr(c_uintptr_t v_value); void main() { unsafe { print(native_uintptr(1)); } }',
+            ('import std.console { print }; extern "C" c_uintptr_t native_uintptr(c_uintptr_t valueData); void main() { unsafe { print(native_uintptr(1)); } }',
              "#include <stdint.h>\n#include <stddef.h>\nuintptr_t native_uintptr(unsigned int);\n",
              "uintptr_t parameter mismatch was not rejected"),
         ):

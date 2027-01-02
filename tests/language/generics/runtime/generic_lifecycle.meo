@@ -1,33 +1,33 @@
 import std.console { print }; class Item {}
-class Link<T : object> { Link<T> w_next; T w_data; }
-T first<T : value>(T v_x, int64 v_n) {
-    if (v_n == 0) { return v_x; }
-    return second(v_x, v_n - 1);
+class Link<T : object> { weak Link<T> nextView; weak T dataView; }
+T first<T : value>(T xValue, int64 nValue) {
+    if (nValue == 0) { return xValue; }
+    return second(xValue, nValue - 1);
 }
-T second<T : value>(T v_x, int64 v_n) { return first<T>(v_x, v_n); }
+T second<T : value>(T xValue, int64 nValue) { return first<T>(xValue, nValue); }
 class Ops<T : value> {
-    static U recur<U : value>(U v_data, int64 v_n) {
-        if (v_n == 0) { return v_data; }
-        return Ops<T>.recur(v_data, v_n - 1);
+    static U recur<U : value>(U dataValue, int64 nValue) {
+        if (nValue == 0) { return dataValue; }
+        return Ops<T>.recur(dataValue, nValue - 1);
     }
 }
-int64 inspect<T : object>(Map<weak Link<T>, int64> w_items) {
-    return w_items?.count() ?? -1;
+int64 inspect<T : object>(weak Map<weak Link<T>, int64> itemsView) {
+    return itemsView?.count() ?? -1;
 }
 void main() {
-    Link<Item> s_link = new Link<Item>();
-    s_link.w_next = s_link;
-    print(s_link.w_next != null);
-    Map<weak Link<Link<Item>>, int64> s_items = new Map<weak Link<Link<Item>>, int64>();
-    Map<weak Link<Link<Item>>, int64> w_ref_items = s_items;
-    Link<Link<Item>> s_key = new Link<Link<Item>>();
-    Link<Link<Item>> w_key = s_key;
-    s_items.insert(w_key, 7);
-    print(inspect<Link<Item>>(w_ref_items) == inspect(w_ref_items));
-    string v_text = ("saved");
-    string v_copy = first(v_text, 3);
-    v_text = "changed";
-    print(v_copy);
+    own Link<Item> linkOwner = new Link<Item>();
+    linkOwner.nextView = &linkOwner;
+    print(linkOwner.nextView != null);
+    own Map<weak Link<Link<Item>>, int64> items = new Map<weak Link<Link<Item>>, int64>();
+    weak Map<weak Link<Link<Item>>, int64> ref_items = &items;
+    own Link<Link<Item>> keyOwner = new Link<Link<Item>>();
+    weak Link<Link<Item>> keyView = &keyOwner;
+    items.insert(keyView, 7);
+    print(inspect<Link<Item>>(ref_items) == inspect(ref_items));
+    string textValue2 = ("saved");
+    string copyValue = first(textValue2, 3);
+    textValue2 = "changed";
+    print(copyValue);
     print(first<string>("explicit", 2));
     print(first("inferred", 2));
     print(Ops<int64>.recur(7, 2));

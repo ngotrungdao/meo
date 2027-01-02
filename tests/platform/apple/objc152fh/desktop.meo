@@ -1,17 +1,17 @@
 module desktop;
 import std.console { print };
-void completed(int64 v_bytes) { print(v_bytes); }
+void completed(int64 bytesValue) { print(bytesValue); }
 public int64 runAll() { unsafe {
-    MbAnswer v_string = mb_TransferJob_c_foundation();
-    MbAnswer v_control = mb_TransferJob_c_appkit();
-    if (v_string.v_status != 0 || v_control.v_status != 0) { return -1; }
-    print(v_string.v_integer);
-    print(v_control.v_integer);
-    NativeCallback s_early = new NativeCallback(mb_TransferJob_c_newHeld_, mb_TransferJob_c_newHeld__stop, completed);
-    if (!s_early.isOpen()) { return -2; }
-    s_early.close();
-    NativeCallback s_copy = new NativeCallback(mb_TransferJob_c_newCopy_, mb_TransferJob_c_newCopy__stop, completed);
-    if (!s_copy.isOpen() || !s_copy.dispatchAsync()) { return -3; }
-    s_copy.close();
+    MbAnswer stringValue = mb_TransferJob_c_foundation();
+    MbAnswer controlValue = mb_TransferJob_c_appkit();
+    if (stringValue.statusValue != 0 || controlValue.statusValue != 0) { return -1; }
+    print(stringValue.integerValue);
+    print(controlValue.integerValue);
+    own NativeCallback earlyOwner = new NativeCallback(mb_TransferJob_c_newHeld_, mb_TransferJob_c_newHeld__stop, completed);
+    if (!earlyOwner.isOpen()) { return -2; }
+    earlyOwner.close();
+    own NativeCallback copyOwner = new NativeCallback(mb_TransferJob_c_newCopy_, mb_TransferJob_c_newCopy__stop, completed);
+    if (!copyOwner.isOpen() || !copyOwner.dispatchAsync()) { return -3; }
+    copyOwner.close();
     return 0;
 } }

@@ -1,5 +1,5 @@
 import std.console { print }; exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 void main() {
@@ -9,7 +9,7 @@ void main() {
         } finally {
             throw Failure(2);
         }
-    } catch (Failure v_error) {
-        print(v_error.v_code);
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue);
     }
 }

@@ -2,13 +2,13 @@ module nullable_struct_app; import std.console { print };
 import nullable_struct_lib as lib;
 
 class Shared {
-    static List<weak lib.Label> s_labels = new List<weak lib.Label>();
+    static own List<weak lib.Label> labels = new List<weak lib.Label>();
 }
 
 void main() {
-    lib.Label s_item = new lib.Label(`module ${123}`);
-    lib.Label w_item = s_item;
-    Shared.s_labels.add(w_item);
-    print(lib.identity(Shared.s_labels[0])?.v_text == s_item.v_text);
+    own lib.Label itemOwner = new lib.Label(`module ${123}`);
+    weak lib.Label itemView = &itemOwner;
+    Shared.labels.add(itemView);
+    print((lib.identity(Shared.labels[0])?.textValue2 ?? "") == itemOwner.textValue2);
     print(lib.identity(null) == null);
 }

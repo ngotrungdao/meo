@@ -1,32 +1,31 @@
 import std.console { print };
 class Nút {
-    int64 v_giá_trị;
-    Nút e_con;
+    int64 giá_trị;
+    embed List<embed Nút> con = new List<embed Nút>();
 }
 
 class Nhóm {
-    List<embed Nút> e_danh_sách;
+    embed List<embed Nút> danh_sách = new List<embed Nút>();
 }
 
 void main() {
-    Nút w_đầu;
-    Nút w_còn_lại;
-    Nút w_cháu;
+    weak Nút đầu;
+    weak Nút còn_lại;
+    weak Nút cháu;
     {
-        Nhóm s_nhóm = new Nhóm();
-        s_nhóm.e_danh_sách = new List<embed Nút>();
-        List<embed Nút> w_danh_sách = s_nhóm.e_danh_sách;
-        w_danh_sách?.add(new Nút());
-        w_danh_sách?.add(new Nút());
-        w_đầu = w_danh_sách?.[0];
-        w_còn_lại = w_danh_sách?.[1];
-        w_đầu?.v_giá_trị = 10;
-        w_đầu?.e_con = new Nút();
-        w_cháu = w_đầu?.e_con;
-        w_còn_lại?.v_giá_trị = 20;
-        w_danh_sách?.removeAt(0);
-        print(`Phần tử đã xóa: ${w_đầu == null}, nút con: ${w_cháu == null}`);
-        print(`Phần tử còn lại: ${w_danh_sách?.[0]?.v_giá_trị}`);
+        own Nhóm nhóm = new Nhóm();
+        weak List<embed Nút> danh_sáchView = &nhóm.danh_sách;
+        danh_sáchView?.add(new Nút());
+        danh_sáchView?.add(new Nút());
+        đầu = danh_sáchView?.[0];
+        còn_lại = danh_sáchView?.[1];
+        đầu?.giá_trị = 10;
+        đầu?.con?.add(new Nút());
+        cháu = đầu?.con?.[0];
+        còn_lại?.giá_trị = 20;
+        danh_sáchView?.removeAt(0);
+        print(`Phần tử đã xóa: ${đầu == null}, nút con: ${cháu == null}`);
+        print(`Phần tử còn lại: ${danh_sáchView?.[0]?.giá_trị ?? 0}`);
     }
-    print(`Sau khi nhóm hết phạm vi: ${w_còn_lại == null}`);
+    print(`Sau khi nhóm hết phạm vi: ${còn_lại == null}`);
 }

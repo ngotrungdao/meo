@@ -1,45 +1,45 @@
 import std.console { print }; extern "C" c_owned uint8 make_step();
-extern "C" void drop_step(c_inout uint8 v_step);
-extern "C" int64 add_step(c_inout uint8 v_data, int64 v_length, c_in uint8 v_step);
+extern "C" void drop_step(c_inout uint8 stepValue);
+extern "C" int64 add_step(c_inout uint8 dataValue, int64 lengthValue, c_in uint8 stepValue);
 
-class Item { int64 v_number; }
-class Holder { Item e_item; }
+class Item { int64 numberValue; }
+class Holder { embed Item itemChild = new Item(); }
 alias Read = int64 Function();
 
 class Batch<T : value> {
-    T v_label;
-    NativeResource<drop_step> e_step;
-    constructor(T v_label) {
-        this.v_label = v_label;
+    T labelValue;
+    embed NativeResource<drop_step> stepChild;
+    constructor(T labelValue) {
+        this.labelValue = labelValue;
         unsafe {
-            NativeResource s_step = new NativeResource(make_step(), drop_step);
-            this.e_step = transfer s_step;
+            own NativeResource step = new NativeResource(make_step(), drop_step);
+            this.stepChild = transfer step;
         }
     }
 }
 
 void main() {
-    Holder s_holder = new Holder();
-    s_holder.e_item = new Item();
-    s_holder.e_item?.v_number = 42;
-    Item w_item = s_holder.e_item;
-    Read s_read = () { return w_item?.v_number ?? -1; };
-    print(s_read());
-    Holder w_holder = s_holder;
-    Task<void> s_replace = async { w_holder?.e_item = new Item(); };
-    await s_replace;
-    print(s_read());
+    own Holder holder = new Holder();
+    holder.itemChild = new Item();
+    holder.itemChild?.numberValue = 42;
+    weak Item itemView = &holder.itemChild;
+    own Read readOwner = () { return itemView?.numberValue ?? -1; };
+    print(readOwner());
+    weak Holder holderView = &holder;
+    own Task<void> replace = async { holderView?.itemChild = new Item(); };
+    await replace;
+    print(readOwner());
 
-    Task<void> s_cancel = async {
+    own Task<void> cancel = async {
         try {
-            Batch<string> s_batch = new Batch<string>("working");
-            NativeBuffer s_data = new NativeBuffer(1);
-            s_data[0] = 99;
+            own Batch<string> batchOwner = new Batch<string>("working");
+            own NativeBuffer dataOwner = new NativeBuffer(1);
+            dataOwner[0] = 99;
             unsafe {
-                NativeResource s_token = new NativeResource(make_step(), drop_step);
-                print(s_data.runAsync(add_step, s_token, -1));
+                own NativeResource tokenOwner = new NativeResource(make_step(), drop_step);
+                print(dataOwner.runAsync(add_step, tokenOwner, -1));
             }
-        } catch (OutOfMemoryException v_error) {
+        } catch (OutOfMemoryException errorValue) {
             print("OutOfMemoryException");
         } finally { print("cancelled"); }
     };

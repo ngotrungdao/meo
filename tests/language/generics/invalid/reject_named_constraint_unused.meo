@@ -1,2 +1,2 @@
-bool accept<T : Missing>(T w_item) { return w_item == null; }
+bool accept<T : Missing>(weak T itemView) { return itemView == null; }
 void main() {}

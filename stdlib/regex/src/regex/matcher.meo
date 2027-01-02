@@ -1,300 +1,300 @@
 module regex;
 
-void _fill(List<int64> w_cells, int64 v_n) {
-    w_cells?.reserve(v_n);
-    int64 v_i = 0;
-    while (v_i < v_n) {
-        w_cells?.add(0);
-        v_i = v_i + 1;
+void _fill(weak List<int64> cellsView, int64 nValue) {
+    cellsView?.reserve(nValue);
+    int64 iValue = 0;
+    while (iValue < nValue) {
+        cellsView?.add(0);
+        iValue = iValue + 1;
     }
 }
 
 class Machine {
-    List<int64> e_data;
-    List<int64> e_bytes;
-    List<int64> e_seeds;
-    List<int64> e_seen;
-    List<int64> e_current;
-    List<int64> e_best;
+    embed List<int64> data;
+    embed List<int64> bytesChild;
+    embed List<int64> seedsChild;
+    embed List<int64> seenChild;
+    embed List<int64> currentChild;
+    embed List<int64> best;
     // Stack triples store a delayed branch (nonnegative pc) or
     // a capture undo record (-1, slot, previous value).
-    List<int64> e_stack;
-    Membership e_check;
-    int64 v_width;
-    int64 v_resume;
-    int64 v_epoch;
-    int64 v_visits;
-    int64 v_classes;
-    int64 v_work;
+    embed List<int64> stackChild;
+    embed Membership checkChild;
+    int64 widthValue;
+    int64 resume;
+    int64 epochValue;
+    int64 visits;
+    int64 classes;
+    int64 workValue;
 
-    constructor(Program w_program, bool v_captures) {
-        int64 v_n = (w_program?.e_code?.count() ?? throw PatternError("expired", -1)) / v_instructionWidth;
-        int64 v_groups = w_program?.e_names?.count() ?? 1;
-        if (!v_captures) { v_groups = 1; }
-        if (v_groups < 1 || v_groups > 33 || v_n < 1 || v_n > 4096) {
+    constructor(weak Program programView, bool captures) {
+        int64 nValue = (programView?.codeChild?.count() ?? throw PatternError("expired", -1)) / instructionWidth;
+        int64 groupsValue = programView?.names?.count() ?? 1;
+        if (!captures) { groupsValue = 1; }
+        if (groupsValue < 1 || groupsValue > 33 || nValue < 1 || nValue > 4096) {
             throw LimitError("scratch", -1);
         }
-        this.v_width = 2 * v_groups;
-        this.e_data = new List<int64>();
-        this.e_bytes = new List<int64>();
-        this.e_seeds = new List<int64>();
-        this.e_seen = new List<int64>();
-        this.e_current = new List<int64>();
-        this.e_best = new List<int64>();
-        this.e_stack = new List<int64>();
+        this.widthValue = 2 * groupsValue;
+        this.data = new List<int64>();
+        this.bytesChild = new List<int64>();
+        this.seedsChild = new List<int64>();
+        this.seenChild = new List<int64>();
+        this.currentChild = new List<int64>();
+        this.best = new List<int64>();
+        this.stackChild = new List<int64>();
         // Each consuming instruction contributes at most one seed per step.
-        List<int64> w_view_seeds = this.e_seeds;
-        _fill(w_view_seeds, 2 * v_n * (2 * v_groups + 1));
-        List<int64> w_view_seen = this.e_seen;
-        _fill(w_view_seen, v_n);
-        List<int64> w_view_current = this.e_current;
-        _fill(w_view_current, 2 * v_groups);
-        List<int64> w_view_best = this.e_best;
-        _fill(w_view_best, 2 * v_groups);
-        List<int64> w_view_stack = this.e_stack;
-        _fill(w_view_stack, 3 * v_n);
-        this.e_check = new Membership();
+        weak List<int64> view_seeds = &this.seedsChild;
+        _fill(view_seeds, 2 * nValue * (2 * groupsValue + 1));
+        weak List<int64> view_seen = &this.seenChild;
+        _fill(view_seen, nValue);
+        weak List<int64> view_current = &this.currentChild;
+        _fill(view_current, 2 * groupsValue);
+        weak List<int64> view_best = &this.best;
+        _fill(view_best, 2 * groupsValue);
+        weak List<int64> view_stack = &this.stackChild;
+        _fill(view_stack, 3 * nValue);
+        this.checkChild = new Membership();
     }
 
-    bool group(int64 v_g, Span w_result) {
-        return _span(w_result, this?.e_best?.[2 * v_g] ?? -1, this?.e_best?.[2 * v_g + 1] ?? -1);
+    bool group(int64 g, weak Span resultView) {
+        return _span(resultView, this?.best?.[2 * g] ?? -1, this?.best?.[2 * g + 1] ?? -1);
     }
 }
 
-void _copySlots(List<int64> w_dest, int64 v_to, List<int64> w_src, int64 v_from, int64 v_len) {
-    int64 v_j = 0;
-    while (v_j < v_len) {
-        w_dest?.[v_to + v_j] = w_src?.[v_from + v_j] ?? -1;
-        v_j = v_j + 1;
+void _copySlots(weak List<int64> destView, int64 to, weak List<int64> srcView, int64 from, int64 len) {
+    int64 j = 0;
+    while (j < len) {
+        destView?.[to + j] = srcView?.[from + j] ?? -1;
+        j = j + 1;
     }
 }
 
 // Ordered epsilon closure. Earlier starts outrank later starts. On acceptance
 // retain already queued higher-priority successors, discard the rest and stop
 // introducing new starts.
-bool _search(Machine w_m, Program w_p, int64 v_from) {
-    List<int64> w_data = w_m?.e_data;
-    List<int64> w_seen = w_m?.e_seen;
-    List<int64> w_seeds = w_m?.e_seeds;
-    List<int64> w_cur = w_m?.e_current;
-    List<int64> w_best = w_m?.e_best;
-    List<int64> w_stack = w_m?.e_stack;
-    List<int64> w_code = w_p?.e_code;
-    List<int64> w_sets = w_p?.e_sets;
-    List<int64> w_ranges = w_p?.e_ranges;
-    int64 v_width = w_m?.v_width ?? 2;
-    int64 v_size = w_data?.count() ?? 0;
-    Membership w_check = w_m?.e_check;
-    int64 v_half = (w_code?.count() ?? 0) / v_instructionWidth * (v_width + 1);
-    int64 v_base = 0;
-    int64 v_count = 0;
-    int64 v_pos = v_from;
-    int64 v_epoch = w_m?.v_epoch ?? 0;
-    int64 v_visits = w_m?.v_visits ?? 0;
-    int64 v_classes = w_m?.v_classes ?? 0;
-    int64 v_work = w_m?.v_work ?? 0;
-    bool v_found = false;
-    while (v_pos <= v_size) {
+bool _search(weak Machine mView, weak Program pView, int64 from) {
+    weak List<int64> dataView = mView?.data;
+    weak List<int64> seenView = mView?.seenChild;
+    weak List<int64> seeds = mView?.seedsChild;
+    weak List<int64> cur = mView?.currentChild;
+    weak List<int64> bestView = mView?.best;
+    weak List<int64> stackView = mView?.stackChild;
+    weak List<int64> code = pView?.codeChild;
+    weak List<int64> setsView = pView?.setsChild;
+    weak List<int64> rangesView = pView?.ranges;
+    int64 widthValue = mView?.widthValue ?? 2;
+    int64 sizeValue = dataView?.count() ?? 0;
+    weak Membership checkView = mView?.checkChild;
+    int64 half = (code?.count() ?? 0) / instructionWidth * (widthValue + 1);
+    int64 baseValue = 0;
+    int64 countValue = 0;
+    int64 pos = from;
+    int64 epochValue = mView?.epochValue ?? 0;
+    int64 visits = mView?.visits ?? 0;
+    int64 classes = mView?.classes ?? 0;
+    int64 workValue = mView?.workValue ?? 0;
+    bool found = false;
+    while (pos <= sizeValue) {
         // The operation budget bounds the number of epochs well below int64.
-        v_epoch = v_epoch + 1;
-        int64 v_next = v_half - v_base;
-        int64 v_write = v_next;
-        int64 v_c = -1;
-        if (v_pos < v_size) { v_c = w_data?.[v_pos] ?? -1; }
-        int64 v_index = 0;
-        bool v_cut = false;
-        while (v_index <= v_count && !v_cut) {
-            int64 v_pc = -1;
-            if (v_index < v_count) {
-                int64 v_seed = v_base + v_index * (v_width + 1);
-                v_pc = w_seeds?.[v_seed] ?? -1;
-                _copySlots(w_cur, 0, w_seeds, v_seed + 1, v_width);
+        epochValue = epochValue + 1;
+        int64 nextValue = half - baseValue;
+        int64 write = nextValue;
+        int64 cValue = -1;
+        if (pos < sizeValue) { cValue = dataView?.[pos] ?? -1; }
+        int64 indexValue = 0;
+        bool cut = false;
+        while (indexValue <= countValue && !cut) {
+            int64 pcValue = -1;
+            if (indexValue < countValue) {
+                int64 seedValue = baseValue + indexValue * (widthValue + 1);
+                pcValue = seeds?.[seedValue] ?? -1;
+                _copySlots(cur, 0, seeds, seedValue + 1, widthValue);
             } else {
-                if (v_found) { break; }
-                v_pc = w_p?.v_start ?? -1;
-                w_cur?.[0] = v_pos;
-                int64 v_j = 1;
-                while (v_j < v_width) {
-                    w_cur?.[v_j] = -1;
-                    v_j = v_j + 1;
+                if (found) { break; }
+                pcValue = pView?.startValue ?? -1;
+                cur?.[0] = pos;
+                int64 j = 1;
+                while (j < widthValue) {
+                    cur?.[j] = -1;
+                    j = j + 1;
                 }
             }
-            v_work = v_work + v_width;
-            if (v_work > 64000000) { throw LimitError("work", v_pos); }
-            v_index = v_index + 1;
-            int64 v_depth = 0;
-            while (v_pc >= 0 || v_depth > 0) {
-                if (v_pc < 0) {
-                    v_depth = v_depth - 1;
-                    v_pc = w_stack?.[3 * v_depth] ?? throw PatternError("stack", v_pos);
-                    if (v_pc < 0) {
-                        int64 v_undo = w_stack?.[3 * v_depth + 1] ?? -1;
-                        w_cur?.[v_undo] = w_stack?.[3 * v_depth + 2] ?? -1;
+            workValue = workValue + widthValue;
+            if (workValue > 64000000) { throw LimitError("work", pos); }
+            indexValue = indexValue + 1;
+            int64 depthValue = 0;
+            while (pcValue >= 0 || depthValue > 0) {
+                if (pcValue < 0) {
+                    depthValue = depthValue - 1;
+                    pcValue = stackView?.[3 * depthValue] ?? throw PatternError("stack", pos);
+                    if (pcValue < 0) {
+                        int64 undoValue = stackView?.[3 * depthValue + 1] ?? -1;
+                        cur?.[undoValue] = stackView?.[3 * depthValue + 2] ?? -1;
                     }
                     continue;
                 }
-                if (w_seen?.[v_pc] == v_epoch) { v_pc = -1; continue; }
-                w_seen?.[v_pc] = v_epoch;
-                v_visits = v_visits + 1;
-                v_work = v_work + 1;
-                int64 v_at = v_pc * v_instructionWidth;
-                int64 v_op = w_code?.[v_at] ?? throw PatternError("instruction", v_pos);
-                int64 v_arg = w_code?.[v_at + 1] ?? -1;
-                v_pc = w_code?.[v_at + 2] ?? -1;
-                if (v_op == 0) {
-                    _copySlots(w_best, 0, w_cur, 0, v_width);
-                    w_best?.[1] = v_pos;
-                    v_work = v_work + v_width;
-                    v_found = true;
-                    v_cut = true;
-                } else if (v_op == 5) {
-                    w_stack?.[3 * v_depth] = w_code?.[v_at + 3] ?? -1;
-                    v_depth = v_depth + 1;
-                } else if (v_op == 6) {
-                    if (v_pos != 0) { v_pc = -1; }
-                } else if (v_op == 7) {
-                    if (v_pos != v_size) { v_pc = -1; }
-                } else if (v_op == 8) {
-                    int64 v_slot = v_arg;
-                    if (v_slot < v_width) {
-                        w_stack?.[3 * v_depth] = -1;
-                        w_stack?.[3 * v_depth + 1] = v_slot;
-                        w_stack?.[3 * v_depth + 2] = w_cur?.[v_slot] ?? -1;
-                        v_depth = v_depth + 1;
-                        w_cur?.[v_slot] = v_pos;
+                if ((seenView?.[pcValue] ?? throw PatternError("expired", -1)) == epochValue) { pcValue = -1; continue; }
+                seenView?.[pcValue] = epochValue;
+                visits = visits + 1;
+                workValue = workValue + 1;
+                int64 atValue = pcValue * instructionWidth;
+                int64 opValue = code?.[atValue] ?? throw PatternError("instruction", pos);
+                int64 argValue = code?.[atValue + 1] ?? -1;
+                pcValue = code?.[atValue + 2] ?? -1;
+                if (opValue == 0) {
+                    _copySlots(bestView, 0, cur, 0, widthValue);
+                    bestView?.[1] = pos;
+                    workValue = workValue + widthValue;
+                    found = true;
+                    cut = true;
+                } else if (opValue == 5) {
+                    stackView?.[3 * depthValue] = code?.[atValue + 3] ?? -1;
+                    depthValue = depthValue + 1;
+                } else if (opValue == 6) {
+                    if (pos != 0) { pcValue = -1; }
+                } else if (opValue == 7) {
+                    if (pos != sizeValue) { pcValue = -1; }
+                } else if (opValue == 8) {
+                    int64 slotValue = argValue;
+                    if (slotValue < widthValue) {
+                        stackView?.[3 * depthValue] = -1;
+                        stackView?.[3 * depthValue + 1] = slotValue;
+                        stackView?.[3 * depthValue + 2] = cur?.[slotValue] ?? -1;
+                        depthValue = depthValue + 1;
+                        cur?.[slotValue] = pos;
                     }
-                } else if (v_op != 4) {
-                    bool v_take = false;
-                    if (v_c >= 0) {
-                        if (v_op == 1) { v_take = v_c == v_arg; }
-                        else if (v_op == 2) { v_take = v_c != 10; }
+                } else if (opValue != 4) {
+                    bool take = false;
+                    if (cValue >= 0) {
+                        if (opValue == 1) { take = cValue == argValue; }
+                        else if (opValue == 2) { take = cValue != 10; }
                         else {
-                            v_take = _inSet(w_ranges, w_sets, v_arg, v_c, w_check);
-                            int64 v_probes = w_check?.v_probes ?? 0;
-                            v_classes = v_classes + v_probes;
-                            v_work = v_work + v_probes;
+                            take = _inSet(rangesView, setsView, argValue, cValue, checkView);
+                            int64 probes = checkView?.probes ?? 0;
+                            classes = classes + probes;
+                            workValue = workValue + probes;
                         }
                     }
-                    if (v_take) {
-                        w_seeds?.[v_write] = v_pc;
-                        _copySlots(w_seeds, v_write + 1, w_cur, 0, v_width);
-                        v_write = v_write + v_width + 1;
-                        v_work = v_work + v_width;
+                    if (take) {
+                        seeds?.[write] = pcValue;
+                        _copySlots(seeds, write + 1, cur, 0, widthValue);
+                        write = write + widthValue + 1;
+                        workValue = workValue + widthValue;
                     }
-                    v_pc = -1;
+                    pcValue = -1;
                 }
-                if (v_work > 64000000) { throw LimitError("work", v_pos); }
-                if (v_cut) { break; }
+                if (workValue > 64000000) { throw LimitError("work", pos); }
+                if (cut) { break; }
             }
         }
-        v_count = (v_write - v_next) / (v_width + 1);
-        if (v_count == 0 && v_found) { break; }
-        v_base = v_next;
-        v_pos = v_pos + 1;
+        countValue = (write - nextValue) / (widthValue + 1);
+        if (countValue == 0 && found) { break; }
+        baseValue = nextValue;
+        pos = pos + 1;
     }
-    w_m?.v_epoch = v_epoch;
-    w_m?.v_work = v_work;
-    w_m?.v_classes = v_classes;
-    w_m?.v_visits = v_visits;
-    return v_found;
+    mView?.epochValue = epochValue;
+    mView?.workValue = workValue;
+    mView?.classes = classes;
+    mView?.visits = visits;
+    return found;
 }
 
 // A zero-width hit consumes no output. Only the next search position moves.
-bool _advance(Machine w_m, Program w_p) {
-    int64 v_resume = w_m?.v_resume ?? 0;
-    if (v_resume > (w_m?.e_data?.count() ?? 0) || !_search(w_m, w_p, v_resume)) {
+bool _advance(weak Machine mView, weak Program pView) {
+    int64 resume = mView?.resume ?? 0;
+    if (resume > (mView?.data?.count() ?? 0) || !_search(mView, pView, resume)) {
         return false;
     }
-    int64 v_next = w_m?.e_best?.[1] ?? throw PatternError("missing match", v_resume);
-    if (v_next == w_m?.e_best?.[0]) { v_next = v_next + 1; }
-    w_m?.v_resume = v_next;
+    int64 nextValue = mView?.best?.[1] ?? throw PatternError("missing match", resume);
+    if (nextValue == (mView?.best?.[0] ?? throw PatternError("expired", -1))) { nextValue = nextValue + 1; }
+    mView?.resume = nextValue;
     return true;
 }
 
 // Anchored Boolean execution needs no capture history or random input access.
 // One epoch per scalar admits each pc once, bounding both queues and the
 // delayed split stack by program length. Charge the original two-slot work.
-bool _full(Program w_p, const NativeBuffer w_input) {
-    List<int64> w_code = w_p?.e_code;
-    List<int64> w_sets = w_p?.e_sets;
-    List<int64> w_ranges = w_p?.e_ranges;
-    int64 v_n = (w_code?.count() ?? throw PatternError("expired", -1)) / v_instructionWidth;
-    Membership s_check = new Membership();
-    Membership w_check = s_check;
-    List<int64> s_cells = new List<int64>();
-    List<int64> w_ref_cells = s_cells;
-    _fill(w_ref_cells, 4 * v_n);
-    int64 v_base = v_n;
-    s_cells[v_base] = w_p?.v_start ?? -1;
-    int64 v_count = 1;
-    int64 v_pos = 0;
-    int64 v_byte = 0;
-    int64 v_work = 0;
-    while (v_count > 0) {
-        bool v_end = v_byte == w_input.count();
-        int64 v_c = -1;
-        if (!v_end) {
-            v_c = _readScalar(w_input, v_byte);
-            v_byte = v_byte + _scalarWidth(v_c);
+bool _full(weak Program pView, const weak NativeBuffer inputView) {
+    weak List<int64> code = pView?.codeChild;
+    weak List<int64> setsView = pView?.setsChild;
+    weak List<int64> rangesView = pView?.ranges;
+    int64 nValue = (code?.count() ?? throw PatternError("expired", -1)) / instructionWidth;
+    own Membership check = new Membership();
+    weak Membership checkView = &check;
+    own List<int64> cells = new List<int64>();
+    weak List<int64> ref_cells = &cells;
+    _fill(ref_cells, 4 * nValue);
+    int64 baseValue = nValue;
+    cells[baseValue] = pView?.startValue ?? -1;
+    int64 countValue = 1;
+    int64 pos = 0;
+    int64 byteValue = 0;
+    int64 workValue = 0;
+    while (countValue > 0) {
+        bool endValue = byteValue == inputView.count();
+        int64 cValue = -1;
+        if (!endValue) {
+            cValue = _readScalar(inputView, byteValue);
+            byteValue = byteValue + _scalarWidth(cValue);
         }
-        int64 v_next = 3 * v_n - v_base;
-        int64 v_write = v_next;
-        int64 v_index = 0;
-        while (v_index < v_count) {
-            int64 v_pc = s_cells[v_base + v_index];
-            v_work = v_work + 2;
-            if (v_work > 64000000) { throw LimitError("work", v_pos); }
-            v_index = v_index + 1;
-            int64 v_depth = 0;
-            while (v_pc >= 0 || v_depth > 0) {
-                if (v_pc < 0) {
-                    v_depth = v_depth - 1;
-                    v_pc = s_cells[3 * v_n + v_depth];
+        int64 nextValue = 3 * nValue - baseValue;
+        int64 write = nextValue;
+        int64 indexValue = 0;
+        while (indexValue < countValue) {
+            int64 pcValue = cells[baseValue + indexValue];
+            workValue = workValue + 2;
+            if (workValue > 64000000) { throw LimitError("work", pos); }
+            indexValue = indexValue + 1;
+            int64 depthValue = 0;
+            while (pcValue >= 0 || depthValue > 0) {
+                if (pcValue < 0) {
+                    depthValue = depthValue - 1;
+                    pcValue = cells[3 * nValue + depthValue];
                 }
-                if (s_cells[v_pc] == v_pos + 1) { v_pc = -1; continue; }
-                s_cells[v_pc] = v_pos + 1;
-                v_work = v_work + 1;
-                int64 v_at = v_pc * v_instructionWidth;
-                int64 v_op = w_code?.[v_at] ?? throw PatternError("instruction", v_pos);
-                int64 v_arg = w_code?.[v_at + 1] ?? -1;
-                v_pc = w_code?.[v_at + 2] ?? -1;
-                if (v_op == 0) {
-                    if (v_end) {
-                        if (v_work + 2 > 64000000) { throw LimitError("work", v_pos); }
+                if (cells[pcValue] == pos + 1) { pcValue = -1; continue; }
+                cells[pcValue] = pos + 1;
+                workValue = workValue + 1;
+                int64 atValue = pcValue * instructionWidth;
+                int64 opValue = code?.[atValue] ?? throw PatternError("instruction", pos);
+                int64 argValue = code?.[atValue + 1] ?? -1;
+                pcValue = code?.[atValue + 2] ?? -1;
+                if (opValue == 0) {
+                    if (endValue) {
+                        if (workValue + 2 > 64000000) { throw LimitError("work", pos); }
                         return true;
                     }
-                    v_pc = -1;
-                } else if (v_op == 5) {
-                    s_cells[3 * v_n + v_depth] = w_code?.[v_at + 3] ?? -1;
-                    v_depth = v_depth + 1;
-                } else if (v_op == 6) {
-                    if (v_pos != 0) { v_pc = -1; }
-                } else if (v_op == 7) {
-                    if (!v_end) { v_pc = -1; }
-                } else if (v_op != 8 && v_op != 4) {
-                    bool v_take = false;
-                    if (v_c >= 0) {
-                        if (v_op == 1) { v_take = v_c == v_arg; }
-                        else if (v_op == 2) { v_take = v_c != 10; }
+                    pcValue = -1;
+                } else if (opValue == 5) {
+                    cells[3 * nValue + depthValue] = code?.[atValue + 3] ?? -1;
+                    depthValue = depthValue + 1;
+                } else if (opValue == 6) {
+                    if (pos != 0) { pcValue = -1; }
+                } else if (opValue == 7) {
+                    if (!endValue) { pcValue = -1; }
+                } else if (opValue != 8 && opValue != 4) {
+                    bool take = false;
+                    if (cValue >= 0) {
+                        if (opValue == 1) { take = cValue == argValue; }
+                        else if (opValue == 2) { take = cValue != 10; }
                         else {
-                            v_take = _inSet(w_ranges, w_sets, v_arg, v_c, w_check);
-                            int64 v_probes = w_check?.v_probes ?? 0;
-                            v_work = v_work + v_probes;
+                            take = _inSet(rangesView, setsView, argValue, cValue, checkView);
+                            int64 probes = checkView?.probes ?? 0;
+                            workValue = workValue + probes;
                         }
                     }
-                    if (v_take) {
-                        s_cells[v_write] = v_pc;
-                        v_write = v_write + 1;
-                        v_work = v_work + 2;
+                    if (take) {
+                        cells[write] = pcValue;
+                        write = write + 1;
+                        workValue = workValue + 2;
                     }
-                    v_pc = -1;
+                    pcValue = -1;
                 }
-                if (v_work > 64000000) { throw LimitError("work", v_pos); }
+                if (workValue > 64000000) { throw LimitError("work", pos); }
             }
         }
-        v_count = v_write - v_next;
-        v_base = v_next;
-        v_pos = v_pos + 1;
+        countValue = write - nextValue;
+        baseValue = nextValue;
+        pos = pos + 1;
     }
     return false;
 }

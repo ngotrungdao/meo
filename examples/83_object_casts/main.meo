@@ -6,58 +6,58 @@ class Dog extends Animal implements Named {
     string name() { return "Rex"; }
 }
 class Cat extends Animal {}
-class Kennel { Dog e_dog; }
+class Kennel { embed Dog dog = new Dog(); }
 
-string describe(Animal w_animal) {
-    if (w_animal is Dog) {
-        return w_animal?.name() ?? "expired";
+string describe(weak Animal animal) {
+    if (animal is Dog) {
+        return animal?.name() ?? "expired";
     }
     return "not a dog";
 }
 
-void removeDog(Kennel w_kennel) {
-    w_kennel?.e_dog = null;
+void replaceDog(weak Kennel kennelView) {
+    kennelView?.dog = new Dog();
 }
 
 void main() {
-    Dog s_dog = new Dog();
-    Dog w_ref_dog = s_dog;
-    Animal w_animal = s_dog;
-    if (w_animal is Dog) {
-        print(`Smart local: ${w_animal?.name() ?? "expired"}`);
+    own Dog dogOwner = new Dog();
+    weak Dog ref_dog = &dogOwner;
+    weak Animal animal = &dogOwner;
+    if (animal is Dog) {
+        print(`Smart local: ${animal?.name() ?? "expired"}`);
     }
-    print(`Smart parameter: ${describe(w_ref_dog)}`);
+    print(`Smart parameter: ${describe(ref_dog)}`);
 
-    Dog w_dog = w_animal as? Dog;
-    print(`Explicit cast: ${w_dog?.name() ?? "not a dog"}`);
+    weak Dog dogView = animal as? Dog;
+    print(`Explicit cast: ${dogView?.name() ?? "not a dog"}`);
 
-    Named w_named = w_animal as Named;
-    print(`Interface: ${w_named?.name() ?? "expired"}`);
+    weak Named named = animal as Named;
+    print(`Interface: ${named?.name() ?? "expired"}`);
 
-    Cat w_cat = w_animal as? Cat;
-    print(w_cat == null);
+    weak Cat catView = animal as? Cat;
+    print(catView == null);
     try {
-        Cat w_required = w_animal as Cat;
-    } catch (InvalidCastException v_error) {
+        weak Cat requiredValue = animal as Cat;
+    } catch (InvalidCastException error) {
         print("Invalid cast");
     }
 
-    Kennel s_kennel = new Kennel();
-    Kennel w_ref_kennel = s_kennel;
-    s_kennel.e_dog = new Dog();
-    Animal w_pet = s_kennel.e_dog;
-    if (w_pet is Dog) {
-        removeDog(w_ref_kennel);
-        print(`After removal: ${w_pet?.name() ?? "expired"}`);
+    own Kennel kennel = new Kennel();
+    weak Kennel ref_kennel = &kennel;
+    kennel.dog = new Dog();
+    weak Animal pet = &kennel.dog;
+    if (pet is Dog) {
+        replaceDog(ref_kennel);
+        print(`After replacement: ${pet?.name() ?? "expired"}`);
     }
 
-    Cat s_cat = new Cat();
-    Cat w_ref_cat = s_cat;
-    if (w_animal is Dog) {
-        w_animal = s_cat;
-        if (w_animal is Cat) {
+    own Cat cat = new Cat();
+    weak Cat ref_cat = &cat;
+    if (animal is Dog) {
+        animal = &cat;
+        if (animal is Cat) {
             print("Retested: cat");
         }
     }
-    print(`Cat: ${describe(w_ref_cat)}`);
+    print(`Cat: ${describe(ref_cat)}`);
 }

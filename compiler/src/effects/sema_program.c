@@ -78,9 +78,9 @@ static const char *program_expression_kind(ExpressionKind kind) {
     static const char *names[] = {
         "LITERAL", "VARIABLE", "CALL", "NEGATE", "BINARY", "FIELD", "NEW_OBJECT", "INDEX",
         "METHOD", "SWITCH_EXPRESSION", "LAMBDA", "CAST", "TYPE_TEST", "TRANSFER", "AWAIT",
-        "LOGICAL_NOT"
+        "LOGICAL_NOT", "PROJECT_WEAK"
     };
-    return kind >= LITERAL && kind <= LOGICAL_NOT ? names[kind] : "UNKNOWN";
+    return kind >= LITERAL && kind <= PROJECT_WEAK ? names[kind] : "UNKNOWN";
 }
 
 static const char *program_conversion(NativeConversion conversion) {
@@ -273,7 +273,7 @@ static void program_dump_expression(Expression *expression, unsigned depth, Prog
     case FIELD:
         program_dump_expression(expression->left, depth + 1, lambdas);
         break;
-    case NEGATE: case LOGICAL_NOT: case CAST: case TYPE_TEST: case TRANSFER: case AWAIT:
+    case NEGATE: case LOGICAL_NOT: case CAST: case PROJECT_WEAK: case TYPE_TEST: case TRANSFER: case AWAIT:
         program_dump_expression(expression->left, depth + 1, lambdas);
         break;
     default:

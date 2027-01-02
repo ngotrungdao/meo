@@ -2,116 +2,116 @@ module bindtool;
 import std.json;
 import std.text;
 
-string queuePart(string v_group,string v_key,bool v_multi) {
-    if (v_multi && (v_key == "OWNER_DROP" || v_key == "OWNER_START" || v_key == "PUBLISH" || v_key == "STOP" ||
-        v_key == "STATE" || v_key == "ROUTING" || v_key == "SERIAL_LIMIT" || v_key == "TURN" || v_key == "BYTE_ACCESS" ||
-        v_key == "CONTROL")) { return eventFragment("event_registry",v_key); }
-    return eventFragment(v_group,v_key);
+string queuePart(string groupValue,string keyValue,bool multi) {
+    if (multi && (keyValue == "OWNER_DROP" || keyValue == "OWNER_START" || keyValue == "PUBLISH" || keyValue == "STOP" ||
+        keyValue == "STATE" || keyValue == "ROUTING" || keyValue == "SERIAL_LIMIT" || keyValue == "TURN" || keyValue == "BYTE_ACCESS" ||
+        keyValue == "CONTROL")) { return eventFragment("event_registry",keyValue); }
+    return eventFragment(groupValue,keyValue);
 }
 
 // Called only with a validated layout. Keep template tokens separate from provider data.
-string queueTemplate(json.Document w_doc,json.Node w_spec,string v_prefix,List<embed Option> w_tokens) {
-    bool v_multi = part(w_doc,w_spec,"version") == "3";
-    bool v_merge = part(w_doc,w_spec,"coalesce") != "\"none\"";
-    string v_fifo = "";
-    string v_session = "";
-    if (!v_multi && part(w_doc,w_spec,"version") != "2") {
-        v_fifo = eventFragment("event_fifo","queue");
-        w_tokens?.add(new Option("RESERVE","atomic_exchange(&" + v_prefix + "reserved, 1)"));
-        w_tokens?.add(new Option("QUEUE_INIT","        atomic_init(&ch->prepared, 0);\n        atomic_init(&ch->published, 0);\n        atomic_init(&ch->consumed, 0);\n        ch->subscription = ++" + v_prefix + "serial;"));
+string queueTemplate(weak json.Document doc,weak json.Node spec,string prefixValue,weak List<embed Option> tokensView) {
+    bool multi = part(doc,spec,"version") == "3";
+    bool mergeValue = part(doc,spec,"coalesce") != "\"none\"";
+    string fifo = "";
+    string sessionValue = "";
+    if (!multi && part(doc,spec,"version") != "2") {
+        fifo = eventFragment("event_fifo","queue");
+        tokensView?.add(new Option("RESERVE","atomic_exchange(&" + prefixValue + "reserved, 1)"));
+        tokensView?.add(new Option("QUEUE_INIT","        atomic_init(&ch->prepared, 0);\n        atomic_init(&ch->published, 0);\n        atomic_init(&ch->consumed, 0);\n        ch->subscription = ++" + prefixValue + "serial;"));
     } else {
-        string v_fields = "";
-        if (v_multi) {
-            v_fields = "    uint32_t session, sequence;\n    int claimed;\n";
-            v_session = "        ch->session = record->issued;\n";
-            w_tokens?.add(new Option("REGISTRATIONS",part(w_doc,w_spec,"registrations")));
-            w_tokens?.add(new Option("TICKET_EXHAUSTED","ch->sequence == UINT32_MAX"));
-            w_tokens?.add(new Option("NEXT_TICKET","((int64_t)ch->session << 32) | ++ch->sequence"));
+        string fieldsValue = "";
+        if (multi) {
+            fieldsValue = "    uint32_t session, sequence;\n    int claimed;\n";
+            sessionValue = "        ch->session = record->issued;\n";
+            tokensView?.add(new Option("REGISTRATIONS",part(doc,spec,"registrations")));
+            tokensView?.add(new Option("TICKET_EXHAUSTED","ch->sequence == UINT32_MAX"));
+            tokensView?.add(new Option("NEXT_TICKET","((int64_t)ch->session << 32) | ++ch->sequence"));
         } else {
-            w_tokens?.add(new Option("TICKET_EXHAUSTED",v_prefix + "last_ticket == INT64_MAX"));
-            w_tokens?.add(new Option("NEXT_TICKET","++" + v_prefix + "last_ticket"));
+            tokensView?.add(new Option("TICKET_EXHAUSTED",prefixValue + "last_ticket == INT64_MAX"));
+            tokensView?.add(new Option("NEXT_TICKET","++" + prefixValue + "last_ticket"));
         }
-        v_fifo = eventFragment("event_queue","queue") + queuePart("event_queue","STATE",v_multi) +
-            eventFragment("event_queue","POST") + queuePart("event_queue","ROUTING",v_multi) +
-            eventFragment("event_queue","TAKE") + queuePart("event_queue","SERIAL_LIMIT",v_multi) +
-            eventFragment("event_queue","VALIDATION") + queuePart("event_queue","TURN",v_multi) + eventFragment("event_queue","RETURN");
-        v_fifo = v_fifo.replaceAll("OWNER_FIELDS\n",v_fields);
-        List<weak json.Node> s_fields = new List<weak json.Node>();
-        List<weak json.Node> w_fields = s_fields;
-        itemsOf(w_doc,field(w_doc,w_spec,"identity"),w_fields);
-        int64 v_keys = s_fields.count();
-        itemsOf(w_doc,field(w_doc,w_spec,"fields"),w_fields);
-        List<string> s_copy = new List<string>();
-        List<string> s_diff = new List<string>();
-        string v_compare = "";
-        string v_merged = "0";
-        string v_storage = "";
-        string v_bad = "0";
-        string v_copy = "";
-        string v_test = "";
-        string v_byte = "";
-        int64 v_size = 0;
-        int64 v_copies = 1;
-        if (v_merge) {
-            json.Node w_rule = field(w_doc,w_spec,"coalesce");
-            v_compare = textField(w_doc,w_rule,"field");
-            w_tokens?.add(new Option("STATE_FIELD",v_compare));
-            w_tokens?.add(new Option("STATE_VALUE",part(w_doc,w_rule,"equals")));
-            v_merged = v_prefix + "merge(ch, notice)";
-            v_copies = 2;
+        fifo = eventFragment("event_queue","queue") + queuePart("event_queue","STATE",multi) +
+            eventFragment("event_queue","POST") + queuePart("event_queue","ROUTING",multi) +
+            eventFragment("event_queue","TAKE") + queuePart("event_queue","SERIAL_LIMIT",multi) +
+            eventFragment("event_queue","VALIDATION") + queuePart("event_queue","TURN",multi) + eventFragment("event_queue","RETURN");
+        fifo = fifo.replaceAll("OWNER_FIELDS\n",fieldsValue);
+        own List<weak json.Node> fieldsOwner = new List<weak json.Node>();
+        weak List<weak json.Node> fieldsView = &fieldsOwner;
+        itemsOf(doc,field(doc,spec,"identity"),fieldsView);
+        int64 keysValue = fieldsOwner.count();
+        itemsOf(doc,field(doc,spec,"fields"),fieldsView);
+        own List<string> copyOwner = new List<string>();
+        own List<string> diffOwner = new List<string>();
+        string compare = "";
+        string merged = "0";
+        string storageValue = "";
+        string badValue = "0";
+        string copyValue = "";
+        string test = "";
+        string byteValue = "";
+        int64 sizeValue = 0;
+        int64 copies = 1;
+        if (mergeValue) {
+            weak json.Node ruleView = field(doc,spec,"coalesce");
+            compare = textField(doc,ruleView,"field");
+            tokensView?.add(new Option("STATE_FIELD",compare));
+            tokensView?.add(new Option("STATE_VALUE",part(doc,ruleView,"equals")));
+            merged = prefixValue + "merge(ch, notice)";
+            copies = 2;
         }
-        for (json.Node w_field in s_fields) {
-            string v_name = w_doc?.value(w_field) ?? "";
-            int64 v_i = s_copy.count();
-            if (w_doc?.kind(w_field) != json.Kind.Text) {
-                v_name = textField(w_doc,w_field,"name");
-                string v_kind = textField(w_doc,w_field,"type");
-                if (v_kind == "utf8" || v_kind == "bytes") {
-                    string v_data = "notice->" + v_name;
-                    v_name = textField(w_doc,w_field,"length");
-                    string v_length = "notice->" + v_name;
-                    v_size = positiveSetting(w_doc,w_field,"max_bytes",4096);
-                    v_bad = v_length + " < 0 || " + v_length + " > " + v_size.toString() + " || (" + v_length + " && !" + v_data + ")";
-                    if (v_kind == "utf8") {
-                        v_bad = v_bad + " || !" + v_prefix + "utf8((const unsigned char *)" + v_data + ", " + v_length + ")";
-                        v_test = eventFragment("event_queue","PAYLOAD_CHECK");
+        for (weak json.Node fieldView in fieldsOwner) {
+            string nameValue = doc?.value(fieldView) ?? "";
+            int64 iValue = copyOwner.count();
+            if ((doc?.kind(fieldView) ?? throw ReviewError("expired input")) != json.Kind.Text) {
+                nameValue = textField(doc,fieldView,"name");
+                string kindValue = textField(doc,fieldView,"type");
+                if (kindValue == "utf8" || kindValue == "bytes") {
+                    string dataValue = "notice->" + nameValue;
+                    nameValue = textField(doc,fieldView,"length");
+                    string lengthValue = "notice->" + nameValue;
+                    sizeValue = positiveSetting(doc,fieldView,"max_bytes",4096);
+                    badValue = lengthValue + " < 0 || " + lengthValue + " > " + sizeValue.toString() + " || (" + lengthValue + " && !" + dataValue + ")";
+                    if (kindValue == "utf8") {
+                        badValue = badValue + " || !" + prefixValue + "utf8((const unsigned char *)" + dataValue + ", " + lengthValue + ")";
+                        test = eventFragment("event_queue","PAYLOAD_CHECK");
                     }
-                    v_byte = queuePart("event_queue","BYTE_ACCESS",v_multi);
-                    v_storage = "unsigned char bytes[" + v_size.toString() + "];";
-                    v_copy = "if (" + v_length + ") memcpy(dst->bytes, " + v_data + ", (size_t)" + v_length + ");";
-                    w_tokens?.add(new Option("LENGTH_INDEX",v_i.toString()));
+                    byteValue = queuePart("event_queue","BYTE_ACCESS",multi);
+                    storageValue = "unsigned char bytes[" + sizeValue.toString() + "];";
+                    copyValue = "if (" + lengthValue + ") memcpy(dst->bytes, " + dataValue + ", (size_t)" + lengthValue + ");";
+                    tokensView?.add(new Option("LENGTH_INDEX",iValue.toString()));
                 }
             }
-            s_copy.add("dst->values[" + v_i.toString() + "] = notice->" + v_name + ";");
-            if (v_i < v_keys || v_name == v_compare) { s_diff.add("prior->values[" + v_i.toString() + "] != notice->" + v_name); }
+            copyOwner.add("dst->values[" + iValue.toString() + "] = notice->" + nameValue + ";");
+            if (iValue < keysValue || nameValue == compare) { diffOwner.add("prior->values[" + iValue.toString() + "] != notice->" + nameValue); }
         }
-        int64 v_capacity = positiveSetting(w_doc,w_spec,"capacity",1024);
-        int64 v_snapshot = 8*(s_copy.count()+(v_size+7)/8);
-        int64 v_charge = 80+v_snapshot+(16+v_snapshot*v_copies)*v_capacity;
-        if (v_multi) { v_charge = v_charge+16; }
-        w_tokens?.add(new Option("CHANNEL_BYTES",v_charge.toString()));
-        w_tokens?.add(new Option("CAPACITY",v_capacity.toString()));
-        w_tokens?.add(new Option("BYTE_BUDGET",part(w_doc,w_spec,"byte_budget")));
-        w_tokens?.add(new Option("COPY_COUNT",v_copies.toString()));
-        w_tokens?.add(new Option("RESERVE",v_prefix + "busy()"));
-        w_tokens?.add(new Option("QUEUE_INIT","        atomic_init(&ch->count, 0);\n        atomic_init(&ch->ready, 0);\n        for (unsigned i = 0; i < " + v_capacity.toString() + "; ++i) atomic_init(&ch->slots[i].selected, 0);"));
-        w_tokens?.add(new Option("PAYLOAD_STORAGE",v_storage));
-        w_tokens?.add(new Option("COPY_PAYLOAD",v_copy));
-        w_tokens?.add(new Option("BAD_PAYLOAD",v_bad));
-        w_tokens?.add(new Option("MERGED",v_merged));
-        w_tokens?.add(new Option("COPY_VALUES",s_copy.join("\n    ")));
-        string v_function = "";
-        if (v_merge) {
-            w_tokens?.add(new Option("STATE_DIFFERS",s_diff.join(" || ")));
-            v_function = eventFragment("event_queue","MERGE_FUNCTION");
+        int64 capacityValue = positiveSetting(doc,spec,"capacity",1024);
+        int64 snapshotValue = 8*(copyOwner.count()+(sizeValue+7)/8);
+        int64 charge = 80+snapshotValue+(16+snapshotValue*copies)*capacityValue;
+        if (multi) { charge = charge+16; }
+        tokensView?.add(new Option("CHANNEL_BYTES",charge.toString()));
+        tokensView?.add(new Option("CAPACITY",capacityValue.toString()));
+        tokensView?.add(new Option("BYTE_BUDGET",part(doc,spec,"byte_budget")));
+        tokensView?.add(new Option("COPY_COUNT",copies.toString()));
+        tokensView?.add(new Option("RESERVE",prefixValue + "busy()"));
+        tokensView?.add(new Option("QUEUE_INIT","        atomic_init(&ch->count, 0);\n        atomic_init(&ch->ready, 0);\n        for (unsigned i = 0; i < " + capacityValue.toString() + "; ++i) atomic_init(&ch->slots[i].selected, 0);"));
+        tokensView?.add(new Option("PAYLOAD_STORAGE",storageValue));
+        tokensView?.add(new Option("COPY_PAYLOAD",copyValue));
+        tokensView?.add(new Option("BAD_PAYLOAD",badValue));
+        tokensView?.add(new Option("MERGED",merged));
+        tokensView?.add(new Option("COPY_VALUES",copyOwner.join("\n    ")));
+        string functionValue = "";
+        if (mergeValue) {
+            tokensView?.add(new Option("STATE_DIFFERS",diffOwner.join(" || ")));
+            functionValue = eventFragment("event_queue","MERGE_FUNCTION");
         }
-        v_fifo = v_fifo.replaceAll("MERGE_FUNCTION",v_function.trimRight(" \t\r\n"));
-        v_fifo = v_fifo.replaceAll("PAYLOAD_CHECK",v_test.trimRight(" \t\r\n"));
-        v_fifo = v_fifo.replaceAll("BYTE_ACCESS",v_byte.trimRight(" \t\r\n"));
+        fifo = fifo.replaceAll("MERGE_FUNCTION",functionValue.trimRight(" \t\r\n"));
+        fifo = fifo.replaceAll("PAYLOAD_CHECK",test.trimRight(" \t\r\n"));
+        fifo = fifo.replaceAll("BYTE_ACCESS",byteValue.trimRight(" \t\r\n"));
     }
-    string v_start = queuePart("event_owner","OWNER_START",v_multi) + eventFragment("event_owner","INITIALIZE") +
-        queuePart("event_owner","PUBLISH",v_multi) + eventFragment("event_owner","REVOKE") + queuePart("event_owner","STOP",v_multi);
-    v_fifo = v_fifo.replaceAll("OWNER_DROP\n",queuePart("event_owner","OWNER_DROP",v_multi));
-    v_fifo = v_fifo.replaceAll("OWNER_START\n",v_start.replaceAll("SET_SESSION\n",v_session));
-    return eventFragment("events","body").replaceAll("QUEUE_BODY\n",v_fifo) + queuePart("events","CONTROL",v_multi);
+    string startValue = queuePart("event_owner","OWNER_START",multi) + eventFragment("event_owner","INITIALIZE") +
+        queuePart("event_owner","PUBLISH",multi) + eventFragment("event_owner","REVOKE") + queuePart("event_owner","STOP",multi);
+    fifo = fifo.replaceAll("OWNER_DROP\n",queuePart("event_owner","OWNER_DROP",multi));
+    fifo = fifo.replaceAll("OWNER_START\n",startValue.replaceAll("SET_SESSION\n",sessionValue));
+    return eventFragment("events","body").replaceAll("QUEUE_BODY\n",fifo) + queuePart("events","CONTROL",multi);
 }

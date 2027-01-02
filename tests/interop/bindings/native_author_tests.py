@@ -220,7 +220,7 @@ def check(compiler, work):
     original = output.read_bytes()
     source = pkg / "src/adder/main.meo"
     put(source, source.read_text().replace(EXTERN, output.read_text() +
-        'extern "C" c_int exercise_label(cstring v_text);\n').replace(
+        'extern "C" c_int exercise_label(cstring textValue2);\n').replace(
         "return simple_add", 'if (exercise_label("temporary") != 1) { return 0; } return simple_add'))
     run(compiler, "update", cwd=app)
     run(compiler, "build", cwd=app)

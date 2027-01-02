@@ -1,6 +1,6 @@
 module generic_constraint_lib;
-public T total<T : numeric>(T v_first, T v_second) { return v_first + v_second; }
-public T copy<T : unmanaged>(T v_value) { return v_value; }
+public T total<T : numeric>(T firstValue, T secondValue) { return firstValue + secondValue; }
+public T copy<T : unmanaged>(T valueData) { return valueData; }
 public class Helper {
-    T twice<T : integer>(T v_value) { return v_value + v_value; }
+    T twice<T : integer>(T valueData) { return valueData + valueData; }
 }

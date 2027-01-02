@@ -4,76 +4,77 @@ alias Reader<T : object> = int64 Function(weak T);
 alias Consumer<T : value> = void Function(T);
 
 class Product {
-    int64 v_price;
-    constructor(int64 v_price) { this.v_price = v_price; }
+    int64 priceValue;
+    constructor(int64 priceValue) { this.priceValue = priceValue; }
 }
 class Box<T : object> {}
 
-int64 price(Product w_product) { return w_product?.v_price ?? -1; }
-int64 boxValue(Box<Product> w_box) { if (w_box == null) { return -1; } return 8; }
-string join(int64 v_number, string v_name) { return `${v_name}:${v_number}`; }
-string unchanged(string v_text) { return v_text; }
-string? keep(string? v_receipt) { return v_receipt; }
-void show(Transform<string> v_transform) {
-    print((v_transform("cake") ?? "unavailable") == "Order 42: cake");
+int64 price(weak Product product) { return product?.priceValue ?? -1; }
+int64 boxValue(weak Box<Product> boxView) { if (boxView == null) { return -1; } return 8; }
+string join(int64 numberValue, string nameValue) { return `${nameValue}:${numberValue}`; }
+string unchanged(string textValue2) { return textValue2; }
+string keep(string receiptValue) { return receiptValue; }
+void show(Transform<string> transform) {
+    print((transform("cake") ?? "unavailable") == "Order 42: cake");
 }
 
 class Labels {
-    static Transform<string> v_saved;
-    Transform<string> e_transform;
+    static Transform<string> savedValue;
+    embed Transform<string> transformChild;
+    constructor() { this.transformChild.create((string valueData) { return valueData; }); }
 
-    static string apply(Transform<string> v_transform, string v_input) {
-        return v_transform(v_input) ?? "unavailable";
+    static string apply(Transform<string> transform, string inputValue) {
+        return transform(inputValue) ?? "unavailable";
     }
 
-    static T applyGeneric<T : value>(Transform<T> v_transform, T v_input) {
-        return v_transform(v_input) ?? v_input;
+    static T applyGeneric<T : value>(Transform<T> transform, T inputValue) {
+        return transform(inputValue) ?? inputValue;
     }
 
-    static int64 inspect<T : value>(Transform<T> v_transform) { return 7; }
-    static int64 read<T : object>(Reader<T> v_reader, T w_item) {
-        return v_reader(w_item) ?? -1;
+    static int64 inspect<T : value>(Transform<T> transform) { return 7; }
+    static int64 read<T : object>(Reader<T> readerValue, weak T itemView) {
+        return readerValue(itemView) ?? -1;
     }
 
-    void install(string v_prefix) {
-        this?.e_transform.create((string v_input) { return `${v_prefix}${v_input}`; });
+    void install(string prefixValue) {
+        this?.transformChild.create((string inputValue) { return `${prefixValue}${inputValue}`; });
     }
 
-    string label(string v_input) { return this?.e_transform?.(v_input) ?? "missing"; }
+    string label(string inputValue) { return this?.transformChild?.(inputValue) ?? "missing"; }
 }
 
 void main() {
-    Labels s_labels = new Labels();
-    s_labels.install(`Item ${1}: `);
-    print(s_labels.label("tea") == "Item 1: tea");
+    own Labels labels = new Labels();
+    labels.install(`Item ${1}: `);
+    print(labels.label("tea") == "Item 1: tea");
     {
-        string v_prefix = `Order ${42}: `;
-        Transform<string> s_transform = (string v_input) { return `${v_prefix}${v_input}`; };
-        Transform<string> w_ref_transform = s_transform;
-        Transform<string> w_transform = s_transform;
-        Labels.v_saved = w_transform;
-        v_prefix = "changed";
-        print(Labels.apply(w_ref_transform, "tea") == "Order 42: tea");
-        print(Labels.applyGeneric(w_ref_transform, "coffee") == "Order 42: coffee");
-        print(Labels.inspect(w_ref_transform) == 7);
-        print(Labels.apply(Labels.v_saved, "milk") == "Order 42: milk");
-        Consumer<Transform<string>> v_show = show;
-        v_show(w_ref_transform);
+        string prefixValue = `Order ${42}: `;
+        own Transform<string> transformOwner = (string inputValue) { return `${prefixValue}${inputValue}`; };
+        weak Transform<string> ref_transform = transformOwner;
+        weak Transform<string> transformView = transformOwner;
+        Labels.savedValue = transformView;
+        prefixValue = "changed";
+        print(Labels.apply(ref_transform, "tea") == "Order 42: tea");
+        print(Labels.applyGeneric(ref_transform, "coffee") == "Order 42: coffee");
+        print(Labels.inspect(ref_transform) == 7);
+        print(Labels.apply(Labels.savedValue, "milk") == "Order 42: milk");
+        Consumer<Transform<string>> showValue = show;
+        showValue(ref_transform);
     }
-    print(Labels.apply(Labels.v_saved, "tea") == "unavailable");
+    print(Labels.apply(Labels.savedValue, "tea") == "unavailable");
     print(Labels.applyGeneric(unchanged, "named function") == "named function");
-    print(Labels.applyGeneric((string v_text) { return `lambda ${v_text}`; }, "tea") == "lambda tea");
-    Combine<int64, string> v_join = join;
-    print((v_join(12, "book") ?? "") == "book:12");
-    Transform<string?> v_keep = keep;
-    string? v_receipt = (`receipt ${123}`);
-    print(v_keep(v_receipt) == v_receipt && v_keep(null) == null);
-    Product s_product = new Product(15);
-    Product w_ref_product = s_product;
-    Reader<Product> v_price = price;
-    print((v_price(w_ref_product) ?? -1) == 15);
-    Box<Product> s_box = new Box<Product>();
-    Box<Product> w_ref_box = s_box;
-    Reader<Box<Product>> v_boxReader = boxValue;
-    print(Labels.read(v_boxReader, w_ref_box) == 8);
+    print(Labels.applyGeneric((string textValue2) { return `lambda ${textValue2}`; }, "tea") == "lambda tea");
+    Combine<int64, string> joinValue = join;
+    print((joinValue(12, "book") ?? "") == "book:12");
+    Transform<string> keepValue = keep;
+    string receiptValue = (`receipt ${123}`);
+    print((keepValue(receiptValue) ?? "") == receiptValue && (keepValue("") ?? "bad") == "");
+    own Product productOwner = new Product(15);
+    weak Product ref_product = &productOwner;
+    Reader<Product> priceValue = price;
+    print((priceValue(ref_product) ?? -1) == 15);
+    own Box<Product> boxOwner = new Box<Product>();
+    weak Box<Product> ref_box = &boxOwner;
+    Reader<Box<Product>> boxReader = boxValue;
+    print(Labels.read(boxReader, ref_box) == 8);
 }

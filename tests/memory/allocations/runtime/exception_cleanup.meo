@@ -1,17 +1,17 @@
 import std.console { print }; class Note {}
 
 exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 void main() {
-    Note w_observed;
+    weak Note observed;
     try {
-        Note s_note = new Note();
-        w_observed = s_note;
+        own Note noteOwner = new Note();
+        observed = &noteOwner;
         throw Failure(9);
-    } catch (Failure v_error) {
-        print(v_error.v_code);
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue);
     }
-    print(w_observed == null);
+    print(observed == null);
 }

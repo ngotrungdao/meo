@@ -1,16 +1,16 @@
 exception CheckFailed {}
-void check(bool v_ok) {
-    if (!v_ok) { throw CheckFailed(); }
+void check(bool okValue) {
+    if (!okValue) { throw CheckFailed(); }
 }
 
-T changed<T : integer>(T v_input, T v_new) {
-    v_input = v_new;
-    return v_input;
+T changed<T : integer>(T inputValue, T newValue) {
+    inputValue = newValue;
+    return inputValue;
 }
 
 void main() {
-    int64 v_original = 3;
-    int64 v_changed = changed(v_original, 42);
-    check(v_original == 3);
-    check(v_changed == 42);
+    int64 original = 3;
+    int64 changedValue = changed(original, 42);
+    check(original == 3);
+    check(changedValue == 42);
 }

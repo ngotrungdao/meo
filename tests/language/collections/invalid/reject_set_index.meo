@@ -1,4 +1,4 @@
 import std.console { print }; void main() {
-    Set<int64> s_values = new Set<int64>();
-    print(s_values[0]);
+    own Set<int64> valuesOwner = new Set<int64>();
+    print(valuesOwner[0]);
 }

@@ -1,19 +1,20 @@
-import std.console { print }; class Parent { Child e_child; }
+import std.console { print }; class Parent { embed Child childData = new Child(1); }
 class Child {
-    int64 v_id;
-    string v_text;
-    constructor(int64 v_id) {
-        this.v_id = v_id;
-        this.v_text = "owned" + " field";
+    int64 idValue;
+    string textValue2;
+    constructor(int64 idValue) {
+        this.idValue = idValue;
+        this.textValue2 = "owned" + " field";
     }
 }
 
 void main() {
-    Parent s_parent = new Parent();
-    s_parent.e_child = new Child(1);
-    try { s_parent.e_child = new Child(2); }
-    catch (OutOfMemoryException v_error) {
-        print(s_parent.e_child?.v_id);
-        print(s_parent.e_child?.v_text);
+    own Parent parentOwner = new Parent();
+    try { parentOwner.childData = new Child(2); }
+    catch (OutOfMemoryException errorValue) {
+        print((parentOwner.childData?.idValue) ?? throw MissingResult());
+        print((parentOwner.childData?.textValue2) ?? throw MissingResult());
     }
 }
+
+exception MissingResult {}

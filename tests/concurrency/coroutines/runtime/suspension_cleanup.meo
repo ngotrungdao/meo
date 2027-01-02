@@ -1,36 +1,36 @@
 import std.console { print }; alias Action = void Function();
 exception Failure {}
 void launch() {
-    Task<void> s_child = async { yield(); print("unexpected"); };
+    own Task<void> childOwner = async { yield(); print("unexpected"); };
 }
-void count(int64 v_left) {
-    if (v_left > 0) { count(v_left - 1); }
+void count(int64 leftValue) {
+    if (leftValue > 0) { count(leftValue - 1); }
 }
 void clean() {
     count(5);
-    int64 v_i = 0;
-    while (v_i < 1000) { v_i = v_i + 1; }
-    print(v_i);
+    int64 iValue = 0;
+    while (iValue < 1000) { iValue = iValue + 1; }
+    print(iValue);
 }
-void run(Action v_job) { v_job(); }
+void run(Action jobValue) { jobValue(); }
 void main() {
-    Task<void> s_ready = async { print("other"); yield(); };
-    Channel<int64> s_queue = new Channel<int64>(1, 8);
-    Sender<int64> v_tx = s_queue.sender();
+    own Task<void> readyOwner = async { print("other"); yield(); };
+    own Channel<int64> queue = new Channel<int64>(1, 8);
+    Sender<int64> tx = queue.sender();
     try {} finally {
-        Action v_job = clean;
+        Action jobValue = clean;
         print("begin");
-        run(v_job);
-        print(v_tx.trySend(1) == ChannelStatus.Sent);
+        run(jobValue);
+        print(tx.trySend(1) == ChannelStatus.Sent);
         print("end");
     }
-    await s_ready;
+    await readyOwner;
     try {
         try { throw Failure(); }
         finally {
-            int64 v_marker = 42;
+            int64 markerValue = 42;
             launch();
-            print(v_marker);
+            print(markerValue);
         }
-    } catch (Failure v_error) { print("caught"); }
+    } catch (Failure errorValue) { print("caught"); }
 }

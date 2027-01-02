@@ -20,15 +20,15 @@ from tests.support.test_support import (allocation_sites, build_windows_coff_arc
 
 FIXTURES = TESTS
 DECL = "import std.console { print }; " + '''
-extern "C" NativePtr open_handle(c_int v_status);
-extern "C" c_int close_handle(c_release_if_nonzero NativePtr v_handle);
-extern "C" c_owned c_int open_typed(c_int v_status);
-extern "C" const c_owned c_int open_const(c_int v_status);
-extern "C" c_int close_typed(c_release_if_nonzero c_inout c_int v_handle);
-extern "C" c_int close_const(c_release_if_nonzero c_in c_int v_handle);
+extern "C" NativePtr open_handle(c_int statusValue);
+extern "C" c_int close_handle(c_release_if_nonzero NativePtr handleValue);
+extern "C" c_owned c_int open_typed(c_int statusValue);
+extern "C" const c_owned c_int open_const(c_int statusValue);
+extern "C" c_int close_typed(c_release_if_nonzero c_inout c_int handleValue);
+extern "C" c_int close_const(c_release_if_nonzero c_in c_int handleValue);
 extern "C" c_int close_count();
-extern "C" bool take_typed(c_take_if_true c_int v_handle, bool v_take);
-extern "C" void make_typed(c_owned_out c_int v_handle);
+extern "C" bool take_typed(c_take_if_true c_int handleValue, bool take);
+extern "C" void make_typed(c_owned_out c_int handleValue);
 '''
 HEADER = '''
 void *open_handle(int);
@@ -130,33 +130,33 @@ def main():
 
         normal = DECL + '''
 void main() { unsafe {
-    NativeResource s_zero = new NativeResource(open_handle(0), close_handle);
-    int64? v_zero = s_zero.close(); print(v_zero ?? 99);
-    print(s_zero.close() == null);
-    NativeResource s_bad = new NativeResource(open_handle(-42), close_handle);
-    int64? v_bad = s_bad.close(); print(v_bad ?? 99);
-    print(s_bad.close() == null);
-    NativeResource s_closed = new NativeResource(null, close_handle);
-    print(s_closed.close() == null);
-    NativeResource s_t = new NativeResource(open_typed(23), close_typed);
-    NativeResource s_t_moved = new NativeResource(transfer s_t);
-    print(s_t_moved.close() ?? 99);
-    NativeResource s_c = new NativeResource(open_const(0), close_const);
-    NativeResource s_c_moved = new NativeResource(transfer s_c);
-    print(s_c_moved.close() ?? 99);
-    NativeResource s_min = new NativeResource(open_handle(-2147483648), close_handle);
-    print(s_min.close() ?? 99);
-    NativeResource s_max = new NativeResource(open_handle(2147483647), close_handle);
-    print(s_max.close() ?? 99);
-    NativeResource s_t2 = new NativeResource(open_typed(9), close_typed);
-    NativeView s_view = new NativeView(s_t2, 0, 1);
-    NativeResource s_t2_moved = new NativeResource(transfer s_t2);
-    print(take_typed(transfer s_t2_moved, false)); print(s_view.count());
-    print(take_typed(transfer s_t2_moved, true)); print(s_t2.close() == null);
-    make_typed(s_t2); print(s_t2.close() ?? 99);
-    NativeResource s_a = new NativeResource(open_handle(1), close_handle);
-    NativeResource s_b = new NativeResource(open_handle(2), close_handle);
-    NativeResource s_ok = new NativeResource(open_handle(0), close_handle);
+    own NativeResource zero = new NativeResource(open_handle(0), close_handle);
+    int64? zeroValue = zero.close(); print(zeroValue ?? 99);
+    print(zero.close() == null);
+    own NativeResource badOwner = new NativeResource(open_handle(-42), close_handle);
+    int64? badValue = badOwner.close(); print(badValue ?? 99);
+    print(badOwner.close() == null);
+    own NativeResource closedOwner = new NativeResource(null, close_handle);
+    print(closedOwner.close() == null);
+    own NativeResource t = new NativeResource(open_typed(23), close_typed);
+    own NativeResource t_moved = new NativeResource(transfer t);
+    print(t_moved.close() ?? 99);
+    own NativeResource cOwner = new NativeResource(open_const(0), close_const);
+    own NativeResource c_moved = new NativeResource(transfer cOwner);
+    print(c_moved.close() ?? 99);
+    own NativeResource minOwner = new NativeResource(open_handle(-2147483648), close_handle);
+    print(minOwner.close() ?? 99);
+    own NativeResource maxOwner = new NativeResource(open_handle(2147483647), close_handle);
+    print(maxOwner.close() ?? 99);
+    own NativeResource t2 = new NativeResource(open_typed(9), close_typed);
+    own NativeView viewOwner = new NativeView(t2, 0, 1);
+    own NativeResource t2_moved = new NativeResource(transfer t2);
+    print(take_typed(transfer t2_moved, false)); print(viewOwner.count());
+    print(take_typed(transfer t2_moved, true)); print(t2.close() == null);
+    make_typed(t2); print(t2.close() ?? 99);
+    own NativeResource aOwner = new NativeResource(open_handle(1), close_handle);
+    own NativeResource bOwner = new NativeResource(open_handle(2), close_handle);
+    own NativeResource ok = new NativeResource(open_handle(0), close_handle);
 } unsafe { print(close_count()); } }
 '''
         build(normal)
@@ -183,10 +183,10 @@ void main() { unsafe {
 
         fault = DECL + '''
 void main() { unsafe {
-    NativeResource s_a = new NativeResource(open_handle(1), close_handle);
-    NativeResource s_b = new NativeResource(open_handle(2), close_handle);
-    NativeView s_v = new NativeView(s_a, 0, 1);
-    s_a.close(); print(s_v[0]);
+    own NativeResource aOwner = new NativeResource(open_handle(1), close_handle);
+    own NativeResource bOwner = new NativeResource(open_handle(2), close_handle);
+    own NativeView v = new NativeView(aOwner, 0, 1);
+    aOwner.close(); print(v[0]);
 } }
 '''
         build(fault)
@@ -194,13 +194,13 @@ void main() { unsafe {
         if status != 1 or "MEO native view invalid" not in text or text.count("release failed") != 1:
             raise RuntimeError(f"fatal cleanup: {status}\n{text}")
         thrown = DECL + '''
-exception Problem { int64 v_code; }
+exception Problem { int64 codeValue; }
 void f() { unsafe {
-    NativeResource s_a = new NativeResource(open_handle(1), close_handle);
-    NativeResource s_b = new NativeResource(open_handle(2), close_handle);
+    own NativeResource aOwner = new NativeResource(open_handle(1), close_handle);
+    own NativeResource bOwner = new NativeResource(open_handle(2), close_handle);
     throw Problem(77);
 } }
-void main() { try { f(); } catch (Problem v_p) { print(v_p.v_code); } }
+void main() { try { f(); } catch (Problem p) { print(p.codeValue); } }
 '''
         build(thrown)
         status, text = run([probe])
@@ -210,13 +210,13 @@ void main() { try { f(); } catch (Problem v_p) { print(v_p.v_code); } }
         # replacement nor mandatory unwinding may allocate or retry a close.
         composite = DECL + """
 class Pair {
-    NativeResource<close_typed> e_base;
-    NativeResource<close_typed> e_leaf dependsOn e_base;
+    embed NativeResource<close_typed> base;
+    embed NativeResource<close_typed> leafChild dependsOn base;
     constructor() { unsafe {
-        NativeResource s_parent = new NativeResource(open_typed(11), close_typed);
-        NativeResource s_child = new NativeResource(open_typed(-13), close_typed);
-        this.e_base = transfer s_parent;
-        this.e_leaf = transfer s_child;
+        own NativeResource parentOwner = new NativeResource(open_typed(11), close_typed);
+        own NativeResource childOwner = new NativeResource(open_typed(-13), close_typed);
+        this.base = transfer parentOwner;
+        this.leafChild = transfer childOwner;
     } }
 }
 """
@@ -224,19 +224,19 @@ class Pair {
 extern "C" void forbid_allocations();
 extern "C" void verify_allocations();
 void check() { unsafe {
-    Pair s_pair = new Pair();
-    NativeResource s_next = new NativeResource(open_typed(15), close_typed);
+    own Pair pairOwner = new Pair();
+    own NativeResource next = new NativeResource(open_typed(15), close_typed);
     forbid_allocations();
-    s_pair.e_leaf = transfer s_next;
+    pairOwner.leafChild = transfer next;
 } }
 void main() { unsafe {
     check();
     verify_allocations();
     print(close_count());
-    Pair s_pair = new Pair();
-    print(s_pair.e_leaf.close() ?? 0);
-    print(s_pair.e_leaf.close() == null);
-    print(s_pair.e_base.close() ?? 0);
+    own Pair pairOwner = new Pair();
+    print(pairOwner.leafChild.close() ?? 0);
+    print(pairOwner.leafChild.close() == null);
+    print(pairOwner.base.close() ?? 0);
     print(close_count());
 } }
 """)
@@ -248,16 +248,16 @@ void main() { unsafe {
 
         if not args.asan:
             build(composite + """
-class Host { Task<void> e_task; }
+class Host { embed Task<void> taskChild; }
 void main() {
-    Host s_host = new Host();
-    s_host.e_task = async {
-        Pair s_pair = new Pair();
+    own Host host = new Host();
+    host.taskChild = async {
+        own Pair pairOwner = new Pair();
         try { yield(); print("unexpected"); }
         finally { print("cancelled"); }
     };
     yield();
-    s_host.e_task = null;
+    host.taskChild = null;
     yield();
     unsafe { print(close_count()); }
 }
@@ -273,7 +273,7 @@ void main() {
             module.mkdir()
             emit("""module releaseprobe;
 import std.net as net;
-void main() { net.TcpListener s_listener = net.listen("127.0.0.1", 0); }
+void main() { own net.TcpListener listener = net.listen("127.0.0.1", 0); }
 """, module / "main.meo")
             flags = ["-fsanitize=address,undefined"] if args.asan else []
             status, text = run([cc, *flags, "-DMEO_RUNTIME_VALIDATE", "-I", root,
@@ -299,13 +299,13 @@ void main() { net.TcpListener s_listener = net.listen("127.0.0.1", 0); }
             raise RuntimeError(f"const header mismatch was accepted: {text}")
         header.write_text(HEADER)
         rejections = [
-            ('extern "C" void bad(c_release_if_nonzero NativePtr v_p);', "requires c_int result"),
-            ('extern "C" c_int bad(c_release_if_nonzero NativePtr v_p, c_int v_x);', "exactly one"),
-            ('extern "C" c_int bad(c_release_if_nonzero c_in c_int? v_p);', "non-nullable"),
-            ('extern "C" c_int bad(c_release_if_zero NativePtr v_p);', "unsupported native release policy"),
-            (DECL + ' void main() { unsafe { NativeResource s_r = new NativeResource(open_const(1), close_typed); } }', "matching pointer signature"),
+            ('extern "C" void bad(c_release_if_nonzero NativePtr p);', "requires c_int result"),
+            ('extern "C" c_int bad(c_release_if_nonzero NativePtr p, c_int xValue);', "exactly one"),
+            ('extern "C" c_int bad(c_release_if_nonzero c_in c_int? p);', "non-nullable"),
+            ('extern "C" c_int bad(c_release_if_zero NativePtr p);', "unsupported native release policy"),
+            (DECL + ' void main() { unsafe { own NativeResource rOwner = new NativeResource(open_const(1), close_typed); } }', "matching pointer signature"),
             (DECL + ' void main() { unsafe { close_handle(null); } }', "only usable by NativeResource"),
-            ('extern "C" c_int bad(c_release_if_nonzero NativePtr v_p); extern "C" c_int bad(NativePtr v_p);', "redeclared"),
+            ('extern "C" c_int bad(c_release_if_nonzero NativePtr p); extern "C" c_int bad(NativePtr p);', "redeclared"),
         ]
         for declaration, expected in rejections:
             source.write_text(declaration + "\nvoid main() {}" if "void main()" not in declaration else declaration)
@@ -335,10 +335,10 @@ void main() { net.TcpListener s_listener = net.listen("127.0.0.1", 0); }
             f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n")
         (module / "lib.meo").write_text('module releasecheck;\n' + DECL + '''
 export "C" int64 fatal() { unsafe {
-    NativeResource s_a = new NativeResource(open_handle(1), close_handle);
-    NativeResource s_b = new NativeResource(open_handle(2), close_handle);
-    NativeView s_v = new NativeView(s_a, 0, 1);
-    return s_v[1];
+    own NativeResource aOwner = new NativeResource(open_handle(1), close_handle);
+    own NativeResource bOwner = new NativeResource(open_handle(2), close_handle);
+    own NativeView v = new NativeView(aOwner, 0, 1);
+    return v[1];
 } }
 export "C" int64 count() { unsafe { return close_count(); } }
 ''')

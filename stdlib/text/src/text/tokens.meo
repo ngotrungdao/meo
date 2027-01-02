@@ -1,174 +1,174 @@
 module text;
 
-public exception TextError { string v_reason; int64 v_offset; }
-public class Token { string v_text; int64 v_next; }
+public exception TextError { string reasonValue; int64 offsetValue; }
+public class Token { string textValue2; int64 nextValue; }
 
 // Token offsets are byte offsets. Only a returned offset should be resumed.
-int64 _spaceWidth(const NativeBuffer w_data, int64 v_i) {
-    int64 v_c = w_data[v_i];
-    if (v_c == 32 || (v_c >= 9 && v_c <= 13)) { return 1; }
-    if (v_i + 1 >= w_data.count()) { return 0; }
-    int64 v_b = w_data[v_i + 1];
-    if (v_c == 194 && (v_b == 133 || v_b == 160)) { return 2; }
-    if (v_i + 2 >= w_data.count()) { return 0; }
-    int64 v_d = w_data[v_i + 2];
-    if (v_c == 225 && v_b == 154 && v_d == 128) { return 3; }
-    if (v_c == 226 && v_b == 128 && ((v_d >= 128 && v_d <= 138) || v_d == 168 || v_d == 169 || v_d == 175)) { return 3; }
-    if (v_c == 226 && v_b == 129 && v_d == 159) { return 3; }
-    if (v_c == 227 && v_b == 128 && v_d == 128) { return 3; }
+int64 _spaceWidth(const weak NativeBuffer dataView, int64 iValue) {
+    int64 cValue = dataView[iValue];
+    if (cValue == 32 || (cValue >= 9 && cValue <= 13)) { return 1; }
+    if (iValue + 1 >= dataView.count()) { return 0; }
+    int64 bValue = dataView[iValue + 1];
+    if (cValue == 194 && (bValue == 133 || bValue == 160)) { return 2; }
+    if (iValue + 2 >= dataView.count()) { return 0; }
+    int64 dValue = dataView[iValue + 2];
+    if (cValue == 225 && bValue == 154 && dValue == 128) { return 3; }
+    if (cValue == 226 && bValue == 128 && ((dValue >= 128 && dValue <= 138) || dValue == 168 || dValue == 169 || dValue == 175)) { return 3; }
+    if (cValue == 226 && bValue == 129 && dValue == 159) { return 3; }
+    if (cValue == 227 && bValue == 128 && dValue == 128) { return 3; }
     return 0;
 }
 
-public bool scanWord(const NativeBuffer w_data, int64 v_at, int64 v_limit, Token w_word) {
-    if (w_word == null) { throw TextError("destination", v_at); }
-    if (v_at < 0 || v_at > w_data.count() || v_limit < 0) { throw TextError("range", v_at); }
-    int64 v_i = v_at;
-    while (v_i < w_data.count()) {
-        int64 v_width = _spaceWidth(w_data, v_i);
-        if (v_width == 0) { break; }
-        v_i = v_i + v_width;
+public bool scanWord(const weak NativeBuffer dataView, int64 atValue, int64 limitValue, weak Token word) {
+    if (word == null) { throw TextError("destination", atValue); }
+    if (atValue < 0 || atValue > dataView.count() || limitValue < 0) { throw TextError("range", atValue); }
+    int64 iValue = atValue;
+    while (iValue < dataView.count()) {
+        int64 widthValue = _spaceWidth(dataView, iValue);
+        if (widthValue == 0) { break; }
+        iValue = iValue + widthValue;
     }
-    if (v_i == w_data.count()) { return false; }
-    int64 v_start = v_i;
-    while (v_i < w_data.count() && _spaceWidth(w_data, v_i) == 0) {
-        if (v_i - v_start >= v_limit) { throw TextError("token limit", v_i); }
-        v_i = v_i + 1;
+    if (iValue == dataView.count()) { return false; }
+    int64 startValue = iValue;
+    while (iValue < dataView.count() && _spaceWidth(dataView, iValue) == 0) {
+        if (iValue - startValue >= limitValue) { throw TextError("token limit", iValue); }
+        iValue = iValue + 1;
     }
-    w_word?.v_text = decodeUtf8(w_data, v_start, v_i - v_start);
-    w_word?.v_next = v_i;
+    word?.textValue2 = decodeUtf8(dataView, startValue, iValue - startValue);
+    word?.nextValue = iValue;
     return true;
 }
 
 // Construct privately. No partial result is published on failure.
 public enum SplitMode { Delimiter, Once, Words, Lines }
 public class Tokens {
-    List<string> _e_items;
+    embed List<string> _items;
 
-    constructor(string v_source, SplitMode v_mode, string v_separator, int64 v_maxItems, int64 v_maxBytes) {
-        int64 v_size = v_source.byteLength();
-        int64 v_len = v_separator.byteLength();
-        if (v_size > v_maxBytes || v_maxItems < 0 || v_len > v_maxBytes) { throw TextError("limit", 0); }
-        bool v_exact = v_mode == SplitMode.Delimiter || v_mode == SplitMode.Once;
-        if (v_exact && v_len == 0) { throw TextError("empty delimiter", 0); }
-        this._e_items = new List<string>();
-        NativeBuffer s_data = new NativeBuffer(v_size);
-        NativeBuffer w_ref_data = s_data;
-        NativeBuffer s_sep = new NativeBuffer(v_len);
-        NativeBuffer w_sep = s_sep;
-        encodeUtf8(v_source, w_ref_data, 0);
-        encodeUtf8(v_separator, w_sep, 0);
-        int64 v_start = 0;
-        int64 v_i = 0;
-        if (v_mode == SplitMode.Words) {
-            Token s_item = new Token();
-            Token w_item = s_item;
-            while (scanWord(w_ref_data, v_i, v_maxBytes, w_item)) {
-                if (this._e_items?.count() == v_maxItems) { throw TextError("items", v_i); }
-                this._e_items?.add(s_item.v_text);
-                v_i = s_item.v_next;
+    constructor(string sourceValue, SplitMode modeValue, string separator, int64 maxItems, int64 maxBytes) {
+        int64 sizeValue = sourceValue.byteLength();
+        int64 len = separator.byteLength();
+        if (sizeValue > maxBytes || maxItems < 0 || len > maxBytes) { throw TextError("limit", 0); }
+        bool exact = modeValue == SplitMode.Delimiter || modeValue == SplitMode.Once;
+        if (exact && len == 0) { throw TextError("empty delimiter", 0); }
+        this._items = new List<string>();
+        own NativeBuffer dataOwner = new NativeBuffer(sizeValue);
+        weak NativeBuffer ref_data = dataOwner;
+        own NativeBuffer sepOwner = new NativeBuffer(len);
+        weak NativeBuffer sepView = sepOwner;
+        encodeUtf8(sourceValue, ref_data, 0);
+        encodeUtf8(separator, sepView, 0);
+        int64 startValue = 0;
+        int64 iValue = 0;
+        if (modeValue == SplitMode.Words) {
+            own Token itemOwner = new Token();
+            weak Token itemView = &itemOwner;
+            while (scanWord(ref_data, iValue, maxBytes, itemView)) {
+                if ((this._items?.count() ?? throw TextError("expired", -1)) == maxItems) { throw TextError("items", iValue); }
+                this._items?.add(itemOwner.textValue2);
+                iValue = itemOwner.nextValue;
             }
             return;
         }
-        while (v_i < v_size) {
-            int64 v_width = 0;
-            if (v_mode == SplitMode.Lines) {
-                if (s_data[v_i] == 10 || s_data[v_i] == 13) { v_width = 1; }
-                if (s_data[v_i] == 13 && v_i + 1 < v_size && s_data[v_i + 1] == 10) { v_width = 2; }
-            } else if (v_len <= v_size - v_i) {
-                while (v_width < v_len && s_sep[v_width] == s_data[v_i + v_width]) { v_width = v_width + 1; }
-                if (v_width != v_len) { v_width = 0; }
+        while (iValue < sizeValue) {
+            int64 widthValue = 0;
+            if (modeValue == SplitMode.Lines) {
+                if (dataOwner[iValue] == 10 || dataOwner[iValue] == 13) { widthValue = 1; }
+                if (dataOwner[iValue] == 13 && iValue + 1 < sizeValue && dataOwner[iValue + 1] == 10) { widthValue = 2; }
+            } else if (len <= sizeValue - iValue) {
+                while (widthValue < len && sepOwner[widthValue] == dataOwner[iValue + widthValue]) { widthValue = widthValue + 1; }
+                if (widthValue != len) { widthValue = 0; }
             }
-            if (v_width == 0) { v_i = v_i + 1; continue; }
-            if (this._e_items?.count() == v_maxItems) { throw TextError("items", v_start); }
-            this._e_items?.add(decodeUtf8(w_ref_data, v_start, v_i - v_start));
-            v_i = v_i + v_width;
-            v_start = v_i;
-            if (v_mode == SplitMode.Once) { break; }
+            if (widthValue == 0) { iValue = iValue + 1; continue; }
+            if ((this._items?.count() ?? throw TextError("expired", -1)) == maxItems) { throw TextError("items", startValue); }
+            this._items?.add(decodeUtf8(ref_data, startValue, iValue - startValue));
+            iValue = iValue + widthValue;
+            startValue = iValue;
+            if (modeValue == SplitMode.Once) { break; }
         }
-        if (v_exact || (v_mode == SplitMode.Lines && v_start < v_size)) {
-            if (this._e_items?.count() == v_maxItems) { throw TextError("items", v_start); }
-            this._e_items?.add(decodeUtf8(w_ref_data, v_start, v_size - v_start));
+        if (exact || (modeValue == SplitMode.Lines && startValue < sizeValue)) {
+            if ((this._items?.count() ?? throw TextError("expired", -1)) == maxItems) { throw TextError("items", startValue); }
+            this._items?.add(decodeUtf8(ref_data, startValue, sizeValue - startValue));
         }
     }
 
-    int64 count() { return this?._e_items?.count() ?? 0; }
-    string at(int64 v_i) {
-        if (v_i < 0 || v_i >= (this?.count() ?? 0)) { throw TextError("index", v_i); }
-        return this?._e_items?.[v_i] ?? throw TextError("index", v_i);
+    int64 count() { return this?._items?.count() ?? 0; }
+    string at(int64 iValue) {
+        if (iValue < 0 || iValue >= (this?.count() ?? 0)) { throw TextError("index", iValue); }
+        return this?._items?.[iValue] ?? throw TextError("index", iValue);
     }
 }
 
-public void split(string v_source, string v_delimiter, List<string> w_out, int64 v_items, int64 v_bytes) {
-    Tokens s_parts = new Tokens(v_source, SplitMode.Delimiter, v_delimiter, v_items, v_bytes);
-    int64 v_base = w_out?.count() ?? throw TextError("destination", 0);
-    int64 v_i = 0;
-    bool v_done = false;
+public void split(string sourceValue, string delimiterValue, weak List<string> outView, int64 itemsValue, int64 bytesValue) {
+    own Tokens parts = new Tokens(sourceValue, SplitMode.Delimiter, delimiterValue, itemsValue, bytesValue);
+    int64 baseValue = outView?.count() ?? throw TextError("destination", 0);
+    int64 iValue = 0;
+    bool done = false;
     try {
-        while (v_i < s_parts.count()) {
-            w_out?.add(s_parts.at(v_i));
-            v_i = v_i + 1;
+        while (iValue < parts.count()) {
+            outView?.add(parts.at(iValue));
+            iValue = iValue + 1;
         }
-        v_done = true;
+        done = true;
     } finally {
-        if (!v_done) {
-            while ((w_out?.count() ?? 0) > v_base) { w_out?.removeAt((w_out?.count() ?? 1) - 1); }
+        if (!done) {
+            while ((outView?.count() ?? 0) > baseValue) { outView?.removeAt((outView?.count() ?? 1) - 1); }
         }
     }
 }
 
-public string pad(string v_value, int64 v_width, string v_fill, bool v_left, int64 v_limit) {
-    if (v_width < 0 || v_value.byteLength() > v_limit || v_fill.codePointCount() != 1) {
+public string pad(string valueData, int64 widthValue, string fill, bool leftValue, int64 limitValue) {
+    if (widthValue < 0 || valueData.byteLength() > limitValue || fill.codePointCount() != 1) {
         throw TextError("padding", 0);
     }
-    int64 v_n = v_width - v_value.codePointCount();
-    if (v_n <= 0) { return v_value; }
-    if (v_n > (v_limit - v_value.byteLength()) / v_fill.byteLength()) { throw TextError("limit", 0); }
-    string v_padding = v_fill.repeat(v_n);
-    if (v_left) { return v_padding + v_value; }
-    return v_value + v_padding;
+    int64 nValue = widthValue - valueData.codePointCount();
+    if (nValue <= 0) { return valueData; }
+    if (nValue > (limitValue - valueData.byteLength()) / fill.byteLength()) { throw TextError("limit", 0); }
+    string paddingValue = fill.repeat(nValue);
+    if (leftValue) { return paddingValue + valueData; }
+    return valueData + paddingValue;
 }
 
 // Reversible single-line escaping for quoted text.
-string _escaped(string v_source, int64 v_limit, bool v_decode) {
-    int64 v_n = v_source.byteLength();
-    if (v_limit < 0 || (!v_decode && v_n > v_limit) || (v_decode && v_n / 2 > v_limit)) {
+string _escaped(string sourceValue, int64 limitValue, bool decode) {
+    int64 nValue = sourceValue.byteLength();
+    if (limitValue < 0 || (!decode && nValue > limitValue) || (decode && nValue / 2 > limitValue)) {
         throw TextError("limit", 0);
     }
-    NativeBuffer s_src = new NativeBuffer(v_n);
-    NativeBuffer w_src = s_src;
-    encodeUtf8(v_source, w_src, 0);
-    int64 v_cap = v_n;
-    if (!v_decode) { v_cap = v_n * 2; }
-    if (v_cap > v_limit) { v_cap = v_limit; }
-    NativeBuffer s_out = new NativeBuffer(v_cap);
-    NativeBuffer w_ref_out = s_out;
-    int64 v_at = 0;
-    int64 v_i = 0;
-    while (v_i < v_n) {
-        int64 v_c = s_src[v_i];
-        if (v_decode && v_c == 92) {
-            v_i = v_i + 1;
-            if (v_i == v_n) { throw TextError("escape", v_i); }
-            v_c = s_src[v_i];
-            if (v_c == 110) { v_c = 10; }
-            else if (v_c == 114) { v_c = 13; }
-            else if (v_c == 116) { v_c = 9; }
-            else if (v_c != 92 && v_c != 34) { throw TextError("escape", v_i); }
-        } else if (!v_decode && (v_c == 92 || v_c == 34 || v_c == 10 || v_c == 13 || v_c == 9)) {
-            if (v_at >= v_cap) { throw TextError("limit", v_i); }
-            s_out[v_at] = 92;
-            v_at = v_at + 1;
-            if (v_c == 10) { v_c = 110; }
-            else if (v_c == 13) { v_c = 114; }
-            else if (v_c == 9) { v_c = 116; }
+    own NativeBuffer srcOwner = new NativeBuffer(nValue);
+    weak NativeBuffer srcView = srcOwner;
+    encodeUtf8(sourceValue, srcView, 0);
+    int64 capValue = nValue;
+    if (!decode) { capValue = nValue * 2; }
+    if (capValue > limitValue) { capValue = limitValue; }
+    own NativeBuffer outOwner = new NativeBuffer(capValue);
+    weak NativeBuffer ref_out = outOwner;
+    int64 atValue = 0;
+    int64 iValue = 0;
+    while (iValue < nValue) {
+        int64 cValue = srcOwner[iValue];
+        if (decode && cValue == 92) {
+            iValue = iValue + 1;
+            if (iValue == nValue) { throw TextError("escape", iValue); }
+            cValue = srcOwner[iValue];
+            if (cValue == 110) { cValue = 10; }
+            else if (cValue == 114) { cValue = 13; }
+            else if (cValue == 116) { cValue = 9; }
+            else if (cValue != 92 && cValue != 34) { throw TextError("escape", iValue); }
+        } else if (!decode && (cValue == 92 || cValue == 34 || cValue == 10 || cValue == 13 || cValue == 9)) {
+            if (atValue >= capValue) { throw TextError("limit", iValue); }
+            outOwner[atValue] = 92;
+            atValue = atValue + 1;
+            if (cValue == 10) { cValue = 110; }
+            else if (cValue == 13) { cValue = 114; }
+            else if (cValue == 9) { cValue = 116; }
         }
-        if (v_at >= v_cap) { throw TextError("limit", v_i); }
-        s_out[v_at] = v_c;
-        v_at = v_at + 1;
-        v_i = v_i + 1;
+        if (atValue >= capValue) { throw TextError("limit", iValue); }
+        outOwner[atValue] = cValue;
+        atValue = atValue + 1;
+        iValue = iValue + 1;
     }
-    return decodeUtf8(w_ref_out, 0, v_at);
+    return decodeUtf8(ref_out, 0, atValue);
 }
 
-public string escape(string v_value, int64 v_limit) { return _escaped(v_value, v_limit, false); }
-public string unescape(string v_value, int64 v_limit) { return _escaped(v_value, v_limit, true); }
+public string escape(string valueData, int64 limitValue) { return _escaped(valueData, limitValue, false); }
+public string unescape(string valueData, int64 limitValue) { return _escaped(valueData, limitValue, true); }

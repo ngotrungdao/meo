@@ -3,136 +3,136 @@ module bindtool;
 import std.json;
 import std.text;
 
-string recipeValue(json.Document w_doc,json.Node w_node) {
-    if (fragment(w_doc,w_node) == "null") { return ""; }
-    return w_doc?.value(w_node) ?? throw ReviewError("missing recipe value");
+string recipeValue(weak json.Document doc,weak json.Node nodeView) {
+    if (fragment(doc,nodeView) == "null") { return ""; }
+    return doc?.value(nodeView) ?? throw ReviewError("missing recipe value");
 }
 
-string recipeAt(json.Document w_doc,json.Node w_list,int64 v_i) {
-    return recipeValue(w_doc,policyItem(w_doc,w_list,v_i));
+string recipeAt(weak json.Document doc,weak json.Node listView,int64 iValue) {
+    return recipeValue(doc,policyItem(doc,listView,iValue));
 }
 
-void recipeParams(json.Document w_doc,json.Node w_rows,List<embed CallParameter> w_params) {
-    List<weak json.Node> s_rows = new List<weak json.Node>();
-    List<weak json.Node> w_ref_rows = s_rows;
-    itemsOf(w_doc,w_rows,w_ref_rows);
-    for (json.Node w_row in s_rows) {
-        json.Node w_args = field(w_doc,w_row,"tuple");
-        w_params?.add(new CallParameter(recipeAt(w_doc,w_args,0),recipeAt(w_doc,w_args,1),recipeAt(w_doc,w_args,2)));
+void recipeParams(weak json.Document doc,weak json.Node rowsView,weak List<embed CallParameter> params) {
+    own List<weak json.Node> rowsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> ref_rows = &rowsOwner;
+    itemsOf(doc,rowsView,ref_rows);
+    for (weak json.Node row in rowsOwner) {
+        weak json.Node argsView = field(doc,row,"tuple");
+        params?.add(new CallParameter(recipeAt(doc,argsView,0),recipeAt(doc,argsView,1),recipeAt(doc,argsView,2)));
     }
 }
 
-int64 recipeOperands(json.Document w_doc,json.Node w_rows,List<embed CallOperand> w_operands) {
-    List<weak json.Node> s_rows = new List<weak json.Node>();
-    List<weak json.Node> w_ref_rows = s_rows;
-    itemsOf(w_doc,w_rows,w_ref_rows);
-    for (json.Node w_row in s_rows) {
-        if (w_doc?.kind(w_row) == json.Kind.Object) {
-            List<weak json.Node> s_parts = new List<weak json.Node>();
-            List<weak json.Node> w_parts = s_parts;
-            itemsOf(w_doc,field(w_doc,w_row,"tuple"),w_parts);
-            obligation(s_parts.count() > 0 && s_parts.count() <= 4,"invalid pinned projection");
-            List<string> s_values = new List<string>();
-            for (json.Node w_item in s_parts) { s_values.add(recipeValue(w_doc,w_item)); }
-            while (s_values.count() < 4) { s_values.add(""); }
-            w_operands?.add(new CallOperand(s_values[0],s_values[1],s_values[2],s_values[3]));
-        } else if (w_doc?.kind(w_row) == json.Kind.Number) {
-            w_operands?.add(new CallOperand("constant",fragment(w_doc,w_row),"",""));
-        } else { w_operands?.add(new CallOperand("parameter",recipeValue(w_doc,w_row),"","")); }
+int64 recipeOperands(weak json.Document doc,weak json.Node rowsView,weak List<embed CallOperand> operandsView) {
+    own List<weak json.Node> rowsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> ref_rows = &rowsOwner;
+    itemsOf(doc,rowsView,ref_rows);
+    for (weak json.Node row in rowsOwner) {
+        if ((doc?.kind(row) ?? throw ReviewError("expired input")) == json.Kind.Object) {
+            own List<weak json.Node> parts = new List<weak json.Node>();
+            weak List<weak json.Node> partsView = &parts;
+            itemsOf(doc,field(doc,row,"tuple"),partsView);
+            obligation(parts.count() > 0 && parts.count() <= 4,"invalid pinned projection");
+            own List<string> valuesOwner = new List<string>();
+            for (weak json.Node itemView in parts) { valuesOwner.add(recipeValue(doc,itemView)); }
+            while (valuesOwner.count() < 4) { valuesOwner.add(""); }
+            operandsView?.add(new CallOperand(valuesOwner[0],valuesOwner[1],valuesOwner[2],valuesOwner[3]));
+        } else if ((doc?.kind(row) ?? throw ReviewError("expired input")) == json.Kind.Number) {
+            operandsView?.add(new CallOperand("constant",fragment(doc,row),"",""));
+        } else { operandsView?.add(new CallOperand("parameter",recipeValue(doc,row),"","")); }
     }
-    return s_rows.count();
+    return rowsOwner.count();
 }
 
-void recipeWrapper(json.Document w_doc,json.Node w_step,List<embed Option> w_api,Set<string> w_names,List<string> w_lines,List<string> w_declarations) {
-    List<embed CallParameter> s_params = new List<embed CallParameter>();
-    List<embed CallParameter> w_ref_params = s_params;
-    recipeParams(w_doc,policyItem(w_doc,w_step,3),w_ref_params);
-    List<embed CallOperand> s_args = new List<embed CallOperand>();
-    List<embed CallOperand> w_ref_args = s_args;
-    final int64 v_count = recipeOperands(w_doc,policyItem(w_doc,w_step,4),w_ref_args);
-    bool v_public = fragment(w_doc,policyItem(w_doc,w_step,5)) == "true";
-    json.Node w_return = policyItem(w_doc,w_step,6);
-    string v_kind = "";
-    string v_store = "";
-    if (w_doc?.kind(w_return) == json.Kind.Object) {
-        json.Node w_tuple = field(w_doc,w_return,"tuple");
-        v_kind = recipeAt(w_doc,w_tuple,0);
-        v_store = recipeAt(w_doc,w_tuple,1);
-    } else { v_kind = recipeValue(w_doc,w_return); }
-    List<weak json.Node> s_optional = new List<weak json.Node>();
-    List<weak json.Node> w_optional = s_optional;
-    itemsOf(w_doc,field(w_doc,policyItem(w_doc,w_step,7),"tuple"),w_optional);
-    Set<int64> s_nullable = new Set<int64>();
-    Set<int64> w_nullable = s_nullable;
-    for (json.Node w_slot in s_optional) { s_nullable.add(fragment(w_doc,w_slot).parseInt64()); }
-    Option s_trace = new Option("","");
-    Option w_trace = s_trace;
-    json.Node w_hook = policyItem(w_doc,w_step,8);
-    if (w_doc?.kind(w_hook) == json.Kind.Object) {
-        json.Node w_call = field(w_doc,w_hook,"tuple");
-        s_trace.assign(recipeAt(w_doc,w_call,0),recipeAt(w_doc,w_call,1));
+void recipeWrapper(weak json.Document doc,weak json.Node stepView,weak List<embed Option> apiView,weak Set<string> namesView,weak List<string> linesView,weak List<string> declarationsView) {
+    own List<embed CallParameter> paramsOwner = new List<embed CallParameter>();
+    weak List<embed CallParameter> ref_params = &paramsOwner;
+    recipeParams(doc,policyItem(doc,stepView,3),ref_params);
+    own List<embed CallOperand> argsOwner = new List<embed CallOperand>();
+    weak List<embed CallOperand> ref_args = &argsOwner;
+    final int64 countValue = recipeOperands(doc,policyItem(doc,stepView,4),ref_args);
+    bool publicValue = fragment(doc,policyItem(doc,stepView,5)) == "true";
+    weak json.Node returnView = policyItem(doc,stepView,6);
+    string kindValue = "";
+    string storeValue = "";
+    if ((doc?.kind(returnView) ?? throw ReviewError("expired input")) == json.Kind.Object) {
+        weak json.Node tupleView = field(doc,returnView,"tuple");
+        kindValue = recipeAt(doc,tupleView,0);
+        storeValue = recipeAt(doc,tupleView,1);
+    } else { kindValue = recipeValue(doc,returnView); }
+    own List<weak json.Node> optional = new List<weak json.Node>();
+    weak List<weak json.Node> optionalView = &optional;
+    itemsOf(doc,field(doc,policyItem(doc,stepView,7),"tuple"),optionalView);
+    own Set<int64> nullable = new Set<int64>();
+    weak Set<int64> nullableView = &nullable;
+    for (weak json.Node slotView in optional) { nullable.add(fragment(doc,slotView).parseInt64()); }
+    own Option traceOwner = new Option("","");
+    weak Option trace = &traceOwner;
+    weak json.Node hookView = policyItem(doc,stepView,8);
+    if ((doc?.kind(hookView) ?? throw ReviewError("expired input")) == json.Kind.Object) {
+        weak json.Node callView = field(doc,hookView,"tuple");
+        traceOwner.assign(recipeAt(doc,callView,0),recipeAt(doc,callView,1));
     }
-    int64 v_before = w_lines?.count() ?? 0;
-    int64 v_repeat = fragment(w_doc,policyItem(w_doc,w_step,9)).tryParseInt64() ?? 0;
-    callWrapper(w_api,w_names,w_lines,recipeAt(w_doc,w_step,1),recipeAt(w_doc,w_step,2),w_ref_params,w_ref_args,w_nullable,
-        v_public,recipeAt(w_doc,w_step,10),v_repeat,v_kind,v_store,w_trace);
-    if (v_public) {
-        string v_line = w_lines?.[v_before] ?? throw ReviewError("missing public signature");
-        w_declarations?.add(v_line.trimSuffix(" {")+";");
+    int64 beforeValue = linesView?.count() ?? 0;
+    int64 repeatValue = numberOr(fragment(doc,policyItem(doc,stepView,9)), 0);
+    callWrapper(apiView,namesView,linesView,recipeAt(doc,stepView,1),recipeAt(doc,stepView,2),ref_params,ref_args,nullableView,
+        publicValue,recipeAt(doc,stepView,10),repeatValue,kindValue,storeValue,trace);
+    if (publicValue) {
+        string lineValue = linesView?.[beforeValue] ?? throw ReviewError("missing public signature");
+        declarationsView?.add(lineValue.trimSuffix(" {")+";");
     }
 }
 
-void recipeConstructor(json.Document w_doc,json.Node w_step,List<embed Option> w_api,Set<string> w_names,List<string> w_lines) {
-    List<embed CallParameter> s_params = new List<embed CallParameter>();
-    List<embed CallParameter> w_ref_params = s_params;
-    recipeParams(w_doc,policyItem(w_doc,w_step,2),w_ref_params);
-    json.Node w_factory = field(w_doc,policyItem(w_doc,w_step,3),"tuple");
-    List<embed CallOperand> s_inputs = new List<embed CallOperand>();
-    List<embed CallOperand> w_inputs = s_inputs;
-    final int64 v_count = recipeOperands(w_doc,policyItem(w_doc,w_factory,1),w_inputs);
-    List<embed CallStep> s_steps = new List<embed CallStep>();
-    List<embed CallStep> w_steps = s_steps;
-    List<embed CallOperand> s_args = new List<embed CallOperand>();
-    List<embed CallOperand> w_ref_args = s_args;
-    List<weak json.Node> s_rows = new List<weak json.Node>();
-    List<weak json.Node> w_ref_rows = s_rows;
-    itemsOf(w_doc,policyItem(w_doc,w_step,4),w_ref_rows);
-    for (json.Node w_row in s_rows) {
-        json.Node w_op = field(w_doc,w_row,"tuple");
-        int64 v_n = recipeOperands(w_doc,policyItem(w_doc,w_op,2),w_ref_args);
-        s_steps.add(new CallStep(recipeAt(w_doc,w_op,0),recipeAt(w_doc,w_op,1),v_n));
+void recipeConstructor(weak json.Document doc,weak json.Node stepView,weak List<embed Option> apiView,weak Set<string> namesView,weak List<string> linesView) {
+    own List<embed CallParameter> paramsOwner = new List<embed CallParameter>();
+    weak List<embed CallParameter> ref_params = &paramsOwner;
+    recipeParams(doc,policyItem(doc,stepView,2),ref_params);
+    weak json.Node factoryView = field(doc,policyItem(doc,stepView,3),"tuple");
+    own List<embed CallOperand> inputsOwner = new List<embed CallOperand>();
+    weak List<embed CallOperand> inputsView = &inputsOwner;
+    final int64 countValue = recipeOperands(doc,policyItem(doc,factoryView,1),inputsView);
+    own List<embed CallStep> stepsOwner = new List<embed CallStep>();
+    weak List<embed CallStep> stepsView = &stepsOwner;
+    own List<embed CallOperand> argsOwner = new List<embed CallOperand>();
+    weak List<embed CallOperand> ref_args = &argsOwner;
+    own List<weak json.Node> rowsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> ref_rows = &rowsOwner;
+    itemsOf(doc,policyItem(doc,stepView,4),ref_rows);
+    for (weak json.Node row in rowsOwner) {
+        weak json.Node op = field(doc,row,"tuple");
+        int64 nValue = recipeOperands(doc,policyItem(doc,op,2),ref_args);
+        stepsOwner.add(new CallStep(recipeAt(doc,op,0),recipeAt(doc,op,1),nValue));
     }
-    constructCall(w_api,w_names,w_lines,recipeAt(w_doc,w_step,1),w_ref_params,recipeAt(w_doc,w_factory,0),w_inputs,
-        w_steps,w_ref_args,recipeAt(w_doc,w_step,5),recipeAt(w_doc,w_step,6),recipeAt(w_doc,w_step,7));
+    constructCall(apiView,namesView,linesView,recipeAt(doc,stepView,1),ref_params,recipeAt(doc,factoryView,0),inputsView,
+        stepsView,ref_args,recipeAt(doc,stepView,5),recipeAt(doc,stepView,6),recipeAt(doc,stepView,7));
 }
 
-void recipeOperations(json.Document w_doc,json.Node w_recipe, Option w_output) {
-    json.Node w_plan = field(w_doc,w_recipe,"plan");
-    json.Node w_signatures = field(w_doc,w_plan,"signatures");
-    List<embed Option> s_api = new List<embed Option>();
-    List<embed Option> w_ref_api = s_api;
-    List<string> s_lines = new List<string>();
-    List<string> w_ref_lines = s_lines;
-    List<string> s_keys = new List<string>();
-    List<string> w_keys = s_keys;
-    List<string> s_declarations = new List<string>();
-    List<string> w_ref_declarations = s_declarations;
-    appendLines(w_doc,w_recipe,"declarations",w_ref_declarations);
-    Set<string> s_names = new Set<string>();
-    Set<string> w_ref_names = s_names;
-    Set<string> s_required = new Set<string>();
-    Set<string> w_required = s_required;
-    keyList(w_doc,w_signatures,w_keys);
-    for (string v_name in s_keys) { s_required.add(v_name); }
-    reviewedCalls(w_doc,w_signatures,w_required,w_ref_api,w_ref_lines);
-    List<weak json.Node> s_steps = new List<weak json.Node>();
-    List<weak json.Node> w_steps = s_steps;
-    itemsOf(w_doc,field(w_doc,w_plan,"steps"),w_steps);
-    for (json.Node w_step in s_steps) {
-        string v_kind = recipeAt(w_doc,w_step,0);
-        if (v_kind == "wrapper") { recipeWrapper(w_doc,w_step,w_ref_api,w_ref_names,w_ref_lines,w_ref_declarations); }
-        else if (v_kind == "construct") { recipeConstructor(w_doc,w_step,w_ref_api,w_ref_names,w_ref_lines); }
+void recipeOperations(weak json.Document doc,weak json.Node recipeView, weak Option outputView) {
+    weak json.Node planView = field(doc,recipeView,"plan");
+    weak json.Node signaturesView = field(doc,planView,"signatures");
+    own List<embed Option> apiOwner = new List<embed Option>();
+    weak List<embed Option> ref_api = &apiOwner;
+    own List<string> linesOwner = new List<string>();
+    weak List<string> ref_lines = &linesOwner;
+    own List<string> keysOwner = new List<string>();
+    weak List<string> keysView = &keysOwner;
+    own List<string> declarationsOwner = new List<string>();
+    weak List<string> ref_declarations = &declarationsOwner;
+    appendLines(doc,recipeView,"declarations",ref_declarations);
+    own Set<string> namesOwner = new Set<string>();
+    weak Set<string> ref_names = &namesOwner;
+    own Set<string> requiredOwner = new Set<string>();
+    weak Set<string> requiredView = &requiredOwner;
+    keyList(doc,signaturesView,keysView);
+    for (string nameValue in keysOwner) { requiredOwner.add(nameValue); }
+    reviewedCalls(doc,signaturesView,requiredView,ref_api,ref_lines);
+    own List<weak json.Node> stepsOwner = new List<weak json.Node>();
+    weak List<weak json.Node> stepsView = &stepsOwner;
+    itemsOf(doc,field(doc,planView,"steps"),stepsView);
+    for (weak json.Node stepView in stepsOwner) {
+        string kindValue = recipeAt(doc,stepView,0);
+        if (kindValue == "wrapper") { recipeWrapper(doc,stepView,ref_api,ref_names,ref_lines,ref_declarations); }
+        else if (kindValue == "construct") { recipeConstructor(doc,stepView,ref_api,ref_names,ref_lines); }
         else { throw ReviewError("invalid pinned recipe step"); }
     }
-    w_output?.assign(s_declarations.join("\n")+"\n",renderCalls(w_ref_lines));
+    outputView?.assign(declarationsOwner.join("\n")+"\n",renderCalls(ref_lines));
 }

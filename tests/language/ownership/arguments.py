@@ -22,52 +22,54 @@ static int64_t inspect(const int64_t *p) { return *p; }
 PREFIX = """module nav;
 import std.console { print };
 """
-MODEL = """class Item { int64 v_id; }
+MODEL = """class Item { int64 idValue; }
 class Box {
-    Item e_item;
-    List<int64> e_items;
-    constructor() { this.e_item = new Item(); this.e_items = new List<int64>(); }
-    void use(Item w_arg) { take(w_arg); }
-    void visit() { Item w_child = this?.e_item; useChild(w_child); }
+    embed Item itemChild;
+    embed List<int64> itemsChild;
+    constructor() { this.itemChild = new Item(); this.itemsChild = new List<int64>(); }
+    void use(weak Item arg) { take(arg); }
+    void visit() { weak Item childView = this?.itemChild; useChild(childView); }
 }
-void take(Item w_arg) {}
-void useChild(Item w_arg) { print(w_arg?.v_id ?? -1); }
-void listArg(List<int64> w_items) {}
-void generic<T : object>(T w_item) {}
+void take(weak Item arg) {}
+void useChild(weak Item arg) { print(arg?.idValue ?? -1); }
+void listArg(weak List<int64> itemsView) {}
+void generic<T : object>(weak T itemView) {}
 """
 GOOD = MODEL + """void main() {
-    Box s_box = new Box();
-    Item w_arg = s_box.e_item;
-    w_arg?.v_id = 42;
-    s_box.visit();
-    s_box.use(w_arg);
-    generic<Item>(w_arg);
-    List<int64> w_list = s_box.e_items;
-    listArg(w_list);
-    List<weak Item> s_seen = new List<weak Item>();
-    s_seen.add(w_arg);
-    s_box.e_item = null;
-    print(s_seen.count());
+    own Box boxOwner = new Box();
+    weak Item arg = &boxOwner.itemChild;
+    arg?.idValue = 42;
+    boxOwner.visit();
+    weak Box boxView = &boxOwner;
+    take(boxView?.itemChild);
+    boxOwner.use(arg);
+    generic<Item>(arg);
+    weak List<int64> listView = &boxOwner.itemsChild;
+    listArg(listView);
+    own List<weak Item> seenOwner = new List<weak Item>();
+    seenOwner.add(arg);
+    boxOwner.itemChild = new Item();
+    print(seenOwner.count());
 }
 """
-NATIVE = """extern "C" void change(c_inout int64 v_num);
-record Row { int64 v_id; }
+NATIVE = """extern "C" void change(c_inout int64 num);
+record Row { int64 idValue; }
 void main() {
-    Channel<Row> s_ch = new Channel<Row>(1, 65536);
-    final Row v_row = Row(1);
-    unsafe { change(v_row.v_id); }
-    print(v_row.v_id);
+    own Channel<Row> ch = new Channel<Row>(1, 65536);
+    final Row rowValue = Row(1);
+    unsafe { change(rowValue.idValue); }
+    print(rowValue.idValue);
 }
 """
 POINTER = "C pointer argument requires a matching non-null local"
 EMBED = "embedded argument"
-SUCCESS = """extern "C" void change(c_inout int64 v_num);
-extern "C" int64 inspect(c_in int64 v_num);
+SUCCESS = """extern "C" void change(c_inout int64 num);
+extern "C" int64 inspect(c_in int64 num);
 void main() {
-    final int64 v_fixed = 41;
-    int64 v_num = v_fixed;
-    unsafe { change(v_num); print(inspect(v_fixed)); }
-    print(v_num);
+    final int64 fixed = 41;
+    int64 num = fixed;
+    unsafe { change(num); print(inspect(fixed)); }
+    print(num);
 }
 """
 
@@ -76,39 +78,39 @@ def negatives():
     yield "record", NATIVE, POINTER
     yield "mutable record", NATIVE.replace("final Row", "Row"), POINTER
     for name, body in [
-        ("class field", "Box s_box = new Box(); change(s_box.v_id);"),
-        ("index", "List<int64> s_ids = new List<int64>(); s_ids.add(1); change(s_ids[0]);"),
-        ("wrong type", "bool v_flag = true; change(v_flag);"),
+        ("class field", "own Box boxOwner = new Box(); change(boxOwner.idValue);"),
+        ("index", "own List<int64> idsOwner = new List<int64>(); idsOwner.add(1); change(idsOwner[0]);"),
+        ("wrong type", "bool flagValue = true; change(flagValue);"),
     ]:
-        model = "class Box { int64 v_id; }\n" if name == "class field" else ""
-        yield name, model + NATIVE.replace("change(v_row.v_id);", body), POINTER
-    for name, statement in [("reassign", "v_row = Row(3);"),
-                            ("write", "v_row.v_id = 3;")]:
-        yield name, NATIVE.replace("unsafe { change(v_row.v_id); }", statement), "cannot modify final"
-    yield "named external", NATIVE.replace("change(v_row.v_id)", "change(v_num = v_row.v_id)"), "does not accept named arguments"
-    yield "private", MODEL.replace("e_item;", "_e_item;").replace(".e_item =", "._e_item =").replace(
-        "useChild(w_child);", "take(this?._e_item);") + "void main() {}\n", EMBED
-    yield "static", MODEL + """class Store { static Item s_item = new Item(); }
-void main() { take(Store.s_item); }
+        model = "class Box { int64 idValue; }\n" if name == "class field" else ""
+        yield name, model + NATIVE.replace("change(rowValue.idValue);", body), POINTER
+    for name, statement in [("reassign", "rowValue = Row(3);"),
+                            ("write", "rowValue.idValue = 3;")]:
+        yield name, NATIVE.replace("unsafe { change(rowValue.idValue); }", statement), "cannot modify final"
+    yield "named external", NATIVE.replace("change(rowValue.idValue)", "change(num = rowValue.idValue)"), "does not accept named arguments"
+    yield "private", MODEL.replace("itemChild", "_item").replace(
+        "useChild(childView);", "take(&this?._item);") + "void main() {}\n", "'&' requires"
+    yield "static", MODEL + """class Store { static own Item itemOwner = new Item(); }
+void main() { take(Store.itemOwner); }
 """, "strong argument"
-    for expr in ["1", "v_row.v_id + 1", "(v_row.v_id)"]:
-        yield expr, NATIVE.replace("change(v_row.v_id)", f"change({expr})"), POINTER
-    yield "final local", SUCCESS.replace("change(v_num)", "change(v_fixed)"), "cannot modify final"
-    yield "read temporary", SUCCESS.replace("inspect(v_fixed)", "inspect(41)"), POINTER
+    for expr in ["1", "rowValue.idValue + 1", "(rowValue.idValue)"]:
+        yield expr, NATIVE.replace("change(rowValue.idValue)", f"change({expr})"), POINTER
+    yield "final local", SUCCESS.replace("change(num)", "change(fixed)"), "cannot modify final"
+    yield "read temporary", SUCCESS.replace("inspect(fixed)", "inspect(41)"), POINTER
     for name, call, message in [
-        ("strong", "Item s_owner = new Item(); take(s_owner);", "strong argument"),
-        ("ordinary", "take(s_box.e_item);", EMBED),
-        ("method", "s_box.use(s_box.e_item);", EMBED),
-        ("optional", "Box w_box = s_box; take(w_box?.e_item);", EMBED),
-        ("generic", "generic<Item>(s_box.e_item);", EMBED),
-        ("list", "listArg(s_box.e_items);", EMBED),
-        ("collection", "List<weak Item> s_list = new List<weak Item>(); s_list.add(s_box.e_item);", EMBED),
-        ("callable", "Action v_f = take; v_f(s_box.e_item);", EMBED),
-        ("constructor", "Sink s_sink = new Sink(s_box.e_item);", EMBED),
+        ("strong", "own Item ownerData = new Item(); take(ownerData);", "strong argument"),
+        ("ordinary", "take(boxOwner.itemChild);", EMBED),
+        ("method", "boxOwner.use(boxOwner.itemChild);", EMBED),
+        ("optional", "weak Box boxView = &boxOwner; take(&boxView?.itemChild);", "'&' requires"),
+        ("generic", "generic<Item>(boxOwner.itemChild);", EMBED),
+        ("list", "listArg(boxOwner.itemsChild);", EMBED),
+        ("collection", "own List<weak Item> listOwner = new List<weak Item>(); listOwner.add(boxOwner.itemChild);", EMBED),
+        ("callable", "Action f = take; f(boxOwner.itemChild);", EMBED),
+        ("constructor", "own Sink sinkOwner = new Sink(boxOwner.itemChild);", EMBED),
     ]:
         declarations = {"callable": "alias Action = void Function(weak Item);\n",
-                        "constructor": "class Sink { constructor(Item w_item) {} }\n"}
-        yield name, MODEL + declarations.get(name, "") + "void main() {\n    Box s_box = new Box();\n    " + call + "\n}\n", message
+                        "constructor": "class Sink { constructor(weak Item itemView) {} }\n"}
+        yield name, MODEL + declarations.get(name, "") + "void main() {\n    own Box boxOwner = new Box();\n    " + call + "\n}\n", message
 
 
 def editor(app, compiler, src):
@@ -116,7 +118,7 @@ def editor(app, compiler, src):
     uri = test_uri(src)
     with _server(compiler, app, None) as client:
         _edit(client, uri, 1, PREFIX + GOOD)
-        _edit(client, uri, 2, PREFIX + NATIVE, POINTER, "v_id); }")
+        _edit(client, uri, 2, PREFIX + NATIVE, POINTER, "idValue); }")
         _edit(client, uri, 3, PREFIX + GOOD)
 
 

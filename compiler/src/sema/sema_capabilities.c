@@ -1,5 +1,19 @@
 #include "sema_internal.h"
 
+/* Guarded selections yield observations. Keep the original binding intact
+   for assignment, lifetime tracking and conditional receiver checks. */
+unsigned read_ownership(Expression *e, const Binding *slot) {
+    unsigned role = binding_ownership(slot);
+    return e->weak_access && role == EXPR_EMBEDDED ? 0 : role;
+}
+
+Binding *projection_storage(Expression *e) {
+    if (!e || (e->kind != VARIABLE && e->kind != FIELD && e->kind != INDEX)) return NULL;
+    Binding *slot = lookup_binding(e);
+    if (!read_ownership(e, slot) || slot->runtime_type || slot->closure_owner) return NULL;
+    return slot;
+}
+
 void require_resource_result_use(Function *function, int transferred) {
     if (function && function->native_result_release.text && !transferred)
         fail("NativeResource result requires an explicit transfer");
@@ -119,6 +133,27 @@ void require_callable_store(Expression *value) {
     }
 }
 
+void require_argument_role(Expression *arg, Binding *source, unsigned role) {
+    if (!(role & (EXPR_STRONG | EXPR_EMBEDDED))) return;
+    if (!source) {
+        locate(arg->token);
+        fail("strong or embedded argument cannot cross a Meo call boundary; use a compatible weak argument");
+    }
+    if (role & EXPR_EMBEDDED) {
+        locate(arg->token);
+        fail("embedded argument '%s' cannot cross a Meo call boundary; use a compatible weak argument",
+             arg->token.text);
+    }
+    if (role & EXPR_STRONG) {
+        locate(arg->token);
+        if (source->runtime_type == RT_NATIVE_RESOURCE)
+            fail("strong argument '%s' cannot cross a Meo call boundary; NativeResource does not support local weak aliases",
+                 arg->token.text);
+        fail("strong argument '%s' cannot cross a Meo call boundary; use a compatible weak argument",
+             arg->token.text);
+    }
+}
+
 void require_argument_ownership(Expression *e) {
     if (!e) return;
     if (e->kind == SWITCH_EXPRESSION) {
@@ -132,10 +167,7 @@ void require_argument_ownership(Expression *e) {
         return;
     }
     if (e->kind == LAMBDA && (!e->lambda || e->lambda->captures)) require_callable_store(e);
-    if (expression_ownership(e) & (EXPR_STRONG | EXPR_EMBEDDED)) {
-        locate(e->token);
-        fail("strong or embedded argument cannot cross a Meo call boundary; use a compatible weak argument");
-    }
+    require_argument_role(e, NULL, expression_ownership(e));
 }
 
 void validate_return_ownership(Expression *value) {
@@ -157,7 +189,7 @@ Class *check_embedded_field(Binding *binding, Expression *source) {
         return leaf;
     }
     if (!matches_embedded_constructor(source, leaf, binding->list_type))
-        fail("embedded field '%s' requires new %s() or null", binding->name,
+        fail("embedded field '%s' requires new %s()", binding->name,
              reference_type_name(leaf, binding->list_type));
     return construction_type(source, leaf, binding->list_type);
 }
@@ -321,7 +353,7 @@ Binding *class_copy_source(Statement *s, Class *owner) {
     if (!source || source->runtime_type || source->list_type ||
         source->class_type != owner || equal(source->name, "this") ||
         source->type != WEAK)
-        fail("copy source must be an explicit w_ weak local of class '%s'", owner->name.text);
+        fail("copy source must be an explicit weak local of class '%s'", owner->name.text);
     if (!s->copy_fallback)
         fail("weak copy requires '?? new %s()' fallback", owner->name.text);
     if (s->copy_fallback) {
@@ -399,6 +431,10 @@ void validate_message_argument(Type type, Token use) {
 /* Explicit specializations can precede layout. Inferred ones may arrive
    afterwards. Check the same by-value storage in both cases. */
 void validate_generic_value_storage(StructType *structure, Token use) {
+    if (structure->receive_payload) {
+        locate(use);
+        fail("ReceiveResult cannot be used as a generic argument; pass a checked payload instead");
+    }
     if (!structure->ordered) {
         if (!structure->generic_value_use.text)
             structure->generic_value_use = use;

@@ -1,26 +1,26 @@
 import std.console { print }; extern "C" void meo_probe_socket_open();
 extern "C" void meo_probe_socket_pending();
 extern "C" void meo_probe_socket_busy();
-extern "C" void meo_probe_socket_exchange(int64 v_mode);
+extern "C" void meo_probe_socket_exchange(int64 modeValue);
 extern "C" void meo_probe_socket_eof();
 
 // Observe failed setup before testing a suspended child.
-class Setup { static bool v_failed = false; }
+class Setup { static bool failedValue = false; }
 
 void main() {
     unsafe { meo_probe_socket_open(); }
     {
-        Task<void> s_cancel = async {
+        own Task<void> cancel = async {
             try {
                 unsafe { meo_probe_socket_pending(); }
                 print("unexpected resume");
-            } catch (OutOfMemoryException v_error) {
-                Setup.v_failed = true;
+            } catch (OutOfMemoryException errorValue) {
+                Setup.failedValue = true;
                 rethrow;
             }
         };
         yield();
-        if (Setup.v_failed) { await s_cancel; }
+        if (Setup.failedValue) { await cancel; }
         unsafe { meo_probe_socket_busy(); }
     }
     yield();
@@ -31,21 +31,21 @@ void main() {
         meo_probe_socket_exchange(3);
         meo_probe_socket_exchange(4);
     }
-    Isolate<void> s_peer = isolate {
+    own Isolate<void> peerOwner = isolate {
         unsafe { meo_probe_socket_exchange(0); }
     };
-    await s_peer;
+    await peerOwner;
     unsafe { meo_probe_socket_eof(); }
-    Task<void> s_shutdown = async {
+    own Task<void> shutdownOwner = async {
         try {
             unsafe { meo_probe_socket_pending(); }
             print("unexpected shutdown resume");
-        } catch (OutOfMemoryException v_error) {
-            Setup.v_failed = true;
+        } catch (OutOfMemoryException errorValue) {
+            Setup.failedValue = true;
             rethrow;
         }
     };
     yield();
-    if (Setup.v_failed) { await s_shutdown; }
+    if (Setup.failedValue) { await shutdownOwner; }
     print("loopback complete");
 }

@@ -1,6 +1,6 @@
 import std.console { print }; class Box {}
 void main() {
-    Box s_box = new Box();
-    Box w_box = s_box;
-    Isolate<void> s_bad = isolate { print(w_box == null); };
+    own Box boxOwner = new Box();
+    weak Box boxView = &boxOwner;
+    own Isolate<void> badOwner = isolate { print(boxView == null); };
 }

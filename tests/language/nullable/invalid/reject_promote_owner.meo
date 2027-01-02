@@ -1,5 +1,6 @@
-class Box { int64? v_n; }
-void check(int64? v_x, bool v_test) {
-    Box s_box = new Box(); s_box ??= new Box();
+class Cell { int64 valueData; }
+class Box { weak Cell nValue; }
+void check(weak Cell xValue, bool test) {
+    own Box boxOwner = new Box(); boxOwner ??= new Box();
 }
 void main() { check(null, false); }

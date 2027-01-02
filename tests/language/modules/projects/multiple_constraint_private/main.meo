@@ -1,4 +1,4 @@
 module multiple_constraint_private;
 import generic_named_bound_lib as lib;
-bool accept<T : lib.Reader & lib.Hidden>(T w_item) { return w_item == null; }
+bool accept<T : lib.Reader & lib.Hidden>(weak T itemView) { return itemView == null; }
 void main() {}

@@ -1,19 +1,19 @@
 class Item {}
 
 exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 extern "C" int64 meo_probe_task_id();
 extern "C" void meo_probe_suspend();
-extern "C" int64 meo_probe_task_check(int64 v_stage);
-extern "C" void meo_probe_task_event(int64 v_event);
-extern "C" void meo_probe_task_result(int64 v_status);
+extern "C" int64 meo_probe_task_check(int64 stage);
+extern "C" void meo_probe_task_event(int64 eventValue);
+extern "C" void meo_probe_task_result(int64 statusValue);
 extern "C" void meo_probe_save_catch();
 extern "C" int64 meo_probe_task_secondary();
 extern "C" int64 meo_probe_fatal_secondary();
 extern "C" NativePtr meo_probe_native_open();
-extern "C" void meo_probe_native_close(NativePtr v_handle);
+extern "C" void meo_probe_native_close(NativePtr handleValue);
 
 string task_message() {
     try {
@@ -31,37 +31,37 @@ int64 task_operation() {
 }
 
 int64 task_body() {
-    int64 v_id;
+    int64 idValue;
     unsafe {
-        v_id = meo_probe_task_id();
-        NativeResource s_native = new NativeResource(meo_probe_native_open(), meo_probe_native_close);
+        idValue = meo_probe_task_id();
+        own NativeResource nativeOwner = new NativeResource(meo_probe_native_open(), meo_probe_native_close);
         try {
-            Item s_item = new Item();
-            Item w_item = s_item;
-            string v_message = task_message();
+            own Item itemOwner = new Item();
+            weak Item itemView = &itemOwner;
+            string messageValue = task_message();
             try {
                 try {
                     meo_probe_suspend();
                     task_operation();
-                    throw Failure(v_id + 100);
+                    throw Failure(idValue + 100);
                 } finally {
                     unsafe { meo_probe_task_check(3); }
                     if (meo_probe_task_secondary() != 0) {
-                        throw Failure(v_id + 200);
+                        throw Failure(idValue + 200);
                     }
                 }
-            } catch (Failure v_error) { // AUTO_PRIMARY_STATUS
+            } catch (Failure errorValue) { // AUTO_PRIMARY_STATUS
                 meo_probe_save_catch();
                 meo_probe_suspend();
                 unsafe { meo_probe_task_check(1); }
-                if (w_item != null && v_message == "task data" && v_error.v_code == v_id + 100) {
+                if (itemView != null && messageValue == "task data" && errorValue.codeValue == idValue + 100) {
                     meo_probe_task_event(4);
                 }
             } finally {
                 meo_probe_task_event(1);
                 try {
                     if (meo_probe_fatal_secondary() != 0) {
-                        throw Failure(v_id + 300);
+                        throw Failure(idValue + 300);
                     }
                 } catch {
                     meo_probe_task_event(5);
@@ -81,8 +81,8 @@ int64 task_wrapper() {
 }
 
 void main() {
-    int64 v_status = task_wrapper();
+    int64 statusValue = task_wrapper();
     unsafe {
-        meo_probe_task_result(v_status);
+        meo_probe_task_result(statusValue);
     }
 }

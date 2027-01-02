@@ -1,25 +1,25 @@
 import std.console { print }; enum Status { Ready, Done }
 flags Access : uint8 { Read = 1, Write = 2 }
-T copy<T : hashable>(T v_value) { return v_value; }
-T forward<T : hashable>(T v_value) { return copy<T>(v_value); }
-T twice<T : hashable & integer>(T v_value) { return v_value + v_value; }
-bool seen<T : hashable>(T v_key) {
-    Set<T> s_items = new Set<T>();
-    s_items.add(v_key);
-    return s_items.contains(v_key);
+T copy<T : hashable>(T valueData) { return valueData; }
+T forward<T : hashable>(T valueData) { return copy<T>(valueData); }
+T twice<T : hashable & integer>(T valueData) { return valueData + valueData; }
+bool seen<T : hashable>(T keyValue) {
+    own Set<T> items = new Set<T>();
+    items.add(keyValue);
+    return items.contains(keyValue);
 }
-int64 lookup<T : hashable>(T v_key) {
-    Map<T, int64> s_values = new Map<T, int64>();
-    s_values[v_key] = 42;
-    return s_values[v_key] ?? -1;
+int64 lookup<T : hashable>(T keyValue) {
+    own Map<T, int64> valuesOwner = new Map<T, int64>();
+    valuesOwner[keyValue] = 42;
+    return valuesOwner[keyValue] ?? -1;
 }
 
 class Helper<T : object> {
-    U copy<U : hashable>(U v_value) { return v_value; }
+    U copy<U : hashable>(U valueData) { return valueData; }
 }
 class Note {}
-U copyWith<T : unmanaged, U : hashable>(T v_helper, U v_value) {
-    return copy(v_value);
+U copyWith<T : unmanaged, U : hashable>(T helperValue, U valueData) {
+    return copy(valueData);
 }
 interface Reader<T : hashable> { T read(); }
 class NumberReader implements Reader<int64> { int64 read() { return 7; } }
@@ -30,23 +30,25 @@ void main() {
     print(seen(`key:${3}`));
     print(seen(Status.Ready));
     print(seen(Access.Read));
-    string v_label = `name:${5}`;
-    int64 v_number = 6;
-    string v_key = v_label.byteLength().toString() + "/" + v_label + "/" + v_number.toString();
-    print(lookup(v_key));
-    print(copy(v_label));
-    print(forward(v_number));
+    string labelValue = `name:${5}`;
+    int64 numberValue = 6;
+    string keyValue = labelValue.byteLength().toString() + "/" + labelValue + "/" + numberValue.toString();
+    print(lookup(keyValue));
+    print(copy(labelValue));
+    print(forward(numberValue));
     print(twice(8));
-    int64 v_box = 9;
-    print(seen(v_box));
-    Helper<Note> s_helper = new Helper<Note>();
-    print(s_helper.copy(`item:${1}`));
-    int64 v_helper = 1;
-    print(copyWith(v_helper, v_label));
-    NumberReader s_reader = new NumberReader();
-    Reader<int64> w_reader = s_reader;
-    print(w_reader?.read());
-    List<float64> s_decimals = new List<float64>();
-    s_decimals.add(1.5);
-    print(s_decimals.count());
+    int64 boxValue = 9;
+    print(seen(boxValue));
+    own Helper<Note> helperOwner = new Helper<Note>();
+    print(helperOwner.copy(`item:${1}`));
+    int64 helperValue = 1;
+    print(copyWith(helperValue, labelValue));
+    own NumberReader readerOwner = new NumberReader();
+    weak Reader<int64> reader = &readerOwner;
+    print((reader?.read()) ?? throw MissingResult());
+    own List<float64> decimals = new List<float64>();
+    decimals.add(1.5);
+    print(decimals.count());
 }
+
+exception MissingResult {}

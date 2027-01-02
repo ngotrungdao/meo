@@ -1,23 +1,23 @@
 import std.console { print };
 class Item {}
-class Source iterates Cursor { Item e_item; }
+class Source iterates Cursor { embed Item itemChild = new Item(); }
 class Cursor {
-    Source w_source;
-    constructor(Source w_source) { this.w_source = w_source; }
+    weak Source sourceView;
+    constructor(weak Source sourceView) { this.sourceView = sourceView; }
     bool moveNext() { return true; }
     string current() { return "key"; }
-    weak Item currentValue() { return this?.w_source?.e_item; }
+    weak Item currentValue() { return this?.sourceView?.itemChild; }
 }
-void show<K : value, V : object, S : iterable<K, V>>(S w_source) {
-    for (K v_key, V w_value in w_source) {
-        print(v_key);
-        print(w_value != null);
+void show<K : value, V : object, S : iterable<K, V>>(weak S sourceView) {
+    for (K keyValue, weak V valueView in sourceView) {
+        print(keyValue);
+        print(valueView != null);
         break;
     }
 }
 void main() {
-    Source s_source = new Source();
-    Source w_ref_source = s_source;
-    s_source.e_item = new Item();
-    show(w_ref_source);
+    own Source sourceOwner = new Source();
+    weak Source ref_source = &sourceOwner;
+    sourceOwner.itemChild = new Item();
+    show(ref_source);
 }

@@ -1,12 +1,14 @@
-import std.console { print }; class Slot { string? v_label; }
-string supply(Slot w_slot) {
-    Task<void> s_writer = async { w_slot?.v_label = `first:${1}`; };
-    await s_writer;
-    return `second:${2}`;
+import std.console { print }; class Slot { string labelValue; weak Slot winner; }
+weak Slot supply(weak Slot slotView, weak Slot other) {
+    own Task<void> writer = async { slotView?.labelValue = `first:${1}`; slotView?.winner = slotView; };
+    await writer;
+    other?.labelValue = `second:${2}`;
+    return other;
 }
 void main() {
-    Slot s_slot = new Slot();
-    Slot w_slot = s_slot;
-    w_slot?.v_label ??= supply(w_slot);
-    print(s_slot.v_label ?? "missing");
+    own Slot slotOwner = new Slot();
+    weak Slot slotView = &slotOwner;
+    own Slot second = new Slot();
+    slotView?.winner ??= supply(slotView, &second);
+    print(slotOwner.winner?.labelValue ?? "missing");
 }

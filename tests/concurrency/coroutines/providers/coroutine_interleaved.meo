@@ -1,48 +1,48 @@
 import std.console { print }; class Item {}
 
 exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 extern "C" int64 meo_probe_task_id();
 extern "C" void meo_probe_suspend();
 
-void raise_failure(int64 v_code) {
-    throw Failure(v_code);
+void raise_failure(int64 codeValue) {
+    throw Failure(codeValue);
 }
 
 void main() {
-    int64 v_id;
+    int64 idValue;
     unsafe {
-        v_id = meo_probe_task_id();
+        idValue = meo_probe_task_id();
     }
-    Item w_observed;
+    weak Item observed;
     try {
-        Item s_item = new Item();
-        w_observed = s_item;
+        own Item itemOwner = new Item();
+        observed = &itemOwner;
         try {
             unsafe {
                 meo_probe_suspend();
             }
-            print(v_id);
-            print(w_observed != null);
-            raise_failure(v_id + 100);
+            print(idValue);
+            print(observed != null);
+            raise_failure(idValue + 100);
         } finally {
             print("inner finally");
         }
-    } catch (Failure v_error) {
+    } catch (Failure errorValue) {
         unsafe {
             meo_probe_suspend();
         }
-        print(v_error.v_code);
+        print(errorValue.codeValue);
     } finally {
         print("task finally");
     }
-    print(w_observed == null);
+    print(observed == null);
     try {
-        raise_failure(v_id + 200);
-    } catch (Failure v_later_error) {
-        print(v_later_error.v_code);
+        raise_failure(idValue + 200);
+    } catch (Failure later_error) {
+        print(later_error.codeValue);
     } finally {
         print("subsequent finally");
     }

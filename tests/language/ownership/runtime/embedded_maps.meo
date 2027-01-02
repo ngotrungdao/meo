@@ -1,53 +1,52 @@
-import std.console { print }; class Child { string v_label; }
-class Box { Map<string, embed Item> e_items; }
+import std.console { print }; class Child { string labelValue; }
+class Box { embed Map<string, embed Item> itemsChild = new Map<string, embed Item>(); }
 
 class Item {
-    string v_name;
-    Child e_child;
-    constructor(string v_name, Box w_box) {
-        this.v_name = v_name + ":item";
-        this.e_child = new Child();
-        this.e_child?.v_label = v_name + ":child";
-        if (w_box != null) { w_box?.e_items = null; }
+    string nameValue;
+    embed Child childData;
+    constructor(string nameValue, weak Box boxView) {
+        this.nameValue = nameValue + ":item";
+        this.childData = new Child();
+        this.childData?.labelValue = nameValue + ":child";
+        if (boxView != null) { boxView?.itemsChild = new Map<string, embed Item>(); }
     }
 }
 class Empty {}
 
 void main() {
-    Map<int64, embed Empty> s_simple = new Map<int64, embed Empty>();
-    s_simple.insert(1, new Empty());
-    Empty w_previous = s_simple[1];
-    s_simple.replace(1, new Empty());
-    print(w_previous == null && s_simple[1] != null && s_simple.count() == 1);
+    own Map<int64, embed Empty> simple = new Map<int64, embed Empty>();
+    simple.insert(1, new Empty());
+    weak Empty previousView = &simple[1];
+    simple.replace(1, new Empty());
+    print(previousView == null && simple[1] != null && simple.count() == 1);
 
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_items = new Map<string, embed Item>();
-    Map<string, embed Item> w_items = s_box.e_items;
-    w_items?.insert("first:" + "key", new Item("old:" + "one", null));
-    w_items?.insert("second", new Item("old:" + "two", null));
-    Item w_first = w_items?.["first:key"];
-    Child w_child = w_first?.e_child;
-    Item w_second = w_items?.["second"];
-    w_items?.replace("first:" + "key", new Item("new:" + "one", null));
-    print(w_first == null && w_child == null && w_second != null);
-    print((w_items?.["first:key"]?.e_child?.v_label ?? "") == "new:one:child");
-    string v_order = "";
-    for (string v_key in w_items) {
-        v_order = v_order + "|" + v_key;
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    weak Map<string, embed Item> itemsView = &boxOwner.itemsChild;
+    itemsView?.insert("first:" + "key", new Item("old:" + "one", null));
+    itemsView?.insert("second", new Item("old:" + "two", null));
+    weak Item firstView = itemsView?.["first:key"];
+    weak Child childView = firstView?.childData;
+    weak Item secondView = itemsView?.["second"];
+    itemsView?.replace("first:" + "key", new Item("new:" + "one", null));
+    print(firstView == null && childView == null && secondView != null);
+    print((itemsView?.["first:key"]?.childData?.labelValue ?? "") == "new:one:child");
+    string order = "";
+    for (string keyValue in itemsView) {
+        order = order + "|" + keyValue;
     }
-    print(v_order == "|first:key|second");
-    print((w_items?.remove("second") ?? false) && w_second == null);
-    print((w_items?.remove("missing") ?? true) == false && (w_items?.count() ?? 0) == 1);
+    print(order == "|first:key|second");
+    print((itemsView?.remove("second") ?? false) && secondView == null);
+    print((itemsView?.remove("missing") ?? true) == false && (itemsView?.count() ?? 0) == 1);
 
-    Item w_replaced = w_items?.["first:key"];
-    w_items?.replace("first:key", new Item("discarded:" + "replacement", w_ref_box));
-    print(w_items == null && w_replaced == null);
+    weak Item replaced = itemsView?.["first:key"];
+    itemsView?.replace("first:key", new Item("discarded:" + "replacement", ref_box));
+    print(itemsView == null && replaced == null);
 
-    s_box.e_items = new Map<string, embed Item>();
-    s_box.e_items?.insert("one", new Item("one", null));
-    s_box.e_items?.insert("two", new Item("two", null));
-    Child w_last_child = s_box.e_items?.["two"]?.e_child;
-    s_box.e_items?.clear();
-    print(w_last_child == null && (s_box.e_items?.isEmpty() ?? false));
+    boxOwner.itemsChild = new Map<string, embed Item>();
+    boxOwner.itemsChild?.insert("one", new Item("one", null));
+    boxOwner.itemsChild?.insert("two", new Item("two", null));
+    weak Child last_child = boxOwner.itemsChild?.["two"]?.childData;
+    boxOwner.itemsChild?.clear();
+    print(last_child == null && (boxOwner.itemsChild?.isEmpty() ?? false));
 }

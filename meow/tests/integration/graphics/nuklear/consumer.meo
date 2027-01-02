@@ -2,343 +2,343 @@ module panel;
 import std.console { print };
 import nuklear as ui;
 
-exception Broken { int64 v_step; }
+exception Broken { int64 stepValue; }
 exception Stop {}
-void check(bool v_ok, int64 v_step) {
-    if (!v_ok) { throw Broken(v_step); }
+void check(bool okValue, int64 stepValue) {
+    if (!okValue) { throw Broken(stepValue); }
 }
 
-void exercise(ui.StorageMode v_mode) {
-    ui.Context s_ctx = new ui.Context(v_mode);
-    ui.Context s_peer = new ui.Context(v_mode);
-    int64 v_stale = s_ctx.registerImage();
-    s_ctx.unregisterImage(v_stale);
-    int64 v_foreign = s_peer.registerImage();
-    try { s_ctx.row(24, 0, 1); throw Broken(1); }
-    catch (ui.UiError v_phase) { check(v_phase.v_code == -1, 2); }
+void exercise(ui.StorageMode modeValue) {
+    own ui.Context ctx = new ui.Context(modeValue);
+    own ui.Context peerOwner = new ui.Context(modeValue);
+    int64 stale = ctx.registerImage();
+    ctx.unregisterImage(stale);
+    int64 foreign = peerOwner.registerImage();
+    try { ctx.row(24, 0, 1); throw Broken(1); }
+    catch (ui.UiError phase) { check(phase.codeValue == -1, 2); }
 
-    s_ctx.theme(true);
-    check(s_ctx.hasGlyph(233) && !s_ctx.hasGlyph(9731), 3);
-    check(s_ctx.measure("aé") == 24 && s_ctx.measure("☃") == 12, 4);
-    NativeBuffer s_rows = new NativeBuffer(672);
-    NativeBuffer w_rows = s_rows;
-    NativeBuffer s_pixels = new NativeBuffer(13580);
-    NativeBuffer w_pixels = s_pixels;
-    int64 v_original = s_ctx.font();
-    try { s_ctx.bake(w_rows, 16); throw Broken(5); }
-    catch (ui.UiError v_missing) { check(v_missing.v_code == -5, 6); }
-    s_rows[217] = 14;
-    try { s_ctx.bake(w_rows, 65); throw Broken(7); }
-    catch (ui.UiError v_size) { check(v_size.v_code == -2, 8); }
-    int64 v_temp = s_ctx.bake(w_rows, 24);
-    try { s_ctx.copyAtlas(v_temp, w_rows); throw Broken(9); }
-    catch (ui.UiError v_capacity) { check(v_capacity.v_code == -3 && s_rows[217] == 14, 10); }
-    s_ctx.commitFont(v_temp, false);
-    check(s_ctx.font() == v_original && s_ctx.measure("A") == 12, 11);
-    int64 v_pending = s_ctx.bake(w_rows, 24);
-    check(s_ctx.copyAtlas(v_pending, w_pixels) == 13580, 12);
-    s_ctx.commitFont(v_pending, true);
-    check(s_ctx.font() == v_pending && s_ctx.measure("A") == 18, 13);
-    try { s_ctx.copyAtlas(v_original, w_pixels); throw Broken(14); }
-    catch (ui.UiError v_old) { check(v_old.v_code == -4, 15); }
+    ctx.theme(true);
+    check(ctx.hasGlyph(233) && !ctx.hasGlyph(9731), 3);
+    check(ctx.measure("aé") == 24 && ctx.measure("☃") == 12, 4);
+    own NativeBuffer rowsOwner = new NativeBuffer(672);
+    weak NativeBuffer rowsView = rowsOwner;
+    own NativeBuffer pixels = new NativeBuffer(13580);
+    weak NativeBuffer pixelsView = pixels;
+    int64 original = ctx.font();
+    try { ctx.bake(rowsView, 16); throw Broken(5); }
+    catch (ui.UiError missingValue) { check(missingValue.codeValue == -5, 6); }
+    rowsOwner[217] = 14;
+    try { ctx.bake(rowsView, 65); throw Broken(7); }
+    catch (ui.UiError sizeValue) { check(sizeValue.codeValue == -2, 8); }
+    int64 tempValue = ctx.bake(rowsView, 24);
+    try { ctx.copyAtlas(tempValue, rowsView); throw Broken(9); }
+    catch (ui.UiError capacityValue) { check(capacityValue.codeValue == -3 && rowsOwner[217] == 14, 10); }
+    ctx.commitFont(tempValue, false);
+    check(ctx.font() == original && ctx.measure("A") == 12, 11);
+    int64 pendingValue = ctx.bake(rowsView, 24);
+    check(ctx.copyAtlas(pendingValue, pixelsView) == 13580, 12);
+    ctx.commitFont(pendingValue, true);
+    check(ctx.font() == pendingValue && ctx.measure("A") == 18, 13);
+    try { ctx.copyAtlas(original, pixelsView); throw Broken(14); }
+    catch (ui.UiError oldValue) { check(oldValue.codeValue == -4, 15); }
 
-    s_ctx.beginInput();
-    s_ctx.scroll(0);
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Panel", 400, 400), 16);
-    s_ctx.row(80, 0, 1);
+    ctx.beginInput();
+    ctx.scroll(0);
+    ctx.endInput();
+    check(ctx.beginWindow("Panel", 400, 400), 16);
+    ctx.row(80, 0, 1);
     try {
-        check(s_ctx.begin(ui.Scope.Group, "Details"), 17);
-        s_ctx.pushStyle(16711680, 16);
-        s_ctx.pushStyle(255, 32);
-        check(s_ctx.measure("A") == 24, 18);
-        s_ctx.end(ui.Scope.Style);
-        check(s_ctx.measure("A") == 12, 19);
+        check(ctx.begin(ui.Scope.Group, "Details"), 17);
+        ctx.pushStyle(16711680, 16);
+        ctx.pushStyle(255, 32);
+        check(ctx.measure("A") == 24, 18);
+        ctx.end(ui.Scope.Style);
+        check(ctx.measure("A") == 12, 19);
         throw Stop();
-    } catch (Stop v_stop) { s_ctx.clear(); }
-    check(s_ctx.measure("A") == 18, 20);
+    } catch (Stop stopValue) { ctx.clear(); }
+    check(ctx.measure("A") == 18, 20);
 
-    s_ctx.beginInput();
-    s_ctx.unicode(233);
-    s_ctx.key(ui.Key.Left, false);
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Panel", 400, 400), 21);
-    s_ctx.row(28, 0, 1);
-    ui.Bounds s_bounds = new ui.Bounds();
-    ui.Bounds w_bounds = s_bounds;
-    s_ctx.bounds(w_bounds);
-    check(s_bounds.v_width > 300.0, 22);
-    try { s_ctx.image(v_stale); throw Broken(23); }
-    catch (ui.UiError v_expired) { check(v_expired.v_code == -4, 24); }
-    try { s_ctx.image(v_foreign); throw Broken(25); }
-    catch (ui.UiError v_other) { check(v_other.v_code == -4, 26); }
-    try { s_ctx.slider(0, 3, 10, 2); throw Broken(27); }
-    catch (ui.UiError v_step) { check(v_step.v_code == -2, 28); }
-    try { s_ctx.progress(11, 10); throw Broken(29); }
-    catch (ui.UiError v_limit) { check(v_limit.v_code == -2, 30); }
-    check(s_ctx.slider(0, 0, 10, 2) == 0 && s_ctx.progress(10, 10) == 10, 31);
-    check(s_ctx.checkbox("Check", true) && !s_ctx.radio("Mode", false), 32);
-    NativeBuffer s_text = new NativeBuffer(3);
-    NativeBuffer w_text = s_text;
-    s_text[0] = 97;
-    check(s_ctx.edit(w_text, 1, true) == 3 && s_text[1] == 195 && s_text[2] == 169, 33);
-    s_ctx.chart(w_text, 3);
-    s_ctx.spacing(1);
-    s_ctx.tooltip("Info");
-    check(s_ctx.scrollOffset() == 0, 34);
-    s_ctx.end(ui.Scope.Window);
-    ui.Frame s_frame = new ui.Frame();
-    ui.Frame w_frame = s_frame;
+    ctx.beginInput();
+    ctx.unicode(233);
+    ctx.key(ui.Key.Left, false);
+    ctx.endInput();
+    check(ctx.beginWindow("Panel", 400, 400), 21);
+    ctx.row(28, 0, 1);
+    own ui.Bounds boundsOwner = new ui.Bounds();
+    weak ui.Bounds boundsView = &boundsOwner;
+    ctx.bounds(boundsView);
+    check(boundsOwner.widthValue > 300.0, 22);
+    try { ctx.image(stale); throw Broken(23); }
+    catch (ui.UiError expiredValue) { check(expiredValue.codeValue == -4, 24); }
+    try { ctx.image(foreign); throw Broken(25); }
+    catch (ui.UiError otherValue) { check(otherValue.codeValue == -4, 26); }
+    try { ctx.slider(0, 3, 10, 2); throw Broken(27); }
+    catch (ui.UiError stepValue) { check(stepValue.codeValue == -2, 28); }
+    try { ctx.progress(11, 10); throw Broken(29); }
+    catch (ui.UiError limitValue) { check(limitValue.codeValue == -2, 30); }
+    check(ctx.slider(0, 0, 10, 2) == 0 && ctx.progress(10, 10) == 10, 31);
+    check(ctx.checkbox("Check", true) && !ctx.radio("Mode", false), 32);
+    own NativeBuffer textOwner = new NativeBuffer(3);
+    weak NativeBuffer textView = textOwner;
+    textOwner[0] = 97;
+    check(ctx.edit(textView, 1, true) == 3 && textOwner[1] == 195 && textOwner[2] == 169, 33);
+    ctx.chart(textView, 3);
+    ctx.spacing(1);
+    ctx.tooltip("Info");
+    check(ctx.scrollOffset() == 0, 34);
+    ctx.end(ui.Scope.Window);
+    own ui.Frame frameOwner = new ui.Frame();
+    weak ui.Frame frameView = &frameOwner;
     try {
-        s_ctx.convert(1, w_frame);
+        ctx.convert(1, frameView);
         throw Broken(35);
     }
-    catch (ui.UiError v_full) { check(v_full.v_code == -3, 36); }
+    catch (ui.UiError full) { check(full.codeValue == -3, 36); }
 
-    s_ctx.beginInput();
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Panel", 280, 240), 37);
-    s_ctx.row(24, 100, 2);
-    s_ctx.label("Ready");
-    s_ctx.end(ui.Scope.Window);
-    check(!s_ctx.convert(1703936, null), 101);
-    check(s_ctx.convert(1703936, w_frame), 102);
-    ui.Batch s_batch = new ui.Batch();
-    ui.Batch w_batch = s_batch;
+    ctx.beginInput();
+    ctx.endInput();
+    check(ctx.beginWindow("Panel", 280, 240), 37);
+    ctx.row(24, 100, 2);
+    ctx.label("Ready");
+    ctx.end(ui.Scope.Window);
+    check(!ctx.convert(1703936, null), 101);
+    check(ctx.convert(1703936, frameView), 102);
+    own ui.Batch batchOwner = new ui.Batch();
+    weak ui.Batch batchView = &batchOwner;
     try {
-        s_peer.batch(w_frame, 0, w_batch);
+        peerOwner.batch(frameView, 0, batchView);
         throw Broken(38);
     }
-    catch (ui.UiError v_wrong) { check(v_wrong.v_code == -4, 39); }
-    s_ctx.clear();
+    catch (ui.UiError wrongValue) { check(wrongValue.codeValue == -4, 39); }
+    ctx.clear();
     try {
-        s_ctx.batch(w_frame, 0, w_batch);
+        ctx.batch(frameView, 0, batchView);
         throw Broken(40);
     }
-    catch (ui.UiError v_cleared) { check(v_cleared.v_code == -4, 41); }
-    s_ctx.collapse("Panel", true);
-    s_ctx.beginInput();
-    s_ctx.endInput();
-    check(!s_ctx.beginWindow("Panel", 280, 240), 42);
-    ui.Frame s_title = new ui.Frame();
-    ui.Frame w_title = s_title;
-    s_ctx.convert(1703936, w_title);
-    s_ctx.close();
-    s_ctx.close();
+    catch (ui.UiError cleared) { check(cleared.codeValue == -4, 41); }
+    ctx.collapse("Panel", true);
+    ctx.beginInput();
+    ctx.endInput();
+    check(!ctx.beginWindow("Panel", 280, 240), 42);
+    own ui.Frame titleOwner = new ui.Frame();
+    weak ui.Frame titleView = &titleOwner;
+    ctx.convert(1703936, titleView);
+    ctx.close();
+    ctx.close();
     try {
-        s_ctx.batch(w_title, 0, w_batch);
+        ctx.batch(titleView, 0, batchView);
         throw Broken(43);
     }
-    catch (ui.UiError v_closed) { check(v_closed.v_operation == "closed", 44); }
+    catch (ui.UiError closedValue) { check(closedValue.operationValue == "closed", 44); }
 }
 
-void records(ui.StorageMode v_mode) {
-    ui.Context s_ctx = new ui.Context(v_mode);
-    List<int64> s_widths = new List<int64>();
-    List<int64> w_widths = s_widths;
-    ui.VisibleRows s_rows = new ui.VisibleRows();
-    ui.VisibleRows w_rows = s_rows;
+void records(ui.StorageMode modeValue) {
+    own ui.Context ctx = new ui.Context(modeValue);
+    own List<int64> widths = new List<int64>();
+    weak List<int64> widthsView = &widths;
+    own ui.VisibleRows rowsOwner = new ui.VisibleRows();
+    weak ui.VisibleRows rowsView = &rowsOwner;
     try {
-        s_ctx.beginList("Items", 24, 1, w_rows);
+        ctx.beginList("Items", 24, 1, rowsView);
         throw Broken(50);
     }
-    catch (ui.UiError v_idle) { check(v_idle.v_code == -1, 51); }
-    s_ctx.beginInput();
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Rows", 480, 320), 52);
-    s_ctx.row(160, 0, 1);
+    catch (ui.UiError idleValue) { check(idleValue.codeValue == -1, 51); }
+    ctx.beginInput();
+    ctx.endInput();
+    check(ctx.beginWindow("Rows", 480, 320), 52);
+    ctx.row(160, 0, 1);
     try {
-        s_ctx.beginList("Items", 24, -1, w_rows);
+        ctx.beginList("Items", 24, -1, rowsView);
         throw Broken(53);
     }
-    catch (ui.UiError v_range) { check(v_range.v_code == -2, 54); }
-    s_ctx.beginList("Items", 24, 10000, w_rows);
-    check(s_rows.v_open && s_rows.v_first == 0 && s_rows.v_end < 12, 55);
-    try { s_ctx.columns(24, w_widths); throw Broken(56); }
-    catch (ui.UiError v_empty) { check(v_empty.v_code == -2, 57); }
-    s_widths.add(260);
-    s_widths.add(0);
-    try { s_ctx.columns(16, w_widths); throw Broken(58); }
-    catch (ui.UiError v_height) { check(v_height.v_code == -2, 59); }
-    s_ctx.columns(24, w_widths);
-    s_widths[0] = 8193;
-    try { s_ctx.columns(24, w_widths); throw Broken(60); }
-    catch (ui.UiError v_width) { check(v_width.v_code == -2, 61); }
-    ui.Bounds s_cell = new ui.Bounds();
-    ui.Bounds w_cell = s_cell;
-    s_ctx.bounds(w_cell);
-    check(s_cell.v_width == 260.0, 62);
-    check(s_ctx.selectable("Keep", ui.Alignment.Center, true), 63);
-    s_ctx.alignedLabel("10", ui.Alignment.Right);
-    try { s_ctx.end(ui.Scope.Group); throw Broken(64); }
-    catch (ui.UiError v_end) { check(v_end.v_code == -1, 65); }
+    catch (ui.UiError rangeValue) { check(rangeValue.codeValue == -2, 54); }
+    ctx.beginList("Items", 24, 10000, rowsView);
+    check(rowsOwner.openValue && rowsOwner.firstValue == 0 && rowsOwner.endValue < 12, 55);
+    try { ctx.columns(24, widthsView); throw Broken(56); }
+    catch (ui.UiError emptyValue) { check(emptyValue.codeValue == -2, 57); }
+    widths.add(260);
+    widths.add(0);
+    try { ctx.columns(16, widthsView); throw Broken(58); }
+    catch (ui.UiError heightValue) { check(heightValue.codeValue == -2, 59); }
+    ctx.columns(24, widthsView);
+    widths[0] = 8193;
+    try { ctx.columns(24, widthsView); throw Broken(60); }
+    catch (ui.UiError widthValue) { check(widthValue.codeValue == -2, 61); }
+    own ui.Bounds cell = new ui.Bounds();
+    weak ui.Bounds cellView = &cell;
+    ctx.bounds(cellView);
+    check(cell.widthValue == 260.0, 62);
+    check(ctx.selectable("Keep", ui.Alignment.Center, true), 63);
+    ctx.alignedLabel("10", ui.Alignment.Right);
+    try { ctx.end(ui.Scope.Group); throw Broken(64); }
+    catch (ui.UiError endValue) { check(endValue.codeValue == -1, 65); }
     try {
-        s_ctx.pushStyle(255, 16);
+        ctx.pushStyle(255, 16);
         throw Stop();
-    } catch (Stop v_stop) { s_ctx.clear(); }
-    s_ctx.beginInput();
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Rows", 480, 320), 66);
-    s_ctx.row(100, 0, 1);
-    ui.VisibleRows s_none = new ui.VisibleRows();
-    ui.VisibleRows w_none = s_none;
-    s_ctx.beginList("Items", 24, 0, w_none);
-    check(s_none.v_open && s_none.v_first == 0 && s_none.v_end == 0, 67);
-    s_ctx.end(ui.Scope.ListView);
-    s_ctx.end(ui.Scope.Window);
-    ui.Frame s_frame = new ui.Frame();
-    ui.Frame w_frame = s_frame;
-    s_ctx.convert(1703936, w_frame);
-    check(s_frame.v_vertices > 0, 68);
-    s_ctx.close();
+    } catch (Stop stopValue) { ctx.clear(); }
+    ctx.beginInput();
+    ctx.endInput();
+    check(ctx.beginWindow("Rows", 480, 320), 66);
+    ctx.row(100, 0, 1);
+    own ui.VisibleRows noneOwner = new ui.VisibleRows();
+    weak ui.VisibleRows noneView = &noneOwner;
+    ctx.beginList("Items", 24, 0, noneView);
+    check(noneOwner.openValue && noneOwner.firstValue == 0 && noneOwner.endValue == 0, 67);
+    ctx.end(ui.Scope.ListView);
+    ctx.end(ui.Scope.Window);
+    own ui.Frame frameOwner = new ui.Frame();
+    weak ui.Frame frameView = &frameOwner;
+    ctx.convert(1703936, frameView);
+    check(frameOwner.vertices > 0, 68);
+    ctx.close();
 }
 
-void fields(ui.StorageMode v_mode) {
-    ui.Context s_ctx = new ui.Context(v_mode);
-    NativeBuffer s_value = new NativeBuffer(4);
-    NativeBuffer w_value = s_value;
-    s_value[0] = 49;
-    s_ctx.beginInput();
-    s_ctx.focusField(10);
-    s_ctx.insertText("2x");
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Form", 320, 240), 71);
-    s_ctx.row(32, 0, 1);
-    ui.EditResult s_text = new ui.EditResult();
-    ui.EditResult w_text = s_text;
+void fields(ui.StorageMode modeValue) {
+    own ui.Context ctx = new ui.Context(modeValue);
+    own NativeBuffer valueOwner = new NativeBuffer(4);
+    weak NativeBuffer valueView = valueOwner;
+    valueOwner[0] = 49;
+    ctx.beginInput();
+    ctx.focusField(10);
+    ctx.insertText("2x");
+    ctx.endInput();
+    check(ctx.beginWindow("Form", 320, 240), 71);
+    ctx.row(32, 0, 1);
+    own ui.EditResult textOwner = new ui.EditResult();
+    weak ui.EditResult textView = &textOwner;
     try {
-        s_ctx.field(10, w_value, 1, ui.FieldMode.SingleLine, ui.InputFilter.Integer, w_text);
+        ctx.field(10, valueView, 1, ui.FieldMode.SingleLine, ui.InputFilter.Integer, textView);
         throw Broken(72);
     }
-    catch (ui.UiError v_bad) { check(v_bad.v_code == -2 && s_value[0] == 49 && s_value[1] == 0, 73); }
-    s_ctx.field(10, w_value, 1, ui.FieldMode.SingleLine, ui.InputFilter.Text, w_text);
-    check(s_text.v_length == 3 && s_text.v_active && s_value[2] == 120, 74);
+    catch (ui.UiError badValue) { check(badValue.codeValue == -2 && valueOwner[0] == 49 && valueOwner[1] == 0, 73); }
+    ctx.field(10, valueView, 1, ui.FieldMode.SingleLine, ui.InputFilter.Text, textView);
+    check(textOwner.lengthValue == 3 && textOwner.active && valueOwner[2] == 120, 74);
     try {
-        s_ctx.field(10, w_value, 3, ui.FieldMode.SingleLine, ui.InputFilter.Text, w_text);
+        ctx.field(10, valueView, 3, ui.FieldMode.SingleLine, ui.InputFilter.Text, textView);
         throw Broken(75);
     }
-    catch (ui.UiError v_id) { check(v_id.v_code == -1 && s_text.v_length == 3 && s_text.v_active, 76); }
-    try { s_ctx.floatSlider(0.0, 0.15, 1.0, 0.1, true); throw Broken(77); }
-    catch (ui.UiError v_step) { check(v_step.v_operation == "floatSlider" && v_step.v_code == -2, 78); }
-    try { s_ctx.colorPicker(4294967296, false); throw Broken(79); }
-    catch (ui.UiError v_rgba) { check(v_rgba.v_code == -2, 80); }
-    check(s_ctx.intProperty("Signed", -20, -1, 20, 1, false) == -1, 81);
-    s_ctx.end(ui.Scope.Window);
-    ui.Frame s_frame = new ui.Frame();
-    ui.Frame w_frame = s_frame;
-    s_ctx.convert(1703936, w_frame);
-    s_ctx.beginInput();
-    s_ctx.key(ui.Key.Escape, true);
-    s_ctx.endInput();
-    check(s_ctx.beginWindow("Form", 320, 240), 82);
-    s_ctx.row(32, 0, 1);
-    ui.EditResult s_cancel = new ui.EditResult();
-    ui.EditResult w_cancel = s_cancel;
-    s_ctx.field(10, w_value, 3, ui.FieldMode.SingleLine, ui.InputFilter.Text, w_cancel);
-    check(s_cancel.v_cancelled && !s_cancel.v_active && s_cancel.v_length == 1 && s_value[0] == 49, 83);
-    s_ctx.end(ui.Scope.Window);
-    s_ctx.convert(1703936, w_frame);
-    s_ctx.close();
+    catch (ui.UiError idValue) { check(idValue.codeValue == -1 && textOwner.lengthValue == 3 && textOwner.active, 76); }
+    try { ctx.floatSlider(0.0, 0.15, 1.0, 0.1, true); throw Broken(77); }
+    catch (ui.UiError stepValue) { check(stepValue.operationValue == "floatSlider" && stepValue.codeValue == -2, 78); }
+    try { ctx.colorPicker(4294967296, false); throw Broken(79); }
+    catch (ui.UiError rgbaValue) { check(rgbaValue.codeValue == -2, 80); }
+    check(ctx.intProperty("Signed", -20, -1, 20, 1, false) == -1, 81);
+    ctx.end(ui.Scope.Window);
+    own ui.Frame frameOwner = new ui.Frame();
+    weak ui.Frame frameView = &frameOwner;
+    ctx.convert(1703936, frameView);
+    ctx.beginInput();
+    ctx.key(ui.Key.Escape, true);
+    ctx.endInput();
+    check(ctx.beginWindow("Form", 320, 240), 82);
+    ctx.row(32, 0, 1);
+    own ui.EditResult cancel = new ui.EditResult();
+    weak ui.EditResult cancelView = &cancel;
+    ctx.field(10, valueView, 3, ui.FieldMode.SingleLine, ui.InputFilter.Text, cancelView);
+    check(cancel.cancelledValue && !cancel.active && cancel.lengthValue == 1 && valueOwner[0] == 49, 83);
+    ctx.end(ui.Scope.Window);
+    ctx.convert(1703936, frameView);
+    ctx.close();
 }
 
-void desktop(ui.StorageMode v_mode) {
-    ui.Context s_ctx = new ui.Context(v_mode);
-    int64 v_logo = s_ctx.registerImage();
-    ui.Bounds s_panel = new ui.Bounds();
-    ui.Bounds w_panel = s_panel;
-    s_panel.assign(10.0, 20.0, 460.0, 580.0);
-    s_ctx.beginInput();
-    s_ctx.key(ui.Key.Up, true);
-    s_ctx.endInput();
-    check(s_ctx.beginPanel("Tools", w_panel), 84);
-    s_ctx.beginMenuBar();
-    s_ctx.row(24, 90, 1);
-    if (s_ctx.begin(ui.Scope.Menu, "File")) {
-        s_ctx.row(24, 0, 1);
-        s_ctx.menuItem("Open", true);
-        s_ctx.end(ui.Scope.Menu);
+void desktop(ui.StorageMode modeValue) {
+    own ui.Context ctx = new ui.Context(modeValue);
+    int64 logo = ctx.registerImage();
+    own ui.Bounds panelOwner = new ui.Bounds();
+    weak ui.Bounds panelView = &panelOwner;
+    panelOwner.assign(10.0, 20.0, 460.0, 580.0);
+    ctx.beginInput();
+    ctx.key(ui.Key.Up, true);
+    ctx.endInput();
+    check(ctx.beginPanel("Tools", panelView), 84);
+    ctx.beginMenuBar();
+    ctx.row(24, 90, 1);
+    if (ctx.begin(ui.Scope.Menu, "File")) {
+        ctx.row(24, 0, 1);
+        ctx.menuItem("Open", true);
+        ctx.end(ui.Scope.Menu);
     }
-    s_ctx.end(ui.Scope.MenuBar);
-    ui.Bounds s_window = new ui.Bounds();
-    ui.Bounds w_window = s_window;
-    s_ctx.windowBounds(w_window);
-    check(s_ctx.navigate(0, 3) == 2 && s_window.v_x == 10.0, 85);
-    s_ctx.scrollTo(0, 0);
-    List<int64> s_widths = new List<int64>();
-    List<int64> w_widths = s_widths;
-    s_widths.add(80);
-    s_widths.add(160);
-    s_ctx.ratios(28, w_widths);
-    s_ctx.pushButtonStyle(255, 4294967295, 4);
-    s_ctx.symbolButton(ui.Symbol.Plus, "Add", true);
-    s_ctx.imageButton(v_logo, "Logo", false);
-    s_ctx.end(ui.Scope.ButtonStyle);
-    s_ctx.minimumColumns(48, w_widths);
-    s_ctx.wrappedLabel("One two three four five six seven eight");
-    s_ctx.label("Two");
-    s_ctx.beginFree(56, 1);
-    ui.Bounds s_area = new ui.Bounds();
-    ui.Bounds w_area = s_area;
-    s_area.assign(8.0, 8.0, 160.0, 28.0);
-    s_ctx.place(w_area);
-    s_ctx.label("Floating");
-    s_ctx.end(ui.Scope.FreeLayout);
-    s_ctx.row(80, 0, 1);
-    NativeBuffer s_points = new NativeBuffer(12);
-    NativeBuffer w_points = s_points;
-    s_points[4] = 32;
-    s_points[6] = 48;
-    s_points[8] = 64;
-    s_ctx.chartSeries(w_points, 6, 2, false);
-    check(s_ctx.beginCanvas(), 86);
-    ui.Bounds s_rect = new ui.Bounds();
-    ui.Bounds w_rect = s_rect;
-    s_rect.assign(8.0, 4.0, 80.0, 32.0);
-    s_ctx.drawRect(w_rect, 0, 255);
-    s_ctx.drawEllipse(w_rect, 2, 4294967295);
-    s_ctx.drawLine(0.0, 0.0, 100.0, 100.0, 1, 65535);
-    s_ctx.drawPath(w_points, 2, 65535, true);
-    s_ctx.drawText(w_rect, "Meo", 4294967295);
-    s_ctx.drawImage(w_rect, v_logo, 4294967295);
-    s_ctx.end(ui.Scope.Canvas);
-    s_ctx.end(ui.Scope.Window);
-    ui.Bounds s_popover = new ui.Bounds();
-    ui.Bounds w_popover = s_popover;
-    s_popover.assign(500.0, 20.0, 320.0, 240.0);
-    check(s_ctx.beginPanel("Detail", w_popover), 87);
-    s_ctx.row(28, 0, 1);
-    check(s_ctx.beginTree("Item", 17, true), 88);
-    s_ctx.end(ui.Scope.Tree);
-    s_ctx.end(ui.Scope.Window);
-    ui.Frame s_frame = new ui.Frame();
-    ui.Frame w_frame = s_frame;
-    s_ctx.convert(1703936, w_frame);
-    check(s_frame.v_vertices > 0, 89);
-    s_ctx.clear();
-    s_ctx.focusWindow("Tools");
-    s_ctx.setWindowBounds("Tools", w_panel);
-    s_ctx.collapse("Detail", true);
-    check(s_ctx.isFocused("Tools") && s_ctx.isCollapsed("Detail"), 90);
-    s_ctx.closeWindow("Detail");
-    check(s_ctx.isClosed("Detail"), 91);
-    s_ctx.unregisterImage(v_logo);
-    NativeBuffer s_data = new NativeBuffer(6);
-    NativeBuffer w_data = s_data;
-    s_data[0] = 1;
-    s_data[3] = 255;
-    s_data[4] = 255;
-    s_data[5] = 255;
-    int64 v_font = s_ctx.bakeStrokes(w_data, 65, 2, 65, 24);
-    check(s_ctx.atlasWidth(v_font) == 384 && s_ctx.atlasHeight(v_font) == 24, 92);
-    NativeBuffer s_pixels = new NativeBuffer(36864);
-    NativeBuffer w_pixels = s_pixels;
-    check(s_ctx.copyAtlas(v_font, w_pixels) == 36864, 93);
-    s_ctx.commitFont(v_font, true);
-    check(s_ctx.hasGlyph(65) && !s_ctx.hasGlyph(66) && s_ctx.measure("AB") == 36, 94);
-    int64 v_grid = s_ctx.bakeGrid(w_pixels, 65, 2, 65, 24);
-    s_ctx.commitFont(v_grid, true);
-    check(s_ctx.hasGlyph(65) && !s_ctx.hasGlyph(66), 95);
-    s_ctx.close();
+    ctx.end(ui.Scope.MenuBar);
+    own ui.Bounds windowOwner = new ui.Bounds();
+    weak ui.Bounds windowView = &windowOwner;
+    ctx.windowBounds(windowView);
+    check(ctx.navigate(0, 3) == 2 && windowOwner.xValue == 10.0, 85);
+    ctx.scrollTo(0, 0);
+    own List<int64> widths = new List<int64>();
+    weak List<int64> widthsView = &widths;
+    widths.add(80);
+    widths.add(160);
+    ctx.ratios(28, widthsView);
+    ctx.pushButtonStyle(255, 4294967295, 4);
+    ctx.symbolButton(ui.Symbol.Plus, "Add", true);
+    ctx.imageButton(logo, "Logo", false);
+    ctx.end(ui.Scope.ButtonStyle);
+    ctx.minimumColumns(48, widthsView);
+    ctx.wrappedLabel("One two three four five six seven eight");
+    ctx.label("Two");
+    ctx.beginFree(56, 1);
+    own ui.Bounds area = new ui.Bounds();
+    weak ui.Bounds areaView = &area;
+    area.assign(8.0, 8.0, 160.0, 28.0);
+    ctx.place(areaView);
+    ctx.label("Floating");
+    ctx.end(ui.Scope.FreeLayout);
+    ctx.row(80, 0, 1);
+    own NativeBuffer points = new NativeBuffer(12);
+    weak NativeBuffer pointsView = points;
+    points[4] = 32;
+    points[6] = 48;
+    points[8] = 64;
+    ctx.chartSeries(pointsView, 6, 2, false);
+    check(ctx.beginCanvas(), 86);
+    own ui.Bounds rectOwner = new ui.Bounds();
+    weak ui.Bounds rect = &rectOwner;
+    rectOwner.assign(8.0, 4.0, 80.0, 32.0);
+    ctx.drawRect(rect, 0, 255);
+    ctx.drawEllipse(rect, 2, 4294967295);
+    ctx.drawLine(0.0, 0.0, 100.0, 100.0, 1, 65535);
+    ctx.drawPath(pointsView, 2, 65535, true);
+    ctx.drawText(rect, "Meo", 4294967295);
+    ctx.drawImage(rect, logo, 4294967295);
+    ctx.end(ui.Scope.Canvas);
+    ctx.end(ui.Scope.Window);
+    own ui.Bounds popover = new ui.Bounds();
+    weak ui.Bounds popoverView = &popover;
+    popover.assign(500.0, 20.0, 320.0, 240.0);
+    check(ctx.beginPanel("Detail", popoverView), 87);
+    ctx.row(28, 0, 1);
+    check(ctx.beginTree("Item", 17, true), 88);
+    ctx.end(ui.Scope.Tree);
+    ctx.end(ui.Scope.Window);
+    own ui.Frame frameOwner = new ui.Frame();
+    weak ui.Frame frameView = &frameOwner;
+    ctx.convert(1703936, frameView);
+    check(frameOwner.vertices > 0, 89);
+    ctx.clear();
+    ctx.focusWindow("Tools");
+    ctx.setWindowBounds("Tools", panelView);
+    ctx.collapse("Detail", true);
+    check(ctx.isFocused("Tools") && ctx.isCollapsed("Detail"), 90);
+    ctx.closeWindow("Detail");
+    check(ctx.isClosed("Detail"), 91);
+    ctx.unregisterImage(logo);
+    own NativeBuffer dataOwner = new NativeBuffer(6);
+    weak NativeBuffer dataView = dataOwner;
+    dataOwner[0] = 1;
+    dataOwner[3] = 255;
+    dataOwner[4] = 255;
+    dataOwner[5] = 255;
+    int64 fontValue = ctx.bakeStrokes(dataView, 65, 2, 65, 24);
+    check(ctx.atlasWidth(fontValue) == 384 && ctx.atlasHeight(fontValue) == 24, 92);
+    own NativeBuffer pixels = new NativeBuffer(36864);
+    weak NativeBuffer pixelsView = pixels;
+    check(ctx.copyAtlas(fontValue, pixelsView) == 36864, 93);
+    ctx.commitFont(fontValue, true);
+    check(ctx.hasGlyph(65) && !ctx.hasGlyph(66) && ctx.measure("AB") == 36, 94);
+    int64 grid = ctx.bakeGrid(pixelsView, 65, 2, 65, 24);
+    ctx.commitFont(grid, true);
+    check(ctx.hasGlyph(65) && !ctx.hasGlyph(66), 95);
+    ctx.close();
 }
 
 void main() {

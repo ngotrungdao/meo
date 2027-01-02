@@ -2,128 +2,128 @@ module panel;
 import std.console { print };
 import nuklear as ui;
 
-exception Broken { int64 v_step; }
-void check(bool v_ok, int64 v_step) {
-    if (!v_ok) { throw Broken(v_step); }
+exception Broken { int64 stepValue; }
+void check(bool okValue, int64 stepValue) {
+    if (!okValue) { throw Broken(stepValue); }
 }
 
-int64 draw(ui.StorageMode v_mode) {
-    ui.Context s_panel = new ui.Context(v_mode);
-    int64 v_logo = s_panel.registerImage();
-    NativeBuffer s_pixels = new NativeBuffer(13580);
-    NativeBuffer w_pixels = s_pixels;
-    check(s_panel.copyAtlas(s_panel.font(), w_pixels) == 13580, 1);
-    s_panel.beginInput();
-    s_panel.pointer(0, 0, false);
-    s_panel.endInput();
-    check(s_panel.beginWindow("Meo", 320, 256), 2);
-    s_panel.row(28, 0, 2);
-    s_panel.label("Café");
-    s_panel.image(v_logo);
-    s_panel.row(32, 0, 1);
-    check(!s_panel.button("Continue", true), 3);
+int64 draw(ui.StorageMode modeValue) {
+    own ui.Context panelOwner = new ui.Context(modeValue);
+    int64 logo = panelOwner.registerImage();
+    own NativeBuffer pixels = new NativeBuffer(13580);
+    weak NativeBuffer pixelsView = pixels;
+    check(panelOwner.copyAtlas(panelOwner.font(), pixelsView) == 13580, 1);
+    panelOwner.beginInput();
+    panelOwner.pointer(0, 0, false);
+    panelOwner.endInput();
+    check(panelOwner.beginWindow("Meo", 320, 256), 2);
+    panelOwner.row(28, 0, 2);
+    panelOwner.label("Café");
+    panelOwner.image(logo);
+    panelOwner.row(32, 0, 1);
+    check(!panelOwner.button("Continue", true), 3);
     // A virtual data set. Only the records in the viewport need widgets.
-    int64 v_selected = 1;
-    s_panel.row(112, 0, 1);
-    ui.VisibleRows s_rows = new ui.VisibleRows();
-    ui.VisibleRows w_rows = s_rows;
-    s_panel.beginList("Records", 24, 10000, w_rows);
-    check(s_rows.v_open && s_rows.v_first == 0 && s_rows.v_end > 1 && s_rows.v_end < 10, 9);
-    if (s_rows.v_open) {
-        List<int64> s_widths = new List<int64>();
-        List<int64> w_widths = s_widths;
-        s_widths.add(0);
-        s_widths.add(72);
-        s_panel.columns(24, w_widths);
-        int64 v_row = s_rows.v_first;
-        while (v_row < s_rows.v_end) {
-            bool v_on = s_panel.selectable("Record", ui.Alignment.Left, v_selected == v_row);
-            if (v_on) { v_selected = v_row; }
-            else if (v_selected == v_row) { v_selected = -1; }
-            s_panel.alignedLabel(v_row.toString(), ui.Alignment.Right);
-            v_row = v_row + 1;
+    int64 selectedValue = 1;
+    panelOwner.row(112, 0, 1);
+    own ui.VisibleRows rowsOwner = new ui.VisibleRows();
+    weak ui.VisibleRows rowsView = &rowsOwner;
+    panelOwner.beginList("Records", 24, 10000, rowsView);
+    check(rowsOwner.openValue && rowsOwner.firstValue == 0 && rowsOwner.endValue > 1 && rowsOwner.endValue < 10, 9);
+    if (rowsOwner.openValue) {
+        own List<int64> widths = new List<int64>();
+        weak List<int64> widthsView = &widths;
+        widths.add(0);
+        widths.add(72);
+        panelOwner.columns(24, widthsView);
+        int64 rowValue = rowsOwner.firstValue;
+        while (rowValue < rowsOwner.endValue) {
+            bool on = panelOwner.selectable("Record", ui.Alignment.Left, selectedValue == rowValue);
+            if (on) { selectedValue = rowValue; }
+            else if (selectedValue == rowValue) { selectedValue = -1; }
+            panelOwner.alignedLabel(rowValue.toString(), ui.Alignment.Right);
+            rowValue = rowValue + 1;
         }
-        s_panel.end(ui.Scope.ListView);
+        panelOwner.end(ui.Scope.ListView);
     }
-    check(v_selected == 1, 10);
-    s_panel.end(ui.Scope.Window);
-    ui.Frame s_frame = new ui.Frame();
-    ui.Frame w_frame = s_frame;
-    s_panel.convert(1703936, w_frame);
-    NativeBuffer s_vertices = new NativeBuffer(20 * s_frame.v_vertices);
-    NativeBuffer w_vertices = s_vertices;
-    NativeBuffer s_indices = new NativeBuffer(4 * s_frame.v_indices);
-    NativeBuffer w_indices = s_indices;
-    check(s_panel.copyVertices(w_frame, w_vertices) == s_vertices.count(), 4);
-    check(s_panel.copyIndices(w_frame, w_indices) == s_indices.count(), 5);
-    int64 v_next = 0;
-    bool v_seen = false;
-    int64 v_i = 0;
-    ui.Batch s_batch = new ui.Batch();
-    ui.Batch w_batch = s_batch;
-    while (v_i < s_frame.v_batches) {
-        s_panel.batch(w_frame, v_i, w_batch);
-        check(s_batch.v_first == v_next && s_batch.v_count > 0, 6);
-        v_i = v_i + 1;
-        v_next = v_next + s_batch.v_count;
-        if (s_batch.v_image == v_logo) { v_seen = true; }
+    check(selectedValue == 1, 10);
+    panelOwner.end(ui.Scope.Window);
+    own ui.Frame frameOwner = new ui.Frame();
+    weak ui.Frame frameView = &frameOwner;
+    panelOwner.convert(1703936, frameView);
+    own NativeBuffer verticesOwner = new NativeBuffer(20 * frameOwner.vertices);
+    weak NativeBuffer verticesView = verticesOwner;
+    own NativeBuffer indicesOwner = new NativeBuffer(4 * frameOwner.indices);
+    weak NativeBuffer indicesView = indicesOwner;
+    check(panelOwner.copyVertices(frameView, verticesView) == verticesOwner.count(), 4);
+    check(panelOwner.copyIndices(frameView, indicesView) == indicesOwner.count(), 5);
+    int64 nextValue = 0;
+    bool seen = false;
+    int64 iValue = 0;
+    own ui.Batch batchOwner = new ui.Batch();
+    weak ui.Batch batchView = &batchOwner;
+    while (iValue < frameOwner.batchesValue) {
+        panelOwner.batch(frameView, iValue, batchView);
+        check(batchOwner.firstValue == nextValue && batchOwner.countValue > 0, 6);
+        iValue = iValue + 1;
+        nextValue = nextValue + batchOwner.countValue;
+        if (batchOwner.imageValue == logo) { seen = true; }
     }
-    check(v_seen && v_next == s_frame.v_indices, 7);
-    s_panel.clear();
-    s_panel.unregisterImage(v_logo);
-    s_panel.close();
-    return v_next;
+    check(seen && nextValue == frameOwner.indices, 7);
+    panelOwner.clear();
+    panelOwner.unregisterImage(logo);
+    panelOwner.close();
+    return nextValue;
 }
 
-void form(ui.StorageMode v_mode) {
-    ui.Context s_panel = new ui.Context(v_mode);
-    NativeBuffer s_name = new NativeBuffer(64);
-    NativeBuffer w_name = s_name;
-    NativeBuffer s_notes = new NativeBuffer(256);
-    NativeBuffer w_notes = s_notes;
-    int64 v_name = 0;
-    int64 v_notes = 0;
-    int64 v_frame = 0;
-    ui.EditResult s_first = new ui.EditResult();
-    ui.EditResult w_first = s_first;
-    ui.EditResult s_second = new ui.EditResult();
-    ui.EditResult w_second = s_second;
-    ui.Frame s_frame = new ui.Frame();
-    ui.Frame w_frame = s_frame;
-    while (v_frame < 3) {
-        s_panel.beginInput();
-        if (v_frame == 0) {
-            s_panel.focusField(1);
-            s_panel.insertText("Café");
-        } else if (v_frame == 1) {
-            s_panel.key(ui.Key.Tab, true);
-            s_panel.insertText("Line 1\nLine 2");
-        } else { s_panel.key(ui.Key.Commit, true); }
-        s_panel.endInput();
-        check(s_panel.beginWindow("Form", 480, 440), 11);
-        s_panel.row(32, 0, 1);
-        s_panel.field(1, w_name, v_name, ui.FieldMode.SingleLine, ui.InputFilter.Text, w_first);
-        v_name = s_first.v_length;
-        s_panel.row(88, 0, 1);
-        s_panel.field(2, w_notes, v_notes, ui.FieldMode.Multiline, ui.InputFilter.Text, w_second);
-        v_notes = s_second.v_length;
-        check(v_name == 5 && s_first.v_active == (v_frame == 0), 12);
-        check(s_second.v_committed == (v_frame == 2), 13);
-        s_panel.row(32, 0, 2);
-        check(s_panel.intProperty("Count", -10, -2, 10, 1, true) == -2, 14);
-        check(s_panel.floatProperty("Rate", -1.0, -0.25, 1.0, 0.05, true) == -0.25, 15);
-        check(s_panel.intSlider(-20, -4, 20, 2, true) == -4, 16);
-        check(s_panel.floatSlider(-1.0, 0.3, 1.0, 0.1, true) == 0.3, 17);
-        s_panel.row(120, 0, 1);
-        check(s_panel.colorPicker(305419896, true) == 305419896, 18);
-        s_panel.end(ui.Scope.Window);
-        s_panel.convert(1703936, w_frame);
-        check(s_frame.v_indices > 0, 19);
-        s_panel.clear();
-        v_frame = v_frame + 1;
+void form(ui.StorageMode modeValue) {
+    own ui.Context panelOwner = new ui.Context(modeValue);
+    own NativeBuffer nameOwner = new NativeBuffer(64);
+    weak NativeBuffer nameView = nameOwner;
+    own NativeBuffer notes = new NativeBuffer(256);
+    weak NativeBuffer notesView = notes;
+    int64 nameValue = 0;
+    int64 notesValue = 0;
+    int64 frame = 0;
+    own ui.EditResult firstOwner = new ui.EditResult();
+    weak ui.EditResult firstView = &firstOwner;
+    own ui.EditResult secondOwner = new ui.EditResult();
+    weak ui.EditResult secondView = &secondOwner;
+    own ui.Frame frameOwner = new ui.Frame();
+    weak ui.Frame frameView = &frameOwner;
+    while (frame < 3) {
+        panelOwner.beginInput();
+        if (frame == 0) {
+            panelOwner.focusField(1);
+            panelOwner.insertText("Café");
+        } else if (frame == 1) {
+            panelOwner.key(ui.Key.Tab, true);
+            panelOwner.insertText("Line 1\nLine 2");
+        } else { panelOwner.key(ui.Key.Commit, true); }
+        panelOwner.endInput();
+        check(panelOwner.beginWindow("Form", 480, 440), 11);
+        panelOwner.row(32, 0, 1);
+        panelOwner.field(1, nameView, nameValue, ui.FieldMode.SingleLine, ui.InputFilter.Text, firstView);
+        nameValue = firstOwner.lengthValue;
+        panelOwner.row(88, 0, 1);
+        panelOwner.field(2, notesView, notesValue, ui.FieldMode.Multiline, ui.InputFilter.Text, secondView);
+        notesValue = secondOwner.lengthValue;
+        check(nameValue == 5 && firstOwner.active == (frame == 0), 12);
+        check(secondOwner.committed == (frame == 2), 13);
+        panelOwner.row(32, 0, 2);
+        check(panelOwner.intProperty("Count", -10, -2, 10, 1, true) == -2, 14);
+        check(panelOwner.floatProperty("Rate", -1.0, -0.25, 1.0, 0.05, true) == -0.25, 15);
+        check(panelOwner.intSlider(-20, -4, 20, 2, true) == -4, 16);
+        check(panelOwner.floatSlider(-1.0, 0.3, 1.0, 0.1, true) == 0.3, 17);
+        panelOwner.row(120, 0, 1);
+        check(panelOwner.colorPicker(305419896, true) == 305419896, 18);
+        panelOwner.end(ui.Scope.Window);
+        panelOwner.convert(1703936, frameView);
+        check(frameOwner.indices > 0, 19);
+        panelOwner.clear();
+        frame = frame + 1;
     }
-    check(v_notes == 13 && s_notes[6] == 10 && s_name[4] == 169, 20);
-    s_panel.close();
+    check(notesValue == 13 && notes[6] == 10 && nameOwner[4] == 169, 20);
+    panelOwner.close();
 }
 
 void main() {

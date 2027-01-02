@@ -2,34 +2,36 @@ import std.console { print }; interface Sequence<T : value> iterates Cursor<T> {
     T read();
 }
 class Box<T : value> implements Sequence<T> {
-    T v_item;
-    T read() { return this?.v_item; }
+    T itemValue;
+    T read() { return this?.itemValue; }
 }
 class Child<T : value> extends Box<T> {}
 class Cursor<T : value> {
-    Sequence<T> w_source;
-    bool v_done;
-    constructor(Sequence<T> w_source) { this.w_source = w_source; }
+    weak Sequence<T> sourceView;
+    bool done;
+    constructor(weak Sequence<T> sourceView) { this.sourceView = sourceView; }
     bool moveNext() {
-        if (this?.v_done) { return false; }
-        this?.v_done = true;
+        if (this?.done) { return false; }
+        this?.done = true;
         return true;
     }
-    T current() { return this?.w_source?.read(); }
+    T current() { return this?.sourceView?.read() ?? throw MissingSource(); }
 }
-void show<S : iterable<T>, T : value>(S w_source) {
-    for (T v_item in w_source) { print(v_item != null); }
+void show<S : iterable<T>, T : hashable>(weak S sourceView) {
+    for (T itemValue in sourceView) { own Set<T> seen = new Set<T>(); print(seen.add(itemValue)); }
 }
-void readAll<T : value>(Sequence<T> w_source) { show(w_source); }
+void readAll<T : hashable>(weak Sequence<T> sourceView) { show(sourceView); }
 void main() {
-    Child<string?> s_child = new Child<string?>();
-    Child<string?> w_child = s_child;
-    s_child.v_item = "child";
-    show(w_child);
-    show<Child<string?>, string?>(w_child);
-    readAll(w_child);
-    Box<int64?> s_number = new Box<int64?>();
-    Box<int64?> w_number = s_number;
-    s_number.v_item = 42;
-    show(w_number);
+    own Child<string> childOwner = new Child<string>();
+    weak Child<string> childView = &childOwner;
+    childOwner.itemValue = "child";
+    show(childView);
+    show<Child<string>, string>(childView);
+    readAll(childView);
+    own Box<int64> number = new Box<int64>();
+    weak Box<int64> numberView = &number;
+    number.itemValue = 42;
+    show(numberView);
 }
+
+exception MissingSource {}

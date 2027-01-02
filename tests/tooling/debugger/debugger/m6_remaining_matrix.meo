@@ -1,112 +1,112 @@
 module m6_remaining;
 
 exception Bad {
-    int64 v_code;
+    int64 codeValue;
 }
 
 interface Speaker {
-    int64 speak(int64 v_value);
+    int64 speak(int64 valueData);
 }
 
 class Plain implements Speaker {
-    int64 speak(int64 v_value) {
-        return v_value + 1;
+    int64 speak(int64 valueData) {
+        return valueData + 1;
     }
 }
 
-int64 add(int64 v_a, int64 v_b) {
-    return v_a + v_b;
+int64 add(int64 aValue, int64 bValue) {
+    return aValue + bValue;
 }
 
-int64 shortCircuit(int64 v_n) {
-    int64 v_result = 0;
-    if (v_n == 0 && add(v_n, 1) == 1) {
-        v_result = 1;
+int64 shortCircuit(int64 nValue) {
+    int64 resultValue = 0;
+    if (nValue == 0 && add(nValue, 1) == 1) {
+        resultValue = 1;
     } else {
-        v_result = 2;
+        resultValue = 2;
     }
-    if (v_n == 9 || add(v_n, 2) == 5) {
-        v_result = v_result + 3;
+    if (nValue == 9 || add(nValue, 2) == 5) {
+        resultValue = resultValue + 3;
     }
-    return v_result;
+    return resultValue;
 }
 
 int64 collectionLoop() {
-    List<int64> s_items = new List<int64>();
-    s_items.add(1);
-    s_items.add(2);
-    int64 v_sum = 0;
-    for (int64 v_item in s_items) {
-        v_sum = v_sum + v_item;
+    own List<int64> items = new List<int64>();
+    items.add(1);
+    items.add(2);
+    int64 sumValue = 0;
+    for (int64 itemValue in items) {
+        sumValue = sumValue + itemValue;
     }
-    return v_sum;
+    return sumValue;
 }
 
-int64 catches(int64 v_n) {
-    int64 v_result = 0;
+int64 catches(int64 nValue) {
+    int64 resultValue = 0;
     try {
-        if (v_n < 0) {
-            throw Bad(v_n);
+        if (nValue < 0) {
+            throw Bad(nValue);
         }
-        v_result = 10;
-    } catch (Bad v_error) {
-        v_result = v_error.v_code;
+        resultValue = 10;
+    } catch (Bad errorValue) {
+        resultValue = errorValue.codeValue;
     } finally {
-        v_result = v_result + 1;
+        resultValue = resultValue + 1;
     }
-    return v_result;
+    return resultValue;
 }
 
-int64 rethrows(int64 v_n) {
-    int64 v_result = 0;
+int64 rethrows(int64 nValue) {
+    int64 resultValue = 0;
     try {
         try {
-            if (v_n < 0) {
-                throw Bad(v_n);
+            if (nValue < 0) {
+                throw Bad(nValue);
             }
-            v_result = 10;
-        } catch (Bad v_inner) {
-            v_result = v_inner.v_code;
+            resultValue = 10;
+        } catch (Bad innerValue) {
+            resultValue = innerValue.codeValue;
             rethrow;
         }
-    } catch (Bad v_outer) {
-        v_result = v_outer.v_code + 1;
+    } catch (Bad outerValue) {
+        resultValue = outerValue.codeValue + 1;
     }
-    return v_result;
+    return resultValue;
 }
 
-int64 talk(Speaker w_speaker, int64 v_value) {
-    return w_speaker?.speak(v_value) ?? 0;
+int64 talk(weak Speaker speaker, int64 valueData) {
+    return speaker?.speak(valueData) ?? 0;
 }
 
-int64 dispatch(int64 v_n) {
-    Plain s_plain = new Plain();
-    Speaker w_speaker = s_plain;
-    int64 v_result = talk(w_speaker, v_n);
-    return v_result;
+int64 dispatch(int64 nValue) {
+    own Plain plainOwner = new Plain();
+    weak Speaker speaker = &plainOwner;
+    int64 resultValue = talk(speaker, nValue);
+    return resultValue;
 }
 
 void main() {
-    int64 v_short = shortCircuit(0);
-    int64 v_loop = collectionLoop();
-    int64 v_caught = catches(-2);
-    int64 v_rethrown = rethrows(-3);
-    int64 v_dispatched = dispatch(4);
-    int64 v_cross = propagates(-4);
-    if (v_short + v_loop + v_caught + v_rethrown + v_dispatched == -1) {
+    int64 shortValue = shortCircuit(0);
+    int64 loopValue = collectionLoop();
+    int64 caught = catches(-2);
+    int64 rethrown = rethrows(-3);
+    int64 dispatched = dispatch(4);
+    int64 cross = propagates(-4);
+    if (shortValue + loopValue + caught + rethrown + dispatched == -1) {
         return;
     }
 }
 
-int64 failWith(int64 v_n) {
-    throw Bad(v_n);
+int64 failWith(int64 nValue) {
+    throw Bad(nValue);
 }
 
-int64 propagates(int64 v_n) {
+int64 propagates(int64 nValue) {
     try {
-        int64 v_value = failWith(v_n);
-        return v_value;
-    } catch (Bad v_error) {
-        return v_error.v_code + 20;
+        int64 valueData = failWith(nValue);
+        return valueData;
+    } catch (Bad errorValue) {
+        return errorValue.codeValue + 20;
     }
 }

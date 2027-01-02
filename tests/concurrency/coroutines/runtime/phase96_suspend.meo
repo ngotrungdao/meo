@@ -1,28 +1,28 @@
 exception Wrong {}
-class Trace { static int64 v_order = 0; }
-class Owner { Task<void> e_child; }
-string first() { Trace.v_order = 1; return "first" + " part"; }
+class Trace { static int64 order = 0; }
+class Owner { embed Task<void> childData; constructor() { this.childData = async {}; } }
+string first() { Trace.order = 1; return "first" + " part"; }
 int64 pause() {
     yield();
-    if (Trace.v_order != 1) { throw Wrong(); }
-    Trace.v_order = 12;
+    if (Trace.order != 1) { throw Wrong(); }
+    Trace.order = 12;
     return 2;
 }
-int64 last() { Trace.v_order = 123; return 3; }
+int64 last() { Trace.order = 123; return 3; }
 void main() {
-    string v_text = `${first()}${pause()}${last()}`;
-    if (v_text != "first part23" || Trace.v_order != 123) { throw Wrong(); }
-    Owner s_parent = new Owner();
-    Trace.v_order = 0;
-    s_parent.e_child = async {
+    string textValue2 = `${first()}${pause()}${last()}`;
+    if (textValue2 != "first part23" || Trace.order != 123) { throw Wrong(); }
+    own Owner parentOwner = new Owner();
+    Trace.order = 0;
+    parentOwner.childData = async {
         try {
-            string v_unused = `${first()}${pause()}${last()}`;
+            string unusedValue = `${first()}${pause()}${last()}`;
             throw Wrong();
-        } finally { Trace.v_order = Trace.v_order * 10 + 4; }
+        } finally { Trace.order = Trace.order * 10 + 4; }
     };
     yield();
-    if (Trace.v_order != 1) { throw Wrong(); }
-    s_parent.e_child = null;
+    if (Trace.order != 1) { throw Wrong(); }
+    parentOwner.childData = async {};
     yield();
-    if (Trace.v_order != 14) { throw Wrong(); }
+    if (Trace.order != 14) { throw Wrong(); }
 }

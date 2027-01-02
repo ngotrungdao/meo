@@ -4,54 +4,54 @@ import std.process as process;
 
 void main() {
     try {
-        string? v_executable = process.argumentAt(0);
-        if (v_executable == null) {
+        string executableValue = process.argumentOr(0, "");
+        if (process.argumentCount() == 0) {
             print("Usage: main <executable> [arguments...]");
             return;
         }
 
-        List<string> s_arguments = new List<string>();
-        List<string> w_arguments = s_arguments;
-        int64 v_index = 1;
-        while (v_index < process.argumentCount()) {
-            s_arguments.add(process.argumentAt(v_index) ?? "");
-            v_index = v_index + 1;
+        own List<string> argumentsOwner = new List<string>();
+        weak List<string> argumentsView = &argumentsOwner;
+        int64 indexValue = 1;
+        while (indexValue < process.argumentCount()) {
+            argumentsOwner.add(process.argumentOr(indexValue, ""));
+            indexValue = indexValue + 1;
         }
-        process.ChildProcess s_child = new process.ChildProcess(v_executable ?? "", w_arguments);
-        NativeBuffer s_buffer = new NativeBuffer(4096);
-        NativeBuffer w_buffer = s_buffer;
-        s_child.closeStdin();
+        own process.ChildProcess childOwner = new process.ChildProcess(executableValue, argumentsView);
+        own NativeBuffer buffer = new NativeBuffer(4096);
+        weak NativeBuffer bufferView = buffer;
+        childOwner.closeStdin();
 
-        bool v_stdoutOpen = true;
-        bool v_stderrOpen = true;
-        while (v_stdoutOpen || v_stderrOpen) {
-            process.StreamReady v_interests = process.StreamReady.none;
-            if (v_stdoutOpen) { v_interests = v_interests | process.StreamReady.Stdout; }
-            if (v_stderrOpen) { v_interests = v_interests | process.StreamReady.Stderr; }
-            process.StreamReady v_ready = s_child.wait(v_interests, -1);
-            if (v_ready.has(process.StreamReady.Stdout)) {
-                int64 v_count = s_child.readStdout(w_buffer, 0, s_buffer.count());
-                if (v_count < 0) { v_stdoutOpen = false; }
-                int64 v_byte = 0;
-                while (v_byte < v_count) {
-                    print(`stdout byte: ${s_buffer[v_byte]}`);
-                    v_byte = v_byte + 1;
+        bool stdoutOpen = true;
+        bool stderrOpen = true;
+        while (stdoutOpen || stderrOpen) {
+            process.StreamReady interests = process.StreamReady.none;
+            if (stdoutOpen) { interests = interests | process.StreamReady.Stdout; }
+            if (stderrOpen) { interests = interests | process.StreamReady.Stderr; }
+            process.StreamReady readyValue = childOwner.wait(interests, -1);
+            if (readyValue.has(process.StreamReady.Stdout)) {
+                int64 countValue = childOwner.readStdout(bufferView, 0, buffer.count());
+                if (countValue < 0) { stdoutOpen = false; }
+                int64 byteValue = 0;
+                while (byteValue < countValue) {
+                    print(`stdout byte: ${buffer[byteValue]}`);
+                    byteValue = byteValue + 1;
                 }
             }
-            if (v_ready.has(process.StreamReady.Stderr)) {
-                int64 v_errorCount = s_child.readStderr(w_buffer, 0, s_buffer.count());
-                if (v_errorCount < 0) { v_stderrOpen = false; }
-                int64 v_errorByte = 0;
-                while (v_errorByte < v_errorCount) {
-                    print(`stderr byte: ${s_buffer[v_errorByte]}`);
-                    v_errorByte = v_errorByte + 1;
+            if (readyValue.has(process.StreamReady.Stderr)) {
+                int64 errorCount = childOwner.readStderr(bufferView, 0, buffer.count());
+                if (errorCount < 0) { stderrOpen = false; }
+                int64 errorByte = 0;
+                while (errorByte < errorCount) {
+                    print(`stderr byte: ${buffer[errorByte]}`);
+                    errorByte = errorByte + 1;
                 }
             }
         }
-        s_child.wait(process.StreamReady.Exit, -1);
-        print(`exit: ${s_child.exitCode() ?? -1}`);
-    } catch (process.ProcessError v_error) {
-        print(`process error: ${v_error.v_operation}:${v_error.v_code}`);
+        childOwner.wait(process.StreamReady.Exit, -1);
+        print(`exit: ${childOwner.exitCode()}`);
+    } catch (process.ProcessError errorValue) {
+        print(`process error: ${errorValue.operationValue}:${errorValue.codeValue}`);
         process.setExitCode(1);
     }
 }

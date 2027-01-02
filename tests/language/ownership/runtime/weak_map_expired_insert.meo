@@ -1,11 +1,11 @@
 class Item {}
 
 void main() {
-    Map<string, weak Item> s_items = new Map<string, weak Item>();
-    Item w_expired;
+    own Map<string, weak Item> items = new Map<string, weak Item>();
+    weak Item expiredView;
     {
-        Item s_item = new Item();
-        w_expired = s_item;
+        own Item itemOwner = new Item();
+        expiredView = &itemOwner;
     }
-    s_items.insert("key", w_expired);
+    items.insert("key", expiredView);
 }

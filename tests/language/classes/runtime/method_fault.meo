@@ -1,14 +1,14 @@
 import std.console { print }; class Node {
-    string v_label;
+    string labelValue;
 
-    int64 divide(string v_label, int64 v_denominator) {
-        this?.v_label = v_label;
-        return 1 / v_denominator;
+    int64 divide(string labelValue, int64 denominator) {
+        this?.labelValue = labelValue;
+        return 1 / denominator;
     }
 }
 
 void main() {
-    Node s_node = new Node();
-    int64 v_zero;
-    print(s_node.divide(`label:${42}`, v_zero));
+    own Node nodeOwner = new Node();
+    int64 zeroValue;
+    print(nodeOwner.divide(`label:${42}`, zeroValue));
 }

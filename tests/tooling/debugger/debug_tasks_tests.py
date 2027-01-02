@@ -41,29 +41,35 @@ SOURCE = """module task_probe;
 import std.console { print };
 extern "C" void checkpoint();
 extern "C" void verifyPause();
-extern "C" void recordNote(int64 v_n);
-void note(int64 v_n) { unsafe { recordNote(v_n); } }
+extern "C" void recordNote(int64 nValue);
+void note(int64 nValue) { unsafe { recordNote(nValue); } }
 
-void waitHere(Receiver<string> v_rx, int64 v_depth) {
-    if (v_depth > 0) {
-        waitHere(v_rx, v_depth - 1);
+void waitHere(Receiver<string> rx, int64 depthValue) {
+    if (depthValue > 0) {
+        waitHere(rx, depthValue - 1);
         return;
     }
-    string v_line = "unchanged";
-    int64 v_sample = -42;
-    bool v_flag = true;
+    string lineValue = "unchanged";
+    int64 sampleValue = -42;
+    own Channel<int64> probe = new Channel<int64>(1, 128);
+    Receiver<int64> reader = probe.receiver();
+    Sender<int64> writer = probe.sender();
+    ReceiveResult<int64> emptyResult = reader.tryReceive();
+    writer.trySend(0);
+    ReceiveResult<int64> zeroResult = reader.tryReceive();
+    bool flagValue = true;
     note(1);
-    ReceiveResult<string> v_delivery1 = v_rx.receive(); if (v_delivery1.status == ChannelStatus.Received) { v_line = v_delivery1.value; }
+    ReceiveResult<string> delivery1 = rx.receive(); if (delivery1.status == ChannelStatus.Received) { lineValue = delivery1.value; }
     note(9);
 }
 void main() {
-    Channel<string> s_jobs = new Channel<string>(0, 8);
-    Sender<string> v_tx = s_jobs.sender();
-    Receiver<string> v_rx = s_jobs.receiver();
+    own Channel<string> jobsOwner = new Channel<string>(0, 8);
+    Sender<string> tx = jobsOwner.sender();
+    Receiver<string> rx = jobsOwner.receiver();
     {
-        Task<void> s_worker = async {
+        own Task<void> workerOwner = async {
             try {
-                try { waitHere(v_rx, 4); }
+                try { waitHere(rx, 4); }
                 finally {
                     note(3);
                 }
@@ -77,12 +83,12 @@ void main() {
         note(2);
     }
     yield();
-    if (v_tx.trySend("x") == ChannelStatus.Full) { note(5); }
-    Task<void> s_finish = async {
+    if (tx.trySend("x") == ChannelStatus.Full) { note(5); }
+    own Task<void> finish = async {
         note(6);
         yield();
     };
-    await s_finish;
+    await finish;
     note(7);
     print("done");
 }
@@ -93,18 +99,18 @@ ISOLATES = """module task_probe;
 import std.console { print };
 
 void main() {
-    Channel<string> s_jobs = new Channel<string>(0, 8);
-    Sender<string> v_tx = s_jobs.sender();
-    Receiver<string> v_rx = s_jobs.receiver();
-    Isolate<void> s_peer = isolate {
-        string v_received = "";
-        ReceiveResult<string> v_delivery2 = v_rx.receive(); if (v_delivery2.status == ChannelStatus.Received) { v_received = v_delivery2.value; }
+    own Channel<string> jobsOwner = new Channel<string>(0, 8);
+    Sender<string> tx = jobsOwner.sender();
+    Receiver<string> rx = jobsOwner.receiver();
+    own Isolate<void> peerOwner = isolate {
+        string received = "";
+        ReceiveResult<string> delivery2 = rx.receive(); if (delivery2.status == ChannelStatus.Received) { received = delivery2.value; }
         atomic {
-            print(v_received);
+            print(received);
         }
     };
-    v_tx.send("ready");
-    await s_peer;
+    tx.send("ready");
+    await peerOwner;
     print("done");
 }
 """
@@ -167,7 +173,7 @@ def observe(compiler, project, source, mode, *, baseline=False, profile=False):
         dap.event("initialized", timeout=120)
         stops = ["verifyPause();", "note(3);", "note(6);", "note(7);"]
         if isolate:
-            stops = ["v_tx.send", "print(v_received)", 'print("done")']
+            stops = ["tx.send", "print(received)", 'print("done")']
         elif mode == "detach":
             stops = stops[:1]
         lines = [next(i for i, s in enumerate(program.splitlines(), 1)
@@ -213,11 +219,16 @@ def observe(compiler, project, source, mode, *, baseline=False, profile=False):
                         assert frames[-1]["value"] == "truncated", frames
                     else:
                         assert len(frames) >= 6, frames
-                    assert "main.meo:" + str(SOURCE[:SOURCE.index("v_rx.receive")].count("\n")+1) in frames[0]["value"], frames
+                    assert "main.meo:" + str(SOURCE[:SOURCE.index("rx.receive")].count("\n")+1) in frames[0]["value"], frames
                     values = {v["name"]: v for v in variables(dap, frames[0])}
-                    assert values["v_sample"]["value"] == "-42" and values["v_flag"]["value"] == "true", values
+                    assert values["sampleValue"]["value"] == "-42" and values["flagValue"]["value"] == "true", values
                     if mode == "paused":
-                        assert values["v_sample"]["meoOwnership"] == "value", values
+                        assert values["sampleValue"]["meoOwnership"] == "value", values
+                    if not baseline:
+                        empty = variables(dap, values["emptyResult"])
+                        assert [v["name"] for v in empty] == ["status"], empty
+                        zero = {v["name"]: v["value"] for v in variables(dap, values["zeroResult"])}
+                        assert zero.get("value") == "0", zero
                     if profile:
                         print("first task inspection %.3f ms" % ((time.perf_counter()-before)*1000))
                     previous.extend([worker["variablesReference"], frames[0]["variablesReference"]])

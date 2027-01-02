@@ -1,13 +1,13 @@
-class Box { Node e_node; }
+class Box { embed Node nodeChild = new Node(); }
 bool touch() { return true; }
 class Node {
-    int64 v_number;
-    int64 read(Box w_box, bool v_clear) {
-        switch (v_clear) {
-            case true: try { if (v_clear) { break; } touch(); } finally { int64 v_marker = 1; }
+    int64 numberValue;
+    int64 read(weak Box boxView, bool clear) {
+        switch (clear) {
+            case true: try { if (clear) { break; } touch(); } finally { int64 markerValue = 1; }
             default: break;
         }
-        return this?.v_number;
+        return this?.numberValue;
     }
 }
 void main() {}

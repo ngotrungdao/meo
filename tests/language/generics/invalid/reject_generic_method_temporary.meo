@@ -1,8 +1,8 @@
 import std.console { print }; struct Counter {
-    int64 v_count;
-    T update<T : value>(T v_input) {
-        this.v_count = 1;
-        return v_input;
+    int64 countValue;
+    T update<T : value>(T inputValue) {
+        this.countValue = 1;
+        return inputValue;
     }
 }
 void main() { print(Counter(0).update(1)); }

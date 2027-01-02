@@ -1,6 +1,6 @@
-extern "C" void release(c_inout uint8 v_item);
+extern "C" void release(c_inout uint8 itemValue);
 
 void main() {
-    NativeResource s_src = new NativeResource(null, release);
-    NativeResource s_dst = new NativeResource(transfer s_src);
+    own NativeResource srcOwner = new NativeResource(null, release);
+    own NativeResource dst = new NativeResource(transfer srcOwner);
 }

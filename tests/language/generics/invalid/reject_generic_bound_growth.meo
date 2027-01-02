@@ -1,4 +1,4 @@
 class Item {}
 class Box<T : object> {}
 class Grow<T : Grow<Box<T>>> {}
-void main() { Grow<Item> w_item; }
+void main() { weak Grow<Item> itemView; }

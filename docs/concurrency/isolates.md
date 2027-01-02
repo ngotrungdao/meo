@@ -2,18 +2,20 @@
 
 > **Status:** current · **Authority:** concurrency rules · **Owner:** concurrency
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Keep result and snapshot restrictions. Distinguish expiry from cancellation, worker exceptions and failed result copies. The earlier examples below describe the Phase 47 baseline.
+
 ## Using isolates
 
 ```meo
 // stdout: 42
 import std.console { print };
 void main() {
-    int64 v_base = 21;
-    Isolate<int64> s_worker = isolate {
-        return v_base * 2;
+    int64 baseValue = 21;
+    own Isolate<int64> workerOwner = isolate {
+        return baseValue * 2;
     };
-    v_base = 0;
-    print(await s_worker); // 42
+    baseValue = 0;
+    print(await workerOwner); // 42
 }
 ```
 
@@ -34,7 +36,7 @@ a C record. See the [type matrix](../language/type-capabilities.md#capture-suspe
 receive independent copies. A result-copy failure raises
 `TaskResultCopyException` locally and can be retried.
 
-An `s_` local or `e_` class field owns the isolate. A `w_` reference does
+An `own` local or `embed` class field owns the isolate. A `weak` reference does
 not keep it alive. As with tasks, an expired weak await yields null for
 non-void results. Losing the owner before completion requests cooperative
 termination of the subtree and wakes pending waiters with
@@ -79,7 +81,7 @@ isolate body needs its own `unsafe` block for native calls.
 
 ## Standard packages
 
-This review covers the native adapters declared by the revision 70
+This review covers the native adapters declared by the revision 72
 [standard packages](../../stdlib). Packages without native code inherit
 the obligations of providers they call. For example, an HTTP request uses
 the session rules below. The inventory describes adapter code and documented

@@ -80,7 +80,7 @@ def main():
             raise RuntimeError(f"Meo compilation failed: {text}")
         for invalid in (b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xc0\x80", b"\xf0\x9f"):
             source = scratch / "invalid-scalar.meo"
-            source.write_bytes(b"void main() { char4 v_value = '" + invalid + b"'; }")
+            source.write_bytes(b"void main() { char4 valueData = '" + invalid + b"'; }")
             status, diagnostic = run_command(
                 [args.compiler.resolve(), "--emit-c", source, scratch / "rejected.c"], scratch)
             if status != 1 or "source must be valid UTF-8" not in diagnostic:

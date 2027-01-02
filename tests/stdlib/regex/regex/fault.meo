@@ -5,44 +5,44 @@ exception Failed {}
 
 void main() {
     try {
-        regex.Pattern s_bad = new regex.Pattern("(a");
+        own regex.Pattern badOwner = new regex.Pattern("(a");
         throw Failed();
-    } catch (regex.PatternError v_error) {
-        if (v_error.v_reason != "unclosed group" || v_error.v_offset != 0) { throw Failed(); }
+    } catch (regex.PatternError errorValue) {
+        if (errorValue.reasonValue != "unclosed group" || errorValue.offsetValue != 0) { throw Failed(); }
     }
-    regex.Pattern s_pattern = new regex.Pattern("(a)");
-    regex.Pattern w_pattern = s_pattern;
-    regex.Results s_hits = new regex.Results(w_pattern, "a", 1);
-    if (s_hits.count() != 1 || s_hits.text(0, 1) != "a") { throw Failed(); }
+    own regex.Pattern patternOwner = new regex.Pattern("(a)");
+    weak regex.Pattern patternView = &patternOwner;
+    own regex.Results hits = new regex.Results(patternView, "a", 1);
+    if (hits.count() != 1 || hits.text(0, 1) != "a") { throw Failed(); }
 
     // The first replacement fits. Reject the second without publishing a prefix.
-    string v_output = "prior";
+    string outputValue = "prior";
     try {
-        v_output = s_pattern.replaceAll("aa", "bb", 3);
+        outputValue = patternOwner.replaceAll("aa", "bb", 3);
         throw Failed();
-    } catch (regex.LimitError v_limit) {
-        if (v_output != "prior") { throw Failed(); }
+    } catch (regex.LimitError limitValue) {
+        if (outputValue != "prior") { throw Failed(); }
     }
-    v_output = s_pattern.replaceAll("aa", "bb", 4);
-    if (v_output != "bbbb" || s_hits.text(0, 1) != "a") { throw Failed(); }
-    List<string> s_fields = new List<string>();
-    List<string> w_fields = s_fields;
-    s_fields.add("prior");
+    outputValue = patternOwner.replaceAll("aa", "bb", 4);
+    if (outputValue != "bbbb" || hits.text(0, 1) != "a") { throw Failed(); }
+    own List<string> fieldsOwner = new List<string>();
+    weak List<string> fieldsView = &fieldsOwner;
+    fieldsOwner.add("prior");
     try {
-        s_pattern.appendParts("aab", w_fields, 2);
+        patternOwner.appendParts("aab", fieldsView, 2);
         throw Failed();
-    } catch (regex.LimitError v_cap) {
-        if (s_fields.count() != 1 || s_fields[0] != "prior") { throw Failed(); }
+    } catch (regex.LimitError capValue) {
+        if (fieldsOwner.count() != 1 || fieldsOwner[0] != "prior") { throw Failed(); }
     }
-    s_pattern.appendParts("aab", w_fields, 3);
-    if (s_fields.count() != 4 || s_fields[3] != "b") { throw Failed(); }
-    if (!s_pattern.matches("a")) { throw Failed(); }
-    regex.Pattern s_sep = new regex.Pattern(",");
+    patternOwner.appendParts("aab", fieldsView, 3);
+    if (fieldsOwner.count() != 4 || fieldsOwner[3] != "b") { throw Failed(); }
+    if (!patternOwner.matches("a")) { throw Failed(); }
+    own regex.Pattern sepOwner = new regex.Pattern(",");
     try {
-        s_sep.appendParts("é,🙂,", w_fields, 2);
+        sepOwner.appendParts("é,🙂,", fieldsView, 2);
         throw Failed();
-    } catch (regex.LimitError v_items) {
-        if (s_fields.count() != 4 || v_items.v_offset != 3) { throw Failed(); }
+    } catch (regex.LimitError itemsValue) {
+        if (fieldsOwner.count() != 4 || itemsValue.offsetValue != 3) { throw Failed(); }
     }
-    print(v_output);
+    print(outputValue);
 }

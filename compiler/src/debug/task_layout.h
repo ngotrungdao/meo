@@ -12,4 +12,10 @@ enum {
     MEO_TASK_RESOURCE, MEO_TASK_CALLABLE
 };
 enum { MEO_TASK_TYPE_WORDS = 7, MEO_TASK_EDGE_WORDS = 8 };
+/* Private stopped-value contract. ReceiveResult is a synthetic struct
+   with ChannelStatus (i32) first, then the conditional payload. */
+#define MEO_DEBUG_RECEIVE_PREFIX "ReceiveResult<"
+static inline int meo_debug_received(unsigned status) {
+    return status == 1; /* ChannelStatus.Received */
+}
 #endif

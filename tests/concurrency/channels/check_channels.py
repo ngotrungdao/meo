@@ -42,14 +42,14 @@ void main() {
 """
 EXPECTED = "independent roots and snapshots"
 CHECKS = """
-extern "C" atomic_safe void queues(int64 v_tx, int64 v_rx, int64 v_accepted, int64 v_done);
+extern "C" atomic_safe void queues(int64 tx, int64 rx, int64 accepted, int64 done);
 extern "C" int64 children_left();
-extern "C" void copy_stage(int64 v_n);
+extern "C" void copy_stage(int64 nValue);
 """
 SUPPORT = """import std.console { print };
-exception Wrong { int64 v_line; }
-void verify(bool v_ok, int64 v_line) {
-    if (!v_ok) { throw Wrong(v_line); }
+exception Wrong { int64 lineValue; }
+void verify(bool okValue, int64 lineValue) {
+    if (!okValue) { throw Wrong(lineValue); }
 }
 """
 
@@ -57,37 +57,37 @@ void verify(bool v_ok, int64 v_line) {
 def invalid():
     # Keep both spellings on the same lines. Check the diagnostic on the
     # use itself, including after specializing the generic caller.
-    pointer = ('extern "C" struct Address { NativePtr v_pointer as "ptr"; }\n'
-               'extern "C" struct Nested { Address v_data as "data"; }')
+    pointer = ('extern "C" struct Address { NativePtr pointerValue as "ptr"; }\n'
+               'extern "C" struct Nested { Address dataValue as "data"; }')
     for declarations, setup, statement, reason in [
-        ("class Box {}", "Box s_a = new Box();",
-         "Isolate<void> s_bad = isolate { Box w_view = s_a; };", "isolate capture 's_a'"),
-        ("class Box {}", "Box s_a = new Box(); Box w_a = s_a;",
-         "Isolate<void> s_bad = isolate { Box w_view = w_a; };", "isolate capture 'w_a'"),
-        ("", "", "Isolate<void> s_bad = isolate { w_buf[0] = 1; };", "isolate capture 'w_buf'"),
-        ("", "", "Task<void> s_bad = async { w_buf[0] = 1; };", "cannot capture a scoped NativeBuffer"),
-        (pointer, "Nested v_n;", "Isolate<void> s_bad = isolate { Nested v_a = v_n; };",
-         "isolate capture 'v_n'"),
-        (pointer, "Nested v_n;", "Task<void> s_bad = async { Nested v_a = v_n; };",
+        ("class Box {}", "own Box aOwner = new Box();",
+         "own Isolate<void> badOwner = isolate { weak Box viewData = &aOwner; };", "isolate capture 'aOwner'"),
+        ("class Box {}", "own Box aOwner = new Box(); weak Box aView = &aOwner;",
+         "own Isolate<void> badOwner = isolate { weak Box viewData = aView; };", "isolate capture 'aView'"),
+        ("", "", "own Isolate<void> badOwner = isolate { buf[0] = 1; };", "isolate capture 'buf'"),
+        ("", "", "own Task<void> badOwner = async { buf[0] = 1; };", "cannot capture a scoped NativeBuffer"),
+        (pointer, "Nested nValue;", "own Isolate<void> badOwner = isolate { Nested aValue = nValue; };",
+         "isolate capture 'nValue'"),
+        (pointer, "Nested nValue;", "own Task<void> badOwner = async { Nested aValue = nValue; };",
          "containing a native pointer"),
-        ('extern "C" struct Plain { int64 v_id as "id"; }', "Plain v_n;",
-         "Isolate<void> s_bad = isolate { Plain v_a = v_n; };", "isolate capture 'v_n'"),
+        ('extern "C" struct Plain { int64 idValue as "id"; }', "Plain nValue;",
+         "own Isolate<void> badOwner = isolate { Plain aValue = nValue; };", "isolate capture 'nValue'"),
         ('extern "C" int64 field_opens();', "",
-         "unsafe { Task<void> s_bad = async { field_opens(); }; }", "unsafe block"),
+         "unsafe { own Task<void> badOwner = async { field_opens(); }; }", "unsafe block"),
         ('extern "C" int64 field_opens();', "",
-         "unsafe { Isolate<void> s_bad = isolate { field_opens(); }; }", "unsafe block"),
-        ("", "Channel<int64> s_q = new Channel<int64>(1, 8); Receiver<int64> v_rx = s_q.receiver();",
-         "ReceiveResult<int64> v_read = v_rx.tryReceive(); int64 v_bad = v_read.value;",
+         "unsafe { own Isolate<void> badOwner = isolate { field_opens(); }; }", "unsafe block"),
+        ("", "own Channel<int64> q = new Channel<int64>(1, 8); Receiver<int64> rx = q.receiver();",
+         "ReceiveResult<int64> readValue = rx.tryReceive(); int64 badValue = readValue.value;",
          "before reading value"),
     ]:
-        borrowed = "w_buf[" in statement
-        parameter = ", NativeBuffer w_buf" if borrowed else ""
-        inputs = ("    NativeBuffer s_buffer = new NativeBuffer(1);\n"
-                  "    NativeBuffer w_buffer = s_buffer;\n") if borrowed else ""
-        argument = ", w_buffer" if borrowed else ""
+        borrowed = "buf[" in statement
+        parameter = ", weak NativeBuffer buf" if borrowed else ""
+        inputs = ("    own NativeBuffer buffer = new NativeBuffer(1);\n"
+                  "    weak NativeBuffer bufferView = buffer;\n") if borrowed else ""
+        argument = ", bufferView" if borrowed else ""
         for params, value, args in [("", "int64", ""), ("<T : value>", "T", "<int64>")]:
             prefix = (declarations + "\nvoid test" + params + "(" + value +
-                      " v_unused" + parameter + ") {\n    " + setup + "\n    ")
+                      " unusedValue" + parameter + ") {\n    " + setup + "\n    ")
             body = (prefix + statement + "\n}\nvoid main() {\n" + inputs +
                     "    test" + args + "(1" + argument + ");\n}\n")
             yield body, reason, prefix.count("\n") + 1
@@ -122,9 +122,9 @@ def compiler_cleanup(root, c):
     good = root / "good.meo"
     good.write_text(SUPPORT + PAYLOAD + """
 void main() {
-    Channel<Parcel> s_box = new Channel<Parcel>(1, 65536);
-    post(s_box.sender(), 1);
-    takeParcel(s_box.receiver(), 1);
+    own Channel<Parcel> boxOwner = new Channel<Parcel>(1, 65536);
+    post(boxOwner.sender(), 1);
+    takeParcel(boxOwner.receiver(), 1);
 }
 """, encoding="utf-8")
     bad = []

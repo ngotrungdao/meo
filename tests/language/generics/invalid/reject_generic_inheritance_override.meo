@@ -1,6 +1,6 @@
 class Note {}
-class Box<T : object> { virtual int64 read(int64 v_value) { return v_value; } }
+class Box<T : object> { virtual int64 read(int64 valueData) { return valueData; } }
 class Child<T : object> extends Box<T> {
-    override int64 read(string v_value) { return 1; }
+    override int64 read(string valueData) { return 1; }
 }
-void main() { Child<Note> s_child = new Child<Note>(); }
+void main() { own Child<Note> childOwner = new Child<Note>(); }

@@ -1,38 +1,38 @@
 import std.console { print }; class Number {}
 class Text {}
 class Box<T : object> {}
-class Cache<T : object> { Set<weak Box<T>> e_items; }
-class SimpleCache<T : object> { Set<weak T> e_items; }
+class Cache<T : object> { embed Set<weak Box<T>> itemsChild = new Set<weak Box<T>>(); }
+class SimpleCache<T : object> { embed Set<weak T> itemsChild = new Set<weak T>(); }
 
-bool has_item<T : object>(T w_unused) {
-    Set<weak Box<T>> s_items = new Set<weak Box<T>>();
-    Box<T> s_item = new Box<T>();
-    Box<T> w_item = s_item;
-    return s_items.add(w_item) && s_items.contains(w_item);
+bool has_item<T : object>(weak T unused) {
+    own Set<weak Box<T>> items = new Set<weak Box<T>>();
+    own Box<T> itemOwner = new Box<T>();
+    weak Box<T> itemView = &itemOwner;
+    return items.add(itemView) && items.contains(itemView);
 }
 
 void main() {
-    Set<weak Box<Number>> s_numbers = new Set<weak Box<Number>>();
-    Set<weak Box<Text>> s_strings = new Set<weak Box<Text>>();
-    Box<Number> s_number = new Box<Number>();
-    Box<Number> w_number = s_number;
-    Box<Text> s_string = new Box<Text>();
-    Box<Text> w_string = s_string;
-    print(s_numbers.add(w_number) && s_strings.add(w_string));
-    Number s_sample = new Number();
-    Number w_sample = s_sample;
-    Text s_example = new Text();
-    Text w_example = s_example;
-    print(has_item<Number>(w_sample) && has_item<Text>(w_example));
-    Set<weak Box<Box<Number>>> s_nested = new Set<weak Box<Box<Number>>>();
-    Box<Box<Number>> s_nested_item = new Box<Box<Number>>();
-    Box<Box<Number>> w_nested_item = s_nested_item;
-    Cache<Box<Number>> s_cache = new Cache<Box<Number>>();
-    s_cache.e_items = new Set<weak Box<Box<Number>>>();
-    Set<weak Box<Box<Number>>> w_items = s_cache.e_items;
-    print(s_nested.add(w_nested_item) && has_item<Box<Number>>(w_number) && (w_items?.add(w_nested_item) ?? false));
-    SimpleCache<Box<Number>> s_simple = new SimpleCache<Box<Number>>();
-    s_simple.e_items = new Set<weak Box<Number>>();
-    Set<weak Box<Number>> w_simple = s_simple.e_items;
-    print(w_simple?.add(w_number) ?? false);
+    own Set<weak Box<Number>> numbers = new Set<weak Box<Number>>();
+    own Set<weak Box<Text>> stringsOwner = new Set<weak Box<Text>>();
+    own Box<Number> number = new Box<Number>();
+    weak Box<Number> numberView = &number;
+    own Box<Text> stringOwner = new Box<Text>();
+    weak Box<Text> stringView = &stringOwner;
+    print(numbers.add(numberView) && stringsOwner.add(stringView));
+    own Number sample = new Number();
+    weak Number sampleView = &sample;
+    own Text example = new Text();
+    weak Text exampleView = &example;
+    print(has_item<Number>(sampleView) && has_item<Text>(exampleView));
+    own Set<weak Box<Box<Number>>> nestedOwner = new Set<weak Box<Box<Number>>>();
+    own Box<Box<Number>> nested_itemOwner = new Box<Box<Number>>();
+    weak Box<Box<Number>> nested_item = &nested_itemOwner;
+    own Cache<Box<Number>> cache = new Cache<Box<Number>>();
+    cache.itemsChild = new Set<weak Box<Box<Number>>>();
+    weak Set<weak Box<Box<Number>>> itemsView = &cache.itemsChild;
+    print(nestedOwner.add(nested_item) && has_item<Box<Number>>(numberView) && (itemsView?.add(nested_item) ?? false));
+    own SimpleCache<Box<Number>> simple = new SimpleCache<Box<Number>>();
+    simple.itemsChild = new Set<weak Box<Number>>();
+    weak Set<weak Box<Number>> simpleView = &simple.itemsChild;
+    print(simpleView?.add(numberView) ?? false);
 }

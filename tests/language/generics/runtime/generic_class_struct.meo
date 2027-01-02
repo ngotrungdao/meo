@@ -1,74 +1,75 @@
-import std.console { print }; class Note { string v_name; }
+import std.console { print }; class Note { string nameValue; }
 class Snapshot<T : value> {
-    Note w_note;
-    List<T> e_items;
-    constructor(Note w_note) {
-        this.w_note = w_note;
-        this.e_items = new List<T>();
+    weak Note noteView;
+    embed List<T> itemsChild;
+    constructor(weak Note noteView) {
+        this.noteView = noteView;
+        this.itemsChild = new List<T>();
     }
 }
-class Copies { Snapshot<string> e_copy; }
+class Copies { embed Snapshot<string> copyChild = new Snapshot<string>(null); }
 class Store<T : value, U : object> {
-    T v_item;
-    U w_view;
-    U e_child;
-    static T v_saved;
-    constructor(T v_item, U w_view) {
-        this.v_item = v_item;
-        this.w_view = w_view;
-        this.e_child = new U();
+    T itemValue;
+    weak U viewData;
+    embed U childData;
+    static T savedValue;
+    constructor(T itemValue, weak U viewData) {
+        this.itemValue = itemValue;
+        this.viewData = viewData;
+        this.childData = new U();
     }
-    static T echo(T v_input) { return v_input; }
+    static T echo(T inputValue) { return inputValue; }
 }
 class Counter<N : numeric, I : integer, K : hashable> {
-    N v_n;
-    I v_i;
-    K v_key;
+    N nValue;
+    I iValue;
+    K keyValue;
 }
-T keep<T : unmanaged>(T v_input) { return v_input; }
+T keep<T : unmanaged>(T inputValue) { return inputValue; }
 void main() {
-    Copies s_copies = new Copies();
-    Note w_child;
+    own Map<int64,string> missingNames = new Map<int64,string>();
+    own Copies copiesOwner = new Copies();
+    weak Note childView;
     {
-        Note s_note = new Note();
-        Note w_ref_note = s_note;
-        s_note.v_name = "alive";
-        Snapshot<string> s_source = new Snapshot<string>(w_ref_note);
-        Snapshot<string> w_copySource_source = s_source;
-        s_source.e_items?.add(`item:${1}`);
-        Snapshot<string> s_copy = new Snapshot<string>.copy(w_copySource_source) ?? new Snapshot<string>(w_ref_note);
-        s_source.e_items?.add("other");
-        print(s_copy.e_items?.count() ?? -1);
-        print(s_copy.w_note?.v_name ?? "");
-        string v_text = (`text:${2}`);
-        Store<string, Note> s_box = new Store<string, Note>(v_text, w_ref_note);
-        w_child = s_box.e_child;
-        print(s_box.w_view?.v_name ?? "");
-        Store<string, Note>.v_saved = Store<string, Note>.echo(v_text);
-        v_text = "changed";
-        print(s_box.v_item);
-        print(Store<string, Note>.v_saved);
-        string? v_wrap = v_text;
-        string? v_next = v_wrap;
-        v_wrap = null;
-        print(v_next ?? "bad");
-        s_copies.e_copy = new Snapshot<string>(w_ref_note);
-        s_copies.e_copy?.e_items?.add(s_copy.e_items?.join(",") ?? "");
+        own Note noteOwner = new Note();
+        weak Note ref_note = &noteOwner;
+        noteOwner.nameValue = "alive";
+        own Snapshot<string> sourceOwner = new Snapshot<string>(ref_note);
+        weak Snapshot<string> copySource_source = &sourceOwner;
+        sourceOwner.itemsChild?.add(`item:${1}`);
+        own Snapshot<string> copyOwner = new Snapshot<string>.copy(copySource_source) ?? new Snapshot<string>(ref_note);
+        sourceOwner.itemsChild?.add("other");
+        print(copyOwner.itemsChild?.count() ?? -1);
+        print(copyOwner.noteView?.nameValue ?? "");
+        string textValue2 = (`text:${2}`);
+        own Store<string, Note> boxOwner = new Store<string, Note>(textValue2, ref_note);
+        childView = &boxOwner.childData;
+        print(boxOwner.viewData?.nameValue ?? "");
+        Store<string, Note>.savedValue = Store<string, Note>.echo(textValue2);
+        textValue2 = "changed";
+        print(boxOwner.itemValue);
+        print(Store<string, Note>.savedValue);
+        string wrap = textValue2;
+        string nextValue = wrap;
+        wrap = "";
+        print(nextValue);
+        copiesOwner.copyChild = new Snapshot<string>(ref_note);
+        copiesOwner.copyChild?.itemsChild?.add(copyOwner.itemsChild?.join(",") ?? "");
     }
-    print(w_child == null);
-    print(s_copies.e_copy?.w_note == null);
-    List<string> w_old = s_copies.e_copy?.e_items;
-    string v_saved = w_old?.join(",") ?? "";
-    s_copies.e_copy = new Snapshot<string>(null);
-    print(w_old == null);
-    s_copies.e_copy?.e_items?.add(v_saved);
-    print(s_copies.e_copy?.e_items?.join(",") ?? "");
-    string? v_optional = null;
-    print(v_optional == null);
-    Counter<float64, int64, string> s_count = new Counter<float64, int64, string>();
-    s_count.v_key = `key:${3}`;
-    string v_key = s_count.v_key;
-    print(v_key);
-    int64 v_plain = keep(8);
-    print(v_plain);
+    print(childView == null);
+    print(copiesOwner.copyChild?.noteView == null);
+    weak List<string> oldView = copiesOwner.copyChild?.itemsChild;
+    string savedValue = oldView?.join(",") ?? "";
+    copiesOwner.copyChild = new Snapshot<string>(null);
+    print(oldView == null);
+    copiesOwner.copyChild?.itemsChild?.add(savedValue);
+    print(copiesOwner.copyChild?.itemsChild?.join(",") ?? "");
+    string optionalValue = missingNames[0] ?? "";
+    print(optionalValue == "");
+    own Counter<float64, int64, string> countOwner = new Counter<float64, int64, string>();
+    countOwner.keyValue = `key:${3}`;
+    string keyValue = countOwner.keyValue;
+    print(keyValue);
+    int64 plain = keep(8);
+    print(plain);
 }

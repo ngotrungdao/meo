@@ -4,8 +4,8 @@ enum State {
 }
 
 void main() {
-    State v_state = State.Ready;
-    switch (v_state) {
+    State stateValue = State.Ready;
+    switch (stateValue) {
         case State.Ready: break;
         case State.Ready: break;
         default: break;

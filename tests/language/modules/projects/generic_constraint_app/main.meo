@@ -1,8 +1,8 @@
 module generic_constraint_app; import std.console { print };
 import generic_constraint_lib as lib;
 void main() {
-    lib.Helper s_helper = new lib.Helper();
+    own lib.Helper helperOwner = new lib.Helper();
     print(lib.total(2, 3));
     print(lib.copy(true));
-    print(s_helper.twice(7));
+    print(helperOwner.twice(7));
 }

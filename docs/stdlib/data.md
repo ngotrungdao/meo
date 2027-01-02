@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** package API · **Owner:** standard library
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Separate unkeyed root or array emission from named fields. Preserve empty keys and JSON null nodes. The earlier examples below describe the Phase 47 baseline.
+
 ## Building and reading data
 
 - [std.bytes](../../stdlib/bytes/src/bytes/api.meo) uses caller-owned NativeBuffer
@@ -27,14 +29,14 @@ import std.json;
 import std.console { print };
 
 void main() {
-    json.Document s_doc = new json.Document("{\"n\":18446744073709551616}", 128, 8, 4);
-    print(s_doc.encode(false, 128));
+    own json.Document docOwner = new json.Document("{\"n\":18446744073709551616}", 128, 8, 4);
+    print(docOwner.encode(false, 128));
 }
 ```
 
 [std.json](../../stdlib/json/src/json/api.meo) owns a flat tree. Supply input
 bytes, node count and depth limits (maximum depth 100). Keep the document
-alive when using `json.Node w_node`. A missing child yields a null weak
+alive when using `json.Node nodeView`. A missing child yields a null weak
 reference. JSON null has its own node. The document checks node identity.
 Foreign, expired and independently constructed handles fail validation.
 Duplicate keys fail within each object. The parser follows parent indices
@@ -50,13 +52,13 @@ tree may be live together.
 inside a native resource. Use paths like /input/header and /items/0.
 Escape a tilde as ~0 and slash as ~1. Read copied strings, signed integers
 and Booleans. Check types before access. The package includes floatAt,
-`calendarAt(path, s_calendar)` with a caller-owned `toml.Calendar` and a
+`calendarAt(path, calendar)` with a caller-owned `toml.Calendar` and a
 validated scalar writer. The [vendored parser](../../third_party/tomlc17) supplies
 syntax diagnostics. When parsing fails after a key was recognized,
-`TomlError.v_path` holds the key as written, including quotes and dots.
-For an inline table the failing inner key takes precedence. `v_reason`
+`TomlError.pathValue` holds the key as written, including quotes and dots.
+For an inline table the failing inner key takes precedence. `reasonValue`
 carries the parser message and line when available. Failures before a
-key is known leave `v_path` empty. Lookup errors still use the requested
+key is known leave `pathValue` empty. Lookup errors still use the requested
 slash path. The [packaging script](../../scripts/sync_toml.py) applies
 the diagnostic changes only to the standard package. Package selection
 stays with the driver.
@@ -69,17 +71,17 @@ import std.text;
 import std.format;
 
 void main() {
-    text.Tokens s_pair = new text.Tokens("x=a=b", text.SplitMode.Once, "=", 2, 64);
-    string v_key = s_pair.at(0);
-    string v_value = s_pair.at(1);
-    string v_display = format.fixed(2.125, 2);
+    own text.Tokens pairOwner = new text.Tokens("x=a=b", text.SplitMode.Once, "=", 2, 64);
+    string keyValue = pairOwner.at(0);
+    string valueData = pairOwner.at(1);
+    string displayValue = format.fixed(2.125, 2);
 }
 ```
 
 [Tokens](../../stdlib/text/src/text/tokens.meo) bounds item count and input
 bytes. Delimiter and Once keep empty fields. Words skips Unicode whitespace.
 Lines handles CR, LF and CRLF without inventing a line after the last terminator.
-Pass a caller-owned `text.Token` to `text.scanWord(buffer, at, limit, s_token)`.
+Pass a caller-owned `text.Token` to `text.scanWord(buffer, at, limit, tokenOwner)`.
 Read its text and next byte offset when the call returns true. The split helper appends
 to a caller's list and rolls back additions on failure. escape and unescape
 handle double quotes, backslashes, CR, LF and tab. Use the document writers
@@ -94,7 +96,7 @@ Output limits for padded and escaped strings count UTF-8 bytes.
 
 ## Documents
 
-Keep the JSON document alive for every `json.Node w_node`. A node is a
+Keep the JSON document alive for every `json.Node nodeView`. A node is a
 weak reference. Missing children return null.
 A JSON null has its own node. requireField and typed reads report a JSON
 Pointer path with escaped keys. For [json.Writer](../../stdlib/json/src/json/writer.meo),
@@ -107,8 +109,8 @@ line, or null for an empty record. Set byte and node limits per record.
 Drop the reader after an error. Each record is buffered in memory.
 This supports JSON Lines, including a final unterminated record.
 
-TOML `floatAt(path)` and `calendarAt(path, s_calendar)` use the existing
-document paths. Allocate `toml.Calendar s_calendar = new toml.Calendar();` first. Check the
+TOML `floatAt(path)` and `calendarAt(path, calendar)` use the existing
+document paths. Allocate `toml.Calendar calendar = new toml.Calendar();` first. Check the
 calendar kind before interpreting fields, especially offsets. The
 [TOML writer](../../stdlib/toml/src/toml/writer.meo) creates quoted root
 keys and scalar values. Use writeCalendar with a TOML date or time literal.
@@ -127,10 +129,10 @@ the maximum ASCII output size. Decoders return the number of bytes written.
 
 | Encode | Decode | Format |
 | --- | --- | --- |
-| `hex(s_src, n, limit)` | `decodeHex(text, s_out)` | Uppercase output, either case accepted, complete pairs required |
-| `base64(s_src, n, false, limit)` | `decodeBase64(text, false, s_out)` | Standard alphabet with required padding |
-| `base64(s_src, n, true, limit)` | `decodeBase64(text, true, s_out)` | URL-safe alphabet without padding |
-| `percent(s_src, n, limit)` | `decodePercent(text, s_out)` | Escape all but ASCII letters, digits and - . _ ~ |
+| `hex(srcOwner, n, limit)` | `decodeHex(text, outOwner)` | Uppercase output, either case accepted, complete pairs required |
+| `base64(srcOwner, n, false, limit)` | `decodeBase64(text, false, outOwner)` | Standard alphabet with required padding |
+| `base64(srcOwner, n, true, limit)` | `decodeBase64(text, true, outOwner)` | URL-safe alphabet without padding |
+| `percent(srcOwner, n, limit)` | `decodePercent(text, outOwner)` | Escape all but ASCII letters, digits and - . _ ~ |
 
 Both Base64 modes reject whitespace, the other alphabet, malformed padding
 and nonzero unused bits. Percent decoding preserves literal plus signs.

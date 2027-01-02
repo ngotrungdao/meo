@@ -476,7 +476,7 @@ def test_coff_archives(compiler, cc, root, driver, clang, sysroot):
         meo_source, meo_header = root / "witness-program.meo", root / "witness-api.h"
         meo_c, meo_object = root / "witness-program.c", root / "witness-program.o"
         meo_source.write_text(
-            'import std.console { print }; extern "C" int64 foo(int64 v_value); void main() { unsafe { print(foo(1)); } }',
+            'import std.console { print }; extern "C" int64 foo(int64 valueData); void main() { unsafe { print(foo(1)); } }',
             encoding="utf-8")
         meo_header.write_text("#include <stdint.h>\nint64_t foo(int64_t value);\n", encoding="utf-8")
         status, text = run_command(
@@ -1186,7 +1186,7 @@ def main():
         archive, dll, marker = root / "provider.a", root / "provider.dll", root / "loaded-marker"
         unicode_dll = libs / "provider.dll"
         emit = ["--emit-c", "--c-header", header, source, output]
-        add_source = 'import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); void main() { unsafe { print(add(1, 2)); } }'
+        add_source = 'import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); void main() { unsafe { print(add(1, 2)); } }'
         add_header = "#include <stdint.h>\nint64_t add(int64_t, int64_t);"
         driver = FIXTURES.parent.parent / "driver"
         for name, sources in (
@@ -1368,8 +1368,8 @@ def main():
             folder.mkdir()
         module_files = [folder / "main.meo" for folder in modules]
         write(module_files[0], "module app; import std.console { print }; import a; import b; void main() { print(a.value() + b.value()); }")
-        write(module_files[1], 'module a; extern "C" int64 add(int64 v_x, int64 v_y); public int64 value() { unsafe { return add(1, 2); } }')
-        write(module_files[2], 'module b; extern "C" int64 add(int64 v_a, int64 v_b); public int64 value() { unsafe { return add(3, 4); } }')
+        write(module_files[1], 'module a; extern "C" int64 add(int64 xValue, int64 yValue); public int64 value() { unsafe { return add(1, 2); } }')
+        write(module_files[2], 'module b; extern "C" int64 add(int64 aValue, int64 bValue); public int64 value() { unsafe { return add(3, 4); } }')
         require(compiler, ["--emit-c", "--c-header", header, "--native-lib", archive, module_files[0], output])
         require(compiler, ["--c-header", header, "--native-lib", archive, module_files[0]])
         require(modules[0] / "main.exe", expected="10")
@@ -1383,7 +1383,7 @@ def main():
         marker.unlink()
 
         write(header, "double cos(double);")
-        write(source, 'import std.console { print }; extern "C" float64 cos(float64 v_x); void main() { unsafe { print(cos(0.0)); } }')
+        write(source, 'import std.console { print }; extern "C" float64 cos(float64 xValue); void main() { unsafe { print(cos(0.0)); } }')
         reject([*emit, "--native-lib", archive], "no explicitly supplied native library provides 'cos'")
         collision_dll, collision_archive = root / "collision.dll", root / "collision.a"
         write(provider, "__declspec(dllexport) double cos(double x) { return 123.0; }")

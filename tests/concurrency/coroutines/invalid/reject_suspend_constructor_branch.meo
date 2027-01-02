@@ -1,17 +1,17 @@
 alias Action = void Function();
 class Jobs {
-    Action v_run;
-    Action v_other;
-    constructor(Action v_first, Action v_second) {
-        this.v_run = v_first;
-        if (true) { this.v_run = v_second; }
+    Action run;
+    Action otherValue;
+    constructor(Action firstValue, Action secondValue) {
+        this.run = firstValue;
+        if (true) { this.run = secondValue; }
     }
 }
 void pause() { yield(); }
 void safe() {}
-void replace(Jobs w_jobs) { w_jobs?.v_run = pause; }
+void replace(weak Jobs jobsView) { jobsView?.run = pause; }
 void main() {
-    Jobs s_jobs = new Jobs(safe, pause);
-    Action v_copy = s_jobs.v_run;
-    atomic { v_copy(); }
+    own Jobs jobsOwner = new Jobs(safe, pause);
+    Action copyValue = jobsOwner.run;
+    atomic { copyValue(); }
 }

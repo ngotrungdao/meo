@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** memory rules · **Owner:** ownership
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Revalidate weak targets after side effects and suspension. Initializing a child does not pin it across replacement. The earlier examples below describe the Phase 47 baseline.
+
 ## Weak access and revalidation
 
 A null check never turns a weak pointer into a strong one or a permanently valid raw address. For an expression such as `button?.text = window.reset()`, retain a temporary weak handle, validate the target, evaluate the right side only if appropriate, revalidate before the final assignment, perform a non-reentrant commit if still live, and release the temporary on all paths. If the reset destroyed the button, skip the assignment and clean up the temporary value. Compiler-proven non-invalidating regions can eliminate redundant validations without extending object lifetime.

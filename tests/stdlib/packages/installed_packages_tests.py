@@ -122,7 +122,7 @@ def profile(compiler, root, app, sanitize):
 
 
 def lines():
-    return "".join(f"public final int32 v_FLAG{i} = {i};" for i in range(32))
+    return "".join(f"public final int32 FLAG{i} = {i};" for i in range(32))
 
 
 def inspection(compiler, app):
@@ -161,7 +161,7 @@ def consume(compiler, app):
     run(compiler, "create", "cli", "consumer", cwd=app.parent)
     child = app.parent / "consumer"
     put(child / "src/consumer/main.meo", 'module consumer;\nimport std.console { print };\n' +
-        fragment.decode() + 'void main() { print(v_ANSWER); }\n')
+        fragment.decode() + 'void main() { print(ANSWER); }\n')
     run(compiler, "update", cwd=child)
     run(compiler, "build", "--locked", "--offline", cwd=child)
     require(run(compiler, "run", cwd=child) == "42", "consumer output")

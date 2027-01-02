@@ -4,45 +4,46 @@ import std.filesystem;
 import std.http;
 import std.process;
 
-exception Failed { string v_check; }
+exception Failed { string checkValue; }
 
-void fresh(http.Client w_client, string v_base, bool v_reused) {
-    string v_reply = exchange(w_client, v_base + "/fresh", "", "", 4000, "", "result");
-    string v_headers = w_client?.headers() ?? "";
-    if (v_reply != "HTTP 200 2 bytes\n" || filesystem.readText("result", 2) != "ok" ||
-        v_headers.contains("X-Reused") != v_reused) { throw Failed("connection state"); }
+void fresh(weak http.Client clientView, string baseValue, bool reused) {
+    string replyValue = exchange(clientView, baseValue + "/fresh", "", "", 4000, "", "result");
+    string headersValue = clientView?.headers() ?? "";
+    if (replyValue != "HTTP 200 2 bytes\n" || filesystem.readText("result", 2) != "ok" ||
+        headersValue.contains("X-Reused") != reused) { throw Failed("connection state"); }
 }
 
-void interrupted(http.Client w_client, string v_url, string v_body, bool v_pause) {
-    int64 v_timeout = 4000;
-    if (v_pause) { v_timeout = 250; }
+void interrupted(weak http.Client clientView, string urlValue, string bodyValue, bool pauseValue) {
+    int64 timeoutValue = 4000;
+    if (pauseValue) { timeoutValue = 250; }
     try {
-        exchange(w_client, v_url, "", "", v_timeout, v_body, "result");
+        exchange(clientView, urlValue, "", "", timeoutValue, bodyValue, "result");
         throw Failed("unexpected success");
-    } catch (http.HttpError v_error) {
-        if (v_pause) {
-            if (v_error.v_stage != "timeout") { throw Failed(v_error.v_stage); }
-        } else if (v_error.v_stage != "transfer" && v_error.v_stage != "incomplete") {
-            throw Failed(v_error.v_stage);
+    } catch (http.HttpError errorValue) {
+        if (pauseValue) {
+            if (errorValue.stage != "timeout") { throw Failed(errorValue.stage); }
+        } else if (errorValue.stage != "transfer" && errorValue.stage != "incomplete") {
+            throw Failed(errorValue.stage);
         }
     }
     if (filesystem.readText("result", 2) != "ok") { throw Failed("partial publication"); }
 }
 
 void main() {
-    string v_base = process.argumentAt(0) ?? throw Failed("missing base");
-    http.Client s_client = new http.Client();
-    http.Client w_ref_client = s_client;
+    if (process.argumentCount() < 1) { throw Failed("missing base"); }
+    string baseValue = process.argumentAt(0);
+    own http.Client client = new http.Client();
+    weak http.Client ref_client = &client;
     try {
-        fresh(w_ref_client, v_base, false);
-        fresh(w_ref_client, v_base, true);
-        exchange(w_ref_client, v_base + "/silent-close", "", "", 4000, "", "result");
-        interrupted(w_ref_client, v_base + "/must-not-replay", "", false);
-        fresh(w_ref_client, v_base, false);
-        interrupted(w_ref_client, v_base + "/interrupted", messageBody(filesystem.readText("message.txt", 8192)), false);
-        fresh(w_ref_client, v_base, false);
-        interrupted(w_ref_client, v_base + "/pause", "", true);
-        fresh(w_ref_client, v_base, false);
-    } finally { s_client.stop(); }
+        fresh(ref_client, baseValue, false);
+        fresh(ref_client, baseValue, true);
+        exchange(ref_client, baseValue + "/silent-close", "", "", 4000, "", "result");
+        interrupted(ref_client, baseValue + "/must-not-replay", "", false);
+        fresh(ref_client, baseValue, false);
+        interrupted(ref_client, baseValue + "/interrupted", messageBody(filesystem.readText("message.txt", 8192)), false);
+        fresh(ref_client, baseValue, false);
+        interrupted(ref_client, baseValue + "/pause", "", true);
+        fresh(ref_client, baseValue, false);
+    } finally { client.stop(); }
     console.write("recovery-ok\n");
 }

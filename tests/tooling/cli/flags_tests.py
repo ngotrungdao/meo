@@ -25,17 +25,17 @@ CASES = (
     ("flags F : uint8 { A = 256 } void main() {}", "does not fit its backing type"),
     ("flags F { none } void main() {}", "conflicts with a built-in member"),
     ("flags F { all } void main() {}", "conflicts with a built-in member"),
-    ("flags F { A } flags G { A } void main() { F v_x = F.A | G.A; }", "expected F, got G"),
-    ("flags F { A } void main() { F v_x = F.A | 1; }", "expected F, got int64"),
+    ("flags F { A } flags G { A } void main() { F xValue = F.A | G.A; }", "expected F, got G"),
+    ("flags F { A } void main() { F xValue = F.A | 1; }", "expected F, got int64"),
     ("import std.console { print }; void main() { print(1 | 2); }", "requires flags operands"),
     ("import std.console { print }; void main() { print(~1); }", "requires flags operands"),
-    ("flags F { A } void main() { F v_x = F.A + F.A; }", "arithmetic requires numeric operands"),
-    ("flags F { A } void main() { F v_x = 1; }", "expected F, got int64"),
+    ("flags F { A } void main() { F xValue = F.A + F.A; }", "arithmetic requires numeric operands"),
+    ("flags F { A } void main() { F xValue = 1; }", "expected F, got int64"),
     ("import std.console { print }; flags F { A } void main() { print(F.A.has()); }", "expects one positional flags argument"),
     ("import std.console { print }; flags F { A } flags G { A } void main() { print(F.A.has(G.A)); }", "expected F, got G"),
-    ("import std.console { print }; flags F { A } void main() { F? v_x; print(~v_x); }", "expected non-null F"),
+    ("import std.console { print }; flags F { A } void main() { F? xValue; print(~xValue); }", "expected non-null F"),
     ("import std.console { print }; flags F { A } void main() { print(F.A.name()); }", "flags values do not support name()"),
-    ("import std.console { print }; flags F { A, B } void main() { F v_x = F.A; switch (v_x) { case F.A: print(1); case F.B: print(2); } }",
+    ("import std.console { print }; flags F { A, B } void main() { F xValue = F.A; switch (xValue) { case F.A: print(1); case F.B: print(2); } }",
      "flags switch requires a default arm"),
 )
 
@@ -75,7 +75,7 @@ def main():
             "module permissions; public flags Access { Read, Write }", encoding="utf-8"
         )
         (app / "main.meo").write_text(
-            "module app; import std.console { print }; import permissions { Access }; void main() { Access v_x = Access.Read | Access.Write; print(v_x == Access.all); }",
+            "module app; import std.console { print }; import permissions { Access }; void main() { Access xValue = Access.Read | Access.Write; print(xValue == Access.all); }",
             encoding="utf-8"
         )
         status, text = run_command([compiler, app / "main.meo"], root)

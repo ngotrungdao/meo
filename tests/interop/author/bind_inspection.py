@@ -22,28 +22,28 @@ def instrument():
     source = flat_source()
     # Only the test build has checkpoints or the controlled header mutation.
     for token, label in [
-        ("this.v_clang = clangIdentity", "hash"),
-        ('s_query.add("--version")', "target"),
-        ("string v_path = inRoot(s_tool.v_root, s_tool.v_root, v_entry)", "setup"),
-        ("bool v_combined = v_work", "macros+deps"),
-        ("checkDependencies(s_tool, v_dir, v_before)", "validate"),
-        ("json.Node w_nodes = field(s_ast", "walk"),
-        ('string v_afterFile = "";', "probe+deps"),
-        ("List<embed Option> s_api = new List<embed Option>();\n    List<embed Option> s_decls", "classify"),
-        ('string v_after = "";\n    if (v_afterFile', "revalidate"),
-        ('s_temp.clear();\n    putText(w_cmd?.e_args?.[1]', "publish"),
+        ("this.clangValue = clangIdentity", "hash"),
+        ('query.add("--version")', "target"),
+        ("string pathValue = inRoot(toolOwner.rootValue, toolOwner.rootValue, entryValue)", "setup"),
+        ("bool combined = workValue", "macros+deps"),
+        ("checkDependencies(toolOwner, dir, beforeValue)", "validate"),
+        ("weak json.Node nodesView = field(astOwner", "walk"),
+        ('string afterFile = "";', "probe+deps"),
+        ("own List<embed Option> apiOwner = new List<embed Option>();\n    List<embed Option> declsOwner", "classify"),
+        ('string afterValue = "";\n    if (afterFile', "revalidate"),
+        ('temp.clear();\n    putText(cmd?.argsChild?.[1]', "publish"),
     ]:
         assert source.count(token) == 1, token
         source = source.replace(token, f'console.writeError("@{label}\\n");\n    ' + token)
-    source = source.replace("json.Document s_ast = new json.Document(cToolUsing",
-                            'console.writeError("@clang-ast\\n");\n    string v_meter = cToolUsing')
-    source = source.replace('s_flagsAst, ""), v_outputLimit',
-                            's_flagsAst, "");\n    console.writeError("@parse\\n");\n'
-                            '    json.Document s_ast = new json.Document(v_meter, v_outputLimit')
-    return source.replace('string v_afterFile = "";', '''
-    if (v_entry == "mutate.h") { putText("leaf.h", "int answer(void); // changed\\n", false); }
-    if (v_entry == "expand.h") { putText("leaf.h", "#include \\"more.h\\"\\nint answer(void);\\n", false); }
-    string v_afterFile = "";''')
+    source = source.replace("own json.Document astOwner = new json.Document(cToolUsing",
+                            'console.writeError("@clang-ast\\n");\n    string meter = cToolUsing')
+    source = source.replace('flagsAst, ""), outputLimit',
+                            'flagsAst, "");\n    console.writeError("@parse\\n");\n'
+                            '    own json.Document astOwner = new json.Document(meter, outputLimit')
+    return source.replace('string afterFile = "";', '''
+    if (entryValue == "mutate.h") { putText("leaf.h", "int answer(void); // changed\\n", false); }
+    if (entryValue == "expand.h") { putText("leaf.h", "#include \\"more.h\\"\\nint answer(void);\\n", false); }
+    string afterFile = "";''')
 
 
 def check(compiler, reference, root, sanitize):

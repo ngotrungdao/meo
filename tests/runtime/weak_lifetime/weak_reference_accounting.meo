@@ -1,50 +1,50 @@
 import std.console { print }; class Target {
-    int64 v_id;
+    int64 idValue;
 }
 
 class BaseObserver {
-    Target w_base;
+    weak Target baseView;
 }
 
 class Observer extends BaseObserver {
-    Target w_derived;
+    weak Target derived;
 }
 
-void clear_observer(Observer w_observer) {
-    w_observer?.w_base = null;
-    w_observer?.w_derived = null;
+void clear_observer(weak Observer observerView) {
+    observerView?.baseView = null;
+    observerView?.derived = null;
 }
 
 void main() {
-    Observer s_observer = new Observer();
-    Observer w_ref_observer = s_observer;
-    Target s_live = new Target();
-    Target w_live = s_live;
-    List<weak Target> s_list = new List<weak Target>();
-    Map<string, weak Target> s_map = new Map<string, weak Target>();
-    Target w_saved = s_live;
-    s_live.v_id = 7;
-    s_observer.w_base = s_live;
-    s_observer.w_derived = s_live;
-    s_list.add(w_live);
-    s_map.insert("live", w_live);
-    print(s_observer.w_base?.v_id == 7 && s_observer.w_derived?.v_id == 7);
+    own Observer observer = new Observer();
+    weak Observer ref_observer = &observer;
+    own Target liveOwner = new Target();
+    weak Target liveView = &liveOwner;
+    own List<weak Target> listOwner = new List<weak Target>();
+    own Map<string, weak Target> map = new Map<string, weak Target>();
+    weak Target saved = &liveOwner;
+    liveOwner.idValue = 7;
+    observer.baseView = &liveOwner;
+    observer.derived = &liveOwner;
+    listOwner.add(liveView);
+    map.insert("live", liveView);
+    print((observer.baseView?.idValue ?? -1) == 7 && (observer.derived?.idValue ?? -1) == 7);
 
     {
-        Target s_short = new Target();
-        Target w_short = s_short;
-        s_short.v_id = 8;
-        s_observer.w_base = s_short;
-        s_list.add(w_short);
-        s_map.insert("short", w_short);
+        own Target shortOwner = new Target();
+        weak Target shortView = &shortOwner;
+        shortOwner.idValue = 8;
+        observer.baseView = &shortOwner;
+        listOwner.add(shortView);
+        map.insert("short", shortView);
     }
 
-    print(s_observer.w_base == null && s_observer.w_derived?.v_id == 7 &&
-          s_list.count() == 1 && s_map.containsKey("short") == false);
-    clear_observer(w_ref_observer);
-    print(s_observer.w_base == null && s_observer.w_derived == null &&
-          s_map["live"]?.v_id == 7 && w_saved?.v_id == 7);
-    s_list.clear();
-    s_map.clear();
-    print(w_saved?.v_id == 7);
+    print(observer.baseView == null && (observer.derived?.idValue ?? -1) == 7 &&
+          listOwner.count() == 1 && map.containsKey("short") == false);
+    clear_observer(ref_observer);
+    print(observer.baseView == null && observer.derived == null &&
+          (map["live"]?.idValue ?? -1) == 7 && (saved?.idValue ?? -1) == 7);
+    listOwner.clear();
+    map.clear();
+    print((saved?.idValue ?? -1) == 7);
 }

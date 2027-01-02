@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Resolve guarded subjects before switching or comparing. Ordinary Boolean switches cover true and false. Keep weak lifetime and channel proofs separate.
+
 ## Control flow
 
 For type patterns, check [interface compatibility and narrowing](interfaces.md#abstract-classes-and-interfaces)
@@ -25,35 +27,35 @@ iteration state. Breaking also ends that iteration. If cleanup throws,
 the pending jump does not resume.
 
 
-The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The prefix operator `!` inverts a non-null `bool` and binds at unary precedence. Write `!(w_pet is Dog)` to negate a type test. It evaluates the operand once. Postfix `!` is invalid. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. See the [operator table](operators.md#operators) for grouping.
+The supported comparisons are `==`, `!=`, `<`, `<=`, `>`, and `>=`. Numeric comparisons use matching operand types, with numeric literals typed by context. Boolean and `char4` operands support equality and inequality only, not ordering. The prefix operator `!` inverts a non-null `bool` and binds at unary precedence. Write `!(petView is Dog)` to negate a type test. It evaluates the operand once. Postfix `!` is invalid. The operators `&&` and `||` require boolean operands and evaluate their right operand only when needed. See the [operator table](operators.md#operators) for grouping.
 
 ```meo
 // stdout: Mỗi người nhận 1 chiếc, còn lại 17 chiếc.\n1\n3
 import std.console { print };
 void main() {
-    int64 v_số_bánh_kẹo = 50;
-    int64 v_lượng_người = 33;
+    int64 số_bánh_kẹo = 50;
+    int64 lượng_người = 33;
 
-    if (v_lượng_người <= 0) {
+    if (lượng_người <= 0) {
         print("Cần ít nhất một người.");
-    } else if (v_số_bánh_kẹo < v_lượng_người) {
+    } else if (số_bánh_kẹo < lượng_người) {
         print("Mỗi người nhận tối đa một chiếc.");
     } else {
-        int64 v_mỗi_người = v_số_bánh_kẹo / v_lượng_người;
-        int64 v_còn_lại = v_số_bánh_kẹo % v_lượng_người;
-        print(`Mỗi người nhận ${v_mỗi_người} chiếc, còn lại ${v_còn_lại} chiếc.`);
+        int64 mỗi_người = số_bánh_kẹo / lượng_người;
+        int64 còn_lại = số_bánh_kẹo % lượng_người;
+        print(`Mỗi người nhận ${mỗi_người} chiếc, còn lại ${còn_lại} chiếc.`);
     }
 
-    int64 v_i = 0;
-    while (v_i < 5) {
-        v_i = v_i + 1;
-        if (v_i == 2) {
+    int64 iValue = 0;
+    while (iValue < 5) {
+        iValue = iValue + 1;
+        if (iValue == 2) {
             continue;
         }
-        if (v_i == 4) {
+        if (iValue == 4) {
             break;
         }
-        print(v_i);
+        print(iValue);
     }
 }
 ```
@@ -63,11 +65,11 @@ void main() {
 | Construct | Required analysis |
 |---|---|
 | `x is T` | On success add the tested view for an eligible local. Keep stronger compatible facts. On failure make no new positive type claim. |
-| `x != null`, `null == x` and reversed forms | Split presence for stable nullable values. Preserve weak expiration rules. |
+| `x != null`, `null == x` and reversed forms | Check weak liveness without retaining the target. |
 | Boolean inversion | Exchange true and false outcomes for `!condition` and equivalent Boolean comparisons such as `condition == false`. |
 | `a && b` | Analyze `b` only from the true output of `a`. Merge the two possible false outputs. |
 | `a \|\| b` | Analyze `b` only from the false output of `a`. Merge the two possible true outputs. |
-| `??` and `??=` | Evaluate the fallback only on absence. Respect existing revalidation before a conditional write. Do not infer that a nullable fallback is present. |
+| `??` and `??=` | Evaluate the fallback only on absence. Respect existing revalidation before a conditional write. |
 | `if` and guards | Analyze each arm from its own input. A missing else contributes the false path. Merge only ordinary continuations. |
 | Switch statement or expression | Evaluate the subject once. Scope pattern bindings per arm. Refine the original subject only when stable. Include unmatched paths unless exhaustive. Route switch breaks to the switch exit. |
 | `while` and `for-in` | Join entry with body fallthrough and targeted continues until the header stops changing. Reapply the test on each iteration. Join false or exhausted paths with targeted breaks. Include zero iterations when possible. |
@@ -96,28 +98,22 @@ at unary precedence. Require a non-null `bool` operand and produce a
 Preserve short-circuit evaluation, weak expiration checks and cleanup.
 No implicit truth conversion or postfix force unwrap is introduced.
 
-Test `!flag`, `!!flag`, `!(w_pet is Dog)`, grouped conditions, calls with
+Test `!flag`, `!!flag`, `!(petView is Dog)`, grouped conditions, calls with
 side effects and existing `!=` expressions. Reject non-Boolean operands
-and nullable values without a presence proof. Verify that a returning
+and unresolved guarded values. Verify that a returning
 negated guard preserves the tested type on the continuing path.
 
 ### Example targets
 
 ```meo
-string describe(Animal w_pet) {
-    if ((w_pet is Dog) == false) { return "other"; }
-    return w_pet?.name() ?? "expired";
-}
-
-int64 increment(int64? v_n) {
-    if (v_n == null) { return 0; }
-    return v_n + 1;
+string describe(weak Animal petView) {
+    if ((petView is Dog) == false) { return "other"; }
+    return petView?.name() ?? "expired";
 }
 ```
 
-In the first example the returning path contributes no facts to the
-following statement. The second example proves presence of a local
-value. Neither example changes the declared parameter type.
+The returning path contributes no facts to the following statement.
+The remaining path knows the receiver type and still checks its lifetime.
 
 ---
 

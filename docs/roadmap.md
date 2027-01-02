@@ -13,6 +13,51 @@ records verification, exclusions and the original scope.
 
 ## Open work and approval gates
 
+### Phase 48 — Explicit absence and initialized children
+
+[Phase 48](../plans/phase-48.md) removes nullable value declarations,
+requires explicit handling of skipped value reads and preserves weak
+observations. Follow the [migration guide](guides/migration.md#phase-48-migration)
+and [Meow adoption plan](../meow/plans/phase-48-adoption.md). The stdlib 73 development
+pin passed the Windows and Linux offline runtime and debugger suites and
+targeted checks on experimental macOS. See the [qualification record](../plans/phase-48.md#qualification-progress)
+for coverage and exclusions. Release qualification remains separate.
+
+### Phase 47 — Channel delivery proofs and argument ownership
+
+[Phase 47](../plans/phase-47.md) enforces checked channel payload reads,
+rejects receive wrappers as generic arguments and applies the ordinary weak
+argument rule to both Set operands. Guarded traversal such as
+`sets[0]?.count()` stays valid. Completion uses the compiler's delivery proof.
+The debugger checks stopped channel status before showing a payload.
+
+### Phase 46 — Ownership and access
+
+[Phase 46](../plans/phase-46.md) implements consistent observation of
+embedded fields and indexed children. It distinguishes ownership from
+presence, preserves checked bounds failures and covers migration, LSP,
+debugging and VS Code. The [comparison cases](../plans/phase-46-cases.json)
+separate verified Phase 45 behavior from approved changes. The
+[development checks](../plans/phase-46.md#development-verification) cover
+stdlib 72, Windows x64, Linux x64 through WSL, experimental macOS arm64
+and installed VS Code on Windows.
+
+### Phase 45 — Ownership syntax
+
+The [Phase 45](../plans/phase-45.md) development compiler uses
+`own`, `weak`, `embed` and plain value declarations. Identifier spelling
+no longer sets ownership. Prefix `&` forms a weak observation of an eligible owner. The
+[case review](../plans/ownership-syntax-review.md) records the existing
+rules and known discrepancies. The work includes source migration, stdlib,
+tooling, [Meow adoption](../meow/plans/phase-45-adoption.md), LSP, debugging
+and VS Code. See the [ownership rules](memory/ownership.md) for the new declarations.
+The development pin covers Windows x64, Linux x64 and experimental macOS
+arm64 with stdlib 71. The repository migration removed the remaining
+prefix spellings from Meo sources. See the [migration guide](guides/migration.md)
+for field changes. External project conversion and release qualification remain open.
+
+### Other open work
+
 | Area | Remaining work |
 | --- | --- |
 | Future project scope | Meo exposes CLI projects with stdlib; Meow owns packages, reusable/C ABI libraries and other application projects. The [package migration](../meow/plans/phase-44-toolchain-layout.md#ownership-and-dependencies) places framework packages in meow/packages/ with explicit legacy command/manifest transitions. The [Meow outlook](../meow/plans/outlook.md) puts AI dependencies with ordinary CLI experiments outside that framework tree; package identities remain unchanged. |

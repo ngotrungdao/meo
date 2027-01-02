@@ -6,20 +6,20 @@ import std.console { print };
 
 exception Failed {}
 
-void rejected(string v_base, string v_ca) {
-    tls.Session s_link = new tls.Session();
-    io.Buffer s_queue = new io.Buffer(49152);
+void rejected(string baseValue, string caValue) {
+    own tls.Session linkOwner = new tls.Session();
+    own io.Buffer queue = new io.Buffer(49152);
     try {
-        http.upgradeAsync(s_link, s_queue, v_base + "/wrong-accept", v_ca, 3000);
+        http.upgradeAsync(linkOwner, queue, baseValue + "/wrong-accept", caValue, 3000);
         throw Failed();
-    } catch (http.HttpError v_error) {
-        if (v_error.v_stage != "accept") { throw Failed(); }
+    } catch (http.HttpError errorValue) {
+        if (errorValue.stage != "accept") { throw Failed(); }
     }
-    s_link.close();
+    linkOwner.close();
 }
 
 void main() {
-    rejected(process.argumentAt(0) ?? "", "");
-    rejected(process.argumentAt(1) ?? "", "local.pem");
+    rejected(process.argumentOr(0, ""), "");
+    rejected(process.argumentOr(1, ""), "local.pem");
     print("rejected");
 }

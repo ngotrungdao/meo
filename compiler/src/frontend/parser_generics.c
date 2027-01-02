@@ -52,7 +52,7 @@ void parser_type_arguments(Parser *p, Expression *call) {
 }
 
 void parser_callable_alias(Parser *p, int exported) {
-    Token name = parser_name(p, 0);
+    Token name = parser_symbol(p);
     require_visible(name, exported);
     StructType *callable = find_struct(name);
     if ((callable && callable->defined) || find_class(name) || find_function(name) ||
@@ -111,6 +111,9 @@ int generic_function_export(Token name) {
 
 int parser_starts_generic(Parser *p) {
     Parser probe = *p;
+    if (equal(p->token.text, "own") || equal(p->token.text, "embed")) {
+        if (parser_role(&probe)) return 0;
+    }
     take(&probe, "weak");
     int result = parser_skip_type(&probe) && probe.token.kind == NAME;
     if (result)
@@ -184,7 +187,7 @@ static TypeParameter *parse_type_parameters(Parser *p, int iterable) {
     TypeParameter *parameters = NULL;
     TypeParameter **tail = &parameters;
     do {
-        Token name = parser_name(p, 0);
+        Token name = parser_symbol(p);
         for (TypeParameter *parameter = parameters; parameter; parameter = parameter->next)
             if (equal(parameter->name.text, name.text)) {
                 locate(name);
@@ -201,9 +204,9 @@ static TypeParameter *parse_type_parameters(Parser *p, int iterable) {
                 if ((*tail)->item_names[0].text)
                     fail("duplicate iterable constraint");
                 require(p, "<");
-                (*tail)->item_names[0] = parser_name(p, 0);
+                (*tail)->item_names[0] = parser_symbol(p);
                 if (take(p, ","))
-                    (*tail)->item_names[1] = parser_name(p, 0);
+                    (*tail)->item_names[1] = parser_symbol(p);
                 require(p, ">");
                 constraint->constraint = OBJECT_CONSTRAINT;
             } else {
@@ -388,7 +391,7 @@ Function *parser_generic(Parser *p, int exported, Class *owner,
     generic->result = *p;
     take(p, "weak");
     parser_deferred_type(p);
-    generic->name = parser_name(p, 0);
+    generic->name = parser_symbol(p);
     if (!owner)
         require_visible(generic->name, exported);
     if (!owner && equal(generic->name.text, "main"))

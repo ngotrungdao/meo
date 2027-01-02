@@ -1,8 +1,8 @@
 class Item {}
 void main() {
-    Set<embed Item> s_set = new Set<embed Item>();
-    s_set.add(new Item());
-    for (Item w_item in s_set) {
-        s_set.add(new Item());
+    own Set<embed Item> setOwner = new Set<embed Item>();
+    setOwner.add(new Item());
+    for (weak Item itemView in setOwner) {
+        setOwner.add(new Item());
     }
 }

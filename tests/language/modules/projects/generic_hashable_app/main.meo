@@ -1,6 +1,6 @@
 module generic_hashable_app; import std.console { print };
 import generic_hashable_lib as lib;
 void main() {
-    string v_key = `key:${7}/8`;
-    print(lib.seen(v_key));
+    string keyValue = `key:${7}/8`;
+    print(lib.seen(keyValue));
 }

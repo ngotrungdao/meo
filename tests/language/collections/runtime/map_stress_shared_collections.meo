@@ -1,49 +1,49 @@
-import std.console { print }; class Child { string v_label; }
+import std.console { print }; class Child { string labelValue; }
 class Item {
-    Child e_child;
-    constructor(string v_label) {
-        this.e_child = new Child();
-        this.e_child?.v_label = v_label + ":child";
+    embed Child childData;
+    constructor(string labelValue) {
+        this.childData = new Child();
+        this.childData?.labelValue = labelValue + ":child";
     }
 }
 
 void main() {
-    Map<string, embed Item> s_owner = new Map<string, embed Item>();
-    Map<string, weak Child> s_first = new Map<string, weak Child>();
-    Map<int64, weak Child> s_second = new Map<int64, weak Child>();
-    List<weak Child> s_refs = new List<weak Child>();
-    s_owner.insert("first", new Item("old:" + "first"));
-    s_owner.insert("second", new Item("keep:" + "second"));
-    Item w_original = s_owner["first"];
-    Child w_original_child = w_original?.e_child;
-    Child w_other = s_owner["second"]?.e_child;
+    own Map<string, embed Item> ownerData = new Map<string, embed Item>();
+    own Map<string, weak Child> firstOwner = new Map<string, weak Child>();
+    own Map<int64, weak Child> secondOwner = new Map<int64, weak Child>();
+    own List<weak Child> refs = new List<weak Child>();
+    ownerData.insert("first", new Item("old:" + "first"));
+    ownerData.insert("second", new Item("keep:" + "second"));
+    weak Item originalView = &ownerData["first"];
+    weak Child original_child = originalView?.childData;
+    weak Child otherView = ownerData["second"]?.childData;
 
-    s_first.insert("first:" + "key", w_original_child);
-    s_first.insert("other", w_other);
-    s_first.insert("again", w_original_child);
-    s_second.insert(1, w_original_child);
-    s_second.insert(2, w_other);
-    s_refs.add(w_other);
-    s_refs.insertAt(0, w_original_child);
-    s_refs.add(w_original_child);
-    s_refs.reserve(48);
+    firstOwner.insert("first:" + "key", original_child);
+    firstOwner.insert("other", otherView);
+    firstOwner.insert("again", original_child);
+    secondOwner.insert(1, original_child);
+    secondOwner.insert(2, otherView);
+    refs.add(otherView);
+    refs.insertAt(0, original_child);
+    refs.add(original_child);
+    refs.reserve(48);
 
-    string v_order = "";
-    for (string v_key, Child w_child in s_first) {
-        v_order = v_order + "|" + v_key;
-        if (v_key == "first:key") {
-            s_owner.replace("first", new Item("new:" + "first"));
-            print(w_child == null && w_original == null && w_original_child == null);
-            print(s_first.containsKey("first:key") == false && s_second.containsKey(1) == false && s_second[1] == null);
-            print(s_refs.count() == 1 && s_refs.indexOf(w_other) == 0);
+    string order = "";
+    for (string keyValue, weak Child childView in firstOwner) {
+        order = order + "|" + keyValue;
+        if (keyValue == "first:key") {
+            ownerData.replace("first", new Item("new:" + "first"));
+            print(childView == null && originalView == null && original_child == null);
+            print(firstOwner.containsKey("first:key") == false && secondOwner.containsKey(1) == false && secondOwner[1] == null);
+            print(refs.count() == 1 && refs.indexOf(otherView) == 0);
         }
     }
-    print(v_order == "|first:key|other");
-    print(s_first.removeExpired() == 0 && s_second.removeExpired() == 0 && s_refs.removeExpired() == 0);
-    print((s_first["other"]?.v_label ?? "") == "keep:second:child" && s_refs.indexOf(w_other) == 0);
-    s_first.clear();
-    print(w_other != null && s_second.containsKey(2));
-    s_owner.clear();
-    print(w_other == null && s_second[2] == null && s_second.containsKey(2) == false);
-    print(s_refs.isEmpty() && s_second.removeExpired() == 0);
+    print(order == "|first:key|other");
+    print(firstOwner.removeExpired() == 0 && secondOwner.removeExpired() == 0 && refs.removeExpired() == 0);
+    print((firstOwner["other"]?.labelValue ?? "") == "keep:second:child" && refs.indexOf(otherView) == 0);
+    firstOwner.clear();
+    print(otherView != null && secondOwner.containsKey(2));
+    ownerData.clear();
+    print(otherView == null && secondOwner[2] == null && secondOwner.containsKey(2) == false);
+    print(refs.isEmpty() && secondOwner.removeExpired() == 0);
 }

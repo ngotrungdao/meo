@@ -11,9 +11,9 @@ typedef struct {
 static const MeoSource app = {
     "app/main.meo",
     "module app; import helpers; alias Reader = int64 Function(); "
-    "T keep<T : value>(T v_n) { return v_n; } "
-    "void main() { Reader s_read = () { return helpers.number(); }; "
-    "int64 v_n = keep(s_read()); }"
+    "T keep<T : value>(T nValue) { return nValue; } "
+    "void main() { own Reader readOwner = () { return helpers.number(); }; "
+    "int64 nValue = keep(readOwner()); }"
 };
 
 static const void *resolve_project(void *data, const void *owner, const char *name) {
@@ -56,7 +56,7 @@ static int closure(const char *path) {
     FILE *out = fopen(path, "wb");
     if (!out) return 0;
     int ok = meo_generate("a.meo", "alias TextReader = string Function();\n"
-                          "void main() { TextReader s_reader = () { return \" 42 \"; }; s_reader(); }",
+                          "void main() { own TextReader readerOwner = () { return \" 42 \"; }; readerOwner(); }",
                           out, 1);
     return !fclose(out) && ok && clean();
 }

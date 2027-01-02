@@ -2,12 +2,14 @@
 
 > **Status:** current · **Authority:** memory rules · **Owner:** ownership
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — A copied child must have complete storage. Release a partially copied tree on failure. Preserve explicit fresh-root copy fallback. The earlier examples below describe the Phase 47 baseline.
+
 ## Class copies
 
-If `Base w_base` observes a live `Derived`, `new Base.copy(w_base)`
+If `Base baseView` observes a live `Derived`, `new Base.copy(baseView)`
 throws `InvalidCastException`. It cannot slice off the derived fields.
-For eligible classes, narrow first with `Derived w_d = w_base as Derived;`
-then use `Derived s_d = new Derived.copy(w_d) ?? new Derived();` if a
+For eligible classes, narrow first with `Derived d = baseView as Derived;`
+then use `Derived dOwner = new Derived.copy(d) ?? new Derived();` if a
 default object is the desired fallback for absence. The live source must
 match the requested type exactly. See [narrowing](../language/interfaces.md).
 
@@ -17,21 +19,20 @@ An eligible class can be copied into a fresh strong local with
 ```meo
 // stdout:
 class Engine {
-    int64 v_power;
+    int64 power;
 }
 
 class Car {
-    Engine e_engine;
+    embed Engine engine = new Engine();
 }
 
 void main() {
-    Car s_original = new Car();
-    s_original.e_engine = new Engine();
-    s_original.e_engine?.v_power = 100;
+    own Car originalOwner = new Car();
+    originalOwner.engine?.power = 100;
 
-    Car w_observed = s_original;
-    Car s_copy = new Car.copy(w_observed) ?? new Car();
-    s_copy.e_engine?.v_power = 250;
+    weak Car observed = &originalOwner;
+    own Car copyOwner = new Car.copy(observed) ?? new Car();
+    copyOwner.engine?.power = 250;
 }
 ```
 
@@ -46,10 +47,8 @@ owner for the original object. The form is not available for weak destinations,
 embedded fields, static properties, returns, or ordinary function arguments;
 assignment still never copies a class.
 
-Copying creates a new independently owned object. Scalars, enums, flags,
-nullable values and strings are copied with their
-normal value semantics. Present owned collections are copied recursively;
-an absent collection stays absent. An embedded child is duplicated with a
+Copying creates a new independently owned object. Scalars, enums, flags and strings are copied with their
+normal value semantics. Owned collections are copied recursively, including empty collections. An embedded child is duplicated with a
 fresh identity and a new owner. Weak fields in the copy still observe the
 original targets, even when those targets are also copied as children.
 Static properties are not copied, and no user constructor runs. The copy
@@ -77,21 +76,21 @@ and copies exceeding 64 embedded/base levels are rejected. These checks apply
 to embedded children and base classes too.
 
 **Status — implemented.** Eligible classes support an explicit
-fresh copy with `new Class.copy(w_source) ?? new Class(...)`. The earlier idea of merging the
-field-prefix spellings was not adopted: `v_`, `w_` and `e_` keep their
-existing ownership meanings.
+fresh copy with `new Class.copy(source) ?? new Class(...)`. The source
+must be a named weak local. Write `weak Class source = &original;` before
+copying an owner.
 
 ## Decision
 
-The language keeps explicit ownership prefixes and adds a separate class
+The language keeps explicit ownership roles and adds a separate class
 copy operation. A copy creates a new, independently owned object; it is not
 a second owner for the source and does not make ordinary class assignment
 copy. This preserves the single-owner rule while avoiding repeated manual
 field-by-field reconstruction for simple data classes.
 
 ```meo
-Car w_observed = s_a;
-Car s_b = new Car.copy(w_observed) ?? new Car();
+weak Car observed = &aOwner;
+own Car bOwner = new Car.copy(observed) ?? new Car();
 ```
 
 ## Implemented copy contract
@@ -99,7 +98,7 @@ Car s_b = new Car.copy(w_observed) ?? new Car();
 The destination must be a fresh strong local. The source must be a weak
 local or parameter of exactly the same class. Pass one positional name.
 There are no named labels, null literals, expressions, or temporary results.
-The form is accepted only in the initializer of a fresh `s_` owner. It is not
+The form is accepted only in the initializer of a fresh `own` owner. It is not
 available for an embedded field, static property, assignment, return, or weak
 destination.
 
@@ -128,15 +127,18 @@ second ticket from acquiring the same ID through `copy`.
 
 ```meo
 noncopyable class Ticket {
-    final int64 _v_id;
-    constructor(int64 v_id) { this._v_id = v_id; }
+    final int64 _id;
+    constructor(int64 idValue) { this._id = idValue; }
 }
-class Order { Ticket e_ticket; }
-class View { Ticket w_ticket; }
+class Order {
+    embed Ticket ticketChild;
+    constructor(int64 id) { this.ticketChild = new Ticket(id); }
+}
+class View { weak Ticket ticketView; }
 ```
 
 The compiler rejects `new Ticket.copy(...)` and `new Order.copy(...)`
-even when the embedded field is empty or a weak source has expired.
+even when a weak source has expired.
 The weak field in a copied `View` observes the same ticket and expires with it.
 The modifier leaves construction and weak observation unchanged.
 The registry remains responsible for issuing unique IDs to constructors.
@@ -182,11 +184,11 @@ state is not copied.
 
 | Source field or child | Result in the new object |
 | --- | --- |
-| Scalar, enum, flags, nullable value, including inherited fields | Normal value copy |
-| `string`, nullable `string` | Normal value copy and cleanup; owned string data is independent, while immutable literals may share storage |
-| Owned collection, map, or set (`e_`) | Fresh owned storage with recursive value copying; absent stays absent and present-empty stays an independently present empty collection |
-| Embedded class child (`e_`) | Fresh child identity owned by the copy; copied recursively |
-| Weak field or weak collection entry (`w_`) | A weak observation of the same original target, not a redirect to the copied child |
+| Scalar, enum, flags, including inherited fields | Normal value copy |
+| `string` | Normal value copy and cleanup; owned string data is independent, while immutable literals may share storage |
+| Owned collection, map, or set (`embed`) | Fresh owned storage with recursive value copying; absent stays absent and present-empty stays an independently present empty collection |
+| Embedded class child (`embed`) | Fresh child identity owned by the copy; copied recursively |
+| Weak field or weak collection entry (`weak`) | A weak observation of the same original target, not a redirect to the copied child |
 | Static property | Untouched; remains isolate-owned and outside the instance copy |
 
 The copy does not invoke any class constructor, base-class constructor, or
@@ -234,7 +236,7 @@ The main implementation points are:
 
 The regression harness is [class_copy.py](../../tests/language/classes/class_copy.py).
 It covers the runnable [example](../../examples/100_class_copy/main.meo),
-nested owned collections, static state, nullable strings, weak observations,
+nested owned collections, static state, strings, weak observations,
 live weak sources, live weak parameters, null and expired fallback sources,
 unwinding, rejection of ineligible layouts, output preservation, qualified
 constructors, custom constructors, generic specializations, inherited

@@ -1,98 +1,98 @@
 exception HostFailure {}
 
 void ownFiles() {
-    paths.Workspace s_work = new paths.Workspace(".");
-    int64 v_dir = s_work.create(0, "folder", true);
-    int64 v_file = s_work.create(v_dir, "sample.bin", false);
-    string v_path = s_work.v_path + "/folder/sample.bin";
-    filesystem.writeText(v_path, "owned");
-    if (filesystem.readText(v_path) != "owned") { throw HostFailure(); }
-    try { s_work.create(v_dir, "sample.bin", false); throw HostFailure(); }
-    catch (paths.PathError v_collision) {}
-    try { s_work.create(v_file, "bad", false); throw HostFailure(); }
-    catch (paths.PathError v_parent) {}
-    try { s_work.create(0, "../outside", true); throw HostFailure(); }
-    catch (paths.PathError v_escape) {}
-    s_work.makeExecutable(v_file);
-    try { s_work.keepMoved(); throw HostFailure(); }
-    catch (paths.PathError v_before) {}
-    s_work.moveToSibling("pending-image");
+    own paths.Workspace workOwner = new paths.Workspace(".");
+    int64 dir = workOwner.create(0, "folder", true);
+    int64 fileValue = workOwner.create(dir, "sample.bin", false);
+    string pathValue = workOwner.pathValue + "/folder/sample.bin";
+    filesystem.writeText(pathValue, "owned");
+    if (filesystem.readText(pathValue) != "owned") { throw HostFailure(); }
+    try { workOwner.create(dir, "sample.bin", false); throw HostFailure(); }
+    catch (paths.PathError collisionValue) {}
+    try { workOwner.create(fileValue, "bad", false); throw HostFailure(); }
+    catch (paths.PathError parentValue) {}
+    try { workOwner.create(0, "../outside", true); throw HostFailure(); }
+    catch (paths.PathError escape) {}
+    workOwner.makeExecutable(fileValue);
+    try { workOwner.keepMoved(); throw HostFailure(); }
+    catch (paths.PathError beforeValue) {}
+    workOwner.moveToSibling("pending-image");
     if (filesystem.readText("pending-image/folder/sample.bin") != "owned") { throw HostFailure(); }
-    try { s_work.create(0, "unexpected", false); throw HostFailure(); }
-    catch (paths.PathError v_sealed) {}
+    try { workOwner.create(0, "unexpected", false); throw HostFailure(); }
+    catch (paths.PathError sealed) {}
     // Deliberately leave the move uncommitted so every denial rolls back.
 
 }
 
 void publishFiles() {
-    VerifiedFile s_source = new VerifiedFile(".", "source", hash.sha256("original"), 8);
-    s_source.publish("output", false);
-    try { s_source.publish("output", false); throw HostFailure(); }
-    catch (filesystem.FileError v_existing) {}
+    own VerifiedFile sourceOwner = new VerifiedFile(".", "source", hash.sha256("original"), 8);
+    sourceOwner.publish("output", false);
+    try { sourceOwner.publish("output", false); throw HostFailure(); }
+    catch (filesystem.FileError existingValue) {}
     filesystem.writeText("output", "prior");
-    try { s_source.publish("../outside", true); throw HostFailure(); }
-    catch (paths.PathError v_parent) {}
-    try { s_source.publish("linked", true); throw HostFailure(); }
-    catch (ReviewError v_link) {}
+    try { sourceOwner.publish("../outside", true); throw HostFailure(); }
+    catch (paths.PathError parentValue) {}
+    try { sourceOwner.publish("linked", true); throw HostFailure(); }
+    catch (ReviewError link) {}
     filesystem.writeText("source", "modified");
-    try { s_source.publish("output", true); throw HostFailure(); }
-    catch (ReviewError v_drift) {}
+    try { sourceOwner.publish("output", true); throw HostFailure(); }
+    catch (ReviewError drift) {}
     if (filesystem.readText("output") != "prior") { throw HostFailure(); }
     filesystem.writeText("source", "original");
-    s_source.publish("output", true);
+    sourceOwner.publish("output", true);
 }
 
-void childCase(string v_case) {
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("helper.py");
-    s_args.add(v_case);
-    s_args.add("");
-    s_args.add("two words");
-    s_args.add("quoted\"é\\");
-    NativeBuffer s_in = new NativeBuffer(3);
-    NativeBuffer w_in = s_in;
-    s_in[0] = 255;
-    s_in[1] = 0;
-    s_in[2] = 10;
-    NativeBuffer s_out = new NativeBuffer(131072);
-    NativeBuffer w_out = s_out;
-    NativeBuffer s_err = new NativeBuffer(131072);
-    NativeBuffer w_err = s_err;
-    int64 v_timeout = 15000;
-    if (v_case == "timeout") { v_timeout = 500; }
+void childCase(string caseValue) {
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("helper.py");
+    argsOwner.add(caseValue);
+    argsOwner.add("");
+    argsOwner.add("two words");
+    argsOwner.add("quoted\"é\\");
+    own NativeBuffer inOwner = new NativeBuffer(3);
+    weak NativeBuffer inView = inOwner;
+    inOwner[0] = 255;
+    inOwner[1] = 0;
+    inOwner[2] = 10;
+    own NativeBuffer outOwner = new NativeBuffer(131072);
+    weak NativeBuffer outView = outOwner;
+    own NativeBuffer errOwner = new NativeBuffer(131072);
+    weak NativeBuffer err = errOwner;
+    int64 timeoutValue = 15000;
+    if (caseValue == "timeout") { timeoutValue = 500; }
     try {
-        process.Capture s_cap = new process.Capture();
-        process.Capture w_cap = s_cap;
-        runHost(filesystem.readText("python.path"), w_args, paths.canonical("child"),
-                                        w_in, w_out, w_err, v_timeout, true, w_cap);
-        if (v_case != "ok" || s_cap.v_status != 7 || s_cap.v_stdoutBytes != 131072 ||
-            s_cap.v_stderrBytes != 131072 || s_out[0] != 255 || s_out[1] != 0 || s_out[2] != 10 ||
-            s_out[131071] != 90 || s_err[131071] != 128) { throw HostFailure(); }
-    } catch (process.ProcessError v_err) {
-        if (v_case != v_err.v_operation) { throw v_err; }
+        own process.Capture cap = new process.Capture();
+        weak process.Capture capView = &cap;
+        runHost(filesystem.readText("python.path"), argsView, paths.canonical("child"),
+                                        inView, outView, err, timeoutValue, true, capView);
+        if (caseValue != "ok" || cap.statusValue != 7 || cap.stdoutBytes != 131072 ||
+            cap.stderrBytes != 131072 || outOwner[0] != 255 || outOwner[1] != 0 || outOwner[2] != 10 ||
+            outOwner[131071] != 90 || errOwner[131071] != 128) { throw HostFailure(); }
+    } catch (process.ProcessError errValue) {
+        if (caseValue != errValue.operationValue) { throw errValue; }
     }
 }
 
 void main() {
-    string v_mode = process.argumentAt(0) ?? "project";
-    if (v_mode == "replace") {
-        VerifiedFile s_old = new VerifiedFile(".", "source", hash.sha256("original"), 8);
-        try { s_old.publish("output", true); throw HostFailure(); }
-        catch (ReviewError v_change) {
-            if (v_change.v_message != "source changed") { throw v_change; }
+    string modeValue = process.argumentOr(0, "project");
+    if (modeValue == "replace") {
+        own VerifiedFile old = new VerifiedFile(".", "source", hash.sha256("original"), 8);
+        try { old.publish("output", true); throw HostFailure(); }
+        catch (ReviewError change) {
+            if (change.message != "source changed") { throw change; }
         }
         if (filesystem.readText("output") != "prior") { throw HostFailure(); }
-        VerifiedFile s_new = new VerifiedFile(".", "source", hash.sha256("original"), 8);
-        s_new.publish("output",true);
+        own VerifiedFile newOwner = new VerifiedFile(".", "source", hash.sha256("original"), 8);
+        newOwner.publish("output",true);
         return;
     }
-    if (v_mode == "work") { ownFiles(); return; }
+    if (modeValue == "work") { ownFiles(); return; }
     {
-        process.InterruptScope s_signals = new process.InterruptScope();
-        if (v_mode == "project") {
-            try { process.InterruptScope s_busy = new process.InterruptScope(); throw HostFailure(); }
-            catch (process.ProcessError v_busy) {}
+        own process.InterruptScope signals = new process.InterruptScope();
+        if (modeValue == "project") {
+            try { own process.InterruptScope busy = new process.InterruptScope(); throw HostFailure(); }
+            catch (process.ProcessError busyValue) {}
             ownFiles();
             publishFiles();
             if (installedClang(filesystem.readText("compiler.path")) != paths.canonical(filesystem.readText("clang.path"))) {
@@ -103,20 +103,20 @@ void main() {
             childCase("errLimit");
             childCase("timeout");
             childCase("ok");
-        } else if (v_mode == "publish") {
-            VerifiedFile s_item = new VerifiedFile(".", "source", hash.sha256("original"), 8);
-            try { s_item.publish("output", true); throw HostFailure(); }
-            catch (process.ProcessError v_abort) {
-                if (v_abort.v_operation != "interrupted") { throw v_abort; }
+        } else if (modeValue == "publish") {
+            own VerifiedFile itemOwner = new VerifiedFile(".", "source", hash.sha256("original"), 8);
+            try { itemOwner.publish("output", true); throw HostFailure(); }
+            catch (process.ProcessError abort) {
+                if (abort.operationValue != "interrupted") { throw abort; }
             }
-        } else if (v_mode == "override") {
+        } else if (modeValue == "override") {
             try { childCase("ok"); throw HostFailure(); }
-            catch (ReviewError v_override) {
-                if (!v_override.v_message.contains("MEO_CLANG")) { throw v_override; }
+            catch (ReviewError overrideValue) {
+                if (!overrideValue.message.contains("MEO_CLANG")) { throw overrideValue; }
             }
         } else { childCase("interrupted"); }
     }
-    process.InterruptScope s_again = new process.InterruptScope();
+    own process.InterruptScope againOwner = new process.InterruptScope();
     process.checkpoint();
     console.writeExact("ok");
 }

@@ -118,15 +118,15 @@ def main():
         project = package(root, "client", """
             import myconsole as io;
             void main() {
-                int64 v_i = 0;
-                while (v_i < 8) {
-                    string v_line = "old";
-                    try { v_line = io.readLine() ?? "eof"; }
-                    catch (io.ConsoleError v_error) {
-                        io.write(`${v_error.v_operation}:${v_error.v_code}:${v_error.v_offset}:`);
+                int64 iValue = 0;
+                while (iValue < 8) {
+                    string lineValue = "old";
+                    try { io.LineResult result = io.readLine(); if (result.available) { lineValue = result.value; } else { lineValue = "eof"; } }
+                    catch (io.ConsoleError errorValue) {
+                        io.write(`${errorValue.operationValue}:${errorValue.codeValue}:${errorValue.offsetValue}:`);
                     }
-                    io.write(v_line + "|");
-                    v_i = v_i + 1;
+                    io.write(lineValue + "|");
+                    iValue = iValue + 1;
                 }
             }
         """, ["myconsole"], "application")
@@ -171,12 +171,13 @@ def main():
             module app; import std.console as io;
             void main() {
                 try { io.writeAsync("unexpected"); }
-                catch (io.ConsoleError v_error) { io.write(v_error.v_operation); }
-                int64 v_i = 0;
-                while (v_i < 64) {
-                    io.writeAsync(io.readLineAsync() ?? "EOF");
+                catch (io.ConsoleError errorValue) { io.write(errorValue.operationValue); }
+                int64 iValue = 0;
+                while (iValue < 64) {
+                    io.LineResult result = io.readLineAsync();
+                    if (result.available) { io.writeAsync(result.value); } else { io.writeAsync("EOF"); }
                     io.writeErrorAsync(".");
-                    v_i = v_i + 1;
+                    iValue = iValue + 1;
                 }
             }
         """)
@@ -198,13 +199,14 @@ def main():
         exe = build("""
             module app; import std.console as io;
             void readOne() {
-                try { io.writeAsync(io.readLineAsync() ?? "EOF"); }
-                catch (io.ConsoleError v_error) { io.writeAsync(v_error.v_operation); }
+                try { io.LineResult result = io.readLineAsync();
+                    if (result.available) { io.writeAsync(result.value); } else { io.writeAsync("EOF"); } }
+                catch (io.ConsoleError errorValue) { io.writeAsync(errorValue.operationValue); }
             }
             void main() {
-                Task<void> s_reader = async { readOne(); };
+                own Task<void> readerOwner = async { readOne(); };
                 readOne();
-                await s_reader;
+                await readerOwner;
             }
         """)
         interactive(exe, b"busy", "stdout", "Hé 😀".encode(), b"")
@@ -233,7 +235,7 @@ def main():
         blocked(exe, b"unfinished", b"cancelled")
         blocked(build((FIXTURES / "stdlib/process/runtime/console_cancel_write.meo").read_text()), b"", None, b"busy")
         for method in ("readLine", "readLineAsync"):
-            exe = build(cancel.replace("    yield();", f'    yield(); io.write(io.{method}() ?? "EOF");'))
+            exe = build(cancel.replace("    yield();", f'    yield(); io.LineResult nextLine = io.{method}(); if (nextLine.available) {{ io.write(nextLine.value); }} else {{ io.write("EOF"); }}'))
             interactive(exe, b"cancelled", "stdout", "Hé 😀".encode(), b"", b"")
             interactive(exe, b"cancelled", "stdout", "prefixHé 😀".encode(), b"", b"prefix")
         print("PASS blocked input/output shutdown and cancelled input recovery", flush=True)
@@ -241,11 +243,11 @@ def main():
             module app; import std.console as io;
             void main() {
                 try { io.write("hidden"); }
-                catch (io.ConsoleError v_e) { io.writeError(`${v_e.v_offset}|`); }
+                catch (io.ConsoleError e) { io.writeError(`${e.offsetValue}|`); }
                 try { io.write("visible"); }
-                catch (io.ConsoleError v_flush) { io.writeError(`${v_flush.v_offset}|`); }
+                catch (io.ConsoleError flush) { io.writeError(`${flush.offsetValue}|`); }
                 try { io.writeAsync("abcd"); }
-                catch (io.ConsoleError v_worker) { io.writeError(`${v_worker.v_offset}`); }
+                catch (io.ConsoleError workerValue) { io.writeError(`${workerValue.offsetValue}`); }
             }
         """)
         result = run(build_probe("console_progress_probe.c"))
@@ -312,31 +314,31 @@ def main():
 
         def reject_reference(signature, expression, error, invocation=""):
             source.write_text("module app; import std.console as io; import std.process as cli; "
-                              f"alias Test = {signature}; void main() {{ Test v_ref = {expression}; {invocation} }}")
+                              f"alias Test = {signature}; void main() {{ Test refValue = {expression}; {invocation} }}")
             status, text = run_command([compiler, "--emit-c", source, generated], root)
             if status != 1 or error not in text:
                 raise RuntimeError(f"Expected {error} for {expression}: {status} {text}")
 
         for signature, target in (("string Function()", "io.readLine"),
-                                  ("void Function(string?)", "io.write"),
+                                  ("void Function(int64)", "io.write"),
                                   ("void Function()", "io.writeError"),
-                                  ("int64? Function()", "cli.argumentCount"),
-                                  ("string Function(int64)", "cli.argumentAt"),
+                                  ("uint64 Function()", "cli.argumentCount"),
+                                  ("string Function(bool)", "cli.argumentAt"),
                                   ("void Function(uint32)", "cli.setExitCode")):
             reject_reference(signature, target, "does not match callable 'Test'")
         for signature, target in (("void Function(string, int64, string)", "io._send"),
                                   ("int64 Function()", "cli._argumentCount"),
-                                  ("string? Function(int64)", "cli._argumentAt"),
+                                  ("string Function(int64, string)", "cli._argumentAt"),
                                   ("void Function(uint32)", "cli._setExitCode")):
             reject_reference(signature, target, "private to module")
         reject_reference("void Function(string)", "io.write", "callable arguments do not have names",
-                         'v_ref(v_text = "bad");')
+                         'refValue(textValue2 = "bad");')
         print("PASS standard callable signature, privacy and argument diagnostics", flush=True)
 
         build(programs["callableTrace"])
         probe = build_probe()
-        for data, exception, function, call in ((b"\xff", "ConsoleError", "readLine", "v_read()"),
-                                                 (b"", "ProcessError", "setExitCode", "v_set(-1)")):
+        for data, exception, function, call in ((b"\xff", "ConsoleError", "readLine", "readValue()"),
+                                                 (b"", "ProcessError", "setExitCode", "setValue(-1)")):
             result = run(probe, data)
             line = next(i for i, text in enumerate(programs["callableTrace"].splitlines(), 1) if call in text)
             frames = result.stderr.decode(errors="replace").splitlines()

@@ -6,6 +6,7 @@ if not __package__:
     import sys
     sys.path.append(str(next(p for p in Path(__file__).resolve().parents if p.name == "tests").parent))
 from tests import TESTS
+from tests.support.compiler import probe_command
 
 import argparse
 from contextlib import contextmanager
@@ -63,6 +64,7 @@ def main():
     args = parser.parse_args()
     compiler = args.compiler.resolve()
     cc = args.cc.resolve()
+    clang = probe_command(compiler, cc)
     ar = find_archiver(cc) if os.name != "nt" else None
     data = json.loads((FIXTURES / "stdlib/packages/package_build_cases.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="meo-packages-") as directory:
@@ -70,13 +72,15 @@ def main():
         temporary = root / "temp"
         temporary.mkdir()
         build_env = dict(os.environ, TEMP=str(temporary), TMP=str(temporary))
-        repository = FIXTURES.parent.parent
+        repository = TESTS.parent
         probe = root / "package-compile-probe.exe"
         status, text = run_command(
-            [cc, "-std=c99", "-I", repository / "compiler" / "include",
+            [*clang, "-std=c99", "-I", repository / "compiler" / "include",
              "-I", repository / "driver",
              "-I", repository / "third_party" / "tomlc17", "-o", probe,
-             FIXTURES / "stdlib/packages/providers/package_compile_probe.c"], root)
+             FIXTURES / "stdlib/packages/providers/package_compile_probe.c",
+             repository / "driver/common/package_manifest.c",
+             repository / "third_party/tomlc17/tomlc17.c"], root)
         if status:
             raise RuntimeError(f"Could not build package compilation cleanup probe: {text}")
         status, text = run_command([probe], root)
@@ -85,7 +89,7 @@ def main():
             raise RuntimeError(f"Package compilation cleanup probe failed: {text}")
         path_probe = root / "package-path-probe.exe"
         status, text = run_command(
-            [cc, "-std=c99", "-I", repository / "compiler" / "include",
+            [*clang, "-std=c99", "-I", repository / "compiler" / "include",
              "-I", repository / "driver",
              "-I", repository / "third_party" / "tomlc17", "-o", path_probe,
              FIXTURES / "stdlib/packages/providers/package_path_probe.c"], root)
@@ -191,12 +195,12 @@ def main():
         write("app/meo.toml", manifest("app", "application", [("lib", r"C:\absolute")]))
         failure(command("app", "build"), "must have a relative path")
         write("app/meo.toml", manifest("app", "application", [("wrong", "../lib")]))
-        failure(command("app", "build"), "must match a library package name")
+        failure(command("app", "build"), "must match a library or source package name")
         previous = exe.read_bytes()
         write("app/meo.toml", app_manifest + "[dependencies]\nlib = { git = 'https://example.test/lib.git', tag = 'v1' }\n")
-        failure(command("app", "build"), "Git dependencies are not yet supported")
+        failure(command("app", "build"), "missing, invalid or changed materialized source lock")
         if exe.read_bytes() != previous:
-            raise RuntimeError("Unsupported Git dependency modified the previous executable")
+            raise RuntimeError("Unmaterialized Git dependency modified the previous executable")
         write("app/meo.toml", "[package]\nname = 'app'\nname = 'again'\nkind = 'application'\n")
         failure(command("app", "build"), "invalid TOML")
         write("app/meo.toml", manifest("app", "application", [("a", "../a"), ("b", "../b")]))
@@ -352,17 +356,17 @@ def main():
         write("nativedll/meo.toml", manifest("nativedll", "application", extra="[native]\nheaders = ['native/api.h']\nlibraries = ['native/api.dll']\n"))
         write("nativedll/src/nativedll/main.meo", data["dllSource"].replace(
             "void main() {", 'extern "C" c_size_t native_size_max(); '
-            'extern "C" c_size_t native_size_echo(c_size_t v_value); void main() {').replace(
+            'extern "C" c_size_t native_size_echo(c_size_t valueData); void main() {').replace(
             "print(native_count(42));", 'print(native_count(42)); '
-            'uint64 v_max = 18446744073709551615; '
-            'print(native_size_echo(v_max) == native_size_max());'))
+            'uint64 max = 18446744073709551615; '
+            'print(native_size_echo(max) == native_size_max());'))
         write("nativedll/native/api.h", data["dllHeader"] +
               "size_t native_size_max(void);\nsize_t native_size_echo(size_t);\n")
         write("nativedll/native/api.c", data["dllProvider"] +
               "\n__declspec(dllexport) size_t native_size_max(void) { return SIZE_MAX; }\n"
               "__declspec(dllexport) size_t native_size_echo(size_t value) { return value; }\n")
         dll = root / "nativedll" / "native" / "api.dll"
-        success(run_command([cc, "-shared", "-o", dll, dll.with_suffix(".c")], root), "DLL fixture failed")
+        success(run_command([*clang, "-shared", "-o", dll, dll.with_suffix(".c")], root), "DLL fixture failed")
         success(command("nativedll", "build"), "DLL package build failed")
         deployed = root / "nativedll" / "build" / "api.dll"
         if deployed.exists():

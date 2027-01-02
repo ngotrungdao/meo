@@ -96,29 +96,29 @@ def direct(compiler, root):
                 "main.meo:3:" in r.stderr and saved == published(app), r)
     put(h, header)
     cases = [
-        ("int64 v_seed, c_reply_int64 v_policy", "c_reply_int64 v_policy", "requires an ordinary extern"),
-        ("int64 v_seed,", "c_in int64 v_seed,", "requires an ordinary extern"),
+        ("int64 seedValue, c_reply_int64 policyValue", "c_reply_int64 policyValue", "requires an ordinary extern"),
+        ("int64 seedValue,", "c_in int64 seedValue,", "requires an ordinary extern"),
         ("int64 query(", "c_int query(", "requires an ordinary extern"),
-        ("v_policy);", "v_policy, int64 v_more);", "requires an ordinary extern"),
+        ("policyValue);", "policyValue, int64 more);", "requires an ordinary extern"),
         ("query(seed(), policy)", "query(seed(), 42)", "requires a named"),
         ("query(seed(), policy)", "query(seed(), seed)", "requires a named"),
         ("query(seed(), policy)", "query(seed(), settled)", "requires a named"),
-        ("query(seed(), policy)", "query(seed(), (int64 v_y) { return v_y; })", "requires a named"),
-        ("int64 twice(int64 v_x) { return v_x * 2; }",
-         "int64 twice(int64 v_x) { return policy(v_x); }", "forbids recursive"),
-        ("return v_x * 2;", "yield(); return v_x;", "forbids waits"),
-        ("return twice(v_x) + 1;", "yield(); return v_x;", "forbids waits"),
-        ("return v_x * 2;", "unsafe { return trace(); }", "forbids unsafe"),
-        ("return v_x * 2;", "while (v_x == 1) { return 0; } return v_x;", "forbids waits"),
-        ("return v_x * 2;", "Task<void> s_pending = async { yield(); }; await s_pending; return v_x;",
+        ("query(seed(), policy)", "query(seed(), (int64 yValue) { return yValue; })", "requires a named"),
+        ("int64 twice(int64 xValue) { return xValue * 2; }",
+         "int64 twice(int64 xValue) { return policy(xValue); }", "forbids recursive"),
+        ("return xValue * 2;", "yield(); return xValue;", "forbids waits"),
+        ("return twice(xValue) + 1;", "yield(); return xValue;", "forbids waits"),
+        ("return xValue * 2;", "unsafe { return trace(); }", "forbids unsafe"),
+        ("return xValue * 2;", "while (xValue == 1) { return 0; } return xValue;", "forbids waits"),
+        ("return xValue * 2;", "own Task<void> pending = async { yield(); }; await pending; return xValue;",
          "c_reply"),
-        ("int64 twice(int64 v_x) { return v_x * 2; }",
-         "class Shared { static int64 v_count = 1; } int64 twice(int64 v_x) { return Shared.v_count; }",
+        ("int64 twice(int64 xValue) { return xValue * 2; }",
+         "class Shared { static int64 countValue = 1; } int64 twice(int64 xValue) { return Shared.countValue; }",
          "only scalar expressions"),
-        ("int64 twice(int64 v_x) { return v_x * 2; }",
-         "alias Action = int64 Function(int64); int64 twice(int64 v_x) { Action v_fn = decrease; return v_fn(v_x) ?? 0; }",
+        ("int64 twice(int64 xValue) { return xValue * 2; }",
+         "alias Action = int64 Function(int64); int64 twice(int64 xValue) { Action fnValue = decrease; return fnValue(xValue) ?? 0; }",
          "c_reply"),
-        ("query(seed(), policy)", "int64 v_local = 2; query(seed(), (int64 v_y) { return v_local; })",
+        ("query(seed(), policy)", "int64 localValue = 2; query(seed(), (int64 yValue) { return localValue; })",
          "requires a named"),
         ("query(seed(), policy)", "query(true, policy)", "expected"),
         ("void main() { print(verify()); }", "void main() { query(2, policy); }", "requires an unsafe"),
@@ -127,7 +127,7 @@ def direct(compiler, root):
         ("void main() { print(verify()); }",
          "void main() { try { seed(); } finally { verify(); } }", "not allowed in finally"),
         ("void main() { print(verify()); }",
-         "alias Action = int64 Function(); void main() { Action v_f = verify; try { seed(); } finally { v_f(); } }",
+         "alias Action = int64 Function(); void main() { Action f = verify; try { seed(); } finally { f(); } }",
          "not allowed in finally"),
         ("void main() { print(verify()); }",
          "void main() { unsafe { query(2); } }", "too few arguments"),
@@ -136,15 +136,15 @@ def direct(compiler, root):
         ("void main() { print(verify()); }",
          "void main() { unsafe { query(2, policy, 0); } }", "too many arguments"),
         ("void main() { print(verify()); }",
-         "alias Fn = int64 Function(int64); void main() { unsafe { Fn v_fn = policy; query(2, v_fn); } }",
+         "alias Fn = int64 Function(int64); void main() { unsafe { Fn fnValue = policy; query(2, fnValue); } }",
          "requires a named"),
         ("void main() { print(verify()); }",
-         "bool bad(int64 v_x) { return false; } void main() { unsafe { query(2, bad); } }", "requires a named"),
+         "bool bad(int64 xValue) { return false; } void main() { unsafe { query(2, bad); } }", "requires a named"),
         ("void main() { print(verify()); }",
-         "alias Fn = int64 Function(int64, int64); void main() { Fn v_fn = query; }", "cannot be used as a callable"),
-        ("query(seed(), policy)", "int64 v_p = 0; query(seed(), v_p)", "requires a named"),
-        ("int64 twice(int64 v_x) { return v_x * 2; }",
-         "int64 twice(int64 v_x) { return twice(v_x); }", "forbids recursive"),
+         "alias Fn = int64 Function(int64, int64); void main() { Fn fnValue = query; }", "cannot be used as a callable"),
+        ("query(seed(), policy)", "int64 p = 0; query(seed(), p)", "requires a named"),
+        ("int64 twice(int64 xValue) { return xValue * 2; }",
+         "int64 twice(int64 xValue) { return twice(xValue); }", "forbids recursive"),
     ]
     for old, new, message in cases:
         candidate = source.replace(old, new)
@@ -241,11 +241,11 @@ import std.console { print };
 alias Action = void Function();
 void pause() { yield(); }
 void mark() { print(42); }
-void guarded(NativeBuffer w_bytes) { Action v_fn = mark; v_fn(); }
+void guarded(weak NativeBuffer bytesView) { Action fnValue = mark; fnValue(); }
 void main() {
-    NativeBuffer s_bytes = new NativeBuffer(1);
-    NativeBuffer w_ref_bytes = s_bytes;
-    guarded(w_ref_bytes);
+    own NativeBuffer bytesOwner = new NativeBuffer(1);
+    weak NativeBuffer ref_bytes = bytesOwner;
+    guarded(ref_bytes);
 }
 """
     put(main, source)
@@ -253,8 +253,8 @@ void main() {
     run(compiler, "build", cwd=app)
     require(run(compiler, "run", cwd=app) == "42", "non-suspending indirect control")
     saved = published(app)
-    for body in ("yield();", "pause();", "Action v_fn = pause; v_fn();"):
-        put(main, source.replace("Action v_fn = mark; v_fn();", body))
+    for body in ("yield();", "pause();", "Action fnValue = pause; fnValue();"):
+        put(main, source.replace("Action fnValue = mark; fnValue();", body))
         message = "buffer borrow in 'guarded' may suspend"
         for command in ("check", "build"):
             r = invoke(compiler, app, command)

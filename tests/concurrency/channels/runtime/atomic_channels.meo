@@ -1,14 +1,14 @@
 import std.console { print }; void main() {
-    Channel<int64> s_jobs = new Channel<int64>(1, 16);
-    Sender<int64> v_tx = s_jobs.sender();
-    Receiver<int64> v_rx = s_jobs.receiver();
-    int64 v_item = 0;
+    own Channel<int64> jobsOwner = new Channel<int64>(1, 16);
+    Sender<int64> tx = jobsOwner.sender();
+    Receiver<int64> rx = jobsOwner.receiver();
+    int64 itemValue = 0;
     atomic {
-        print(v_tx.trySend(42) == ChannelStatus.Sent);
-        ReceiveResult<int64> v_delivery1 = v_rx.tryReceive();
-        if (v_delivery1.status == ChannelStatus.Received) { v_item = v_delivery1.value; }
-        print(v_delivery1.status == ChannelStatus.Received);
-        print(v_item);
+        print(tx.trySend(42) == ChannelStatus.Sent);
+        ReceiveResult<int64> delivery1 = rx.tryReceive();
+        if (delivery1.status == ChannelStatus.Received) { itemValue = delivery1.value; }
+        print(delivery1.status == ChannelStatus.Received);
+        print(itemValue);
     }
     yield();
 }

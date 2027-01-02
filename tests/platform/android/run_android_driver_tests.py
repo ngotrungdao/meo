@@ -119,7 +119,7 @@ def main():
             run([clang, ndk_target, "-shared", "-fPIC", "-Wl,-soname,libprovider.so",
                  provider, "-o", shared], root)
             (library_source / "exports.meo").write_text(
-                'module exports; extern "C" int64 add(int64 v_a, int64 v_b); '
+                'module exports; extern "C" int64 add(int64 aValue, int64 bValue); '
                 'export "C" int64 value() { unsafe { return add(19, 23); } }\n',
                 encoding="utf-8")
             native_consumer = root / "native-library-consumer.c"
@@ -153,7 +153,7 @@ def main():
                 shutil.copyfile(library_output, output_dir / "libexports.so")
                 run([clang, ndk_target, "-std=c99", "-I", native_bundle, native_consumer,
                      library_output, "-o", output_dir / "consumer"], root)
-            source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+            source.write_text('import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); '
                               'void main() { unsafe { print(add(19, 23)); } }\n', encoding="utf-8")
             for kind, library in (("static", archive), ("shared", shared)):
                 run([compiler, "--target", target, "--c-header", header, "--native-lib", library, source],
@@ -211,7 +211,7 @@ def main():
             raise RuntimeError("Android target accepted a non-Android ELF interpreter")
         if executable.read_bytes() != previous:
             raise RuntimeError("Rejected Android backends replaced an existing executable")
-        source.write_text('import std.console { print }; extern "C" int64 add(int64 v_a, int64 v_b); '
+        source.write_text('import std.console { print }; extern "C" int64 add(int64 aValue, int64 bValue); '
                           'void main() { unsafe { print(add(19, 23)); } }\n', encoding="utf-8")
         linux_object, linux_archive = root / "linux-provider.o", root / "linux-provider.a"
         run([gcc, "-c", provider, "-o", linux_object], root)

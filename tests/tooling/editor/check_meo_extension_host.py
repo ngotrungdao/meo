@@ -21,27 +21,35 @@ ROOT = TESTS.parent
 SOURCE = """module editor_host;
 import std.process as p;
 
-class Sample { int64 v_number; constructor(int64 v_input) { this.v_number = v_input; } }
+class Sample { int64 numberValue; constructor(int64 inputValue) { this.numberValue = inputValue; } }
 class Badge {
-    int64 v_number;
-    constructor(int64 v_code) { this.v_number = v_code; }
+    int64 numberValue;
+    constructor(int64 codeValue) { this.numberValue = codeValue; }
 }
-int64 touch(int64 v_input) {
-    string v_label = "雪";
-    Sample s_sample = new Sample(v_input);
-    Badge s_badge = new Badge(42);
-    Badge w_badge = s_badge;
-    NativePtr v_mut = null;
-    NativeConstPtr v_const = null;
-    int64 v_balance = 41;
-    try { v_balance = 42; } finally { v_balance = v_balance + 0; }
+class BadgeCase { embed List<embed Badge> badges; }
+int64 touch(int64 inputValue) {
+    string labelValue = "雪";
+    own Sample sample = new Sample(inputValue);
+    own Badge badgeOwner = new Badge(42);
+    weak Badge badge = &badgeOwner;
+    own BadgeCase display = new BadgeCase();
+    display.badges = new List<embed Badge>();
+    display.badges?.add(new Badge(23));
+    weak Badge selected = display.badges?.[0];
+    own List<embed Badge> direct = new List<embed Badge>();
+    direct.add(new Badge(27));
+    weak Badge other = &direct[0];
+    NativePtr mut = null;
+    NativeConstPtr constValue = null;
+    int64 balance = 41;
+    try { balance = 42; } finally { balance = balance + 0; }
     outer: while (true) {
         while (true) {
             break outer;
         }
     }
-    int64 v_value = v_input + 1;
-    return v_value;
+    int64 valueData = inputValue + 1;
+    return valueData;
 }
 
 void main() {
@@ -49,18 +57,18 @@ void main() {
     if (p.argumentAt(0) != "two words") { return; }
     if (p.argumentAt(1) != "Bình") { return; }
     if (p.argumentAt(2) != "") { return; }
-    Task<void> s_park = async {
-        Badge s_parked = new Badge(57);
-        Badge w_parked = s_parked;
-        Map<string, int64> s_values = new Map<string, int64>();
-        s_values.insert("parked", 91);
-        int64 v_waiting = 17;
+    own Task<void> park = async {
+        own Badge parked = new Badge(57);
+        weak Badge parkedView = &parked;
+        own Map<string, int64> valuesOwner = new Map<string, int64>();
+        valuesOwner.insert("parked", 91);
+        int64 waitingValue = 17;
         yield();
     };
     yield();
-    int64 v_result = touch(1);
-    await s_park;
-    if (v_result == 999) {
+    int64 resultValue = touch(1);
+    await park;
+    if (resultValue == 999) {
         return;
     }
 }
@@ -88,8 +96,8 @@ def main():
             raise RuntimeError("create failed: " + result.stderr)
         project = (work / "editor_host").resolve()
         source = project / "src" / "editor_host" / "main.meo"
-        roots = "".join(f"    Badge s_pad{i} = new Badge({i});\n"
-                        f"    Badge w_pad{i} = s_pad{i};\n" for i in range(34))
+        roots = "".join(f"    own Badge padOwner{i} = new Badge({i});\n"
+                        f"    weak Badge pad{i} = &padOwner{i};\n" for i in range(34))
         program = SOURCE.replace("    outer:", roots + "    outer:")
         program = program.replace('module editor_host;',
                                   'module editor_host;\nimport std.filesystem as fs;', 1).replace(

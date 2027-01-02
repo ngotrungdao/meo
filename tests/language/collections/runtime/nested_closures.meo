@@ -2,142 +2,143 @@ import std.console { print };
 alias Reader = string Function();
 alias Unary = int64 Function(int64);
 alias Transform<T : value> = T Function(T);
-exception Failure { int64 v_code; }
+exception Failure { int64 codeValue; }
 
-string apply(Reader v_reader) { return v_reader() ?? "missing"; }
-string join(Reader v_reader, string v_suffix) { return `${v_reader() ?? "missing"}${v_suffix}`; }
+string apply(Reader readerValue) { return readerValue() ?? "missing"; }
+string join(Reader readerValue, string suffixValue) { return `${readerValue() ?? "missing"}${suffixValue}`; }
 
 class Product {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
 }
 
 class Orders {
-    Reader e_summary;
-    static Reader v_temporary;
+    embed Reader summaryChild;
+    constructor() { this.summaryChild.create(() { return ""; }); }
+    static Reader temporaryValue;
 
-    string summary() { return this?.e_summary?.() ?? "missing"; }
+    string summary() { return this?.summaryChild?.() ?? "missing"; }
 
-    string describe(string v_prefix) {
-        Orders w_self = this;
-        Reader s_outer = () {
-            Reader s_inner = () { return `${v_prefix}${w_self?.summary() ?? "missing"}`; };
-            Reader w_inner = s_inner;
-            return apply(w_inner);
+    string describe(string prefixValue) {
+        weak Orders self = this;
+        own Reader outerOwner = () {
+            own Reader innerOwner = () { return `${prefixValue}${self?.summary() ?? "missing"}`; };
+            weak Reader innerView = innerOwner;
+            return apply(innerView);
         };
-        return s_outer();
+        return outerOwner();
     }
 
-    static string install(Orders w_orders, Product w_product, string v_prefix) {
-        Reader s_outer = () {
-            string v_suffix = `-${12}`;
-            Reader s_inner = () {
-                Reader s_leaf = () { return `${v_prefix}${w_product?.v_name ?? "expired"}${v_suffix}`; };
-                return s_leaf();
+    static string install(weak Orders ordersView, weak Product product, string prefixValue) {
+        own Reader outerOwner = () {
+            string suffixValue = `-${12}`;
+            own Reader innerOwner = () {
+                own Reader leafOwner = () { return `${prefixValue}${product?.nameValue ?? "expired"}${suffixValue}`; };
+                return leafOwner();
             };
-            Orders.v_temporary = s_inner;
-            w_orders?.e_summary.create(() {
-                return `${v_prefix}${w_product?.v_name ?? "expired"}${v_suffix}`;
+            Orders.temporaryValue = innerOwner;
+            ordersView?.summaryChild.create(() {
+                return `${prefixValue}${product?.nameValue ?? "expired"}${suffixValue}`;
             });
-            return s_inner();
+            return innerOwner();
         };
-        v_prefix = "changed";
-        return s_outer();
+        prefixValue = "changed";
+        return outerOwner();
     }
 
-    static T echo<T : value>(T v_item) {
-        Transform<T> s_outer = (T v_unused) {
-            Transform<T> s_inner = (T v_argument) { return v_item; };
-            return s_inner(v_unused);
+    static T echo<T : value>(T itemValue) {
+        own Transform<T> outerOwner = (T unusedValue) {
+            own Transform<T> innerOwner = (T argumentValue) { return itemValue; };
+            return innerOwner(unusedValue);
         };
-        return s_outer(v_item);
+        return outerOwner(itemValue);
     }
 }
 
 void main() {
-    Orders s_orders = new Orders();
-    Orders w_ref_orders = s_orders;
+    own Orders orders = new Orders();
+    weak Orders ref_orders = &orders;
     {
-        Product s_product = new Product(`tea ${7}`);
-        Product w_ref_product = s_product;
-        print(Orders.install(w_ref_orders, w_ref_product, "Order: ") == "Order: tea 7-12");
-        print(s_orders.summary() == "Order: tea 7-12");
-        Reader v_handle = Orders.v_temporary;
-        print((v_handle() ?? "expired") == "expired");
+        own Product productOwner = new Product(`tea ${7}`);
+        weak Product ref_product = &productOwner;
+        print(Orders.install(ref_orders, ref_product, "Order: ") == "Order: tea 7-12");
+        print(orders.summary() == "Order: tea 7-12");
+        Reader handleValue = Orders.temporaryValue;
+        print((handleValue() ?? "expired") == "expired");
     }
-    print(s_orders.summary() == "Order: expired-12");
-    print(s_orders.describe("Saved: ") == "Saved: Order: expired-12");
+    print(orders.summary() == "Order: expired-12");
+    print(orders.describe("Saved: ") == "Saved: Order: expired-12");
     print(Orders.echo(`copy ${34}`) == "copy 34");
     print(Orders.echo(42) == 42);
 
-    int64 v_number = 99;
-    Unary s_outer = (int64 v_argument) {
-        Unary s_inner = (int64 v_number) { return v_number + v_argument; };
-        return s_inner(5);
+    int64 numberValue = 99;
+    own Unary outerOwner = (int64 argumentValue) {
+        own Unary innerOwner = (int64 numberValue) { return numberValue + argumentValue; };
+        return innerOwner(5);
     };
-    print(s_outer(7) == 12);
-    print(v_number == 99);
+    print(outerOwner(7) == 12);
+    print(numberValue == 99);
 
-    Unary s_snapshot = (int64 v_original) {
-        Unary s_inner = (int64 v_add) { return v_original + v_add; };
-        v_original = 50;
-        return s_inner(2);
+    own Unary snapshotOwner = (int64 original) {
+        own Unary innerOwner = (int64 addValue) { return original + addValue; };
+        original = 50;
+        return innerOwner(2);
     };
-    print(s_snapshot(10) == 12);
+    print(snapshotOwner(10) == 12);
 
-    Reader s_localOwner = () {
-        Product s_product = new Product("fresh");
-        Product w_product = s_product;
-        Reader s_inner = () { return w_product?.v_name ?? "expired"; };
-        return s_inner();
+    own Reader localOwner = () {
+        own Product productOwner = new Product("fresh");
+        weak Product product = &productOwner;
+        own Reader innerOwner = () { return product?.nameValue ?? "expired"; };
+        return innerOwner();
     };
-    print(s_localOwner() == "fresh");
+    print(localOwner() == "fresh");
 
-    string v_prefix = `direct ${1}`;
-    string v_suffix = `-${2}`;
-    Reader s_direct = () {
-        Reader s_prefix = () { return v_prefix; };
-        Reader w_prefix = s_prefix;
-        return join(w_prefix, v_suffix);
+    string prefixValue = `direct ${1}`;
+    string suffixValue = `-${2}`;
+    own Reader directOwner = () {
+        own Reader prefixOwner = () { return prefixValue; };
+        weak Reader prefixView = prefixOwner;
+        return join(prefixView, suffixValue);
     };
-    print(s_direct() == "direct 1-2");
+    print(directOwner() == "direct 1-2");
 
-    string v_text = "outer";
-    Reader s_pattern = () {
-        string? v_label = "inner";
-        Reader s_labelReader = () { return v_label ?? "missing"; };
-        Reader w_labelReader = s_labelReader;
-        return switch (v_label) {
-            case null => "missing",
-            default => apply(w_labelReader)
+    string textValue2 = "outer";
+    own Reader patternOwner = () {
+        string labelValue = "inner";
+        own Reader labelReader = () { return labelValue; };
+        weak Reader labelReaderView = labelReader;
+        return switch (labelValue) {
+            case "" => "missing",
+            default => apply(labelReaderView)
         };
     };
-    print(s_pattern() == "inner");
+    print(patternOwner() == "inner");
 
-    string? v_label = `label ${7}`;
-    Reader s_label = () {
-        Reader s_first = () {
-            string v_copy = v_label ?? "missing";
-            return v_copy;
+    string labelValue = `label ${7}`;
+    own Reader labelOwner = () {
+        own Reader firstOwner = () {
+            string copyValue = labelValue;
+            return copyValue;
         };
-        Reader w_first = s_first;
-        Reader s_second = () { return `${w_first() ?? "expired"}!`; };
-        return s_second();
+        weak Reader firstView = firstOwner;
+        own Reader secondOwner = () { return `${firstView() ?? "expired"}!`; };
+        return secondOwner();
     };
-    v_label = null;
-    print(s_label() == "label 7!");
+    labelValue = "";
+    print(labelOwner() == "label 7!");
 
     try {
-        Reader s_throwing = () {
-            Reader s_inner = () {
-                string v_message = `failure ${7}`;
+        own Reader throwing = () {
+            own Reader innerOwner = () {
+                string messageValue = `failure ${7}`;
                 throw Failure(7);
-                return v_message;
+                return messageValue;
             };
-            return s_inner();
+            return innerOwner();
         };
-        s_throwing();
-    } catch (Failure v_error) {
-        print(v_error.v_code == 7);
+        throwing();
+    } catch (Failure errorValue) {
+        print(errorValue.codeValue == 7);
     }
 }

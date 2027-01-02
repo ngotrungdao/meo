@@ -1,21 +1,23 @@
-import std.console { print }; class Item {}
+import std.console { print };
+extern "C" void probeCleanup();
+class Item {}
 
-void allocate() { Item s_item = new Item(); }
+void allocate() { own Item itemOwner = new Item(); }
 
 void main() {
-    Item s_live = new Item();
+    own Item liveOwner = new Item();
     try {
         try { allocate(); }
-        catch (OutOfMemoryException v_one) {
+        catch (OutOfMemoryException oneValue) {
             try { allocate(); }
-            catch (OutOfMemoryException v_two) {
+            catch (OutOfMemoryException twoValue) {
                 try { allocate(); }
-                catch (OutOfMemoryException v_three) {
+                catch (OutOfMemoryException threeValue) {
                     try { allocate(); }
-                    catch (OutOfMemoryException v_four) { allocate(); }
+                    catch (OutOfMemoryException four) { allocate(); }
                 }
             }
         }
     } catch { print("caught fatal"); }
-    finally { print("cleanup"); }
+    finally { unsafe { probeCleanup(); } }
 }

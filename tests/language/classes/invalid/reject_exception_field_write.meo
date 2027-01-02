@@ -1,11 +1,11 @@
 exception Failure {
-    int64 v_code;
+    int64 codeValue;
 }
 
 void main() {
     try {
         throw Failure(1);
-    } catch (Failure v_error) {
-        v_error.v_code = 2;
+    } catch (Failure errorValue) {
+        errorValue.codeValue = 2;
     }
 }

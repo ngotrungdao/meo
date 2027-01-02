@@ -16,9 +16,9 @@ import jobs;
 import std.console { print };
 
 void main() {
-    Task<string> s_read = async { return jobs.loadAsync("async-input.txt"); };
+    own Task<string> readOwner = async { return jobs.loadAsync("async-input.txt"); };
     print("started");
-    print(await s_read);
+    print(await readOwner);
 }
 ```
 
@@ -74,7 +74,7 @@ and listeners to strong locals. The compiler requires a
 [direct factory initializer](../../compiler/src/sema/sema_arguments.c).
 The [compile-only check](../../tests/concurrency/tasks/async_smoke_tests.py) accepts
 a peer in the source and then tries
-`Task<void> s_handler = async { s_peer.close(); };`. As required, the
+`Task<void> handler = async { peerOwner.close(); };`. As required, the
 compiler rejects the capture of the strong owner. The generic diagnostic
 suggests a weak reference or copied value, neither of which can represent
 this socket under V1. Review that diagnostic in 28.3. The check never

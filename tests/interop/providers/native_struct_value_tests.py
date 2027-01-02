@@ -20,21 +20,21 @@ from tests.interop.providers.native_struct_c_integer_tests import ALIASES
 
 DECL = "import std.console { print }; " + '''
 extern "C" struct Mixed {
-    int32 v_integer as "integer"; float64 v_real as "real";
-    char4 v_letter as "letter"; char4 v_second as "second"; c_long v_long as "native_long";
-    c_size_t v_size as "native_size";
+    int32 integerValue as "integer"; float64 realValue as "real";
+    char4 letter as "letter"; char4 secondValue as "second"; c_long longValue as "native_long";
+    c_size_t sizeValue as "native_size";
 }
-extern "C" struct Pair { float32 v_a as "a"; float32 v_b as "b"; }
-extern "C" struct Combo { float64 v_real as "real"; int64 v_int as "integer"; }
-extern "C" struct Small { bool v_flag as "flag"; int16 v_count as "count"; }
-extern "C" Mixed transform(Mixed v_value, c_int v_kind);
-extern "C" Pair pair(Pair v_value);
-extern "C" c_int bump(c_inout Pair v_value);
-extern "C" Pair snapshot(Pair v_value, c_int v_marker);
-extern "C" Combo combo(Combo v_value);
-extern "C" Small small(Small v_value);
+extern "C" struct Pair { float32 aValue as "a"; float32 bValue as "b"; }
+extern "C" struct Combo { float64 realValue as "real"; int64 intValue as "integer"; }
+extern "C" struct Small { bool flagValue as "flag"; int16 countValue as "count"; }
+extern "C" Mixed transform(Mixed valueData, c_int kindValue);
+extern "C" Pair pair(Pair valueData);
+extern "C" c_int bump(c_inout Pair valueData);
+extern "C" Pair snapshot(Pair valueData, c_int markerValue);
+extern "C" Combo combo(Combo valueData);
+extern "C" Small small(Small valueData);
 extern "C" NativePtr open_resource();
-extern "C" void release_resource(NativePtr v_pointer);
+extern "C" void release_resource(NativePtr pointerValue);
 extern "C" c_int releases();
 '''
 HEADER = '''
@@ -82,8 +82,8 @@ struct Small small(struct Small v) { v.flag = !v.flag; ++v.count; return v; }
 VALUE = "Mixed(17, 2.5, '😀', 'é', -9, 42)"
 
 DECL += ('extern "C" struct Aliases { ' +
-         "".join(f'{vo} v_{vo} as "{vo}_field"; ' for vo, *_ in ALIASES) +
-         '}\nextern "C" Aliases aliases(Aliases v_value);\n')
+         "".join(f'{vo} field{vo} as "{vo}_field"; ' for vo, *_ in ALIASES) +
+         '}\nextern "C" Aliases aliases(Aliases valueData);\n')
 HEADER += ("struct Aliases { " +
            "".join(f"{ctype} {vo}_field; " for vo, ctype, *_ in ALIASES) +
            "};\nstruct Aliases aliases(struct Aliases);\n")
@@ -138,35 +138,35 @@ def main():
                 "-o", exe, TESTS / "memory/allocations/providers/allocation_probe.c", obj,
                 *([] if os.name == "nt" else ["-lm"]))
 
-        emit(f"Mixed v_original = {VALUE}; Mixed v_result; "
-             "unsafe { v_result = transform(v_original, 0); } "
-             f"print(v_original == {VALUE}); "
-             "print(v_result.v_integer == 20 && v_result.v_real == 3.75 && "
-             "v_result.v_letter.toInt64() == 1114111 && v_result.v_long == -10 && v_result.v_size == 43); "
-             "Pair v_pair = Pair(1.0, 3.0); Pair v_result_pair; "
-             "unsafe { v_result_pair = pair(v_pair); } "
-             "print(v_pair == Pair(1.0, 3.0)); print(v_result_pair == Pair(2.0, 5.0)); "
-             "unsafe { v_result_pair = snapshot(v_pair, bump(v_pair)); } "
-             "print(v_pair == Pair(9.0, 3.0)); print(v_result_pair == Pair(1.0, 3.0)); "
-             "Combo v_combo; unsafe { v_combo = combo(Combo(1.5, 7)); } "
-             "print(v_combo == Combo(2.0, 9)); "
-             "Small v_small; unsafe { v_small = small(Small(true, 5)); } "
-             "print(v_small == Small(false, 6)); "
-             "Aliases v_aliases; Aliases v_alias_result; "
-             "unsafe { v_alias_result = aliases(v_aliases); } " +
-             "".join(f"print(v_aliases.v_{vo} == 0 && v_alias_result.v_{vo} == "
+        emit(f"Mixed original = {VALUE}; Mixed resultValue; "
+             "unsafe { resultValue = transform(original, 0); } "
+             f"print(original == {VALUE}); "
+             "print(resultValue.integerValue == 20 && resultValue.realValue == 3.75 && "
+             "resultValue.letter.toInt64() == 1114111 && resultValue.longValue == -10 && resultValue.sizeValue == 43); "
+             "Pair pairValue = Pair(1.0, 3.0); Pair result_pair; "
+             "unsafe { result_pair = pair(pairValue); } "
+             "print(pairValue == Pair(1.0, 3.0)); print(result_pair == Pair(2.0, 5.0)); "
+             "unsafe { result_pair = snapshot(pairValue, bump(pairValue)); } "
+             "print(pairValue == Pair(9.0, 3.0)); print(result_pair == Pair(1.0, 3.0)); "
+             "Combo combo; unsafe { combo = combo(Combo(1.5, 7)); } "
+             "print(combo == Combo(2.0, 9)); "
+             "Small small; unsafe { small = small(Small(true, 5)); } "
+             "print(small == Small(false, 6)); "
+             "Aliases aliasesValue; Aliases alias_result; "
+             "unsafe { alias_result = aliases(aliasesValue); } " +
+             "".join(f"print(aliasesValue.field{vo} == 0 && alias_result.field{vo} == "
                      f"{1 if vo == 'c_char' else -1 if signed else 255}); "
                      for vo, _, _, _, signed in ALIASES) +
-             f"unsafe {{ print(transform({VALUE}, 0).v_integer); }}")
+             f"unsafe {{ print(transform({VALUE}, 0).integerValue); }}")
         if run(exe).stdout.splitlines() != ["true"] * (8 + len(ALIASES)) + ["20"]:
             raise RuntimeError("native struct by-value ABI or copy semantics failed")
 
         for kind in (1, 2, 3):
-            for operation in (f"Mixed v_bad = transform({VALUE}, {kind});",
+            for operation in (f"Mixed badValue = transform({VALUE}, {kind});",
                               f"transform({VALUE}, {kind});",
-                              f"print(transform({VALUE}, {kind}).v_integer);"):
-                emit("NativeBuffer s_buffer = new NativeBuffer(3); "
-                     "unsafe { NativeResource s_resource = new NativeResource(open_resource(), release_resource); "
+                              f"print(transform({VALUE}, {kind}).integerValue);"):
+                emit("own NativeBuffer buffer = new NativeBuffer(3); "
+                     "unsafe { own NativeResource resource = new NativeResource(open_resource(), release_resource); "
                      + operation + ' print("UNREACHABLE"); }')
                 result = run(exe, status=1, contains="MEO invalid Unicode scalar from native function")
                 if "UNREACHABLE" in result.stdout:
@@ -187,10 +187,10 @@ def main():
         header.write_text(HEADER + "\nstruct Later { int64_t value; };\n"
                           "struct Later later(struct Later);\n", encoding="utf-8")
         source.write_text('import std.console { print }; '
-                          'extern "C" Later later(Later v_value); '
-                          'extern "C" struct Later { int64 v_value as "value"; } '
-                          'void main() { Later v_value; unsafe { v_value = later(Later(8)); } '
-                          'print(v_value.v_value); }', encoding="utf-8")
+                          'extern "C" Later later(Later valueData); '
+                          'extern "C" struct Later { int64 valueData as "value"; } '
+                          'void main() { Later valueData; unsafe { valueData = later(Later(8)); } '
+                          'print(valueData.valueData); }', encoding="utf-8")
         later = root / "later.c"
         later.write_text('#include "api.h"\nstruct Later later(struct Later v) '
                          '{ ++v.value; return v; }\n', encoding="utf-8")
@@ -232,11 +232,11 @@ def main():
         run(cc, *flags, "-std=c99", "-c", bad_provider, "-o", root / "bad.o", status=1)
         for invalid in (
             'enum Ordinary { Zero } extern "C" Ordinary bad(); void main() {}',
-            'enum Ordinary { Zero } extern "C" void bad(Ordinary v_x); void main() {}',
-            'class Ordinary { string v_x; } extern "C" Ordinary bad(); void main() {}',
-            'extern "C" struct C { int64 v_x as "x"; } export "C" C bad() { return C(1); } void main() {}',
-            'extern "C" struct C { int64 v_x as "x"; } extern "C" C? bad(); void main() {}',
-            'extern "C" struct C { int64 v_x as "x"; } extern "C" void bad(C? v_x); void main() {}',
+            'enum Ordinary { Zero } extern "C" void bad(Ordinary xValue); void main() {}',
+            'class Ordinary { string xValue; } extern "C" Ordinary bad(); void main() {}',
+            'extern "C" struct C { int64 xValue as "x"; } export "C" C bad() { return C(1); } void main() {}',
+            'extern "C" struct C { int64 xValue as "x"; } extern "C" C? bad(); void main() {}',
+            'extern "C" struct C { int64 xValue as "x"; } extern "C" void bad(C? xValue); void main() {}',
         ):
             source.write_text(invalid, encoding="utf-8")
             run(*command, status=1)
@@ -260,9 +260,9 @@ def main():
             f"[native]\nheaders = ['api.h']\nlibraries = ['{library.name}']\n", encoding="utf-8")
         (module / "main.meo").write_text(
             "module lib; " + DECL +
-            'export "C" int64 run(int64 v_kind) { unsafe { '
-            'NativeResource s_owner = new NativeResource(open_resource(), release_resource); '
-            f'Mixed v_result = transform({VALUE}, v_kind); return v_result.v_integer.toInt64(); }} }} '
+            'export "C" int64 run(int64 kindValue) { unsafe { '
+            'own NativeResource ownerData = new NativeResource(open_resource(), release_resource); '
+            f'Mixed resultValue = transform({VALUE}, kindValue); return resultValue.integerValue.toInt64(); }} }} '
             'export "C" int64 count() { unsafe { return releases(); } }', encoding="utf-8")
         bundle = Path(run(compiler, "build", cwd=package).stdout.strip())
         library = bundle / ("lib.dll" if os.name == "nt" else

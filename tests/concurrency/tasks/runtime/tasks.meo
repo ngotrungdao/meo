@@ -1,67 +1,68 @@
 import std.console { print }; exception Failed {
-    string v_message;
+    string message;
 }
 
 class Holder {
-    Task<int64> e_work;
+    embed Task<int64> workChild;
+    constructor() { this.workChild = async { return 0; }; }
 }
 
 void pause() {
     yield();
 }
 
-void show(Task<int64> w_source) {
-    print(await w_source);
+void show(weak Task<int64> sourceView) {
+    print((await sourceView) ?? -1);
 }
 
 void main() {
-    int64 v_input = 20;
-    Task<int64> s_work = async {
+    int64 inputValue = 20;
+    own Task<int64> workOwner = async {
         print("work");
         pause();
-        return v_input + 1;
+        return inputValue + 1;
     };
-    v_input = 30;
-    Task<int64> w_work = s_work;
-    Task<void> s_first = async {
+    inputValue = 30;
+    weak Task<int64> workView = &workOwner;
+    own Task<void> firstOwner = async {
         print("first");
-        show(w_work);
+        show(workView);
     };
-    Task<void> s_second = async {
+    own Task<void> secondOwner = async {
         print("second");
-        print(await w_work);
+        print((await workView) ?? -1);
     };
     print("main");
-    await s_first;
-    await s_second;
-    print(await s_work + await s_work);
-    string v_prefix = "hello";
-    Task<string> s_text = async { return v_prefix + " world"; };
+    await firstOwner;
+    await secondOwner;
+    print(await workOwner + await workOwner);
+    string prefixValue = "hello";
+    own Task<string> textOwner = async { return prefixValue + " world"; };
     try {
-        print(await s_text);
-    } catch (TaskResultCopyException v_copy) {
+        print(await textOwner);
+    } catch (TaskResultCopyException copyValue) {
         print("copy failed");
     }
-    print(await s_text);
-    Task<int64> s_error = async {
+    print(await textOwner);
+    own Task<int64> error = async {
         try {
-            throw Failed(v_prefix + " failure");
+            throw Failed(prefixValue + " failure");
         } finally {
             print("failed finally");
         }
     };
     try {
-        print(await s_error);
-    } catch (Failed v_error) {
-        print(v_error.v_message);
+        print(await error);
+    } catch (Failed errorValue) {
+        print(errorValue.message);
     }
     try {
-        print(await s_error);
-    } catch (Failed v_again) {
-        print(v_again.v_message);
+        print(await error);
+    } catch (Failed again) {
+        print(again.message);
     }
-    Holder s_holder = new Holder();
-    s_holder.e_work = async {
+    own Holder holder = new Holder();
+    holder.workChild = async {
         try {
             pause();
             print("should not resume");
@@ -73,20 +74,20 @@ void main() {
             print("cancelled finally");
         }
     };
-    Task<int64> w_child = s_holder.e_work;
-    Task<void> s_waiter = async {
+    weak Task<int64> childView = &holder.workChild;
+    own Task<void> waiter = async {
         try {
-            print(await w_child);
-        } catch (TaskCancelledException v_cancelled) {
+            print((await childView) ?? -1);
+        } catch (TaskCancelledException cancelledValue) {
             print("wait cancelled");
         }
     };
     yield();
-    s_holder.e_work = null;
-    print(w_child == null);
-    await s_waiter;
-    print(await w_child == null);
+    holder.workChild = async { return 0; };
+    print(childView == null);
+    await waiter;
+    print(((await childView) ?? -1) == -1);
     {
-        Task<void> s_unused = async { print("should not start"); };
+        own Task<void> unusedOwner = async { print("should not start"); };
     }
 }

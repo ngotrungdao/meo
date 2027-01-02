@@ -40,37 +40,37 @@ void mutate(void) { memcpy(storage, "changed", 8); }
 const void *identity_const(const void *p) { return p; }
 void mutate_ptr(void *p) { (void)p; }
 """
-DECLARATIONS = ("import std.console { print }; " 'extern "C" cstring get_text(int64 v_mode); extern "C" void mutate(); '
-                'extern "C" NativeConstPtr identity_const(NativeConstPtr v_p); '
-                'extern "C" void mutate_ptr(NativePtr v_p); ')
+DECLARATIONS = ("import std.console { print }; " 'extern "C" cstring get_text(int64 modeValue); extern "C" void mutate(); '
+                'extern "C" NativeConstPtr identity_const(NativeConstPtr p); '
+                'extern "C" void mutate_ptr(NativePtr p); ')
 PROGRAM = r"""
 module app; import std.native as nt;
 """ + DECLARATIONS + r"""
-void check(int64 v_mode, int64 v_bound) {
+void check(int64 modeValue, int64 boundValue) {
     unsafe {
-        try { print(get_text(v_mode).copyUtf8Z(v_bound)); }
-        catch (nt.NativeStringError v_error) { print(v_error.v_reason); print(v_error.v_offset); }
+        try { print(get_text(modeValue).copyUtf8Z(boundValue)); }
+        catch (nt.NativeStringError errorValue) { print(errorValue.reasonValue); print(errorValue.offsetValue); }
     }
 }
-string generic<T : value>(T v_unused) {
+string generic<T : value>(T unusedValue) {
     unsafe { return get_text(3).copyUtf8Z(5); }
 }
-exception Problem { int64 v_value; }
+exception Problem { int64 valueData; }
 int64 failingBound() { throw Problem(17); }
-NativeConstPtr relay(NativeConstPtr v_pointer) { return v_pointer; }
+NativeConstPtr relay(NativeConstPtr pointerValue) { return pointerValue; }
 void main() {
     unsafe {
-        NativeConstPtr v_pointer = get_text(1);
-        NativeConstPtr v_default;
-        print(v_default == null);
-        print(identity_const(v_pointer) == relay(v_pointer));
+        NativeConstPtr pointerValue = get_text(1);
+        NativeConstPtr defaultValue;
+        print(defaultValue == null);
+        print(identity_const(pointerValue) == relay(pointerValue));
         print(identity_const(null) == null);
-        string v_copy = v_pointer.copyUtf8Z(6);
+        string copyValue = pointerValue.copyUtf8Z(6);
         mutate();
-        print(v_copy == "café");
-        string v_next = get_text(1).copyUtf8Z(6);
+        print(copyValue == "café");
+        string nextValue = get_text(1).copyUtf8Z(6);
         get_text(6);
-        print(v_next == "café");
+        print(nextValue == "café");
         print(get_text(0) == null);
         print(get_text(7) != null);
     }
@@ -78,7 +78,7 @@ void main() {
     check(5, 3); check(1, 0); check(1, -1);
     print(generic(1) == "😀");
     try { unsafe { get_text(1).copyUtf8Z(failingBound()); } }
-    catch (Problem v_error) { print(v_error.v_value); }
+    catch (Problem errorValue) { print(errorValue.valueData); }
 }
 """
 EXPECTED = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\na\n😀\n\nnull\n-1\nutf8\n0\nunterminated\n3\nbound\n-1\nbound\n-1\ntrue\n17"
@@ -144,26 +144,26 @@ def main():
             raise RuntimeError("Borrowed string executable output mismatch")
 
         for program, error in (
-            (DECLARATIONS + "void main() { NativePtr v_p; v_p.copyUtf8Z(2); }", "requires an unsafe block"),
-            (DECLARATIONS + "void main() { NativeConstPtr v_p; v_p.copyUtf8Z(2); }", "requires an unsafe block"),
+            (DECLARATIONS + "void main() { NativePtr p; p.copyUtf8Z(2); }", "requires an unsafe block"),
+            (DECLARATIONS + "void main() { NativeConstPtr p; p.copyUtf8Z(2); }", "requires an unsafe block"),
             (DECLARATIONS + "void main() { get_text(1); }", "requires an unsafe block"),
             (DECLARATIONS + "void main() { unsafe { get_text(1).copyUtf8Z(); } }", "expects one positional bound"),
             (DECLARATIONS + 'void main() { unsafe { get_text(1).copyUtf8Z("x"); } }', "expected int64"),
             (DECLARATIONS + "void main() { unsafe { mutate_ptr(get_text(1)); } }", "expected NativePtr, got NativeConstPtr"),
-            (DECLARATIONS + "void main() { unsafe { NativePtr v_p = get_text(1); } }", "expected NativePtr, got NativeConstPtr"),
-            (DECLARATIONS + "void main() { NativeConstPtr? v_p; }", "NativeConstPtr is already nullable"),
-            (DECLARATIONS + "void main() { NativeConstPtr v_p; print(v_p < v_p); }", "cannot compare NativeConstPtr"),
-            (DECLARATIONS + "class Holder { NativeConstPtr v_p; } void main() {}", "native pointers cannot be stored in class fields"),
-            (DECLARATIONS + "class Holder { static NativeConstPtr v_p; } void main() {}", "native pointer"),
-            (DECLARATIONS + "void main() { List<NativeConstPtr> s_p = new List<NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
-            (DECLARATIONS + "void main() { Set<NativeConstPtr> s_p = new Set<NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
-            (DECLARATIONS + "void main() { Map<string, NativeConstPtr> s_p = new Map<string, NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
-            (DECLARATIONS + "void main() { NativeConstPtr v_p; print(v_p[0]); }", "expected a managed object reference"),
-            (DECLARATIONS + "void main() { NativeConstPtr v_p; print(*v_p); }", "expected an identifier, got '*'"),
-            (DECLARATIONS + "T id<T : value>(T v_p) { return v_p; } void main() { NativeConstPtr v_p; id<NativeConstPtr>(v_p); }", "native pointers cannot be used as generic type arguments"),
-            (DECLARATIONS + "T id<T : value>(T v_p) { return v_p; } void main() { NativeConstPtr v_p; id(v_p); }", "generic type arguments must be value types"),
-            (DECLARATIONS + "alias Check = bool Function(); void main() { NativeConstPtr v_p = null; Check s_c = () { return v_p == null; }; }", "closure cannot capture native pointer 'v_p'"),
-            (DECLARATIONS + 'extern "C" int64 count(cstring v_text); void main() { unsafe { count(get_text(1)); } }', "expected string, got NativeConstPtr"),
+            (DECLARATIONS + "void main() { unsafe { NativePtr p = get_text(1); } }", "expected NativePtr, got NativeConstPtr"),
+            (DECLARATIONS + "void main() { NativeConstPtr? p; }", "NativeConstPtr is already nullable"),
+            (DECLARATIONS + "void main() { NativeConstPtr p; print(p < p); }", "cannot compare NativeConstPtr"),
+            (DECLARATIONS + "class Holder { NativeConstPtr p; } void main() {}", "native pointers cannot be stored in class fields"),
+            (DECLARATIONS + "class Holder { static NativeConstPtr p; } void main() {}", "native pointer"),
+            (DECLARATIONS + "void main() { own List<NativeConstPtr> pOwner = new List<NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
+            (DECLARATIONS + "void main() { own Set<NativeConstPtr> pOwner = new Set<NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
+            (DECLARATIONS + "void main() { own Map<string, NativeConstPtr> pOwner = new Map<string, NativeConstPtr>(); }", "native pointers cannot be stored in collections"),
+            (DECLARATIONS + "void main() { NativeConstPtr p; print(p[0]); }", "expected a managed object reference"),
+            (DECLARATIONS + "void main() { NativeConstPtr p; print(*p); }", "expected an identifier, got '*'"),
+            (DECLARATIONS + "T id<T : value>(T p) { return p; } void main() { NativeConstPtr p; id<NativeConstPtr>(p); }", "native pointers cannot be used as generic type arguments"),
+            (DECLARATIONS + "T id<T : value>(T p) { return p; } void main() { NativeConstPtr p; id(p); }", "generic type arguments must be value types"),
+            (DECLARATIONS + "alias Check = bool Function(); void main() { NativeConstPtr p = null; own Check cOwner = () { return p == null; }; }", "closure cannot capture native pointer 'p'"),
+            (DECLARATIONS + 'extern "C" int64 count(cstring textValue2); void main() { unsafe { count(get_text(1)); } }', "expected string, got NativeConstPtr"),
         ):
             source.write_text(program, encoding="utf-8")
             output.write_text("preserved", encoding="utf-8")

@@ -100,16 +100,16 @@ def checked(p, image, pixels, sanitize):
         body, test = api, demo
         extra = []
         if name == "interrupt":
-            marker = "if (v_visible == 0)"
+            marker = "if (visibleValue == 0)"
             require(body.count(marker) == 1, "missing interruption point")
             body = body.replace(marker, "checkpoint();\n                    " + marker)
             test = source("interrupt.meo")
             extra = ["-DMEO_WORKERS=1", "-DISOLATE_PROBE"]
         if name == "allocation":
             test = """void main() {
-    Panel s_panel = new Panel();
-    print(s_panel.frame(5, 5, false, 0, 0));
-    print(s_panel.text().byteLength());
+    own Panel panelOwner = new Panel();
+    print(panelOwner.frame(5, 5, false, 0, 0));
+    print(panelOwner.text().byteLength());
 }
 """
         put(root / "sample.meo", "import std.console { print, readLine };\n" + declarations + body + "\n" + test)

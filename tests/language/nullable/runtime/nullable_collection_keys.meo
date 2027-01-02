@@ -1,157 +1,159 @@
 import std.console { print };
 enum Status { Ready, Done }
 flags Access : uint8 { Read = 1, Write = 2 }
-string key(string? v_name, int64? v_number) {
-    if (v_name == null) { return `absent:${v_number}`; }
-    return `name:${v_name}:${v_number}`;
+string key(string nameValue, int64 numberValue) {
+    if (nameValue == "") { return `absent:${numberValue}`; }
+    return `name:${nameValue}:${numberValue}`;
 }
 class Item {
-    string v_name;
-    constructor(string v_name) { this.v_name = v_name; }
+    string nameValue;
+    constructor(string nameValue) { this.nameValue = nameValue; }
 }
 class Container {
-    Map<string?, int64> e_map;
-    Set<string?> e_set;
-    List<string?> e_list;
+    embed Map<string, int64> mapChild = new Map<string, int64>();
+    embed Set<string> set = new Set<string>();
+    embed List<string> list = new List<string>();
 }
 
 class Shared {
-    static Map<string?, string?> s_map = new Map<string?, string?>();
-    static Set<string?> s_set = new Set<string?>();
-    static List<string?> s_list = new List<string?>();
+    static own Map<string, string> map = new Map<string, string>();
+    static own Set<string> setOwner = new Set<string>();
+    static own List<string> listOwner = new List<string>();
 }
 
-bool seen<T : hashable>(T v_value) {
-    Set<T> s_items = new Set<T>();
-    s_items.add(v_value);
-    return s_items.contains(v_value);
+bool seen<T : hashable>(T valueData) {
+    own Set<T> items = new Set<T>();
+    items.add(valueData);
+    return items.contains(valueData);
 }
 
 void main() {
-    Map<int64?, string?> s_numbers = new Map<int64?, string?>();
-    s_numbers.insert(null, null);
-    s_numbers.insert(0, "zero");
-    s_numbers.insert(42, "answer");
-    print(s_numbers.count() == 3 && s_numbers.containsKey(null) && s_numbers[null] == null);
-    print(s_numbers[0] == "zero" && s_numbers[42] == "answer");
-    s_numbers[null] = "present";
-    print(s_numbers[null] == "present" && s_numbers.remove(null) && s_numbers.containsKey(null) == false);
+    own Map<int64, string> numbers = new Map<int64, string>();
+    numbers.insert(-1, "");
+    numbers.insert(0, "zero");
+    numbers.insert(42, "answer");
+    print(numbers.count() == 3 && numbers.containsKey(-1) && (numbers[-1] ?? throw MissingKey()) == "");
+    print((numbers[0] ?? throw MissingKey()) == "zero" && (numbers[42] ?? throw MissingKey()) == "answer");
+    numbers[-1] = "present";
+    print((numbers[-1] ?? throw MissingKey()) == "present" && numbers.remove(-1) && numbers.containsKey(-1) == false);
 
-    Set<bool?> s_flags = new Set<bool?>();
-    print(s_flags.add(null) && s_flags.add(null) == false && s_flags.add(false) && s_flags.add(true));
-    print(s_flags.count() == 3 && s_flags.contains(null) && s_flags.contains(false));
+    own Set<bool> flagsOwner = new Set<bool>();
+    print(flagsOwner.add(false) && flagsOwner.add(false) == false && flagsOwner.add(true));
+    print(flagsOwner.count() == 2 && flagsOwner.contains(true) && flagsOwner.contains(false));
 
-    Map<Status?, int64> s_enums = new Map<Status?, int64>();
-    s_enums[null] = 1;
-    s_enums[Status.Ready] = 2;
-    print(s_enums[null] == 1 && s_enums[Status.Ready] == 2);
-    Set<Access?> s_access = new Set<Access?>();
-    print(s_access.add(null) && s_access.add(Access.Read) &&
-          s_access.contains(null) && s_access.contains(Access.Read));
+    own Map<Status, int64> enums = new Map<Status, int64>();
+    enums[Status.Done] = 1;
+    enums[Status.Ready] = 2;
+    print((enums[Status.Done] ?? throw MissingKey()) == 1 && (enums[Status.Ready] ?? throw MissingKey()) == 2);
+    own Set<Access> accessOwner = new Set<Access>();
+    print(accessOwner.add(Access.Write) && accessOwner.add(Access.Read) &&
+          accessOwner.contains(Access.Write) && accessOwner.contains(Access.Read));
 
-    Map<int64?, int64> s_many = new Map<int64?, int64>();
-    s_many[null] = -1;
-    int64 v_index = 0;
-    while (v_index < 128) {
-        s_many[v_index] = v_index + 1;
-        v_index = v_index + 1;
+    own Map<int64, int64> many = new Map<int64, int64>();
+    many[-1] = -1;
+    int64 indexValue = 0;
+    while (indexValue < 128) {
+        many[indexValue] = indexValue + 1;
+        indexValue = indexValue + 1;
     }
-    print(s_many.count() == 129 && s_many[null] == -1 && s_many[0] == 1 && s_many[127] == 128);
-    v_index = 0;
-    while (v_index < 128) {
-        s_many.remove(v_index);
-        v_index = v_index + 2;
+    print(many.count() == 129 && (many[-1] ?? throw MissingKey()) == -1 && (many[0] ?? throw MissingKey()) == 1 && (many[127] ?? throw MissingKey()) == 128);
+    indexValue = 0;
+    while (indexValue < 128) {
+        many.remove(indexValue);
+        indexValue = indexValue + 2;
     }
-    print(s_many.count() == 65 && s_many[null] == -1 &&
-          s_many.containsKey(0) == false && s_many[127] == 128);
+    print(many.count() == 65 && (many[-1] ?? throw MissingKey()) == -1 &&
+          many.containsKey(0) == false && (many[127] ?? throw MissingKey()) == 128);
 
-    Map<string, int64> s_keys = new Map<string, int64>();
-    s_keys[key(null, null)] = 1;
-    s_keys[key("key", 0)] = 2;
-    print(s_keys[key(null, null)] == 1 && s_keys[key("key", 0)] == 2);
-    Set<string> s_nested = new Set<string>();
-    string v_nested = key("nested:" + "key", null);
-    print(s_nested.add(v_nested) && s_nested.contains(v_nested) && seen(v_nested));
+    own Map<string, int64> keysOwner = new Map<string, int64>();
+    keysOwner[key("", 0)] = 1;
+    keysOwner[key("key", 0)] = 2;
+    print((keysOwner[key("", 0)] ?? throw MissingKey()) == 1 && (keysOwner[key("key", 0)] ?? throw MissingKey()) == 2);
+    own Set<string> nestedOwner = new Set<string>();
+    string nestedValue = key("nested:" + "key", 0);
+    print(nestedOwner.add(nestedValue) && nestedOwner.contains(nestedValue) && seen(nestedValue));
 
-    string? v_null;
-    string? v_name = "long:" + "name";
-    Shared.s_map.insert(null, null);
-    Shared.s_map.insert(v_name, "value");
-    Shared.s_set.add(v_null);
-    Shared.s_set.add(v_name);
-    Shared.s_list.add(null);
-    Shared.s_list.add(v_name);
-    print(Shared.s_map.containsKey(null) && Shared.s_map[v_name] == "value");
-    print(Shared.s_set.contains(null) && Shared.s_set.contains(v_name) &&
-          Shared.s_list[0] == null && Shared.s_list[1] == v_name);
-    List<float64?> s_decimals = new List<float64?>();
-    s_decimals.add(null);
-    s_decimals.add(1.5);
-    print(s_decimals[0] == null && s_decimals[1] == 1.5);
-    Container s_container = new Container();
-    s_container.e_map = new Map<string?, int64>();
-    s_container.e_set = new Set<string?>();
-    s_container.e_list = new List<string?>();
-    s_container.e_map?.[null] = 5;
-    s_container.e_set?.add(null);
-    s_container.e_list?.add(null);
-    print(s_container.e_map?.[null] == 5 && (s_container.e_set?.contains(null) ?? false) &&
-          s_container.e_list?.[0] == null);
-    print(seen<int64?>(null) && seen(v_name));
-    Status? v_ready = Status.Ready;
-    print(seen(v_ready));
+    string nullValue;
+    string nameValue = "long:" + "name";
+    Shared.map.insert("", "");
+    Shared.map.insert(nameValue, "value");
+    Shared.setOwner.add(nullValue);
+    Shared.setOwner.add(nameValue);
+    Shared.listOwner.add("");
+    Shared.listOwner.add(nameValue);
+    print(Shared.map.containsKey("") && (Shared.map[nameValue] ?? throw MissingKey()) == "value");
+    print(Shared.setOwner.contains("") && Shared.setOwner.contains(nameValue) &&
+          Shared.listOwner[0] == "" && Shared.listOwner[1] == nameValue);
+    own List<float64> decimals = new List<float64>();
+    decimals.add(0.0);
+    decimals.add(1.5);
+    print(decimals[0] == 0.0 && decimals[1] == 1.5);
+    own Container container = new Container();
+    container.mapChild = new Map<string, int64>();
+    container.set = new Set<string>();
+    container.list = new List<string>();
+    container.mapChild?.[""] = 5;
+    container.set?.add("");
+    container.list?.add("");
+    print((container.mapChild?.[""] ?? throw MissingKey()) == 5 && (container.set?.contains("") ?? false) &&
+          (container.list?.[0] ?? throw MissingKey()) == "");
+    print(seen<int64>(0) && seen(nameValue));
+    Status readyValue = Status.Ready;
+    print(seen(readyValue));
 
-    Set<string?> s_left = new Set<string?>();
-    Set<string?> s_right = new Set<string?>();
-    Set<string?> w_right = s_right;
-    Set<string?> s_result = new Set<string?>();
-    Set<string?> w_result = s_result;
-    s_left.add(null);
-    s_left.add("");
-    s_left.add("dynamic:" + "left");
-    s_right.add("dynamic:" + "right");
-    s_right.add(null);
-    s_left.union(w_right, w_result);
-    s_left.clear();
-    s_right.clear();
-    print(s_result.count() == 4 && s_result.contains(null) && s_result.contains("") &&
-          s_result.contains("dynamic:left") && s_result.contains("dynamic:right"));
-    s_right.add(null);
-    s_result.intersection(w_right, w_result);
-    print(s_result.count() == 1 && s_result.contains(null));
-    s_right.add("different");
-    s_right.difference(w_result, w_right);
-    print(s_right.count() == 1 && s_right.contains("different"));
-    print(s_result.remove(null) && s_result.contains(null) == false && s_result.isEmpty());
+    own Set<string> leftOwner = new Set<string>();
+    own Set<string> rightOwner = new Set<string>();
+    weak Set<string> rightView = &rightOwner;
+    own Set<string> resultOwner = new Set<string>();
+    weak Set<string> resultView = &resultOwner;
+    leftOwner.add("");
+    leftOwner.add("common");
+    leftOwner.add("dynamic:" + "left");
+    rightOwner.add("dynamic:" + "right");
+    rightOwner.add("");
+    leftOwner.union(rightView, resultView);
+    leftOwner.clear();
+    rightOwner.clear();
+    print(resultOwner.count() == 4 && resultOwner.contains("") && resultOwner.contains("common") &&
+          resultOwner.contains("dynamic:left") && resultOwner.contains("dynamic:right"));
+    rightOwner.add("");
+    resultOwner.intersection(rightView, resultView);
+    print(resultOwner.count() == 1 && resultOwner.contains(""));
+    rightOwner.add("different");
+    rightOwner.difference(resultView, rightView);
+    print(rightOwner.count() == 1 && rightOwner.contains("different"));
+    print(resultOwner.remove("") && resultOwner.contains("") == false && resultOwner.isEmpty());
 
-    int64 v_nulls = 0;
-    int64 v_present = 0;
-    for (string? v_item in Shared.s_set) {
-        if (v_item == null) { v_nulls = v_nulls + 1; }
-        else { v_present = v_present + 1; }
+    int64 nulls = 0;
+    int64 presentValue = 0;
+    for (string itemValue in Shared.setOwner) {
+        if (itemValue == "") { nulls = nulls + 1; }
+        else { presentValue = presentValue + 1; }
     }
-    print(v_nulls == 1 && v_present == 1);
-    int64 v_pairs = 0;
-    for (string? v_key, string? v_value in Shared.s_map) {
-        if (v_key == null && v_value == null) { v_pairs = v_pairs + 1; }
+    print(nulls == 1 && presentValue == 1);
+    int64 pairsValue = 0;
+    for (string keyValue, string valueData in Shared.map) {
+        if (keyValue == "" && valueData == "") { pairsValue = pairsValue + 1; }
     }
-    print(v_pairs == 1);
+    print(pairsValue == 1);
 
-    Map<string?, weak Item> s_weak = new Map<string?, weak Item>();
-    Map<string?, embed Item> s_owned = new Map<string?, embed Item>();
-    Item w_expired;
+    own Map<string, weak Item> weakOwner = new Map<string, weak Item>();
+    own Map<string, embed Item> ownedOwner = new Map<string, embed Item>();
+    weak Item expiredView;
     {
-        Item s_item = new Item("temporary");
-        Item w_item = s_item;
-        s_weak.insert(null, w_item);
-        s_weak.insert("weak:" + "key", w_item);
-        s_owned.insert(null, new Item("owned:" + "null"));
-        s_owned.insert("owned:" + "key", new Item("owned:" + "value"));
-        w_expired = s_weak[null];
-        print((s_owned[null]?.v_name ?? "") == "owned:null" && s_weak.containsKey(null));
+        own Item itemOwner = new Item("temporary");
+        weak Item itemView = &itemOwner;
+        weakOwner.insert("", itemView);
+        weakOwner.insert("weak:" + "key", itemView);
+        ownedOwner.insert("", new Item("owned:" + "null"));
+        ownedOwner.insert("owned:" + "key", new Item("owned:" + "value"));
+        expiredView = weakOwner[""];
+        print((ownedOwner[""]?.nameValue ?? "") == "owned:null" && weakOwner.containsKey(""));
     }
-    print(w_expired == null && s_weak.isEmpty() && s_owned.count() == 2);
-    Item w_owned = s_owned[null];
-    s_owned.replace(null, new Item("replacement"));
-    print(w_owned == null && (s_owned[null]?.v_name ?? "") == "replacement");
+    print(expiredView == null && weakOwner.isEmpty() && ownedOwner.count() == 2);
+    weak Item ownedView = &ownedOwner[""];
+    ownedOwner.replace("", new Item("replacement"));
+    print(ownedView == null && (ownedOwner[""]?.nameValue ?? "") == "replacement");
 }
+
+exception MissingKey {}

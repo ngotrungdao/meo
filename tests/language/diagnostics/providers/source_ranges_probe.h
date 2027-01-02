@@ -66,7 +66,7 @@ static int inspect_ranges(void *data, FILE *out, FILE *decls, FILE *symbols) {
     for (Function *fn = meo_context->functions; fn; fn = fn->next) {
         if (!strcmp(fn->name.text, "main")) {
             Statement *s = fn->body;
-            EXPECT_RANGE(s && selects(s->range, "string v_label = \x60" "first\n$" "{keep(42)}\x60;"));
+            EXPECT_RANGE(s && selects(s->range, "string labelValue = \x60" "first\n$" "{keep(42)}\x60;"));
             Expression *call = s->value->arguments;
             SourcePosition pos;
             EXPECT_RANGE(call && selects(call->range, "keep(42)") && selects(call->token.range, "keep"));
@@ -77,7 +77,7 @@ static int inspect_ranges(void *data, FILE *out, FILE *decls, FILE *symbols) {
         }
         if (fn->generic_instance && selects(fn->generic_instance->first_use, "keep")) {
             EXPECT_RANGE(selects(fn->name.range, "keep") && fn->body &&
-                         selects(fn->body->range, "return v_a;") &&
+                         selects(fn->body->range, "return aValue;") &&
                          fn->name.range.begin < fn->generic_instance->first_use.begin);
             ++specialized;
         }
@@ -88,9 +88,9 @@ static int inspect_ranges(void *data, FILE *out, FILE *decls, FILE *symbols) {
 }
 
 static int check_source_ranges(void) {
-    MeoSource input = {"ranges.meo", "\xef\xbb\xbf" "T keep<T : value>(T v_a) { return v_a; }\r\n"
-        "void main() {\n\tstring v_label = \x60" "first\n$" "{keep(42)}\x60; // end\r\n"
-        "int64 v_count = \"aa\".count(\"a\");\n}"};
+    MeoSource input = {"ranges.meo", "\xef\xbb\xbf" "T keep<T : value>(T aValue) { return aValue; }\r\n"
+        "void main() {\n\tstring labelValue = \x60" "first\n$" "{keep(42)}\x60; // end\r\n"
+        "int64 countValue = \"aa\".count(\"a\");\n}"};
     EXPECT_RANGE(compiler_with_context(positions, NULL) && clean());
     FILE *out = tmpfile(), *decls = tmpfile(), *symbols = tmpfile();
     int called = 0, ok = out && decls && symbols;

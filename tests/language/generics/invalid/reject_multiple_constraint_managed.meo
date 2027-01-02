@@ -1,2 +1,2 @@
-T copy<T : value & unmanaged>(T v_item) { return v_item; }
+T copy<T : value & unmanaged>(T itemValue) { return itemValue; }
 void main() { copy<string>("x"); }

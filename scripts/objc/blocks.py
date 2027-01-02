@@ -110,8 +110,8 @@ def render(row, name, header, meo, native):
     proto = f"MB_API void *{name}(int (*post)(void *, int64_t), void *context, void (*done)(void *))"
     stop = f"MB_API void {name}_stop(void *handle)"
     header.extend([proto + ";", stop + ";"])
-    meo.extend([f'extern "C" NativePtr {name}(c_callback_int64 v_post, NativePtr v_context, c_callback_done v_done);',
-                f'extern "C" void {name}_stop(NativePtr v_handle);'])
+    meo.extend([f'extern "C" NativePtr {name}(c_callback_int64 postValue, NativePtr contextValue, c_callback_done done);',
+                f'extern "C" void {name}_stop(NativePtr handleValue);'])
     mode = "MB_ONCE" if d["kind"] == "once" else "MB_MANY"
     native.extend(f"""{proto} {{
     if (!MB_THREAD() || mb_entered || !post || !context || !done || MB_FAIL(capture)) return NULL;

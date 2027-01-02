@@ -10,6 +10,8 @@ call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c par
 call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_exception->require_exception_field
 call compiler/src/frontend/parser_external.c compiler/src/sema/sema_validation.c parser_external->require_nonopaque_array
 include driver/debug/debug_view.c compiler/src/debug/scalar_facts.h
+include driver/debug/debug_evaluate.c compiler/src/debug/scalar_facts.h
+include driver/debug/debug_evaluate.c compiler/src/debug/task_layout.h
 call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_class_body->require_static_constructor
 call compiler/src/frontend/parser_generics.c compiler/src/sema/sema_classes.c validate_deferred_class_fields->require_class_field_storage
 call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_capabilities.c parser_statement->require_nontransfer
@@ -161,12 +163,10 @@ call compiler/src/frontend/parser_names.c compiler/src/core/compiler_modules.c r
 call compiler/src/frontend/parser_names.c compiler/src/types/sema_types.c reserved_name->type_of
 call compiler/src/frontend/parser_statements.c compiler/src/core/compiler_modules.c parse_object_local->ready_owner
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_iteration_binding->intern_struct
-call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_iteration_binding->nullable_type
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_object_local->intern_struct
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_object_local->struct_for_type
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parse_try->intern_struct
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_binding->intern_struct
-call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_binding->nullable_type
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_binding->struct_for_type
 call compiler/src/frontend/parser_statements.c compiler/src/types/sema_types.c parser_statement->struct_for_type
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c parse_object_type->ready_owner
@@ -177,20 +177,15 @@ call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c r
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->runtime_type_named
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->selective_module
 call compiler/src/frontend/parser_types.c compiler/src/core/compiler_modules.c reference_name->token_module
-call compiler/src/frontend/parser_types.c compiler/src/symbols/sema_lookup.c parser_nullable_named_struct->find_class
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c endpoint_type->intern_struct
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parse_object_type->intern_map_type
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parse_object_type->reference_list_type
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_current_type->find_struct
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_current_type->type_of
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c skip_type->type_of
-call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_nullable_named_struct->intern_struct
-call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_nullable_named_struct->nullable_type
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->base_value_type
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->intern_struct
-call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->nullable_type
 call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->struct_for_type
-call compiler/src/frontend/parser_types.c compiler/src/types/sema_types.c parser_type->type_name
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->check_generic_reference
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->value_type_candidate
 call compiler/src/frontend/parser_types.c compiler/src/sema/sema_capabilities.c parser_type_list->reject_owner_argument
@@ -393,7 +388,7 @@ context compiler/src/core/compiler_modules.c select_module_sources->modules
 context compiler/src/core/compiler_modules.c select_module_sources->package_context
 context compiler/src/core/compiler_modules.c token_module->entry_module
 context compiler/src/frontend/lexer.c advance->line
-context compiler/src/sema/sema_flow.c require_received->current_flow
+context compiler/src/sema/sema_flow.c receive_member_available->current_flow
 context compiler/src/source/source.c source_register->sources
 context compiler/src/frontend/parser.c parser_declarations->classes
 context compiler/src/frontend/parser.c parser_declarations->functions

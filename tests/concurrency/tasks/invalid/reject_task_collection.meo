@@ -1,2 +1,2 @@
-class Result { List<string> e_names; }
-void main() { Task<Result> s_work = async { return null; }; }
+class Result { embed List<string> names; }
+void main() { own Task<Result> workOwner = async { return null; }; }

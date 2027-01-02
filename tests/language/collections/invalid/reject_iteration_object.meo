@@ -1,1 +1,1 @@
-class Box {} void main() { Box s_box = new Box(); for (Box w_item in s_box) {} }
+class Box {} void main() { own Box boxOwner = new Box(); for (weak Box itemView in boxOwner) {} }

@@ -1,38 +1,40 @@
 import std.console { print }; class Note {
-    int64 v_number;
-    constructor(int64 v_number) { this.v_number = v_number; }
+    int64 numberValue;
+    constructor(int64 numberValue) { this.numberValue = numberValue; }
 }
 class Other {
-    int64 v_number;
-    constructor(int64 v_number) { this.v_number = v_number + 1; }
+    int64 numberValue;
+    constructor(int64 numberValue) { this.numberValue = numberValue + 1; }
 }
 class Owner<T : object> {
-    T e_item;
-    int64 v_number;
-    constructor(int64 v_number) {
-        this.v_number = v_number;
-        this.e_item = new T(v_number);
+    embed T itemChild;
+    int64 numberValue;
+    constructor(int64 numberValue) {
+        this.numberValue = numberValue;
+        this.itemChild = new T(numberValue);
     }
-    int64 read() { return this?.e_item?.v_number ?? -1; }
+    int64 read() { return this?.itemChild?.numberValue ?? -1; }
 }
 
-int64 late<T : object>(T w_source) {
-    Owner<T> s_owner = new Owner<T>(19);
-    return s_owner.read();
+int64 late<T : object>(weak T sourceView) {
+    own Owner<T> ownerData = new Owner<T>(19);
+    return ownerData.read();
 }
 
 void main() {
-    Note w_leaf;
-    Owner<Note> w_inner;
+    weak Note leafView;
+    weak Owner<Note> innerView;
     {
-        Owner<Owner<Note>> s_outer = new Owner<Owner<Note>>(42);
-        w_inner = s_outer.e_item;
-        w_leaf = w_inner?.e_item;
-        print(w_inner?.read() == 42);
-        print(w_leaf?.v_number == 42);
+        own Owner<Owner<Note>> outerOwner = new Owner<Owner<Note>>(42);
+        innerView = &outerOwner.itemChild;
+        leafView = innerView?.itemChild;
+        print((innerView?.read() ?? throw MissingResult()) == 42);
+        print((leafView?.numberValue ?? throw MissingResult()) == 42);
     }
-    print(w_inner == null);
-    print(w_leaf == null);
-    Other w_other;
-    print(late(w_other) == 20);
+    print(innerView == null);
+    print(leafView == null);
+    weak Other otherView;
+    print(late(otherView) == 20);
 }
+
+exception MissingResult {}

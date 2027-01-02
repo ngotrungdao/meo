@@ -4,96 +4,96 @@ alias Fetch = weak Counter Function(int64);
 alias Label = string Function(string);
 alias Action = void Function(int64);
 class Counter {
-    static int64 v_calls;
-    int64 v_total;
-    int64 add(int64 v_n) { return (this?.v_total ?? 0) + v_n; }
-    weak Counter fetch(int64 v_arg) { return this; }
-    string echo(string v_s) { return v_s; }
-    void touch(int64 v_n) { this?.v_total = v_n; }
+    static int64 callsValue;
+    int64 total;
+    int64 add(int64 nValue) { return (this?.total ?? 0) + nValue; }
+    weak Counter fetch(int64 argValue) { return this; }
+    string echo(string s) { return s; }
+    void touch(int64 nValue) { this?.total = nValue; }
 }
-class Box { Counter e_child; }
+class Box { embed Counter childData = new Counter(); }
 int64 tick() {
-    Counter.v_calls = Counter.v_calls + 1;
-    return Counter.v_calls;
+    Counter.callsValue = Counter.callsValue + 1;
+    return Counter.callsValue;
 }
-string drop(Box w_box) {
-    w_box?.e_child = null;
+string drop(weak Box boxView) {
+    boxView?.childData = new Counter();
     return "staged " + tick().toString();
 }
-int64 pick(int64 v_x) { return v_x + 10; }
-T pick<T : value>(T v_x) { return v_x; }
-int64 order({int64 v_a, int64 v_b}) { return v_a * 10 + v_b; }
-weak Counter identity(Counter w_input) { return w_input; }
-weak Counter select(Counter w_input, bool v_outer) {
-    Counter s_other = new Counter();
-    Counter w_result = s_other;
-    if (v_outer) { w_result = w_input; }
-    return w_result;
+int64 pick(int64 xValue) { return xValue + 10; }
+T pick<T : value>(T xValue) { return xValue; }
+int64 order({int64 aValue, int64 bValue}) { return aValue * 10 + bValue; }
+weak Counter identity(weak Counter inputView) { return inputView; }
+weak Counter select(weak Counter inputView, bool outerValue) {
+    own Counter otherOwner = new Counter();
+    weak Counter resultView = &otherOwner;
+    if (outerValue) { resultView = inputView; }
+    return resultView;
 }
-Unary bind(Counter w_counter) { return w_counter?.add; }
-Unary choose(Counter w_counter, bool v_external) {
-    Counter s_local = new Counter();
-    Unary v_choice = s_local.add;
-    if (v_external) { v_choice = w_counter?.add; }
-    return v_choice;
+Unary bind(weak Counter counterView) { return counterView?.add; }
+Unary choose(weak Counter counterView, bool externalValue) {
+    own Counter local = new Counter();
+    Unary choiceValue = local.add;
+    if (externalValue) { choiceValue = counterView?.add; }
+    return choiceValue;
 }
 
-weak Box forward(Box w_input) { return w_input; }
-weak Counter child(Box w_input) {
-    return (forward(w_input) as Box)?.e_child;
+weak Box forward(weak Box inputView) { return inputView; }
+weak Counter child(weak Box inputView) {
+    return (forward(inputView) as Box)?.childData;
 }
 class Other {}
 void checkOrigin() {
-    Box s_owner = new Box();
-    s_owner.e_child = new Counter();
-    Box w_input = s_owner;
-    Counter w_child = child(w_input);
-    print(w_child != null);
-    s_owner.e_child = null;
-    print(w_child == null);
-    Other w_missing = forward(w_input) as? Other;
-    print(w_missing == null);
-    try { Other w_wrong = forward(w_input) as Other; }
-    catch (InvalidCastException v_error) { print("mismatch"); }
+    own Box ownerData = new Box();
+    ownerData.childData = new Counter();
+    weak Box inputView = &ownerData;
+    weak Counter childView = child(inputView);
+    print(childView != null);
+    ownerData.childData = new Counter();
+    print(childView == null);
+    weak Other missingView = forward(inputView) as? Other;
+    print(missingView == null);
+    try { weak Other wrongView = forward(inputView) as Other; }
+    catch (InvalidCastException errorValue) { print("mismatch"); }
 }
 
 void main() {
     checkOrigin();
-    Unary w_absent;
-    print(w_absent?.(tick()) ?? -1);
-    Box s_box = new Box();
-    Box w_ref_box = s_box;
-    s_box.e_child = new Counter();
-    Counter w_child = s_box.e_child;
-    Counter w_reply = select(w_child, true);
-    Unary v_add = bind(identity(w_reply));
-    Unary v_choice = choose(w_child, true);
-    Fetch v_fetch = w_child?.fetch;
-    Counter w_ok = v_fetch?.(0);
-    if (w_ok == null) { print("missing receiver"); }
-    Action v_touch = w_child?.touch;
-    Label v_echo = w_child?.echo;
-    v_touch?.(tick());
-    print(v_choice?.(2) ?? -1);
-    print(v_add?.(tick()) ?? -1);
-    print(v_echo?.("live" + "!") ?? "missing");
-    print(v_echo?.(drop(w_ref_box)) ?? "gone");
-    v_touch?.(tick());
-    Counter w_gone = v_fetch?.(tick());
-    if (w_gone != null) { print("unexpected result"); }
-    print(v_add?.(tick()) ?? -2);
-    print(Counter.v_calls);
-    v_touch(tick());
-    print(Counter.v_calls);
-    print(order(v_b = tick(), v_a = tick()));
+    weak Unary absentView;
+    print(absentView?.(tick()) ?? -1);
+    own Box boxOwner = new Box();
+    weak Box ref_box = &boxOwner;
+    boxOwner.childData = new Counter();
+    weak Counter childView = &boxOwner.childData;
+    weak Counter replyView = select(childView, true);
+    Unary addValue = bind(identity(replyView));
+    Unary choiceValue = choose(childView, true);
+    Fetch fetchValue = childView?.fetch;
+    weak Counter okView = fetchValue?.(0);
+    if (okView == null) { print("missing receiver"); }
+    Action touchValue = childView?.touch;
+    Label echoValue = childView?.echo;
+    touchValue?.(tick());
+    print(choiceValue?.(2) ?? -1);
+    print(addValue?.(tick()) ?? -1);
+    print(echoValue?.("live" + "!") ?? "missing");
+    print(echoValue?.(drop(ref_box)) ?? "gone");
+    touchValue?.(tick());
+    weak Counter goneView = fetchValue?.(tick());
+    if (goneView != null) { print("unexpected result"); }
+    print(addValue?.(tick()) ?? -2);
+    print(Counter.callsValue);
+    touchValue(tick());
+    print(Counter.callsValue);
+    print(order(bValue = tick(), aValue = tick()));
     print(pick(7));
     print(pick<int64>(7));
-    int64 v_seed = 9;
-    Unary s_fn = (int64 v_n) {
-        int64 v_local = v_seed;
-        v_local = v_local + v_n;
-        return v_local;
+    int64 seedValue = 9;
+    own Unary fnOwner = (int64 nValue) {
+        int64 localValue = seedValue;
+        localValue = localValue + nValue;
+        return localValue;
     };
-    print(s_fn(1));
-    print(s_fn(1));
+    print(fnOwner(1));
+    print(fnOwner(1));
 }

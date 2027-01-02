@@ -1,19 +1,19 @@
-import std.console { print }; exception Failure { string v_message; }
+import std.console { print }; exception Failure { string message; }
 
 interface Worker {
-    void run<T : value>(T v_item);
+    void run<T : value>(T itemValue);
 }
 
 class FailingWorker implements Worker {
-    void run<T : value>(T v_item) { throw Failure(`failed:${v_item}`); }
+    void run<T : value>(T itemValue) { throw Failure(`failed:${itemValue}`); }
 }
 
 void main() {
-    FailingWorker s_worker = new FailingWorker();
-    Worker w_worker = s_worker;
+    own FailingWorker workerOwner = new FailingWorker();
+    weak Worker worker = &workerOwner;
     try {
-        w_worker?.run(`item:${7}`);
-    } catch (Failure v_error) {
-        print(v_error.v_message);
+        worker?.run(`item:${7}`);
+    } catch (Failure errorValue) {
+        print(errorValue.message);
     }
 }

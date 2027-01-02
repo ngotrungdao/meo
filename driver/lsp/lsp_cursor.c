@@ -326,7 +326,7 @@ static char *probe_text(Cursor *c, MeoCursorQuery *q, int truncate) {
     if (receiver < head || head > c->start) { free(out); return NULL; }
     memcpy(out, c->text, head);
     if (s[receiver] == '#' || s[receiver] == '(') {
-        strcpy(out+head, "int64 v_meoProbe = ");
+        strcpy(out+head, "int64 meoProbe = ");
         head += strlen(out+head);
     }
     memcpy(out+head, c->text+receiver, c->start-receiver);

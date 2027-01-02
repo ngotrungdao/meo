@@ -1,8 +1,8 @@
 import std.console { print };
-bool contains_key<T : hashable>(T v_key) {
-    Set<T> s_keys = new Set<T>();
-    s_keys.add(v_key);
-    return s_keys.contains(v_key);
+bool contains_key<T : hashable>(T key) {
+    own Set<T> keys = new Set<T>();
+    keys.add(key);
+    return keys.contains(key);
 }
 
 void main() {

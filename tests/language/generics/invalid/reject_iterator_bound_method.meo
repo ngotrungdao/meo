@@ -1,2 +1,2 @@
-class Tools { static void inspect<S : object>(S w_source) {} }
-void main() { List<int64> s_list = new List<int64>(); Tools.inspect<List<int64>>(s_list); }
+class Tools { static void inspect<S : object>(weak S sourceView) {} }
+void main() { own List<int64> listOwner = new List<int64>(); Tools.inspect<List<int64>>(listOwner); }

@@ -12,115 +12,117 @@ exception Failed {}
 void bad() { throw Failed(); }
 
 void words() {
-    List<string> s_parts = new List<string>();
-    List<string> w_parts = s_parts;
-    s_parts.add("prefix");
-    text.split("🦊界界é界", "界", w_parts, 4, 30);
-    if (s_parts.count() != 5 || s_parts[1] != "🦊" || s_parts[2] != "" ||
-        s_parts[3] != "é" || s_parts[4] != "") { throw Failed(); }
-    try { text.split("x:y", ":", w_parts, 1, 4); throw Failed(); }
-    catch (text.TextError v_limit) {}
-    testing.equal(5, s_parts.count());
-    text.Tokens s_words = new text.Tokens(" a　b\tc ", text.SplitMode.Words, "", 3, 32);
-    text.Tokens s_once = new text.Tokens("q=r=s", text.SplitMode.Once, "=", 2, 5);
-    text.Tokens s_lines = new text.Tokens("a\r\n\nb\r", text.SplitMode.Lines, "", 3, 8);
-    testing.equalText("r=s", s_once.at(1));
-    testing.equalText("b", s_words.at(1));
-    testing.equal(3, s_lines.count());
-    testing.equalText("", s_lines.at(1));
+    own List<string> parts = new List<string>();
+    weak List<string> partsView = &parts;
+    parts.add("prefix");
+    text.split("🦊界界é界", "界", partsView, 4, 30);
+    if (parts.count() != 5 || parts[1] != "🦊" || parts[2] != "" ||
+        parts[3] != "é" || parts[4] != "") { throw Failed(); }
+    try { text.split("x:y", ":", partsView, 1, 4); throw Failed(); }
+    catch (text.TextError limitValue) {}
+    testing.equal(5, parts.count());
+    own text.Tokens wordsOwner = new text.Tokens(" a　b\tc ", text.SplitMode.Words, "", 3, 32);
+    own text.Tokens once = new text.Tokens("q=r=s", text.SplitMode.Once, "=", 2, 5);
+    own text.Tokens linesOwner = new text.Tokens("a\r\n\nb\r", text.SplitMode.Lines, "", 3, 8);
+    testing.equalText("r=s", once.at(1));
+    testing.equalText("b", wordsOwner.at(1));
+    testing.equal(3, linesOwner.count());
+    testing.equalText("", linesOwner.at(1));
     testing.equalText("é\n\t\\\"", text.unescape(text.escape("é\n\t\\\"", 12), 12));
     testing.equalText("·猫··", format.align("猫", 4, "·", format.Alignment.Center, 9));
     testing.equalText("-8000000000000000", format.hex(-9223372036854775808));
     testing.equalText("2.12", format.fixed(2.125, 2));
     testing.equalText("-2.38", format.fixed(-2.375, 2));
     testing.equalText("1.0e+01", format.scientific(9.99, 1));
-    try { format.radix(1, 37); throw Failed(); } catch (format.FormatError v_radix) {}
+    try { format.radix(1, 37); throw Failed(); } catch (format.FormatError radixValue) {}
 }
 
 void documents() {
-    json.Writer s_writer = new json.Writer(256);
-    s_writer.beginObject(null);
-    s_writer.beginArray("a/b");
-    s_writer.writeInteger(null, -7);
-    s_writer.writeBool(null, true);
-    s_writer.writeString(null, "é");
-    s_writer.writeNull(null);
-    s_writer.writeFloat(null, 2.5);
-    s_writer.end();
-    s_writer.end();
-    json.Document s_doc = new json.Document(s_writer.snapshot(), 256, 10, 4);
-    json.Node w_values = s_doc.requireField(s_doc.root(), "a/b");
-    testing.equal(5, s_doc.count(w_values));
-    json.Node w_number = s_doc.at(w_values, 0);
-    testing.equal(-7, s_doc.integerAt(w_number));
-    testing.equalText("/a~1b/0", s_doc.path(w_number));
-    if (!s_doc.booleanAt(s_doc.at(w_values, 1))) { throw Failed(); }
-    testing.equalText("é", s_doc.stringAt(s_doc.at(w_values, 2)));
-    testing.near(2.5, s_doc.floatAt(s_doc.at(w_values, 4)), 0.0);
-    try { s_doc.requireField(s_doc.root(), "a~"); throw Failed(); }
-    catch (json.JsonError v_missing) { testing.equalText("missing /a~0", v_missing.v_reason); }
-    try { s_doc.integerAt(w_values); throw Failed(); }
-    catch (json.JsonError v_wrong) { testing.equalText("wrong type /a~1b", v_wrong.v_reason); }
-    json.Lines s_rows = new json.Lines(4, 1);
-    s_rows.feed(34);
-    s_rows.feed(195);
-    s_rows.feed(169);
-    s_rows.feed(34);
-    testing.equalText("\"é\"", s_rows.feed(10) ?? "");
-    s_rows.feed(49);
-    testing.equalText("1", s_rows.finish() ?? "");
-    if (s_doc.at(w_values, 3) == null || s_doc.at(w_values, 5) != null) { throw Failed(); }
-    json.Writer s_invalid = new json.Writer(32);
-    s_invalid.beginObject(null);
-    try { s_invalid.snapshot(); throw Failed(); } catch (json.JsonError v_incomplete) {}
-    s_invalid.writeNull("key");
-    s_invalid.writeNull("key");
-    s_invalid.end();
-    try { s_invalid.snapshot(); throw Failed(); } catch (json.JsonError v_duplicate) {}
-    toml.Writer s_duplicate = new toml.Writer(32);
-    s_duplicate.writeInteger("a", 1);
-    s_duplicate.writeInteger("a", 2);
-    try { s_duplicate.snapshot(); throw Failed(); } catch (toml.TomlError v_bad) {}
-    toml.Writer s_out = new toml.Writer(256);
-    s_out.writeString("label", "a\nb");
-    s_out.writeFloat("rate", 1.5);
-    s_out.writeBool("active", true);
-    s_out.writeInteger("n", 7);
-    s_out.writeCalendar("when", "2024-02-29T12:34:56.123456+05:30");
-    toml.Document s_cfg = new toml.Document(s_out.snapshot(), 256);
-    testing.near(1.5, s_cfg.floatAt("/rate"), 0.0);
-    testing.equalText("a\nb", s_cfg.stringAt("/label"));
-    toml.Calendar s_date = new toml.Calendar();
-    toml.Calendar w_date = s_date;
-    s_cfg.calendarAt("/when", w_date);
-    if (s_date.v_day != 29 || s_date.v_microseconds != 123456 || s_date.v_offsetMinutes != 330) { throw Failed(); }
+    own json.Writer writer = new json.Writer(256);
+    writer.beginObject();
+    writer.beginArray("a/b");
+    writer.writeInteger(-7);
+    writer.writeBool(true);
+    writer.writeString("é");
+    writer.writeNull();
+    writer.writeFloat(2.5);
+    writer.end();
+    writer.end();
+    own json.Document docOwner = new json.Document(writer.snapshot(), 256, 10, 4);
+    weak json.Node values = docOwner.requireField(docOwner.root(), "a/b");
+    testing.equal(5, docOwner.count(values));
+    weak json.Node numberView = docOwner.at(values, 0);
+    testing.equal(-7, docOwner.integerAt(numberView));
+    testing.equalText("/a~1b/0", docOwner.path(numberView));
+    if (!docOwner.booleanAt(docOwner.at(values, 1))) { throw Failed(); }
+    testing.equalText("é", docOwner.stringAt(docOwner.at(values, 2)));
+    testing.near(2.5, docOwner.floatAt(docOwner.at(values, 4)), 0.0);
+    try { docOwner.requireField(docOwner.root(), "a~"); throw Failed(); }
+    catch (json.JsonError missingValue) { testing.equalText("missing /a~0", missingValue.reasonValue); }
+    try { docOwner.integerAt(values); throw Failed(); }
+    catch (json.JsonError wrongValue) { testing.equalText("wrong type /a~1b", wrongValue.reasonValue); }
+    own json.Lines rowsOwner = new json.Lines(4, 1);
+    rowsOwner.feed(34);
+    rowsOwner.feed(195);
+    rowsOwner.feed(169);
+    rowsOwner.feed(34);
+    testing.check(rowsOwner.feed(10), "complete line");
+    testing.equalText("\"é\"", rowsOwner.line());
+    rowsOwner.feed(49);
+    testing.check(rowsOwner.finish(), "complete line");
+    testing.equalText("1", rowsOwner.line());
+    if (docOwner.at(values, 3) == null || docOwner.at(values, 5) != null) { throw Failed(); }
+    own json.Writer invalidOwner = new json.Writer(32);
+    invalidOwner.beginObject();
+    try { invalidOwner.snapshot(); throw Failed(); } catch (json.JsonError incomplete) {}
+    invalidOwner.writeNull("key");
+    invalidOwner.writeNull("key");
+    invalidOwner.end();
+    try { invalidOwner.snapshot(); throw Failed(); } catch (json.JsonError duplicateValue) {}
+    own toml.Writer duplicate = new toml.Writer(32);
+    duplicate.writeInteger("a", 1);
+    duplicate.writeInteger("a", 2);
+    try { duplicate.snapshot(); throw Failed(); } catch (toml.TomlError badValue) {}
+    own toml.Writer outOwner = new toml.Writer(256);
+    outOwner.writeString("label", "a\nb");
+    outOwner.writeFloat("rate", 1.5);
+    outOwner.writeBool("active", true);
+    outOwner.writeInteger("n", 7);
+    outOwner.writeCalendar("when", "2024-02-29T12:34:56.123456+05:30");
+    own toml.Document cfg = new toml.Document(outOwner.snapshot(), 256);
+    testing.near(1.5, cfg.floatAt("/rate"), 0.0);
+    testing.equalText("a\nb", cfg.stringAt("/label"));
+    own toml.Calendar date = new toml.Calendar();
+    weak toml.Calendar dateView = &date;
+    cfg.calendarAt("/when", dateView);
+    if (date.dayValue != 29 || date.microseconds != 123456 || date.offsetMinutes != 330) { throw Failed(); }
 }
 
 void options() {
-    cli.Parser s_parser = new cli.Parser("demo");
-    s_parser.command("build");
-    s_parser.option("input", "i", true, true, null);
-    s_parser.option("mode", "", false, false, "fast");
-    s_parser.flag("verbose", "v");
-    List<string> s_args = new List<string>();
-    List<string> w_args = s_args;
-    s_args.add("build");
-    s_args.add("--input=a");
-    s_args.add("-i");
-    s_args.add("b");
-    s_args.add("-v");
-    s_args.add("--");
-    s_args.add("--help");
-    s_parser.parseArgs(w_args);
-    testing.equalText("build", s_parser.selected());
-    testing.equalText("b", s_parser.value("input", 1) ?? "");
-    testing.equalText("fast", s_parser.value("mode", 0) ?? "");
-    testing.equal(1, s_parser.count("verbose"));
-    testing.equalText("--help", s_parser.argument(0));
-    testing.check(s_parser.help().contains("--input"), "help");
+    own cli.Parser parser = new cli.Parser("demo");
+    parser.command("build");
+    parser.option("input", "i", true, true);
+    parser.optionDefault("mode", "", false, false, "fast");
+    parser.flag("verbose", "v");
+    own List<string> argsOwner = new List<string>();
+    weak List<string> argsView = &argsOwner;
+    argsOwner.add("build");
+    argsOwner.add("--input=a");
+    argsOwner.add("-i");
+    argsOwner.add("b");
+    argsOwner.add("-v");
+    argsOwner.add("--");
+    argsOwner.add("--help");
+    parser.parseArgs(argsView);
+    testing.equalText("build", parser.selected());
+    testing.equalText("b", parser.valueOr("input", 1, ""));
+    testing.equalText("fast", parser.valueOr("mode", 0, ""));
+    testing.equal(1, parser.count("verbose"));
+    testing.equalText("--help", parser.argument(0));
+    testing.check(parser.help().contains("--input"), "help");
     testing.expectThrows(bad);
-    log.Logger s_logger = new log.Logger(log.Level.Error, log.Destination.Output, "", 512);
-    s_logger.write(log.Level.Debug, "filtered", null);
+    own log.Logger logger = new log.Logger(log.Level.Error, log.Destination.Output, "", 512);
+    logger.write(log.Level.Debug, "filtered", null);
 }
 
 void main() {

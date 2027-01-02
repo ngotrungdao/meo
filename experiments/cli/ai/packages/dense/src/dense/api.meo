@@ -2,56 +2,56 @@ module dense;
 import std.filesystem;
 import std.text;
 
-public exception ShapeError { string v_reason; }
+public exception ShapeError { string reasonValue; }
 // The input order matches the nine scalars accepted by genann.
 public class Network {
-    final float64 v_biasX;
-    final float64 v_xx;
-    final float64 v_xy;
-    final float64 v_biasY;
-    final float64 v_yx;
-    final float64 v_yy;
-    final float64 v_offset;
-    final float64 v_outX;
-    final float64 v_outY;
+    final float64 biasX;
+    final float64 xx;
+    final float64 xy;
+    final float64 biasY;
+    final float64 yx;
+    final float64 yy;
+    final float64 offsetValue;
+    final float64 outX;
+    final float64 outY;
 
-    constructor(List<float64> w_data) {
-        if (w_data?.count() != 9) { throw ShapeError("shape"); }
-        this.v_biasX = w_data?.[0] ?? throw ShapeError("expired");
-        this.v_xx = w_data?.[1] ?? throw ShapeError("expired");
-        this.v_xy = w_data?.[2] ?? throw ShapeError("expired");
-        this.v_biasY = w_data?.[3] ?? throw ShapeError("expired");
-        this.v_yx = w_data?.[4] ?? throw ShapeError("expired");
-        this.v_yy = w_data?.[5] ?? throw ShapeError("expired");
-        this.v_offset = w_data?.[6] ?? throw ShapeError("expired");
-        this.v_outX = w_data?.[7] ?? throw ShapeError("expired");
-        this.v_outY = w_data?.[8] ?? throw ShapeError("expired");
+    constructor(weak List<float64> dataView) {
+        if (dataView?.count() != 9) { throw ShapeError("shape"); }
+        this.biasX = dataView?.[0] ?? throw ShapeError("expired");
+        this.xx = dataView?.[1] ?? throw ShapeError("expired");
+        this.xy = dataView?.[2] ?? throw ShapeError("expired");
+        this.biasY = dataView?.[3] ?? throw ShapeError("expired");
+        this.yx = dataView?.[4] ?? throw ShapeError("expired");
+        this.yy = dataView?.[5] ?? throw ShapeError("expired");
+        this.offsetValue = dataView?.[6] ?? throw ShapeError("expired");
+        this.outX = dataView?.[7] ?? throw ShapeError("expired");
+        this.outY = dataView?.[8] ?? throw ShapeError("expired");
     }
 
-    float64 predict(float64 v_x, float64 v_y) {
-        float64 v_a = relu((this?.v_biasX ?? throw ShapeError("expired")) +
-            (this?.v_xx ?? throw ShapeError("expired")) * v_x + (this?.v_xy ?? throw ShapeError("expired")) * v_y);
-        float64 v_b = relu((this?.v_biasY ?? throw ShapeError("expired")) +
-            (this?.v_yx ?? throw ShapeError("expired")) * v_x + (this?.v_yy ?? throw ShapeError("expired")) * v_y);
-        return (this?.v_offset ?? throw ShapeError("expired")) +
-            (this?.v_outX ?? throw ShapeError("expired")) * v_a + (this?.v_outY ?? throw ShapeError("expired")) * v_b;
-    }
-}
-
-public void load(string v_path, List<float64> w_values) {
-    string v_data = filesystem.readText(v_path, 1024).trimSuffix("\n").trimSuffix("\r");
-    text.Tokens s_tokens = new text.Tokens(v_data, text.SplitMode.Delimiter, ",", 16, 1024);
-    if (s_tokens.count() != 9) { throw ShapeError("expected 9 weights"); }
-    if (w_values?.count() != 0) { throw ShapeError("expected empty list"); }
-    int64 v_i = 0;
-    while (v_i < 9) {
-        float64 v_number = s_tokens.at(v_i).tryParseFloat64() ?? throw ShapeError("invalid weight");
-        if (v_number < -10000.0 || v_number > 10000.0) { throw ShapeError("weight out of range"); }
-        w_values?.add(v_number);
-        v_i = v_i + 1;
+    float64 predict(float64 xValue, float64 yValue) {
+        float64 aValue = relu((this?.biasX ?? throw ShapeError("expired")) +
+            (this?.xx ?? throw ShapeError("expired")) * xValue + (this?.xy ?? throw ShapeError("expired")) * yValue);
+        float64 bValue = relu((this?.biasY ?? throw ShapeError("expired")) +
+            (this?.yx ?? throw ShapeError("expired")) * xValue + (this?.yy ?? throw ShapeError("expired")) * yValue);
+        return (this?.offsetValue ?? throw ShapeError("expired")) +
+            (this?.outX ?? throw ShapeError("expired")) * aValue + (this?.outY ?? throw ShapeError("expired")) * bValue;
     }
 }
-float64 relu(float64 v_x) {
-    if (v_x < 0.0) { return 0.0; }
-    return v_x;
+
+public void load(string pathValue, weak List<float64> values) {
+    string dataValue = filesystem.readText(pathValue, 1024).trimSuffix("\n").trimSuffix("\r");
+    own text.Tokens tokensOwner = new text.Tokens(dataValue, text.SplitMode.Delimiter, ",", 16, 1024);
+    if (tokensOwner.count() != 9) { throw ShapeError("expected 9 weights"); }
+    if (values?.count() != 0) { throw ShapeError("expected empty list"); }
+    int64 iValue = 0;
+    while (iValue < 9) {
+        float64 numberValue = tokensOwner.at(iValue).tryParseFloat64() ?? throw ShapeError("invalid weight");
+        if (numberValue < -10000.0 || numberValue > 10000.0) { throw ShapeError("weight out of range"); }
+        values?.add(numberValue);
+        iValue = iValue + 1;
+    }
+}
+float64 relu(float64 xValue) {
+    if (xValue < 0.0) { return 0.0; }
+    return xValue;
 }

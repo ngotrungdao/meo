@@ -1,31 +1,30 @@
 import std.console { print };
 class ConChó {
-    string _v_tên;
-    int64 _v_tuổi;
+    string _tên;
+    int64 _tuổi;
 
-    constructor(string v_tên, int64 v_tuổi) {
-        this._v_tên = v_tên;
-        this._v_tuổi = v_tuổi;
+    constructor(string tên, int64 tuổi) {
+        this._tên = tên;
+        this._tuổi = tuổi;
     }
 
     string mô_tả() {
-        return `${this?._v_tên}, ${this?._v_tuổi} tuổi`;
+        return `${this?._tên ?? "expired"}, ${this?._tuổi ?? 0} tuổi`;
     }
 }
 
 class Nhà {
-    ConChó e_chó;
+    embed ConChó chó = new ConChó("Vàng", 2);
 }
 
 void main() {
-    ConChó s_chó = new ConChó("Mực", 3);
-    print(s_chó.mô_tả());
+    own ConChó chóOwner = new ConChó("Mực", 3);
+    print(chóOwner.mô_tả());
 
-    Nhà s_nhà = new Nhà();
-    s_nhà.e_chó = new ConChó("Vàng", 2);
-    print(s_nhà.e_chó?.mô_tả());
+    own Nhà nhà = new Nhà();
+    print(nhà.chó?.mô_tả() ?? "expired");
 
-    List<embed ConChó> s_đàn = new List<embed ConChó>();
-    s_đàn.add(new ConChó("Đốm", 1));
-    print(s_đàn[0]?.mô_tả());
+    own List<embed ConChó> đàn = new List<embed ConChó>();
+    đàn.add(new ConChó("Đốm", 1));
+    print(đàn[0]?.mô_tả() ?? "expired");
 }

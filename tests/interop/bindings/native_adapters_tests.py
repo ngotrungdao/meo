@@ -53,15 +53,15 @@ def events(compiler, root, env):
     api = """
 public int64 key_code() {
     unsafe {
-        int64 v_releases = sample_releases();
-        NativeResource s_queue = new NativeResource(sample_open(4), sample_close);
-        if (!s_queue.isOpen()) { return -1; }
-        EventSample v_key = sample_poll(s_queue);
-        s_queue.close();
-        if (sample_live() != 0 || sample_releases() != v_releases + 1 || v_key.v_kind != 1) {
+        int64 releases = sample_releases();
+        own NativeResource queue = new NativeResource(sample_open(4), sample_close);
+        if (!queue.isOpen()) { return -1; }
+        EventSample keyValue = sample_poll(queue);
+        queue.close();
+        if (sample_live() != 0 || sample_releases() != releases + 1 || keyValue.kindValue != 1) {
             return -1;
         }
-        return v_key.v_first;
+        return keyValue.firstValue;
     }
 }
 """
@@ -140,7 +140,7 @@ def cpp(compiler, root, env):
         cwd=app, env=env)
     put(app / "src/cppapp/main.meo", """module cppapp;
 import std.console { print };
-extern "C" c_int bridge_call(c_int v_mode);
+extern "C" c_int bridge_call(c_int modeValue);
 extern "C" c_int bridge_live();
 void main() {
     unsafe {

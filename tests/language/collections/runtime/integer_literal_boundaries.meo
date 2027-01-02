@@ -1,23 +1,23 @@
 import std.console { print };
 class Minimum {
-    int64 v_value;
-    constructor(int64 v_value) {
-        this.v_value = v_value;
+    int64 valueData;
+    constructor(int64 valueData) {
+        this.valueData = valueData;
     }
 }
 
-T identity<T : value>(T v_value) { return v_value; }
-int64? optional(int64? v_value) { return v_value; }
+T identity<T : value>(T valueData) { return valueData; }
+int64 optional(int64 valueData) { return valueData; }
 
 void main() {
-    int64 v_min = -0009223372036854775808;
-    print(v_min == -9223372036854775808);
-    print((optional(-09223372036854775808) ?? 0) == v_min);
-    Minimum s_min = new Minimum(-00009223372036854775808);
-    print(s_min.v_value == v_min);
-    print(identity<int64>(-0009223372036854775808) == v_min);
-    print(-0009223372036854775807 == v_min + 1);
+    int64 min = -0009223372036854775808;
+    print(min == -9223372036854775808);
+    print((optional(-09223372036854775808)) == min);
+    own Minimum minOwner = new Minimum(-00009223372036854775808);
+    print(minOwner.valueData == min);
+    print(identity<int64>(-0009223372036854775808) == min);
+    print(-0009223372036854775807 == min + 1);
     print(-000000 == 0);
-    float64 v_float = -0009223372036854775808;
-    print(v_float == -9223372036854775808.0);
+    float64 floatValue = -0009223372036854775808;
+    print(floatValue == -9223372036854775808.0);
 }

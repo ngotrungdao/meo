@@ -8,15 +8,15 @@
 // stdout:
 import std.order;
 
-int64 compare(string v_a, string v_b) { return v_a.compare(v_b); }
+int64 compare(string aValue, string bValue) { return aValue.compare(bValue); }
 
 void main() {
-    List<string> s_names = new List<string>();
-    s_names.add("Zoe");
-    s_names.add("Ana");
-    List<string> w_names = s_names;
-    order.sort(w_names, compare);
-    int64 v_first = order.search(w_names, "Ana", compare);
+    own List<string> namesOwner = new List<string>();
+    namesOwner.add("Zoe");
+    namesOwner.add("Ana");
+    weak List<string> namesView = &namesOwner;
+    order.sort(namesView, compare);
+    int64 firstValue = order.search(namesView, "Ana", compare);
 }
 ```
 
@@ -51,9 +51,9 @@ scratch are additional. Use modest chunk sizes.
 - writeAll copies a complete source range or rolls back its append. readExact
   checks both ranges before touching the destination or consuming bytes.
   copyTo stages an exact bounded transfer before consuming the source.
-- readLine(false) waits for LF by returning null. It strips CR before LF and
+- `readLine(false)` returns `false` while waiting for LF. It strips CR before LF and
   consumes bytes only after successful decoding. Empty lines yield an empty
-  string. At EOF call readLine(true) until null. When the queue fills without
+  string. On success, retrieve the text with `readText()`. At EOF call `readLine(true)` until it returns `false`. When the queue fills without
   a delimiter, the next refill raises StreamError. Include room for delimiters.
 - readFile requests at most the smaller of free space and the requested
   chunk. Zero means EOF. Close the reader explicitly to observe close errors.

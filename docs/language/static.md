@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+> [Phase 48 migration](../language/nullable.md#phase-48-contract) — Require present value results at static initialization. Preserve one root per isolate and transactional initialization failure. The earlier examples below describe the Phase 47 baseline.
+
 Access a static member through its class using `.`. A static method has
 no instance receiver, cannot use `this` and does not dispatch virtually.
 Importing a module does not initialize a class.
@@ -14,10 +16,10 @@ specialization has its own static properties within that isolate.
 
 | Declaration | Rule |
 | --- | --- |
-| `static int64 v_count = 0;` | A mutable value may be reassigned. |
-| `static final int64 v_limit = 8;` | A final value needs an initializer and cannot be reassigned. |
-| `static Item w_last;` | A weak observer can expire. It never keeps the target alive. |
-| `static List<T> s_items = new List<T>();` | A fresh constructor creates a permanent root. Mutate the contents or create a weak view. |
+| `static int64 countValue = 0;` | A mutable value may be reassigned. |
+| `static final int64 limitValue = 8;` | A final value needs an initializer and cannot be reassigned. |
+| `static Item last;` | A weak observer can expire. It never keeps the target alive. |
+| `static List<T> items = new List<T>();` | A fresh constructor creates a permanent root. Mutate the contents or create a weak view. |
 
 An instance field cannot be a strong root. Static embedded roots and
 top-level strong globals are prohibited. Cleanup releases owned contents
@@ -29,12 +31,12 @@ argument instead of passing a static owner directly.
 module sample;
 import std.console { print };
 class Cache<T : value> {
-    static List<T> s_items = new List<T>();
+    static own List<T> items = new List<T>();
 }
 void main() {
-    Cache<int64>.s_items.add(7);
-    print(Cache<int64>.s_items.count());
-    print(Cache<string>.s_items.count());
+    Cache<int64>.items.add(7);
+    print(Cache<int64>.items.count());
+    print(Cache<string>.items.count());
 }
 ```
 
