@@ -2,7 +2,7 @@
 editors/vscode/** text eol=lf
 LICENSE text eol=lf
 tests/platform/linux/release_minimal_linux.sh text eol=lf
-docs/guides/redistribution.md text eol=lf
+meow/docs/guides/redistribution.md text eol=lf
 stdlib/regex/src/regex/unicode.meo text eol=lf
 third_party/tomlc17/LICENSE text eol=lf
 third_party/tomlc17/UPSTREAM text eol=lf
