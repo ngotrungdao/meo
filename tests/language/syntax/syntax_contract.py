@@ -85,4 +85,3 @@ if __name__ == "__main__":
     parser.add_argument("--compiler", type=Path, required=True)
     with tempfile.TemporaryDirectory(prefix="meo syntax ") as folder:
         verify(parser.parse_args().compiler.resolve(strict=True), Path(folder))
-

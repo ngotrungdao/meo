@@ -1,7 +1,7 @@
 # Phase 51 — Syntax consistency and rule ownership
 
-**Status** — All four design decisions approved. Implementation pending. This
-work order does not change the current handbook, compiler or development pin.
+**Status** — All four design decisions approved and implemented. See the
+[verification record](#verification-record) for host coverage.
 Follow the [rule hierarchy](../docs/language/principles.md#which-rule-governs)
 and extend [Phase 50](phase-50.md) enforcement.
 
@@ -211,3 +211,73 @@ python tests/stdlib/packages/installed_packages_tests.py --compiler dist/meo.exe
    owners and matching tool results. Update status and roadmap from evidence.
    Keep Meow separate. Refresh its development pin only through the existing
    qualified three-host process with rollback and cleanup.
+
+## Verification record
+
+The Phase 51 branch implements D1–D4. The original observations above
+describe the earlier grammar. Follow the [migration guide](../docs/guides/migration.md#phase-51-migration).
+The compiler, editor and fixtures were tested at `b71760e8`.
+The verification notes and combined pin are recorded separately from the
+host builds that produced those binaries.
+
+* The vocabulary header supplies reserved categories and punctuation widths
+  and precedence. `parser_names.c` consumes the word categories. Module and
+  project checks and LSP trial renames reuse name validation. Native C symbol
+  strings and generated C identifiers retain their separate contracts.
+* The shared `take` helper rejects a consumed comma before a closing
+  delimiter, including during lookahead and replay. The expression parser
+  checks cast token ranges and generic adjacency. A spacing hint requires
+  a scalar type and a call shape, preserving ambiguous comparisons.
+* The source identifier header serves both the lexer and safe debugger
+  paths. TextMate and VS Code word selection share a generator that reads
+  the same Unicode digit data. The editor never grants syntax acceptance.
+* Renamed colliding declarations, including generic `copy` helpers, the
+  package tool's file-copy helper, and the C export and alias fixtures.
+  Updated their consumers. Retained `new Type.copy(...)`, flags members,
+  and the public SQLite `value` fields. The import fixture now has a
+  separate rejection test. There were no stdlib source edits.
+* Structural negative controls check reserved vocabulary use, comma
+  bypasses, independent rename restrictions and debugger scanner drift.
+  The [quick project](../tests/language/syntax/syntax_contract.py) checks
+  output, rejected edits through check and build, rollback and repair.
+
+### Linux through WSL
+
+Built with `scripts/build.py --clang /usr/bin/clang` in an isolated LF
+checkout and used a candidate `MEOW_PIN`. Ran the checks listed above
+with host paths. Passed 49 quick groups, nine frontend analysis probes,
+772 rejection cases, 517 accepted and 1,378 rejected generic cases,
+final-value and allocation checks, installed stdlib, class copying, buffer
+borrows, runtime owners, native conversion and resource alias cleanup.
+A library created with `meo create lib opt` built and ran its migrated C
+consumer. UTF-8 streaming and the ownership factoring project passed.
+Meow bootstrapped and rebuilt from its verified cache. The shared package
+tool built successfully.
+
+LSP rename, navigation, cursor and presentation passed. LLDB evaluation,
+maps and source locations passed. The paused allocator ledger was unchanged.
+VS Code asset and command checks passed with a local Node 22.14.0 runtime.
+The example runner passed 49 stdout and six diagnostic cases, classified
+97 fragments and skipped 25 explicitly marked prerequisites.
+
+### Hosted qualification and shared pin
+
+[CI run 53261034313](https://github.com/ngotrungdao/meo/actions/runs/53261034313)
+passed all six quick and installed jobs. Windows x64, Linux x64 and
+experimental macOS arm64 built the compiler, package tool, binding author
+and Meow. The installed jobs exercised clean ZIPs with one PATH entry,
+project creation and execution, rollback, LSP including rename, bundled
+LLDB DAP and both installed VS Code hosts. The first macOS editor attempt
+timed out restoring text after formatting. A rerun of that job passed
+with the same binaries and unchanged Undo assertion. The cause of the
+intermittent failure remains unknown.
+
+Each host record was taken from its qualified ZIP. Verified the source
+fingerprint, seed identity, 147 compiler and stdlib file hashes per host
+and the recorded toolchain hashes. The combined pin rebuilt Meow in WSL
+from the extracted Linux compiler and again from its cache with one rollback.
+Use the matching bundled toolchain when bootstrapping from these seeds.
+
+Windows verification used clean hosted runners. The previously quarantined
+local candidate was never executed. No stress, live TCP or historical 10.10
+rerun was performed. No release was published.

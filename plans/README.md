@@ -4,8 +4,8 @@ Plans track implementation and review evidence. Use the
 [handbook](../docs/README.md) for approved behavior and the
 [roadmap](../docs/roadmap.md) for priorities.
 
-- [Phase 51 — Syntax consistency and rule ownership](phase-51.md) (design approved, implementation pending)
-- [Phase 50 — Single ownership of compiler rules](phase-50.md) (Linux and macOS checks recorded, shared pin pending)
+- [Phase 51 — Syntax consistency and rule ownership](phase-51.md) (implemented and verified on three hosts)
+- [Phase 50 — Single ownership of compiler rules](phase-50.md) (Linux and macOS checks recorded, superseded by the Phase 51 pin)
 - [Phase 49 — One owner for each compiler decision](phase-49.md) (development checkpoint verified, no language change)
   - [Compiler and tooling audit inventory](phase-49-audit.md)
 - [Phase 48 — Explicit absence and initialized children](phase-48.md) (development work order)

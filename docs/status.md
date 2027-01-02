@@ -2,13 +2,11 @@
 
 > **Status:** current · **Authority:** implementation status · **Owner:** project
 
-[Phase 50](../plans/phase-50.md#verification-record) has Linux and
-experimental macOS candidate results. Windows qualification remains open.
-
-[Phase 49](../plans/phase-49.md#verification-record) has a three-host
-development pin with stdlib 73. The Windows and Linux pins passed the
-offline runtime and debugger suites. The installed editor was checked on
-Windows. macOS arm64 has targeted development coverage.
+[Phase 51](../plans/phase-51.md#verification-record) updates the three-host
+development pin with stdlib 73. Windows x64, Linux x64 and experimental
+macOS arm64 passed the installed CLI, Meow, LSP, debugger and VS Code
+checks. See the [migration guide](guides/migration.md#phase-51-migration)
+before updating projects.
 
 Meo is an experimental systems language. Windows x64 is the primary
 verified host. WSL Linux x64 is tested separately. See the
