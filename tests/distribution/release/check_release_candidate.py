@@ -41,7 +41,7 @@ def clean_env(adapter):
 def single_path(root, work):
     """Use the platform command search from outside both checkout and install."""
     env = clean_env(None)
-    system = Path(env["SystemRoot"]) / "System32" if os.name == "nt" else None
+    system = Path(os.environ["SystemRoot"]) / "System32" if os.name == "nt" else None
     env["PATH"] = os.pathsep.join([str(root), str(system) if system else os.defpath])
     for name, option, marker in (
         ("meo", "--version", b"meo"),
