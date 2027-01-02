@@ -1,6 +1,6 @@
 # Phase 52 — Bit shifts, integer masks and octal literals
 
-**Status** — Implemented, qualification in progress.
+**Status** — Implemented and verified on Windows x64, Linux x64 and experimental macOS arm64.
 The [Phase 51 baseline](phase-51.md#verification-record) precedes this change.
 Apply the [rule hierarchy](../docs/language/principles.md#which-rule-governs).
 
@@ -267,3 +267,39 @@ The project, offline native adapters, allocation denial and recovery passed.
 All 15 installed package projects passed with revision 74. The handbook
 runner passed 49 output and six diagnostic examples, classified 97 excerpts,
 and skipped 25 examples requiring external prerequisites.
+
+### Final reruns with revision 74
+
+The typed-count regression covers `1 << (limit - 1)` and
+`1 << (1 + limit)` with a uint8 module final. Both paths use the count
+expression's own type hint. The Windows x64 and WSL Linux x64 source builds
+each passed all 50 quick groups with host-specific candidate pins, the 64
+left/count type combinations, allocation and fault checks, final-value
+regressions, Meow projects, cache recovery and debugger evaluation.
+Both hosts also passed 772 diagnostic rejections and the generic matrix
+(517 accepted, 1,378 rejected) during the phase. WSL repeated both suites
+after the typed-count fix.
+
+The Linux installed package suite used the downloaded toolchain for native
+inspection. All 15 package projects, the sanitized library regression,
+handbook examples, editor delegation and commands passed. WSL used the
+combined candidate pin to rebuild Meow from the Linux ZIP and then its
+isolated compiler cache. The bundled compiler passed the integer matrix,
+memory and LLDB evaluation tests again.
+
+### Three-host qualification
+
+[Actions run 53270085144](https://github.com/ngotrungdao/meo/actions/runs/53270085144)
+passed all six jobs for `60200592`. Windows x64, Linux x64 and experimental
+macOS arm64 passed quick tests, analysis probes and clean installation
+checks with the packaged compiler, package tool, binding author and Meow.
+Each installed job checked one PATH entry, rollback, native DAP and both
+VS Code extension hosts. The packaged VSIX matched the checkout.
+
+The [development pin](../meow/bootstrap/compiler-pin.json) combines the
+three archive records after verification of the source fingerprint,
+seed identities, 147 compiler and stdlib files per host, and the toolchain
+hashes. The earlier analysis probe failure was a stale precedence table.
+The final build also fixes count inference for expressions with typed
+module constants. No release was published. Stress, live TCP and the
+historical 10.10 rerun were excluded.

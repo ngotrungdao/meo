@@ -10,7 +10,8 @@ AI remains an ordinary CLI experiment, and Meow does not develop a game engine.
 
 | Area | Current state and next work |
 | --- | --- |
-| Phase 48 adoption | [Application and package migration](../plans/phase-48-adoption.md) uses the [stdlib 73 development pin](../bootstrap/compiler-pin.json) on Windows, Linux and experimental macOS. |
+| Phase 52 adoption | The [stdlib 74 development pin](../bootstrap/compiler-pin.json) uses the [qualified Phase 52 compilers](../../plans/phase-52.md#verification-record) for Windows x64, Linux x64 and experimental macOS arm64. |
+| Phase 48 adoption | [Application and package migration](../plans/phase-48-adoption.md) established the guarded-access contract with stdlib 73. |
 | Phase 47 adoption | The previous checkpoint covered the [receive and ownership checks](../../plans/phase-47.md#development-verification) on Windows x64, Linux x64 and experimental macOS arm64 with stdlib 72. Meow consumes compiler diagnostics through the original project sources. |
 | Phase 46 adoption | Meow and its packages use guarded observations and explicit direct element projections. That checkpoint covered stdlib 72 on Windows, Linux and experimental macOS. See the [host results](../../plans/phase-46.md#development-verification). |
 | Phase 45 adoption | [Meow](../plans/phase-45-adoption.md) and the shared package tool use explicit roles. Windows x64, Linux x64 through WSL and experimental macOS arm64 passed pinned rebuilds, recovery, LSP and debugger launch checks with stdlib 71. The [development pin](../bootstrap/compiler-pin.json) includes all three hosts. Extracted release bundles, device workflows and remaining editor checks are still open in the [language work order](../../plans/phase-45.md). |

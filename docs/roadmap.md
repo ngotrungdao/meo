@@ -15,10 +15,10 @@ records verification, exclusions and the original scope.
 
 ### Phase 52 — Bit shifts and octal literals
 
-The [Phase 52 audit and plan](../plans/phase-52.md) covers integer and flags
-operations, radix scanning, shared rule ownership and tool parity. The plan
-requires compile-time rejection of invalid constant shift counts even in
-unreachable code. Integer masks on all eight integer types are approved. Implementation is in progress.
+[Phase 52](../plans/phase-52.md#verification-record) implements
+[integer masks and shifts](language/operators.md) on all eight integer types
+and [octal literals](language/types.md). Invalid constant counts fail even
+in skipped branches. The three-host development pin uses stdlib 74.
 
 ### Phase 51 — Syntax consistency and rule ownership
 

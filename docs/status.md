@@ -2,15 +2,12 @@
 
 > **Status:** current · **Authority:** implementation status · **Owner:** project
 
-[Phase 52](../plans/phase-52.md) adds integer masks, shifts and octal
-literals in the source checkout. Host qualification is in progress.
-The existing development pin still targets Phase 51.
-
-[Phase 51](../plans/phase-51.md#verification-record) updates the three-host
-development pin with stdlib 73. Windows x64, Linux x64 and experimental
-macOS arm64 passed the installed CLI, Meow, LSP, debugger and VS Code
-checks. See the [migration guide](guides/migration.md#phase-51-migration)
-before updating projects.
+[Phase 52](../plans/phase-52.md#verification-record) adds fixed-width
+integer masks, shifts and octal literals. The development pin uses stdlib 74.
+Windows x64, Linux x64 and experimental macOS arm64 passed the installed
+CLI, Meow, LSP, debugger and VS Code checks. See the
+[Phase 51 migration guide](guides/migration.md#phase-51-migration)
+for earlier syntax changes.
 
 Meo is an experimental systems language. Windows x64 is the primary
 verified host. WSL Linux x64 is tested separately. See the
