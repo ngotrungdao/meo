@@ -28,6 +28,8 @@ void main() {
 
 Use `take(namesView)` to infer `string`, or supply `string` explicitly.
 
+Generic arguments follow the [comma rule](lexical.md#keywords-and-separators).
+
 ## Generic functions
 
 Callable signature aliases can declare constrained type parameters:

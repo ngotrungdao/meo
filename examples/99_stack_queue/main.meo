@@ -76,11 +76,11 @@ void main() {
     print(history[0]);
     if (history.count() > 0) { print(history.pop()); } else { print("empty"); }
     if (history.count() > 0) { print(history.pop()); } else { print("empty"); }
-    own List<string> copy = new List<string>();
-    weak List<string> copyView = &copy;
+    own List<string> duplicateItem = new List<string>();
+    weak List<string> copyView = &duplicateItem;
     copyTo(snapshotView, copyView);
     snapshot.clear();
-    for (string word in copy) { print(word); }
+    for (string word in duplicateItem) { print(word); }
 
     own Queue<int64> jobs = new Queue<int64>();
     weak Queue<int64> jobsView = &jobs;

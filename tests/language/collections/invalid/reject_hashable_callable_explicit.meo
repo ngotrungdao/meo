@@ -1,7 +1,7 @@
 alias Callback = int64 Function();
-T copy<T : hashable>(T valueData) { return valueData; }
+T duplicateItem<T : hashable>(T valueData) { return valueData; }
 int64 value() { return 1; }
 void main() {
     Callback callback = value;
-    copy<Callback>(callback);
+    duplicateItem<Callback>(callback);
 }

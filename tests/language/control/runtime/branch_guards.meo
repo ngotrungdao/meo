@@ -5,12 +5,12 @@ class Dog extends Animal implements Named { string name() { return "dog"; } }
 class Pup extends Dog {}
 class Cat extends Animal implements Named { string name() { return "cat"; } }
 class Box { embed Dog dogChild = new Dog(); }
-T copy<T : value>(T itemValue) { return itemValue; }
+T duplicateItem<T : value>(T itemValue) { return itemValue; }
 string read<T : Dog>(weak T itemView) { return itemView?.name() ?? "expired"; }
 string guard(weak Animal itemView, bool hasLabelValue, string labelValue) {
     if (!(itemView is Dog)) { return "other"; }
     if (!hasLabelValue) { throw Missing("missing"); }
-    return copy(labelValue) + read(itemView);
+    return duplicateItem(labelValue) + read(itemView);
 }
 string join(weak Animal itemView, bool flagValue) {
     if (flagValue) {
@@ -33,13 +33,13 @@ int64 number(bool hasNValue, int64 nValue, bool flagValue) {
         if (nValue < 0) { hasNValue = false; return -1; }
     }
     if (!hasNValue) { hasNValue = false; }
-    return copy(nValue);
+    return duplicateItem(nValue);
 }
 string relay(bool hasNameValue, string nameValue) {
     try { throw Missing("retry"); }
     catch (Missing errorValue) {
         if (!hasNameValue) { rethrow; }
-        return copy(nameValue);
+        return duplicateItem(nameValue);
     }
 }
 void main() {

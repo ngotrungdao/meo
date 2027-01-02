@@ -11,7 +11,7 @@ class MapperImpl implements Mapper {
 }
 T identity<T : value>(T inputValue) { return inputValue; }
 int64 identity(int64 inputValue) { return inputValue + 1; }
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 string label(int64 nValue) { return `label:${nValue}`; }
 bool label() { return true; }
 int64 inspect<T : value>(Transform<T> fnValue) { return 1; }
@@ -28,29 +28,29 @@ class Methods<A : value> {
 int64 anchored<T : value>(Convert<string, T> fnValue) { return 5; }
 T from<T : value>(Source<T> fnValue, T fallback) { return fnValue() ?? fallback; }
 void main() {
-    print(anchored(copy));
+    print(anchored(duplicateItem));
     print(identity<int64>(7));
     int8 small = from(() { return 6; }, 2);
     print(small);
-    int8 literalValue = from(() { return copy(9); }, 3);
+    int8 literalValue = from(() { return duplicateItem(9); }, 3);
     print(literalValue);
     print(identify((int64 nValue) { return label(nValue); }));
     print(anchored(Methods<int64>.echo));
     Transform<int64> regular = identity;
     Transform<int64> explicit = identity<int64>;
-    Transform<string> copyValue = copy;
+    Transform<string> copyValue = duplicateItem;
     print(regular(7) ?? -1);
     print(explicit(7) ?? -1);
     print(copyValue(`item:${8}`) ?? "");
-    print(apply(copy, "inline"));
-    print(inspect(copy<string>));
+    print(apply(duplicateItem, "inline"));
+    print(inspect(duplicateItem<string>));
     print(inspect((string s) { return s; }));
     print(identify(label));
     print(source(() { return "x"; }));
     print(observe((weak Note itemView) { return itemView?.nValue ?? -1; }));
     Transform<string> staticValue = Methods<int64>.echo;
     print(staticValue("static") ?? "");
-    Transform<string> nestedValue = copy;
+    Transform<string> nestedValue = duplicateItem;
     string resultValue = nestedValue(("nested")) ?? ("bad");
     print(resultValue);
     Transform<string> savedValue;

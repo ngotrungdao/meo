@@ -6,6 +6,7 @@
 #endif
 #endif
 #include "debug_evaluate.h"
+#include "../../compiler/src/frontend/source_identifier.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,22 +38,15 @@ static void evaluate_error(char *error, size_t capacity, const char *format, ...
 }
 
 
-static int evaluate_identifier_start(unsigned char c) {
-    return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 128;
-}
-
-
-static int evaluate_identifier_continue(unsigned char c) {
-    return evaluate_identifier_start(c) || (c >= '0' && c <= '9');
-}
-
-
+/* Generated C names are ASCII even when the mapped source name is Unicode. */
 static int generated_name(const char *s, size_t n) {
-    if (!n || n > 512 || !evaluate_identifier_start(*s))
-        return 0;
-    for (size_t i = 0; i < n; ++i)
-        if ((unsigned char)s[i] >= 128 || !evaluate_identifier_continue(s[i]))
+    if (!n || n > 512) return 0;
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char c = s[i];
+        if (!(c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (i && c >= '0' && c <= '9')))
             return 0;
+    }
     return 1;
 }
 
@@ -96,14 +90,17 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uin
     while (end > begin && (end[-1] == ' ' || end[-1] == '\t' ||
                            end[-1] == '\r' || end[-1] == '\n'))
         --end;
-    if (end - begin > 512 || begin == end || !evaluate_identifier_start((unsigned char)*begin)) {
+    if (end - begin > 512 || begin == end || !meo_source_utf8((const unsigned char *)begin)) {
         evaluate_error(error, error_capacity,
                        "Meo debug hover supports only local variable or field paths.");
         return 0;
     }
-    const char *first_end = begin + 1;
-    while (first_end < end && evaluate_identifier_continue((unsigned char)*first_end))
-        ++first_end;
+    const char *first_end = meo_identifier_end(begin);
+    if (first_end == begin) {
+        evaluate_error(error, error_capacity,
+                       "Meo debug hover supports only local variable or field paths.");
+        return 0;
+    }
     if (first_end < end && *first_end != '.' && *first_end != '?' && *first_end != '[') {
         evaluate_error(error, error_capacity,
                        "Meo debug hover supports only local variable or field paths; "
@@ -201,11 +198,12 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uin
             field = NULL;
             continue;
         }
-        if (!evaluate_identifier_start(*cursor))
+        const char *field_end = meo_identifier_end(cursor);
+        if (field_end == cursor || field_end > end)
             goto unavailable;
         if (length)
             member_path[length++] = '.';
-        while (cursor < end && evaluate_identifier_continue(*cursor))
+        while (cursor < field_end)
             member_path[length++] = *cursor++;
         field = NULL;
         for (size_t i = 0; i < local->field_count; ++i) {

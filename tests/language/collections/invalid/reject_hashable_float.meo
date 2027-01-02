@@ -1,2 +1,2 @@
-import std.console { print }; T copy<T : hashable>(T valueData) { return valueData; }
-void main() { print(copy(1.5)); }
+import std.console { print }; T duplicateItem<T : hashable>(T valueData) { return valueData; }
+void main() { print(duplicateItem(1.5)); }

@@ -22,10 +22,10 @@ void restore(weak Request requestView, Job jobValue) {
     requestView?.bodyValue = jobValue.bodyValue;
 }
 
-int64 noncopyable() { return 42; }
+int64 ticketNumber() { return 42; }
 
 void main() {
-    own Ticket firstOwner = new Ticket(noncopyable());
+    own Ticket firstOwner = new Ticket(ticketNumber());
     weak Ticket copySource_first = &firstOwner;
     firstOwner.originalView = &firstOwner;
     own Ticket copyOwner = new Ticket.copy(copySource_first) ?? new Ticket(0);

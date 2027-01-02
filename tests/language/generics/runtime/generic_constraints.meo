@@ -1,5 +1,5 @@
 import std.console { print }; enum Status { Ready, Done }
-T copy<T : unmanaged>(T valueData) { return valueData; }
+T duplicateItem<T : unmanaged>(T valueData) { return valueData; }
 T sum<T : numeric>(T firstValue, T secondValue) { return firstValue + secondValue; }
 T double_value<T : integer>(T valueData) { return valueData + valueData; }
 T optional<T : numeric>(T valueData) { return valueData; }
@@ -10,7 +10,7 @@ U label<T : unmanaged, U : value>(T unusedValue, U valueData) { return valueData
 class Note {}
 class Calculator<T : object> {
     U sum<U : numeric>(U firstValue, U secondValue) { return firstValue + secondValue; }
-    U copy<U : unmanaged>(U valueData) { return valueData; }
+    U duplicateItem<U : unmanaged>(U valueData) { return valueData; }
 }
 T update<T : integer>(T counter, T newValue) {
     counter = newValue;
@@ -32,26 +32,26 @@ void main() {
     int64 optionalValue = 7;
     print(optional(optionalValue));
     print(optional<int64>(missingNumbers[0] ?? -1));
-    int64 pointValue = copy(8);
+    int64 pointValue = duplicateItem(8);
     print(pointValue);
-    int64 locationValue = copy(pointValue);
+    int64 locationValue = duplicateItem(pointValue);
     print(locationValue);
-    print(copy<bool>(true));
-    print(copy(false) == false);
-    int64 nullableValue = copy<int64>(missingNumbers[0] ?? 0);
+    print(duplicateItem<bool>(true));
+    print(duplicateItem(false) == false);
+    int64 nullableValue = duplicateItem<int64>(missingNumbers[0] ?? 0);
     print(nullableValue == 0);
     Status statusValue = Status.Ready;
-    print(copy(Status.Ready) == Status.Ready);
-    Status status_copy = copy(statusValue);
-    Status status_explicit = copy<Status>(statusValue);
+    print(duplicateItem(Status.Ready) == Status.Ready);
+    Status status_copy = duplicateItem(statusValue);
+    Status status_explicit = duplicateItem<Status>(statusValue);
     print(status_copy == Status.Ready && status_explicit == Status.Ready);
     print(label(pointValue, `item:${9}`));
     own Calculator<Note> calculator = new Calculator<Note>();
     print(calculator.sum(4, 5));
-    print(calculator.copy(pointValue));
+    print(calculator.duplicateItem(pointValue));
     int64 counter = (1);
     print(double_value<int64>(10));
     counter = update(counter, 11);
     print(counter);
-    print(copy(counter));
+    print(duplicateItem(counter));
 }

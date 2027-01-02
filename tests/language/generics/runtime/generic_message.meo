@@ -8,7 +8,7 @@ class Sample implements Read<int64>, Slot<int64>, Sink<string>, Converter {
     string echo(string xValue) { return xValue; }
     T convert<T : message>(T xValue) { return xValue; }
 }
-T copy<T : message>(T xValue) { return xValue; }
+T duplicateItem<T : message>(T xValue) { return xValue; }
 void check<T : message>() {}
 void main() {
     check<int64>();
@@ -27,7 +27,7 @@ void main() {
     print(sinkView?.echo("ok") ?? "");
     string sourceValue;
     sourceValue = "saved";
-    string resultValue = copy(sourceValue);
+    string resultValue = duplicateItem(sourceValue);
     sourceValue = "changed";
     print(resultValue);
 }

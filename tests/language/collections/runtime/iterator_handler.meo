@@ -5,13 +5,13 @@ class Cursor {
     bool moveNext() { throw End(); }
     int64 current() { return 0; }
 }
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 int64 test(weak Source sourceView, bool hasNumberValue, int64 numberValue) {
     try {
         if (!hasNumberValue) { return 0; }
         for (int64 itemValue in sourceView) { print(itemValue); }
     } catch (End endValue) {
-        return copy(numberValue);
+        return duplicateItem(numberValue);
     }
     return -1;
 }

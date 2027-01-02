@@ -16,7 +16,7 @@ int64 read<T : Base & Reader & Named>(weak T itemView) {
     return (itemView?.number() ?? -1) + (itemView?.read() ?? -1);
 }
 T twice<T : numeric & integer & unmanaged>(T valueData) { return valueData + valueData; }
-T copy<T : value & unmanaged>(T valueData) { return valueData; }
+T duplicateItem<T : value & unmanaged>(T valueData) { return valueData; }
 int64 handle<T : Handler<U> & Base, U : object>(weak T handlerView, weak U valueView) {
     return handlerView?.handle(valueView) ?? -1;
 }
@@ -62,7 +62,7 @@ void main() {
     }
     print(read(expiredView));
     print(twice(6));
-    print(copy<bool>(true));
+    print(duplicateItem<bool>(true));
     float32 numberValue = (1.5);
     print(twiceWith(numberValue, 7));
 }

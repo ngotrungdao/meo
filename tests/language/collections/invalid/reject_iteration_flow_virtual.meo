@@ -14,10 +14,10 @@ class Cursor {
     int64 current() { return this?.reader?.get() ?? 0; }
 }
 class Holder { embed Source itemsChild = new Source(); }
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 int64 read(weak Holder holderView, int64 numberValue) {
     while (true) {
-        int64 savedValue = copy(numberValue);
+        int64 savedValue = duplicateItem(numberValue);
         try {
             for (int64 itemValue in holderView?.itemsChild) {
                 numberValue = itemValue; continue;

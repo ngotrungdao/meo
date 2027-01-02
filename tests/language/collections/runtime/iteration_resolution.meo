@@ -1,12 +1,12 @@
 import std.console { print }; class Item { string nameValue; }
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 void values<T : value>(weak List<T> listView) {
-    for (T itemValue in listView) { print(copy(itemValue)); }
+    for (T itemValue in listView) { print(duplicateItem(itemValue)); }
 }
 void pairs<K : hashable, V : value>(weak Map<K, V> mapView) {
     for (K keyValue, V valueData in mapView) {
-        print(copy(keyValue));
-        print(copy(valueData));
+        print(duplicateItem(keyValue));
+        print(duplicateItem(valueData));
     }
 }
 void objects<T : object>(weak List<weak T> itemsView) {
@@ -14,7 +14,7 @@ void objects<T : object>(weak List<weak T> itemsView) {
 }
 void entries<K : hashable, T : object>(weak Map<K, embed T> mapView) {
     for (K keyValue, weak T itemView in mapView) {
-        print(copy(keyValue));
+        print(duplicateItem(keyValue));
         print(itemView != null);
     }
 }

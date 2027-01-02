@@ -1,5 +1,5 @@
 import std.console { print }; class Worker {
-    U copy<U : unmanaged, V : unmanaged>(U pairValue, V flagValue, {U otherValue}) {
+    U duplicateItem<U : unmanaged, V : unmanaged>(U pairValue, V flagValue, {U otherValue}) {
         return pairValue;
     }
 }
@@ -7,6 +7,6 @@ import std.console { print }; class Worker {
 void main() {
     own Worker workerOwner = new Worker();
     int64 pairValue = 1;
-    int64 resultValue = workerOwner.copy<int64, bool>(pairValue, true, otherValue = 2);
+    int64 resultValue = workerOwner.duplicateItem<int64, bool>(pairValue, true, otherValue = 2);
     print(resultValue == 1);
 }

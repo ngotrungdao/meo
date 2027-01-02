@@ -11,11 +11,11 @@ class Cursor {
     }
     int64 current() { return 1; }
 }
-T copy<T : value>(T inputValue) { return inputValue?.valueData; }
+T duplicateItem<T : value>(T inputValue) { return inputValue?.valueData; }
 int64 read(weak Source sourceView, weak Cell numberValue) {
     if (numberValue == null) { return 0; }
     while (true) {
-        int64 savedValue = copy<int64>(numberValue?.valueData);
+        int64 savedValue = duplicateItem<int64>(numberValue?.valueData);
         try {
             numberValue = null;
             for (int64 itemValue in sourceView) {

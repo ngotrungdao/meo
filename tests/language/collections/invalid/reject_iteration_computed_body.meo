@@ -1,14 +1,14 @@
 class Cell { int64 valueData; }
 exception Stop {}
 class Holder { embed List<int64> itemsChild = new List<int64>(); }
-T copy<T : value>(T inputValue) { return inputValue?.valueData; }
+T duplicateItem<T : value>(T inputValue) { return inputValue?.valueData; }
 int64 read(weak Holder holderView, weak Cell numberValue) {
     if (numberValue == null) { return 0; }
     try {
         for (int64 itemValue in holderView?.itemsChild) {
             numberValue = null; throw Stop();
         }
-    } catch (Stop errorValue) { return copy<int64>(numberValue?.valueData); }
+    } catch (Stop errorValue) { return duplicateItem<int64>(numberValue?.valueData); }
     return 1;
 }
 void main() {}

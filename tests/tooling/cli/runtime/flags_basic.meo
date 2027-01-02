@@ -13,7 +13,7 @@ flags Wide : uint64 { High = 9223372036854775808 }
 class Settings { Access access; }
 class Holder { Access access; }
 
-T copy<T : value>(T valueData) { return valueData; }
+T duplicateItem<T : value>(T valueData) { return valueData; }
 
 Access readFirst() { print(11); return Access.Read; }
 Access writeSecond() { print(12); return Access.Write; }
@@ -36,7 +36,7 @@ void main() {
     print((access ^ Access.Write).toInt64() == 1);
     print((access & Access.Write).toInt64() == 2);
     print((Access.Read | Access.Write & Access.Execute) == Access.Read);
-    print(copy(access) == access);
+    print(duplicateItem(access) == access);
     print(Access.fromInt64(3) == access);
     print((Access.tryFromInt64(4) ?? Access.Read) == Access.Read);
     print((Access.tryFromInt64(-1) ?? Access.Read) == Access.Read);

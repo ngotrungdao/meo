@@ -9,6 +9,8 @@ binding by the lifetime of the captured state. See [function declarations](funct
 for parameter and overload rules and [task capture](../concurrency/tasks.md)
 for the restrictions that apply when work can suspend.
 
+Lambda bodies require braces. The arrow `=>` belongs to switch expressions. Parameter and argument lists follow the [comma rule](lexical.md#keywords-and-separators).
+
 ## Member access inside closures
 
 A closure uses the access rules of the declaration that contains it, including

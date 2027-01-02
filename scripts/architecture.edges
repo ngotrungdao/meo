@@ -11,6 +11,7 @@ call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c par
 call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_exception->require_exception_field
 call compiler/src/frontend/parser_external.c compiler/src/sema/sema_validation.c parser_external->require_nonopaque_array
 include driver/debug/debug_view.c compiler/src/debug/scalar_facts.h
+include driver/debug/debug_evaluate.c compiler/src/frontend/source_identifier.h
 include driver/debug/debug_evaluate.c compiler/src/debug/scalar_facts.h
 include driver/debug/debug_evaluate.c compiler/src/debug/task_layout.h
 call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_class_body->require_static_constructor
@@ -685,7 +686,10 @@ call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_n
 call compiler/src/codegen/c/emit_c_types.c compiler/src/core/compiler.c emit_c_native_field_write->fatal_error
 call compiler/src/frontend/generic_instances.c compiler/src/core/compiler.c specialization->fatal_error
 call compiler/src/frontend/generic_instances.c compiler/src/core/compiler.c specialize_generic->fatal_error
+call compiler/src/frontend/parser_expressions.c compiler/src/core/compiler.c parse_expression->syntax_error
 call compiler/src/frontend/parser_internal.h compiler/src/core/compiler.c require->syntax_error
+call compiler/src/frontend/parser_internal.h compiler/src/core/compiler.c take->syntax_error
+call compiler/src/frontend/parser_statements.c compiler/src/core/compiler.c parser_statement->syntax_error
 call compiler/src/frontend/parser_names.c compiler/src/core/compiler.c parser_symbol->syntax_error
 call compiler/src/frontend/parser_statements.c compiler/src/core/compiler.c checked_block->compiler_stop
 call compiler/src/frontend/parser_statements.c compiler/src/core/compiler.c checked_block->try_statement

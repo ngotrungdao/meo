@@ -1,10 +1,10 @@
 import std.console { print }; alias Transform<T : value> = T Function(T);
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 class Worker { T echo<T : value>(T inputValue) { return inputValue; } }
 int64 check<T : value>(Transform<T> fnValue) { return 1; }
 void main() {
     own Worker workerOwner = new Worker();
-    Transform<string> aValue = copy;
+    Transform<string> aValue = duplicateItem;
     Transform<string> bValue = workerOwner.echo;
     string prefixValue = `item:${1}`;
     own Transform<string> join = (string xValue) { return prefixValue + xValue; };

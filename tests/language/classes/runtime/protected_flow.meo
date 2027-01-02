@@ -1,14 +1,14 @@
 import std.console { print }; exception Failure {}
 class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
-T copy<T : value>(T itemValue) { return itemValue; }
+T duplicateItem<T : value>(T itemValue) { return itemValue; }
 string read<T : Dog>(weak T petView) { return petView?.name() ?? "expired"; }
 string failText(string textValue2) { throw Failure(); }
 bool failTest(int64 inputValue) { throw Failure(); }
 int64 shortTest(bool hasInputValue, int64 inputValue) {
     try {
         if (hasInputValue && failTest(inputValue)) { return -1; }
-    } catch (Failure errorValue) { return copy(inputValue); }
+    } catch (Failure errorValue) { return duplicateItem(inputValue); }
     return 0;
 }
 int64 failNumber() { throw Failure(); }
@@ -18,16 +18,16 @@ int64 number(bool hasInputValue, int64 inputValue) {
         inputValue = failNumber();
         return 0;
     } catch (Failure errorValue) {
-        return copy(inputValue);
+        return duplicateItem(inputValue);
     } finally { print("cleanup"); }
 }
 string replace(bool hasTextValue2, string textValue2) {
     if (!hasTextValue2) { return "empty"; }
     try {
-        textValue2 = failText(copy(textValue2) + " staged");
+        textValue2 = failText(duplicateItem(textValue2) + " staged");
         return "unexpected";
     } catch (Failure errorValue) {
-        return copy(textValue2);
+        return duplicateItem(textValue2);
     }
 }
 string pet(weak Animal petView) {

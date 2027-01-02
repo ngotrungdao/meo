@@ -4,6 +4,8 @@
 
 > [Phase 48 migration](../language/nullable.md#phase-48-contract) — A value parameter or result requires resolved data at every call, including named arguments. Weak results stay weak.
 
+Functions and methods require braced bodies when implemented. Parameter and argument lists follow the [comma rule](lexical.md#keywords-and-separators).
+
 ## Function declarations
 
 For returning a bound method or a capturing closure, see [callable lifetimes](closures.md).

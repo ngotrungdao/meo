@@ -91,7 +91,7 @@ def main():
 
         (root / "data.txt").write_text("abcde", encoding="utf-8")
         (root / data["unicodeName"]).write_text("z", encoding="utf-8")
-        user_module, user_builtin = root / "filesystem", root / "builtin"
+        user_module, user_builtin = root / "filesystem", root / "user_builtin"
         user_module.mkdir()
         user_builtin.mkdir()
         (user_module / "main.meo").write_text(
@@ -99,7 +99,7 @@ def main():
             encoding="utf-8"
         )
         (user_builtin / "main.meo").write_text(
-            "module builtin; public int64 value() { return 1; }", encoding="utf-8"
+            "module user_builtin; public int64 value() { return 1; }", encoding="utf-8"
         )
         allocation_error = r"MEO (object allocation|native buffer allocation|string allocation|exception storage) failed"
         output, probe = build((FIXTURES / "stdlib/filesystem/runtime/filesystem_callables.meo").read_text(encoding="utf-8"))
@@ -123,12 +123,12 @@ def main():
             execute(probe, fault["Output"], fault["Name"])
         sweep(probe, "binary read and close errors", allocation_error, "read-close")
         package = root / "package"
-        for name in ("app", "filesystem", "builtin"):
+        for name in ("app", "filesystem", "user_builtin"):
             (package / "src" / name).mkdir(parents=True)
         (package / "meo.toml").write_text("[package]\nname = 'app'\nkind = 'application'\n", encoding="utf-8")
         (package / "src" / "app" / "main.meo").write_text(data["program"], encoding="utf-8")
         shutil.copyfile(user_module / "main.meo", package / "src" / "filesystem" / "main.meo")
-        shutil.copyfile(user_builtin / "main.meo", package / "src" / "builtin" / "main.meo")
+        shutil.copyfile(user_builtin / "main.meo", package / "src" / "user_builtin" / "main.meo")
         status, text = run_command([compiler, "build"], package, env)
         if status:
             raise RuntimeError(f"Filesystem package build failed: {text}")

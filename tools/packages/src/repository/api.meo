@@ -128,13 +128,13 @@ public void materialize(weak Source sourceView, string cache, string rootPath, b
     if (!fs.exists(cache + "/" + id) && fs.exists(rootPath + "/vendor/packages/" + id)) {
         support.directory(rootPath + "/.meo/packages");
         own paths.TemporaryTree vendorOwner = new paths.TemporaryTree(rootPath + "/.meo/packages");
-        support.copy(rootPath + "/vendor/packages/" + id, vendorOwner.pathValue + "/repo", filesView);
+        support.duplicateItem(rootPath + "/vendor/packages/" + id, vendorOwner.pathValue + "/repo", filesView);
         fs.rename(vendorOwner.pathValue + "/repo", local); return;
     }
     if (!fs.exists(cache + "/" + id)) { support.require(!offline, "missing cached package; run package get online"); fetch(sourceView, cache, true); }
     support.verify(cache + "/" + id + "/repo", filesView);
     support.directory(rootPath + "/.meo/packages");
     own paths.TemporaryTree workOwner = new paths.TemporaryTree(rootPath + "/.meo/packages");
-    support.copy(cache + "/" + id + "/repo", workOwner.pathValue + "/repo", filesView);
+    support.duplicateItem(cache + "/" + id + "/repo", workOwner.pathValue + "/repo", filesView);
     fs.rename(workOwner.pathValue + "/repo", local);
 }

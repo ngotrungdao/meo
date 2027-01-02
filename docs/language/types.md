@@ -4,6 +4,8 @@
 
 > [Phase 48 migration](../language/nullable.md#phase-48-contract) — All scalar widths, strings, enums and flags have ordinary values only. Choose explicit conversion outcomes instead of using an invalid number as a sentinel.
 
+Enum members follow the [comma rule](lexical.md#keywords-and-separators).
+
 ## Primitive type names
 
 The following ordinary scalar types are implemented along with the built-in `string` type:

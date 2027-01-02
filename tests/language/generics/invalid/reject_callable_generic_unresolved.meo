@@ -1,4 +1,4 @@
 alias Transform<T : value> = T Function(T);
-T copy<T : value>(T xValue) { return xValue; }
+T duplicateItem<T : value>(T xValue) { return xValue; }
 void test<T : value>(Transform<T> f) {}
-void main() { test(copy); }
+void main() { test(duplicateItem); }

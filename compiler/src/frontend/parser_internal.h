@@ -25,7 +25,13 @@ static inline void check_runtime_storage(RuntimeType runtime, int has_contract) 
 static inline int take(Parser *p, const char *text) {
     if (!equal(p->token.text, text))
         return 0;
+    Token consumed_token = p->token;
     advance(p);
+    /* Every list production, including generic replay, consumes commas here. */
+    if (text[0] == ',' && !text[1] &&
+        (equal(p->token.text, ")") || equal(p->token.text, "}") ||
+         equal(p->token.text, "]") || equal(p->token.text, ">")))
+        syntax_error(consumed_token, "trailing comma is not allowed");
     return 1;
 }
 
@@ -34,6 +40,8 @@ static inline int take_runtime(Parser *p, RuntimeType expected) {
 }
 
 static inline void require(Parser *p, const char *text) {
+    if (equal(text, "{") && equal(p->token.text, "=>"))
+        syntax_error(p->token, "use a braced body, '=>' is for switch expressions");
     if (!take(p, text))
         syntax_error(p->token, "expected '%s', got '%s'", text, p->token.text);
 }

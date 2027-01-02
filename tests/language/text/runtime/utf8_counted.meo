@@ -3,7 +3,7 @@ import std.console { print };
 import std.native as n;
 import builtin.native as old;
 
-string copy<T : value>(const weak NativeBuffer dataView, int64 offsetValue, int64 lengthValue, T tagValue) {
+string duplicateItem<T : value>(const weak NativeBuffer dataView, int64 offsetValue, int64 lengthValue, T tagValue) {
     return dataView.readUtf8(offsetValue, lengthValue);
 }
 
@@ -23,7 +23,7 @@ string snapshot() {
     inputOwner[2] = 0;
     inputOwner.writeUtf8("é🙂", 0, 3);
     weak NativeBuffer inputView = inputOwner;
-    string textValue2 = copy(inputView, 1, 8, 0);
+    string textValue2 = duplicateItem(inputView, 1, 8, 0);
     inputOwner[1] = 90;
     inputOwner.resize(0);
     return textValue2;

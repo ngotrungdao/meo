@@ -3,6 +3,6 @@ import generic_constraint_lib as lib;
 void main() {
     own lib.Helper helperOwner = new lib.Helper();
     print(lib.total(2, 3));
-    print(lib.copy(true));
+    print(lib.duplicateItem(true));
     print(helperOwner.twice(7));
 }

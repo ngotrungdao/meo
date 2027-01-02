@@ -12,7 +12,7 @@ static int sweep(int flat) {
         if (meo_p3_opt_context_create(&ctx)) return 1;
         attempts = failed_at = 0;
         fail_at = n;
-        int status = flat ? meo_p3_opt_copy(ctx, rows, 2, names, 3, &out, &strings) :
+        int status = flat ? meo_p3_opt_duplicateItem(ctx, rows, 2, names, 3, &out, &strings) :
                             meo_p3_opt_snapshot(ctx, &input, &snapshot);
         fail_at = 0;
         if (failed_at) {

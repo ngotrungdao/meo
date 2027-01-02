@@ -6,7 +6,7 @@ weak Holder source<T : value>(weak Holder holderView, T markerValue, bool stopVa
     if (stopValue) { throw Stop(); }
     return holderView;
 }
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 int64 read(weak Holder holderView, bool stopValue, int64 initialValue) {
     own Map<int64, int64> slot = new Map<int64, int64>();
     slot[0] = initialValue;
@@ -16,10 +16,10 @@ int64 read(weak Holder holderView, bool stopValue, int64 initialValue) {
             slot.remove(0);
             continue;
         }
-    } catch (Stop errorValue) { return copy(slot[0] ?? throw Stop()); }
+    } catch (Stop errorValue) { return duplicateItem(slot[0] ?? throw Stop()); }
     return slot[0] ?? -1;
 }
-int64 indexed(weak Map<int64, embed List<int64>> mapView, int64 initialValue) {
+int64 readIndexed(weak Map<int64, embed List<int64>> mapView, int64 initialValue) {
     own Map<int64, int64> slot = new Map<int64, int64>();
     slot[0] = initialValue;
     if (!slot.containsKey(0)) { return 0; }
@@ -27,7 +27,7 @@ int64 indexed(weak Map<int64, embed List<int64>> mapView, int64 initialValue) {
         for (int64 entryValue in mapView?.[1]) {
             slot.remove(0);
         }
-    } catch (Stop index_error) { return copy(slot[0] ?? throw Stop()); }
+    } catch (Stop index_error) { return duplicateItem(slot[0] ?? throw Stop()); }
     return slot[0] ?? -2;
 }
 int64 nested(weak Holder holderView, int64 initialValue) {
@@ -36,7 +36,7 @@ int64 nested(weak Holder holderView, int64 initialValue) {
     if (!slot.containsKey(0)) { return 0; }
     bool retryValue = true;
     while (true) {
-        int64 savedValue = copy(slot[0] ?? throw Stop());
+        int64 savedValue = duplicateItem(slot[0] ?? throw Stop());
         try {
             if (retryValue) { retryValue = false; throw Stop(); }
             for (int64 itemValue in holderView?.valuesChild) {
@@ -52,7 +52,7 @@ int64 nestedIndex(weak Map<int64, embed List<int64>> mapView, int64 initialValue
     slot[0] = initialValue;
     if (!slot.containsKey(0)) { return 0; }
     for (int64 keyValue in mapView) {
-        int64 savedValue = copy(slot[0] ?? throw Stop());
+        int64 savedValue = duplicateItem(slot[0] ?? throw Stop());
         try {
             for (int64 itemValue in mapView?.[keyValue]) { slot.remove(0); }
             return savedValue;
@@ -126,7 +126,7 @@ int64 viaCursor(weak Range rangeView, int64 initialValue) {
     slot[0] = initialValue;
     if (!slot.containsKey(0)) { return 0; }
     while (true) {
-        int64 savedValue = copy(slot[0] ?? throw Stop());
+        int64 savedValue = duplicateItem(slot[0] ?? throw Stop());
         try {
             for (int64 itemValue in rangeView) {
                 if (itemValue != 20) { return -3; }
@@ -146,7 +146,7 @@ int64 viaCall(weak Holder holderView, int64 modeValue, int64 initialValue) {
     if (!slot.containsKey(0)) { return 0; }
     View fnValue = view;
     while (true) {
-        int64 savedValue = copy(slot[0] ?? throw Stop());
+        int64 savedValue = duplicateItem(slot[0] ?? throw Stop());
         try {
             if (modeValue == 0) {
                 for (int64 item0 in source(holderView, 1, false)?.valuesChild) { slot.remove(0); }
@@ -192,7 +192,7 @@ void main() {
     weak Map<int64, embed List<int64>> ref_map = &map;
     map.insert(1, new List<int64>());
     map[1]?.add(3);
-    print(indexed(ref_map, 10));
+    print(readIndexed(ref_map, 10));
     print(nested(ref_holder, 43));
     print(nestedIndex(ref_map, 44));
     print(viaCall(ref_holder, 0, 45));

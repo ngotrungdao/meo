@@ -7,12 +7,12 @@
  */
 
 #define MEO_VOCABULARY_CONTROL(X) \
-    X("break") X("case") X("catch") X("continue") X("default") X("do") \
+    X("break") X("case") X("catch") X("continue") X("default") \
     X("else") X("finally") X("for") X("if") X("return") X("rethrow") \
     X("switch") X("throw") X("try") X("while")
 
 #define MEO_VOCABULARY_DECLARATION(X) \
-    X("abstract") X("alias") X("async") X("await") X("builtin") \
+    X("this") X("super") X("interface") X("Function") X("abstract") X("alias") X("async") X("await") X("builtin") \
     X("class") X("constructor") X("copy") X("embed") X("enum") \
     X("exception") X("export") X("extends") X("extern") X("flags") \
     X("implements") X("import") X("interface") X("isolate") X("module") \
@@ -21,10 +21,28 @@
 
 #define MEO_VOCABULARY_MODIFIER(X) \
     X("atomic") X("atomic_safe") X("const") X("protected") X("public") \
-    X("own") X("required")
+    X("final") X("noncopyable") X("indexed") X("iterates") X("iterable") \
+    X("own") X("required") \
+    X("c_callback_int64") X("c_callback_done") X("c_int") \
+    X("c_size_t") X("c_long") X("c_unsigned_long") \
+    X("c_ptrdiff_t") X("c_intptr_t") X("c_uintptr_t") \
+    X("c_char") X("c_signed_char") X("c_unsigned_char") \
+    X("c_short") X("c_unsigned_short") X("c_unsigned_int") \
+    X("c_long_long") X("c_unsigned_long_long") X("c_intmax_t") \
+    X("c_uintmax_t") X("c_take_if_true") X("c_take_if_false") \
+    X("c_take_always") X("c_take_if_null") X("c_take_if_nonnull") \
+    X("c_take_if_zero") X("c_take_if_nonzero") X("c_take_if_eq") \
+    X("c_take_if_ne") X("c_release_if_nonzero") X("c_owned_out_if_true") \
+    X("c_owned_out_if_false") X("c_owned_out_if_zero") X("c_owned_out_if_nonzero") \
+    X("c_owned_out_if_null") X("c_owned_out_if_nonnull") X("c_owned_out_if_eq") \
+    X("c_owned_out_if_ne") X("c_array") X("c_array_inout") \
+    X("c_array_out") X("c_in") X("c_inout") \
+    X("c_ptr") X("c_owned") X("c_borrow") \
+    X("c_owned_out") X("c_reply_int64") X("limits") \
+    X("dependsOn")
 
 #define MEO_VOCABULARY_LITERALS(X) \
-    X("false") X("none") X("null") X("true")
+    X("false") X("null") X("true")
 
 #define MEO_VOCABULARY_OPERATOR_WORDS(X) \
     X("as") X("in") X("is")

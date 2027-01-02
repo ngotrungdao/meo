@@ -1,2 +1,2 @@
-T copy<T : hashable>(T valueData) { return valueData; }
-void main() { copy<float64>(1.0); }
+T duplicateItem<T : hashable>(T valueData) { return valueData; }
+void main() { duplicateItem<float64>(1.0); }

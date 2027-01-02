@@ -18,10 +18,11 @@ name use the [collection index](collections.md#built-in-method-index).
 - `copy` `noncopyable` — [Exact class copies](../memory/copying.md)
 - `value` `object` — [Generic bounds](generics.md)
 - `record` — [Channel messages](records.md)
-- `alias` `Function` `=>` — [Callable types and expression bodies](closures.md)
+- `alias` `Function` — [Callable types and braced bodies](closures.md)
+- `=>` — [Switch expression arms](control-flow.md)
 - `required` `return` `void` — [Parameters and results](functions.md)
 - `final` — [Immutable value bindings](variables.md#final-values)
-- `break` `case` `continue` `default` `do` `else` `for` `if` `switch` `while` — [Branches and loops](control-flow.md)
+- `break` `case` `continue` `default` `else` `for` `if` `switch` `while` — [Branches and loops](control-flow.md)
 - `in` `iterable` `iterates` `indexed` — [Traversal and indexing](iteration.md)
 - `catch` `exception` `finally` `rethrow` `throw` `try` — [Failure and cleanup](exceptions.md)
 

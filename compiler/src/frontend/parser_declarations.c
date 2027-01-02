@@ -121,18 +121,15 @@ void parser_function_parameters(Parser *p, Function *function) {
             if (named) {
                 if (!take(p, "}")) {
                     require(p, ",");
-                    if (!take(p, "}"))
-                        continue;
+                    continue;
                 }
-                take(p, ",");
+                if (equal(p->token.text, ",")) take(p, ",");
                 require(p, ")");
                 break;
             }
             if (take(p, ")"))
                 break;
             require(p, ",");
-            if (take(p, ")"))
-                break;
         }
     }
 }

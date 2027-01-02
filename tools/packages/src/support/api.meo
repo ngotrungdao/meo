@@ -136,7 +136,7 @@ public void verify(string rootPath, weak Map<string,string> filesView) {
     }
     require(count == (filesView?.count() ?? -1), "snapshot file set changed: " + rootPath);
 }
-public void copy(string source, string target, weak Map<string,string> filesView) {
+public void duplicateItem(string source, string target, weak Map<string,string> filesView) {
     verify(source, filesView); directory(target);
     for (string name, string digest in filesView) {
         string file = target + "/" + name; directory(paths.parent(file)); hash.copyVerified(source + "/" + name, file, digest, 16777216);

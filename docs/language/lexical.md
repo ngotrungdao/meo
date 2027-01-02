@@ -18,7 +18,21 @@ _private
 số2
 ```
 
+## Keywords and separators
+
+Keywords are reserved in all identifier positions, including function names,
+fields, parameters, labels and module names. This includes `final`, `own`,
+`weak`, `embed`, `alias` and the exception keywords. The generic bounds
+`value` and `object` remain valid names outside their bound context.
+[The symbol index](symbols.md) also includes built-in types and members.
+
+A comma separates two items. A trailing comma is illegal in every Meo list,
+including multiline declarations, imports, calls, enums and switch expressions.
+Whitespace and comments after a comma do not count as another item.
+
 ## Comments
+
+Block comments end at the first `*/` and do not nest.
 
 The samples currently use these comment forms:
 
@@ -37,13 +51,18 @@ The exact documentation-comment behavior remains to be specified.
 ## Sample program
 
 ```meo
-int64 đôi_mắt = 23;
+// stdout: Có 23 đôi mắt.
+import std.console { print };
+
+final int64 đôi_mắt = 23;
 
 int64 trả_tiền_thối() {
     return đôi_mắt;
 }
 
-`Có ${đôi_mắt} đôi mắt.`
+void main() {
+    print(`Có ${trả_tiền_thối()} đôi mắt.`);
+}
 ```
 
 ## Statement terminators

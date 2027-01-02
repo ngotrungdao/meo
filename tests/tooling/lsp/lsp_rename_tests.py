@@ -186,9 +186,9 @@ def test_project(exe, root):
         assert local == {"main": sources["main"].replace("đếm", "countValue", 2)}
         named = preview(rename("helper", "deltaValue", "stepValue"), "deltaValue", "stepValue")
         assert named == {key: sources[key].replace("deltaValue", "stepValue") for key in edited}, named
-        for name in ["if", "٣abc", "has space", "_add", "taken", ""]:
+        for name in ["if", "final", "try", "own", "alias", "٣abc", "has space", "_add", "taken", ""]:
             rename("main", "add(", name, rejected=True)
-        for name in ["count", "countOwner"]:
+        for name in ["count", "countOwner", "value", "object", "★count"]:
             assert preview(rename("main", "đếm", name), "đếm", name) == {
                 "main": sources["main"].replace("đếm", name, 2)}
         for name in ["_count", "secondValue"]:

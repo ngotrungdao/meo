@@ -1,14 +1,14 @@
 class Cell { int64 valueData; }
 exception Stop {}
 class Holder { embed Map<int64, string> itemsChild = new Map<int64, string>(); }
-T copy<T : value>(T inputValue) { return inputValue?.valueData; }
+T duplicateItem<T : value>(T inputValue) { return inputValue?.valueData; }
 int64 read(weak Holder holderView, weak Cell numberValue) {
     if (numberValue == null) { return 0; }
     try {
         for (int64 keyValue, string textValue2 in holderView?.itemsChild) {
             numberValue = null; continue;
         }
-    } catch (OutOfMemoryException errorValue) { return copy<int64>(numberValue?.valueData); }
+    } catch (OutOfMemoryException errorValue) { return duplicateItem<int64>(numberValue?.valueData); }
     return 1;
 }
 void main() {}

@@ -47,8 +47,10 @@ void parser_headers(Parser *p) {
     }
     p->unit->module = module_named(name);
     while (take(p, "import")) {
-        Token import_name = parser_symbol(p);
-        int builtin = equal(import_name.text, "builtin") && take(p, ".");
+        Token import_name = p->token;
+        int builtin = take(p, "builtin");
+        if (builtin) require(p, ".");
+        else import_name = parser_symbol(p);
         int standard = !builtin && equal(import_name.text, "std") && take(p, ".");
         if (builtin || standard)
             import_name = parser_symbol(p);
@@ -76,8 +78,6 @@ void parser_headers(Parser *p) {
                 if (take(p, "}"))
                     break;
                 require(p, ",");
-                if (take(p, "}"))
-                    break;
             }
         } else {
             entry->explicit_alias = take(p, "as");

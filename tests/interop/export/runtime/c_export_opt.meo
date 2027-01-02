@@ -23,7 +23,7 @@ record Batch {
 
 export "C" Batch snapshot(c_in Batch inputValue) { return inputValue; }
 
-export "C" void copy(c_array weak List<MaybeRow> rowsView, c_array weak List<MaybeString> namesView,
+export "C" void duplicateItem(c_array weak List<MaybeRow> rowsView, c_array weak List<MaybeString> namesView,
                      c_array_out weak List<MaybeRow> rowsOut, c_array_out weak List<MaybeString> namesOut) {
     for (MaybeRow rowValue in rowsView) {
         rowsOut?.add(rowValue);

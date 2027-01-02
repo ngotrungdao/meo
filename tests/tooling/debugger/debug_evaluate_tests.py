@@ -316,6 +316,8 @@ def main():
                 expect_rejected(dap, frame, bad, "unavailable")
             if dap.response(dap.send("readMemory", {"memoryReference": "0x0", "count": 1})).get("success"):
                 raise RuntimeError("client memory request accepted")
+            expect_rejected(dap, frame, "٣bad", "field paths")
+            expect_rejected(dap, frame, "★missing", "not a local")
             expect_rejected(dap, frame, "missingValue", "not a local")
             stale = evaluate(dap, 999999, "aValue")
             if stale.get("success") or "no longer available" not in \

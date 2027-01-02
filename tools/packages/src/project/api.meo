@@ -223,7 +223,7 @@ public class Session {
                 string parent = (this?.rootPath ?? "") + "/vendor/packages"; support.directory(parent);
                 if (!fs.exists(parent + "/" + id)) {
                     own paths.TemporaryTree workOwner = new paths.TemporaryTree(parent);
-                    support.copy(local, workOwner.pathValue + "/repo", filesView);
+                    support.duplicateItem(local, workOwner.pathValue + "/repo", filesView);
                     fs.rename(workOwner.pathValue + "/repo", parent + "/" + id);
                 }
                 support.verify(parent + "/" + id, filesView);

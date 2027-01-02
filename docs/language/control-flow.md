@@ -11,6 +11,11 @@ before relying on a case binding or capturing the subject.
 
 `if` and `while` require a parenthesized `bool` condition and a braced body. An `if` can be followed by any number of `else if` clauses and an optional `else` block. A `while` checks its condition before each iteration.
 
+A switch statement runs only the matching arm. Reaching its end exits
+the switch without falling through. Use `break;` to exit early. A switch
+expression uses `=>` between the pattern and result. Separate arms with
+commas following the [comma rule](lexical.md#keywords-and-separators).
+
 `break;` exits the nearest enclosing loop or switch. `continue;` advances the nearest enclosing loop. Locals declared in a body are visible within that body and its nested blocks. Local names are unique within a function.
 
 An identifier followed by `:` may label a `while` or `for-in` loop.

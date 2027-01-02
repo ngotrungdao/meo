@@ -1,6 +1,6 @@
-T copy<T : value>(T tokenValue) { return tokenValue; }
+T duplicateItem<T : value>(T tokenValue) { return tokenValue; }
 void main() {
     own Channel<int64> jobsOwner = new Channel<int64>(1, 64);
     Receiver<int64> rx = jobsOwner.receiver();
-    own Isolate<Receiver<int64>> task = isolate { return copy<Receiver<int64>>(rx); };
+    own Isolate<Receiver<int64>> task = isolate { return duplicateItem<Receiver<int64>>(rx); };
 }

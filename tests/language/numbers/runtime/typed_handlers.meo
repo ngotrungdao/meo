@@ -2,13 +2,13 @@ import std.console { print }; exception Missing {}
 exception Ready { string textValue2; }
 class Animal {}
 class Dog extends Animal { string name() { return "dog"; } }
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 int64 check(bool present, int64 nValue) {
     try {
         if (!present) { throw Missing(); }
         throw Ready("ready" + "!");
     } catch (Missing missingValue) { return -1; }
-    catch (Ready readyValue) { print(readyValue.textValue2); return copy(nValue); }
+    catch (Ready readyValue) { print(readyValue.textValue2); return duplicateItem(nValue); }
 }
 int64 nested(bool present, int64 nValue) {
     try {

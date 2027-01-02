@@ -1,11 +1,11 @@
-import std.console { print }; interface Copier { T copy<T : value>(T inputValue); }
+import std.console { print }; interface Copier { T duplicateItem<T : value>(T inputValue); }
 class Example implements Copier {
-    T copy<T : value>(T inputValue) { return inputValue; }
+    T duplicateItem<T : value>(T inputValue) { return inputValue; }
 }
 void main() {
     own Example example = new Example();
     weak Copier exampleView = &example;
-    print((exampleView?.copy(`value:${1}`)) ?? throw MissingResult());
+    print((exampleView?.duplicateItem(`value:${1}`)) ?? throw MissingResult());
 }
 
 exception MissingResult {}

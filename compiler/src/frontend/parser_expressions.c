@@ -30,8 +30,6 @@ void parser_arguments(Parser *p, Expression *call, int depth) {
             if (take(p, ")"))
                 break;
             require(p, ",");
-            if (take(p, ")"))
-                break;
         }
     }
 }
@@ -70,6 +68,10 @@ static void parse_interpolations(Parser *p, Expression *expression) {
     }
     if (cursor != start) expression->template_literal = 1;
     locate(p->token);
+}
+
+static int adjacent_arguments(const Parser *p) {
+    return *p->rest == '<';
 }
 
 static int literal_token(Token t) {
@@ -168,7 +170,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             parse_interpolations(p, expression);
         advance(p);
     } else {
-        int adjacent_type_arguments = p->rest[0] == '<';
+        int adjacent_type_arguments = adjacent_arguments(p);
         if (take(p, "super")) {
             if (!equal(p->token.text, "?.")) fail("base method calls require super?.method(...)");
             expression->base_call = 1;
@@ -232,7 +234,7 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             } else {
                 if (!field->weak_access)
                     require(p, ".");
-                int adjacent_type_arguments = p->rest[0] == '<';
+                int adjacent_type_arguments = adjacent_arguments(p);
                 field->token = parser_symbol(p);
                 Module *module = NULL;
                 /* A qualified member cannot start another file-level import lookup. */
@@ -275,6 +277,10 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
             expression = field;
         }
         expression->range = consumed(p, range);
+        if (equal(p->token.text, "<") && *p->rest == '<')
+            syntax_error(p->token, "bit shifts are unsupported");
+        if (p->token.text[0] && !p->token.text[1] && strchr("+-*/%", *p->token.text) && *p->rest == '=')
+            syntax_error(p->token, "arithmetic compound assignment is unsupported");
         int level = infix_precedence(p->token.text);
         if (level < minimum)
             break;
@@ -289,8 +295,11 @@ Expression *parse_expression(Parser *p, int minimum, int depth) {
         advance(p);
         if (cast || type_test) {
             Token location = binary->token;
-            if (cast)
+            if (cast && equal(p->token.text, "?")) {
+                if (location.range.end != p->token.range.begin)
+                    syntax_error(p->token, "write 'as?' without whitespace or comments");
                 binary->cast_nullable = take(p, "?");
+            }
             TypeArgument *argument = parser_current_type_argument(p);
             /* A collection's class_type describes its leaf, never the source. */
             if (argument && argument->list_type) {

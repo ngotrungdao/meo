@@ -1,2 +1,2 @@
-T copy<T : value & unmanaged>(T itemValue) { return itemValue; }
-void main() { copy<string>("x"); }
+T duplicateItem<T : value & unmanaged>(T itemValue) { return itemValue; }
+void main() { duplicateItem<string>("x"); }

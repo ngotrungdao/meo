@@ -1,6 +1,6 @@
 module import_styles; import std.console { print };
 import geometry as geo;
-import geometry { Point, Counter, rectangle, scale, };
+import geometry { Point, Counter, rectangle, scale };
 
 void main() {
     own Point pointOwner = new Point(9);

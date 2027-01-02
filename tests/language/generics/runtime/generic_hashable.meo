@@ -1,7 +1,7 @@
 import std.console { print }; enum Status { Ready, Done }
 flags Access : uint8 { Read = 1, Write = 2 }
-T copy<T : hashable>(T valueData) { return valueData; }
-T forward<T : hashable>(T valueData) { return copy<T>(valueData); }
+T duplicateItem<T : hashable>(T valueData) { return valueData; }
+T forward<T : hashable>(T valueData) { return duplicateItem<T>(valueData); }
 T twice<T : hashable & integer>(T valueData) { return valueData + valueData; }
 bool seen<T : hashable>(T keyValue) {
     own Set<T> items = new Set<T>();
@@ -15,11 +15,11 @@ int64 lookup<T : hashable>(T keyValue) {
 }
 
 class Helper<T : object> {
-    U copy<U : hashable>(U valueData) { return valueData; }
+    U duplicateItem<U : hashable>(U valueData) { return valueData; }
 }
 class Note {}
 U copyWith<T : unmanaged, U : hashable>(T helperValue, U valueData) {
-    return copy(valueData);
+    return duplicateItem(valueData);
 }
 interface Reader<T : hashable> { T read(); }
 class NumberReader implements Reader<int64> { int64 read() { return 7; } }
@@ -34,13 +34,13 @@ void main() {
     int64 numberValue = 6;
     string keyValue = labelValue.byteLength().toString() + "/" + labelValue + "/" + numberValue.toString();
     print(lookup(keyValue));
-    print(copy(labelValue));
+    print(duplicateItem(labelValue));
     print(forward(numberValue));
     print(twice(8));
     int64 boxValue = 9;
     print(seen(boxValue));
     own Helper<Note> helperOwner = new Helper<Note>();
-    print(helperOwner.copy(`item:${1}`));
+    print(helperOwner.duplicateItem(`item:${1}`));
     int64 helperValue = 1;
     print(copyWith(helperValue, labelValue));
     own NumberReader readerOwner = new NumberReader();

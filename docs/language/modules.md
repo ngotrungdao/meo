@@ -27,9 +27,9 @@ Place imports after the module declaration. Unnamed files can begin with explici
 | `import std.filesystem as fs;` | The built-in filesystem declarations qualified by `fs`. |
 | `import std.console as console;` | The built-in console declarations qualified by `console`. |
 
-Command-line builds accept `std.*` and the [legacy `builtin.*` spellings](../stdlib/packages.md) for the same installed standard modules.
+In named modules, command-line builds accept `std.*` and the [legacy `builtin.*` spellings](../stdlib/packages.md) for the same installed standard modules.
 
-A file can combine qualified and selective imports of the same module. Each import binding must have a unique name in the file. A selected name also cannot conflict with a top-level declaration in the importing module. A selective import requires at least one name and allows a trailing comma. Each selected name must identify a public declaration, even if it is unused. For an overloaded function, only its public overloads are callable from another module. Wildcard imports are unsupported.
+A file can combine qualified and selective imports of the same module. Each import binding must have a unique name in the file. A selected name also cannot conflict with a top-level declaration in the importing module. A selective import requires at least one name and follows the [comma rule](lexical.md#keywords-and-separators). Each selected name must identify a public declaration, even if it is unused. For an overloaded function, only its public overloads are callable from another module. Wildcard imports are unsupported.
 
 Top-level functions, classes and interfaces are module-internal unless declared `public`. A top-level name beginning with `_` stays private to its module and cannot be declared public. An underscore-prefixed class member stays private to its declaring class.
 

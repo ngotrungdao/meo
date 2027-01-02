@@ -5,7 +5,7 @@ class Item extends Base {
 }
 class Holder { embed Item itemChild = new Item(); }
 
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 
 exception Missing {}
 string requiredName(string nameValue) {
@@ -22,7 +22,7 @@ void check(weak Base viewData, weak Holder ownerView, bool hasFlag, bool flagVal
     own Task<void> clearOwner = async { ownerView?.itemChild = new Item(); };
     await clearOwner;
     // The promoted value survives independently. Neither typed view owns the item.
-    string copyValue = copy(snapshotValue);
+    string copyValue = duplicateItem(snapshotValue);
     print(copyValue);
     print(checked == null);
     print(viewData?.name() ?? "expired");

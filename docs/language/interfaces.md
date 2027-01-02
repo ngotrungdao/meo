@@ -4,6 +4,8 @@
 
 > [Phase 48 migration](../language/nullable.md#phase-48-contract) — Update signatures and overrides together. Return a present value or a permitted weak reference. A guarded dispatch must still revalidate after evaluating arguments.
 
+Write `as?` together. Whitespace or comments between `as` and `?` are invalid.
+
 ## Abstract classes and interfaces
 
 An interface switch pattern must pass the same compatibility test as

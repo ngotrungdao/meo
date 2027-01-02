@@ -1,3 +1,3 @@
-import std.console { print }; T copy<T : hashable>(T valueData) { return valueData; }
+import std.console { print }; T duplicateItem<T : hashable>(T valueData) { return valueData; }
 void main() {
-    own Map<int64,int64> missingNumbers = new Map<int64,int64>(); print(copy<int64>(missingNumbers[0] ?? 7) == 7); }
+    own Map<int64,int64> missingNumbers = new Map<int64,int64>(); print(duplicateItem<int64>(missingNumbers[0] ?? 7) == 7); }

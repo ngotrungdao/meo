@@ -14,7 +14,7 @@ class Host<X : object> {
     bool ok<T : Root<X> & Leaf<X>>(weak T itemView) { return itemView != null; }
 }
 bool live<T : object & Child & Parent & Child>(weak T itemView) { return itemView != null; }
-T copy<T : value & message & hashable & message>(T inputValue) { return inputValue; }
+T duplicateItem<T : value & message & hashable & message>(T inputValue) { return inputValue; }
 T twice<T : unmanaged & integer & numeric & hashable & integer>(T inputValue) {
     return inputValue + inputValue;
 }
@@ -29,8 +29,8 @@ void main() {
     print(host.ok(leafView));
     print(twice(4));
     int64 emptyValue = missingNumbers[0] ?? 0;
-    print(copy(emptyValue) == 0);
-    print(copy<string>("ok"));
+    print(duplicateItem(emptyValue) == 0);
+    print(duplicateItem<string>("ok"));
     own TextPayload dataOwner = new TextPayload();
     weak TextPayload dataView = &dataOwner;
     own Consumer consumer = new Consumer();

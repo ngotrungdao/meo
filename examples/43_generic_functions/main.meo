@@ -1,7 +1,7 @@
 import std.console { print };
 T identity<T : value>(T input) {
-    T copy = input;
-    return copy;
+    T duplicateItem = input;
+    return duplicateItem;
 }
 
 void main() {

@@ -12,11 +12,11 @@ class Cursor {
     int64 current() { return 1; }
 }
 class Holder { embed Source itemsChild = new Source(); }
-T copy<T : value>(T inputValue) { return inputValue?.valueData; }
+T duplicateItem<T : value>(T inputValue) { return inputValue?.valueData; }
 int64 read(weak Holder holderView, weak Cell numberValue) {
     if (numberValue == null) { return 0; }
     while (true) {
-        int64 savedValue = copy<int64>(numberValue?.valueData);
+        int64 savedValue = duplicateItem<int64>(numberValue?.valueData);
         try {
             for (int64 itemValue in holderView?.itemsChild) {
                 numberValue = null; continue;

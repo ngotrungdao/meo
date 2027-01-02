@@ -44,11 +44,11 @@ int main(void) {
     Names strings = {0};
     names[0].present = 1;
     names[0].value.length = 1;
-    if (meo_p3_opt_copy(ctx, rows, 2, names, 3, &out, &strings) != MEO_INVALID_ARGUMENT ||
+    if (meo_p3_opt_duplicateItem(ctx, rows, 2, names, 3, &out, &strings) != MEO_INVALID_ARGUMENT ||
         out.data || out._token || strings.data || strings._token) return 4;
     names[0].present = 0;
     names[0].value.length = 0;
-    if (meo_p3_opt_copy(ctx, rows, 2, names, 3, &out, &strings)) return 5;
+    if (meo_p3_opt_duplicateItem(ctx, rows, 2, names, 3, &out, &strings)) return 5;
     marks[2].value = 1;
     text[0] = 'z';
     if (out.length != 2 || out.data[0].present || out.data[0].value.nameValue.data ||

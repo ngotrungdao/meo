@@ -116,16 +116,8 @@ void parser_binding(Parser *p, Binding *binding, int allow_embedded, char role) 
     }
 }
 
-/* Leave calls, names, labels and a user type named final alone. */
 Token *parser_final(Parser *p) {
     if (!equal(p->token.text, "final")) return NULL;
-    Parser next = *p;
-    advance(&next);
-    if (!parser_current_type(&next) && !starts_owner(&next) && !equal(next.token.text, "ReceiveResult") &&
-        !parser_current_type_argument(&next)) {
-        locate(p->token);
-        return NULL;
-    }
     Token *site = allocate(sizeof(*site));
     *site = p->token;
     advance(p);
@@ -327,6 +319,8 @@ Statement *parser_statement(Parser *p, int depth) {
         Parser probe = *p;
         advance(&probe);
         locate(p->token);
+        if (equal(p->token.text, "do") && equal(probe.token.text, "{"))
+            syntax_error(p->token, "do/while is unsupported, use while");
         if (equal(probe.token.text, ":")) {
             node->loop_label = allocate(sizeof(Token));
             *node->loop_label = parser_symbol(p);

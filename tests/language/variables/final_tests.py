@@ -36,7 +36,7 @@ class Player {
         else { this.idValue = 2; }
     }
 }
-int64 final(int64 argValue) { return argValue; }
+int64 finalExample(int64 argValue) { return argValue; }
 int64 read(final int64 argValue) { return argValue; }
 void main() {
     final int64 nValue = read(2);
@@ -45,7 +45,7 @@ void main() {
     copyValue = copyValue + 1;
     own Player player = new Player(pointValue);
     if (enabled && half == 0.5 && player.nameValue == expectedValue && copyValue == 3) {
-        print(final(Player.baseValue + player.idValue));
+        print(finalExample(Player.baseValue + player.idValue));
     }
 }
 """
@@ -83,7 +83,7 @@ class Child extends Base {
     constructor(string textValue2) { super(42); this.textValue2 = textValue2; }
 }
 T identity<T : value>(final T itemValue) { return itemValue; }
-int64 final() { return 42; }
+int64 finalExample() { return 42; }
 void main() {
     final int64 resolved = "5".parseInt64();
     final string dataValue = textValue2;
@@ -94,7 +94,7 @@ void main() {
     own Child copyOwner = new Child.copy(sourceView) ?? new Child("");
     if (modeValue == Mode.Red && both.has(Access.Read) && shortValue &&
         converted == 1 && resolved == 5 && min == -128 && ratio == 1.5 &&
-        copyOwner.textValue2 == "ready" && identity(copyOwner.numberValue) == final()) {
+        copyOwner.textValue2 == "ready" && identity(copyOwner.numberValue) == finalExample()) {
         print(codeValue);
     }
 }
@@ -340,6 +340,12 @@ def verify(compiler, root):
     run(compiler, "build", "--debug", cwd=app)
     require(run(app / "build/debug" / ("finals" + compiler.suffix), cwd=app) == "42", "debug")
     for before, after, message in [
+        ("int64 finalExample(", "int64 final(", "expected an identifier"),
+        ("int64 finalExample(", "int64 try(", "expected an identifier"),
+        ("int64 finalExample(", "int64 own(", "expected an identifier"),
+        ("{ print };", "{ print, };", "trailing comma"),
+        ("read(2)", "read(2, /* comment */ )", "trailing comma"),
+        ("final int64 argValue)", "final int64 argValue,)", "trailing comma"),
         ("final int64 nValue", "final final int64 nValue", "expected an identifier"),
         ("own Player player =", "final own Player player =", "final"),
         ("four = 4;", "four = read(4);", "compile-time"),

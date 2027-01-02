@@ -47,7 +47,7 @@ Meo is an experimental, statically typed systems language with these goals:
   callbacks, sources or graph pointers across compilations. Restore borrowed
   state before freeing scratch or arena storage.
 - **Preserve [final value semantics](docs/language/variables.md#final-values).**
-  Keep `final` contextual and limited to value bindings. Check writes before
+  Keep `final` reserved and limited to value bindings. Check writes before
   lowering, including native copyback and receiver mutation. Preserve ordinary
   weak expiry, copy and cleanup behavior. Run
   `python tests/language/variables/final_tests.py --compiler dist/meo.exe` for these changes.

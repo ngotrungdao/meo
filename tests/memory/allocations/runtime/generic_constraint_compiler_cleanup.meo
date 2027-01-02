@@ -1,8 +1,8 @@
-import std.console { print }; T copy<T : unmanaged>(T valueData) { return valueData; }
+import std.console { print }; T duplicateItem<T : unmanaged>(T valueData) { return valueData; }
 T sum<T : numeric>(T firstValue, T secondValue) { return firstValue + secondValue; }
 T twice<T : integer>(T valueData) { return valueData + valueData; }
 void main() {
-    print(copy(true));
+    print(duplicateItem(true));
     print(sum(1.0, 2.0) == 3.0);
     print(twice(2));
 }

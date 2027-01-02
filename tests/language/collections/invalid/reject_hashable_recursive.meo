@@ -1,4 +1,4 @@
 struct A { B bValue; }
 struct B { A aValue; }
-T copy<T : hashable>(T valueData) { return valueData; }
-void main() { A valueData; copy<A>(valueData); }
+T duplicateItem<T : hashable>(T valueData) { return valueData; }
+void main() { A valueData; duplicateItem<A>(valueData); }

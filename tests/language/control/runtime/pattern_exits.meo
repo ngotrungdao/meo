@@ -7,7 +7,7 @@ class Pair {
         this.numberValue = numberValue;
     }
 }
-T copy<T : value>(T valueData) { return valueData; }
+T duplicateItem<T : value>(T valueData) { return valueData; }
 int64 choose(bool flagValue, bool hasNValue, int64 nValue) {
     switch (flagValue) {
         case true: if (!hasNValue) { return 0; } break;
@@ -27,7 +27,7 @@ int64 boolChoice(bool hasFlagValue, bool flagValue) {
     }
 }
 string label(bool hasTextValue2, string textValue2) {
-    return switch (hasTextValue2) { case false => "empty", default => copy(textValue2) };
+    return switch (hasTextValue2) { case false => "empty", default => duplicateItem(textValue2) };
 }
 string unpack(weak Pair recordView) {
     switch (recordView) {

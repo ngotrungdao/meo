@@ -9,10 +9,10 @@ alias MaybeReader = string Function(bool);
 class FormatterHolder { Transform<string> formatterValue; }
 exception Failure { int64 codeValue; }
 interface Describer { string describe(); }
-interface Copier { T copy<T : value>(T inputValue); }
+interface Copier { T duplicateItem<T : value>(T inputValue); }
 
 class Echo implements Copier {
-    T copy<T : value>(T inputValue) { return inputValue; }
+    T duplicateItem<T : value>(T inputValue) { return inputValue; }
 }
 
 class Box<T : object> {
@@ -152,6 +152,6 @@ void main() {
     print(apply(tray.labelsChild?.format, "tea") == "new: tea");
     own Echo echoOwner = new Echo();
     weak Copier copyView = &echoOwner;
-    Transform<string> copyValue = copyView?.copy;
+    Transform<string> copyValue = copyView?.duplicateItem;
     print((copyValue("tea") ?? "missing") == "tea");
 }

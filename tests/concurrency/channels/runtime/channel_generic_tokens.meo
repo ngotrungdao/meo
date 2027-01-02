@@ -1,6 +1,6 @@
 import std.console { print };
 T token<T : unmanaged & hashable>(T tokenValue) { return tokenValue; }
-T copy<T : value>(T itemValue) { return itemValue; }
+T duplicateItem<T : value>(T itemValue) { return itemValue; }
 T plain<T : unmanaged>(T itemValue) { return itemValue; }
 T key<T : hashable>(T itemValue) { return itemValue; }
 
@@ -14,8 +14,8 @@ void main() {
         own Channel<int64> jobsOwner = new Channel<int64>(1, 64);
         Sender<int64> tx = jobsOwner.sender();
         Receiver<int64> rx = jobsOwner.receiver();
-        oldValue = copy<Sender<int64>>(plain(key(tx)));
-        readerValue = copy(plain<Receiver<int64>>(key<Receiver<int64>>(rx)));
+        oldValue = duplicateItem<Sender<int64>>(plain(key(tx)));
+        readerValue = duplicateItem(plain<Receiver<int64>>(key<Receiver<int64>>(rx)));
         map[key<Sender<int64>>(tx)] = 42;
         keyValue = token(readerValue);
         keysOwner.add(keyValue);

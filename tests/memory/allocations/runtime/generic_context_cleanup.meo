@@ -1,8 +1,8 @@
 class Store<T : value> { T itemValue; }
-T copy<T : value>(T inputValue) { return inputValue; }
+T duplicateItem<T : value>(T inputValue) { return inputValue; }
 T blank<T : value>() { T xValue; return xValue; }
 void main() {
     own Store<string> store = new Store();
-    string cellValue = (copy(blank()));
-    store.itemValue = copy(cellValue);
+    string cellValue = (duplicateItem(blank()));
+    store.itemValue = duplicateItem(cellValue);
 }

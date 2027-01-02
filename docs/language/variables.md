@@ -14,7 +14,7 @@ int64 đôi_mắt = 23;
 
 ### Final values
 
-`final` is contextual. It precedes an explicit value type. An initialized value cannot be reassigned,
+`final` is reserved. It precedes an explicit value type. An initialized value cannot be reassigned,
 including via `??=`, a writable C argument or a nested value field.
 A mutable copy retains ordinary value semantics.
 

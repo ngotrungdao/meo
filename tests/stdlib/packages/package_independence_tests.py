@@ -442,11 +442,11 @@ def check_native(root, compiler, cc, provider):
     source.write_text("module conversion; " + generic + " void main() { encode(1); }")
     run(root, *emit)
     source.write_text("""module conversion;
-        string copy<T : value>(T itemValue) {
+        string duplicateItem<T : value>(T itemValue) {
             NativeConstPtr pointerValue = null;
             unsafe { return pointerValue.copyUtf8Z(1); }
         }
-        void main() { copy(1); }""")
+        void main() { duplicateItem(1); }""")
     run(root, *emit)
     source.write_text("module conversion; import std.console as io; " + generic +
                       " void main() { io.print(encode(1)); }")

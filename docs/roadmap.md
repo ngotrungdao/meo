@@ -13,6 +13,14 @@ records verification, exclusions and the original scope.
 
 ## Open work and approval gates
 
+### Phase 51 — Syntax consistency and rule ownership
+
+The [Phase 51 plan](../plans/phase-51.md) covers compiler syntax, handbook
+examples, diagnostics, LSP, debugging and VS Code. The plan preserves V1
+Unicode identifiers and requires contiguous `as?`. It reserves all keywords
+including `final`, keeps `value` and `object` contextual, and rejects trailing
+commas in every Meo list, including imports. Implementation is pending.
+
 ### Phase 50 — Single ownership of compiler rules
 
 The [Phase 50 verification record](../plans/phase-50.md#verification-record)

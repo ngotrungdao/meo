@@ -1,6 +1,6 @@
 import std.console { print }; enum Status { Ready }
-T copy<T : hashable>(T valueData) { return valueData; }
+T duplicateItem<T : hashable>(T valueData) { return valueData; }
 void main() {
     Status statusValue = Status.Ready;
-    print(copy(statusValue) == Status.Ready);
+    print(duplicateItem(statusValue) == Status.Ready);
 }

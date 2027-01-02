@@ -2,6 +2,8 @@
 
 > **Status:** current · **Authority:** language rules · **Owner:** language design
 
+`try`, `catch`, `finally`, `throw`, `rethrow` and `exception` are [reserved](lexical.md#keywords-and-separators).
+
 ## Exceptions
 
 Declare custom exception values with primitive or string fields. A leading underscore marks a private field.
