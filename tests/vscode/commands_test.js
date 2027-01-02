@@ -135,6 +135,10 @@ async function main() {
   if (index < 0 || !process.argv[index + 1]) {
     throw new Error("usage: commands_test.js --compiler <meo executable>");
   }
+  const { wordPattern } = require("../../editors/vscode/language-configuration.json");
+  const identifier = new RegExp("^" + wordPattern.pattern + "$", wordPattern.flags);
+  assert.ok(identifier.test("★đếm٢") && identifier.test("𐐀"));
+  assert.ok(!identifier.test("٢abc") && !identifier.test("𝟡x"));
   const compiler = path.resolve(process.argv[index + 1]);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "meo-phase2-"));
   const { resolveCompilerPath } = require("../../editors/vscode/src/project");

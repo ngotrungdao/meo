@@ -104,6 +104,7 @@ def main():
         assert not any(re.search(rule["match"], "★" + word) for rule in keywords), word
     for word in ("value", "object", "do"):
         assert not any(re.fullmatch(rule["match"], word) for rule in keywords), word
+    assert config["wordPattern"] == generator.word_selection()
     identifier = re.compile(syntax["repository"]["identifiers"]["patterns"][0]["match"])
     for word in ("đôi_mắt", "★count", "́mark", "x٣", "𐐀"):
         assert identifier.fullmatch(word), word

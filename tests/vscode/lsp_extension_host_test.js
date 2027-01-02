@@ -335,6 +335,9 @@ async function run() {
     assert.strictEqual(localRename.size, 1);
     assert.ok(await vscode.workspace.applyEdit(localRename));
     assert.strictEqual(secondDocument.getText(), secondMainText.replaceAll("secondValue", "đếm"));
+    const word = secondDocument.getWordRangeAtPosition(positionAt(secondDocument.getText(), "đếm", 1));
+    assert.ok(word, "renamed Unicode identifier must be selectable");
+    assert.strictEqual(secondDocument.getText(word), "đếm");
     await restoreEdit(secondDocument, secondMainText, "rename");
     const aliasRename = await vscode.commands.executeCommand("vscode.executeDocumentRenameProvider",
       secondDocument.uri, positionAt(secondMainText, "io.print"), "output");

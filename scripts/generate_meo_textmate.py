@@ -44,6 +44,21 @@ def token_pattern(tokens):
                            sorted(tokens, key=lambda item: (-len(item), item))) + ")"
 
 
+def identifier_pattern():
+    # Match the compiler's pinned Unicode version rather than the editor host's.
+    digits = VOCABULARY.with_name("identifier_digits.h").read_text(encoding="utf-8")
+    starts = [int(n, 16) for n in re.findall(r"0x[0-9a-fA-F]+", digits)]
+    if not starts:
+        raise ValueError("missing Unicode decimal blocks")
+    excluded = "".join(chr(n) + "-" + chr(n + 9) for n in starts)
+    return (r"(?:[a-zA-Z_]|[^\x00-\x7f" + excluded +
+                  r"])(?:[a-zA-Z_0-9]|[^\x00-\x7f])*")
+
+
+def word_selection():
+    return {"pattern": identifier_pattern(), "flags": "u"}
+
+
 def render():
     words = vocabulary()
     # Only header-backed C declarations retain the struct keyword.
@@ -53,14 +68,7 @@ def render():
         "match": r"\\.",
     }
     embedded = {"include": "#embedded-expression"}
-    # Match the compiler's pinned Unicode version rather than the editor host's.
-    digits = VOCABULARY.with_name("identifier_digits.h").read_text(encoding="utf-8")
-    starts = [int(n, 16) for n in re.findall(r"0x[0-9a-fA-F]+", digits)]
-    if not starts:
-        raise ValueError("missing Unicode decimal blocks")
-    excluded = "".join(chr(n) + "-" + chr(n + 9) for n in starts)
-    identifier = (r"(?:[a-zA-Z_]|[^\x00-\x7f" + excluded +
-                  r"])(?:[a-zA-Z_0-9]|[^\x00-\x7f])*")
+    identifier = identifier_pattern()
     grammar = {
         "name": "Meo",
         "scopeName": "source.meo",
@@ -194,7 +202,12 @@ def main():
                         help="fail instead of writing when the grammar is stale")
     args = parser.parse_args()
     content = render().encode("utf-8")
+    config_path = GRAMMAR.parent.parent / "language-configuration.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
     if args.check:
+        if config.get("wordPattern") != word_selection():
+            print("stale Meo word selection pattern", file=sys.stderr)
+            return 1
         if not GRAMMAR.is_file() or GRAMMAR.read_bytes() != content:
             print("stale generated grammar: " + str(GRAMMAR.relative_to(ROOT)),
                   file=sys.stderr)
@@ -202,6 +215,8 @@ def main():
         print("PASS Meo TextMate grammar is fresh")
         return 0
     GRAMMAR.parent.mkdir(parents=True, exist_ok=True)
+    config["wordPattern"] = word_selection()
+    config_path.write_bytes((json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     GRAMMAR.write_bytes(content)
     print("wrote " + str(GRAMMAR.relative_to(ROOT)))
     return 0
