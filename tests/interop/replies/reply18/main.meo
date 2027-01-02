@@ -1,15 +1,15 @@
 module advanced;
 import std.console { print };
 extern "C" struct Bound_Point as "struct Point" {
-    int64 xValue as "x";
-    int64 yValue as "y";
+    int64 x as "x";
+    int64 y as "y";
 }
 extern "C" struct Bound_Rect as "struct Rect" {
-    Bound_Point pointValue as "point";
-    uint8[2] sizeValue as "size";
+    Bound_Point point as "point";
+    uint8[2] size as "size";
 }
 extern "C" struct Bound_Tile as "struct Tile" {
-    uint8[8192] bytesValue as "bytes";
+    uint8[8192] bytes as "bytes";
 }
 extern "C" int64 rectangles(c_reply<(copy List<Bound_Rect>), int64> cb);
 extern "C" int64 chunks(int64 modeValue, c_reply<(copy string), copy string> limits(8, 1) cb);
@@ -96,7 +96,7 @@ int64 digits(int64 aValue, int64 bValue, int64 cValue, int64 dValue, int64 e) {
 }
 Bound_Tile paint(Bound_Tile oldValue) {
     Bound_Tile nextValue = oldValue;
-    nextValue.bytesValue[8191] = 42;
+    nextValue.bytes[8191] = 42;
     return nextValue;
 }
 int64 checkSamples(weak List<int8> a0,
@@ -134,13 +134,13 @@ int64 sumRows(weak List<embed List<int64>> rowsView) {
 int64 rectangle(weak List<Bound_Rect> rects) {
     Bound_Rect oneValue = rects?.[0] ?? Bound_Rect();
     Bound_Rect twoValue = rects?.[0] ?? Bound_Rect();
-    oneValue.sizeValue[1] = 9;
-    if (twoValue.sizeValue[1] != 2) { return 0; }
-    return twoValue.pointValue.xValue + 2;
+    oneValue.size[1] = 9;
+    if (twoValue.size[1] != 2) { return 0; }
+    return twoValue.point.x + 2;
 }
 int64 sumPoint(weak List<Bound_Point> pointsView) {
     Bound_Point p = pointsView?.[0] ?? Bound_Point(0,0);
-    return p.xValue + p.yValue;
+    return p.x + p.y;
 }
 int64 matchLines(weak List<string> linesView) {
     string oneValue = linesView?.[0] ?? "";
@@ -170,11 +170,11 @@ int64 verify() {
     own Comparator compareOwner = (int64 aValue, int64 bValue, int64 cValue, int64 dValue, int64 e) {
         if (aValue == 13) { throw Stop(); }
         if ((childView?.numberValue ?? -1) != -1) { return -1; }
-        if (tagValue == "yes" && (captured?.numberValue ?? 0) == expectedValue.xValue && aValue == 5) { return original; }
+        if (tagValue == "yes" && (captured?.numberValue ?? 0) == expectedValue.x && aValue == 5) { return original; }
         return 0;
     };
     original = 0;
-    expectedValue.xValue = 0;
+    expectedValue.x = 0;
     unsafe {
         if (people(observers, 0, inspectPeople) != 42 || people(observers, 1, inspectPeople) != 42) { return -6; }
         if (children(childrenOwner, 0, inspectPeople) != 42) { return -7; }

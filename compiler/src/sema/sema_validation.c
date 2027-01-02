@@ -257,12 +257,21 @@ static void final_return(FlowAnalysis *a, FlowPath path, Statement *s) {
     }
 }
 
+int callable_create_syntax(Expression *e) {
+    return e->kind == METHOD && equal(e->token.text, "create") && e->left->kind == FIELD;
+}
+
+Binding *callable_create_candidate(Expression *e) {
+    if (!callable_create_syntax(e)) return NULL;
+    Binding *field = resolve_field(e->left);
+    return field->callable_signature ? field : NULL;
+}
+
 static FlowPath final_statement(FlowAnalysis *a, FlowPath path, Statement *s, FlowPath *errors) {
     Binding *field = a->context;
     Expression *call = s->kind == INVOKE ? s->value : NULL;
     int create = field->callable_signature && required_child(field) && call &&
-                 call->kind == METHOD && equal(call->token.text, "create") &&
-                 call->left->kind == FIELD && final_self(call->left->left) &&
+                 callable_create_syntax(call) && final_self(call->left->left) &&
                  equal(call->left->token.text, field->name);
     int write = create || final_write(s, field);
     final_expression(a, path, create ? call->arguments : s->value, errors);
@@ -522,8 +531,15 @@ void require_enum_intrinsic(Expression *e, StructType *structure) {
         fail("enum '%s' has no instance method '%s'", structure->name.text, e->token.text);
 }
 
-Binding *require_pointer_copy(Expression *e, Type receiver_type, Expression **args) {
-    int write = equal(e->token.text, "copyFromBuffer");
+PointerCopy pointer_copy_operation(Type receiver, const char *name) {
+    if (!is_native_pointer(receiver)) return POINTER_COPY_NONE;
+    if (equal(name, "copyToBuffer")) return POINTER_COPY_TO_BUFFER;
+    if (equal(name, "copyFromBuffer")) return POINTER_COPY_FROM_BUFFER;
+    return POINTER_COPY_NONE;
+}
+
+Binding *require_pointer_copy(Expression *e, Type receiver_type, PointerCopy operation, Expression **args) {
+    int write = operation == POINTER_COPY_FROM_BUFFER;
     if (e->type_arguments || e->weak_access)
         fail("%s.%s requires an ordinary method call", type_name(receiver_type), e->token.text);
     if (!e->unsafe_context)
@@ -814,10 +830,14 @@ int embedded_set_destination(int tag, Expression *destination) {
     return target->list_type;
 }
 
+int set_algebra(BuiltinOperation op) {
+    return op == COLLECTION_UNION || op == COLLECTION_INTERSECTION || op == COLLECTION_DIFFERENCE;
+}
+
 void require_collection_arguments(Expression *e, int tag, BuiltinOperation op) {
     if (op == COLLECTION_INDEX || op == COLLECTION_SWAP) return;
     Expression *args = e->arguments;
-    if (op == COLLECTION_UNION || op == COLLECTION_INTERSECTION || op == COLLECTION_DIFFERENCE) {
+    if (set_algebra(op)) {
         if (!args || !args->next || args->next->next)
             fail("%s expects a set and a destination set as positional arguments", e->token.text);
         return;

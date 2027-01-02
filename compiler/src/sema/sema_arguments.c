@@ -346,11 +346,11 @@ int builtin_arguments(Expression *e) {
         require_conversion_syntax(e);
         return 1;
     }
-    if (is_native_pointer(receiver_type) &&
-        (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer"))) {
+    PointerCopy copy = pointer_copy_operation(receiver_type, e->token.text);
+    if (copy) {
         locate(e->token);
         Expression *args[5];
-        require_pointer_copy(e, receiver_type, args);
+        require_pointer_copy(e, receiver_type, copy, args);
         for (unsigned i = 1; i < 5; ++i)
             discover_value(args[i], INTEGER, NULL);
         return 1;

@@ -72,7 +72,8 @@ int64_t callPolicy({arguments}, int (*cb)({callback}), uint64_t ticket) {{
 }}
 """)
         valid = arity(30, 30).replace("module boundary;", "module boundary; import std.console { print };")
-        valid = valid.replace("i29;", "i29 * 2;").replace("unsafe { callPolicy", "unsafe { print(callPolicy")
+        require(valid.count("iValue29;") == 1, valid)
+        valid = valid.replace("iValue29;", "iValue29 * 2;").replace("unsafe { callPolicy", "unsafe { print(callPolicy")
         put(path, valid.replace("sumInputs);", "sumInputs));"))
         run(compiler, "check", cwd=app)
         run(compiler, "build", cwd=app)
@@ -196,7 +197,7 @@ def positive(compiler, root, sanitize):
         ("2048, 1025", "2048, 65537", "positive integer"),
         ("copy List<Bound_Point>", ", ".join(["copy List<Bound_Point>"]*16), "32 expanded"),
         ("uint8[8192]", "uint8[8193]", "ineligible record field"),
-        ("copy List<uint8>", "copy List<uint8?>", "snapshots require"),
+        ("copy List<uint8>", "copy List<uint8?>", "nullable value types were removed"),
     ]
     data["errors"] = [rejected(compiler, app, path, source.replace(src, dest, 1), message)
                       for src, dest, message in cases]

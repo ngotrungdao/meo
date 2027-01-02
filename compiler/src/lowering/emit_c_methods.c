@@ -286,12 +286,10 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
         if (local && local->class_type && local->class_type->channel_message)
             return lower_channel(ctx, e, local, NULL);
     }
-    if (equal(e->token.text, "create") && e->left->kind == FIELD) {
-        Binding *field = resolve_field(e->left);
-        if (field->callable_signature) {
-            require_method_generics(e, NULL);
-            return emit_c_lower_embedded_closure_create(ctx, e, field);
-        }
+    Binding *create_field = callable_create_candidate(e);
+    if (create_field) {
+        require_method_generics(e, NULL);
+        return emit_c_lower_embedded_closure_create(ctx, e, create_field);
     }
     if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
         Class *class_type = find_class(e->left->token);
@@ -304,10 +302,10 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
     }
     Type receiver_type = hint(e->left);
     if (is_native_pointer(receiver_type)) {
-        if (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")) {
-            int write = equal(e->token.text, "copyFromBuffer");
+        PointerCopy copy = pointer_copy_operation(receiver_type, e->token.text);
+        if (copy) {
             Expression *args[5];
-            Binding *buffer = require_pointer_copy(e, receiver_type, args);
+            Binding *buffer = require_pointer_copy(e, receiver_type, copy, args);
             const char *boundary = emit_c_lowering_cleanup_mark(ctx);
             Value pointer = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, e->left, receiver_type));
             Value offset = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[1], INTEGER));
@@ -315,7 +313,7 @@ Value emit_c_lower_method_expression(EmitCContext *ctx, Expression *e) {
             Value bound = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[3], INTEGER));
             Value count = emit_c_lowering_temporary(ctx, emit_c_lowering_expect(ctx, args[4], INTEGER));
             fprintf(ctx->output, "    meo_native_pointer_copy_%s(%s, %s, %s, %s, %s, %s);\n",
-                    write ? "from_buffer" : "to_buffer", pointer.code,
+                    copy == POINTER_COPY_FROM_BUFFER ? "from_buffer" : "to_buffer", pointer.code,
                     emit_c_name("meo_v_", buffer->name), offset.code, native_offset.code, bound.code, count.code);
             emit_c_lowering_cleanup_to(ctx, boundary);
             flow_invalidate_receiver();

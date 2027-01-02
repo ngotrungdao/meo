@@ -149,18 +149,11 @@ Value emit_c_lowering_collection_operation(EmitCContext *ctx, Expression *e, Bin
     Expression *operand = indexing ? e->right : e->arguments;
     Expression *creation = operand;
     int child = nested_list_child(binding->list_type);
-    const char *child_name = emit_c_lowering_reference_type_name(binding->class_type, child);
     const char *list = e->weak_access ? NULL : emit_c_lowering_strong_collection_receiver(ctx, e->left, binding);
     const char *held = NULL, *index = NULL, *result = NULL;
     if (!indexing && !appending && !indexed_creation && !removing)
         fail("unknown list method '%s'", e->token.text);
-    if (removing && (!operand || operand->next))
-        fail("removeAt expects an index");
-    if (indexed_creation) {
-        if (!operand)
-            fail("embedded list %s expects an index and new %s(...)", e->token.text, child_name);
-        creation = operand->next;
-    }
+    if (indexed_creation) creation = operand->next;
     Class *actual = binding->class_type;
     if (appending || indexed_creation) {
         require_embedded_member(creation, binding->class_type, child, "list element", e->token.text);

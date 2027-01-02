@@ -1,5 +1,7 @@
 """Check concrete rule owners, consumer adapters and disposable negative controls."""
 from pathlib import Path
+from collections import defaultdict
+from functools import lru_cache
 import copy
 import json
 import re
@@ -8,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from check_architecture import TOKEN, definitions
+from generate_meo_textmate import vocabulary
 
 
 # These are reviewed responsibilities, not error-format or fail-count baselines.
@@ -73,37 +76,101 @@ ADAPTERS = [
 ]
 
 
+@lru_cache(maxsize=1024)
+def scan(text):
+    # Keep policy spellings, stripping comments and other literals before
+    # parsing braces. Cache only immutable source strings in this test process.
+    def spelling(match):
+        return {
+            '"copyToBuffer"': 'COPY_TO_NAME', '"copyFromBuffer"': 'COPY_FROM_NAME',
+            '"create"': 'CREATE_NAME', '"List<embed "': 'WATCH_LIST_NAME',
+            "'_'": 'PRIVATE_MARKER',
+        }.get(match[0], ' ')
+    return {name: body for name, _, body in definitions(TOKEN.sub(spelling, text))}
+
+
+def check_contracts(bodies, files, registry):
+    contracts = registry['contracts']
+    used = {d['owner'] for row in registry['rules'] for d in row['decisions']}
+    assert used <= contracts.keys(), ('missing owner', used - contracts.keys())
+    assert used == contracts.keys(), ('unused owner', contracts.keys() - used)
+    callers = defaultdict(set)
+    for path, functions in bodies.items():
+        for name, body in functions.items():
+            for target in set(re.findall(r'\b(\w+)\s*\(', body)) & used:
+                if name != target:
+                    callers[target].add(path + '#' + name)
+    categories = vocabulary()
+    for name, contract in contracts.items():
+        path = contract['file']
+        assert contract['stage'] == path.split('/')[2 if path.startswith('compiler/') else 1], ('wrong stage', name)
+        if contract.get('kind') == 'macro':
+            assert re.search(r'^#define\s+' + name + r'\b', files[path], re.M), ('missing fact vocabulary', name)
+        else:
+            assert name in bodies.get(path, {}), ('missing owner', name)
+        if name.startswith('MEO_VOCABULARY_'):
+            assert contract['generator'] == 'scripts/generate_meo_textmate.py#vocabulary'
+            assert name[len('MEO_VOCABULARY_'):] in categories, ('missing grammar input', name)
+            continue
+        expected = contract.get('callers', [])
+        assert expected and len(expected) == len(set(expected)), ('invalid caller list', name)
+        assert set(expected) == callers[name], ('direct caller drift', name, set(expected) ^ callers[name])
+
+
+def check_selection(bodies):
+    # Detect local reclassification even if the legitimate call is still
+    # present. Test every function so extracting a new helper cannot hide it.
+    for path, functions in bodies.items():
+        for name, body in functions.items():
+            compact = re.sub(r'\s+', '', body)
+            if 'COPY_FROM_NAME' in body or 'COPY_TO_NAME' in body:
+                assert name == 'pointer_copy_operation', ('copy reclassification', path, name)
+            if 'CREATE_NAME' in body and 'FIELD' in body:
+                assert name == 'callable_create_syntax', ('create reclassification', path, name)
+            if 'WATCH_LIST_NAME' in body:
+                assert name == 'watch_shape', ('watch reclassification', path, name)
+            # Object-file symbol decoration is independent of Meo visibility.
+            if (path.startswith(('compiler/src/', 'driver/lsp/')) and
+                    re.search(r'(?:name|text)\[0\]==PRIVATE_MARKER', compact)):
+                assert name == 'meo_private_name', ('visibility reclassification', path, name)
+            if '->virtual_root==' in compact and ('->generic_template' in compact or '->generic_origin' in compact):
+                assert name == 'visit_dispatch_roots', ('dispatch reclassification', path, name)
+            if all(op in body for op in ('COLLECTION_UNION', 'COLLECTION_DIFFERENCE', 'COLLECTION_INTERSECTION')):
+                if '||' in compact and re.search(r'COLLECTION_(UNION|DIFFERENCE|INTERSECTION)\|\|', compact):
+                    assert name == 'set_algebra', ('set reclassification', path, name)
+            if path.endswith('/emit_c_collections.c') and 'operand' in body:
+                assert not re.search(r'if\([^;{})]*(?:!operand\b|operand->next)', compact), ('list arity recheck', name)
+            if name in ('check_reply_shape', 'reply_function'):
+                assert 'weak_list(p->list_type)' not in compact and 'is_primitive_scalar(map->key)' not in compact, ('reply reclassification', name)
+    # Preserve operand identity, not just presence of a call.
+    validation = bodies['compiler/src/sema/sema_validation.c']
+    assert 'operation==POINTER_COPY_FROM_BUFFER' in re.sub(r'\s+', '', validation['require_pointer_copy']), 'copy permission direction'
+    emit = bodies['compiler/src/lowering/emit_c_methods.c']['emit_c_lower_method_expression']
+    assert 'copy==POINTER_COPY_FROM_BUFFER?' in re.sub(r'\s+', '', emit), 'copy emission direction'
+    for path, name, callback in (
+        ('compiler/src/effects/sema_effects.c', 'sema_effects_check', 'prepare_dispatch_targets'),
+        ('compiler/src/codegen/c/emit_c.c', 'emit_program', 'record_dispatch'),
+    ):
+        assert re.search(r'visit_dispatch_roots\s*\(\s*' + callback + r'\s*,', bodies[path][name]), ('dispatch visitor', name)
+    roots = bodies['compiler/src/effects/sema_effects.c']['visit_dispatch_roots']
+    assert re.findall(r'\bvisit\s*\(\s*(\w+)', roots) == ['method', 'function'], 'dispatch root coverage'
+
+
 def inspect(files, registry):
-    bodies = {}
-    for path, text in files.items():
-        bodies[path] = {name: body for name, _, body in definitions(TOKEN.sub(' ', text))}
+    assert registry['schema'] == 2
+    bodies = {path: scan(text) for path, text in files.items()}
     audited = {row['audit_group'] for row in registry['rules'] if row['audit_group'].startswith('D')}
     assert audited == {'D%02d' % n for n in range(1, 63)}, 'unclassified audit group'
     ids = set()
-    staged_owners = set()
+    groups = set()
     for row in registry['rules']:
+        assert row['audit_group'] not in groups and row['decisions'], ('invalid group', row['audit_group'])
+        groups.add(row['audit_group'])
         assert row['classification'] in {'shared-owner', 'shared-kernel-or-distinct-facts'}, row
         for decision in row['decisions']:
             assert decision['id'] not in ids, 'duplicate decision identity'
             ids.add(decision['id'])
-            owner = decision['owner']
-            if owner.get('kind') == 'macro':
-                assert re.search(r'^#define\s+' + owner['symbol'] + r'\b', files[owner['file']], re.M), ('missing fact vocabulary', owner)
-            else:
-                assert owner['symbol'] in bodies.get(owner['file'], {}), ('missing owner', owner)
             assert len(decision['facts']) > 30, ('missing fact-stage contract', decision)
-            assert ('stage' in decision) == ('required_calls' in decision), ('incomplete adapter contract', decision)
-            if 'stage' in decision:
-                assert decision['stage'] in {'write', 'resource', 'lifetime', 'format', 'literal',
-                                              'parse', 'debug', 'rename', 'representation'}, decision
-                key = (owner['file'], owner['symbol'])
-                assert key not in staged_owners, ('duplicate staged owner', key)
-                staged_owners.add(key)
-                assert decision['required_calls'], decision
-                for caller in decision['required_calls']:
-                    assert caller in row['consumers'], ('undeclared consumer', caller)
-                    body = bodies.get(caller['file'], {}).get(caller['symbol'], '')
-                    assert re.search(r'\b' + re.escape(owner['symbol']) + r'\s*\(', body), ('missing direct call', caller, owner)
         for caller in row['consumers']:
             assert caller['symbol'] in bodies.get(caller['file'], {}), ('missing consumer', caller)
         assert row['tests'], row['audit_group']
@@ -139,9 +206,13 @@ def inspect(files, registry):
     assert '->' not in TOKEN.sub(' ', files['compiler/src/types/argument_slots.h']).split('meo_argument_slot')[0], 'AST state in slot schema'
 
 
+    check_selection(bodies)
+    check_contracts(bodies, files, registry)
+
+
 def main():
     files = {p.relative_to(ROOT).as_posix(): p.read_text(encoding='utf8')
-             for tree in ('compiler/src', 'compiler/include', 'driver/lsp', 'driver/debug', 'driver/analysis') for p in (ROOT / tree).rglob('*')
+             for tree in ('compiler/src', 'compiler/include', 'driver') for p in (ROOT / tree).rglob('*')
              if p.suffix in ('.c', '.h')}
     registry = json.loads((ROOT / 'compiler/rules/owners.json').read_text(encoding='utf8'))
     inspect(files, registry)
@@ -203,7 +274,7 @@ def main():
             raise AssertionError('adapter mutation escaped: ' + path)
     for field, value, reason in (
         ('owner', 'missing_rule_owner', 'missing owner'),
-        ('owner', 'meo_debug_delivery_received', 'missing direct call'),
+        ('owner', 'meo_debug_delivery_received', 'unused owner'),
         ('consumer', 'obsolete_consumer', 'missing consumer'),
         ('id', 'receive-proof', 'duplicate decision identity'),
     ):
@@ -214,13 +285,36 @@ def main():
         elif field == 'id':
             row['decisions'][0]['id'] = value
         else:
-            row['decisions'][0]['owner']['symbol'] = value
+            row['decisions'][0]['owner'] = value
         try:
             inspect(files, altered)
         except AssertionError as error:
             assert reason in str(error), error
         else:
             raise AssertionError('registry mutation escaped: ' + value)
+    for path, marker, addition, reason in (
+        ('compiler/src/lowering/emit_c_collections.c', '    if (indexed_creation) creation = operand->next;',
+         'if (removing && (!operand || operand->next)) fail("redundant");', 'list arity recheck'),
+        ('compiler/src/lowering/emit_c_methods.c', '    Type receiver_type = hint(e->left);',
+         'if (equal(e->token.text, "copyFromBuffer")) return (Value){0};', 'copy reclassification'),
+        ('compiler/src/sema/sema_replies.c', '    return 1;',
+         'if (weak_list(p->list_type)) return 0;', 'reply reclassification'),
+        ('compiler/src/effects/sema_effects.c', '    visit_dispatch_roots(prepare_dispatch_targets, NULL);',
+         'if (m->generic_template && m->virtual_root == m) return;', 'dispatch reclassification'),
+        ('compiler/src/sema/sema_collection_calls.c', '    if (set_algebra(op)) {',
+         'if (op == COLLECTION_DIFFERENCE || op == COLLECTION_UNION || op == COLLECTION_INTERSECTION) return;', 'set reclassification'),
+        ('compiler/src/sema/sema_specialization.c', '        Binding *create_field = callable_create_candidate(e);',
+         'if (e->left->kind == FIELD && equal(e->token.text, "create")) return;', 'create reclassification'),
+    ):
+        assert marker in files[path], marker
+        changed = dict(files)
+        changed[path] = files[path].replace(marker, marker + '\\n' + addition)
+        try:
+            inspect(changed, registry)
+        except AssertionError as error:
+            assert reason in str(error), error
+        else:
+            raise AssertionError('retained-call mutation escaped: ' + reason)
     print('PASS rule ownership registry and negative controls', len(registry['rules']))
 
 

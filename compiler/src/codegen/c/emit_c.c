@@ -138,7 +138,8 @@ void emit_c_reference(EmitCContext *ctx, Function *target) {
         emit_c_edge(ctx->current_function, target);
 }
 
-static void record_dispatch(EmitCContext *ctx, Function *root) {
+static void record_dispatch(Function *root, void *data) {
+    EmitCContext *ctx = data;
     EmitBody *body = allocate(sizeof(*body));
     *body = (EmitBody){.function = root, .begin = ftell(ctx->output), .next = ctx->bodies};
     ctx->bodies = body;
@@ -385,13 +386,7 @@ void emit_program(MeoSourceBuild *build) {
     emit_c_lower_program_functions(ctx);
     body_size = ftell(bodies);
     EmitBody *functions_start = ctx->bodies;
-    for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
-        for (Function *method = class_type->methods; method; method = method->next)
-            if (method->virtual_root == method && !method->generic_template)
-                record_dispatch(ctx, method);
-    for (Function *function = meo_context->functions; function; function = function->next)
-        if (function->generic_origin && function->virtual_root == function)
-            record_dispatch(ctx, function);
+    visit_dispatch_roots(record_dispatch, ctx);
     build->uses_symbol = uses_native_symbol;
     const char *late_source = select_functions(ctx, build);
     build->needs_native = needs_native_paths;

@@ -14,7 +14,7 @@ StructType *access_struct(void) {
 }
 
 int member_access_reason(Class *owner, StructType *structure, const char *name, int restricted) {
-    if (name[0] == '_' && (structure ? access_struct() != structure : access_class() != owner))
+    if (meo_private_name(name) && (structure ? access_struct() != structure : access_class() != owner))
         return 1;
     if (restricted && (!owner || !access_class() || !is_subclass(access_class(), owner)))
         return 2;

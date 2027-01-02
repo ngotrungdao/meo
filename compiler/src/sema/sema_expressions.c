@@ -314,11 +314,8 @@ static Type expression_type(Expression *e, int exact) {
                         return s->type;
             }
         }
-        if (equal(e->token.text, "create") && e->left->kind == FIELD) {
-            Binding *field = resolve_field(e->left);
-            if (field->callable_signature && field->type == EMBEDDED)
-                return VOID;
-        }
+        Binding *create_field = callable_create_candidate(e);
+        if (create_field && create_field->type == EMBEDDED) return VOID;
         if (e->left->kind == VARIABLE && !find_local(e->left->token.text)) {
             Class *class_type = find_class(e->left->token);
             if (class_type)
@@ -334,8 +331,7 @@ static Type expression_type(Expression *e, int exact) {
         Type receiver_type = hint(e->left);
         if (is_native_pointer(receiver_type) && resolve_native_conversion(e, RT_NONE, receiver_type))
             return TEXT;
-        if (is_native_pointer(receiver_type) &&
-            (equal(e->token.text, "copyToBuffer") || equal(e->token.text, "copyFromBuffer")))
+        if (pointer_copy_operation(receiver_type, e->token.text))
             return VOID;
         if (receiver_type == TEXT)
             return storage_type(resolve_default_call(e, TEXT)->result, exact);

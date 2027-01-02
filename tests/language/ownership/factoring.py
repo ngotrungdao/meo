@@ -179,6 +179,16 @@ def main():
         prior = PublishedProject.publish(app, compiler, source, prefix + good, OUTPUT)
         saved = {p: p.read_bytes() for p in (app / 'build').rglob('*') if p.is_file()}
         cases = [*factoring_cases(), *rule_owner_cases(),
+                 ('copy-const', 'void main() { NativeConstPtr p = null; own NativeBuffer b = new NativeBuffer(1); '
+                  'unsafe { p.copyFromBuffer(b, 0, 0, 1, 1); } }', 'NativeConstPtr cannot copy into native memory'),
+                 ('copy-unsafe', 'void main() { NativePtr p = null; own NativeBuffer b = new NativeBuffer(1); '
+                  'p.copyToBuffer(b, 0, 0, 1, 1); }', 'copyToBuffer requires an unsafe block'),
+                 ('set-arity', 'void main() { own Set<int64> a = new Set<int64>(); a.union(&a); }',
+                  'expects a set and a destination set'),
+                 ('list-arity', 'class Leaf {} void main() { own List<embed Leaf> a = new List<embed Leaf>(); '
+                  'a.removeAt(); }', "'removeAt' expects one argument"),
+                 ('list-replace', 'class Leaf {} void main() { own List<embed Leaf> a = new List<embed Leaf>(); '
+                  'a.replaceAt(0); }', 'expects an index and a value'),
                  ('range-int8', 'void main() { int8 number = 128; }', 'int8 literal is out of range'),
                  ('range-int8-negative', 'void main() { int8 number = -129; }', 'int8 literal is out of range'),
                  ('clear-child', 'class Leaf {} class Parent { embed Leaf leaf = new Leaf(); } '

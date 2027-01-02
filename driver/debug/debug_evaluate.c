@@ -56,14 +56,24 @@ static int generated_name(const char *s, size_t n) {
     return 1;
 }
 
+/* Local and field map records have no collection-kind tag. Keep legacy
+   spellings confined here. Parked tasks use their explicit layout tags. */
+typedef enum { WATCH_OTHER, WATCH_EMBED_LIST, WATCH_RECEIVE } WatchShape;
+
+static WatchShape watch_shape(const char *type) {
+    if (!type) return WATCH_OTHER;
+    if (!strncmp(type, "List<embed ", sizeof("List<embed ") - 1)) return WATCH_EMBED_LIST;
+    if (!strncmp(type, MEO_DEBUG_RECEIVE_PREFIX, sizeof(MEO_DEBUG_RECEIVE_PREFIX) - 1) ||
+        !strncmp(type, "<ReceiveResult:", sizeof("<ReceiveResult:") - 1)) return WATCH_RECEIVE;
+    return WATCH_OTHER;
+}
+
 int meo_debug_delivery_received(const char *value) {
     return value && value[0] && !value[1] && meo_debug_received((unsigned)(value[0] - '0'));
 }
 
 const MeoDebugField *meo_debug_delivery(const MeoDebugLocal *local, const char **status) {
-    if (local && local->type && local->fields && local->field_count >= 2 &&
-        (!strncmp(local->type, MEO_DEBUG_RECEIVE_PREFIX, sizeof(MEO_DEBUG_RECEIVE_PREFIX)-1) ||
-         !strncmp(local->type, "<ReceiveResult:", sizeof("<ReceiveResult:")-1))) {
+    if (local && local->fields && local->field_count >= 2 && watch_shape(local->type) == WATCH_RECEIVE) {
         *status = local->fields[0].c_name;
         return &local->fields[1];
     }
@@ -141,7 +151,7 @@ int meo_debug_evaluate_prepare(const MeoDebugMap *map, uint32_t function_id, uin
     size_t length = 0;
     while (cursor < end) {
         const char *receiver = field ? field->type : length ? NULL : local->type;
-        int list = receiver && !strncmp(receiver, "List<embed ", 11);
+        int list = watch_shape(receiver) == WATCH_EMBED_LIST;
         if (*cursor != '.' && *cursor != '?' && !(list && *cursor == '[')) break;
         int optional = *cursor == '?';
         if (optional && (++cursor == end || *cursor != '.' ||

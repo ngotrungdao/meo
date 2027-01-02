@@ -569,9 +569,7 @@ static void check_reply_shape(Function *fn, Binding *reply) {
     if (sink->list_type) {
         locate(sink->declaration);
         if (output_map) {
-            if (!is_primitive_scalar(output_map->key) || output_map->key == FLOAT ||
-                output_map->key == FLOAT32 ||
-                (output_map->value != VOID && !is_primitive_scalar(output_map->value)))
+            if (!reply_map_shape(output_map, 1))
                 fail("c_reply output requires scalar keys and values");
         } else if (value_list(sink->list_type)) {
             Type type = list_element_type(sink->list_type);
@@ -624,13 +622,10 @@ static void check_reply_shape(Function *fn, Binding *reply) {
             fail("c_reply snapshots and weak class IDs require a scalar answer");
         if (p->list_type) {
             if (map) {
-                if (!is_primitive_scalar(map->key) || map->key == FLOAT || map->key == FLOAT32 ||
-                    (map->value != VOID && !is_primitive_scalar(map->value)))
+                if (!reply_map_shape(map, 1))
                     fail("c_reply map and set snapshots require hashable scalar keys and scalar values");
             } else if (nested_list(p->list_type)) {
-                int child = nested_list_child(p->list_type);
-                if (weak_list(p->list_type) || !value_list(child) ||
-                    !is_primitive_scalar(list_element_type(child)))
+                if (!reply_row_shape(p->list_type))
                     fail("c_reply rows require one level of embedded scalar lists");
             } else if (value_list(p->list_type)) {
                 Type element = list_element_type(p->list_type);

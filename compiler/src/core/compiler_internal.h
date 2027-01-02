@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
+#include "../types/name_visibility.h"
 
 typedef enum { END, NAME, NUMBER, STRING, CHARACTER, TEMPLATE, SYMBOL } Kind;
 typedef struct Module Module;
@@ -874,6 +875,15 @@ int sema_resource_targets(Expression *call, Expression *arg, Function *indirect,
                             ResourceTarget visit, void *context);
 void sema_check_resource_flows(void);
 void sema_effects_reset(void);
+typedef void (*DispatchRootVisitor)(Function *root, void *data);
+void visit_dispatch_roots(DispatchRootVisitor visit, void *data);
+int reply_map_shape(MapType *map, int provider);
+int reply_row_shape(int tag);
+int callable_create_syntax(Expression *e);
+Binding *callable_create_candidate(Expression *e);
+typedef enum { POINTER_COPY_NONE, POINTER_COPY_TO_BUFFER, POINTER_COPY_FROM_BUFFER } PointerCopy;
+PointerCopy pointer_copy_operation(Type receiver, const char *name);
+
 void sema_effects_check(void);
 void check_return_lifetime(Function *function);
 int sema_reads_only(Function *function);
@@ -1110,7 +1120,7 @@ void require_transferable_field(Binding *field);
 Binding *require_resource_field(Expression *expression);
 void require_release_match(Function *source, Function *destination);
 void require_embedded_member(Expression *arg, Class *leaf, int tag, const char *role, const char *operation);
-Binding *require_pointer_copy(Expression *e, Type receiver_type, Expression **args);
+Binding *require_pointer_copy(Expression *e, Type receiver_type, PointerCopy operation, Expression **args);
 void require_bounded_copy(Expression *e, const char *name);
 void require_enum_intrinsic(Expression *e, StructType *structure);
 void require_jump_scope(StatementKind kind, int target, int handlers, int cleanup, const Token *use);
@@ -1195,6 +1205,7 @@ void require_callable_local(Binding *local);
 Function *require_function_target(Expression *e, Function *target);
 void require_callable_slot(StructType *callable, CallableParameter *parameter, Expression *argument);
 int embedded_set_destination(int tag, Expression *destination);
+int set_algebra(BuiltinOperation op);
 void require_collection_arguments(Expression *e, int tag, BuiltinOperation op);
 void require_reassignable(Binding *binding);
 void require_value_binding(Binding *binding);

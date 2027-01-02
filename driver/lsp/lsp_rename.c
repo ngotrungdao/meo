@@ -1,4 +1,5 @@
 #include "lsp_rename.h"
+#include "../../compiler/src/types/name_visibility.h"
 #include "lsp_cursor.h"
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +17,7 @@ static int editable_symbol(const SearchRow *target, int label) {
 }
 
 static size_t prefix_size(const char *name) {
-    return name[0] == '_';
+    return meo_private_name(name);
 }
 
 static const SearchRow *selected(const WorkspaceIndex *index, const char *path, size_t offset) {

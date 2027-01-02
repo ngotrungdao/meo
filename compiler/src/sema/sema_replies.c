@@ -13,6 +13,18 @@ static int reply_local_value(Type type, int extended) {
     return reply_value(type, extended) || (extended && record && record->reply_text_fields);
 }
 
+/* Provider declarations check key eligibility here. Handler parameters
+   already have validated map types and only need the scalar shape. */
+int reply_map_shape(MapType *map, int provider) {
+    return is_primitive_scalar(map->key) && (!provider || map_key_supported(map->key)) &&
+           (map->value == VOID || is_primitive_scalar(map->value));
+}
+
+int reply_row_shape(int tag) {
+    int child = nested_list_child(tag);
+    return !weak_list(tag) && value_list(child) && is_primitive_scalar(list_element_type(child));
+}
+
 static int reply_function(Function *fn, int extended) {
     if (!fn || !reply_value(fn->type, extended) || fn->owner || fn->struct_owner || fn->external ||
         fn->generic_template || fn->generic_instance || fn->closure_invoke ||
@@ -25,12 +37,9 @@ static int reply_function(Function *fn, int extended) {
         if (!p->list_type && (!p->class_type || p->class_type->interface_type)) return 0;
         MapType *map = map_type(p->list_type);
         if (map) {
-            if (!is_primitive_scalar(map->key) ||
-                (map->value != VOID && !is_primitive_scalar(map->value))) return 0;
+            if (!reply_map_shape(map, 0)) return 0;
         } else if (nested_list(p->list_type)) {
-            int child = nested_list_child(p->list_type);
-            if (weak_list(p->list_type) || !value_list(child) ||
-                !is_primitive_scalar(list_element_type(child))) return 0;
+            if (!reply_row_shape(p->list_type)) return 0;
         } else if (p->list_type == LIST_WEAK && p->class_type) continue;
         else if (p->list_type && (!value_list(p->list_type) ||
                    !reply_local_value(list_element_type(p->list_type), extended))) return 0;

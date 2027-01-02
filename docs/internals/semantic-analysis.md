@@ -23,9 +23,10 @@ between check and build warrants a review of specialization and lowering.
 ## Rule and test map
 
 The [decision registry](../../compiler/rules/owners.json) identifies rule
-owners and consumers. For entries with `required_calls`, the
-[checker](../../tests/infrastructure/check_rule_owners.py) verifies that
-each listed adapter directly invokes its owner. A call edge alone cannot
+owners and consumers. Schema 2 maps decisions to implementation contracts.
+The [checker](../../tests/infrastructure/check_rule_owners.py) compares
+direct nonrecursive callers in scanned C functions against each contract
+and checks the grammar generator for vocabulary macros. A call edge alone cannot
 prove operand identity, diagnostic order or cleanup.
 
 - [Lifetimes](../../compiler/src/sema/sema_lifetimes.c) decides which scalar

@@ -661,7 +661,7 @@ Module *token_module(Token token) {
 }
 
 void require_visible(Token use, int exported) {
-    if (exported && use.text[0] == '_') {
+    if (exported && meo_private_name(use.text)) {
         locate(use);
         fail("private name '%s' cannot be public", use.text);
     }

@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "authority": "Private rule ownership and reviewed fact stages; historical observations remain in plans/phase-43-rules.json",
+  "schema": 2,
+  "authority": "Each decision references one implementation contract. Consumers include indirect users. Direct callers are exhaustive for scanned nonrecursive C calls.",
   "rules": [
     {
       "audit_group": "receive-proof",
@@ -8,11 +8,8 @@
       "decisions": [
         {
           "id": "receive-proof",
-          "owner": {
-            "file": "compiler/src/sema/sema_flow.c",
-            "symbol": "receive_member_available"
-          },
-          "facts": "Availability of a synthetic receive payload from the current binding proof."
+          "facts": "Availability of a synthetic receive payload from the current binding proof.",
+          "owner": "receive_member_available"
         }
       ],
       "consumers": [
@@ -36,11 +33,8 @@
       "decisions": [
         {
           "id": "receive-generic",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "validate_generic_value_storage"
-          },
-          "facts": "Concrete and deferred generic storage eligibility including receive wrappers."
+          "facts": "Concrete and deferred generic storage eligibility including receive wrappers.",
+          "owner": "validate_generic_value_storage"
         }
       ],
       "consumers": [
@@ -64,11 +58,8 @@
       "decisions": [
         {
           "id": "argument-role",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_argument_role"
-          },
-          "facts": "Direct and resolved argument storage roles at Meo call boundaries."
+          "facts": "Direct and resolved argument storage roles at Meo call boundaries.",
+          "owner": "require_argument_role"
         }
       ],
       "consumers": [
@@ -96,11 +87,8 @@
       "decisions": [
         {
           "id": "await-target",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_await_target"
-          },
-          "facts": "Accepted task and isolate operands and the shared rejection diagnostic."
+          "facts": "Accepted task and isolate operands and the shared rejection diagnostic.",
+          "owner": "require_await_target"
         }
       ],
       "consumers": [
@@ -120,11 +108,8 @@
       "decisions": [
         {
           "id": "D01.policy",
-          "owner": {
-            "file": "compiler/src/core/compiler_modules.c",
-            "symbol": "compiler_load_native_source"
-          },
-          "facts": "Selected module callback, owner and lifetime; discovery and native selection retain their different scheduling."
+          "facts": "Selected module callback, owner and lifetime; discovery and native selection retain their different scheduling.",
+          "owner": "compiler_load_native_source"
         }
       ],
       "consumers": [
@@ -148,11 +133,8 @@
       "decisions": [
         {
           "id": "D02.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_owned_result_use"
-          },
-          "facts": "Resolved C owned-result flag and direct resource-constructor admission."
+          "facts": "Resolved C owned-result flag and direct resource-constructor admission.",
+          "owner": "require_owned_result_use"
         }
       ],
       "consumers": [
@@ -176,19 +158,13 @@
       "decisions": [
         {
           "id": "D03.1",
-          "owner": {
-            "file": "compiler/src/frontend/parser.c",
-            "symbol": "parser_declarations"
-          },
-          "facts": "Parser registration rejects repeated source names; validate_class_members rejects a different instantiated identity after generic expansion. Both use find_class; no copied name-resolution table."
+          "facts": "Parser registration rejects repeated source names; validate_class_members rejects a different instantiated identity after generic expansion. Both use find_class; no copied name-resolution table.",
+          "owner": "parser_declarations"
         },
         {
           "id": "D03.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_classes.c",
-            "symbol": "validate_class_members"
-          },
-          "facts": "Parser registration rejects repeated source names; validate_class_members rejects a different instantiated identity after generic expansion. Both use find_class; no copied name-resolution table."
+          "facts": "Parser registration rejects repeated source names; validate_class_members rejects a different instantiated identity after generic expansion. Both use find_class; no copied name-resolution table.",
+          "owner": "validate_class_members"
         }
       ],
       "consumers": [
@@ -212,19 +188,13 @@
       "decisions": [
         {
           "id": "D04.1",
-          "owner": {
-            "file": "compiler/src/frontend/parser.c",
-            "symbol": "parser_declarations"
-          },
-          "facts": "Parser interface registration and resolved class/interface identity are separate namespace stages using find_class, not separate lookup implementations."
+          "facts": "Parser interface registration and resolved class/interface identity are separate namespace stages using find_class, not separate lookup implementations.",
+          "owner": "parser_declarations"
         },
         {
           "id": "D04.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_classes.c",
-            "symbol": "validate_class_members"
-          },
-          "facts": "Parser interface registration and resolved class/interface identity are separate namespace stages using find_class, not separate lookup implementations."
+          "facts": "Parser interface registration and resolved class/interface identity are separate namespace stages using find_class, not separate lookup implementations.",
+          "owner": "validate_class_members"
         }
       ],
       "consumers": [
@@ -248,75 +218,48 @@
       "decisions": [
         {
           "id": "D05.1",
-          "owner": {
-            "file": "compiler/src/frontend/parser_constraints.c",
-            "symbol": "check_bound_arguments"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "check_bound_arguments"
         },
         {
           "id": "D05.2",
-          "owner": {
-            "file": "compiler/src/frontend/parser_declarations.c",
-            "symbol": "parser_class_body"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "parser_class_body"
         },
         {
           "id": "D05.3",
-          "owner": {
-            "file": "compiler/src/frontend/parser_statements.c",
-            "symbol": "parser_binding"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "parser_binding"
         },
         {
           "id": "D05.4",
-          "owner": {
-            "file": "compiler/src/frontend/parser_statements.c",
-            "symbol": "parse_object_local"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "parse_object_local"
         },
         {
           "id": "D05.5",
-          "owner": {
-            "file": "compiler/src/frontend/parser_statements.c",
-            "symbol": "parse_iteration_binding"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "parse_iteration_binding"
         },
         {
           "id": "D05.6",
-          "owner": {
-            "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parser_check_value_suffix"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "parser_check_value_suffix"
         },
         {
           "id": "D05.7",
-          "owner": {
-            "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parser_check_value_suffix"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "parser_check_value_suffix"
         },
         {
           "id": "D05.8",
-          "owner": {
-            "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parser_type"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "parser_type"
         },
         {
           "id": "D05.9",
-          "owner": {
-            "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parser_type_list"
-          },
-          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate."
+          "facts": "The shared parser_check_value_suffix rejects source value suffixes. Internal transient result shapes and native pointer contracts remain separate.",
+          "owner": "parser_type_list"
         }
       ],
       "consumers": [
@@ -368,11 +311,8 @@
       "decisions": [
         {
           "id": "D06.policy",
-          "owner": {
-            "file": "compiler/src/types/argument_slots.h",
-            "symbol": "meo_type_arity_matches"
-          },
-          "facts": "Known explicit type-argument cardinality. Source adapters compare unmatched tails after constraint checking; partial LSP compares callable cardinality. Constructor type arguments are parsed by the compiler and are not callable generic parameters."
+          "facts": "Known explicit type-argument cardinality. Source adapters compare unmatched tails after constraint checking; partial LSP compares callable cardinality. Constructor type arguments are parsed by the compiler and are not callable generic parameters.",
+          "owner": "meo_type_arity_matches"
         }
       ],
       "consumers": [
@@ -396,11 +336,8 @@
       "decisions": [
         {
           "id": "D07.policy",
-          "owner": {
-            "file": "compiler/src/frontend/parser_generic_validation.c",
-            "symbol": "parser_require_nonnullable_bound"
-          },
-          "facts": "Parsed nullable marker on a class/interface bound; unresolved identities remain deferred."
+          "facts": "Parsed nullable marker on a class/interface bound; unresolved identities remain deferred.",
+          "owner": "parser_require_nonnullable_bound"
         }
       ],
       "consumers": [
@@ -424,22 +361,8 @@
       "decisions": [
         {
           "id": "D08.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_resource_parameter"
-          },
           "facts": "Validate the resource parameter at header and resolved declaration stages.",
-          "stage": "resource",
-          "required_calls": [
-            {
-              "file": "compiler/src/frontend/parser_declarations.c",
-              "symbol": "parser_function_parameters"
-            },
-            {
-              "file": "compiler/src/sema/sema.c",
-              "symbol": "validate_parameters"
-            }
-          ]
+          "owner": "require_resource_parameter"
         }
       ],
       "consumers": [
@@ -464,11 +387,8 @@
       "decisions": [
         {
           "id": "D09.policy",
-          "owner": {
-            "file": "compiler/src/types/sema_types.c",
-            "symbol": "weak_collection_disabled"
-          },
-          "facts": "The selected weak-set/map-key option bit has one query owner. Parsed weak-key shapes and completed map identities use it; parser lookahead keeps its original diagnostic adapter."
+          "facts": "The selected weak-set/map-key option bit has one query owner. Parsed weak-key shapes and completed map identities use it; parser lookahead keeps its original diagnostic adapter.",
+          "owner": "weak_collection_disabled"
         }
       ],
       "consumers": [
@@ -491,26 +411,8 @@
       "decisions": [
         {
           "id": "D10.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_resource_result"
-          },
           "facts": "Check declaration eligibility for results with native release obligations.",
-          "stage": "resource",
-          "required_calls": [
-            {
-              "file": "compiler/src/frontend/parser_declarations.c",
-              "symbol": "function_header"
-            },
-            {
-              "file": "compiler/src/lowering/emit_c_functions.c",
-              "symbol": "lower_body"
-            },
-            {
-              "file": "compiler/src/sema/sema.c",
-              "symbol": "validate_parameters"
-            }
-          ]
+          "owner": "require_resource_result"
         }
       ],
       "consumers": [
@@ -539,11 +441,8 @@
       "decisions": [
         {
           "id": "D11.policy",
-          "owner": {
-            "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parser_require_nonchannel"
-          },
-          "facts": "Channel cannot occupy a borrowed parameter or class-field grammar position; pass an endpoint. Strong local construction keeps its own owner syntax."
+          "facts": "Channel cannot occupy a borrowed parameter or class-field grammar position; pass an endpoint. Strong local construction keeps its own owner syntax.",
+          "owner": "parser_require_nonchannel"
         }
       ],
       "consumers": [
@@ -567,11 +466,8 @@
       "decisions": [
         {
           "id": "D12.policy",
-          "owner": {
-            "file": "compiler/src/types/sema_types.c",
-            "symbol": "require_nonopaque_field"
-          },
-          "facts": "Resolved native opacity; unknown field layouts are checked again after completion."
+          "facts": "Resolved native opacity; unknown field layouts are checked again after completion.",
+          "owner": "require_nonopaque_field"
         }
       ],
       "consumers": [
@@ -599,11 +495,8 @@
       "decisions": [
         {
           "id": "D13.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_static_constructor"
-          },
-          "facts": "Parsed static strong initializer shape; resolved constructor identity is checked separately."
+          "facts": "Parsed static strong initializer shape; resolved constructor identity is checked separately.",
+          "owner": "require_static_constructor"
         }
       ],
       "consumers": [
@@ -627,11 +520,8 @@
       "decisions": [
         {
           "id": "D14.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_exception_field"
-          },
-          "facts": "Primitive/value shape at parsing, enum identity mandatory at resolved completion."
+          "facts": "Primitive/value shape at parsing, enum identity mandatory at resolved completion.",
+          "owner": "require_exception_field"
         }
       ],
       "consumers": [
@@ -655,27 +545,18 @@
       "decisions": [
         {
           "id": "D15.1",
-          "owner": {
-            "file": "compiler/src/frontend/parser_expressions.c",
-            "symbol": "parse_interpolations"
-          },
-          "facts": "Template expression parsing and generic signature token observation are different grammar jobs with separate recursion budgets; neither can consume the other parser state."
+          "facts": "Template expression parsing and generic signature token observation are different grammar jobs with separate recursion budgets; neither can consume the other parser state.",
+          "owner": "parse_interpolations"
         },
         {
           "id": "D15.2",
-          "owner": {
-            "file": "compiler/src/frontend/parser_generics.c",
-            "symbol": "observe_template"
-          },
-          "facts": "Template expression parsing and generic signature token observation are different grammar jobs with separate recursion budgets; neither can consume the other parser state."
+          "facts": "Template expression parsing and generic signature token observation are different grammar jobs with separate recursion budgets; neither can consume the other parser state.",
+          "owner": "observe_template"
         },
         {
           "id": "D15.3",
-          "owner": {
-            "file": "compiler/src/lowering/emit_c_strings.c",
-            "symbol": "emit_c_lower_string_method"
-          },
-          "facts": "Stage the string method receiver and call its resolved default implementation with the correct throw location."
+          "facts": "Stage the string method receiver and call its resolved default implementation with the correct throw location.",
+          "owner": "emit_c_lower_string_method"
         }
       ],
       "consumers": [
@@ -703,27 +584,18 @@
       "decisions": [
         {
           "id": "D16.1",
-          "owner": {
-            "file": "compiler/src/frontend/parser_expressions.c",
-            "symbol": "parse_expression"
-          },
-          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility."
+          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility.",
+          "owner": "parse_expression"
         },
         {
           "id": "D16.2",
-          "owner": {
-            "file": "compiler/src/frontend/parser_statements.c",
-            "symbol": "parse_object_local"
-          },
-          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility."
+          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility.",
+          "owner": "parse_object_local"
         },
         {
           "id": "D16.3",
-          "owner": {
-            "file": "compiler/src/sema/sema_callable.c",
-            "symbol": "require_task_initializer"
-          },
-          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility."
+          "facts": "new Isolate syntax is forbidden by expression grammar; declaration parsing selects isolate syntax; require_task_initializer checks resolved owner/body compatibility.",
+          "owner": "require_task_initializer"
         }
       ],
       "consumers": [
@@ -751,19 +623,13 @@
       "decisions": [
         {
           "id": "D17.1",
-          "owner": {
-            "file": "compiler/src/frontend/parser_expressions.c",
-            "symbol": "parse_expression"
-          },
-          "facts": "new Task syntax and async declaration initialization are separate grammar positions; resolved task ownership uses require_task_initializer."
+          "facts": "new Task syntax and async declaration initialization are separate grammar positions; resolved task ownership uses require_task_initializer.",
+          "owner": "parse_expression"
         },
         {
           "id": "D17.2",
-          "owner": {
-            "file": "compiler/src/frontend/parser_statements.c",
-            "symbol": "parse_object_local"
-          },
-          "facts": "new Task syntax and async declaration initialization are separate grammar positions; resolved task ownership uses require_task_initializer."
+          "facts": "new Task syntax and async declaration initialization are separate grammar positions; resolved task ownership uses require_task_initializer.",
+          "owner": "parse_object_local"
         }
       ],
       "consumers": [
@@ -787,11 +653,8 @@
       "decisions": [
         {
           "id": "D18.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_nonopaque_array"
-          },
-          "facts": "Resolved native opacity at C-array element positions."
+          "facts": "Resolved native opacity at C-array element positions.",
+          "owner": "require_nonopaque_array"
         }
       ],
       "consumers": [
@@ -815,11 +678,8 @@
       "decisions": [
         {
           "id": "D19.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_classes.c",
-            "symbol": "require_class_field_storage"
-          },
-          "facts": "Resolved record storage, including unused template field names; first source occurrence retained."
+          "facts": "Resolved record storage, including unused template field names; first source occurrence retained.",
+          "owner": "require_class_field_storage"
         }
       ],
       "consumers": [
@@ -843,19 +703,13 @@
       "decisions": [
         {
           "id": "D20.1",
-          "owner": {
-            "file": "compiler/src/frontend/parser_statements.c",
-            "symbol": "parser_statement"
-          },
-          "facts": "A ReceiveResult local requires an initializer and is implicitly immutable."
+          "facts": "A ReceiveResult local requires an initializer and is implicitly immutable.",
+          "owner": "parser_statement"
         },
         {
           "id": "D20.2",
-          "owner": {
-            "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parse_object_type"
-          },
-          "facts": "Reject ReceiveResult in ordinary object type positions outside contextual local syntax."
+          "facts": "Reject ReceiveResult in ordinary object type positions outside contextual local syntax.",
+          "owner": "parse_object_type"
         }
       ],
       "consumers": [
@@ -879,11 +733,8 @@
       "decisions": [
         {
           "id": "D21.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_nonexception_local"
-          },
-          "facts": "Resolved local value type; catch binding admission is a separate lexical context."
+          "facts": "Resolved local value type; catch binding admission is a separate lexical context.",
+          "owner": "require_nonexception_local"
         }
       ],
       "consumers": [
@@ -907,19 +758,13 @@
       "decisions": [
         {
           "id": "D22.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_nontransfer"
-          },
-          "facts": "Ordinary expression/argument contexts after permitted transfer forms have been selected."
+          "facts": "Ordinary expression/argument contexts after permitted transfer forms have been selected.",
+          "owner": "require_nontransfer"
         },
         {
           "id": "D22.admission",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_transfer_context"
-          },
-          "facts": "Exact transfer syntax node admitted by a resource initializer/assignment/return or native take parameter; invocation-scoped authorization never extends to descendants."
+          "facts": "Exact transfer syntax node admitted by a resource initializer/assignment/return or native take parameter; invocation-scoped authorization never extends to descendants.",
+          "owner": "require_transfer_context"
         }
       ],
       "consumers": [
@@ -955,11 +800,8 @@
       "decisions": [
         {
           "id": "D23.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_jump_scope"
-          },
-          "facts": "Lexical target presence and finally boundary; lowering retains resolved label identity."
+          "facts": "Lexical target presence and finally boundary; lowering retains resolved label identity.",
+          "owner": "require_jump_scope"
         }
       ],
       "consumers": [
@@ -983,11 +825,8 @@
       "decisions": [
         {
           "id": "D24.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_jump_scope"
-          },
-          "facts": "Loop or switch target presence appropriate to break/continue."
+          "facts": "Loop or switch target presence appropriate to break/continue.",
+          "owner": "require_jump_scope"
         }
       ],
       "consumers": [
@@ -1011,11 +850,8 @@
       "decisions": [
         {
           "id": "D25.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_jump_scope"
-          },
-          "facts": "Catch-handler depth in the current lexical function."
+          "facts": "Catch-handler depth in the current lexical function.",
+          "owner": "require_jump_scope"
         }
       ],
       "consumers": [
@@ -1039,11 +875,8 @@
       "decisions": [
         {
           "id": "D26.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_jump_scope"
-          },
-          "facts": "Finally boundary in the current lexical function."
+          "facts": "Finally boundary in the current lexical function.",
+          "owner": "require_jump_scope"
         }
       ],
       "consumers": [
@@ -1067,11 +900,8 @@
       "decisions": [
         {
           "id": "D27.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_catch_type"
-          },
-          "facts": "Known exception identity; incomplete forward declarations remain pending until mandatory completion."
+          "facts": "Known exception identity; incomplete forward declarations remain pending until mandatory completion.",
+          "owner": "require_catch_type"
         }
       ],
       "consumers": [
@@ -1095,35 +925,23 @@
       "decisions": [
         {
           "id": "D28.1",
-          "owner": {
-            "file": "compiler/src/frontend/parser_types.c",
-            "symbol": "parser_check_disabled_collection"
-          },
-          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate."
+          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate.",
+          "owner": "parser_check_disabled_collection"
         },
         {
           "id": "D28.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_resource_transfer"
-          },
-          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate."
+          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate.",
+          "owner": "require_resource_transfer"
         },
         {
           "id": "D28.3",
-          "owner": {
-            "file": "compiler/src/sema/sema_iteration.c",
-            "symbol": "iterable_shape"
-          },
-          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate."
+          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate.",
+          "owner": "iterable_shape"
         },
         {
           "id": "D28.4",
-          "owner": {
-            "file": "compiler/src/sema/sema_iteration.c",
-            "symbol": "resolve_iteration"
-          },
-          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate."
+          "facts": "Generic diagnostic forwarding preserves the original failure. It is not a language eligibility predicate.",
+          "owner": "resolve_iteration"
         }
       ],
       "consumers": [
@@ -1155,11 +973,8 @@
       "decisions": [
         {
           "id": "D29.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_generic_pointer_free"
-          },
-          "facts": "Direct native pointer identity or transitive contains_native_pointer after completed value layout; deferred layouts retain mandatory completion."
+          "facts": "Direct native pointer identity or transitive contains_native_pointer after completed value layout; deferred layouts retain mandatory completion.",
+          "owner": "require_generic_pointer_free"
         }
       ],
       "consumers": [
@@ -1183,11 +998,8 @@
       "decisions": [
         {
           "id": "D30.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_ready_timeout"
-          },
-          "facts": "Zero or one timeout after operation-specific fixed operands."
+          "facts": "Zero or one timeout after operation-specific fixed operands.",
+          "owner": "require_ready_timeout"
         }
       ],
       "consumers": [
@@ -1211,11 +1023,8 @@
       "decisions": [
         {
           "id": "D31.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_ready_buffer"
-          },
-          "facts": "Actual buffer binding and write capability, including scoped borrows."
+          "facts": "Actual buffer binding and write capability, including scoped borrows.",
+          "owner": "require_ready_buffer"
         }
       ],
       "consumers": [
@@ -1243,11 +1052,8 @@
       "decisions": [
         {
           "id": "D32.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_callable.c",
-            "symbol": "analyze_closure"
-          },
-          "facts": "Resolved callable signature identity; lowering only constructs the capture environment."
+          "facts": "Resolved callable signature identity; lowering only constructs the capture environment.",
+          "owner": "analyze_closure"
         }
       ],
       "consumers": [
@@ -1271,54 +1077,22 @@
       "decisions": [
         {
           "id": "D33.1",
-          "owner": {
-            "file": "compiler/src/types/sema_types.c",
-            "symbol": "checked_integer_literal"
-          },
           "facts": "Check signed magnitude against contextual width and return the validated magnitude.",
           "observations": [
             "D33.1",
             "D33.3",
             "D33.4"
           ],
-          "stage": "literal",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_expressions.c",
-              "symbol": "emit_c_lowering_lower"
-            },
-            {
-              "file": "compiler/src/lowering/emit_c_operators.c",
-              "symbol": "emit_c_lower_operator"
-            },
-            {
-              "file": "compiler/src/sema/sema_destinations.c",
-              "symbol": "check_number"
-            }
-          ]
+          "owner": "checked_integer_literal"
         },
         {
           "id": "D33.2",
-          "owner": {
-            "file": "compiler/src/types/sema_types.c",
-            "symbol": "checked_float_literal"
-          },
           "facts": "Check floating range and return the converted literal for the contextual type.",
           "observations": [
             "D33.2",
             "D33.5"
           ],
-          "stage": "literal",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_expressions.c",
-              "symbol": "emit_c_lowering_lower"
-            },
-            {
-              "file": "compiler/src/sema/sema_destinations.c",
-              "symbol": "check_number"
-            }
-          ]
+          "owner": "checked_float_literal"
         }
       ],
       "consumers": [
@@ -1354,11 +1128,8 @@
       "decisions": [
         {
           "id": "D34.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_resource_result_use"
-          },
-          "facts": "Internal resource result and explicit direct transfer context; invocation-scoped pointer restored after discovery."
+          "facts": "Internal resource result and explicit direct transfer context; invocation-scoped pointer restored after discovery.",
+          "owner": "require_resource_result_use"
         }
       ],
       "consumers": [
@@ -1386,27 +1157,18 @@
       "decisions": [
         {
           "id": "D35.1",
-          "owner": {
-            "file": "compiler/src/lowering/emit_c_fields.c",
-            "symbol": "emit_c_lower_field"
-          },
-          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot."
+          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot.",
+          "owner": "emit_c_lower_field"
         },
         {
           "id": "D35.2",
-          "owner": {
-            "file": "compiler/src/lowering/emit_c_fields.c",
-            "symbol": "emit_c_native_element"
-          },
-          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot."
+          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot.",
+          "owner": "emit_c_native_element"
         },
         {
           "id": "D35.3",
-          "owner": {
-            "file": "compiler/src/sema/sema_flow.c",
-            "symbol": "require_field_receiver"
-          },
-          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot."
+          "facts": "require_field_receiver checks a stable local flow proof. Lowered temporary/native-element access checks actual Value presence; that representation fact is not the declared source slot.",
+          "owner": "require_field_receiver"
         }
       ],
       "consumers": [
@@ -1434,11 +1196,8 @@
       "decisions": [
         {
           "id": "D36.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_implicit_super"
-          },
-          "facts": "Derived constructor and first source statement, after base signature resolution."
+          "facts": "Derived constructor and first source statement, after base signature resolution.",
+          "owner": "require_implicit_super"
         }
       ],
       "consumers": [
@@ -1462,11 +1221,8 @@
       "decisions": [
         {
           "id": "D37.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_function_exit"
-          },
-          "facts": "Typed total-return contract for named functions, callable literals, tasks and isolates. Discovery consumes every body fallthrough result; lowering uses the same owner."
+          "facts": "Typed total-return contract for named functions, callable literals, tasks and isolates. Discovery consumes every body fallthrough result; lowering uses the same owner.",
+          "owner": "require_function_exit"
         }
       ],
       "consumers": [
@@ -1494,11 +1250,8 @@
       "decisions": [
         {
           "id": "D38.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_enum_static_intrinsic"
-          },
-          "facts": "Static enum intrinsic availability and shape after user-method resolution."
+          "facts": "Static enum intrinsic availability and shape after user-method resolution.",
+          "owner": "require_enum_static_intrinsic"
         }
       ],
       "consumers": [
@@ -1522,11 +1275,8 @@
       "decisions": [
         {
           "id": "D39.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_method_generics"
-          },
-          "facts": "Explicit method type arguments require an eligible declared generic class method. Intrinsics and enum methods reject them, preserving the existing writer contract and documented class-method scope."
+          "facts": "Explicit method type arguments require an eligible declared generic class method. Intrinsics and enum methods reject them, preserving the existing writer contract and documented class-method scope.",
+          "owner": "require_method_generics"
         }
       ],
       "consumers": [
@@ -1578,11 +1328,8 @@
       "decisions": [
         {
           "id": "D40.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_enum_intrinsic"
-          },
-          "facts": "Enum instance intrinsic availability and shape after user-method selection; emission only materializes the chosen operation."
+          "facts": "Enum instance intrinsic availability and shape after user-method selection; emission only materializes the chosen operation.",
+          "owner": "require_enum_intrinsic"
         }
       ],
       "consumers": [
@@ -1606,11 +1353,8 @@
       "decisions": [
         {
           "id": "D41.policy",
-          "owner": {
-            "file": "compiler/src/symbols/sema_lookup.c",
-            "symbol": "resolve_struct_method"
-          },
-          "facts": "Declared enum instance method selection and non-method struct rejection. Lowering delegates the same selection instead of diagnosing independently."
+          "facts": "Declared enum instance method selection and non-method struct rejection. Lowering delegates the same selection instead of diagnosing independently.",
+          "owner": "resolve_struct_method"
         }
       ],
       "consumers": [
@@ -1634,19 +1378,13 @@
       "decisions": [
         {
           "id": "D42.1",
-          "owner": {
-            "file": "compiler/src/lowering/emit_c_operators.c",
-            "symbol": "emit_c_lower_operator"
-          },
-          "facts": "check_coalesce owns source optional-slot legality. Lowering requires a concrete Value.present expression, which is a different representation invariant."
+          "facts": "check_coalesce owns source optional-slot legality. Lowering requires a concrete Value.present expression, which is a different representation invariant.",
+          "owner": "emit_c_lower_operator"
         },
         {
           "id": "D42.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_destinations.c",
-            "symbol": "check_coalesce"
-          },
-          "facts": "check_coalesce owns source optional-slot legality. Lowering requires a concrete Value.present expression, which is a different representation invariant."
+          "facts": "check_coalesce owns source optional-slot legality. Lowering requires a concrete Value.present expression, which is a different representation invariant.",
+          "owner": "check_coalesce"
         }
       ],
       "consumers": [
@@ -1670,19 +1408,13 @@
       "decisions": [
         {
           "id": "D43.1",
-          "owner": {
-            "file": "compiler/src/lowering/emit_c_operators.c",
-            "symbol": "emit_c_lower_operator"
-          },
-          "facts": "Source null comparison admits optional slots, owner/weak references and native pointers. Lowering requires a materialized test for the chosen representation, not a new source type decision."
+          "facts": "Source null comparison admits optional slots, owner/weak references and native pointers. Lowering requires a materialized test for the chosen representation, not a new source type decision.",
+          "owner": "emit_c_lower_operator"
         },
         {
           "id": "D43.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_destinations.c",
-            "symbol": "discover_binary"
-          },
-          "facts": "Source null comparison admits optional slots, owner/weak references and native pointers. Lowering requires a materialized test for the chosen representation, not a new source type decision."
+          "facts": "Source null comparison admits optional slots, owner/weak references and native pointers. Lowering requires a materialized test for the chosen representation, not a new source type decision.",
+          "owner": "discover_binary"
         }
       ],
       "consumers": [
@@ -1706,11 +1438,8 @@
       "decisions": [
         {
           "id": "D44.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_exception_type"
-          },
-          "facts": "Resolved payload type; lowering separately owns exception routing and cleanup."
+          "facts": "Resolved payload type; lowering separately owns exception routing and cleanup.",
+          "owner": "require_exception_type"
         }
       ],
       "consumers": [
@@ -1734,11 +1463,8 @@
       "decisions": [
         {
           "id": "D45.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_return_shape"
-          },
-          "facts": "Resolved NativeResource return contract and explicit transfer shape."
+          "facts": "Resolved NativeResource return contract and explicit transfer shape.",
+          "owner": "require_return_shape"
         }
       ],
       "consumers": [
@@ -1762,11 +1488,8 @@
       "decisions": [
         {
           "id": "D46.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_return_shape"
-          },
-          "facts": "Direct local, field or resource-call transfer source, then release-contract matching."
+          "facts": "Direct local, field or resource-call transfer source, then release-contract matching.",
+          "owner": "require_return_shape"
         }
       ],
       "consumers": [
@@ -1790,11 +1513,8 @@
       "decisions": [
         {
           "id": "D47.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_return_shape"
-          },
-          "facts": "Known return type versus value presence; inferred async results remain pending."
+          "facts": "Known return type versus value presence; inferred async results remain pending.",
+          "owner": "require_return_shape"
         }
       ],
       "consumers": [
@@ -1818,11 +1538,8 @@
       "decisions": [
         {
           "id": "D48.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_super_position"
-          },
-          "facts": "First source statement of a derived constructor; lowering already consumed that first super."
+          "facts": "First source statement of a derived constructor; lowering already consumed that first super.",
+          "owner": "require_super_position"
         }
       ],
       "consumers": [
@@ -1846,30 +1563,13 @@
       "decisions": [
         {
           "id": "D49.1",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_interpolatable_scalar"
-          },
           "facts": "Admit only formatter-supported scalars after string handling.",
-          "stage": "format",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_strings.c",
-              "symbol": "emit_c_append_value"
-            },
-            {
-              "file": "compiler/src/sema/sema_validation.c",
-              "symbol": "require_template_value"
-            }
-          ]
+          "owner": "require_interpolatable_scalar"
         },
         {
           "id": "D49.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_template_value"
-          },
-          "facts": "require_template_value admits strings and primitive scalars at the source boundary; emit_c_append_value is specifically the scalar sink adapter after string/null staging."
+          "facts": "require_template_value admits strings and primitive scalars at the source boundary; emit_c_append_value is specifically the scalar sink adapter after string/null staging.",
+          "owner": "require_template_value"
         }
       ],
       "consumers": [
@@ -1893,42 +1593,18 @@
       "decisions": [
         {
           "id": "D50.1",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_scalar_formatter"
-          },
           "facts": "Require a resolved formatter for the selected scalar before use.",
-          "stage": "format",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_strings.c",
-              "symbol": "emit_c_append_value"
-            },
-            {
-              "file": "compiler/src/sema/sema_expressions.c",
-              "symbol": "resolve_default_call"
-            },
-            {
-              "file": "compiler/src/sema/sema_specialization.c",
-              "symbol": "discover"
-            }
-          ]
+          "owner": "require_scalar_formatter"
         },
         {
           "id": "D50.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_expressions.c",
-            "symbol": "resolve_default_call"
-          },
-          "facts": "compiler_default_binding resolves a formatter declaration. Discovery stores it, while generated sink emission requires that resolved helper. Missing-provider resolution and missing resolved target are distinct failures."
+          "facts": "compiler_default_binding resolves a formatter declaration. Discovery stores it, while generated sink emission requires that resolved helper. Missing-provider resolution and missing resolved target are distinct failures.",
+          "owner": "resolve_default_call"
         },
         {
           "id": "D50.3",
-          "owner": {
-            "file": "compiler/src/sema/sema_specialization.c",
-            "symbol": "discover"
-          },
-          "facts": "compiler_default_binding resolves a formatter declaration. Discovery stores it, while generated sink emission requires that resolved helper. Missing-provider resolution and missing resolved target are distinct failures."
+          "facts": "compiler_default_binding resolves a formatter declaration. Discovery stores it, while generated sink emission requires that resolved helper. Missing-provider resolution and missing resolved target are distinct failures.",
+          "owner": "discover"
         }
       ],
       "consumers": [
@@ -1956,11 +1632,8 @@
       "decisions": [
         {
           "id": "D51.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_buffer_dispatch"
-          },
-          "facts": "NativeView scoped parameter requires c_reply dispatch, not ordinary buffer staging."
+          "facts": "NativeView scoped parameter requires c_reply dispatch, not ordinary buffer staging.",
+          "owner": "require_buffer_dispatch"
         }
       ],
       "consumers": [
@@ -1984,11 +1657,8 @@
       "decisions": [
         {
           "id": "D52.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_defined_value_type"
-          },
-          "facts": "Completed value identity; class-as-value diagnostics retain precedence before this check."
+          "facts": "Completed value identity; class-as-value diagnostics retain precedence before this check.",
+          "owner": "require_defined_value_type"
         }
       ],
       "consumers": [
@@ -2012,11 +1682,8 @@
       "decisions": [
         {
           "id": "D53.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_resource_replaceable"
-          },
-          "facts": "Borrowed resource binding cannot be replaced by assignment or native owned output."
+          "facts": "Borrowed resource binding cannot be replaced by assignment or native owned output.",
+          "owner": "require_resource_replaceable"
         }
       ],
       "consumers": [
@@ -2040,11 +1707,8 @@
       "decisions": [
         {
           "id": "D54.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_callable.c",
-            "symbol": "callable_shape_matches"
-          },
-          "facts": "Arity, named/resource roles and weak result/parameter roles before inference; resolved types checked after specialization."
+          "facts": "Arity, named/resource roles and weak result/parameter roles before inference; resolved types checked after specialization.",
+          "owner": "callable_shape_matches"
         }
       ],
       "consumers": [
@@ -2072,11 +1736,8 @@
       "decisions": [
         {
           "id": "D55.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_no_exception_field"
-          },
-          "facts": "Resolved field payload identity outside an exception declaration."
+          "facts": "Resolved field payload identity outside an exception declaration.",
+          "owner": "require_no_exception_field"
         }
       ],
       "consumers": [
@@ -2100,19 +1761,13 @@
       "decisions": [
         {
           "id": "D56.1",
-          "owner": {
-            "file": "compiler/src/sema/sema_classes.c",
-            "symbol": "validate_class_members"
-          },
-          "facts": "Class overload identity uses name plus arity; enum methods have one declaration per name. Their distinct symbol owners must not merge these language namespaces."
+          "facts": "Class overload identity uses name plus arity; enum methods have one declaration per name. Their distinct symbol owners must not merge these language namespaces.",
+          "owner": "validate_class_members"
         },
         {
           "id": "D56.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_structs.c",
-            "symbol": "validate_structs"
-          },
-          "facts": "Class overload identity uses name plus arity; enum methods have one declaration per name. Their distinct symbol owners must not merge these language namespaces."
+          "facts": "Class overload identity uses name plus arity; enum methods have one declaration per name. Their distinct symbol owners must not merge these language namespaces.",
+          "owner": "validate_structs"
         }
       ],
       "consumers": [
@@ -2136,11 +1791,8 @@
       "decisions": [
         {
           "id": "D57.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_member_name_available"
-          },
-          "facts": "Member name versus resolved instance/static fields; diagnostic role remains field/property."
+          "facts": "Member name versus resolved instance/static fields; diagnostic role remains field/property.",
+          "owner": "require_member_name_available"
         }
       ],
       "consumers": [
@@ -2164,11 +1816,8 @@
       "decisions": [
         {
           "id": "D58.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_conversion_syntax"
-          },
-          "facts": "Ordinary numeric conversion syntax, including default scalar formatting."
+          "facts": "Ordinary numeric conversion syntax, including default scalar formatting.",
+          "owner": "require_conversion_syntax"
         }
       ],
       "consumers": [
@@ -2192,19 +1841,13 @@
       "decisions": [
         {
           "id": "D59.1",
-          "owner": {
-            "file": "compiler/src/sema/sema_expressions.c",
-            "symbol": "runtime_method_result"
-          },
-          "facts": "NativeView method availability is resolved separately from zero-argument shape. Both are in the runtime operation owner, not an editor or C-writer implementation."
+          "facts": "NativeView method availability is resolved separately from zero-argument shape. Both are in the runtime operation owner, not an editor or C-writer implementation.",
+          "owner": "runtime_method_result"
         },
         {
           "id": "D59.2",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_runtime_arguments"
-          },
-          "facts": "NativeView method availability is resolved separately from zero-argument shape. Both are in the runtime operation owner, not an editor or C-writer implementation."
+          "facts": "NativeView method availability is resolved separately from zero-argument shape. Both are in the runtime operation owner, not an editor or C-writer implementation.",
+          "owner": "require_runtime_arguments"
         }
       ],
       "consumers": [
@@ -2228,11 +1871,8 @@
       "decisions": [
         {
           "id": "D60.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_ready_range"
-          },
-          "facts": "Three fixed buffer-range operands plus optional timeout; existing indexed/direct diagnostic distinction retained."
+          "facts": "Three fixed buffer-range operands plus optional timeout; existing indexed/direct diagnostic distinction retained.",
+          "owner": "require_ready_range"
         }
       ],
       "consumers": [
@@ -2256,19 +1896,13 @@
       "decisions": [
         {
           "id": "D61.1",
-          "owner": {
-            "file": "compiler/src/sema/sema_iteration.c",
-            "symbol": "index_accessor"
-          },
-          "facts": "index_accessor resolves a user indexed-clause contract; check_builtin_index rejects untagged receivers only after that normalization. User contracts and builtin storage are different dispatch branches."
+          "facts": "index_accessor resolves a user indexed-clause contract; check_builtin_index rejects untagged receivers only after that normalization. User contracts and builtin storage are different dispatch branches.",
+          "owner": "index_accessor"
         },
         {
           "id": "D61.2",
-          "owner": {
-            "file": "compiler/src/symbols/sema_lookup.c",
-            "symbol": "check_builtin_index"
-          },
-          "facts": "index_accessor resolves a user indexed-clause contract; check_builtin_index rejects untagged receivers only after that normalization. User contracts and builtin storage are different dispatch branches."
+          "facts": "index_accessor resolves a user indexed-clause contract; check_builtin_index rejects untagged receivers only after that normalization. User contracts and builtin storage are different dispatch branches.",
+          "owner": "check_builtin_index"
         }
       ],
       "consumers": [
@@ -2292,11 +1926,8 @@
       "decisions": [
         {
           "id": "D62.policy",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_variable_type"
-          },
-          "facts": "Resolved local binding cannot have void type; field/parameter positions have separate contracts."
+          "facts": "Resolved local binding cannot have void type; field/parameter positions have separate contracts.",
+          "owner": "require_variable_type"
         }
       ],
       "consumers": [
@@ -2320,11 +1951,8 @@
       "decisions": [
         {
           "id": "43.enum-count",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_enum_static_intrinsic"
-          },
-          "facts": "User-declared static methods resolve first. Intrinsics own shape, generic syntax and result; count property and count() remain valid."
+          "facts": "User-declared static methods resolve first. Intrinsics own shape, generic syntax and result; count property and count() remain valid.",
+          "owner": "require_enum_static_intrinsic"
         }
       ],
       "consumers": [],
@@ -2338,11 +1966,8 @@
       "decisions": [
         {
           "id": "43.flags-has",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_enum_intrinsic"
-          },
-          "facts": "One positional receiver-flags operand; discover_value supplies the exact flags identity."
+          "facts": "One positional receiver-flags operand; discover_value supplies the exact flags identity.",
+          "owner": "require_enum_intrinsic"
         }
       ],
       "consumers": [],
@@ -2356,19 +1981,13 @@
       "decisions": [
         {
           "id": "43.stream-arguments",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "require_ready_buffer"
-          },
-          "facts": "Resolved indexed stream operation, actual buffer capability and typed int64 discovery; runtime generation checks remain dynamic."
+          "facts": "Resolved indexed stream operation, actual buffer capability and typed int64 discovery; runtime generation checks remain dynamic.",
+          "owner": "require_ready_buffer"
         },
         {
           "id": "43.stream-insert",
-          "owner": {
-            "file": "compiler/src/sema/sema_expressions.c",
-            "symbol": "builtin_method_signature"
-          },
-          "facts": "Direct listener accept factory selected before ordinary-call admission; discovery validates insertion key and optional timeout as int64."
+          "facts": "Direct listener accept factory selected before ordinary-call admission; discovery validates insertion key and optional timeout as int64.",
+          "owner": "builtin_method_signature"
         }
       ],
       "consumers": [],
@@ -2382,51 +2001,33 @@
       "decisions": [
         {
           "id": "43.member-access",
-          "owner": {
-            "file": "compiler/src/symbols/sema_lookup.c",
-            "symbol": "member_access_reason"
-          },
-          "facts": "Pure private/protected access result, projected by diagnostics and partial cursor candidates."
+          "facts": "Pure private/protected access result, projected by diagnostics and partial cursor candidates.",
+          "owner": "member_access_reason"
         },
         {
           "id": "43.protected_receiver_accessible",
-          "owner": {
-            "file": "compiler/src/symbols/sema_lookup.c",
-            "symbol": "protected_receiver_accessible"
-          },
-          "facts": "Protected access requires the correct receiver class in a derived lexical scope. Diagnostics, completion and signature help use this query; base-typed receivers do not gain protected access."
+          "facts": "Protected access requires the correct receiver class in a derived lexical scope. Diagnostics, completion and signature help use this query; base-typed receivers do not gain protected access.",
+          "owner": "protected_receiver_accessible"
         },
         {
           "id": "43.receiver_access_class",
-          "owner": {
-            "file": "compiler/src/symbols/sema_lookup.c",
-            "symbol": "receiver_access_class"
-          },
-          "facts": "Resolved receiver access class, including concrete flow views. Facts are borrowed only during the current invocation and never cross the editor service boundary."
+          "facts": "Resolved receiver access class, including concrete flow views. Facts are borrowed only during the current invocation and never cross the editor service boundary.",
+          "owner": "receiver_access_class"
         },
         {
           "id": "43.receiver_allows_methods",
-          "owner": {
-            "file": "compiler/src/symbols/sema_lookup.c",
-            "symbol": "receiver_allows_methods"
-          },
-          "facts": "A constructor strong this binding cannot call instance methods. Source validation and cursor candidates share this capability query."
+          "facts": "A constructor strong this binding cannot call instance methods. Source validation and cursor candidates share this capability query.",
+          "owner": "receiver_allows_methods"
         },
         {
           "id": "43.base_method_scope",
-          "owner": {
-            "file": "compiler/src/symbols/sema_lookup.c",
-            "symbol": "base_method_scope"
-          },
-          "facts": "super method dispatch requires the current derived weak receiver and selects its base scope. Partial queries omit unresolved or invalid receiver scopes."
+          "facts": "super method dispatch requires the current derived weak receiver and selects its base scope. Partial queries omit unresolved or invalid receiver scopes.",
+          "owner": "base_method_scope"
         },
         {
           "id": "43.base_method_callable",
-          "owner": {
-            "file": "compiler/src/symbols/sema_lookup.c",
-            "symbol": "base_method_callable"
-          },
-          "facts": "Base method dispatch selects concrete non-static methods. Cursor projection exposes methods only, not fields or derived-only declarations."
+          "facts": "Base method dispatch selects concrete non-static methods. Cursor projection exposes methods only, not fields or derived-only declarations.",
+          "owner": "base_method_callable"
         }
       ],
       "consumers": [],
@@ -2441,11 +2042,8 @@
       "decisions": [
         {
           "id": "43.argument-slots",
-          "owner": {
-            "file": "compiler/src/types/argument_slots.h",
-            "symbol": "meo_argument_slot"
-          },
-          "facts": "AST-free slot state; complete source calls require valid binding, partial queries can return pending without granting validity."
+          "facts": "AST-free slot state; complete source calls require valid binding, partial queries can return pending without granting validity.",
+          "owner": "meo_argument_slot"
         }
       ],
       "consumers": [],
@@ -2460,19 +2058,13 @@
       "decisions": [
         {
           "id": "43.native-debug-role",
-          "owner": {
-            "file": "compiler/src/codegen/c/emit_c_debug.c",
-            "symbol": "debug_binding_ownership"
-          },
-          "facts": "Canonical is_native_pointer covers NativePtr and NativeConstPtr; display stays unavailable, no dereference."
+          "facts": "Canonical is_native_pointer covers NativePtr and NativeConstPtr; display stays unavailable, no dereference.",
+          "owner": "debug_binding_ownership"
         },
         {
           "id": "43.native-debug-display",
-          "owner": {
-            "file": "driver/debug/debug_view.c",
-            "symbol": "present_value"
-          },
-          "facts": "Compiler native ownership role and source type spelling select bounded display: both pointer types remain unavailable with ownership inspection on or off."
+          "facts": "Compiler native ownership role and source type spelling select bounded display: both pointer types remain unavailable with ownership inspection on or off.",
+          "owner": "present_value"
         }
       ],
       "consumers": [],
@@ -2487,11 +2079,8 @@
       "decisions": [
         {
           "id": "43.native-effects",
-          "owner": {
-            "file": "compiler/src/effects/sema_effects.c",
-            "symbol": "native_requires_atomic_safe"
-          },
-          "facts": "Direct native operation classification shared by source effects and generated adapters; sealed graph is not extended."
+          "facts": "Direct native operation classification shared by source effects and generated adapters; sealed graph is not extended.",
+          "owner": "native_requires_atomic_safe"
         }
       ],
       "consumers": [],
@@ -2505,11 +2094,8 @@
       "decisions": [
         {
           "id": "43.c-namespace",
-          "owner": {
-            "file": "compiler/src/codegen/c/library_plan.c",
-            "symbol": "plan_c_library_namespace"
-          },
-          "facts": "Selected library/output mode, root exports, ABI shapes and native symbols before any output. Pure name functions also serve both writers."
+          "facts": "Selected library/output mode, root exports, ABI shapes and native symbols before any output. Pure name functions also serve both writers.",
+          "owner": "plan_c_library_namespace"
         }
       ],
       "consumers": [],
@@ -2525,12 +2111,8 @@
       "decisions": [
         {
           "id": "43.debug-scalars",
-          "owner": {
-            "file": "compiler/src/debug/scalar_facts.h",
-            "symbol": "MEO_DEBUG_SCALARS",
-            "kind": "macro"
-          },
-          "facts": "Resolved scalar storage, canonical spelling and presentation category; driver aliases remain debugger adapter spellings, never source type validation."
+          "facts": "Resolved scalar storage, canonical spelling and presentation category; driver aliases remain debugger adapter spellings, never source type validation.",
+          "owner": "MEO_DEBUG_SCALARS"
         }
       ],
       "consumers": [],
@@ -2544,35 +2126,23 @@
       "decisions": [
         {
           "id": "43.cursor-errors",
-          "owner": {
-            "file": "compiler/src/sema/sema_iteration.c",
-            "symbol": "cursor_allocation_only"
-          },
-          "facts": "Error proof records invocation-owned cursor/function dependencies. After specialization and dispatch closure, cursor_effect is reset and dependent source flow is rechecked."
+          "facts": "Error proof records invocation-owned cursor/function dependencies. After specialization and dispatch closure, cursor_effect is reset and dependent source flow is rechecked.",
+          "owner": "cursor_allocation_only"
         },
         {
           "id": "43.cursor-snapshot",
-          "owner": {
-            "file": "compiler/src/sema/sema_iteration.c",
-            "symbol": "snapshot_cursor"
-          },
-          "facts": "Distinct snapshot-safety proof uses the shared closed helper traversal with check_errors false. Its first consumer is lowering after dispatch/effect sealing, so it cannot cache a provisional source success."
+          "facts": "Distinct snapshot-safety proof uses the shared closed helper traversal with check_errors false. Its first consumer is lowering after dispatch/effect sealing, so it cannot cache a provisional source success.",
+          "owner": "snapshot_cursor"
         },
         {
           "id": "43.readonly-helper",
-          "owner": {
-            "file": "compiler/src/effects/sema_effects.c",
-            "symbol": "sema_reads_only"
-          },
-          "facts": "Read-only callback/borrow behavior is a separate uncached query; it is not an exception or snapshot proof."
+          "facts": "Read-only callback/borrow behavior is a separate uncached query; it is not an exception or snapshot proof.",
+          "owner": "sema_reads_only"
         },
         {
           "id": "43.proof-recheck",
-          "owner": {
-            "file": "compiler/src/sema/sema_specialization.c",
-            "symbol": "recheck_cursor_proofs"
-          },
-          "facts": "Invalidated cursor dependencies trigger source flow replay with effects and observer notifications suppressed, then restore the borrowed observer before return."
+          "facts": "Invalidated cursor dependencies trigger source flow replay with effects and observer notifications suppressed, then restore the borrowed observer before return.",
+          "owner": "recheck_cursor_proofs"
         }
       ],
       "consumers": [],
@@ -2587,75 +2157,43 @@
       "decisions": [
         {
           "id": "43.vocabulary.control",
-          "owner": {
-            "file": "compiler/src/frontend/lexer_vocabulary.h",
-            "symbol": "MEO_VOCABULARY_CONTROL",
-            "kind": "macro"
-          },
-          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar.",
+          "owner": "MEO_VOCABULARY_CONTROL"
         },
         {
           "id": "43.vocabulary.declaration",
-          "owner": {
-            "file": "compiler/src/frontend/lexer_vocabulary.h",
-            "symbol": "MEO_VOCABULARY_DECLARATION",
-            "kind": "macro"
-          },
-          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar.",
+          "owner": "MEO_VOCABULARY_DECLARATION"
         },
         {
           "id": "43.vocabulary.modifier",
-          "owner": {
-            "file": "compiler/src/frontend/lexer_vocabulary.h",
-            "symbol": "MEO_VOCABULARY_MODIFIER",
-            "kind": "macro"
-          },
-          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar.",
+          "owner": "MEO_VOCABULARY_MODIFIER"
         },
         {
           "id": "43.vocabulary.literals",
-          "owner": {
-            "file": "compiler/src/frontend/lexer_vocabulary.h",
-            "symbol": "MEO_VOCABULARY_LITERALS",
-            "kind": "macro"
-          },
-          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar.",
+          "owner": "MEO_VOCABULARY_LITERALS"
         },
         {
           "id": "43.vocabulary.operator_words",
-          "owner": {
-            "file": "compiler/src/frontend/lexer_vocabulary.h",
-            "symbol": "MEO_VOCABULARY_OPERATOR_WORDS",
-            "kind": "macro"
-          },
-          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar.",
+          "owner": "MEO_VOCABULARY_OPERATOR_WORDS"
         },
         {
           "id": "43.vocabulary.types",
-          "owner": {
-            "file": "compiler/src/frontend/lexer_vocabulary.h",
-            "symbol": "MEO_VOCABULARY_TYPES",
-            "kind": "macro"
-          },
-          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar.",
+          "owner": "MEO_VOCABULARY_TYPES"
         },
         {
           "id": "43.vocabulary.operators",
-          "owner": {
-            "file": "compiler/src/frontend/lexer_vocabulary.h",
-            "symbol": "MEO_VOCABULARY_OPERATORS",
-            "kind": "macro"
-          },
-          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar.",
+          "owner": "MEO_VOCABULARY_OPERATORS"
         },
         {
           "id": "43.vocabulary.punctuation",
-          "owner": {
-            "file": "compiler/src/frontend/lexer_vocabulary.h",
-            "symbol": "MEO_VOCABULARY_PUNCTUATION",
-            "kind": "macro"
-          },
-          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar."
+          "facts": "Authored token-spelling category consumed by editor grammar generation and asset verification. Contextual parsing remains with the appropriate compiler grammar.",
+          "owner": "MEO_VOCABULARY_PUNCTUATION"
         }
       ],
       "consumers": [],
@@ -2669,22 +2207,8 @@
       "decisions": [
         {
           "id": "checked_assignment_target",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "checked_assignment_target"
-          },
           "facts": "Resolve the binding and check write permission and child clearance before inspecting the source.",
-          "stage": "write",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_assignment.c",
-              "symbol": "emit_c_assignment"
-            },
-            {
-              "file": "compiler/src/sema/sema_specialization.c",
-              "symbol": "discover_sequence"
-            }
-          ]
+          "owner": "checked_assignment_target"
         }
       ],
       "consumers": [
@@ -2707,22 +2231,8 @@
       "decisions": [
         {
           "id": "checked_child_source",
-          "owner": {
-            "file": "compiler/src/sema/sema_validation.c",
-            "symbol": "checked_child_source"
-          },
           "facts": "Validate construction against the admitted embedded destination and return its concrete leaf.",
-          "stage": "write",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_assignment.c",
-              "symbol": "emit_c_assignment"
-            },
-            {
-              "file": "compiler/src/sema/sema_specialization.c",
-              "symbol": "discover_sequence"
-            }
-          ]
+          "owner": "checked_child_source"
         }
       ],
       "consumers": [
@@ -2745,22 +2255,8 @@
       "decisions": [
         {
           "id": "require_resource_callee",
-          "owner": {
-            "file": "compiler/src/sema/sema_capabilities.c",
-            "symbol": "require_resource_callee"
-          },
           "facts": "Require a resolved callee with a release contract before staging a resource owner.",
-          "stage": "resource",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_statement_bindings.c",
-              "symbol": "emit_c_resource_call"
-            },
-            {
-              "file": "compiler/src/lowering/emit_c_statement_bindings.c",
-              "symbol": "emit_resource_local"
-            }
-          ]
+          "owner": "require_resource_callee"
         }
       ],
       "consumers": [
@@ -2783,34 +2279,8 @@
       "decisions": [
         {
           "id": "default_throw_wrapper",
-          "owner": {
-            "file": "compiler/src/sema/sema_lifetimes.c",
-            "symbol": "default_throw_wrapper"
-          },
           "facts": "Identify a default library wrapper that preserves the caller location across a throw.",
-          "stage": "lifetime",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_functions.c",
-              "symbol": "lower_body"
-            },
-            {
-              "file": "compiler/src/lowering/emit_c_statement_jumps.c",
-              "symbol": "emit_c_throw"
-            },
-            {
-              "file": "compiler/src/lowering/emit_c_strings.c",
-              "symbol": "emit_c_lower_string_method"
-            },
-            {
-              "file": "compiler/src/sema/sema_lifetimes.c",
-              "symbol": "scalar_adapter"
-            },
-            {
-              "file": "compiler/src/codegen/c/emit_c.c",
-              "symbol": "emit_program"
-            }
-          ]
+          "owner": "default_throw_wrapper"
         }
       ],
       "consumers": [
@@ -2845,22 +2315,8 @@
       "decisions": [
         {
           "id": "forwards_string_views",
-          "owner": {
-            "file": "compiler/src/sema/sema_lifetimes.c",
-            "symbol": "forwards_string_views"
-          },
           "facts": "Prove that a scalar adapter only forwards borrowed string arguments within the call.",
-          "stage": "lifetime",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_construction.c",
-              "symbol": "emit_c_lowering_native_arguments"
-            },
-            {
-              "file": "compiler/src/lowering/emit_c_functions.c",
-              "symbol": "lower_body"
-            }
-          ]
+          "owner": "forwards_string_views"
         }
       ],
       "consumers": [
@@ -2883,22 +2339,8 @@
       "decisions": [
         {
           "id": "parser_require_constructible_name",
-          "owner": {
-            "file": "compiler/src/frontend/parser_internal.h",
-            "symbol": "parser_require_constructible_name"
-          },
           "facts": "Reject Task and Isolate names after new before ordinary object parsing.",
-          "stage": "parse",
-          "required_calls": [
-            {
-              "file": "compiler/src/frontend/parser_expressions.c",
-              "symbol": "parse_expression"
-            },
-            {
-              "file": "compiler/src/frontend/parser_statements.c",
-              "symbol": "parse_object_local"
-            }
-          ]
+          "owner": "parser_require_constructible_name"
         }
       ],
       "consumers": [
@@ -2921,22 +2363,8 @@
       "decisions": [
         {
           "id": "meo_debug_delivery",
-          "owner": {
-            "file": "driver/debug/debug_evaluate.c",
-            "symbol": "meo_debug_delivery"
-          },
           "facts": "Decode a mapped receive local into its status field name and gated payload field.",
-          "stage": "debug",
-          "required_calls": [
-            {
-              "file": "driver/debug/debug_evaluate.c",
-              "symbol": "meo_debug_evaluate_prepare"
-            },
-            {
-              "file": "driver/debug/debug_view.c",
-              "symbol": "translate_variables"
-            }
-          ]
+          "owner": "meo_debug_delivery"
         }
       ],
       "consumers": [
@@ -2959,22 +2387,8 @@
       "decisions": [
         {
           "id": "meo_debug_delivery_received",
-          "owner": {
-            "file": "driver/debug/debug_evaluate.c",
-            "symbol": "meo_debug_delivery_received"
-          },
           "facts": "Decode debugger scalar text using the runtime delivery status vocabulary.",
-          "stage": "debug",
-          "required_calls": [
-            {
-              "file": "driver/debug/debug_view.c",
-              "symbol": "translate_variables"
-            },
-            {
-              "file": "driver/debug/debug_view.c",
-              "symbol": "translate_evaluate_response"
-            }
-          ]
+          "owner": "meo_debug_delivery_received"
         }
       ],
       "consumers": [
@@ -2997,18 +2411,8 @@
       "decisions": [
         {
           "id": "editable_symbol",
-          "owner": {
-            "file": "driver/lsp/lsp_rename.c",
-            "symbol": "editable_symbol"
-          },
           "facts": "Apply editor target exclusions and use the frontend identifier predicate.",
-          "stage": "rename",
-          "required_calls": [
-            {
-              "file": "driver/lsp/lsp_rename.c",
-              "symbol": "meo_lsp_rename"
-            }
-          ]
+          "owner": "editable_symbol"
         }
       ],
       "consumers": [
@@ -3027,22 +2431,8 @@
       "decisions": [
         {
           "id": "require_struct_value",
-          "owner": {
-            "file": "compiler/src/lowering/emit_c_fields.c",
-            "symbol": "require_struct_value"
-          },
           "facts": "Require a present lowered struct temporary before addressing its fields.",
-          "stage": "representation",
-          "required_calls": [
-            {
-              "file": "compiler/src/lowering/emit_c_fields.c",
-              "symbol": "emit_c_lower_field"
-            },
-            {
-              "file": "compiler/src/lowering/emit_c_fields.c",
-              "symbol": "emit_c_native_element"
-            }
-          ]
+          "owner": "require_struct_value"
         }
       ],
       "consumers": [
@@ -3058,6 +2448,1456 @@
       "tests": [
         "tests/language/ownership/factoring.py"
       ]
+    },
+    {
+      "audit_group": "pointer_copy_operation",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "pointer_copy_operation",
+          "facts": "Classify a native pointer method by receiver and name before typing or checking its direction.",
+          "owner": "pointer_copy_operation"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "emit_c_lower_method_expression"
+        },
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "symbol": "builtin_arguments"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "expression_type"
+        }
+      ],
+      "tests": [
+        "tests/interop/providers/native_typed_pointer_tests.py",
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "require_pointer_copy",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "require_pointer_copy",
+          "facts": "Validate the resolved copy direction, unsafe context and five operands. Return the checked buffer.",
+          "owner": "require_pointer_copy"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "emit_c_lower_method_expression"
+        },
+        {
+          "file": "compiler/src/sema/sema_arguments.c",
+          "symbol": "builtin_arguments"
+        }
+      ],
+      "tests": [
+        "tests/interop/providers/native_typed_pointer_tests.py",
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "reply_map_shape",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "reply_map_shape",
+          "facts": "Check scalar map or set slots for a handler or provider. Provider declarations require hashable keys.",
+          "owner": "reply_map_shape"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema.c",
+          "symbol": "check_reply_shape"
+        },
+        {
+          "file": "compiler/src/sema/sema_replies.c",
+          "symbol": "reply_function"
+        }
+      ],
+      "tests": [
+        "tests/interop/replies/native_advanced_reply_tests.py",
+        "tests/interop/replies/native_ordered_reply_tests.py"
+      ]
+    },
+    {
+      "audit_group": "reply_row_shape",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "reply_row_shape",
+          "facts": "Accept one level of embedded scalar lists for both provider and handler snapshots.",
+          "owner": "reply_row_shape"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema.c",
+          "symbol": "check_reply_shape"
+        },
+        {
+          "file": "compiler/src/sema/sema_replies.c",
+          "symbol": "reply_function"
+        }
+      ],
+      "tests": [
+        "tests/interop/replies/native_advanced_reply_tests.py"
+      ]
+    },
+    {
+      "audit_group": "visit_dispatch_roots",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "visit_dispatch_roots",
+          "facts": "Enumerate non-template class roots and specialized generic roots in program order after discovery.",
+          "owner": "visit_dispatch_roots"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/effects/sema_effects.c",
+          "symbol": "sema_effects_check"
+        },
+        {
+          "file": "compiler/src/codegen/c/emit_c.c",
+          "symbol": "emit_program"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/language/generics/generic_matrix.py"
+      ]
+    },
+    {
+      "audit_group": "require_collection_arguments",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "require_collection_arguments",
+          "facts": "Check selected collection argument count before operand discovery or C staging.",
+          "owner": "require_collection_arguments"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_collections.c",
+          "symbol": "emit_c_lowering_collection_operation"
+        },
+        {
+          "file": "compiler/src/lowering/emit_c_map_operations.c",
+          "symbol": "emit_c_lowering_map_operation"
+        },
+        {
+          "file": "compiler/src/sema/sema_collection_calls.c",
+          "symbol": "discover_collection_call"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "set_algebra",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "set_algebra",
+          "facts": "Select set operations whose operands are a source set and a destination set.",
+          "owner": "set_algebra"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_map_operations.c",
+          "symbol": "emit_c_lowering_map_operation"
+        },
+        {
+          "file": "compiler/src/sema/sema_collection_calls.c",
+          "symbol": "discover_collection_call"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "require_collection_arguments"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py",
+        "tests/language/expression_cases.py"
+      ]
+    },
+    {
+      "audit_group": "callable_create_syntax",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "callable_create_syntax",
+          "facts": "Recognize the create method on field syntax before binding or constructor flow analysis.",
+          "owner": "callable_create_syntax"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "callable_create_candidate"
+        },
+        {
+          "file": "compiler/src/sema/sema_validation.c",
+          "symbol": "final_statement"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "callable_create_candidate",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "callable_create_candidate",
+          "facts": "Resolve the callable field candidate before deciding eligibility or selecting an ordinary method.",
+          "owner": "callable_create_candidate"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_methods.c",
+          "symbol": "emit_c_lower_method_expression"
+        },
+        {
+          "file": "compiler/src/sema/sema_expressions.c",
+          "symbol": "expression_type"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "require_embedded_callable_create",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "require_embedded_callable_create",
+          "facts": "Require an embedded callable, managed parent and one closure argument at the selected call.",
+          "owner": "require_embedded_callable_create"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/lowering/emit_c_closure.c",
+          "symbol": "emit_c_lower_embedded_closure_create"
+        },
+        {
+          "file": "compiler/src/sema/sema_specialization.c",
+          "symbol": "discover"
+        }
+      ],
+      "tests": [
+        "tests/language/ownership/factoring.py"
+      ]
+    },
+    {
+      "audit_group": "meo_private_name",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "meo_private_name",
+          "facts": "Classify the leading private marker before visibility checks or LSP rename validation.",
+          "owner": "meo_private_name"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "compiler/src/core/compiler_modules.c",
+          "symbol": "require_visible"
+        },
+        {
+          "file": "compiler/src/frontend/parser_declarations.c",
+          "symbol": "parser_record_field_end"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "validate_field_name"
+        },
+        {
+          "file": "compiler/src/sema/sema_classes.c",
+          "symbol": "validate_inheritance"
+        },
+        {
+          "file": "compiler/src/symbols/sema_lookup.c",
+          "symbol": "member_access_reason"
+        },
+        {
+          "file": "driver/lsp/lsp_rename.c",
+          "symbol": "prefix_size"
+        }
+      ],
+      "tests": [
+        "tests/tooling/lsp/lsp_rename_tests.py",
+        "tests/tooling/editor/provider_delegation.js"
+      ]
+    },
+    {
+      "audit_group": "watch_shape",
+      "classification": "shared-owner",
+      "decisions": [
+        {
+          "id": "watch_shape",
+          "facts": "Decode legacy stopped-value type spellings for receive and embedded-list watches only.",
+          "owner": "watch_shape"
+        }
+      ],
+      "consumers": [
+        {
+          "file": "driver/debug/debug_evaluate.c",
+          "symbol": "meo_debug_delivery"
+        },
+        {
+          "file": "driver/debug/debug_evaluate.c",
+          "symbol": "meo_debug_evaluate_prepare"
+        }
+      ],
+      "tests": [
+        "tests/tooling/debugger/debug_evaluate_tests.py",
+        "tests/tooling/editor/check_meo_extension_host.py"
+      ]
     }
-  ]
+  ],
+  "contracts": {
+    "MEO_DEBUG_SCALARS": {
+      "file": "compiler/src/debug/scalar_facts.h",
+      "stage": "debug",
+      "kind": "macro",
+      "callers": [
+        "compiler/src/codegen/c/emit_c_debug.c#debug_scalar_kind",
+        "driver/debug/debug_evaluate.c#meo_debug_list_element",
+        "driver/debug/debug_view.c#primitive_local_type"
+      ]
+    },
+    "MEO_VOCABULARY_CONTROL": {
+      "file": "compiler/src/frontend/lexer_vocabulary.h",
+      "stage": "frontend",
+      "kind": "macro",
+      "generator": "scripts/generate_meo_textmate.py#vocabulary"
+    },
+    "MEO_VOCABULARY_DECLARATION": {
+      "file": "compiler/src/frontend/lexer_vocabulary.h",
+      "stage": "frontend",
+      "kind": "macro",
+      "generator": "scripts/generate_meo_textmate.py#vocabulary"
+    },
+    "MEO_VOCABULARY_LITERALS": {
+      "file": "compiler/src/frontend/lexer_vocabulary.h",
+      "stage": "frontend",
+      "kind": "macro",
+      "generator": "scripts/generate_meo_textmate.py#vocabulary"
+    },
+    "MEO_VOCABULARY_MODIFIER": {
+      "file": "compiler/src/frontend/lexer_vocabulary.h",
+      "stage": "frontend",
+      "kind": "macro",
+      "generator": "scripts/generate_meo_textmate.py#vocabulary"
+    },
+    "MEO_VOCABULARY_OPERATORS": {
+      "file": "compiler/src/frontend/lexer_vocabulary.h",
+      "stage": "frontend",
+      "kind": "macro",
+      "generator": "scripts/generate_meo_textmate.py#vocabulary"
+    },
+    "MEO_VOCABULARY_OPERATOR_WORDS": {
+      "file": "compiler/src/frontend/lexer_vocabulary.h",
+      "stage": "frontend",
+      "kind": "macro",
+      "generator": "scripts/generate_meo_textmate.py#vocabulary"
+    },
+    "MEO_VOCABULARY_PUNCTUATION": {
+      "file": "compiler/src/frontend/lexer_vocabulary.h",
+      "stage": "frontend",
+      "kind": "macro",
+      "generator": "scripts/generate_meo_textmate.py#vocabulary"
+    },
+    "MEO_VOCABULARY_TYPES": {
+      "file": "compiler/src/frontend/lexer_vocabulary.h",
+      "stage": "frontend",
+      "kind": "macro",
+      "generator": "scripts/generate_meo_textmate.py#vocabulary"
+    },
+    "analyze_closure": {
+      "file": "compiler/src/sema/sema_callable.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_closure.c#emit_c_prepare_closure",
+        "compiler/src/sema/sema_callable.c#analyze_task_closure",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "base_method_callable": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/core/analysis.c#cursor_members",
+        "compiler/src/symbols/sema_lookup.c#resolve_method"
+      ]
+    },
+    "base_method_scope": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/core/analysis.c#cursor_members",
+        "compiler/src/symbols/sema_lookup.c#resolve_method"
+      ]
+    },
+    "builtin_method_signature": {
+      "file": "compiler/src/sema/sema_expressions.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/symbols/sema_lookup.c#resolve_builtin_method"
+      ]
+    },
+    "callable_create_candidate": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_method_expression",
+        "compiler/src/sema/sema_expressions.c#expression_type",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "callable_create_syntax": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_validation.c#callable_create_candidate",
+        "compiler/src/sema/sema_validation.c#final_statement"
+      ]
+    },
+    "callable_shape_matches": {
+      "file": "compiler/src/sema/sema_callable.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_callable.c#callable_matches_function",
+        "compiler/src/sema/sema_inference.c#specialize_reference"
+      ]
+    },
+    "check_bound_arguments": {
+      "file": "compiler/src/frontend/parser_constraints.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_constraints.c#validate_bound_patterns"
+      ]
+    },
+    "check_builtin_index": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/lowering/emit_c_assignment.c#emit_c_assignment",
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_index",
+        "compiler/src/symbols/sema_lookup.c#resolve_index"
+      ]
+    },
+    "check_coalesce": {
+      "file": "compiler/src/sema/sema_destinations.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_destinations.c#discover_binary"
+      ]
+    },
+    "checked_assignment_target": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_assignment.c#emit_c_assignment",
+        "compiler/src/sema/sema_specialization.c#discover_sequence"
+      ],
+      "role": "write"
+    },
+    "checked_child_source": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_assignment.c#emit_c_assignment",
+        "compiler/src/sema/sema_specialization.c#discover_sequence"
+      ],
+      "role": "write"
+    },
+    "checked_float_literal": {
+      "file": "compiler/src/types/sema_types.c",
+      "stage": "types",
+      "callers": [
+        "compiler/src/lowering/emit_c_expressions.c#emit_c_lowering_lower",
+        "compiler/src/sema/sema_destinations.c#check_number"
+      ],
+      "role": "literal"
+    },
+    "checked_integer_literal": {
+      "file": "compiler/src/types/sema_types.c",
+      "stage": "types",
+      "callers": [
+        "compiler/src/lowering/emit_c_expressions.c#emit_c_lowering_lower",
+        "compiler/src/lowering/emit_c_operators.c#emit_c_lower_operator",
+        "compiler/src/sema/sema_destinations.c#check_number"
+      ],
+      "role": "literal"
+    },
+    "compiler_load_native_source": {
+      "file": "compiler/src/core/compiler_modules.c",
+      "stage": "core",
+      "callers": [
+        "compiler/src/core/compiler.c#generate_source",
+        "compiler/src/core/compiler_modules.c#select_module_sources"
+      ]
+    },
+    "cursor_allocation_only": {
+      "file": "compiler/src/sema/sema_iteration.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_flow.c#evaluation_errors",
+        "compiler/src/sema/sema_iteration.c#iteration_effect",
+        "compiler/src/sema/sema_specialization.c#recheck_cursor_proofs"
+      ]
+    },
+    "debug_binding_ownership": {
+      "file": "compiler/src/codegen/c/emit_c_debug.c",
+      "stage": "codegen",
+      "callers": [
+        "compiler/src/codegen/c/emit_c_debug.c#debug_fields_for",
+        "compiler/src/codegen/c/emit_c_debug.c#emit_c_debug_locals_sync",
+        "compiler/src/codegen/c/emit_c_debug.c#emit_c_debug_statement_begin",
+        "compiler/src/codegen/c/emit_c_task_graph.h#debug_task_edge"
+      ]
+    },
+    "default_throw_wrapper": {
+      "file": "compiler/src/sema/sema_lifetimes.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/codegen/c/emit_c.c#emit_program",
+        "compiler/src/lowering/emit_c_functions.c#lower_body",
+        "compiler/src/lowering/emit_c_statement_jumps.c#emit_c_throw",
+        "compiler/src/lowering/emit_c_strings.c#emit_c_lower_string_method",
+        "compiler/src/sema/sema_lifetimes.c#scalar_adapter"
+      ],
+      "role": "lifetime"
+    },
+    "discover": {
+      "file": "compiler/src/sema/sema_specialization.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_arguments.c#discover_runtime_call",
+        "compiler/src/sema/sema_collection_calls.c#discover_collection_call",
+        "compiler/src/sema/sema_collection_calls.c#discover_index",
+        "compiler/src/sema/sema_collection_calls.c#discover_member",
+        "compiler/src/sema/sema_collection_calls.c#discover_set_arguments",
+        "compiler/src/sema/sema_destinations.c#discover_binary",
+        "compiler/src/sema/sema_destinations.c#discover_destination",
+        "compiler/src/sema/sema_specialization.c#discover_sequence"
+      ]
+    },
+    "discover_binary": {
+      "file": "compiler/src/sema/sema_destinations.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "editable_symbol": {
+      "file": "driver/lsp/lsp_rename.c",
+      "stage": "lsp",
+      "callers": [
+        "driver/lsp/lsp_rename.c#meo_lsp_rename"
+      ],
+      "role": "rename"
+    },
+    "emit_c_lower_field": {
+      "file": "compiler/src/lowering/emit_c_fields.c",
+      "stage": "lowering",
+      "callers": [
+        "compiler/src/lowering/emit_c_expressions.c#emit_c_lowering_lower"
+      ]
+    },
+    "emit_c_lower_operator": {
+      "file": "compiler/src/lowering/emit_c_operators.c",
+      "stage": "lowering",
+      "callers": [
+        "compiler/src/lowering/emit_c_expressions.c#emit_c_lowering_lower"
+      ]
+    },
+    "emit_c_lower_string_method": {
+      "file": "compiler/src/lowering/emit_c_strings.c",
+      "stage": "lowering",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_method_expression"
+      ]
+    },
+    "emit_c_native_element": {
+      "file": "compiler/src/lowering/emit_c_fields.c",
+      "stage": "lowering",
+      "callers": [
+        "compiler/src/lowering/emit_c_assignment.c#emit_c_assignment",
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_index"
+      ]
+    },
+    "forwards_string_views": {
+      "file": "compiler/src/sema/sema_lifetimes.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_construction.c#emit_c_lowering_native_arguments",
+        "compiler/src/lowering/emit_c_functions.c#lower_body"
+      ],
+      "role": "lifetime"
+    },
+    "index_accessor": {
+      "file": "compiler/src/sema/sema_iteration.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/symbols/sema_lookup.c#resolve_index"
+      ]
+    },
+    "iterable_shape": {
+      "file": "compiler/src/sema/sema_iteration.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_generic_validation.c#validate_generic_constraints",
+        "compiler/src/sema/sema_inference.c#infer_input"
+      ]
+    },
+    "member_access_reason": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/core/analysis.c#cursor_access",
+        "compiler/src/symbols/sema_lookup.c#check_member_access",
+        "compiler/src/symbols/sema_lookup.c#require_struct_field_access",
+        "compiler/src/symbols/sema_lookup.c#resolve_enum_static_method",
+        "compiler/src/symbols/sema_lookup.c#resolve_struct_method"
+      ]
+    },
+    "meo_argument_slot": {
+      "file": "compiler/src/types/argument_slots.h",
+      "stage": "types",
+      "callers": [
+        "compiler/src/sema/sema_inference.c#bind_call_arguments",
+        "driver/lsp/lsp_cursor.c#applicable"
+      ]
+    },
+    "meo_debug_delivery": {
+      "file": "driver/debug/debug_evaluate.c",
+      "stage": "debug",
+      "callers": [
+        "driver/debug/debug_evaluate.c#meo_debug_evaluate_prepare",
+        "driver/debug/debug_view.c#translate_variables"
+      ],
+      "role": "debug"
+    },
+    "meo_debug_delivery_received": {
+      "file": "driver/debug/debug_evaluate.c",
+      "stage": "debug",
+      "callers": [
+        "driver/debug/debug_view.c#translate_evaluate_response",
+        "driver/debug/debug_view.c#translate_variables"
+      ],
+      "role": "debug"
+    },
+    "meo_private_name": {
+      "file": "compiler/src/types/name_visibility.h",
+      "stage": "types",
+      "callers": [
+        "compiler/src/core/compiler_modules.c#require_visible",
+        "compiler/src/frontend/parser_declarations.c#parser_record_field_end",
+        "compiler/src/sema/sema_classes.c#validate_field_name",
+        "compiler/src/sema/sema_classes.c#validate_inheritance",
+        "compiler/src/symbols/sema_lookup.c#member_access_reason",
+        "driver/lsp/lsp_rename.c#prefix_size"
+      ]
+    },
+    "meo_type_arity_matches": {
+      "file": "compiler/src/types/argument_slots.h",
+      "stage": "types",
+      "callers": [
+        "compiler/src/frontend/parser_generic_validation.c#parser_require_type_arity",
+        "driver/lsp/lsp_cursor.c#applicable"
+      ]
+    },
+    "native_requires_atomic_safe": {
+      "file": "compiler/src/effects/sema_effects.c",
+      "stage": "effects",
+      "callers": [
+        "compiler/src/effects/sema_effects.c#sema_effects_native",
+        "compiler/src/lowering/emit_c_suspension.c#emit_c_note_native"
+      ]
+    },
+    "observe_template": {
+      "file": "compiler/src/frontend/parser_generics.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_generics.c#skip_contents"
+      ]
+    },
+    "parse_expression": {
+      "file": "compiler/src/frontend/parser_expressions.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser.c#parser_declarations",
+        "compiler/src/frontend/parser_declarations.c#parser_class_body",
+        "compiler/src/frontend/parser_expressions.c#parse_interpolations",
+        "compiler/src/frontend/parser_expressions.c#parser_arguments",
+        "compiler/src/frontend/parser_statements.c#callable_initializer",
+        "compiler/src/frontend/parser_statements.c#parse_control",
+        "compiler/src/frontend/parser_statements.c#parse_object_local",
+        "compiler/src/frontend/parser_statements.c#parse_switch_statement",
+        "compiler/src/frontend/parser_statements.c#parser_statement",
+        "compiler/src/frontend/parser_switch.c#parse_switch_pattern",
+        "compiler/src/frontend/parser_switch.c#parser_switch_arms"
+      ]
+    },
+    "parse_interpolations": {
+      "file": "compiler/src/frontend/parser_expressions.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_expressions.c#parse_expression"
+      ]
+    },
+    "parse_iteration_binding": {
+      "file": "compiler/src/frontend/parser_statements.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_statements.c#parser_statement"
+      ]
+    },
+    "parse_object_local": {
+      "file": "compiler/src/frontend/parser_statements.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_statements.c#parser_statement"
+      ]
+    },
+    "parse_object_type": {
+      "file": "compiler/src/frontend/parser_types.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_types.c#collection_member",
+        "compiler/src/frontend/parser_types.c#parser_object_type"
+      ]
+    },
+    "parser_binding": {
+      "file": "compiler/src/frontend/parser_statements.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_declarations.c#parser_class_body",
+        "compiler/src/frontend/parser_declarations.c#parser_exception",
+        "compiler/src/frontend/parser_declarations.c#parser_function_parameters",
+        "compiler/src/frontend/parser_declarations.c#parser_record_body"
+      ]
+    },
+    "parser_check_disabled_collection": {
+      "file": "compiler/src/frontend/parser_types.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_generics.c#skip_contents",
+        "compiler/src/frontend/parser_types.c#skip_type"
+      ]
+    },
+    "parser_check_value_suffix": {
+      "file": "compiler/src/frontend/parser_types.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_declarations.c#parser_class_body",
+        "compiler/src/frontend/parser_statements.c#parse_iteration_binding",
+        "compiler/src/frontend/parser_statements.c#parse_object_local",
+        "compiler/src/frontend/parser_statements.c#parser_binding",
+        "compiler/src/frontend/parser_types.c#parser_type",
+        "compiler/src/frontend/parser_types.c#parser_type_list",
+        "compiler/src/frontend/parser_types.c#parser_type_pattern"
+      ]
+    },
+    "parser_class_body": {
+      "file": "compiler/src/frontend/parser_declarations.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/generic_instances.c#resolve_generic_class",
+        "compiler/src/frontend/parser.c#parser_declarations"
+      ]
+    },
+    "parser_declarations": {
+      "file": "compiler/src/frontend/parser.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/core/compiler_modules.c#compiler_load_modules",
+        "compiler/src/core/compiler_modules.c#parse_source",
+        "compiler/src/frontend/parser.c#parse_program"
+      ]
+    },
+    "parser_require_constructible_name": {
+      "file": "compiler/src/frontend/parser_internal.h",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_expressions.c#parse_expression",
+        "compiler/src/frontend/parser_statements.c#parse_object_local"
+      ],
+      "role": "parse"
+    },
+    "parser_require_nonchannel": {
+      "file": "compiler/src/frontend/parser_types.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_declarations.c#parser_class_body",
+        "compiler/src/frontend/parser_statements.c#parser_binding"
+      ]
+    },
+    "parser_require_nonnullable_bound": {
+      "file": "compiler/src/frontend/parser_generic_validation.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_constraints.c#validate_bound_patterns",
+        "compiler/src/frontend/parser_generic_validation.c#parser_check_named_bounds"
+      ]
+    },
+    "parser_statement": {
+      "file": "compiler/src/frontend/parser_statements.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_statements.c#parser_block",
+        "compiler/src/frontend/parser_switch.c#parser_switch_arms"
+      ]
+    },
+    "parser_type": {
+      "file": "compiler/src/frontend/parser_types.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/generic_instances.c#specialize_generic",
+        "compiler/src/frontend/parser.c#parser_declarations",
+        "compiler/src/frontend/parser_declarations.c#function_header",
+        "compiler/src/frontend/parser_declarations.c#parser_callable_signature",
+        "compiler/src/frontend/parser_declarations.c#parser_class_body",
+        "compiler/src/frontend/parser_generics.c#parser_generic",
+        "compiler/src/frontend/parser_statements.c#parser_binding",
+        "compiler/src/frontend/parser_statements.c#parser_statement",
+        "compiler/src/frontend/parser_types.c#collection_member",
+        "compiler/src/frontend/parser_types.c#parse_message_type",
+        "compiler/src/frontend/parser_types.c#parse_object_type",
+        "compiler/src/frontend/parser_types.c#parser_type_list"
+      ]
+    },
+    "parser_type_list": {
+      "file": "compiler/src/frontend/parser_types.c",
+      "stage": "frontend",
+      "callers": [
+        "compiler/src/frontend/parser_expressions.c#parse_expression",
+        "compiler/src/frontend/parser_generics.c#parser_generic_suffix",
+        "compiler/src/frontend/parser_generics.c#parser_type_arguments"
+      ]
+    },
+    "plan_c_library_namespace": {
+      "file": "compiler/src/codegen/c/library_plan.c",
+      "stage": "codegen",
+      "callers": [
+        "compiler/src/core/compiler.c#generate_source"
+      ]
+    },
+    "pointer_copy_operation": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_method_expression",
+        "compiler/src/sema/sema_arguments.c#builtin_arguments",
+        "compiler/src/sema/sema_expressions.c#expression_type"
+      ]
+    },
+    "present_value": {
+      "file": "driver/debug/debug_view.c",
+      "stage": "debug",
+      "callers": [
+        "driver/debug/debug_view.c#read_value",
+        "driver/debug/debug_view.c#translate_evaluate_response",
+        "driver/debug/debug_view.c#translate_variables"
+      ]
+    },
+    "protected_receiver_accessible": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/core/analysis.c#cursor_access",
+        "compiler/src/symbols/sema_lookup.c#check_protected_receiver"
+      ]
+    },
+    "receive_member_available": {
+      "file": "compiler/src/sema/sema_flow.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/core/analysis.c#cursor_members",
+        "compiler/src/sema/sema_flow.c#require_received"
+      ]
+    },
+    "receiver_access_class": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/core/analysis.c#cursor_members",
+        "compiler/src/symbols/sema_lookup.c#resolve_bound_method",
+        "compiler/src/symbols/sema_lookup.c#resolve_member",
+        "compiler/src/symbols/sema_lookup.c#resolve_method"
+      ]
+    },
+    "receiver_allows_methods": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/core/analysis.c#cursor_members",
+        "compiler/src/symbols/sema_lookup.c#resolve_method"
+      ]
+    },
+    "recheck_cursor_proofs": {
+      "file": "compiler/src/sema/sema_specialization.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_specialization.c#discover_specializations"
+      ]
+    },
+    "reply_map_shape": {
+      "file": "compiler/src/sema/sema_replies.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema.c#check_reply_shape",
+        "compiler/src/sema/sema_replies.c#reply_function"
+      ]
+    },
+    "reply_row_shape": {
+      "file": "compiler/src/sema/sema_replies.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema.c#check_reply_shape",
+        "compiler/src/sema/sema_replies.c#reply_function"
+      ]
+    },
+    "require_argument_role": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_arguments.c#require_explicit_reference",
+        "compiler/src/sema/sema_capabilities.c#require_argument_ownership"
+      ]
+    },
+    "require_await_target": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_expressions.c#lower_await",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_buffer_dispatch": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema.c#buffer_argument_binding",
+        "compiler/src/sema/sema_arguments.c#discover_arguments"
+      ]
+    },
+    "require_catch_type": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_statements.c#parse_try",
+        "compiler/src/sema/sema_structs.c#validate_structs"
+      ]
+    },
+    "require_class_field_storage": {
+      "file": "compiler/src/sema/sema_classes.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_generics.c#validate_deferred_class_fields",
+        "compiler/src/sema/sema_classes.c#check_layout_field"
+      ]
+    },
+    "require_collection_arguments": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_collections.c#emit_c_lowering_collection_operation",
+        "compiler/src/lowering/emit_c_map_operations.c#emit_c_lowering_map_operation",
+        "compiler/src/sema/sema_collection_calls.c#discover_collection_call"
+      ]
+    },
+    "require_conversion_syntax": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_method_expression",
+        "compiler/src/sema/sema_arguments.c#builtin_arguments",
+        "compiler/src/sema/sema_expressions.c#enum_integer_result",
+        "compiler/src/sema/sema_expressions.c#resolve_default_call",
+        "compiler/src/sema/sema_finals.c#evaluate"
+      ]
+    },
+    "require_defined_value_type": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema.c#validate_specialization_types",
+        "compiler/src/sema/sema_structs.c#validate_structs"
+      ]
+    },
+    "require_embedded_callable_create": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_closure.c#emit_c_lower_embedded_closure_create",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_enum_intrinsic": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_method_expression",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_enum_static_intrinsic": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#lower_enum_static_method",
+        "compiler/src/sema/sema_expressions.c#expression_type",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_exception_field": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_declarations.c#parser_exception",
+        "compiler/src/sema/sema_structs.c#validate_structs"
+      ]
+    },
+    "require_exception_type": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_statement_jumps.c#emit_c_throw",
+        "compiler/src/sema/sema_destinations.c#require_exception_value"
+      ]
+    },
+    "require_field_receiver": {
+      "file": "compiler/src/sema/sema_flow.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_function_exit": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_functions.c#lower_body",
+        "compiler/src/sema/sema_specialization.c#discover",
+        "compiler/src/sema/sema_specialization.c#visit_function"
+      ]
+    },
+    "require_generic_pointer_free": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_types.c#parser_type_list",
+        "compiler/src/sema/sema_capabilities.c#validate_generic_value_storage"
+      ]
+    },
+    "require_implicit_super": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_functions.c#lower_body",
+        "compiler/src/sema/sema_specialization.c#visit_function"
+      ]
+    },
+    "require_interpolatable_scalar": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_strings.c#emit_c_append_value",
+        "compiler/src/sema/sema_validation.c#require_template_value"
+      ],
+      "role": "format"
+    },
+    "require_jump_scope": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_statements.c#resolve_loop_names",
+        "compiler/src/lowering/emit_c_statement_jumps.c#emit_c_statement_loop_jump",
+        "compiler/src/lowering/emit_c_statement_jumps.c#emit_c_statement_rethrow",
+        "compiler/src/lowering/emit_c_statement_jumps.c#emit_c_statement_return"
+      ]
+    },
+    "require_member_name_available": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_classes.c#validate_class_members",
+        "compiler/src/sema/sema_structs.c#validate_structs"
+      ]
+    },
+    "require_method_generics": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_method_expression",
+        "compiler/src/sema/sema_expressions.c#resolve_default_call",
+        "compiler/src/sema/sema_validation.c#require_conversion_syntax",
+        "compiler/src/sema/sema_validation.c#require_enum_intrinsic",
+        "compiler/src/sema/sema_validation.c#require_enum_static_intrinsic",
+        "compiler/src/symbols/sema_lookup.c#check_method_access",
+        "compiler/src/symbols/sema_lookup.c#resolve_builtin_method",
+        "compiler/src/symbols/sema_lookup.c#resolve_enum_static_method",
+        "compiler/src/symbols/sema_lookup.c#resolve_struct_method"
+      ]
+    },
+    "require_no_exception_field": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_classes.c#validate_class_members",
+        "compiler/src/sema/sema_structs.c#validate_structs"
+      ]
+    },
+    "require_nonexception_local": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_statements.c#parser_statement",
+        "compiler/src/sema/sema_validation.c#require_local_initializer"
+      ]
+    },
+    "require_nonopaque_array": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_external.c#parser_external",
+        "compiler/src/sema/sema.c#validate_functions"
+      ]
+    },
+    "require_nonopaque_field": {
+      "file": "compiler/src/types/sema_types.c",
+      "stage": "types",
+      "callers": [
+        "compiler/src/frontend/parser_declarations.c#parser_class_body",
+        "compiler/src/frontend/parser_external.c#parser_native_struct",
+        "compiler/src/sema/sema_structs.c#validate_structs"
+      ]
+    },
+    "require_nontransfer": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_statements.c#parser_statement",
+        "compiler/src/lowering/emit_c_construction.c#emit_c_value_argument",
+        "compiler/src/lowering/emit_c_expressions.c#emit_c_lowering_lower",
+        "compiler/src/sema/sema_arguments.c#plan_native_arguments",
+        "compiler/src/sema/sema_capabilities.c#require_transfer_context",
+        "compiler/src/sema/sema_inference.c#report_invalid_generic_arguments"
+      ]
+    },
+    "require_owned_result_use": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/effects/sema_effects.c#sema_effects_call",
+        "compiler/src/lowering/emit_c_expressions.c#emit_c_lowering_lower"
+      ]
+    },
+    "require_pointer_copy": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_method_expression",
+        "compiler/src/sema/sema_arguments.c#builtin_arguments"
+      ]
+    },
+    "require_ready_buffer": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_builtin_receiver.c#buffer_range",
+        "compiler/src/sema/sema_specialization.c#discover",
+        "compiler/src/sema/sema_validation.c#require_pointer_copy",
+        "compiler/src/sema/sema_validation.c#require_runtime_arguments"
+      ]
+    },
+    "require_ready_range": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_expressions.c#builtin_method_signature",
+        "compiler/src/sema/sema_validation.c#require_runtime_arguments"
+      ]
+    },
+    "require_ready_timeout": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_builtin_receiver.c#ready_timeout",
+        "compiler/src/sema/sema_validation.c#require_ready_range"
+      ]
+    },
+    "require_resource_callee": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_statement_bindings.c#emit_c_resource_call",
+        "compiler/src/lowering/emit_c_statement_bindings.c#emit_resource_local"
+      ],
+      "role": "resource"
+    },
+    "require_resource_parameter": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_declarations.c#parser_function_parameters",
+        "compiler/src/sema/sema.c#validate_parameters"
+      ],
+      "role": "resource"
+    },
+    "require_resource_replaceable": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_arguments.c#plan_native_arguments",
+        "compiler/src/sema/sema_validation.c#assignment_local"
+      ]
+    },
+    "require_resource_result": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_declarations.c#function_header",
+        "compiler/src/lowering/emit_c_functions.c#lower_body",
+        "compiler/src/sema/sema.c#validate_parameters"
+      ],
+      "role": "resource"
+    },
+    "require_resource_result_use": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_expressions.c#emit_c_lowering_lower",
+        "compiler/src/lowering/emit_c_methods.c#lower_class_static_method",
+        "compiler/src/lowering/emit_c_methods.c#lower_method",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_resource_transfer": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_assignment.c#emit_c_assignment",
+        "compiler/src/lowering/emit_c_statement_bindings.c#emit_resource_local",
+        "compiler/src/lowering/emit_c_statement_jumps.c#emit_c_statement_return",
+        "compiler/src/sema/sema_arguments.c#plan_native_arguments",
+        "compiler/src/sema/sema_capabilities.c#transfer_release"
+      ]
+    },
+    "require_return_shape": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_statement_jumps.c#emit_c_statement_return",
+        "compiler/src/sema/sema_specialization.c#discover_sequence"
+      ]
+    },
+    "require_runtime_arguments": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_builtin_receiver.c#emit_c_runtime_method",
+        "compiler/src/sema/sema_expressions.c#runtime_method_signature"
+      ]
+    },
+    "require_scalar_formatter": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_strings.c#emit_c_append_value",
+        "compiler/src/sema/sema_expressions.c#resolve_default_call",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ],
+      "role": "format"
+    },
+    "require_static_constructor": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_declarations.c#parser_class_body",
+        "compiler/src/sema/sema_classes.c#validate_class_members"
+      ]
+    },
+    "require_struct_value": {
+      "file": "compiler/src/lowering/emit_c_fields.c",
+      "stage": "lowering",
+      "callers": [
+        "compiler/src/lowering/emit_c_fields.c#emit_c_lower_field",
+        "compiler/src/lowering/emit_c_fields.c#emit_c_native_element"
+      ],
+      "role": "representation"
+    },
+    "require_super_position": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_statements.c#emit_c_lower_sequence",
+        "compiler/src/sema/sema_specialization.c#discover_sequence"
+      ]
+    },
+    "require_task_initializer": {
+      "file": "compiler/src/sema/sema_callable.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_closure.c#emit_c_launch_task",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_template_value": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_strings.c#prepare_template",
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_transfer_context": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_specialization.c#discover"
+      ]
+    },
+    "require_variable_type": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_validation.c#require_local_initializer",
+        "compiler/src/symbols/sema_lookup.c#bind_local"
+      ]
+    },
+    "resolve_default_call": {
+      "file": "compiler/src/sema/sema_expressions.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#emit_c_lower_method_expression",
+        "compiler/src/lowering/emit_c_strings.c#emit_c_lower_string_method",
+        "compiler/src/sema/sema_arguments.c#builtin_arguments",
+        "compiler/src/sema/sema_expressions.c#expression_type",
+        "compiler/src/sema/sema_expressions.c#primitive_method_result"
+      ]
+    },
+    "resolve_iteration": {
+      "file": "compiler/src/sema/sema_iteration.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_specialization.c#discover_sequence"
+      ]
+    },
+    "resolve_struct_method": {
+      "file": "compiler/src/symbols/sema_lookup.c",
+      "stage": "symbols",
+      "callers": [
+        "compiler/src/lowering/emit_c_methods.c#lower_enum_method",
+        "compiler/src/sema/sema_expressions.c#expression_type",
+        "compiler/src/sema/sema_specialization.c#discover",
+        "compiler/src/symbols/sema_lookup.c#lookup_result_method"
+      ]
+    },
+    "runtime_method_result": {
+      "file": "compiler/src/sema/sema_expressions.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema_expressions.c#runtime_method_signature"
+      ]
+    },
+    "sema_reads_only": {
+      "file": "compiler/src/effects/sema_effects.c",
+      "stage": "effects",
+      "callers": [
+        "compiler/src/effects/sema_effects.c#expose_weak_source",
+        "compiler/src/effects/sema_effects.c#weak_reader",
+        "compiler/src/sema/sema_arguments.c#discover_meo_arguments"
+      ]
+    },
+    "set_algebra": {
+      "file": "compiler/src/sema/sema_validation.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_map_operations.c#emit_c_lowering_map_operation",
+        "compiler/src/sema/sema_collection_calls.c#discover_collection_call",
+        "compiler/src/sema/sema_validation.c#require_collection_arguments"
+      ]
+    },
+    "snapshot_cursor": {
+      "file": "compiler/src/sema/sema_iteration.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/lowering/emit_c_statement_bindings.c#emit_c_statement_own"
+      ]
+    },
+    "validate_class_members": {
+      "file": "compiler/src/sema/sema_classes.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema.c#validate_functions",
+        "compiler/src/sema/sema_classes.c#validate_late_generic_classes"
+      ]
+    },
+    "validate_generic_value_storage": {
+      "file": "compiler/src/sema/sema_capabilities.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/frontend/parser_generic_validation.c#validate_generic_layout",
+        "compiler/src/frontend/parser_generic_validation.c#validate_type_argument"
+      ]
+    },
+    "validate_structs": {
+      "file": "compiler/src/sema/sema_structs.c",
+      "stage": "sema",
+      "callers": [
+        "compiler/src/sema/sema.c#validate_functions",
+        "compiler/src/sema/sema_structs.c#validate_pending_layouts"
+      ]
+    },
+    "visit_dispatch_roots": {
+      "file": "compiler/src/effects/sema_effects.c",
+      "stage": "effects",
+      "callers": [
+        "compiler/src/codegen/c/emit_c.c#emit_program",
+        "compiler/src/effects/sema_effects.c#sema_effects_check"
+      ]
+    },
+    "watch_shape": {
+      "file": "driver/debug/debug_evaluate.c",
+      "stage": "debug",
+      "callers": [
+        "driver/debug/debug_evaluate.c#meo_debug_delivery",
+        "driver/debug/debug_evaluate.c#meo_debug_evaluate_prepare"
+      ]
+    },
+    "weak_collection_disabled": {
+      "file": "compiler/src/types/sema_types.c",
+      "stage": "types",
+      "callers": [
+        "compiler/src/frontend/parser_types.c#parser_check_disabled_collection",
+        "compiler/src/types/sema_types.c#require_weak_collection_feature"
+      ]
+    }
+  }
 }

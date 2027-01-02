@@ -74,9 +74,9 @@ int same_function_signature(Function *method, Function *inherited) {
 
 static void validate_field_name(Class *base, Binding *field, const char *kind) {
     const char *name = field->name;
-    if (field->protected_member && name[0] == '_')
+    if (field->protected_member && meo_private_name(name))
         fail("protected %s '%s' cannot use the private prefix", kind, name);
-    if (name[0] == '_') return;
+    if (meo_private_name(name)) return;
     if (find_field(base, name) || find_static_field(base, name) || find_method(base, name))
         fail("%s '%s' conflicts with an inherited member", kind, name);
 }
@@ -96,13 +96,13 @@ void validate_inheritance(Class *class_type) {
     for (Binding *field = class_type->static_fields; field; field = field->next)
         validate_field_name(base, field, "static property");
     for (Function *method = class_type->methods; method; method = method->next) {
-        int private_name = method->name.text[0] == '_';
+        int private_name = meo_private_name(method->name.text);
         Function *inherited = private_name ? NULL :
             method_at_arity(base, method->name.text, parameter_count(method));
         locate(method->name);
-        if (method->protected_member && method->name.text[0] == '_')
+        if (method->protected_member && private_name)
             fail("protected method '%s' cannot use the private prefix", method->name.text);
-        if ((method->declares_virtual || method->abstract_method) && method->name.text[0] == '_')
+        if ((method->declares_virtual || method->abstract_method) && private_name)
             fail("virtual method '%s' cannot be private", method->name.text);
         if (method->abstract_method && !class_type->abstract_class && !class_type->interface_type)
             fail("abstract method '%s' requires an abstract class", method->name.text);

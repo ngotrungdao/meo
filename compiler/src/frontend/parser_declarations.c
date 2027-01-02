@@ -467,7 +467,7 @@ static Token *parser_record_field_start(Parser *p) {
 }
 
 static void parser_record_field_end(Parser *p, Token name, Token *final_site, char role) {
-    if (name.text[0] == '_') {
+    if (meo_private_name(name.text)) {
         locate(name);
         fail("record fields must be public. Remove the leading '_' from '%s'", name.text);
     }

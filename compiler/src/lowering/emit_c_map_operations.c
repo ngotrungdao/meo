@@ -40,7 +40,7 @@ Value emit_c_lowering_map_operation(EmitCContext *ctx, Expression *e, Binding *b
     MapType *map = map_type(binding->list_type);
     BuiltinOperation op = method.operation;
     int indexed = op == COLLECTION_INDEX;
-    if (op == COLLECTION_UNION || op == COLLECTION_INTERSECTION || op == COLLECTION_DIFFERENCE)
+    if (set_algebra(op))
         require_collection_arguments(e, binding->list_type, op);
     if (op == COLLECTION_UNION)
         return lower_set_combine(ctx, e, binding, "MEO_SET_UNION");

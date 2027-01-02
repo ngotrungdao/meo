@@ -146,7 +146,7 @@ int discover_collection_call(Expression *e) {
         discover(e->arguments, WEAK, NULL);
         return 1;
     }
-    if (op == COLLECTION_UNION || op == COLLECTION_INTERSECTION || op == COLLECTION_DIFFERENCE) {
+    if (set_algebra(op)) {
         discover_set_arguments(e, tag);
         return 1;
     }

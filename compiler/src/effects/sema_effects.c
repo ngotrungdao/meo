@@ -1083,7 +1083,8 @@ int sema_effects_validate(Function *function) {
 
 /* Discovery has sealed all generic bodies. Retain the exact same concrete
    targets for emission and suspension analysis, even for unrestricted calls. */
-static void prepare_dispatch_targets(Function *root) {
+static void prepare_dispatch_targets(Function *root, void *data) {
+    (void)data;
     DispatchCase **tail = &root->dispatch_cases;
     *tail = NULL;
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next) {
@@ -1130,14 +1131,18 @@ static void check_suspension(void) {
                 }
 }
 
-void sema_effects_check(void) {
+void visit_dispatch_roots(DispatchRootVisitor visit, void *data) {
     for (Class *class_type = meo_context->classes; class_type; class_type = class_type->next)
         for (Function *method = class_type->methods; method; method = method->next)
             if (method->virtual_root == method && !method->generic_template)
-                prepare_dispatch_targets(method);
+                visit(method, data);
     for (Function *function = meo_context->functions; function; function = function->next)
         if (function->generic_origin && function->virtual_root == function)
-            prepare_dispatch_targets(function);
+            visit(function, data);
+}
+
+void sema_effects_check(void) {
+    visit_dispatch_roots(prepare_dispatch_targets, NULL);
     check_suspension();
     sema_check_static_cycles();
     /* Generic instances and the complete virtual dispatch sets are now available. */

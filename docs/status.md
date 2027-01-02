@@ -2,6 +2,9 @@
 
 > **Status:** current · **Authority:** implementation status · **Owner:** project
 
+[Phase 50](../plans/phase-50.md#verification-record) has Linux and
+experimental macOS candidate results. Windows qualification remains open.
+
 [Phase 49](../plans/phase-49.md#verification-record) has a three-host
 development pin with stdlib 73. The Windows and Linux pins passed the
 offline runtime and debugger suites. The installed editor was checked on

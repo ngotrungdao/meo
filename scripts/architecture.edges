@@ -5,6 +5,7 @@ call compiler/src/lowering/emit_c_builtin_receiver.c compiler/src/core/compiler.
 call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_capabilities.c parser_function_parameters->require_resource_parameter
 call compiler/src/frontend/parser_statements.c compiler/src/sema/sema_validation.c resolve_loop_names->require_jump_scope
 include driver/lsp/lsp_cursor.c compiler/src/types/argument_slots.h
+include driver/lsp/lsp_rename.c compiler/src/types/name_visibility.h
 call compiler/src/frontend/parser_declarations.c compiler/src/types/sema_types.c parser_class_body->require_nonopaque_field
 call compiler/src/frontend/parser_external.c compiler/src/types/sema_types.c parser_native_struct->require_nonopaque_field
 call compiler/src/frontend/parser_declarations.c compiler/src/sema/sema_validation.c parser_exception->require_exception_field
@@ -722,8 +723,8 @@ context compiler/src/codegen/c/emit_c_struct.c emit_c_class_copies->classes
 context compiler/src/codegen/c/emit_c_struct.c emit_c_struct_collection_copies->classes
 context compiler/src/effects/sema_effects.c enqueue_embedded->classes
 context compiler/src/effects/sema_effects.c prepare_dispatch_targets->classes
-context compiler/src/effects/sema_effects.c sema_effects_check->classes
-context compiler/src/effects/sema_effects.c sema_effects_check->functions
+context compiler/src/effects/sema_effects.c visit_dispatch_roots->classes
+context compiler/src/effects/sema_effects.c visit_dispatch_roots->functions
 context compiler/src/effects/sema_effects.c sema_effects_reset->effect_state
 context compiler/src/effects/sema_initialization.c sema_check_static_cycles->classes
 context compiler/src/sema/sema_arguments.c discover_meo_arguments->effect_discovery

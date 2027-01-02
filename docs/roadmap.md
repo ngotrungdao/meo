@@ -13,6 +13,13 @@ records verification, exclusions and the original scope.
 
 ## Open work and approval gates
 
+### Phase 50 — Single ownership of compiler rules
+
+The [Phase 50 verification record](../plans/phase-50.md#verification-record)
+covers shared operation selection and tests for duplicated checks even when
+a consumer retains the shared call. Linux and experimental macOS have
+candidate results. The three-host development pin remains at Phase 49.
+
 ### Phase 49 — Compiler rule consolidation
 
 [Phase 49](../plans/phase-49.md#verification-record) consolidated checked

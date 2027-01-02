@@ -1,13 +1,13 @@
 module replies;
 import std.console { print };
 extern "C" struct Bound_Point as "struct Point" {
-    int64 xValue as "x";
-    int64 yValue as "y";
+    int64 x as "x";
+    int64 y as "y";
 }
 extern "C" struct Bound_Box as "struct Box" {
-    Bound_Point originValue as "origin";
-    c_int[3] slotsValue as "slots";
-    uint8[48] bytesValue as "bytes";
+    Bound_Point origin as "origin";
+    c_int[3] slots as "slots";
+    uint8[48] bytes as "bytes";
 }
 extern "C" int64 decide(int64 aValue, c_reply<(int64, int64), bool> policyValue);
 extern "C" int64 mixed(int64 aValue, int64 bValue, int64 cValue, int64 dValue, c_reply<(int64, bool, float64, char4), int64> policyValue);
@@ -21,7 +21,7 @@ extern "C" int64 settled();
 exception Stop {}
 class Item { int64 numberValue; }
 class Other { int64 numberValue; }
-class Parent { embed Item itemChild; }
+class Parent { embed Item itemChild = new Item(); }
 bool less(int64 aValue, int64 bValue) {
     if (bValue == 13) { throw Stop(); }
     return aValue < bValue;
@@ -32,21 +32,21 @@ int64 combine(int64 nValue, bool yes, float64 f, char4 rune) {
 }
 Bound_Point shift(Bound_Point p) {
     Bound_Point resultValue = p;
-    resultValue.xValue = p.yValue;
-    resultValue.yValue = p.xValue;
+    resultValue.x = p.y;
+    resultValue.y = p.x;
     return resultValue;
 }
 bool inside(Bound_Box boxValue, Bound_Point p) {
-    return p.xValue >= boxValue.originValue.xValue && p.yValue >= boxValue.originValue.yValue &&
-           p.xValue < boxValue.originValue.xValue + boxValue.slotsValue[1] &&
-           p.yValue < boxValue.originValue.yValue + boxValue.slotsValue[1];
+    return p.x >= boxValue.origin.x && p.y >= boxValue.origin.y &&
+           p.x < boxValue.origin.x + boxValue.slots[1] &&
+           p.y < boxValue.origin.y + boxValue.slots[1];
 }
 Bound_Box change(Bound_Box boxValue, int64 deltaValue) {
-    if (deltaValue == 0 && inside(boxValue, boxValue.originValue)) { return boxValue; }
+    if (deltaValue == 0 && inside(boxValue, boxValue.origin)) { return boxValue; }
     Bound_Box nextValue = boxValue;
-    nextValue.originValue = shift(boxValue.originValue);
-    nextValue.slotsValue[2] = boxValue.slotsValue[1] + deltaValue;
-    nextValue.bytesValue[47] = 42;
+    nextValue.origin = shift(boxValue.origin);
+    nextValue.slots[2] = boxValue.slots[1] + deltaValue;
+    nextValue.bytes[47] = 42;
     if (deltaValue == 13) { throw Stop(); }
     return nextValue;
 }

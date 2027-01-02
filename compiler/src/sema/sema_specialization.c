@@ -351,13 +351,11 @@ void discover(Expression *e, Type expected, Class *weak) {
                 return;
             }
         }
-        if (equal(e->token.text, "create") && e->left->kind == FIELD) {
-            Binding *field = resolve_field(e->left);
-            if (field->callable_signature) {
-                require_embedded_callable_create(e, field);
-                discover(e->arguments, field->callable_signature->type, NULL);
-                return;
-            }
+        Binding *create_field = callable_create_candidate(e);
+        if (create_field) {
+            require_embedded_callable_create(e, create_field);
+            discover(e->arguments, create_field->callable_signature->type, NULL);
+            return;
         }
         locate(e->token);
         Type receiver_type = hint(e->left);
