@@ -147,7 +147,8 @@ async function main() {
     for (const name of ["meo", "meow"]) {
       const file = path.join(install, name + (process.platform === "win32" ? ".exe" : ""));
       fs.writeFileSync(file, "", { mode: 0o755 });
-      assert.strictEqual(fs.realpathSync(resolveCompilerPath(name, work)), fs.realpathSync(file));
+      // Windows PATHEXT may spell the same executable with an uppercase suffix.
+      assert.strictEqual(fs.realpathSync.native(resolveCompilerPath(name, work)), fs.realpathSync.native(file));
     }
   } finally {
     process.env.PATH = originalPath;
