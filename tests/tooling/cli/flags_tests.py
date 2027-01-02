@@ -35,7 +35,7 @@ CASES = (
     ("import std.console { print }; flags F { A } flags G { A } void main() { print(F.A.has(G.A)); }", "expected F, got G"),
     ("import std.console { print }; flags F { A } void main() { F? xValue; print(~xValue); }", "nullable value types were removed"),
     ("import std.console { print }; flags F { A } class Box { F bits = F.A; } "
-     "void main() { weak Box view; print(~view?.bits); }", "expected non-null F"),
+     "void main() { weak Box view; F result = ~view?.bits; }", "expected non-null F"),
     ("import std.console { print }; flags F { A } void main() { print(F.A.name()); }", "flags values do not support name()"),
     ("import std.console { print }; flags F { A, B } void main() { F xValue = F.A; switch (xValue) { case F.A: print(1); case F.B: print(2); } }",
      "flags switch requires a default arm"),

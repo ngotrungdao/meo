@@ -10,12 +10,18 @@ static int grammar(void *unused) {
         "??", "||", "&&", "|", "^", "&", "==", "!=", "<", "<=", ">", ">=",
         "as", "is", "+", "-", "*", "/", "%", "?" "?=", "?.", "=>", "=", "!", ":"
     };
-    static const int levels[] = {1,2,3,4,5,6,7,7,8,8,8,8,8,8,9,9,10,10,10,0,0,0,0,0,0};
+    static const int levels[] = {1,2,3,4,5,6,7,7,8,8,8,8,8,8,10,10,11,11,11,0,0,0,0,0,0};
     for (size_t i = 0; i < sizeof ops / sizeof *ops; ++i) {
         Parser p = {.rest = ops[i], .path = "op.meo", .line = 1};
         advance(&p);
         FRONT(!*p.rest && selects(p.token.range, ops[i]) && infix_precedence(p.token.text) == levels[i]);
     }
+    Parser bits = {.rest = "1<<0o2 + 1 >> 2", .path = "bits.meo", .line = 1};
+    advance(&bits);
+    Expression *shift = parse_expression(&bits, 1, 0);
+    FRONT(bits.token.kind == END && selects(shift->token.range, ">>"));
+    FRONT(selects(shift->left->token.range, "<<") && selects(shift->left->right->range, "0o2 + 1"));
+    FRONT(infix_precedence(shift->token.text) == 9 && infix_precedence(shift->left->token.text) == 9);
     Parser p = {.rest = "1 ?? 2 ?? 3 - 4 - 5 * 6", .path = "expr.meo", .line = 1};
     advance(&p);
     Expression *e = parse_expression(&p, 1, 0);
