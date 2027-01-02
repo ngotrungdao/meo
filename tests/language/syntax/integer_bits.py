@@ -26,16 +26,17 @@ def verify(compiler, root):
                     "flags Access : uint8 { Read = 0o1, Write = 0O10 }",
                     "final Access other = ~Access.Read;",
                     "final uint8 limit = 8;",
+                    "final uint16 shifted = 1 << (limit - 1);",
                     "T toggle<T : integer>(T x, T y) { return (x << 1) ^ y; }",
                     "final uint32 rgb = (0xFF8000 >> 8) & 0xFF;",
                     "int64 dynamicShift(int64 count) { return 1 << count; }"]
-    lines = ["print(~1);", "print(1 | 2);", "print(0o7_55 >> 1);",
+    lines = ["print(shifted);", "print(1 << (1 + limit));", "print(~1);", "print(1 | 2);", "print(0o7_55 >> 1);",
              "print(other == Access.Write);", "print(toggle<uint16>(3, 1));",
              "print(toggle<int8>(64, 1));", "print(1 << limit);",
              "print((1 << 2) < 5);", "print(1 << 2 < 5);",
              "print(rgb);", "print(0755);", "print(0O7_55);", "print(1<<2+1);",
              "print(16 >> 1 >> 2);", "print(false && (dynamicShift(64) == 0));"]
-    expected = ["-2", "3", "246", "true", "7", "-127", "256", "true", "true", "128", "755", "493", "8", "2", "false"]
+    expected = ["128", "512", "-2", "3", "246", "true", "7", "-127", "256", "true", "true", "128", "755", "493", "8", "2", "false"]
     for width in (8, 16, 32, 64):
         for signed in (True, False):
             typ = ("int" if signed else "uint") + str(width)
@@ -64,7 +65,8 @@ def verify(compiler, root):
         actual = subprocess.run([exe], cwd=app, text=True, capture_output=True, check=True)
         assert actual.stdout.splitlines() == expected, actual
         before = exe.read_bytes()
-        for bad in ("print(1 << -1);", "uint8 b = 1; print(b << limit);", "print(false && ((1 << 64) == 0));",
+        for bad in ("print(1 << -1);", "uint8 b = 1; print(b << limit);",
+                    "uint8 b = 1; print(b << (limit + 1));", "print(false && ((1 << 64) == 0));",
                     "if (false) { uint8 x = 1; print(x >> (4 + 4)); }"):
             source.write_text(program.replace("print(rgb);", bad), encoding="utf8")
             run("build", *profile, error="invalid shift count")
@@ -84,6 +86,31 @@ def verify(compiler, root):
     source.write_text(program, encoding="utf8")
     assert run("run") == expected
     print("PASS integer masks, shifts, octal, rollback and dynamic fault")
+
+
+def count_matrix(compiler, root):
+    # A typed right operand must never change the result of a literal shift.
+    app = root / "bitcheck"
+    source = app / "src/bitcheck/main.meo"
+    types = [prefix + str(width) for width in (8, 16, 32, 64)
+             for prefix in ("int", "uint")]
+    lines = ["module bitcheck;", "import std.console { print };", "void main() {"]
+    expected = []
+    for count in types:
+        lines.append(f"    {count} by{count} = 1;")
+        for left in types:
+            width = int(left.split("int")[1])
+            top = 1 << (width - 1)
+            name = f"result{left}by{count}"
+            lines.append(f"    {left} {name} = {top // 2} << by{count};")
+            lines.append(f"    print({name} >> by{count});")
+            expected.append(str(top // 2 if left.startswith("u") else -(top // 2)))
+    lines.append("}")
+    source.write_text("\n".join(lines), encoding="utf8")
+    result = subprocess.run([compiler, "run"], cwd=app, capture_output=True,
+                            text=True, timeout=120)
+    assert result.returncode == 0 and result.stdout.splitlines() == expected, result
+    print("PASS all 64 left and count type combinations")
 
 
 def memory(compiler, root):
@@ -121,4 +148,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="bits ") as folder:
         verify(args.compiler.resolve(strict=True), Path(folder))
         if args.memory:
+            count_matrix(args.compiler.resolve(strict=True), Path(folder))
             memory(args.compiler.resolve(strict=True), Path(folder))

@@ -20,6 +20,13 @@ void resolve_final_read(Expression *e) {
 
 static FinalValue evaluate(Expression *, Type, unsigned, int);
 
+/* A count is its own numeric expression. Preserve the type of a named
+   constant inside arithmetic, including when the literal appears first. */
+static FinalValue folded_count(Expression *count, unsigned depth) {
+    Type type = hint(count);
+    return evaluate(count, type, depth, 1);
+}
+
 static FinalValue definition(Token use, unsigned depth) {
     Function *f = find_function_with_arity(use, 0);
     locate(use);
@@ -238,7 +245,8 @@ static FinalValue evaluate(Expression *e, Type expected, unsigned depth, int liv
         int shift = shift_operator(op);
         uint64_t y = 0, result;
         if (e->kind == BINARY) {
-            FinalValue rhs = evaluate(e->right, shift ? INVALID : x.type, depth+1, live || shift);
+            FinalValue rhs = shift ? folded_count(e->right, depth+1)
+                                   : evaluate(e->right, x.type, depth+1, live);
             if (shift) bit_layout(rhs.type, op);
             y = rhs.bits;
         }
@@ -321,7 +329,7 @@ static int constant_count(Expression *e) {
 void check_shift_count(Expression *e, Type type) {
     if (!constant_count(e->right)) return;
     BitLayout layout = bit_layout(type, e->token.text);
-    FinalValue count = evaluate(e->right, INVALID, 0, 1);
+    FinalValue count = folded_count(e->right, 0);
     uint64_t unused;
     locate(e->token);
     if (!fixed_width_bit_result(*e->token.text, 0, count.bits, layout.width, layout.sign, layout.mask, &unused))

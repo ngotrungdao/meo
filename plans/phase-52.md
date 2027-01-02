@@ -1,12 +1,12 @@
 # Phase 52 — Bit shifts, integer masks and octal literals
 
-**Status** — Implementation in progress.
-The [Phase 51 baseline](phase-51.md#verification-record) remains in force.
+**Status** — Implemented, qualification in progress.
+The [Phase 51 baseline](phase-51.md#verification-record) precedes this change.
 Apply the [rule hierarchy](../docs/language/principles.md#which-rule-governs).
 
 ## Decisions before implementation
 
-The user approved D1 through D6. Update handbook and acceptance cases before code.
+D1 through D6 were approved. The handbook and acceptance cases were updated before compiler work.
 
 | ID | Question | Contract or proposal |
 | --- | --- | --- |
@@ -229,3 +229,41 @@ new dependency edges individually. Preserve the public compiler API.
    Require consistent results across constant and dynamic paths, debug and
    release, CLI and editor, plus no unexplained changes to preexisting valid
    sources. Update the roadmap, status and verification record at that time.
+
+## Verification record
+
+The compiler and runtime use the same [unsigned calculation](../compiler/src/core/bit_result.h).
+The runtime generator embeds that source. The compiler translates invalid
+constant counts into diagnostics and generated programs use the existing
+arithmetic fault path. Operator families and radix prefixes come from the
+[lexer vocabulary](../compiler/src/frontend/lexer_vocabulary.h).
+The [owner registry](../compiler/rules/owners.json) and mutation controls
+cover classification, independent count typing and the lowering boundary.
+
+Run the [integer regression](../tests/language/syntax/integer_bits.py) with
+`--compiler <installed-meo> --memory` for real projects, Python result
+comparisons, the count matrix, allocator failures and runtime fault cleanup.
+The [frontend probe](../tests/compiler/analysis/providers/frontend_probe.h)
+checks exact two-byte spans without merging generic closers in the lexer.
+The debugger converts LLDB character previews back to decimal for Meo
+byte locals. Watches still accept only read-only paths.
+
+### Windows x64
+
+The local candidate passed integer checks with debug and release output,
+rollback, skipped constant errors and dynamic faults. A shift fault with a
+live owner, embedded child and weak observer ended with zero tracked bytes.
+The allocation probe covered all 13 runtime allocation points in both
+failure modes and 173 compiler allocation failures. All nine analysis
+probes passed after updating the previous precedence expectations.
+The LSP diagnostic, rename, presentation and formatting tests, debugger
+evaluation, VS Code commands and both installed VSIX hosts passed.
+
+The package check exposed a stale comparison of two guarded reads in
+`std.testing.equalStrings`. Revision 74 resolves each read once and raises
+an assertion on missing storage. The library project compares equivalent
+decimal, hex and octal exports and preserves the octal spelling on format.
+The project, offline native adapters, allocation denial and recovery passed.
+All 15 installed package projects passed with revision 74. The handbook
+runner passed 49 output and six diagnostic examples, classified 97 excerpts,
+and skipped 25 examples requiring external prerequisites.
